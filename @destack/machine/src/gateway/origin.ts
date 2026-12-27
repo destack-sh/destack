@@ -51,7 +51,6 @@ import {
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
-    BuildManifest,
     ViewDescription,
     ViewRoute,
     ViewPath,
@@ -164,11 +163,9 @@ export class Origin {
     readonly #builds = new Memo<Pick<Page, "image" | "reader">>();
     /** The module URLs of each image's builds, by image and base. */
     readonly #resolutions = new Memo<ModuleResolution>();
-    /** The builds each image's page loads, its own and its map's, by image and base. */
-    readonly #loaded = new Memo<ReadonlySet<Digest>>();
     /** The assets of the builds each image's map points into, by mount base, indexed once. */
     readonly #assets = new Memo<AssetIndex>();
-    /** The catalog paths each build's pages load, by build and base. */
+    /** The catalog paths of each app's build below its package, by build and shell. */
     readonly #catalogs = new Memo<string[]>();
     /** The reader of each build a served page reaches, opened once, by build. */
     readonly #readers = new Memo<BuildReader>();
@@ -798,14 +795,8 @@ export class Origin {
             return undefined;
         }
         const base = "";
-        const prefix = `${base}${OriginPath.build}/`;
-        const builds = await this.#loaded.read(`${image} ${base}`, async () => {
-            const map = await this.#space.imports(image, "browser", prefix);
-
-            return new Set([await reader.digest(), ...ImportMap.builds(map, prefix)]);
-        });
         const [catalogs, entryHead, mounted] = await Promise.all([
-            this.#catalogs.read(`${image} ${base}`, () => this.#catalogPaths(reader, builds)),
+            this.#views.catalogs(image, shown.entrypoint),
             this.#views.head(image, shown.entrypoint, base, "static"),
             this.#views.head(image, shown.render.module, base, "static"),
         ]);
@@ -1905,12 +1896,12 @@ export class Origin {
         // serve a file of a dependency build the installation's import map reaches, unchanging under its digest
         const { base } = page.mount;
         const isReleased = page.installation.source.kind !== "checkout";
-        const prefix = `${base}${OriginPath.build}/`;
-        const map = await this.#space.imports(page.image, "browser", prefix);
         const { scope } = this.#space.machine;
 
         // serve a module of the image below its build and resolution
         if (pathname.startsWith(`${OriginPath.module}/`)) {
+            const prefix = `${base}${OriginPath.build}/`;
+            const map = await this.#space.imports(page.image, "browser", prefix);
             const scopes = { "destack.build.count": Object.keys(map.scopes).length };
             const resolution = await this.#resolutions.read(`${page.image} ${base}`, () =>
                 scope.span("destack.build.resolution", scopes, async () =>
@@ -1928,10 +1919,6 @@ export class Origin {
 
             return await this.#module(request, `${base}${pathname}`, resolution, policy);
         }
-        const builds = await this.#loaded.read(
-            `${page.image} ${base}`,
-            async () => new Set([await reader.digest(), ...ImportMap.builds(map, prefix)]),
-        );
 
         // serve a released page's asset from its bundles
         const isAsset = pathname.startsWith(`${OriginPath.asset}/`);
@@ -1941,11 +1928,19 @@ export class Origin {
 
         // serve a checkout's asset of a build its import map reaches, unchanging under its name
         const assets = isAsset
-            ? await this.#assets.read(`${page.image} ${base}`, () =>
-                  scope.span("destack.build.assets", { "destack.build.count": builds.size }, () =>
+            ? await this.#assets.read(`${page.image} ${base}`, async () => {
+                  // read the import map
+                  const prefix = `${base}${OriginPath.build}/`;
+                  const map = await this.#space.imports(page.image, "browser", prefix);
+
+                  // index the assets of its builds
+                  const builds = new Set([await reader.digest(), ...ImportMap.builds(map, prefix)]);
+                  const count = { "destack.build.count": builds.size };
+
+                  return await scope.span("destack.build.assets", count, () =>
                       AssetIndex.of(builds, (digest) => this.#reader(digest)),
-                  ),
-              )
+                  );
+              })
             : undefined;
         const published = assets?.find(pathname);
         if (published !== undefined) {
@@ -1998,30 +1993,32 @@ export class Origin {
             "permissions-policy": policy,
         };
 
-        // serve the catalog of a build the views import, or of an app the space has beside them
+        // serve the catalog of a package the views import, or of an app the space has beside them
         const catalog = Catalog.at(pathname.slice(1));
         if (catalog?.dependency !== undefined) {
-            const dependency =
-                (await this.#build(builds, catalog.dependency)) ??
-                (await this.#installed(catalog.dependency));
-            const path = Catalog.path(
-                { package: catalog.dependency, locale: catalog.locale },
-                catalog.dependency,
-            );
-            const served = (await dependency?.files())?.find((each) => each.path === path);
-            if (dependency !== undefined && served !== undefined) {
+            const { dependency, locale } = catalog;
+            const revalidated = { "cache-control": headers["cache-control"] };
+            const path = BuildBundle.catalog({ package: dependency, locale });
+            const bundled = await this.#views.find(page.image, path);
+            if (bundled !== undefined) {
+                return this.#views.files.answer(request, bundled.file, bundled.load, revalidated);
+            }
+
+            // take the app's own catalog
+            const app = await this.#installed(dependency);
+            const listed = Catalog.path({ package: dependency, locale }, dependency);
+            const served = (await app?.files())?.find((each) => each.path === listed);
+            if (app !== undefined && served !== undefined) {
                 return this.#views.files.answer(
                     request,
                     served,
-                    () => dependency.load(served.path),
-                    {
-                        "cache-control": "no-cache",
-                    },
+                    () => app.load(served.path),
+                    revalidated,
                 );
             }
         }
 
-        // refuse a catalog the builds lack
+        // refuse a catalog neither has
         if (catalog !== undefined) {
             throw MachineError.of(
                 "VIEW_NOT_FOUND",
@@ -2030,7 +2027,7 @@ export class Origin {
         }
 
         // answer a development build's scenario page at its reserved path
-        const opened = { request, url, page, policy, builds };
+        const opened = { request, url, page, policy };
         if (pathname === OriginPath.scenario) {
             const scenario = reader.manifest.outputs["browser"]?.scenario;
             if (scenario === undefined) {
@@ -2178,7 +2175,6 @@ export class Origin {
             readonly url: URL;
             readonly page: Page;
             readonly policy: string;
-            readonly builds: ReadonlySet<Digest>;
         },
         shown: {
             readonly name: string;
@@ -2192,8 +2188,8 @@ export class Origin {
         },
     ): Promise<Response> {
         // read the page and what it shows
-        const { request, url, page, policy, builds } = opened;
-        const { reader, installation: found } = page;
+        const { request, url, page, policy } = opened;
+        const { installation: found } = page;
         const { base } = page.mount;
         const { name } = shown;
         const view = shown;
@@ -2237,9 +2233,7 @@ export class Origin {
         const snapshot = this.#space.database.snapshot();
         const space = await accountObject.Space.read(snapshot, this.#space.id);
         const owner = await accountObject.Account.of(snapshot, space.scope);
-        const catalogs = await this.#catalogs.read(`${page.image} ${base}`, () =>
-            this.#catalogPaths(reader, builds),
-        );
+        const catalogs = await this.#views.catalogs(page.image, shown.entrypoint);
 
         // render in the person's language and time zone, else the visitor's in UTC
         const locales = [
@@ -2443,36 +2437,6 @@ export class Origin {
         return this.#views.files.answer(request, file, load, headers);
     }
 
-    /** List the catalogs a page loads: its build's, and each reached build's own. */
-    async #catalogPaths(reader: BuildReader, builds: ReadonlySet<Digest>): Promise<string[]> {
-        const owner = BuildManifest.package(reader.manifest).id;
-        const listed = await Promise.all(
-            [...builds].map(async (digest) => {
-                // read a Destack build's catalog files, an npm unit's build having none
-                const reached = await this.#reader(digest);
-                if (!BuildManifest.isPackage(reached.manifest)) {
-                    return [];
-                }
-                const packageId = reached.manifest.package.id;
-                const files = (await reached.files()).filter((file) => Catalog.isPath(file.path));
-
-                // serve the view's build's at their paths, and another build's own below its package
-                return files.flatMap((file) => {
-                    const at = Catalog.at(file.path);
-                    if (packageId === owner) {
-                        return [file.path];
-                    } else if (at !== undefined && at.dependency === undefined) {
-                        return [Catalog.path({ package: packageId, locale: at.locale }, owner)];
-                    } else {
-                        return [];
-                    }
-                });
-            }),
-        );
-
-        return [...new Set(listed.flat())].toSorted();
-    }
-
     /** List the catalogs of the space's apps, whose messages its shell shows. */
     async #appCatalogs(shell: Pick<Installation, "packageId">): Promise<string[]> {
         // take each app the space serves
@@ -2503,24 +2467,6 @@ export class Origin {
         );
 
         return listed.flat();
-    }
-
-    /** Find a package's build among those a page's views import, undefined without one. */
-    async #build(
-        builds: ReadonlySet<Digest>,
-        packageId: PackageId,
-    ): Promise<BuildReader | undefined> {
-        for (const digest of builds) {
-            const reader = await this.#reader(digest);
-            if (
-                BuildManifest.isPackage(reader.manifest) &&
-                reader.manifest.package.id === packageId
-            ) {
-                return reader;
-            }
-        }
-
-        return undefined;
     }
 
     /** Write the Permissions Policy of an installation's pages from its capabilities. */

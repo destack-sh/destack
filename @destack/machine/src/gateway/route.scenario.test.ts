@@ -237,7 +237,7 @@ test("serve a released site's scripts and assets from its bundle", async () => {
         asset: [200, "type"],
     });
 
-    // expect the import map read once, and neither a module resolution nor an asset index
+    // expect no import map, module resolution or asset index
     const spans = served.computer.world.simulation.telemetry.spans.slice(before);
     const names = new Set(
         ["imports", "resolution", "assets"].map((name) => `destack.build.${name}`),
@@ -246,7 +246,7 @@ test("serve a released site's scripts and assets from its bundle", async () => {
         spans
             .filter((span) => names.has(span.name))
             .map((span) => [span.name, span.attributes["destack.build.count"]]),
-    ).toEqual([["destack.build.imports", 1]]);
+    ).toEqual([]);
 });
 
 test("serve a site on a hostname", async () => {

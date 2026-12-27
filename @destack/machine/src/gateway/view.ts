@@ -5,6 +5,7 @@ import { BuildManifest, type ViewDescription } from "@destack/package/manifest";
 import { InstallationOrigin } from "@destack/account/address";
 import { Failure } from "@destack/error";
 import { CallError } from "@destack/object";
+import { Catalog } from "@destack/locale";
 import type { Digest } from "@destack/schema";
 import {
     FrameFailure,
@@ -26,6 +27,8 @@ export class OriginView {
     readonly #space: SpacePartition;
     /** The files of the bundles pages load. */
     readonly files: BundleFiles;
+    /** The catalog paths pages load, by image and entry. */
+    readonly #catalogs = new Memo<string[]>();
     /** Memoized page heads by image, base, path and preloaded imports. */
     readonly #heads = new Memo<PageHead>();
 
@@ -33,6 +36,15 @@ export class OriginView {
     constructor(space: SpacePartition) {
         this.#space = space;
         this.files = new BundleFiles(space.machine.environment);
+    }
+
+    /** Find a file of an image's bundle or its host, absent when neither has it. */
+    find(image: Digest, path: string): Promise<BundleFile | undefined> {
+        const { store } = this.#space.machine.cache;
+
+        return this.files.describe(image, path, async () =>
+            (await store.bundle(image, "browser")).stack(),
+        );
     }
 
     /** Describe a bundle file from a page's image, those it mounts, or what those replaced. */
@@ -44,10 +56,9 @@ export class OriginView {
     ): Promise<BundleFile> {
         // find the file in the page's image, then in each image it mounts
         const { store } = this.#space.machine.cache;
-        const stack = async (digest: Digest) => (await store.bundle(digest, "browser")).stack();
-        let file = await this.files.describe(image, path, () => stack(image));
+        let file = await this.find(image, path);
         for (const each of file === undefined ? await mounts() : []) {
-            file ??= await this.files.describe(each.image, path, () => stack(each.image));
+            file ??= await this.find(each.image, path);
         }
 
         // find it in the platform's earlier bundles, then in each image the space ran
@@ -57,7 +68,7 @@ export class OriginView {
             ]);
         }
         for (const each of file === undefined ? await revisions() : []) {
-            file ??= await this.files.describe(each.image, path, () => stack(each.image));
+            file ??= await this.find(each.image, path);
         }
 
         // refuse a file none of them has
@@ -86,6 +97,21 @@ export class OriginView {
                 base,
                 imports,
             );
+        });
+    }
+
+    /** List the catalogs a page loads once, its own package's at their own paths. */
+    catalogs(image: Digest, path: string): Promise<string[]> {
+        return this.#catalogs.read(`${image} ${path}`, async () => {
+            // read the page's entry in its bundle
+            const { machine } = this.#space;
+            const bundle = await machine.cache.store.bundle(image, "browser");
+            const root = await this.#space.builds.get((await machine.builds.image(image)).root);
+            const { id, name } = BuildManifest.package(root);
+
+            return bundle
+                .catalogs(BuildBundle.path(name, path))
+                .map((catalog) => Catalog.path(catalog, id));
         });
     }
 
