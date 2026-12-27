@@ -58,17 +58,17 @@ export async function record(blobs: BlobStore, scope: string) {
 `new EventKind(description)` registers a kind over a table of `eventColumns()` and query keys.
 Packages declare kinds as object types with `storage: { kind: "events" }`, whose options match its fields.
 
-| Field                   | Object storage option | What it declares                                                                                 |
-| ----------------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
-| `package`, `name`       | the object's          | the declaring package, and the kind's name, such as `call`                                       |
-| `table`, `keys`, `data` | the object's fields   | the table of hot events, the query keys' schemas, and the data's schema                          |
-| `table` storage         | `buffer`              | where events wait before they flush: `"table"` by default, or `"log"`, its change entries        |
-| `policy.flush`          | `flush`               | when a scope's hot events flush into a segment: `maxAge` of the oldest, in segments of `maxRows` |
-| `policy.retention`      | `retention`           | how long segments stay: milliseconds, or `{ setting }`, a package setting of days per scope      |
-| `delivery`              | `delivery`            | `"exactly-once"`, appended in the caller's transaction, or `"at-most-once"` outside it           |
-| `isLocked`              | `isLocked`            | that segments are locked and chained for the retention                                           |
-| `subject`               | `subject`             | the keys that identify the person whose key encrypts personal values, such as an actor           |
-| `distribution`          | `distribution`        | the data entry with a `Histogram` of values, which quantile folds merge                          |
+| Field                   | Object storage option | What it declares                                                                            |
+| ----------------------- | --------------------- | ------------------------------------------------------------------------------------------- |
+| `package`, `name`       | the object's          | the declaring package, and the kind's name, such as `call`                                  |
+| `table`, `keys`, `data` | the object's fields   | the table of hot events, the query keys' schemas, and the data's schema                     |
+| `table` storage         | `buffer`              | where events wait before they flush: `"table"` by default, or `"log"`, its change entries   |
+| `policy.flush`          | `flush`               | when hot events flush: at the `maxAge` of the oldest, into segments of up to `maxRows`      |
+| `policy.retention`      | `retention`           | how long segments stay: milliseconds, or `{ setting }`, a package setting of days per scope |
+| `delivery`              | `delivery`            | `"exactly-once"`, appended in the caller's transaction, or `"at-most-once"` outside it      |
+| `isLocked`              | `isLocked`            | that segments are locked and chained for the retention                                      |
+| `subject`               | `subject`             | the keys that identify the person whose key encrypts personal values, such as an actor      |
+| `distribution`          | `distribution`        | the data entry with a `Histogram` of values, which quantile folds merge                     |
 
 ### Events
 
