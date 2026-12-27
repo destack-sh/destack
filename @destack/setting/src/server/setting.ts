@@ -70,7 +70,7 @@ export function settingServer(options: SettingOptions): ObjectServer<typeof sett
                         desired.packageId,
                     );
                 }
-                const found = Setting.find(await Setting.list(reader), desired);
+                const found = Setting.find(Setting.list(await reader.declarations()), desired);
 
                 return { ...desired, edition: found.edition };
             },

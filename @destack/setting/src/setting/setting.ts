@@ -1,7 +1,6 @@
-import { defineKind } from "@destack/package";
+import { defineKind, type graph } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { PackageVersion, DeclarationName } from "@destack/package";
-import type { BuildReader } from "@destack/package/manifest";
 import {
     canonicalize,
     fromJsonSchema,
@@ -243,11 +242,11 @@ export class Setting<
         });
     }
 
-    /** Read the settings a build declares, in declaration order. */
-    static async list(reader: BuildReader): Promise<Setting[]> {
-        const declared = await SETTING_KIND.read(reader);
-
-        return declared.map((entry) => Setting.of(entry.description));
+    /** List the settings among a build's declarations, in their order. */
+    static list(
+        declarations: readonly Pick<graph.Declaration, "kind" | "kindPackageId" | "description">[],
+    ): Setting[] {
+        return SETTING_KIND.select(declarations).map((entry) => Setting.of(entry.description));
     }
 
     /** Take the settings of each package's newest release. */

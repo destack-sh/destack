@@ -326,7 +326,7 @@ test("describe settings", async () => {
     });
 
     // read both settings back, validating values by their described schemas
-    const settings = await Setting.list(await settingRelease([editor, layout]));
+    const settings = Setting.list(await (await settingRelease([editor, layout])).declarations());
     const read = Setting.find(settings, layout.reference);
     const [first] = settings;
     if (first === undefined) {
