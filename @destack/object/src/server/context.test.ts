@@ -234,6 +234,39 @@ test("abort calls at the deadline", async () => {
     expect([Deadline.isPassed(context.signal), context.drain.aborted]).toEqual([true, false]);
 });
 
+test("go on with a call past its caller's lapse, and end a stream at it", async () => {
+    // start a call by a credential that lapses in a minute
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const authentication = authenticateUser("alice", world.clock.now());
+    const { credential } = authentication;
+    const context = new RequestContext(new Request("https://fixture.test/"), {
+        environment: world,
+        audience: credential.audience,
+        resources: new ResourceContext(),
+        authentication,
+        lapse: RequestContext.lapse(credential, world.clock, new AbortController().signal),
+    });
+
+    // pass the lapse
+    await simulation.jump(credential.expiresAt);
+
+    // expect the stream to end with it, and the call to go on as the same caller
+    expect({
+        stream: await refusal(Promise.reject(context.signal.reason)),
+        call: context.drain.aborted,
+        caller: context.access(credential.scope).subject.id,
+    }).toEqual({
+        stream: [
+            "UNAUTHORIZED",
+            "CREDENTIAL_UNAUTHENTICATED",
+            "authentication required: the caller's credential lapsed",
+        ],
+        call: false,
+        caller: "alice",
+    });
+});
+
 /** Apply the same identity and object rules to direct and forwarded requests. */
 test.each(["direct", "forwarded"])("host personal notes through %s requests", async (transport) => {
     // run in a world of its own

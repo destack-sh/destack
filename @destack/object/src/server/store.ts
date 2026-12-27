@@ -5118,7 +5118,7 @@ export class ObjectStore {
         }
 
         // follow the caller's row where it is missing
-        await this.source.followPrincipal(context.access(scope).subject, context.signal);
+        await this.source.followPrincipal(context.access(scope).subject, context.drain);
 
         // enter the requested scope, or any without one, at once without watermarks to wait for
         const requested = context.scope;
@@ -5153,7 +5153,7 @@ export class ObjectStore {
         SpanPath.add(telemetry.context.active(), {
             "destack.bookmark.watermarks.unknown": watermarks.length - known.flat().length,
         });
-        await this.waitWatermarks(known.flat(), context.signal);
+        await this.waitWatermarks(known.flat(), context.drain);
     }
 
     /** Refuse a change to a scope by a caller whose credential or request lets it read alone. */
@@ -5183,7 +5183,7 @@ export class ObjectStore {
         }
 
         // wait for each home's commit
-        await this.waitWatermarks(homes, context.signal);
+        await this.waitWatermarks(homes, context.drain);
     }
 
     /** Read a scope and the scopes enclosing it, by identifier. */
