@@ -869,20 +869,29 @@ test("rebuild an older document once a store declares its type", async () => {
         calls: [task.call("create", { spaceId, title: "Venue", summary: "Book the venue soon" })],
     });
 
-    // project its document, then write it as an older rule did, with a node character
+    // project its document, then write it and its checkpoint as an older release did
     await store.search(alice, spaceId, "venue", { limit: 10 });
     const [document] = await storage.database
         .snapshot()
         .read(searchDocumentTable)
         .findMany({ where: { type: "task" } });
     const older = { ...present(document, "the task's document"), body: "Book the venue￼ soon" };
-    await storage.database.transaction((transaction) =>
-        transaction.upsert(searchDocumentTable, [older]),
-    );
+    await storage.database.transaction(async (transaction) => {
+        await transaction.upsert(searchDocumentTable, [older]);
+        await transaction.log.advance({ name: "destack:search", tables: [task.table] }, 0, 0, {});
+    });
 
-    // declare the type again, as a starting store does
-    store.apply(serversOf([task]), store.handlerClients);
-    const found = await store.search(alice, spaceId, "venue soon", { limit: 10 });
+    // open a fresh store on the same database: it rebuilds the older document once
+    const restarted = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: task.package },
+    });
+    const found = await restarted.search(alice, spaceId, "venue soon", { limit: 10 });
 
     expect(found.hits.map((hit) => hit.excerpt)).toEqual([[{ text: "Book the venue soon" }]]);
 });
@@ -997,4 +1006,64 @@ test("blend recency, context boost, exact key, and weak-hit typo fallback in SQL
         architecturePage?.id,
         strayTypo?.id,
     ]);
+});
+
+test("skip backfilling already indexed types on a fresh store", async () => {
+    // create and index a task on a first store
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search-bookmark",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { task }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const first = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: task.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    await first.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [task.call("create", { spaceId, title: "Bookmark", summary: "Already indexed" })],
+    });
+    await first.search(alice, spaceId, "bookmark", { limit: 10 });
+
+    // mutate search_document directly to prove a fresh store skips backfilling the indexed type
+    const [existing] = await storage.database
+        .snapshot()
+        .read(searchDocumentTable)
+        .findMany({ where: { type: "task" } });
+    const marker = { ...present(existing, "the task's document"), title: "Bookmark kept" };
+    await storage.database.transaction((transaction) =>
+        transaction.upsert(searchDocumentTable, [marker]),
+    );
+
+    // open a fresh store on the same database: it keeps the indexed document without backfilling
+    const second = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: task.package },
+    });
+    await second.search(alice, spaceId, "bookmark", { limit: 10 });
+    const [after] = await storage.database
+        .snapshot()
+        .read(searchDocumentTable)
+        .findMany({ where: { type: "task" } });
+    expect(after?.title).toBe("Bookmark kept");
 });
