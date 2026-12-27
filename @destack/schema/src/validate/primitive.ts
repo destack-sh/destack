@@ -23,6 +23,58 @@ const NULLABLE = new WeakMap<z.core.$ZodType, z.ZodNullable>();
 /** Cached exact-optional wrappers keyed by their immutable inner schema. */
 const EXACT_OPTIONAL = new WeakMap<z.core.$ZodType, z.ZodExactOptional>();
 
+/** Cached array schemas keyed by their immutable element schema. */
+const ARRAY = new WeakMap<z.core.$ZodType, z.ZodArray>();
+
+/** The most cached single-value literal schemas, keeping module-level caches bounded. */
+const LITERAL_CAPACITY = 512;
+
+/** The most cached minimum bounds per canonical primitive schema. */
+const BOUND_CAPACITY = 64;
+
+/** Cached single-value literal schemas keyed by their primitive value. */
+const LITERAL = new Map<string | number | boolean, z.ZodLiteral>();
+
+/** Reuse cached nullable and exact-optional wrappers on a canonical immutable schema. */
+function cacheWrappers<Inner extends z.ZodType>(target: Inner): Inner {
+    // route method calls to the canonical WeakMap caches
+    return Object.assign(target, {
+        exactOptional: () => exactOptional(target),
+        nullable: () => nullable(target),
+    });
+}
+
+/** Reuse bare minimum-bound clones on a canonical immutable schema. */
+function memoizeBound<Inner extends z.ZodType, Params>(
+    raw: (value: number, parameters?: Params) => Inner,
+): (value: number, parameters?: Params) => Inner {
+    // cache clones without custom error parameters by their numeric bound
+    const cachedByBound = new Map<number, Inner>();
+
+    return (minimum: number, parameters?: Params) => {
+        if (parameters !== undefined) {
+            return raw(minimum, parameters);
+        }
+        let cached = cachedByBound.get(minimum);
+        if (cached === undefined) {
+            cached = cacheWrappers(raw(minimum));
+            if (cachedByBound.size < BOUND_CAPACITY) {
+                cachedByBound.set(minimum, cached);
+            }
+        }
+
+        return cached;
+    };
+}
+
+// reuse cached wrappers and bare minimum checks on canonical primitive singletons
+for (const primitive of Object.values(PRIMITIVES)) {
+    cacheWrappers(primitive);
+}
+PRIMITIVES.string.min = memoizeBound(PRIMITIVES.string.min.bind(PRIMITIVES.string));
+PRIMITIVES.int.min = memoizeBound(PRIMITIVES.int.min.bind(PRIMITIVES.int));
+PRIMITIVES.number.min = memoizeBound(PRIMITIVES.number.min.bind(PRIMITIVES.number));
+
 /** Define a string schema, reusing the canonical singleton when no options are given. */
 export function string(parameters?: Parameters<typeof z.string>[0]): z.ZodString {
     return parameters === undefined ? PRIMITIVES.string : z.string(parameters);
@@ -96,7 +148,7 @@ export function object<Shape extends z.core.$ZodLooseShape>(
     });
 
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- ZodObject constructor matches z.strictObject
-    return created as z.ZodObject<Shape, z.core.$strict>;
+    return cacheWrappers(created as z.ZodObject<Shape, z.core.$strict>);
 }
 
 /** Wrap a schema to accept null, reusing one wrapper per inner schema. */
@@ -125,4 +177,56 @@ export function exactOptional<Inner extends z.core.$ZodType>(
 
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- WeakMap stores z.ZodExactOptional<Inner> per Inner
     return wrapped as z.ZodExactOptional<Inner>;
+}
+
+/** Define an array schema, reusing one wrapper per element schema when no options are given. */
+export function array<Element extends z.core.$ZodType>(
+    element: Element,
+    parameters?: Parameters<typeof z.array>[1],
+): z.ZodArray<Element> {
+    if (parameters !== undefined) {
+        return z.array(element, parameters);
+    }
+
+    // reuse the array schema built for this element schema
+    let wrapped = ARRAY.get(element);
+    if (wrapped === undefined) {
+        wrapped = cacheWrappers(z.array(element));
+        ARRAY.set(element, wrapped);
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- WeakMap stores z.ZodArray<Element> per Element
+    return wrapped as z.ZodArray<Element>;
+}
+
+/** Define a literal schema, reusing one schema per primitive value when no options are given. */
+export function literal<const Value extends z.util.Literal>(
+    value: Value | readonly Value[],
+    parameters?: Parameters<typeof z.literal>[1],
+): z.ZodLiteral<Value> {
+    if (
+        parameters === undefined &&
+        (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    ) {
+        // reuse the literal schema built for this primitive value
+        let cached = LITERAL.get(value);
+        if (cached === undefined) {
+            cached = cacheWrappers(z.literal(value));
+            if (LITERAL.size < LITERAL_CAPACITY) {
+                LITERAL.set(value, cached);
+            }
+        }
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Map stores z.ZodLiteral<Value> per primitive Value
+        return cached as z.ZodLiteral<Value>;
+    }
+
+    // forward arrays and parameterized literals directly to zod
+    if (Array.isArray(value)) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Array.isArray narrows readonly Value[] to any[]
+        return z.literal(value as readonly Value[], parameters);
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- non-array branch holds a single Value
+    return z.literal(value as Value, parameters);
 }
