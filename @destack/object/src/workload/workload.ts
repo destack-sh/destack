@@ -130,9 +130,9 @@ export interface ExportReference {
  * A function of the host that a run of an export may call by its name.
  *
  * The signal aborts once the run ends.
- * The run waits for its calls to settle.
+ * The run waits for its calls to settle, and reads a response with its body as text.
  */
-export type RunImport = (input: JsonObject, signal: AbortSignal) => Promise<JsonValue>;
+export type RunImport = (input: JsonObject, signal: AbortSignal) => Promise<JsonValue | Response>;
 
 /** The context an installation's server runs in: its build, bindings, keys and egress. */
 export interface ServerContext {
@@ -173,12 +173,17 @@ export interface ServerContext {
     readonly url: string;
     /** The origin of the universe the installation lives in. */
     readonly universe: string;
-    /** Run an export of a package the space runs once, absent outside the space's store. */
+    /**
+     * Run an export of a package the space runs once, absent outside the space's store.
+     *
+     * Runs for different accounts share an isolate only in a release of the machine's publishers.
+     */
     readonly run?: (
         packageId: PackageId,
         reference: ExportReference,
         input: readonly JsonValue[],
         imports: Readonly<Record<string, RunImport>>,
+        account: string,
     ) => Promise<JsonValue>;
     /** The clock, network and randomness the installation runs in. */
     readonly environment: Environment;
