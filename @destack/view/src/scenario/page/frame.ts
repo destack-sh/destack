@@ -2,7 +2,6 @@ import type { PackageId } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
-import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
@@ -15,7 +14,7 @@ import { useEnvironment, ViewMountContext } from "../../page/context.ts";
 import { ViewState } from "../../declare/state.ts";
 import { Errored } from "../../solid/flow.ts";
 import { type PropertiesOf, Scenario, type ScenarioLayout } from "@destack/scenario";
-import { CallStep } from "@destack/object";
+import { CallStep, type ObjectType } from "@destack/object";
 import type { Globals } from "../interaction.ts";
 import { View } from "../../declare/view.ts";
 import { MemorySpace, MemoryView, type MemoryViewProperties } from "./memory.ts";
@@ -374,13 +373,25 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
     if (scenario.of instanceof View) {
         const part = scenario.render;
 
-        // open the packages' types, taking the view's own code for one without any
+        // open the packages' types, keeping the view's own code of each method without any
         const own = scenario.of.objects;
         const declared = present(frame.objects, "the object types of the page's packages");
         const packaged = declared.map((object) => {
-            const isCoded = Object.keys(object.phases).length > 0;
+            // find code of the view that the package lacks
+            const given = own.find((each) => each.same(object));
+            const isCoded = Object.keys(given?.phases ?? {}).some(
+                (name) => !(name in object.phases),
+            );
+            if (given === undefined || !isCoded) {
+                return object;
+            }
 
-            return (isCoded ? undefined : own.find((each) => each.same(object))) ?? object;
+            // implement the view's type with the package's handlers
+            const methods = Object.entries(object.methods).flatMap(([name, { phases }]) =>
+                phases === undefined ? [] : [[name, phases] as const],
+            );
+
+            return given.implement({ methods: Object.fromEntries(methods) });
         });
 
         // add the view's other types, which a fixture view declares outside the packages
