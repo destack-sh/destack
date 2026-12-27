@@ -79,3 +79,11 @@ test("paint swatches by depth", () => {
         ),
     ).toEqual(["\x1b[38;2;229;72;77mx\x1b[39m", "\x1b[38;5;167mx\x1b[39m"]);
 });
+
+test("read an empty NO_COLOR as unset", () => {
+    const line = (variables: Readonly<Record<string, string>>) =>
+        open(true, variables).line("done", PUBLISHED);
+
+    expect(line({ NO_COLOR: "" })).toBe(line({}));
+    expect(line({ NO_COLOR: "1" })).toBe("  ✓  “Notes” published");
+});

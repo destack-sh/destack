@@ -45,6 +45,13 @@ const CUBE_LEVELS: readonly number[] = [0, 95, 135, 175, 215, 255];
  */
 const ACCESSIBLE = "ACCESSIBLE";
 
+/**
+ * The variable that asks programs for output without color, set to any value but an empty one.
+ *
+ * Its source is https://no-color.org.
+ */
+const NO_COLOR = "NO_COLOR";
+
 /** The index of the 256-colour palette's cube, after the 16 system colours. */
 const CUBE_START = 16;
 
@@ -127,7 +134,7 @@ export class Terminal implements AsyncDisposable {
             timeZone: environment.timeZone,
             bidiIsolation: "none",
         });
-        const isColored = this.isTerminal && running.variables["NO_COLOR"] === undefined;
+        const isColored = this.isTerminal && (running.variables[NO_COLOR] ?? "") === "";
         this.style = isColored
             ? (format, text) => styleText(format, text, { validateStream: false })
             : plain;
