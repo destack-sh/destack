@@ -13,6 +13,8 @@ export const OriginPath = {
     request: "/.destack/request",
     /** Register the browser as the person's client. */
     session: "/.destack/session",
+    /** Clear what the browser stored at the origin once its person signed out, then return. */
+    end: "/.destack/session/end",
     /** Bind the origin's session to the browser's key. */
     bind: "/.destack/session/bind",
     /** Register the client's key. */
