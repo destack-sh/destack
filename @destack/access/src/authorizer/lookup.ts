@@ -26,6 +26,9 @@ import { Rule } from "./rule.ts";
 /** The columns of a reference: package, type, scope and identifier. */
 const REFERENCE_COLUMNS = 4;
 
+/** The most SELECTs in one compound that the SQLite of a Durable Object takes, as measured. */
+const MAX_TERMS = 5;
+
 /** The search for the rows of a table that a caller has a permission on. */
 export class Lookup {
     /** The authorizer whose policies and mappings the lookup follows. */
@@ -99,11 +102,13 @@ export class Lookup {
         if (!(await this.#snapshot.isCurrentIn(decidingTables))) {
             return extent === "all" ? sql`false` : sql`true`;
         }
+        // look up the narrowest permissions alone, where the check decides the rows
+        const asked = extent === "some" ? this.#authorizer.schema.graph.narrowest(open) : open;
         const conditions = await Promise.all(
-            open.map((permission) => this.#condition(permission, mapping, row, extent, isHome)),
+            asked.map((permission) => this.#condition(permission, mapping, row, extent, isHome)),
         );
 
-        return sql`(${sql.join([Rule.typed(mapping, row), ...conditions], sql` AND `)})`;
+        return combine([Rule.typed(mapping, row), ...conditions], "AND");
     }
 
     /** Match the rows with one permission, for sure or perhaps. */
@@ -163,7 +168,7 @@ export class Lookup {
         }
         const grant = this.#grant(permission, types, mapping, row, extent, isHome);
 
-        return sql`((${conditions.length === 0 ? sql`false` : sql.join(conditions, sql` OR `)}) AND ${grant})`;
+        return sql`((${conditions.length === 0 ? sql`false` : combine(conditions, "OR")}) AND ${grant})`;
     }
 
     /** Match the open rows, for sure or perhaps. */
@@ -218,7 +223,7 @@ export class Lookup {
         }
 
         return sql`(${own} AND NOT EXISTS (${this.#walk(up, leads, steps)}
-            SELECT 1 FROM ${up} WHERE ${sql.join(closed, sql` OR `)}))`;
+            SELECT 1 FROM ${up} WHERE ${combine(closed, "OR")}))`;
     }
 
     /** Match a walk at a private or missing object of a type. */
@@ -276,7 +281,7 @@ export class Lookup {
             }),
         ];
 
-        return sql`EXISTS (${this.#walk(up, [start], steps)} SELECT 1 FROM ${up} WHERE ${sql.join(matches, sql` OR `)})`;
+        return sql`EXISTS (${this.#walk(up, [start], steps)} SELECT 1 FROM ${up} WHERE ${combine(matches, "OR")})`;
     }
 
     /** Match the rows below the caller's shares, from the shares down. */
@@ -459,17 +464,40 @@ export class Lookup {
 
     /** Walk along some steps from some starts. */
     #walk(at: SQLWrapper, starts: readonly SQL[], steps: readonly SQL[]): SQL {
-        // join the steps laterally in PostgreSQL
-        const next =
-            steps.length === 0
-                ? []
-                : this.#snapshot.database.dialect === "sqlite"
-                  ? steps
-                  : [
-                        sql`SELECT step.* FROM ${at} CROSS JOIN LATERAL (${sql.join(steps, sql` UNION ALL `)}) AS step`,
-                    ];
+        // start from all at once, and join the steps from each object beside it
+        const start = sql`SELECT * FROM (${Lookup.#union(starts)}) AS start`;
+        const terms = steps.length === 0 ? [start] : [start, this.#beside(at, steps)];
 
-        return sql`WITH RECURSIVE ${at}(package, type, scope, id) AS (${sql.join([...starts, ...next], sql` UNION `)})`;
+        return sql`WITH RECURSIVE ${at}(package, type, scope, id) AS (${sql.join(terms, sql` UNION `)})`;
+    }
+
+    /** Select what some steps lead to from each object that a walk is at. */
+    #beside(at: SQLWrapper, steps: readonly SQL[]): SQL {
+        // join them laterally in PostgreSQL, and through one JSON value for each object in SQLite
+        const step = sql.identifier("step");
+        const next = Lookup.#union(steps);
+        if (this.#snapshot.database.dialect !== "sqlite") {
+            return sql`SELECT ${step}.* FROM ${at} CROSS JOIN LATERAL (${next}) AS ${step}`;
+        }
+        const found = sql`(SELECT json_group_array(json_array(package, type, scope, id)) FROM (${next}) AS next)`;
+
+        return sql`SELECT ${Lookup.#elements(step, REFERENCE_COLUMNS)} FROM ${at} CROSS JOIN ${jsonElements(found, "step")}`;
+    }
+
+    /** Join some selects of references, nested in groups that one compound takes. */
+    static #union(selects: readonly SQL[]): SQL {
+        // join as many as one compound takes
+        if (selects.length <= MAX_TERMS) {
+            return sql.join([...selects], sql` UNION ALL `);
+        }
+
+        // join a group of them in each term
+        const size = Math.ceil(selects.length / MAX_TERMS);
+        const groups = Array.from({ length: Math.ceil(selects.length / size) }, (_, group) =>
+            Lookup.#union(selects.slice(group * size, (group + 1) * size)),
+        );
+
+        return Lookup.#union(groups.map((group) => sql`SELECT * FROM (${group}) AS part`));
     }
 
     /** Select the object that an arrow leads to from a row. */
@@ -487,8 +515,8 @@ export class Lookup {
             const { packageId, name } = mapping.policy.definition;
             const link = this.#alias(accessRelationship);
 
-            return sql`SELECT ${link.subjectPackageId}, ${link.subjectType}, ${link.subjectScope}, ${link.subjectId}
-                FROM ${this.#beside(up, link)}
+            return sql`SELECT ${link.subjectPackageId} AS package, ${link.subjectType} AS type, ${link.subjectScope} AS scope, ${link.subjectId} AS id
+                FROM ${this.#from(link)}
                 WHERE ${Lookup.#isOf(up, mapping)} AND ${link.objectPackageId} = ${packageId} AND ${link.objectType} = ${name}
                     AND ${link.objectScope} = ${up}.scope AND ${link.objectId} = ${up}.id AND ${link.relation} = ${arrow.link}`;
         }
@@ -497,7 +525,7 @@ export class Lookup {
         const object = this.#alias(mapping.table);
         const { packageId, type, scope, id } = this.#target(arrow, mapping, object);
 
-        return sql`SELECT ${packageId}, ${type}, ${scope}, ${id} FROM ${this.#beside(up, object)}
+        return sql`SELECT ${packageId} AS package, ${type} AS type, ${scope} AS scope, ${id} AS id FROM ${this.#from(object)}
             WHERE ${Lookup.#isOf(up, mapping)} AND ${Lookup.#isAt(up, mapping, object)}`;
     }
 
@@ -508,8 +536,8 @@ export class Lookup {
         if (arrow.link !== undefined) {
             const link = this.#alias(accessRelationship);
 
-            return sql`SELECT ${link.objectPackageId}, ${link.objectType}, ${link.objectScope}, ${link.objectId}
-                FROM ${this.#beside(down, link)}
+            return sql`SELECT ${link.objectPackageId} AS package, ${link.objectType} AS type, ${link.objectScope} AS scope, ${link.objectId} AS id
+                FROM ${this.#from(link)}
                 WHERE ${Lookup.#isOf(down, arrow.target)} AND ${link.objectPackageId} = ${packageId} AND ${link.objectType} = ${name}
                     AND ${link.relation} = ${arrow.link} AND ${link.subjectPackageId} = ${down}.package AND ${link.subjectType} = ${down}.type
                     AND ${link.subjectScope} = ${down}.scope AND ${link.subjectId} = ${down}.id`;
@@ -533,7 +561,7 @@ export class Lookup {
                           : sql` AND ${TableMapping.scopeColumn(object, mapping)} = ${down}.scope`
                   }`;
 
-        return sql`${Lookup.#reference(mapping, object)} FROM ${this.#beside(down, object)}
+        return sql`${Lookup.#reference(mapping, object)} FROM ${this.#from(object)}
             WHERE ${refers} AND ${TableMapping.column(object, arrow.id)} = ${id} AND ${Rule.typed(mapping, object)}`;
     }
 
@@ -585,7 +613,7 @@ export class Lookup {
     static #reference(mapping: TableMapping, object: Table): SQL {
         const { packageId, name } = mapping.policy.definition;
 
-        return sql`SELECT CAST(${packageId} AS TEXT), CAST(${name} AS TEXT), CAST(${TableMapping.scopeColumn(object, mapping)} AS TEXT), CAST(${TableMapping.column(object, mapping.id)} AS TEXT)`;
+        return sql`SELECT CAST(${packageId} AS TEXT) AS package, CAST(${name} AS TEXT) AS type, CAST(${TableMapping.scopeColumn(object, mapping)} AS TEXT) AS scope, CAST(${TableMapping.column(object, mapping.id)} AS TEXT) AS id`;
     }
 
     /** Write a type as one text, as a walk's columns joined. */
@@ -635,24 +663,23 @@ export class Lookup {
     /** Select some tuples as rows. */
     static #tuples(tuples: readonly (readonly string[])[], width: number): SQL {
         const each = sql.identifier("each");
+
+        return sql`SELECT ${Lookup.#elements(each, width)} FROM ${jsonElements(sql`${JSON.stringify(tuples)}`, "each")}`;
+    }
+
+    /** Read the columns of a tuple in JSON. */
+    static #elements(tuple: SQLWrapper, width: number): SQL {
         const values = Array.from(
             { length: width },
-            (_, position) => sql`${each}.value ->> ${sql.raw(String(position))}`,
+            (_, position) => sql`${tuple}.value ->> ${sql.raw(String(position))}`,
         );
 
-        return sql`SELECT ${sql.join(values, sql`, `)} FROM ${jsonElements(sql`${JSON.stringify(tuples)}`, "each")}`;
+        return sql.join(values, sql`, `);
     }
 
     /** Name a table for one place of the statement. */
     #alias<Definition extends Table>(table: Definition) {
         return this.#rule.alias(table, "a");
-    }
-
-    /** Read a named table after a walk. */
-    #beside(at: SQLWrapper, table: Table): SQL {
-        const from = this.#from(table);
-
-        return this.#snapshot.database.dialect === "sqlite" ? sql`${at} CROSS JOIN ${from}` : from;
     }
 
     /** Read a named table and record it for commit conflicts. */

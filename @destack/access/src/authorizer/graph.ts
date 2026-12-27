@@ -379,6 +379,26 @@ export class Graph {
         return flat;
     }
 
+    /** Leave out the permissions that allow whatever another one of the list allows. */
+    narrowest(permissions: readonly PermissionReference[]): readonly PermissionReference[] {
+        // read whether a permission's unions take another one
+        const isTaking = (wide: PermissionReference, narrow: PermissionReference) =>
+            this.union(wide).permissions.some(
+                (each) => PermissionReference.key(each) === PermissionReference.key(narrow),
+            );
+
+        // keep the first of two that take each other
+        return permissions.filter(
+            (wide, index) =>
+                !permissions.some(
+                    (narrow, at) =>
+                        at !== index &&
+                        isTaking(wide, narrow) &&
+                        (at < index || !isTaking(narrow, wide)),
+                ),
+        );
+    }
+
     /** List a permission and those of the same object that its unions take. */
     #united(permission: PermissionReference): readonly PermissionReference[] {
         const names = new Set([permission.name]);

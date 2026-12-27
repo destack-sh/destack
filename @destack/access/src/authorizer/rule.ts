@@ -1,6 +1,7 @@
 import { type ObjectReference, Scope } from "@destack/sync";
 import {
     alias,
+    combine,
     listed,
     Predicate,
     ROW_POSITION,
@@ -61,14 +62,14 @@ export const Reach = {
         // match any child's rows
         const conditions = reaches.filter((reach): reach is SQL => reach !== "all");
 
-        return conditions.length === 0 ? sql`false` : sql`(${sql.join(conditions, sql` OR `)})`;
+        return conditions.length === 0 ? sql`false` : combine(conditions, "OR");
     },
 
     /** Intersect reaches: all while every child reaches all, else their conditions. */
     intersection(reaches: readonly Reach[]): Reach {
         const conditions = reaches.filter((reach): reach is SQL => reach !== "all");
 
-        return conditions.length === 0 ? "all" : sql`(${sql.join(conditions, sql` AND `)})`;
+        return conditions.length === 0 ? "all" : combine(conditions, "AND");
     },
 };
 
@@ -358,7 +359,7 @@ export class Rule {
                 AND ${relationship.subjectType} = ${type.type} AND ${isSet} AND ${isAny})`;
         });
 
-        return accepted.length === 0 ? sql`false` : sql`(${sql.join(accepted, sql` OR `)})`;
+        return accepted.length === 0 ? sql`false` : combine(accepted, "OR");
     }
 
     /** Match a field's subject against the caller: typed columns, or an identifier of one type. */

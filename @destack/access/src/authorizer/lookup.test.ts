@@ -660,7 +660,61 @@ test("match every row of an owner's space without a walk", async () => {
     // expect the scope alone, without a type the remarks can be on
     const { text: written, tables: read } = render(candidates, "sqlite");
     expect({ written, read }).toEqual({
-        written: `(true AND (("destack__access__lookup_remark"."scope" IN (SELECT value FROM json_each(?1))) AND true))`,
+        written: `(true AND ((("destack__access__lookup_remark"."scope" IN (SELECT value FROM json_each(?1)))) AND true))`,
         read: ["destack__access__lookup_remark"],
+    });
+});
+
+test("walk along any number of types in compounds of five terms", async () => {
+    // open an empty space, whose objects a guest finds along many types
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const definition = defineDatabase({ name: "lookup", tables: stored });
+    const storage = await TestDatabase.create(definition, { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const snapshot = database.snapshot();
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
+    const authorizer = new Authorizer(
+        [space, group, folder, task, result, remark, link, notice, visit],
+        mappings,
+        { tables: new Set(stored) },
+    );
+    const context = AccessContext.of(Caller.of(nth(PEOPLE, 0)), NOW);
+    const access = await authorizer.resolve(snapshot, "personal", context);
+    const permission = remark.permission("read");
+    const candidates = await authorizer.candidates(snapshot, [permission], access, "some");
+
+    // count the terms of each compound, by the depth of its parentheses
+    const { text: written } = render(candidates, database.dialect);
+    const compounds = new Map<string, number>();
+    const parentheses: number[] = [];
+    for (const [index, token] of [...written.matchAll(/[()]|\bUNION\b/gu)].entries()) {
+        if (token[0] === "(") {
+            parentheses.push(index);
+        } else if (token[0] === ")") {
+            parentheses.pop();
+        } else {
+            const at = parentheses.join(".");
+            compounds.set(at, (compounds.get(at) ?? 1) + 1);
+        }
+    }
+
+    // ask for a permission beside one that takes it, whose walk would be the same again
+    const statement = async (names: readonly ("read" | "write")[]) => {
+        const asked = names.map((name) => folder.permission(name));
+        const found = await authorizer.candidates(snapshot, asked, access, "some");
+
+        return render(found, database.dialect).text;
+    };
+    const beside = await statement(["read", "write"]);
+
+    // expect the most that a Durable Object takes, and the narrower permission's walk alone
+    expect({ terms: Math.max(...compounds.values()), beside }).toEqual({
+        terms: 5,
+        beside: await statement(["write"]),
     });
 });
