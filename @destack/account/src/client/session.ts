@@ -17,7 +17,7 @@ import {
     ObjectCollection,
     ObjectConnection,
 } from "@destack/object/client";
-import { AssuranceDenial, type Grant, GrantPermission, type StepUp } from "@destack/access";
+import { AssuranceDenial, Grant, GrantPermission, type StepUp } from "@destack/access";
 import { Failure } from "@destack/error";
 import type { PackageId } from "@destack/package";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -185,7 +185,13 @@ export class Session<Principal extends Credential = Credential> {
             // resolve a refusal the person answers, signing the calls after it as they resolved it
             const failure = CallError.of(refused);
             const resolved =
-                failure === undefined ? undefined : await this.answer(Failure.of(failure), consent);
+                failure === undefined
+                    ? undefined
+                    : await this.answer(
+                          Failure.of(failure),
+                          consent,
+                          (await (placed ?? placing())).binding.partition ?? "universe",
+                      );
             if (resolved === undefined) {
                 return false;
             }
@@ -239,7 +245,9 @@ export class Session<Principal extends Credential = Credential> {
             });
         const response = await routed(copy());
         const refusal = response.ok ? undefined : await Failure.read(response.clone());
-        const resolved = refusal === undefined ? undefined : await this.answer(refusal, consent);
+        const asker = Session.#binding(host).partition ?? "universe";
+        const resolved =
+            refusal === undefined ? undefined : await this.answer(refusal, consent, asker);
         if (resolved === undefined) {
             return response;
         } else if (resolved.stepUp !== undefined) {
@@ -249,11 +257,12 @@ export class Session<Principal extends Credential = Credential> {
         return await routed(copy());
     }
 
-    /** Resolve a refusal the person answers: step up, or decide and grant what it asks. */
+    /** Resolve a refusal the person answers: step up, or grant what the asker may ask. */
     async answer(
         this: Session<UserIdentity>,
         refusal: Failure,
         consent: SessionConsent,
+        asker: "universe" | PartitionId,
     ): Promise<{ readonly session: Session<UserIdentity>; readonly stepUp?: StepUp } | undefined> {
         // sign the person in again as a step-up asks
         const { decide, elevate } = consent;
@@ -273,6 +282,11 @@ export class Session<Principal extends Credential = Credential> {
             return undefined;
         }
 
+        // refuse a server that asks for another space, or for what only the person's own apps may have
+        if (asker !== "universe") {
+            await this.#requireAsker(asked, asker);
+        }
+
         // ask the person for what needs consent
         const due = ConsentRequest.consent(asked, {
             person: this.credential.subject.id,
@@ -290,6 +304,33 @@ export class Session<Principal extends Credential = Credential> {
         await this.grant(asked.delegate, permissions);
 
         return { session: this };
+    }
+
+    /** Refuse a request that a partition's server may not make. */
+    async #requireAsker(
+        this: Session<UserIdentity>,
+        request: ConsentRequest,
+        asker: PartitionId,
+    ): Promise<void> {
+        // refuse a request for another space
+        const spaceId = account.identifies(asker) ? Account.home(asker) : asker;
+        const requested = schema
+            .identifier("space")
+            .safeParse(Grant.spaceId(request.delegate)).data;
+        if (requested === undefined || requested !== spaceId) {
+            throw AccountError.of(
+                "DELEGATE_DENIED",
+                `delegate is forbidden: '${asker}' asks for another space`,
+            );
+        }
+
+        // refuse what only an installation in the person's own account may have
+        const spaces = await this.client(accountPackage).space.findMany({
+            scope: EVERY_SCOPE,
+            where: { id: requested },
+        });
+        const { scope } = present(spaces[0], `the space '${requested}'`);
+        ConsentRequest.require(request, this.credential.subject.id, scope);
     }
 
     /** Read the person's unexpiring grant to a delegate, absent without one. */
