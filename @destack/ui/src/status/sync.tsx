@@ -178,7 +178,7 @@ export function SyncStatus(): JSX.Element {
         else if (connection === "offline" && count > 0) {
             return {
                 text: locale().render(
-                    t`${plural(count, { one: "# waiting", other: "# waiting" })}`,
+                    t`${plural(count, { one: "# change not saved yet", other: "# changes not saved yet" })}`,
                 ),
                 icon: "cloud-off",
                 tone: "warning",

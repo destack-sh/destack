@@ -5544,16 +5544,6 @@
             "locations": ["src/value-field/color.tsx"],
             "translation": "Farbe {$p0}"
         },
-        "354xgq13nldz1": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} waiting}}",
-                "* {{{$p0} waiting}}"
-            ],
-            "locations": ["src/status/sync.tsx"],
-            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} wartend}} * {{{$p0} wartend}}"
-        },
         "356ueqkap8ohk": {
             "source": "Removed",
             "context": "option",

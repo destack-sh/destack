@@ -33,7 +33,7 @@ export const syncEditOffline = defineScenario({
     ],
     then: [
         { count: { text: "Rename Deploys!" }, is: 1 },
-        { count: { role: "button", name: "1 waiting" }, is: 1 },
+        { count: { role: "button", name: "1 change not saved yet" }, is: 1 },
     ],
 });
 
