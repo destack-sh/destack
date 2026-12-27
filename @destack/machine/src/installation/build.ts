@@ -1,6 +1,6 @@
 import type { RevisionOptions } from "./target.ts";
 import { Caller, principal } from "@destack/access";
-import { BuildStore, BuildStoreServer } from "@destack/build/store";
+import { BuildOrigin, BuildStore, BuildStoreServer } from "@destack/build/store";
 import {
     Limits,
     type MethodCallOf,
@@ -55,9 +55,22 @@ export interface BuildOptions {
     ) => Promise<readonly PackageRelease[]>;
 }
 
-/** Take a machine's pushes of builds into the space's builds, for a build's image to reference. */
+/** Serve the space's builds to the runner of a build, which pushes what it compiles. */
 export function pushMount(builds: BuildStore): MountFetch {
     return async (request, admitted, _context, store) => {
+        // refuse a machine that compiles nothing for the space now
+        const id = schema.identifier("machine").parse(admitted.subject.id);
+        const running = await store.database
+            .snapshot()
+            .read(build.table)
+            .findFirst({ where: { state: "running", runner: { id } } });
+        if (running === undefined) {
+            throw InstallationError.of(
+                "PUSH_DENIED",
+                `push of machine '${id}' is forbidden: runs no build of the space`,
+            );
+        }
+
         // refuse a machine past its rate, saying when the next write is due
         const now = store.clock.now();
         const caller = Subject.key(admitted.subject);
@@ -79,7 +92,7 @@ export function pushMount(builds: BuildStore): MountFetch {
                     "build for a machine to pull not found",
                 );
             },
-            push: async () => {},
+            push: async () => BuildOrigin.machine,
         });
 
         return await server.fetch(request);
@@ -250,17 +263,6 @@ export function buildServer(options: BuildOptions): ObjectServer<typeof build> {
                             )),
                         ],
                     };
-                },
-                handle: async (context) => context.prepared,
-            },
-            push: {
-                prepare: async (context) => {
-                    // push a succeeded build's image and its builds to its account's registry before the transaction
-                    const image = Build.image(context.target);
-                    const { machine, builds } = options.space;
-                    await machine.cache.push(builds, image, context.input.account.id);
-
-                    return { image };
                 },
                 handle: async (context) => context.prepared,
             },

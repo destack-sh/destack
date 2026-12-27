@@ -5,13 +5,22 @@ import { expect, test, refusal } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "@destack/db/test";
 import { Build, build, installationRevision, BuildSource } from "@destack/installation/object";
-import { NOTES_RELEASE, fixtureSource, ids, insertInstallation, TestSpace } from "../test/index.ts";
-import { fixtureGraph } from "@destack/build/test";
+import {
+    NOTES_RELEASE,
+    fixtureBuild,
+    fixtureSource,
+    ids,
+    insertInstallation,
+    TestSpace,
+} from "../test/index.ts";
+import { fixtureGraph, TestBuildStore } from "@destack/build/test";
+import { BuildOrigin, type BuildStore, RemoteBuildStore } from "@destack/build/store";
+import { TEST_ORIGIN } from "@destack/object/test";
 import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
-import { BuildReader, BuildImage } from "@destack/package/manifest";
+import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/manifest";
-import installationPackage from "@destack/installation/package";
+import installationPackage, { PUSH_PATH } from "@destack/installation/package";
 import { InstallationError } from "@destack/installation/error";
 import { graph } from "@destack/package";
 
@@ -228,7 +237,7 @@ async function buildServer() {
 
 test("run builds on the runner", async () => {
     // create the fixture commit's build twice, then once more for its Workers output alone
-    const { fixture, owner, runner, machine, create } = await buildServer();
+    const { fixture, owner, machine, create } = await buildServer();
     const created = await create();
     const again = await create();
     const workers = await owner.build.create({
@@ -238,15 +247,6 @@ test("run builds on the runner", async () => {
     });
     const target = { spaceId: ids.space, id: created.id };
     const step = await fixture.compileStep(created.id);
-
-    // refuse pushing it unfinished
-    const push = (as: typeof owner, id: typeof created.id) =>
-        as.build.push({
-            spaceId: ids.space,
-            id,
-            account: fixture.accountReference,
-        });
-    const unfinished = await refusal(push(owner, created.id));
 
     // push the build's files, manifest, image and graph into the space's builds, then complete
     const reader = await writeBuild();
@@ -273,11 +273,6 @@ test("run builds on the runner", async () => {
     const space = await fixture.builds();
     const stored = await space.image(image);
     const readBack = await space.contents(stored.root);
-
-    // push it as the runner and as the owner
-    const asRunner = await refusal(push(runner, created.id));
-    const pushed = await push(owner, created.id);
-    const isInRegistry = await fixture.isPushed(image);
 
     // end the Workers build's compile as its owner, then complete it as the runner with an image never pushed
     const ended = workers;
@@ -312,14 +307,10 @@ test("run builds on the runner", async () => {
         reused: [again.id === created.id, workers.id === created.id],
         created: created.state,
         runner: step.runner,
-        unfinished,
         uploaded: [...uploaded].toSorted(),
         finished: [finished.state, finished.outputs, finished.commit, image],
         stored,
         read: [readBack.manifest, await readBack.files()],
-        asRunner,
-        pushed,
-        isInRegistry,
         ownerEnd,
         unpushed: [unpushed.state, unpushed.failure],
         failed: [failed.state, failed.failure],
@@ -329,23 +320,11 @@ test("run builds on the runner", async () => {
         reused: [true, false],
         created: "running",
         runner: principal.machine.reference(Scope.universe.id, fixture.machine.id),
-        unfinished: [
-            "SERVICE_UNAVAILABLE",
-            "BUILD_UNAVAILABLE",
-            `build '${created.id}' is unavailable: 'running'`,
-        ],
         // upload the objects the space lacks, leaving out those its machine ships
         uploaded: lacking,
         finished: ["succeeded", OUTPUTS, fixtureSource().commit, imageDigest],
         stored: expected,
         read: [reader.manifest, await reader.files()],
-        asRunner: [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            `permission 'build.push' is forbidden: machine '${machine.subject.scope}/${machine.subject.id}' cannot push build '${ids.space}/${created.id}'`,
-        ],
-        pushed: { image },
-        isInRegistry: true,
         ownerEnd: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
@@ -367,6 +346,91 @@ test("run builds on the runner", async () => {
             `cannot cancel build '${failing.id}': 'failed'`,
         ],
     });
+});
+
+/** Compose the refusal of a machine that runs no build of the space. */
+function denial(id: string): readonly string[] {
+    return [
+        "FORBIDDEN",
+        "PUSH_DENIED",
+        `push of machine '${id}' is forbidden: runs no build of the space`,
+    ];
+}
+
+test("accept builds from the runner of a running build", async () => {
+    // start a build, and enroll a computer of another person
+    const { fixture, machine, create } = await buildServer();
+    const created = await create();
+    await fixture.compileStep(created.id);
+    const stranger = await fixture.universe.signIn("stranger@example.test");
+    const enrolled = await fixture.universe.enroll(
+        stranger,
+        stranger.account,
+        "http://stranger.test/",
+    );
+    const computer = await TestSpace.empty({ world: fixture, owner: stranger, machine: enrolled });
+
+    // push an image as that computer, as the runner, and as the runner after the build
+    await using store = await TestBuildStore.create(fixture.machine.environment);
+    const root = await store.putIndexed(await writeBuild());
+    const image = await store.putImage(BuildImage.of(root));
+    const builds = await fixture.builds();
+    const push = async (url: string, fetch: (request: Request) => Promise<Response>) => {
+        const pushing = new RemoteBuildStore(`${url}${PUSH_PATH}/`, fetch);
+        const pushed = await refusal(pushing.push(store, [image]));
+
+        return { pushed, isStored: await builds.contains(image) };
+    };
+    const remote = await computer.machine.options(installationPackage, ids.space);
+    const local = machine.endpoint(installationPackage);
+    const other = await push(remote.url, remote.fetch);
+    const running = await push(TEST_ORIGIN, local.fetch);
+    const output = { image, outputs: OUTPUTS };
+    await fixture.endCompile(machine, created.id, { method: "complete", output });
+    await fixture.finished(created.id);
+    const ended = await push(TEST_ORIGIN, local.fetch);
+
+    // load what the space built from its own builds
+    const partition = await fixture.space;
+    const { id } = BuildManifest.package(await store.get(root));
+    const loaded = await partition.pull(id, image);
+    expect({ other, running, ended, loaded: loaded.root }).toEqual({
+        other: { pushed: denial(enrolled.id), isStored: false },
+        running: { pushed: "done", isStored: true },
+        ended: { pushed: denial(fixture.machine.id), isStored: true },
+        loaded: root,
+    });
+});
+
+test("load a release from its forge", async () => {
+    // publish a build, and store the same image with one more file in the space's own builds
+    const { fixture } = await buildServer();
+    const { crypto } = testHost();
+    const reader = await fixtureBuild(PACKAGE.id, "2026.9.0", crypto);
+    const image = await fixture.publish(reader);
+    await using store = await TestBuildStore.create(fixture.machine.environment);
+    const root = await store.putIndexed(reader);
+    const same = await store.putImage(
+        await BuildImage.hoisted(root, {}, (digest) => store.get(digest)),
+    );
+    const bytes = new TextEncoder().encode("a note");
+    await store.attachBytes(same, [{ path: "note.txt", bytes, mediaType: "text/plain" }]);
+    const partition = await fixture.space;
+    const asked = { kind: "image", digest: image } as const;
+    await partition.builds.pull(store, asked, "all", BuildOrigin.machine);
+
+    // load it, which takes the forge's files alone
+    const { id } = BuildManifest.package(reader.manifest);
+    await partition.pull(id, image);
+    const paths = async (builds: BuildStore) =>
+        (await builds.attachments(image))
+            .map((file) => file.path)
+            .filter((path) => path === "note.txt");
+    expect({
+        same,
+        own: await paths(partition.builds),
+        machine: await paths(partition.machine.builds),
+    }).toEqual({ same: image, own: ["note.txt"], machine: [] });
 });
 
 test("refuse a space without a runner", async () => {

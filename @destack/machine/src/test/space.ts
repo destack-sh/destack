@@ -1655,20 +1655,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return TestSpace.#client(await this.#openedHome(), handle);
     }
 
-    /** Report whether the region's forge stores an image complete below the fixtures' handle. */
-    async isPushed(image: Digest): Promise<boolean> {
-        // ask the uploads below the account's handle
-        const home = await this.#openedHome();
-        const builds = `${await TestSpace.#forgeUrl(home)}${registryPackage.mounts.builds.path}`;
-        const uploads = new RemoteBuildStore(
-            `${builds}/${FIXTURE_ACCOUNT.handle}/`,
-            TestSpace.#session(home).fetch(registryPackage.id, { partition: home.id }),
-        );
-        const [isStored] = await uploads.complete([{ kind: "image", digest: image }]);
-
-        return isStored === true;
-    }
-
     /** Host an account's home in the space's world on its machine as its owner, with its forge. */
     async home(accountId: Identifier<"account">, owner: TestPerson): Promise<TestSpace> {
         const hosting = { machine: this.#test, defer: this.#defer };
@@ -1938,13 +1924,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         }));
 
         return { distribution, layer };
-    }
-
-    /** Locate the forge in the platform's home: the URL its package's mounts lie below. */
-    static #forgeUrl(home: TestSpace): Promise<string> {
-        const { machine, id } = home;
-
-        return machine.directory.package(id, registryPackage.id, machine.clock.now());
     }
 
     /** Open the session of the fixtures' owner, sending over the home machine's network. */
