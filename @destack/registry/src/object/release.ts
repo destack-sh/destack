@@ -78,6 +78,8 @@ export const release = defineObject(
         }),
         deprecate: method.mutation({
             title: t.context("action")`Deprecate`,
+            success: t`${argument("objects")} deprecated`,
+            failure: t`Could not deprecate ${argument("objects")}`,
             icon: "triangle-exclamation-point",
             permission: "publish",
             input: schema.object({
@@ -87,6 +89,8 @@ export const release = defineObject(
         }),
         yank: method.mutation({
             title: t.context("action")`Yank`,
+            success: t`${argument("objects")} withdrawn`,
+            failure: t`Could not withdraw ${argument("objects")}`,
             icon: "ban",
             permission: "publish",
             input: schema.object({

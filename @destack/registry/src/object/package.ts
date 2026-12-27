@@ -173,6 +173,8 @@ export const packageObject = defineObject(
         /** Publish an account's packages in pushed images, required ones first. */
         publish: method.mutation({
             title: t.context("action")`Publish`,
+            success: t`${argument("objects")} published`,
+            failure: t`Could not publish ${argument("objects")}`,
             icon: "upload",
             permission: "publish",
             target: "scope",

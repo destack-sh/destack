@@ -55,17 +55,37 @@
             "locations": ["src/object/release.ts"],
             "translation": ".input {$count :number} .match $count one {{Release}} * {{Releases}}"
         },
+        "1vynsjsy4g03l": {
+            "source": "{$objects} refreshed",
+            "locations": ["src/object/repository.ts"],
+            "translation": "{$objects} aktualisiert"
+        },
         "1wf9s5etq4bxf": {
             "source": "visibility",
             "context": "label",
             "locations": ["src/object/package.ts", "src/object/repository.ts"],
             "translation": "Sichtbarkeit"
         },
+        "1xxkhpini90gb": {
+            "source": "Could not withdraw {$objects}",
+            "locations": ["src/object/release.ts"],
+            "translation": "{$objects} konnte nicht zurückgezogen werden"
+        },
         "26nj68vp45l9x": {
             "source": "remote",
             "context": "label",
             "locations": ["src/object/repository.ts"],
             "translation": "Remote"
+        },
+        "2b4ngflrpbe8w": {
+            "source": "{$objects} deprecated",
+            "locations": ["src/object/release.ts"],
+            "translation": "{$objects} als veraltet markiert"
+        },
+        "2b6ose7m3bvgq": {
+            "source": "Could not publish {$objects}",
+            "locations": ["src/object/package.ts"],
+            "translation": "{$objects} konnte nicht veröffentlicht werden"
         },
         "2fmc41jtfo5pn": {
             "source": "description",
@@ -78,6 +98,11 @@
             "context": "label",
             "locations": ["src/object/package.ts"],
             "translation": "Titel"
+        },
+        "2kuf3mqnjrosa": {
+            "source": "Could not deprecate {$objects}",
+            "locations": ["src/object/release.ts"],
+            "translation": "{$objects} konnte nicht als veraltet markiert werden"
         },
         "2lih5wcoijwio": {
             "source": "Deprecate",
@@ -107,11 +132,10 @@
             "locations": ["src/object/repository.ts"],
             "translation": "Maschine"
         },
-        "2snxy3wakztk3": {
-            "source": "Report",
-            "context": "action",
-            "locations": ["src/object/repository.ts"],
-            "translation": "Melden"
+        "2was9p73501d9": {
+            "source": "{$objects} published",
+            "locations": ["src/object/package.ts"],
+            "translation": "{$objects} veröffentlicht"
         },
         "36kqa7e3ry4c0": {
             "source": "Publish",
@@ -124,6 +148,11 @@
             "context": "label",
             "locations": ["src/object/repository.ts"],
             "translation": "Authentifizierung"
+        },
+        "3b6ejbhgcoxty": {
+            "source": "Could not refresh {$objects}",
+            "locations": ["src/object/repository.ts"],
+            "translation": "{$objects} konnte nicht aktualisiert werden"
         },
         "3k3oso56hhik6": {
             "source": "provider",
@@ -148,6 +177,11 @@
             "context": "label",
             "locations": ["src/object/package.ts", "src/object/repository.ts"],
             "translation": "Konto"
+        },
+        "dq6drttinfaf": {
+            "source": "{$objects} withdrawn",
+            "locations": ["src/object/release.ts"],
+            "translation": "{$objects} zurückgezogen"
         },
         "h72kxunwm8wa": {
             "source": [

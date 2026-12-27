@@ -317,13 +317,14 @@ export const repository = defineObject(
         /** Observe the origin's references and default branch. */
         refresh: method.mutation({
             title: t.context("action")`Refresh`,
+            success: t`${argument("objects")} refreshed`,
+            failure: t`Could not refresh ${argument("objects")}`,
             icon: "refresh-cw",
             permission: "refresh",
             prepared: GitListing,
         }),
         /** Record the references the repository's machine observed. */
         report: method.mutation({
-            title: t.context("action")`Report`,
             permission: "report",
             input: GitListing,
         }),
