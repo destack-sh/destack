@@ -254,8 +254,9 @@ async function check(
         (await store.image(taken.image)).root === read.root;
 
     // read the package's metadata
-    const [packageFile, declarations, presentation] = await Promise.all([
+    const [packageFile, engine, declarations, presentation] = await Promise.all([
         contents.load(PACKAGE_FILE),
+        contents.engine(),
         contents.declarations(),
         presentationOf(contents),
     ]);
@@ -273,6 +274,7 @@ async function check(
                 commit,
                 version,
                 role: contents.manifest.role,
+                engine,
                 declarations,
                 presentation,
             },

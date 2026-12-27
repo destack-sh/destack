@@ -43,6 +43,8 @@ export const Candidate = schema.object({
     version: schema.string(),
     /** The role its root build declares: a builtin, a library, an app or a host. */
     role: PackageRole,
+    /** The range of engines its root build runs on, `*` for every one. */
+    engine: schema.string(),
     /** Its root build's declarations, with their terms. */
     declarations: schema.array(graph.Declaration).readonly(),
     /** What an npm client lists of the release: install fields and tarball hash. */

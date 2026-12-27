@@ -1,5 +1,5 @@
 import { type Crypto, type FileHandle, type FileSystem, Once } from "@destack/environment";
-import { Digest, JsonValue, present, schema } from "@destack/schema";
+import { Digest, JsonValue, present, schema, Version } from "@destack/schema";
 import { PackageFile, PackagePath } from "../file/file.ts";
 import { Declaration } from "../graph/declaration.ts";
 import { Edge } from "../graph/edge.ts";
@@ -11,11 +11,20 @@ import { PackageLocation, BuildManifest } from "./manifest.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { PackageExports, type PackageOutput } from "./output.ts";
 import { parseImports } from "./output.ts";
-import { DependencyName } from "../definition/index.ts";
+import { DependencyName, PackageJson } from "../definition/index.ts";
 import type { BuildFileCache } from "./cache.ts";
 
 /** The path of a build's root manifest beside its files, in stores and running workloads. */
 export const MANIFEST_PATH = "manifest.json";
+
+/** The file a package declares its engines in. */
+const PACKAGE_FILE = "package.json";
+
+/** The part of a package file declaring the engines it runs on. */
+const PackageEngines = schema.looseObject({
+    /** The engines the package runs on by name, each at a range. */
+    engines: PackageJson.shape.engines.exactOptional(),
+});
 
 /** The runtimes that load a build's modules by import from the store. */
 export const LOADED_RUNTIMES: ReadonlySet<Runtime> = new Set<Runtime>(["workerd", "browser"]);
@@ -339,6 +348,17 @@ export class BuildReader {
     /** List every file the build references: its lists and the files they list. */
     async references(): Promise<PackageFile[]> {
         return [...this.lists(), ...(await this.files())];
+    }
+
+    /** Read the range of engines the build runs on, `*` for every one. */
+    async engine(): Promise<string> {
+        // read the range its package file declares
+        const file = new TextDecoder().decode(await this.load(PACKAGE_FILE));
+        const { engines } = PackageEngines.parse(JSON.parse(file));
+        const range = engines?.["destack"];
+
+        // start a declared range at the building engine
+        return range === undefined ? "*" : Version.narrow(range, this.manifest.destack);
     }
 
     /** Read the package's declarations, without the members they derive. */

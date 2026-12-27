@@ -4,7 +4,7 @@ import { PackageJson, PackageModule } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
-import { type Digest, nth, Ordinal, schema, Version } from "@destack/schema";
+import { type Digest, nth, Ordinal, schema } from "@destack/schema";
 import { RegistryError } from "../error/index.ts";
 import { NpmRelease } from "./packument.ts";
 
@@ -83,16 +83,10 @@ async function manifestOf(
     // require the building engine or later
     const declared = source["engines"];
     const engines = declared === undefined ? undefined : PackageJson.shape.engines.parse(declared);
-    const range = engines?.["destack"];
     const required =
-        range === undefined
+        engines?.["destack"] === undefined
             ? {}
-            : {
-                  engines: {
-                      ...engines,
-                      destack: Version.narrow(range, reader.manifest.destack),
-                  },
-              };
+            : { engines: { ...engines, destack: await reader.engine() } };
 
     // release the package file at the build's version
     const { version } = BuildManifest.package(reader.manifest);

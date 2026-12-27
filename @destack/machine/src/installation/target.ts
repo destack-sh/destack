@@ -38,7 +38,6 @@ import {
     type graph,
     type PackageBuild,
     PackageId,
-    PackageJson,
     type PackageVersion,
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -156,12 +155,8 @@ export class InstallationTarget {
     }
 
     /** Report whether its machine's engine runs a release. */
-    isRunnable({ npm }: Pick<Release, "npm">): boolean {
-        const declared = npm.manifest["engines"];
-        const engines =
-            declared === undefined ? undefined : PackageJson.shape.engines.parse(declared);
-
-        return Version.meets(this.space.machine.destack, engines?.["destack"] ?? "*");
+    isRunnable({ engine }: Pick<Release, "engine">): boolean {
+        return Version.meets(this.space.machine.destack, engine);
     }
 
     /** The report while a pinned or followed release waits to be published. */
