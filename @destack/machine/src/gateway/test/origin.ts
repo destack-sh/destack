@@ -52,6 +52,8 @@ import installationPackage from "@destack/installation/package";
 import { expect, refusal } from "@destack/test";
 import viewPackage from "@destack/view/destack.json" with { type: "json" };
 import { OWNER_EMAIL, TestComputer } from "../../computer/test/index.ts";
+import { OriginCookie } from "../cookie.ts";
+import { SESSION_COOKIE } from "../origin.ts";
 import { TestViewBuild } from "./view.ts";
 import { argument, plural, t } from "@destack/locale";
 import { HOME, TestWorld } from "../../test/world.ts";
@@ -992,6 +994,12 @@ export class TestVisit {
 
         return answer;
     };
+
+    /** Store Home's session cookie. */
+    store(token: string): void {
+        const { name } = new OriginCookie(SESSION_COOKIE, new URL(this.origin));
+        this.#cookies.set(this.origin, new Map([[name, token]]));
+    }
 
     /** Load Home before and after an end, once the space received it. */
     async end(end: () => PromiseLike<unknown>): Promise<[before: string, after: string]> {

@@ -61,7 +61,7 @@ export class OriginSigner {
         }
     }
 
-    /** Verify a cookie's signature and expiry. */
+    /** Verify a cookie's signature, expiry and claims. */
     async verify<Claims extends schema.Schema>(
         shape: Claims,
         cookie: string,
@@ -71,7 +71,17 @@ export class OriginSigner {
         const options = { algorithms: ["HS256"] as const, now: clock.now() };
         const verified = await Jwt.verify(cookie, await this.#key(), options, crypto);
 
-        return shape.parse(verified.claims);
+        // refuse claims that are no such session
+        const parsed = shape.safeParse(verified.claims);
+        if (!parsed.success) {
+            throw IdentityError.of(
+                "CLAIM_UNAUTHENTICATED",
+                "authentication required: the cookie's claims are invalid",
+                { cause: parsed.error },
+            );
+        }
+
+        return parsed.data;
     }
 
     /** Key an anonymous visitor by the HMAC of their first proxy's client network. */

@@ -28,6 +28,7 @@ import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import objectPackage from "@destack/object/package";
 import { OriginCookie } from "./cookie.ts";
 import { Gateway } from "./gateway.ts";
+import { OriginSigner } from "./signer.ts";
 import { SESSION_COOKIE } from "./origin.ts";
 import { TestViewBuild } from "./test/view.ts";
 import {
@@ -283,6 +284,35 @@ test("end a page with its client, its grant and its person", async () => {
         grant: ended,
         suspend: ended,
         left: [],
+    });
+});
+
+test("treat a cookie that is no session as signed out", async () => {
+    // open Home, then store a cookie the space signed with other claims
+    const served = await openHome();
+    const { computer, spaceId } = served;
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    const signer = new OriginSigner(await computer.machine.space(spaceId));
+    const other = await signer.sign(schema.looseObject({}), {
+        sub: computer.world.owner.id,
+        credential: Identifier.create("session", computer.environment),
+        exp: Math.floor(computer.machine.clock.now() / 1000) + 60,
+    });
+    visit.store(other);
+    const list = await visit.run(visit.origin, spaceId, stackObject.installation, "list", {});
+    const page = await visit.load();
+
+    // sign in again at the issuer, whose session needs no code
+    const { mail } = computer.world.universe;
+    const mailed = (await mail.codes()).length;
+    await visit.navigate(`${visit.origin}/`);
+    const again = await visit.load();
+    const codes = (await mail.codes()).length - mailed;
+    expect({ list, page, again, codes }).toEqual({
+        list: "SESSION_UNAUTHENTICATED",
+        page: "/oauth/oauth2/authorize",
+        again: "open",
+        codes: 0,
     });
 });
 
