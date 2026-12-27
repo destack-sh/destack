@@ -583,7 +583,7 @@ export class SpaceProjector {
     }
 
     /** Declare the projection of the space's collaborators. */
-    collaborators(remote: ObjectRemote): Projection {
+    collaborators(store: ObjectStore, remote: ObjectRemote): Projection {
         return {
             name: "destack.space.collaborator",
             key: "id",
@@ -603,12 +603,12 @@ export class SpaceProjector {
                     on: { id: "objectId" },
                 },
             ],
-            project: async (key) => this.#collaborator(key, remote),
+            project: async (key) => this.#collaborator(key, store, remote),
         };
     }
 
     /** Match the space's collaborators to the people its objects are shared with. */
-    async #collaborator(key: string, remote: ObjectRemote): Promise<void> {
+    async #collaborator(key: string, store: ObjectStore, remote: ObjectRemote): Promise<void> {
         // act only for the hosted space
         if (key !== this.#spaceId) {
             return;
@@ -625,12 +625,18 @@ export class SpaceProjector {
             return;
         }
 
-        // read the people with a role on something in the space
+        // read the people with a role on something in the space, whom the relation accepts
+        const object = accountObject.space.reference(row.scope, row.id);
+        const { schema: declared } = store.authorizer;
         const user = principal.user.name;
         const related = await reader
             .read(relationship.table)
             .findMany({ where: { object: { scope: row.id }, subject: { type: user } } });
-        const shared = related.filter((each) => each.roleId !== null);
+        const shared = related.filter(
+            ({ roleId, subject }) =>
+                roleId !== null &&
+                declared.accepts({ object, relation: accountObject.COLLABORATOR, subject }),
+        );
         const wanted = new Set(shared.map((each) => each.subject.id));
 
         // read the space's collaborators
@@ -644,7 +650,6 @@ export class SpaceProjector {
         const known = new Set(collaborators.map((each) => each.subject.id));
 
         // add each new person
-        const object = accountObject.space.reference(row.scope, row.id);
         const added = [...wanted.difference(known)].map((subjectId) =>
             relationship.call("touch", {
                 object,
