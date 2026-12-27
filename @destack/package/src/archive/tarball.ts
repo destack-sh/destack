@@ -63,6 +63,11 @@ export const TarballEntry = {
 
         return bytes ?? new Uint8Array(entry.size);
     },
+
+    /** Read an entry's whole bytes as UTF-8 text. */
+    async text(entry: TarballEntry): Promise<string> {
+        return new TextDecoder().decode(await TarballEntry.bytes(entry));
+    },
 };
 
 /** A ustar archive of regular files, equal entries always giving equal bytes. */
