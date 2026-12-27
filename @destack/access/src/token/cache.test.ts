@@ -1,5 +1,6 @@
+import { Failure } from "@destack/error";
 import { Base64Url, Jwt } from "@destack/identity";
-import { present } from "@destack/schema";
+import { nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import type { AuthenticationAssurance } from "../context/index.ts";
 import { TokenCache } from "./cache.ts";
@@ -17,6 +18,13 @@ function accessToken(jti: string, exp: number, assurance?: AuthenticationAssuran
 /** Read the identifier of an access token. */
 function identifier(token: string): string {
     return present(Jwt.claims(token).jti, "the token's identifier");
+}
+
+/** Let the renewals in flight settle. */
+async function settle(): Promise<void> {
+    await new Promise((resolve) => {
+        setImmediate(resolve);
+    });
 }
 
 test("reuse tokens until 80%", async () => {
@@ -53,6 +61,67 @@ test("reuse tokens until 80%", async () => {
         "token-3",
         "token-4",
     ]);
+});
+
+test("renew a token in use after half its life", async () => {
+    // cache a minute-long token, then answer each later exchange by hand
+    const cache = new TokenCache();
+    const exchanges: PromiseWithResolvers<string>[] = [];
+    const token = async (now: number) => {
+        const exchanged = await cache.token("space", now, () => {
+            const exchange = Promise.withResolvers<string>();
+            exchanges.push(exchange);
+
+            return exchange.promise;
+        });
+
+        return identifier(exchanged);
+    };
+    const answer = (index: number) => nth(exchanges, index);
+    const first = token(0);
+    answer(0).resolve(accessToken("token-1", 60));
+    await first;
+
+    // answer the cached token at once, and renew it once from half its life
+    const early = [await token(29_999), exchanges.length];
+    const used = [await token(30_000), await token(30_001), exchanges.length];
+
+    // answer the renewed token
+    answer(1).resolve(accessToken("token-2", 90));
+    await settle();
+    const renewed = [await token(30_002), exchanges.length];
+    expect({ early, used, renewed }).toEqual({
+        early: ["token-1", 1],
+        used: ["token-1", "token-1", 2],
+        renewed: ["token-2", 2],
+    });
+});
+
+test("forget a token whose renewal is refused", async () => {
+    // cache a minute-long token
+    const cache = new TokenCache();
+    const unavailable = Failure.error(Failure.http("SERVICE_UNAVAILABLE", "the issuer is away"));
+    const ended = Failure.error(Failure.http("UNAUTHORIZED", "the session ended"));
+    const token = async (now: number, exchange: () => Promise<string>) =>
+        identifier(await cache.token("space", now, exchange));
+    const cached = await token(0, async () => accessToken("token-1", 60));
+
+    // keep it while the issuer is away
+    const away = [await token(30_000, () => Promise.reject(unavailable))];
+    await settle();
+    away.push(await token(31_000, () => Promise.reject(unavailable)));
+    await settle();
+
+    // forget it once the issuer refuses, and refuse the next use
+    const last = await token(32_000, () => Promise.reject(ended));
+    await settle();
+    const refused = token(32_001, () => Promise.reject(ended));
+    await expect(refused).rejects.toBe(ended);
+    expect({ cached, away, last }).toEqual({
+        cached: "token-1",
+        away: ["token-1", "token-1"],
+        last: "token-1",
+    });
 });
 
 test("exchange after step-up", async () => {
