@@ -47,6 +47,9 @@ const POLL_MILLISECONDS = 500;
 /** The path of a toolchain's blob in the feed. */
 const BLOB_PATH = /\/targets\/blobs\/([0-9a-f]{64})$/u;
 
+/** The path of a toolchain's pack in the feed. */
+const PACK_PATH = /\/targets\/packs\/[0-9a-f]{64}$/u;
+
 /** An installation as 'installations --json' lists it: its name, space, source and conditions. */
 const InstallationRow = schema.looseObject({
     name: schema.string(),
@@ -95,7 +98,7 @@ export async function checkLocal(
         timeout: COMMAND_MILLISECONDS,
     });
 
-    // serve the toolchain's blobs as the feed does
+    // serve the toolchain as the feed does
     const feed = await serveToolchain(toolchain, environment);
     stack.defer(() => feed.stop(true));
 
@@ -436,23 +439,31 @@ function isReady({ generation, conditions: { ready } }: InstallationRow): boolea
     return ready?.status === "true" && ready.observedGeneration === generation;
 }
 
-/** Serve a toolchain's files as the feed's blobs, each gzipped at its digest. */
+/** Serve a toolchain as the feed does: its pack, and each file as a gzipped blob at its digest. */
 async function serveToolchain(
     directory: string,
     environment: Environment<HostCapability>,
 ): Promise<Listener> {
     // find each file by its digest
     const { compression, files, server } = environment;
-    const { files: listed } = await Manifest.read(directory, environment);
-    const paths = new Map<string, string>(listed.map((file) => [file.digest, file.path]));
+    const manifest = await Manifest.read(directory, environment);
+    const paths = new Map<string, string>(manifest.files.map((file) => [file.digest, file.path]));
 
-    // answer a blob, and none of the feed's other files
+    // answer the pack or a blob, and none of the feed's other files
     return server.http({
         hostname: LOOPBACK,
         port: 0,
         fetch: async (request) => {
+            // compress the pack
+            const { pathname } = new URL(request.url);
+            if (PACK_PATH.test(pathname)) {
+                const pack = manifest.pack(directory, files);
+
+                return new Response(Pipe.through(pack, compression.compress("gzip")));
+            }
+
             // find the file by its digest
-            const [, digest] = BLOB_PATH.exec(new URL(request.url).pathname) ?? [];
+            const [, digest] = BLOB_PATH.exec(pathname) ?? [];
             const path = digest === undefined ? undefined : paths.get(digest);
 
             // answer none for a path the toolchain lacks
