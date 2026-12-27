@@ -12,6 +12,7 @@ import {
     TextTransaction,
     TextType,
     type TextEdit,
+    type TextReplacement,
     type TextSpan,
     TextChange,
 } from "./index.ts";
@@ -522,7 +523,9 @@ function spliced(
     spans: TextSpan[],
     run: string,
 ): TextRope {
-    return from.splice(find, spans, SCHEMA, run).reduce((text, change) => text.apply(change), from);
+    return from
+        .splice([find === undefined ? { text: spans } : { find, text: spans }], SCHEMA, run)
+        .reduce((text, change) => text.apply(change), from);
 }
 
 test("splice spans in place of one passage, else at the end", () => {
@@ -574,6 +577,40 @@ test("splice spans in place of one passage, else at the end", () => {
     ]);
 });
 
+/** Replace a word by another. */
+function replacement(find: string, text: string): TextReplacement {
+    return { find: [{ text: find }], text: [{ text }] };
+}
+
+test("splice several replacements, each as the text was before", () => {
+    // swap two words and widen the last one, given in another order than the text's
+    const text = spliced(new TextRope(), undefined, [{ text: "bring tea and coffee today" }], "a");
+    const edits = text.splice(
+        [
+            replacement("today", "tomorrow"),
+            replacement("tea", "coffee"),
+            replacement("coffee", "tea"),
+        ],
+        SCHEMA,
+        "b",
+    );
+    const refused = (replacements: readonly TextReplacement[]) => () =>
+        text.splice(replacements, SCHEMA, "c");
+
+    expect(
+        edits
+            .reduce((rope, edit) => rope.apply(edit), text)
+            .read()
+            .text(),
+    ).toBe("bring coffee and tea tomorrow");
+    expect(refused([replacement("tea and", "x"), replacement("and coffee", "y")])).toThrow(
+        "passage is invalid: overlaps another one",
+    );
+    expect(refused([replacement("tea", "x"), { text: [{ text: "y" }] }])).toThrow(
+        "passage is invalid: only a single one appends, without 'find'",
+    );
+});
+
 test("splice a passage over a mention, removing it", () => {
     // splice over a mention
     const mention = { node: { type: "mention", value: "ada" } };
@@ -599,12 +636,12 @@ test("refuse a passage found nowhere or more than once", () => {
         .replace([{ text: "go, go" }], SCHEMA, "a")
         .reduce((sequence, change) => sequence.apply(change), new TextRope());
 
-    expect(() => text.splice([{ text: "stop" }], [{ text: "x" }], SCHEMA, "b")).toThrow(
-        "passage is invalid: not found",
-    );
-    expect(() => text.splice([{ text: "go" }], [{ text: "x" }], SCHEMA, "b")).toThrow(
-        "passage is invalid: found more than once",
-    );
+    expect(() =>
+        text.splice([{ find: [{ text: "stop" }], text: [{ text: "x" }] }], SCHEMA, "b"),
+    ).toThrow("passage is invalid: not found");
+    expect(() =>
+        text.splice([{ find: [{ text: "go" }], text: [{ text: "x" }] }], SCHEMA, "b"),
+    ).toThrow("passage is invalid: found more than once");
 });
 
 test("refuse a mark the schema disallows", () => {

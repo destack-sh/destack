@@ -1745,15 +1745,19 @@ test("splice passages of a body", async () => {
         spaceId,
         id: created.id,
         field: "body",
-        find: [{ text: "trip back" }],
-        text: [{ text: "long", marks: { bold: true } }, { text: " walk back" }],
+        replacements: [
+            {
+                find: [{ text: "trip back" }],
+                text: [{ text: "long", marks: { bold: true } }, { text: " walk back" }],
+            },
+        ],
         run: "s",
     });
     await alice.document.splice({
         spaceId,
         id: created.id,
         field: "body",
-        text: [{ text: "!" }],
+        replacements: [{ text: [{ text: "!" }] }],
         run: "t",
     });
     const spliced = (await alice.document.get({ scope: spaceId, id: created.id })).body;
@@ -1764,8 +1768,7 @@ test("splice passages of a body", async () => {
             spaceId,
             id: created.id,
             field: "body",
-            find: [{ text: "the" }],
-            text: [{ text: "a" }],
+            replacements: [{ find: [{ text: "the" }], text: [{ text: "a" }] }],
             run: "u",
         }),
     );

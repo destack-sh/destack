@@ -1,6 +1,6 @@
 import { schema } from "@destack/schema";
 import { TextElement, type TextRun, TextNode } from "./element.ts";
-import { TextMark } from "./mark.ts";
+import { TEXT_SPANS, TextMark, TextSpan } from "./mark.ts";
 
 /** One change to a text: an insertion, deletion, restoration, move, node change or mark. */
 export type TextEdit =
@@ -114,6 +114,22 @@ export const TextEdit: schema.Schema<TextEdit> = schema.union([
         unmark: schema.array(TextMark).min(1),
     }),
 ]);
+
+/** A replacement of a passage of a text by spans. */
+export interface TextReplacement {
+    /** The passage to find, which the text has once, absent to append. */
+    readonly find?: readonly TextSpan[];
+    /** The spans in its place. */
+    readonly text: readonly TextSpan[];
+}
+
+/** A replacement of a passage of a text by spans. */
+export const TextReplacement: schema.Schema<TextReplacement> = schema.object({
+    /** The passage to find, absent to append. */
+    find: schema.array(TextSpan).min(1).max(TEXT_SPANS).exactOptional(),
+    /** The spans in its place. */
+    text: schema.array(TextSpan).max(TEXT_SPANS),
+});
 
 /** A replacement of visible text between two offsets. */
 export interface TextChange {

@@ -23,7 +23,7 @@ import { FractionalIndex } from "../field/fractional-index.ts";
 import { eventIterator, Procedure } from "../procedure/index.ts";
 import { MAX_PAGE_LIMIT } from "./page.ts";
 import { ParentInput } from "../trait/nested.ts";
-import { TextSpan } from "../sequence/index.ts";
+import { TEXT_SPANS, TextSpan } from "../sequence/index.ts";
 import type {
     FillField,
     GuardedField,
@@ -50,9 +50,6 @@ import type { TrackedProcedures } from "../trait/tracked.ts";
 import type { UndoableProcedures } from "../trait/undoable.ts";
 import type { TextProcedures } from "../trait/text.ts";
 import type { TransitionProcedures } from "../trait/transition.ts";
-
-/** The most spans a written text carries: 100,000 characters with a mark changing every five. */
-export const TEXT_SPANS = 20_000;
 
 /** Shared non-empty string validator for scope route parameters. */
 const NON_EMPTY_STRING = schema.string().min(1);

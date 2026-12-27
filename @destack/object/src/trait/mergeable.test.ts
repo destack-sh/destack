@@ -407,8 +407,7 @@ test("join notes and separate them after an edit", async () => {
         scope,
         id: kept.id,
         field: "notes",
-        find: [{ text: "Met in Bern" }],
-        text: [{ text: "Met in Bern in May" }],
+        replacements: [{ find: [{ text: "Met in Bern" }], text: [{ text: "Met in Bern in May" }] }],
         run: "alice",
     });
     await client.person.unmerge({

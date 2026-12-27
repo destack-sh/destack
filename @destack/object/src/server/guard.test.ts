@@ -175,7 +175,12 @@ test("answer every method without the fields hidden from the caller", async () =
             contains: () =>
                 client.report.contains({ ...written, elements: [{ run: "a", offset: 0 }] }),
             edit: () => client.report.edit({ ...written, edits: insert }),
-            splice: () => client.report.splice({ ...written, text: [{ text: "b" }], run: "d" }),
+            splice: () =>
+                client.report.splice({
+                    ...written,
+                    replacements: [{ text: [{ text: "b" }] }],
+                    run: "d",
+                }),
             replace: () => client.report.replace({ ...written, text: latest, run: "e" }),
             revert: () => client.report.revert({ ...target, at }),
             merge: () => client.report.merge({ ...target, duplicate }),

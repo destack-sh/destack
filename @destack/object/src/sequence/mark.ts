@@ -3,6 +3,9 @@ import { type JsonValue, present, schema } from "@destack/schema";
 import { TextAnchor } from "./anchor.ts";
 import { NODE_CHARACTER, TextNode, type TextInlineNode } from "./element.ts";
 
+/** The most spans a written text carries: 100,000 characters with a mark changing every five. */
+export const TEXT_SPANS = 20_000;
+
 /** A mark's type and value over a range of a text, such as bold, a link or a highlight. */
 export type TextMark = {
     /** The mark's identifier. */

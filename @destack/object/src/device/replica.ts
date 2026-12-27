@@ -5,7 +5,7 @@ import type { ActionArguments } from "../declare/call.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ActionContext } from "../declare/template.ts";
 import { ObjectReplica } from "../client/replica.ts";
-import { TextEdit, TextSpan } from "../sequence/index.ts";
+import { TextEdit, TextReplacement, TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
 import { ObjectReference, type Item, Subject, RequestId } from "@destack/sync";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
@@ -2897,7 +2897,14 @@ export class DeviceReplica<
 
         // read the text of one field, or of every text field given
         const isField = kind === "replace" || kind === "splice";
-        const values = isField ? { [schema.string().parse(input["field"])]: input["text"] } : input;
+        const text =
+            kind === "splice"
+                ? schema
+                      .array(TextReplacement)
+                      .parse(input["replacements"])
+                      .flatMap((replacement) => replacement.text)
+                : input["text"];
+        const values = isField ? { [schema.string().parse(input["field"])]: text } : input;
 
         return Object.entries(values).flatMap(([name, value]) => {
             const field = type.fields[name]?.valueType;

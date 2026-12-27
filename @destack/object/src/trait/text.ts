@@ -5,14 +5,16 @@ import { Step } from "../method/step.ts";
 import type { TextField } from "../field/field.ts";
 import { defineMethod, Method, type MethodConfiguration } from "../method/method.ts";
 import type { MethodCall } from "../method/call.ts";
-import {
-    type Procedure,
-    type ReplayFields,
-    type TargetFields,
-    TEXT_SPANS,
-} from "../method/procedure.ts";
+import { type Procedure, type ReplayFields, type TargetFields } from "../method/procedure.ts";
 import type { ObjectType, TextFieldName } from "../object/object.ts";
-import { TextElement, TextEdit, TextSpan, TextType } from "../sequence/index.ts";
+import {
+    TEXT_SPANS,
+    TextElement,
+    TextEdit,
+    TextReplacement,
+    TextSpan,
+    TextType,
+} from "../sequence/index.ts";
 import {
     intersection,
     permission,
@@ -104,8 +106,7 @@ export type TextProcedures<Object extends ObjectType> = {
             TargetFields<Object> &
                 ReplayFields<Object> & {
                     field: schema.Schema<TextFieldName<Object["fields"]>>;
-                    find: schema.ExactOptional<schema.Schema<TextSpan[]>>;
-                    text: schema.Schema<TextSpan[]>;
+                    replacements: schema.Schema<TextReplacement[]>;
                     run: schema.Schema<string>;
                 }
         >,
@@ -279,14 +280,13 @@ export const Text = {
         });
     },
 
-    /** Replace a text field's passage by spans, else append them. */
+    /** Replace passages of one text field at once, else append to it. */
     splice(
         required: string,
         fields: readonly [string, ...string[]],
     ): Method<{ kind: "splice"; permission: string; output: typeof Undo; mutates: true }> {
         const input = {
-            find: schema.array(TextSpan).min(1).max(TEXT_SPANS).exactOptional(),
-            text: schema.array(TextSpan).max(TEXT_SPANS),
+            replacements: schema.array(TextReplacement).min(1).max(TEXT_SPANS),
             run: schema.string().min(1),
         };
 

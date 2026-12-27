@@ -36,6 +36,7 @@ import { ObjectType } from "../object/object.ts";
 import { ValueType } from "../presentation/value.ts";
 import type { RelationGraph } from "../query/query.ts";
 import { TextSpan } from "../sequence/mark.ts";
+import type { Undo } from "../text/chunk.ts";
 import { OBJECT_SCHEMAS, Presentation } from "../trait/presentable.ts";
 
 /** The characters a POSIX shell reads as one word without quotes. */
@@ -61,6 +62,14 @@ const NAMED_VALUE = /^@[a-z]+$/u;
 
 /** The shape of a calendar date, which a date the calendar lacks also has. */
 const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/u;
+
+/** The flag of a passage to replace, beside the flag of its text. */
+const FIND = "find";
+
+/** The replacements of a splice as words. */
+const REPLACEMENTS = schema.array(
+    schema.object({ find: schema.json().exactOptional(), text: schema.json() }),
+);
 
 /** The word a filter takes for no value, beside null. */
 const NONE = "none";
@@ -569,8 +578,8 @@ export class Flag {
     }
 }
 
-/** What a call needs of its flags: each required one, or one text flag. */
-export type FlagRequirement = "each" | "text";
+/** What a call needs of its flags: each required one, one text, or replacements in one. */
+export type FlagRequirement = "each" | "text" | "replacements";
 
 /** The flags of one call, or of a list's filters. */
 export class FlagSet {
@@ -627,10 +636,10 @@ export class FlagSet {
             const nodes = ({ name }: ActionInput) => type.fields[name]?.textSchema?.nodes.size ?? 0;
             const [widest] = texts.toSorted((one, other) => nodes(other) - nodes(one));
             const find = present(widest, "a text of a type that splices")
-                .as("find")
+                .as(FIND)
                 .labeled("Passage to replace");
 
-            return FlagSet.of(type, [find, ...texts], "text");
+            return FlagSet.of(type, [find, ...texts], "replacements");
         }
 
         // take the inputs of fields people see, a creation's parent, the required ones, and the others
@@ -749,8 +758,98 @@ export class FlagSet {
         return input;
     }
 
+    /** Read the flags of a splice, each passage beside the text given in the same place. */
+    async replacements(
+        options: Readonly<Record<string, readonly string[]>>,
+        context: FlagContext,
+    ): Promise<JsonObject> {
+        // take the one text given, none where the JSON input has the replacements
+        const given = this.#texts().filter(({ name }) => options[name] !== undefined);
+        const [flag, other] = given;
+        const finds = options[FIND] ?? [];
+        if (flag === undefined) {
+            return {};
+        }
+
+        // refuse a second text, and a passage without its text
+        const texts = options[flag.name] ?? [];
+        const isAppending = finds.length === 0 && texts.length === 1;
+        if (other !== undefined) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `option '${context.option(other)}' is invalid: '${context.option(flag)}' is given too`,
+            );
+        } else if (!isAppending && finds.length !== texts.length) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `option '--${FIND}' is invalid: must be given once for each '${context.option(flag)}'`,
+            );
+        }
+
+        // read each passage as the text it is in
+        const replacements = texts.map((text, index) => {
+            const find = finds[index];
+
+            return find === undefined ? { text } : { find, text };
+        });
+
+        return await this.read({ field: nth(flag.path, 0), replacements }, context);
+    }
+
+    /** Read a splice's JSON input, each passage as its text field's Markdown. */
+    async #replacements(input: JsonObject, context: FlagContext): Promise<JsonObject> {
+        // leave an input of another shape to the method, which refuses it
+        const flag = this.#texts().find(({ path }) => path[0] === input["field"]);
+        const written = REPLACEMENTS.safeParse(input["replacements"]).data;
+        if (flag === undefined || written === undefined) {
+            return input;
+        }
+
+        // read the words of each passage
+        const replacements = await Promise.all(
+            written.map(async ({ find, text }) => ({
+                ...(find === undefined ? {} : { find: await flag.read(find, context) }),
+                text: await flag.read(text, context),
+            })),
+        );
+
+        return { ...input, replacements };
+    }
+
+    /** Write the blocks without text of their own that a splice removed, absent for none. */
+    removals(field: string, undo: Undo, context: Pick<FlagContext, "word">): string | undefined {
+        // read the blocks its undo restores
+        const flag = present(
+            this.#texts().find(({ path }) => path[0] === field),
+            `the flag of text field '${field}'`,
+        );
+        const blocks = this.type.fields[field]?.textSchema?.nodes;
+        const spans = undo.inverse
+            .flatMap((edit) => ("restore" in edit ? edit.restore : []))
+            .flatMap((piece) => ("node" in piece ? [{ node: piece.node }] : []))
+            .filter(({ node }) => {
+                const block = blocks?.get(node.type);
+
+                return block?.kind === "block" && block.content === "none";
+            });
+
+        return spans.length === 0
+            ? undefined
+            : flag.format(JsonValue.of(spans), { ...context, me: undefined, timeZone: "UTC" });
+    }
+
+    /** List the flags of text fields. */
+    #texts(): readonly Flag[] {
+        return this.flags.filter(({ path }) => this.#isText(nth(path, 0)));
+    }
+
     /** Read a call's JSON input by the names people give fields, each word as its flag's text. */
     async read(input: JsonObject, context: FlagContext): Promise<JsonObject> {
+        // read the replacements of a splice
+        if (this.requirement === "replacements") {
+            return await this.#replacements(input, context);
+        }
+
         // name each field as its flag does
         const keyed = this.#keyed(input, context);
         let read = keyed;
@@ -917,23 +1016,24 @@ export class FlagSet {
 
     /** Refuse an input that lacks a required one, naming the flag that gives it. */
     require(input: JsonObject): void {
-        // require one text flag
-        const texts = this.flags.filter(({ path }) => this.#isText(nth(path, 0)));
-        if (
-            this.requirement === "text" &&
-            !texts.some(({ path }) => input[nth(path, 0)] !== undefined)
-        ) {
+        // require one text flag, or the replacements it gives
+        const texts = this.#texts();
+        const isGiven =
+            this.requirement === "replacements"
+                ? input["replacements"] !== undefined
+                : texts.some(({ path }) => input[nth(path, 0)] !== undefined);
+        if (this.requirement !== "each" && !isGiven) {
             const named = texts.map((flag) => `--${flag.name}`);
             throw ObjectError.of("FLAG_REQUIRED", `one of '${named.join("', '")}' is required`);
         }
 
         // require each required flag's value
         const missing =
-            this.requirement === "text"
-                ? []
-                : this.flags.filter(
+            this.requirement === "each"
+                ? this.flags.filter(
                       (flag) => flag.isRequired && valueAt(input, flag.path) === undefined,
-                  );
+                  )
+                : [];
         if (missing.length > 0) {
             const named = missing.map((flag) => `--${flag.name}`);
             throw ObjectError.of("FLAG_REQUIRED", `'${named.join("', '")}' is required`);
@@ -1047,15 +1147,20 @@ export class FlagSet {
         input: JsonObject,
         run: () => string,
     ): { readonly method: string; readonly input: JsonObject }[] {
-        // keep the call of a method that writes no text by itself
+        // give a splice a run for all its replacements
         const { kind } = this.type.method(method);
+        if (kind === "splice") {
+            return [{ method, input: { ...input, run: run() } }];
+        }
+
+        // keep the call of a method that writes no text by itself
         const texts = Object.entries(input).filter(([name]) => this.#isText(name));
-        const isWriting = kind === "replace" || kind === "splice" || kind === "update";
+        const isWriting = kind === "replace" || kind === "update";
         if (!isWriting || texts.length === 0) {
             return [{ method, input }];
         }
 
-        // write each text by the type's replace, a splice by itself with its passage
+        // write each text by the type's replace
         const rest = Object.fromEntries(
             Object.entries(input).filter(([name]) => !this.#isText(name)),
         );

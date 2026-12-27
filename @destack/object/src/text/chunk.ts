@@ -13,6 +13,7 @@ import type { ObjectType } from "../object/object.ts";
 import {
     TextChange,
     TextRope,
+    TextReplacement,
     TextRun,
     TextSequence,
     TextEdit,
@@ -64,11 +65,10 @@ const REPLACE_INPUT = schema.looseObject({
     run: schema.string(),
 });
 
-/** The input of a splice. */
+/** The input of a splice: the text field, the replacements, and the run of new elements. */
 const SPLICE_INPUT = schema.looseObject({
     field: schema.string(),
-    find: schema.array(TextSpan).exactOptional(),
-    text: schema.array(TextSpan),
+    replacements: schema.array(TextReplacement),
     run: schema.string(),
 });
 
@@ -344,10 +344,10 @@ export const Chunk = {
         );
     },
 
-    /** Replace a text field's passage by spans, else append them. */
+    /** Replace passages of a text field at once, else append to it. */
     async splice(context: MethodCall): Promise<Undo> {
         // read the current text
-        const { field, find, text, run } = SPLICE_INPUT.parse(context.input);
+        const { field, replacements, run } = SPLICE_INPUT.parse(context.input);
         const call = targeted(context);
         trace.getSpan(context.environment.telemetry.context.active())?.setAttributes({
             "destack.object.field": field,
@@ -360,7 +360,7 @@ export const Chunk = {
         const current = joinChunks(await readChunks(call, parent));
 
         // splice the spans in
-        const edits = current.splice(find, text, textSchema(call.object, field), run);
+        const edits = current.splice(replacements, textSchema(call.object, field), run);
         const undo = edits.length === 0 ? [] : await Chunk.apply(call, call.id, field, edits);
 
         return await revise(call, undo);

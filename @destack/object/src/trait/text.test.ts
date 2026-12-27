@@ -111,10 +111,13 @@ test("refuse to change the text of a managed object but as its manager", async (
     );
 
     // replace, splice and detach its body as alice, then replace it again
-    const text = { scope, id: created.id, field: "body", text: [{ text: "Mine" }] } as const;
+    const body = { scope, id: created.id, field: "body" } as const;
+    const text = { ...body, text: [{ text: "Mine" }] };
     const refused = [
         await refusal(alice.memo.replace({ ...text, run: "one" })),
-        await refusal(alice.memo.splice({ ...text, run: "two" })),
+        await refusal(
+            alice.memo.splice({ ...body, replacements: [{ text: text.text }], run: "two" }),
+        ),
     ];
     await alice.memo.detach({ scope, id: created.id, fields: ["body"] });
     await alice.memo.replace({ ...text, run: "three" });

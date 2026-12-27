@@ -2,7 +2,7 @@ import { type Change, compare } from "@destack/code/difference";
 import { canonicalize, JsonValue, nth, present } from "@destack/schema";
 import { ObjectError } from "../error/error.ts";
 import type { TextAnchor } from "./anchor.ts";
-import { isPairHalf, TextChange, type TextEdit } from "./edit.ts";
+import { isPairHalf, TextChange, type TextEdit, type TextReplacement } from "./edit.ts";
 import { NODE_CHARACTER, type TextElement, TextNode, type TextRun } from "./element.ts";
 import type { TextLine } from "./block.ts";
 import type { TextMark, TextSpan } from "./mark.ts";
@@ -151,46 +151,40 @@ export class TextRope {
         return [...content, ...marks];
     }
 
-    /** Replace the passage of the text and nodes of `find` by spans, else append them. */
-    splice(
-        find: readonly TextSpan[] | undefined,
-        spans: readonly TextSpan[],
-        schema: TextSchema,
-        run: string,
-    ): TextEdit[] {
-        // read the text, and the passage without the paragraph it starts in
+    /** Replace each passage as the text has it before, or append without one. */
+    splice(replacements: readonly TextReplacement[], schema: TextSchema, run: string): TextEdit[] {
+        // refuse to append beside other replacements, as no order says which comes first
+        if (replacements.length > 1 && replacements.some(({ find }) => find === undefined)) {
+            throw ObjectError.of(
+                "TEXT_EDIT_INVALID",
+                "passage is invalid: only a single one appends, without 'find'",
+            );
+        }
+
+        // place each replacement, in text order
         const current = elementsOf(this.read().spans(schema));
-        const sought = elementsOf(find ?? []);
-        const [lead] = sought;
-        const isParagraph = typeof lead?.value === "object" && lead.value.type === "paragraph";
-        const passage = isParagraph ? sought.slice(1) : sought;
+        const text = textOf(current);
+        const placed = replacements
+            .map((replacement) => locate(current, text, replacement))
+            .toSorted((left, right) => left.from - right.from);
 
-        // find the one passage, else append
-        const from = find === undefined ? current.length : indexOf(current, passage, 0);
-        const to = from + passage.length;
-
-        // refuse a passage the text lacks
-        if (find !== undefined && (passage.length === 0 || from === -1)) {
-            throw ObjectError.of("TEXT_EDIT_INVALID", "passage is invalid: not found");
+        // write the text between the replacements, and the spans in their place
+        const target: SpanElement[] = [];
+        let end = 0;
+        for (const { from, to, elements } of placed) {
+            if (from < end) {
+                throw ObjectError.of(
+                    "TEXT_EDIT_INVALID",
+                    "passage is invalid: overlaps another one",
+                );
+            }
+            for (const element of [...current.slice(end, from), ...elements]) {
+                target.push(element);
+            }
+            end = to;
         }
-        // refuse a passage the text has more than once
-        else if (find !== undefined && indexOf(current, passage, from + 1) !== -1) {
-            throw ObjectError.of("TEXT_EDIT_INVALID", "passage is invalid: found more than once");
-        }
 
-        // drop a leading block inside a passage
-        const inserted = elementsOf(spans);
-        const [first] = inserted;
-        const start = current[from]?.value;
-        const isInside =
-            find !== undefined && !(typeof start === "object" && TextNode.isBlock(start));
-        const isOpening = typeof first?.value === "object" && TextNode.isBlock(first.value);
-        const written = isInside && isOpening ? inserted.slice(1) : inserted;
-
-        // replace the whole text by the spliced one
-        const target = [...current.slice(0, from), ...written, ...current.slice(to)];
-
-        return this.replace(spansOf(target), schema, run);
+        return this.replace(spansOf([...target, ...current.slice(end)]), schema, run);
     }
 
     /** Apply one edit to the span of chunks it names, returning the chunks it makes. */
@@ -790,9 +784,7 @@ function wordsOf(
     numbers: Map<string, number>,
 ): { readonly words: Int32Array; readonly starts: readonly number[] } {
     // write each node as one character, to split all at once
-    const text = elements
-        .map(({ value }) => (typeof value === "string" ? value : NODE_CHARACTER))
-        .join("");
+    const text = textOf(elements);
     const words: number[] = [];
     const starts: number[] = [];
     for (const { 0: word, index } of text.matchAll(WORD)) {
@@ -844,20 +836,72 @@ function trim(
     };
 }
 
+/** Write elements as one text, each node as U+FFFC. */
+function textOf(elements: readonly SpanElement[]): string {
+    return elements
+        .map(({ value }) => (typeof value === "string" ? value : NODE_CHARACTER))
+        .join("");
+}
+
+/** Find where a passage is in a text's elements, and what takes its place. */
+function locate(
+    current: readonly SpanElement[],
+    text: string,
+    { find, text: spans }: TextReplacement,
+): { readonly from: number; readonly to: number; readonly elements: readonly SpanElement[] } {
+    // append without a passage
+    const inserted = elementsOf(spans);
+    if (find === undefined) {
+        return { from: current.length, to: current.length, elements: inserted };
+    }
+
+    // find the passage without the paragraph it starts in
+    const sought = elementsOf(find);
+    const [lead] = sought;
+    const isParagraph = typeof lead?.value === "object" && lead.value.type === "paragraph";
+    const passage = isParagraph ? sought.slice(1) : sought;
+    const from = indexOf(current, text, passage, 0);
+
+    // refuse a passage the text lacks
+    if (passage.length === 0 || from === -1) {
+        throw ObjectError.of("TEXT_EDIT_INVALID", "passage is invalid: not found");
+    }
+    // refuse a passage the text has more than once
+    else if (indexOf(current, text, passage, from + 1) !== -1) {
+        throw ObjectError.of("TEXT_EDIT_INVALID", "passage is invalid: found more than once");
+    }
+
+    // drop a leading block inside a passage
+    const [first] = inserted;
+    const start = current[from]?.value;
+    const isInside = !(typeof start === "object" && TextNode.isBlock(start));
+    const isOpening = typeof first?.value === "object" && TextNode.isBlock(first.value);
+
+    return {
+        from,
+        to: from + passage.length,
+        elements: isInside && isOpening ? inserted.slice(1) : inserted,
+    };
+}
+
 /** Find where a text has a passage from an index on, whatever its marks, -1 for nowhere. */
 function indexOf(
-    text: readonly SpanElement[],
+    current: readonly SpanElement[],
+    text: string,
     passage: readonly SpanElement[],
     from: number,
 ): number {
-    return text.findIndex(
-        (_, start) =>
-            start >= from &&
-            start + passage.length <= text.length &&
-            passage.every(({ value }, offset) =>
-                isMatching(nth(text, start + offset).value, value),
-            ),
-    );
+    // compare the nodes at each place that reads the same
+    const sought = textOf(passage);
+    let start = text.indexOf(sought, from);
+    while (
+        start !== -1 &&
+        !passage.every(({ value }, offset) => isMatching(nth(current, start + offset).value, value))
+    ) {
+        start = text.indexOf(sought, start + 1);
+    }
+
+    return start;
 }
 
 /** Compare a character with another, a block by its type, and any other node by its value. */

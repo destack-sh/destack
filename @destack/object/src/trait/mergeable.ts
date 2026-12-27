@@ -708,7 +708,7 @@ export class Merge {
             const rope = new TextRope([kept]);
             const edits = isReplaced
                 ? rope.replace(spans, allowed, run)
-                : rope.splice(undefined, startLine(spans, allowed), allowed, run);
+                : rope.splice([{ text: startLine(spans, allowed) }], allowed, run);
             changes.push({
                 packageId: object.package.id,
                 type: object.name,

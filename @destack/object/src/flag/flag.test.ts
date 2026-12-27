@@ -326,7 +326,12 @@ test("take text flags as Markdown", async () => {
         replace.require({ body: [] }),
         usages(splice).map(([name, description]) => [name, description?.split(":")[0]]),
         await refusal(() => splice.require({ find: "plan" })),
-        splice.require({ summary: [] }),
+        splice.require({ field: "summary", replacements: [] }),
+        await splice.replacements({ find: ["plan"], summary: ["idea"] }, contextOf()),
+        await splice.replacements({ summary: ["idea"] }, contextOf()),
+        await refusal(() => splice.replacements({ find: ["plan"], body: ["a", "b"] }, contextOf())),
+        await refusal(() => splice.replacements({ summary: ["a"], body: ["b"] }, contextOf())),
+        splice.calls("splice", { field: "body", replacements: [] }, () => "run"),
     ]).toEqual([
         ["BAD_REQUEST", "FLAG_REQUIRED", "one of '--body', '--summary' is required"],
         undefined,
@@ -337,6 +342,18 @@ test("take text flags as Markdown", async () => {
         ],
         ["BAD_REQUEST", "FLAG_REQUIRED", "one of '--body', '--summary' is required"],
         undefined,
+        {
+            field: "summary",
+            replacements: [{ find: [{ text: "plan" }], text: [{ text: "idea" }] }],
+        },
+        { field: "summary", replacements: [{ text: [{ text: "idea" }] }] },
+        [
+            "BAD_REQUEST",
+            "FLAG_INVALID",
+            "option '--find' is invalid: must be given once for each '--body'",
+        ],
+        ["BAD_REQUEST", "FLAG_INVALID", "option '--summary' is invalid: '--body' is given too"],
+        [{ method: "splice", input: { field: "body", replacements: [], run: "run" } }],
     ]);
 });
 

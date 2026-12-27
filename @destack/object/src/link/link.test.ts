@@ -567,22 +567,27 @@ test("derive mention and embed links from text across fields and views", async (
         text: [],
         run: "summary-2",
     });
-    const body = { scope, id: roadmap.id, field: "body" as const, text: [], run: "body-3" };
-    const refused = await refusal(client.page.replace(body));
+    const body = { scope, id: roadmap.id, field: "body" as const, run: "body-3" };
+    const refused = await refusal(client.page.replace({ ...body, text: [] }));
     await client.page.splice({
         ...body,
-        find: [
+        replacements: [
             {
-                node: {
-                    type: "embed",
-                    depth: 0,
-                    value: {
-                        object: subpageReference,
-                        layout: "card",
-                        width: null,
-                        align: "start",
+                find: [
+                    {
+                        node: {
+                            type: "embed",
+                            depth: 0,
+                            value: {
+                                object: subpageReference,
+                                layout: "card",
+                                width: null,
+                                align: "start",
+                            },
+                        },
                     },
-                },
+                ],
+                text: [],
             },
         ],
     });
