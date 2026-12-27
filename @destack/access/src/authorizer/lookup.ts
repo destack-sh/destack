@@ -151,14 +151,15 @@ export class Lookup {
                 : [sql`(${inScopes(openScopes)} AND ${this.#open(mapping, row, extent)})`]),
         ];
 
-        // add the rows below the caller's shares
-        if (extent === "some") {
+        // add the rows below the caller's shares, but in scopes with every row matched
+        const others = [...scopes].filter((scope) => !allScopes.includes(scope));
+        if (extent === "some" && others.length > 0) {
             const bounds = schema.graph.bounds(permission);
             const own =
                 conditions.length > 0
                     ? this.#isBelow(bounds, mapping, row)
                     : this.#isAmong(bounds, mapping, row);
-            conditions.push(sql`(${inScopes([...scopes])} AND ${own})`);
+            conditions.push(sql`(${inScopes(others)} AND ${own})`);
         }
         const grant = this.#grant(permission, types, mapping, row, extent, isHome);
 

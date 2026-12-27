@@ -619,3 +619,48 @@ test("find an intersection by its relation alone", async () => {
         read: ["destack__access__lookup_notice", "destack__access__relationship"],
     });
 });
+
+test("match every row of an owner's space without a walk", async () => {
+    // open a space with an owner, who sees everything in it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const definition = defineDatabase({ name: "lookup", tables: stored });
+    const storage = await TestDatabase.create(definition, { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const recorded = new TestAccess(database, environment);
+    const personal = space.reference(Scope.universe.id, "personal");
+    const owner = nth(PEOPLE, 0);
+    await recorded.replicateScope(personal, space);
+    await recorded.relate({
+        id: "relationship-01996ab0-0000-7000-8000-000000000001",
+        object: personal,
+        role: Role.OWNER.id,
+        subject: owner,
+        createdAt: 1,
+        expiresAt: null,
+    });
+
+    // write the statement for remarks on objects of any type
+    const authorizer = new Authorizer(
+        [space, group, folder, task, result, remark, link, notice, visit],
+        mappings,
+        { tables: new Set(stored) },
+    );
+    const snapshot = database.snapshot();
+    const context = AccessContext.of(Caller.of(owner), NOW);
+    const access = await authorizer.resolve(snapshot, "personal", context);
+    const candidates = await authorizer.candidates(
+        snapshot,
+        [remark.permission("read")],
+        access,
+        "some",
+    );
+
+    // expect the scope alone, without a type the remarks can be on
+    const { text: written, tables: read } = render(candidates, "sqlite");
+    expect({ written, read }).toEqual({
+        written: `(true AND (("destack__access__lookup_remark"."scope" IN (SELECT value FROM json_each(?1))) AND true))`,
+        read: ["destack__access__lookup_remark"],
+    });
+});
