@@ -22,8 +22,17 @@ import {
 import { PackageId } from "@destack/package";
 import { Scope, Subject } from "@destack/sync";
 import { and, eq, isNull } from "@destack/db";
-import { expect, single, test } from "@destack/test";
-import { ConsentRequest, HOME_LOCATION_PATH, TokenResponse, verification } from "./index.ts";
+import { expect, onTestFinished, single, test, vi } from "@destack/test";
+import {
+    ConsentRequest,
+    HOME_LOCATION_PATH,
+    SESSION_PATH,
+    SessionUser,
+    SIGN_OUT_PATH,
+    TokenResponse,
+    verification,
+} from "./index.ts";
+import { AccountError } from "../error/error.ts";
 import accountPackage from "../package.ts";
 import objectPackage from "@destack/object/package";
 import settingPackage from "@destack/setting/package";
@@ -1292,7 +1301,7 @@ test("sign up and out by code", async () => {
         .from(session.table)
         .where(eq(session.table.id, login.id));
     expect([await answered(signedOut), await answered(after), ended?.revokedAt !== null]).toEqual([
-        [200, { success: true }],
+        [200, { origins: [] }],
         [
             401,
             {
@@ -1382,6 +1391,32 @@ test("sign up and out by code", async () => {
             details: { path: "/sign-in/email-otp" },
             outcome: { kind: "success" },
         },
+    ]);
+});
+
+test("keep a browser signed in when its session does not end", async () => {
+    // sign a person in, and fail the end of the session once
+    await using fixture = await TestAccount.open();
+    const { browser } = await fixture.signInBrowser("ada@example.com");
+    const revoke = vi.spyOn(Session, "revoke");
+    onTestFinished(() => revoke.mockRestore());
+    revoke.mockRejectedValueOnce(
+        AccountError.of("CREDENTIAL_BLOCKED", "cannot end the session: the database is busy"),
+    );
+
+    // sign out twice, asking after each who is signed in
+    const attempt = async () => {
+        const { status } = await browser.fetch(SIGN_OUT_PATH, {});
+        const found = SessionUser.parse(await (await browser.fetch(SESSION_PATH)).json());
+
+        return [status, found !== null];
+    };
+    const attempts = [await attempt(), await attempt()];
+
+    // expect the failure as one, and the session until the second
+    expect(attempts).toEqual([
+        [412, true],
+        [200, false],
     ]);
 });
 

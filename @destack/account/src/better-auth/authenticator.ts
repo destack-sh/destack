@@ -15,6 +15,7 @@ import { APIError, isAPIError } from "better-auth/api";
 import { BetterAuthAudit } from "./audit.ts";
 import { AccountMail, type MailContent } from "./account-mail.ts";
 import { HomeLocator } from "./home.ts";
+import { betterAuthSignOut } from "./sign-out.ts";
 import { BetterAuthRefusal, refusing } from "./refusal.ts";
 import { MailError } from "@destack/email/error";
 import type { MailTransport } from "@destack/email/transport";
@@ -644,6 +645,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
             },
         }),
         betterAuthSessionPolicy(options.database, options.objects.environment.clock),
+        betterAuthSignOut(options.database),
         audit.plugin(),
     ];
 }

@@ -289,7 +289,7 @@ export class AuthorizationEndpoint {
                 });
             }
 
-            return this.#issue(request, consent, session, code, transaction);
+            return this.#issue(party, request, consent, session, code, transaction);
         });
     }
 
@@ -593,7 +593,7 @@ export class AuthorizationEndpoint {
                     });
                 }
 
-                return this.#issue(stored, accepted, session, code, transaction);
+                return this.#issue(party, stored, accepted, session, code, transaction);
             });
 
             return found(location);
@@ -805,6 +805,7 @@ export class AuthorizationEndpoint {
 
     /** Spend a request on a drawn code of its consent, returning the client's redirect. */
     async #issue(
+        party: Pick<OAuthClient, "registration">,
         stored: AuthorizationRequest,
         consent: OAuthConsent,
         active: Session,
@@ -836,6 +837,10 @@ export class AuthorizationEndpoint {
             { transaction },
         );
         await this.#spend(stored, transaction);
+        if (party.registration.kind === "installation") {
+            const { origin } = party.registration;
+            await Session.addOrigin(this.#options.objects, active, origin, transaction);
+        }
 
         return this.#location(stored, { code: code.secret });
     }

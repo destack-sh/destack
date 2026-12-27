@@ -158,8 +158,8 @@ export class Issuer {
     async signIn(email: string, code: string): Promise<SignInStep>;
     /** Sign a new person up with a mailed code and their profile. */
     async signUp(email: string, code: string, signUp: SignUp): Promise<void>;
-    /** Sign the browser's person out, ending its session. */
-    async signOut(): Promise<void>;
+    /** Sign the browser's person out, ending its session, and list the origins it signed in to. */
+    async signOut(): Promise<readonly string[]>;
     /** Read the person the browser's session signs in, undefined for a signed-out browser. */
     async person(): Promise<Identifier<"user"> | undefined>;
 }

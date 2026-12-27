@@ -576,9 +576,12 @@ export class Issuer {
         await this.#call(CODE_SIGN_IN_PATH, schema.unknown(), { email, otp: code, ...signUp });
     }
 
-    /** Sign the browser's person out, ending its session. */
-    async signOut(): Promise<void> {
-        await this.#call(SIGN_OUT_PATH, schema.unknown(), {});
+    /** Sign the browser's person out, ending its session, and list the origins it signed in to. */
+    async signOut(): Promise<readonly string[]> {
+        const answer = schema.looseObject({ origins: schema.array(schema.url()) });
+        const { origins } = await this.#call(SIGN_OUT_PATH, answer, {});
+
+        return origins;
     }
 
     /** Verify a sign-in's second factor with an authenticator's code or a recovery code. */
