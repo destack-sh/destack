@@ -84,7 +84,7 @@ export const feedSource = defineSource({
 export const FEEDS = FeedRecord.reference;
 
 /** The collection of the entries in a feed. */
-const ENTRIES = { ...FEEDS, name: "entry" };
+export const ENTRIES = { ...FEEDS, name: "entry" };
 
 /** An account at the provider, by its loan. */
 interface Account {
@@ -242,6 +242,34 @@ export const source = bridges.source.implement({
                 const { root, records, refusals, hasMore } = call.prepared;
 
                 return await Promise.resolve({ root, records, refusals, hasMore });
+            },
+        },
+        // create a feed for each address
+        add: {
+            authorize: async () => await Promise.resolve(),
+            prepare: async (call) => {
+                const { address } = call.input;
+
+                return await Promise.resolve({ address, title: address, subject: null });
+            },
+            handle: async (call) => {
+                // create the feed
+                const { definition, collection, address, values } = call.input;
+                const [created] = await call.mutate(call.caller, [
+                    feed.call("create", {
+                        ...feed.in(call.scope),
+                        ...FeedRecord.values.parse(values),
+                    }),
+                ]);
+
+                // follow the address in it
+                const object = feed.reference(created.scope, created.id);
+                const parent = { parent: object, definition, collection, address };
+                await call.mutate(call.caller, [
+                    bridges.source.call("follow", { ...bridges.source.in(call.scope), ...parent }),
+                ]);
+
+                return { object };
             },
         },
         // follow without the account, which only a real sign-in makes

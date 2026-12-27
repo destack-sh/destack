@@ -148,7 +148,7 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
             return next;
         });
 
-    // create each object with its source
+    // follow each choice in its object
     const client = useClient({ source });
     const add = async () => {
         setAdding(true);
@@ -162,15 +162,12 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
                         ...(isShareable ? { access: "private" } : {}),
                         ...own,
                     });
-                    const created = Created.parse(
-                        await mutation.call(object, "create", schema.jsonObject().parse(input)),
-                    );
-                    await mutation.collection(source).follow({
-                        parent: object.reference(created.scope, created.id),
+                    await mutation.collection(source).add({
                         definition: definition.reference,
                         collection,
                         address,
                         loan,
+                        values: schema.jsonObject().parse(input),
                     });
                 }
             });
@@ -250,9 +247,6 @@ function ConnectionAudience(): JSX.Element {
         </Show>
     );
 }
-
-/** The identity of a created object. */
-const Created = schema.looseObject({ scope: schema.string(), id: schema.string() });
 
 /** Key a choice by its account and address. */
 function keyOf({ loan, address }: ConnectionChoice): string {
