@@ -909,6 +909,43 @@ test("derive announce for an attachment", () => {
     ]);
 });
 
+test("share what a host derives across compositions and implementations", () => {
+    // compose one implemented memo for two stores
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: [principal.space],
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            traits: [shareable({})],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const compose = () => {
+        const implemented = memo.implement({ methods: { create: (_call, next) => next() } });
+        const [composed] = ObjectType.compose([implemented, relationship.implement({})]);
+
+        return present(composed, "the composed memo");
+    };
+    const [first, second] = [compose(), compose()];
+
+    // share the policy and procedures, each keeping its own handler
+    expect({
+        isPolicyShared: first.policy === second.policy,
+        isProcedureShared: first.procedure("create") === second.procedure("create"),
+        isHandlerOwn: first.method("create") !== second.method("create"),
+        phases: [memo.phases, first.phases, second.phases],
+        attachments: first.attachments.map(({ object }) => object === relationship),
+    }).toEqual({
+        isPolicyShared: true,
+        isProcedureShared: true,
+        isHandlerOwn: true,
+        phases: [{}, { create: ["handle"] }, { create: ["handle"] }],
+        attachments: [true],
+    });
+});
+
 test("offer share and invite on a shareable host", () => {
     // compose a shareable memo with the types that attach to it by its trait
     const memo = defineObject({

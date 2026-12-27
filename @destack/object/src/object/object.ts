@@ -366,6 +366,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     callable?: ReturnType<typeof callableProcedures>;
     /** The references held within a field their row shares with their target, by reference. */
     withinFields?: ReadonlyMap<string, ActionWithin>;
+    /** The type with the attachments a store last composed onto it, shared across stores. */
+    composed?: ObjectType;
 }
 
 /** What a change of an object sets: one field, by its name or path, or what a method changes. */
@@ -1126,6 +1128,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     readonly #inputs = new Map<string, readonly ActionInput[]>();
     /** The values built once from the declaration, which implementations share. */
     private cache: ObjectCache<ObjectType<Configuration>> = ObjectCache.empty();
+    /** The declared type this one implements, absent for a declared one. */
+    private readonly origin: ObjectType | undefined;
     /** Whether the authored members and traits were validated, which copies inherit. */
     private isValid = false;
 
@@ -1141,6 +1145,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this.assembler = assembler;
         this.controllers = [];
         this.cursors = [];
+        this.origin = undefined;
         this.derived = ObjectType.#derive(this, {});
     }
 
@@ -6004,6 +6009,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...(controllers === undefined ? {} : { controllers }),
             ...(cursors === undefined ? {} : { cursors }),
             cache: members === "share" ? type.cache : ObjectCache.empty(),
+            origin: members === "share" ? (type.origin ?? type) : undefined,
             isValid: false,
         });
         const given = {
@@ -7061,13 +7067,43 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     );
                 }
 
-                return [attachment.attach({ by })];
+                return [(attachment.origin ?? attachment).attach({ by })];
             });
 
-            return added.length === 0
-                ? host
-                : host.with({ attachments: [...host.attachments, ...added] });
+            return added.length === 0 ? host : host.#compose(added);
         });
+    }
+
+    /** Take more attachments, sharing what the declared type derives with them across stores. */
+    #compose(added: readonly Attachment[]): ObjectType {
+        // reuse the declared type's last composition when it took the same attachments
+        const declared = this.origin ?? this;
+        const hosted = ObjectType.#attachments([...declared.attachments, ...added]);
+        const last = declared.cache.composed;
+        const isSame =
+            last !== undefined &&
+            last.attachments.length === hosted.length &&
+            last.attachments.every(({ object, by }, index) => {
+                const other = nth(hosted, index);
+
+                return object === other.object && by === other.by;
+            });
+        const composed = isSame ? last : declared.with({ attachments: hosted });
+        declared.cache.composed = composed;
+
+        // implement it as this type is
+        return this === declared
+            ? composed
+            : ObjectType.#copy(
+                  composed,
+                  {
+                      methods: this.methods,
+                      controllers: this.controllers,
+                      cursors: this.cursors,
+                      declaration: this.declaration,
+                  },
+                  "share",
+              );
     }
 
     /** Read a type's permission by a name its definition gives, typed for the type. */
