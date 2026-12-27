@@ -12,7 +12,7 @@ import {
 import { ObjectError } from "@destack/object/error";
 import { account, Space, AccountReference } from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
-import { GRANT_DETAIL, type GrantDetail } from "@destack/account/authentication";
+import { GRANT_DETAIL, type ConsentRequest } from "@destack/account/authentication";
 import installationPackage from "@destack/installation/package";
 import type { MountFetch, ObjectStore } from "@destack/object/server";
 import { BuildManifest } from "@destack/package/manifest";
@@ -51,7 +51,7 @@ export interface BuildOptions {
         channel: string,
         commit: string,
         caller: Caller,
-        requested: GrantDetail,
+        requested: ConsentRequest,
     ) => Promise<readonly PackageRelease[]>;
 }
 
@@ -307,7 +307,7 @@ async function publishRequest(
         MethodCallOf<typeof build, "publish">,
         "scope" | "environment" | "read" | "input"
     >,
-): Promise<GrantDetail> {
+): Promise<ConsentRequest> {
     // read the space, which asks for itself, and its account's replica, which has its handle
     const spaceId = schema.identifier("space").parse(context.scope);
     const placed = await Space.read(context, spaceId);

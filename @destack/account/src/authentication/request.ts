@@ -71,8 +71,8 @@ export const NORMAL_PERMISSIONS: Readonly<Record<PermissionScope, readonly Permi
 /** The authorization detail type of a grant a delegate asks (RFC 9396 2). */
 export const GRANT_DETAIL = "destack_grant";
 
-/** The schema of a grant a delegate asks a person for. */
-const grantDetailSchema = schema.object({
+/** The schema of what a delegate asks a person to grant. */
+const consentRequest = schema.object({
     /** The authorization detail type. */
     type: schema.literal(GRANT_DETAIL),
     /** The installation or space the grant goes to. */
@@ -90,20 +90,20 @@ const grantDetailSchema = schema.object({
     /** The permissions it asks for, none for a view that lends nothing. */
     permissions: schema.array(PermissionPrompt),
 });
-/** The grant a delegate asks a person for, as an authorization detail (RFC 9396). */
-export const GrantDetail = Object.assign(grantDetailSchema, {
-    /** Read what a detail asks beyond a grant. */
-    remaining(detail: GrantDetail, granted: readonly GrantPermission[]): GrantDetail {
-        const permissions = detail.permissions.filter(
+/** What a delegate asks a person to grant, as an authorization detail (RFC 9396). */
+export const ConsentRequest = Object.assign(consentRequest, {
+    /** Read what a request asks beyond a grant. */
+    remaining(request: ConsentRequest, granted: readonly GrantPermission[]): ConsentRequest {
+        const permissions = request.permissions.filter(
             (prompt) => !GrantPermission.includes(granted, [prompt.entry]),
         );
 
-        return { ...detail, permissions };
+        return { ...request, permissions };
     },
 
-    /** Read what a detail needs a person's consent for, by the account of the delegate's space. */
+    /** Read what a request needs a person's consent for, by the account of the delegate's space. */
     async due(
-        detail: GrantDetail,
+        request: ConsentRequest,
         person: string,
         context: {
             /** The view with the space. */
@@ -111,9 +111,9 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
             /** Find a type by its reference, absent for an unknown one. */
             readonly find: (reference: ObjectTypeReference) => ObjectType | undefined;
         },
-    ): Promise<GrantDetail> {
+    ): Promise<ConsentRequest> {
         // find the space of the delegate, refusing a delegate without one
-        const spaceId = schema.identifier("space").safeParse(Grant.spaceId(detail.delegate));
+        const spaceId = schema.identifier("space").safeParse(Grant.spaceId(request.delegate));
         const found = spaceId.success
             ? await context.snapshot.read(space.table).findFirst({ where: { id: spaceId.data } })
             : undefined;
@@ -125,12 +125,12 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
         }
         const isOwn = found.scope === Account.personal(person);
 
-        return GrantDetail.consent(detail, { person, isOwn, find: context.find });
+        return ConsentRequest.consent(request, { person, isOwn, find: context.find });
     },
 
-    /** Read what a detail needs a person's consent for, as each permission's type describes it. */
+    /** Read what a request needs a person's consent for, as each permission's type describes it. */
     consent(
-        detail: GrantDetail,
+        request: ConsentRequest,
         context: {
             /** The person. */
             readonly person: string;
@@ -139,28 +139,28 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
             /** Find a type by its reference, absent for an unknown one. */
             readonly find: (reference: ObjectTypeReference) => ObjectType | undefined;
         },
-    ): GrantDetail {
+    ): ConsentRequest {
         // consent implicitly to Home in the person's own account
         const { person, isOwn, find } = context;
-        if (isOwn && detail.installation === HOME_INSTALLATION) {
-            return { ...detail, permissions: [] };
+        if (isOwn && request.installation === HOME_INSTALLATION) {
+            return { ...request, permissions: [] };
         }
 
         // place and describe each permission that needs consent
-        const permissions = detail.permissions
-            .filter(({ entry }) => !GrantDetail.isImplicit(detail, entry, context))
+        const permissions = request.permissions
+            .filter(({ entry }) => !ConsentRequest.isImplicit(request, entry, context))
             .map(({ entry }) => ({
                 entry,
-                within: scopeOf(entry, detail.delegate, person),
+                within: scopeOf(entry, request.delegate, person),
                 description: describe(entry.permission, find),
             }));
 
-        return { ...detail, permissions };
+        return { ...request, permissions };
     },
 
-    /** Merge a detail's permissions into its person's grant, until a session ends if given. */
+    /** Merge a request's permissions into its person's grant, until a session ends if given. */
     async merge(
-        detail: GrantDetail,
+        request: ConsentRequest,
         person: string,
         context: {
             readonly objects: Pick<ObjectStore, "mutate">;
@@ -178,11 +178,11 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
                 calls: [
                     grant.call("merge", {
                         ...grant.in(person),
-                        delegate: detail.delegate,
-                        ...(principal.installation.is(detail.delegate)
-                            ? { packageId: detail.packageId }
+                        delegate: request.delegate,
+                        ...(principal.installation.is(request.delegate)
+                            ? { packageId: request.packageId }
                             : {}),
-                        permissions: detail.permissions.map((prompt) => prompt.entry),
+                        permissions: request.permissions.map((prompt) => prompt.entry),
                         ...(session === undefined
                             ? {}
                             : { sessionId: session.id, expiresAt: session.expiresAt }),
@@ -195,12 +195,12 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
 
     /** Report whether a permission has a person's implicit consent. */
     isImplicit(
-        detail: Pick<GrantDetail, "delegate" | "packageId">,
+        request: Pick<ConsentRequest, "delegate" | "packageId">,
         entry: GrantPermission,
         context: { readonly person: string; readonly isOwn: boolean },
     ): boolean {
         // consent to what the space approved at install, in that space
-        const within = scopeOf(entry, detail.delegate, context.person);
+        const within = scopeOf(entry, request.delegate, context.person);
         if (within === "space") {
             return true;
         }
@@ -210,8 +210,8 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
 
             return (
                 context.isOwn &&
-                (where === canonicalize({ installation: detail.delegate.id }) ||
-                    where === canonicalize({ "package-id": detail.packageId }))
+                (where === canonicalize({ installation: request.delegate.id }) ||
+                    where === canonicalize({ "package-id": request.packageId }))
             );
         }
         // consent to the normal permissions
@@ -229,8 +229,8 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
         }
     },
 });
-/** The grant a delegate asks a person for, as an authorization detail. */
-export type GrantDetail = schema.Infer<typeof grantDetailSchema>;
+/** The grant a delegate asks a person for, as an authorization request. */
+export type ConsentRequest = schema.Infer<typeof consentRequest>;
 
 /** Describe a permission as its type does, one of an unknown type by its name. */
 function describe(
@@ -290,7 +290,7 @@ export const AuthorizationRequestReview = schema.object({
     /** Whether the person signs in again before deciding. */
     isLoginDue: schema.boolean(),
     /** What the person must consent to, null without a grant. */
-    grant: GrantDetail.nullable(),
+    grant: ConsentRequest.nullable(),
 });
 /** A stored authorization request as a consent page reviews it. */
 export type AuthorizationRequestReview = schema.Infer<typeof AuthorizationRequestReview>;

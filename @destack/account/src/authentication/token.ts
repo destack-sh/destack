@@ -3,7 +3,7 @@ import { HttpTransport } from "@destack/environment";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { AccountError, type AccountReason } from "../error/error.ts";
-import { GrantDetail } from "./request.ts";
+import { ConsentRequest } from "./request.ts";
 
 /** The milliseconds in a second, the unit of OAuth and JWT times. */
 export const SECOND_MILLISECONDS = 1000;
@@ -14,22 +14,22 @@ const JSON_TYPE = "application/json";
 /** The JWT type of a request object (RFC 9101 10.8). */
 export const REQUEST_OBJECT_TYPE = "oauth-authz-req+jwt";
 
-/** The schema of what a person must grant before a token carries it. */
-const consentRequest = schema.object({
-    /** The part of the installation's grant that no live grant gives. */
-    authorization_details: schema.array(GrantDetail).max(1),
+/** The schema of a refusal without a person's consent. */
+const consentDenial = schema.object({
+    /** The request, for the part that no live grant gives. */
+    authorization_details: schema.array(ConsentRequest).max(1),
 });
-/** What a person must grant before a token includes it. */
-export const ConsentRequest = Object.assign(consentRequest, {
-    /** Read the grant a refused exchange asks its person for, absent for any other failure. */
-    grant(error: unknown): GrantDetail | undefined {
+/** A refusal without a person's consent. */
+export const ConsentDenial = Object.assign(consentDenial, {
+    /** Read the request a refused exchange asks its person, absent for any other failure. */
+    request(error: unknown): ConsentRequest | undefined {
         return OAuthError.is(error, "CONSENT_REQUIRED")
             ? error.data.authorization_details[0]
             : undefined;
     },
 });
-/** The permissions a person must grant before a delegate's token carries them. */
-export type ConsentRequest = schema.Infer<typeof consentRequest>;
+/** A refusal without a person's consent. */
+export type ConsentDenial = schema.Infer<typeof consentDenial>;
 
 /** The OAuth refusals, by their RFC wire codes in upper case. */
 export const OAuthError = defineErrorFamily(
@@ -57,7 +57,7 @@ export const OAuthError = defineErrorFamily(
             TOKEN_TYPE_INVALID: {},
 
             // required
-            CONSENT_REQUIRED: { data: consentRequest },
+            CONSENT_REQUIRED: { data: consentDenial },
             LOGIN_REQUIRED: {},
 
             // unauthenticated
@@ -171,7 +171,7 @@ export const TokenResponse = Object.assign(
 
             return reason === "CONSENT_REQUIRED"
                 ? OAuthError.of("CONSENT_REQUIRED", message, {
-                      data: ConsentRequest.parse({
+                      data: ConsentDenial.parse({
                           authorization_details: oauth.data["authorization_details"],
                       }),
                   })

@@ -4,7 +4,7 @@ import {
     Once,
     REQUEST_TIMEOUT_MILLISECONDS,
 } from "@destack/environment";
-import type { GrantDetail } from "../authentication/request.ts";
+import type { ConsentRequest } from "../authentication/request.ts";
 import { type Fetch, PackageMount } from "@destack/object";
 import type { StepUp } from "@destack/access";
 import { PackageId } from "@destack/package";
@@ -183,7 +183,7 @@ export interface TokenBinding {
     /** The chain of grants the token acts under. */
     readonly grants?: readonly Identifier<"grant">[];
     /** The grant the calling delegate asks its subject for, refused until a grant gives it. */
-    readonly requested?: GrantDetail;
+    readonly requested?: ConsentRequest;
     /** The person's session or client the token lives within, refused once it ends. */
     readonly credential?: Identifier<"session"> | Identifier<"client">;
     /** What the token lets its caller do: read alone, absent for whatever its caller may. */

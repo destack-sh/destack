@@ -31,7 +31,7 @@ import { machine } from "../object/machine.ts";
 import { space } from "../object/space.ts";
 import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
-import { GrantDetail } from "../authentication/request.ts";
+import { ConsentRequest } from "../authentication/request.ts";
 import { TokenEndpoint, type GrantType } from "./token.ts";
 import { PackageResource } from "./resource.ts";
 import type { Environment } from "@destack/environment";
@@ -81,7 +81,7 @@ const ExchangeRequest = schema.looseObject({
         .string()
         .min(1)
         .transform((value): unknown => JSON.parse(value))
-        .pipe(schema.array(GrantDetail).max(1))
+        .pipe(schema.array(ConsentRequest).max(1))
         .exactOptional(),
     /** The chain of grants to act under, space-delimited. */
     grants: schema
@@ -184,7 +184,7 @@ class TokenExchange {
     /** The person the caller asks to act as, if any. */
     readonly subject: Subject | undefined;
     /** The grant the caller asks for, if any. */
-    readonly requested: GrantDetail | undefined;
+    readonly requested: ConsentRequest | undefined;
 
     /** Start an exchange. */
     constructor(
@@ -485,7 +485,7 @@ class TokenExchange {
         const [only, ...others] = live;
         const uncovered = this.#uncovered(only);
         const asked = { ...requested, permissions: uncovered };
-        const due = await GrantDetail.due(asked, parties.delegator.id, {
+        const due = await ConsentRequest.due(asked, parties.delegator.id, {
             snapshot: this.options.database.snapshot(),
             find: (type) => this.options.objects.typeOf({ type }),
         });
@@ -495,7 +495,7 @@ class TokenExchange {
         }
 
         // merge the rest as the person
-        await GrantDetail.merge(asked, parties.delegator.id, {
+        await ConsentRequest.merge(asked, parties.delegator.id, {
             objects: this.options.objects,
             environment: this.options.environment,
         });

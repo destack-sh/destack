@@ -1,6 +1,6 @@
 import {
     GRANT_DETAIL,
-    type GrantDetail,
+    type ConsentRequest,
     PermissionPrompt,
     sudo,
 } from "@destack/account/authentication";
@@ -176,7 +176,7 @@ export const InstallationView = Object.assign(installationView, {
             readonly path: string;
         },
         requested: readonly PermissionReference[],
-    ): Promise<GrantDetail> {
+    ): Promise<ConsentRequest> {
         // open its view
         const opened = installationView.parse(
             await stack.installation.open({
@@ -188,7 +188,7 @@ export const InstallationView = Object.assign(installationView, {
         );
 
         // write the grant the view's launch asks its person for
-        const grant: GrantDetail = {
+        const grant: ConsentRequest = {
             type: GRANT_DETAIL,
             delegate: principal.installation.reference(scope, found.id),
             installation: view.installation,

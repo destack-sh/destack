@@ -18,7 +18,7 @@ import {
     AuthorizationRequestOutcome,
     AuthorizationRequestReview,
     type ConsentDecision,
-    GrantDetail,
+    ConsentRequest,
 } from "../authentication/request.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { Session } from "../object/session.ts";
@@ -91,7 +91,7 @@ const AuthorizationQuery = schema.looseObject({
 });
 
 /** A request object's authorization details: the one grant an installation asks. */
-const AuthorizationDetails = schema.array(GrantDetail).length(1);
+const AuthorizationDetails = schema.array(ConsentRequest).length(1);
 
 /** A code redemption: the code, its redirect and the verifier (RFC 6749 4.1.3, RFC 7636 4.5). */
 const CodeRequest = schema.looseObject({
@@ -140,7 +140,7 @@ export interface AuthorizationReview {
     /** Whether the person must sign in again before the request continues. */
     readonly isLoginDue: boolean;
     /** What the person must consent to, null without a grant asked. */
-    readonly due: GrantDetail | null;
+    readonly due: ConsentRequest | null;
 }
 
 /** The authorization endpoint: send a person to sign in and consent, then back (RFC 6749 3.1). */
@@ -203,12 +203,12 @@ export class AuthorizationEndpoint {
 
     /** Read what a grant asked needs a person's consent for, beyond what they granted. */
     async #due(
-        asked: GrantDetail,
+        asked: ConsentRequest,
         session: Session | undefined,
         granted: readonly GrantPermission[],
-    ): Promise<GrantDetail> {
+    ): Promise<ConsentRequest> {
         // ask a signed-out person for everything
-        const remaining = GrantDetail.remaining(asked, granted);
+        const remaining = ConsentRequest.remaining(asked, granted);
         if (session === undefined) {
             return remaining;
         }
@@ -216,7 +216,7 @@ export class AuthorizationEndpoint {
         // ask the person for the rest
         const { database, objects } = this.#options;
 
-        return GrantDetail.due(remaining, session.user.id, {
+        return ConsentRequest.due(remaining, session.user.id, {
             snapshot: database.snapshot(),
             find: (type) => objects.typeOf({ type }),
         });
@@ -276,7 +276,7 @@ export class AuthorizationEndpoint {
                 transaction,
             );
             if (request.grant !== null) {
-                await GrantDetail.merge(request.grant, session.user.id, {
+                await ConsentRequest.merge(request.grant, session.user.id, {
                     objects: this.#options.objects,
                     environment: this.#options.environment,
                     transaction,
@@ -413,7 +413,7 @@ export class AuthorizationEndpoint {
         party: OAuthClient,
     ): Promise<{
         readonly parameters: URLSearchParams;
-        readonly grant: GrantDetail | undefined;
+        readonly grant: ConsentRequest | undefined;
     }> {
         // verify it as signed by a space for this issuer
         const { registration } = party;
@@ -510,7 +510,7 @@ export class AuthorizationEndpoint {
         const remaining =
             stored.grant === null
                 ? null
-                : GrantDetail.remaining(stored.grant, standing?.permissions ?? []);
+                : ConsentRequest.remaining(stored.grant, standing?.permissions ?? []);
 
         // decide whether to ask consent
         const due =
@@ -580,7 +580,7 @@ export class AuthorizationEndpoint {
                 // merge the rest into the person's grant
                 if (remaining !== null && remaining.permissions.length > 0) {
                     const isOnce = standing !== undefined && standing.sessionId !== null;
-                    await GrantDetail.merge(remaining, session.user.id, {
+                    await ConsentRequest.merge(remaining, session.user.id, {
                         objects: this.#options.objects,
                         environment: this.#options.environment,
                         transaction,
@@ -600,7 +600,7 @@ export class AuthorizationEndpoint {
         query: URLSearchParams,
         party: OAuthClient,
         redirectUri: string,
-        requested: GrantDetail | undefined,
+        requested: ConsentRequest | undefined,
     ): Promise<AuthorizationRequest> {
         // refuse another flow than the code's with S256 (RFC 7636 4.4.1)
         const parsed = AuthorizationQuery.safeParse(Object.fromEntries(query));

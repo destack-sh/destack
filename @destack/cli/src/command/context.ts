@@ -20,7 +20,7 @@ import { type Identifier, schema, Version } from "@destack/schema";
 import type { Discovery } from "../catalog/discovery.ts";
 import { CommandCache, type CommandPlace } from "./cache.ts";
 import { Terminal, TERMINAL_SOURCE } from "../terminal/index.ts";
-import type { ConsentDecision, GrantDetail } from "@destack/account/authentication";
+import type { ConsentDecision, ConsentRequest } from "@destack/account/authentication";
 import type { ObjectReference, Subject } from "@destack/sync";
 import { CliError } from "../error/index.ts";
 
@@ -533,7 +533,7 @@ export class CommandContext implements AsyncDisposable {
     }
 
     /** Ask the person at the terminal whether to grant what a delegate asks. */
-    async #decide(detail: GrantDetail): Promise<ConsentDecision> {
+    async #decide(detail: ConsentRequest): Promise<ConsentDecision> {
         // name the package, its address if any, its space and each permission as its package describes it
         const named = detail.installation === undefined ? "" : ` (${detail.installation})`;
         const permissions = detail.permissions.map(

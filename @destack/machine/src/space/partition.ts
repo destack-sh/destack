@@ -171,7 +171,7 @@ import { foldUsage, type Measurement, MeterReader } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
 import {
     GRANT_DETAIL,
-    type GrantDetail,
+    type ConsentRequest,
     type PermissionPrompt,
 } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
@@ -1552,7 +1552,7 @@ export class SpacePartition {
     }
 
     /** Act for a caller's person or delegate under a grant they consented to, refusing others. */
-    onBehalfOf(caller: Caller, requested: GrantDetail): Credential {
+    onBehalfOf(caller: Caller, requested: ConsentRequest): Credential {
         const subject = this.#subject(caller);
         const space = principal.space.reference(Scope.universe.id, this.id);
 
@@ -1624,7 +1624,7 @@ export class SpacePartition {
     }
 
     /** Describe the grant the space asks a person for. */
-    async requested(permissions: readonly PermissionPrompt[]): Promise<GrantDetail> {
+    async requested(permissions: readonly PermissionPrompt[]): Promise<ConsentRequest> {
         // ask as the space for itself, from the person's view of where it lives
         const placed = await accountObject.Space.read(this.database.snapshot(), this.id);
         const owner = await accountObject.Account.of(this.database.snapshot(), placed.scope);
@@ -3510,7 +3510,7 @@ export class SpacePartition {
         channel: string,
         commit: string,
         caller: Caller,
-        requested: GrantDetail,
+        requested: ConsentRequest,
     ): Promise<readonly PackageRelease[]> {
         // push the image and publish the account's packages in it, for the caller under the grant the space asks
         const home = Account.home(account.id);
@@ -3563,7 +3563,7 @@ export class SpacePartition {
     }
 
     /** Exchange the space's token for a caller's under a grant, refused without consent. */
-    async exchange(caller: Caller, requested: GrantDetail): Promise<string> {
+    async exchange(caller: Caller, requested: ConsentRequest): Promise<string> {
         // exchange at the account's home, as the actor for the caller's subject (RFC 8693)
         const home = Account.home(await this.account());
         const subject = this.#subject(caller);

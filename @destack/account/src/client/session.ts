@@ -24,7 +24,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { SpaceAddress, SpaceName } from "../address/address.ts";
 import { AccountError } from "../error/index.ts";
 import type { Subject } from "@destack/sync";
-import { type ConsentDecision, ConsentRequest, GrantDetail } from "../authentication/index.ts";
+import { type ConsentDecision, ConsentDenial, ConsentRequest } from "../authentication/index.ts";
 import { PlacementEndpoint } from "../object/placement.ts";
 import { Account, account } from "../object/account.ts";
 import { space } from "../object/space.ts";
@@ -47,7 +47,7 @@ const TYPES: readonly ObjectType[] = [
 /** How a session's calls answer what a callee asks of the principal: a grant, or a step-up. */
 export interface SessionConsent {
     /** Decide a grant a call needs, absent to answer the call's consent error. */
-    readonly decide?: (detail: GrantDetail) => Promise<ConsentDecision>;
+    readonly decide?: (detail: ConsentRequest) => Promise<ConsentDecision>;
     /** Sign the person in again as a step-up asks, and read their new session. */
     readonly elevate?: (stepUp: StepUp) => Promise<Session<UserIdentity>>;
 }
@@ -267,14 +267,14 @@ export class Session<Principal extends Credential = Credential> {
         // skip a refusal without a grant
         const [asked] =
             refusal.reason === "CONSENT_REQUIRED"
-                ? ConsentRequest.parse(refusal.data).authorization_details
+                ? ConsentDenial.parse(refusal.data).authorization_details
                 : [];
         if (asked === undefined) {
             return undefined;
         }
 
         // ask the person for what needs consent
-        const due = GrantDetail.consent(asked, {
+        const due = ConsentRequest.consent(asked, {
             person: this.credential.subject.id,
             isOwn: false,
             find: (reference) => ObjectType.find(TYPES, { type: reference }),

@@ -5,7 +5,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import {
     REQUEST_OBJECT_TYPE,
-    ConsentRequest,
+    ConsentDenial,
     OAUTH_ERROR_CODES,
     OAuthError,
 } from "../authentication/token.ts";
@@ -223,7 +223,7 @@ export class AuthorizationServer {
                   : undefined;
 
         // answer a consent with the permissions it needs (RFC 9396)
-        const details = reason === "CONSENT_REQUIRED" ? ConsentRequest.parse(data) : {};
+        const details = reason === "CONSENT_REQUIRED" ? ConsentDenial.parse(data) : {};
 
         return Response.json(
             { error: wire, error_description: message, ...details },

@@ -5,7 +5,7 @@ import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package"
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
-import { ConsentRequest, type GrantDetail } from "@destack/account/authentication";
+import { ConsentDenial, type ConsentRequest } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, Pkce, TokenCache } from "@destack/access/token";
 import {
     InstallationMount,
@@ -569,7 +569,7 @@ export class Origin {
             return answer({ code });
         } catch (error) {
             // return a refusal's reason to the app's callback (RFC 6749 4.1.2.1)
-            const grant = ConsentRequest.grant(error);
+            const grant = ConsentDenial.request(error);
             const failure = Failure.of(error);
             if (grant === undefined && failure.code === "FORBIDDEN") {
                 return answer({ error: "access_denied", error_description: failure.reason });
@@ -637,7 +637,7 @@ export class Origin {
         };
         const claims = await this.#grant(view, this.#session(page, visitor), visitor).catch(
             (error: unknown) => {
-                if (ConsentRequest.grant(error) === undefined) {
+                if (ConsentDenial.request(error) === undefined) {
                     throw error;
                 }
 
@@ -871,7 +871,7 @@ export class Origin {
         page: Page,
         requesting: {
             /** The grant an app's view needs, signed into Home's request. */
-            readonly grant?: GrantDetail;
+            readonly grant?: ConsentRequest;
             /** The permissions the page's calls request beyond its view's. */
             readonly requested: readonly PermissionReference[];
             /** The fresh sign-in a call requests. */
@@ -1040,7 +1040,7 @@ export class Origin {
             try {
                 claims = await this.#grant(view, session, person, attempt.requested);
             } catch (error) {
-                const grant = ConsentRequest.grant(error);
+                const grant = ConsentDenial.request(error);
                 if (grant === undefined) {
                     throw error;
                 }

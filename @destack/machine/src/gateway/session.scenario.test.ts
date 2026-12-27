@@ -1,4 +1,4 @@
-import type { GrantDetail } from "@destack/account/authentication";
+import type { ConsentRequest } from "@destack/account/authentication";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
@@ -178,7 +178,7 @@ test("open an address signed in at its space's origin", async () => {
 });
 
 /** List the places a grant asks permissions in, each once. */
-function places(detail: GrantDetail): string[] {
+function places(detail: ConsentRequest): string[] {
     return [...new Set(detail.permissions.map((prompt) => prompt.within))].toSorted();
 }
 
@@ -194,7 +194,7 @@ test("open another person's home as its collaborator", async () => {
         installation: HOME_INSTALLATION,
         path: "/",
     });
-    const asked: GrantDetail[] = [];
+    const asked: ConsentRequest[] = [];
     const { url } = await device.url(session, address, {
         decide: async (detail) => {
             asked.push(detail);

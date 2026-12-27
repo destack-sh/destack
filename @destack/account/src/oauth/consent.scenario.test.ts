@@ -4,7 +4,7 @@ import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
-import { GRANT_DETAIL, type GrantDetail } from "../authentication/index.ts";
+import { GRANT_DETAIL, type ConsentRequest } from "../authentication/index.ts";
 import { account, client, session, user } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import { ACCESS_TOKEN_TYPE, PERSONAL_ACCESS_TOKEN_TYPE } from "./index.ts";
@@ -266,7 +266,7 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
         delegate: typeof notes,
         scope: string,
         within: "space" | "account",
-    ): GrantDetail => ({
+    ): ConsentRequest => ({
         type: GRANT_DETAIL,
         delegate,
         installation: "app",
@@ -369,7 +369,7 @@ test("act as Home without a question in the person's own account alone", async (
             source: "Act as you",
             values: {},
         };
-        const requested: GrantDetail = {
+        const requested: ConsentRequest = {
             type: GRANT_DETAIL,
             delegate,
             installation: "home",
@@ -422,8 +422,8 @@ test("refuse a delegate to ask for its person", async () => {
         );
     const requested = (
         delegate: ReturnType<typeof installation>,
-        entry: GrantDetail["permissions"][number]["entry"],
-    ): GrantDetail => ({
+        entry: ConsentRequest["permissions"][number]["entry"],
+    ): ConsentRequest => ({
         type: GRANT_DETAIL,
         delegate,
         installation: "home",
