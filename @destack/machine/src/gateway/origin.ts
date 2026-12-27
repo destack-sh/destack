@@ -3,7 +3,12 @@ import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
-import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
+import {
+    InstallationOrigin,
+    SpaceAddress,
+    SpaceOrigin,
+    UniverseOrigin,
+} from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import { ConsentDenial, type ConsentRequest } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, Pkce, TokenCache } from "@destack/access/token";
@@ -258,6 +263,10 @@ export class Origin {
             // exchange the page's person's session for an app's
             else if (url.pathname === OriginPath.token) {
                 return await this.#token(request, url, page);
+            }
+            // clear the browser of a person who signed out
+            else if (url.pathname === OriginPath.end) {
+                return await this.#end(request, url, page);
             }
             // register or bind the page's client
             else if (
@@ -944,24 +953,70 @@ export class Origin {
         });
         const cookie = new OriginCookie(`${SIGN_IN_COOKIE}-${state}`, new URL(origin));
 
-        // clear a revoked session
-        const revoked: [string, string][] =
-            page.visitor.kind === "revoked"
-                ? [
-                      ...new OriginCookie(SESSION_COOKIE, new URL(origin)).clear(),
-                      ["clear-site-data", CLEAR_SITE_DATA],
-                  ]
-                : [];
+        // store the attempt in the answer's cookies
+        const headers: [string, string][] = [
+            ["cache-control", "no-store"],
+            ...cookie.write(attempt, SIGN_IN_SECONDS),
+        ];
+
+        // clear a revoked session's browser data
+        if (page.visitor.kind === "revoked") {
+            return Origin.#clear(new URL(origin), authorization.url, headers);
+        }
 
         return new Response(null, {
             status: 302,
+            headers: [["location", authorization.url], ...headers],
+        });
+    }
+
+    /** Answer a page that clears what the browser stored at an origin, then opens an address. */
+    static #clear(
+        origin: URL,
+        next: string,
+        headers: readonly (readonly [string, string])[],
+    ): Response {
+        return new Response("<!doctype html>", {
             headers: [
-                ["location", authorization.url],
-                ["cache-control", "no-store"],
-                ...cookie.write(attempt, SIGN_IN_SECONDS),
-                ...revoked,
+                ["content-type", "text/html; charset=utf-8"],
+                ["refresh", `0; url=${next}`],
+                ...headers.map(([name, value]): [string, string] => [name, value]),
+                ...new OriginCookie(SESSION_COOKIE, origin).clear(),
+                ["clear-site-data", CLEAR_SITE_DATA],
             ],
         });
+    }
+
+    /** Clear the browser of a person who signed out, sending it back to the universe's sign-out. */
+    async #end(request: Request, url: URL, page: Page): Promise<Response> {
+        // answer a request of the universe's page that asks whether the space is there
+        if (ViewState.navigation(request) !== "document") {
+            return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+        }
+
+        // return to the universe's sign-out
+        const { universe } = this.#space;
+        const next = new URL(UniverseOrigin.page("signOut"), universe.origin).href;
+        const headers: [string, string][] = [["cache-control", "no-store"]];
+
+        // leave the data of a person who is still signed in, whom another site may have sent here
+        if (page.visitor.kind === "person") {
+            const { subject, grants, credential } = page.visitor;
+            const exchanged = this.#space
+                .identityOf(this.#actor(page))
+                .refresh(PackageId.parse(page.installation.packageId), {
+                    subject,
+                    grants,
+                    credential,
+                });
+            if (await Origin.#isSignedIn(exchanged)) {
+                const location: [string, string] = ["location", next];
+
+                return new Response(null, { status: 302, headers: [location, ...headers] });
+            }
+        }
+
+        return Origin.#clear(new URL(url.origin), next, headers);
     }
 
     /** Complete a sign-in at the origin's callback. */
@@ -1400,20 +1455,19 @@ export class Origin {
         const actor = principal.installation.reference(this.#space.id, found.id);
         const audience = PackageId.parse(found.packageId);
         const isNavigation = ViewState.navigation(request) !== undefined;
-        if (isNavigation && !(await this.#isSignedIn(actor, person, audience))) {
+        if (
+            isNavigation &&
+            !(await Origin.#isSignedIn(this.#gateway.exchange(actor, person, { audience })))
+        ) {
             return REVOKED_VISITOR;
         }
 
         return person;
     }
 
-    /** Report whether the universe still exchanges a person's grant. */
-    async #isSignedIn(
-        actor: Subject,
-        person: VisitorPerson,
-        audience: PackageId,
-    ): Promise<boolean> {
-        return await this.#gateway.exchange(actor, person, { audience }).then(
+    /** Report whether the universe exchanged the grant of a person. */
+    static async #isSignedIn(exchanged: Promise<string>): Promise<boolean> {
+        return await exchanged.then(
             () => true,
             (error: unknown) => {
                 if (Failure.of(error).reason === "SESSION_UNAUTHENTICATED") {

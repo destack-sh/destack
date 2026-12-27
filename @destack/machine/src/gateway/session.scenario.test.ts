@@ -252,21 +252,26 @@ test("load a revoked session's page as a visitor", async () => {
     await device.signOut(await device.signedIn(opened.login));
     await opened.computer.world.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
     const after = await load();
-    const authorize = new URL(header(after, "location"));
+    const [delay, target] = header(after, "refresh").split("; url=");
+    const authorize = new URL(present(target, "the page's next address"));
 
-    // expect a signed-in page, then a cleared sign-in
+    // expect a signed-in page, then a page that clears the browser and moves on to sign in
     const cookies = after.headers
         .getSetCookie()
         .map((each) => present(each.split("=")[0], "a cookie's name").replace(STATE, "<state>"));
     expect([
         before.status,
         after.status,
+        after.headers.get("location"),
+        delay,
         `${authorize.origin}${authorize.pathname}`,
         after.headers.get("clear-site-data"),
         cookies,
     ]).toEqual([
         200,
-        302,
+        200,
+        null,
+        "0",
         `${opened.computer.world.universe.origin}/oauth/oauth2/authorize`,
         '"cache", "storage"',
         [

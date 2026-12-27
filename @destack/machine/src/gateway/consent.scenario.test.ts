@@ -45,6 +45,7 @@ import installationPackage from "@destack/installation/package";
 import { TaskGroup } from "@destack/environment";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { ViewAddress } from "@destack/view/declare";
+import { OWNER_EMAIL } from "../computer/test/index.ts";
 import { OriginCookie } from "./cookie.ts";
 import { LINK_COOKIE } from "./origin.ts";
 import {
@@ -160,6 +161,71 @@ test("ask for consent at Home", async () => {
         permissions: ["write", "write"],
         returned: "/editor",
         consented: [{ app: merged.packageId }],
+    });
+});
+
+test("clear a space's data in a browser once its person signed out", async () => {
+    // serve a space, and sign in a browser of its owner
+    const opened = await openWork(await openHome());
+    const { world } = opened.computer;
+    const { universe } = world;
+    const environment = world.simulation.environment("browser");
+    const send = (request: Request) => environment.network.fetch(request);
+    const { issuer: address, origin: universeOrigin } = TEST_UNIVERSE;
+    const browser = new TestBrowser(address, send, "en", environment, world.simulation);
+    await browser.signIn(
+        OWNER_EMAIL,
+        async () => present((await universe.mail.codes()).at(-1), "the mailed code").otp,
+    );
+
+    // open its Home, which signs the browser in there
+    const origin = await spaceOriginOf(opened);
+    const listener = opened.computer.computer;
+    const started = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
+    const granted = await browser.navigate(header(started, "location"));
+    const landed = await listener.fetch(
+        new Request(header(granted, "location"), {
+            headers: { cookie: firstCookie(started), ...DOCUMENT },
+        }),
+    );
+    const cookie = firstCookie(landed);
+
+    // send the browser to the space's end while signed in, then after signing out
+    const end = async () => {
+        const answer = await listener.fetch(
+            new Request(`${origin}${OriginPath.end}`, { headers: { cookie, ...DOCUMENT } }),
+        );
+
+        return {
+            status: answer.status,
+            next: answer.headers.get("location") ?? answer.headers.get("refresh"),
+            cleared: answer.headers.get("clear-site-data"),
+        };
+    };
+    const signedIn = await end();
+    const origins = await browser.issuer.signOut();
+    const signedOut = await end();
+
+    // ask whether the space is there as the universe's page does, and sign out again
+    const asked = await listener.fetch(new Request(`${origin}${OriginPath.end}`));
+    const again = await browser.issuer.signOut();
+
+    expect({
+        origins,
+        signedIn,
+        signedOut,
+        asked: [asked.status, asked.headers.get("clear-site-data")],
+        again,
+    }).toEqual({
+        origins: [origin],
+        signedIn: { status: 302, next: `${universeOrigin}/sign-out`, cleared: null },
+        signedOut: {
+            status: 200,
+            next: `0; url=${universeOrigin}/sign-out`,
+            cleared: '"cache", "storage"',
+        },
+        asked: [204, null],
+        again: [],
     });
 });
 
