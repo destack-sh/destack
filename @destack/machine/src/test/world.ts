@@ -1226,21 +1226,14 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         };
 
         // prove the person's sign-in to the home's machine, over the device's own network
-        const home = new URL((await this.computer(HOME)).machine.origin).origin;
-        const send = async (request: Request) => {
-            const headers = new Headers(request.headers);
-            if (new URL(request.url).origin === home) {
-                headers.set("authorization", `Bearer ${await proven.prove()}`);
-            }
-
-            return environment.network.fetch(new Request(request, { headers }));
-        };
+        const { origin } = new URL((await this.computer(HOME)).machine.origin);
         const { session } = proven;
+        const credential = session.credential.on(origin, () => proven.prove());
 
         return {
-            session: new Session(session.credential, {
+            session: new Session(credential, {
                 universe: session.universe,
-                send,
+                send: (request) => environment.network.fetch(request),
                 bookmark: session.bookmark,
                 environment,
             }),

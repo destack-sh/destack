@@ -103,6 +103,29 @@ test("act as the chosen login", async () => {
     });
 });
 
+test("call the own machine without the universe", async () => {
+    // address the home on the owner's computer, then cut the computer off
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { device, node } = home;
+    const session = await device.session(world.login);
+    const place = await device.locate(world.owner.home);
+    const stack = session.client(installationPackage, PlacementEndpoint.host(place));
+    world.simulation.network.isolate(node);
+
+    // read the home by the client's proof alone
+    const installed = await stack.installation.findMany({ scope: world.owner.home });
+    expect(installed.map(({ name }) => name).toSorted()).toEqual([
+        "connection",
+        "forge",
+        "home",
+        "message",
+        "notification",
+        "observability",
+        "vault",
+    ]);
+});
+
 test("read the owner's home through the device", async () => {
     // connect to the stack package of the owner's home at its machine
     const world = await TestWorld.open(scenarios.home);
