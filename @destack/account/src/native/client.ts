@@ -1,6 +1,6 @@
 import { principal, type StepUp } from "@destack/access";
 import type { DeviceClient } from "@destack/object/device";
-import { Identifier, schema, Uuid } from "@destack/schema";
+import { Digest, Identifier, schema, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { abortable, Once } from "@destack/environment";
 import { client, type ClientRegistration } from "../object/client.ts";
@@ -19,6 +19,7 @@ import type { Keychain } from "@destack/identity";
 import type { SignUp } from "../better-auth/sign-up.ts";
 import type { Environment, Listener, Server } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
+import { Credential } from "../credential/credential.ts";
 import { AccountError } from "../error/error.ts";
 import { OAuthError } from "../authentication/token.ts";
 
@@ -36,6 +37,26 @@ const SLOW_DOWN_MILLISECONDS = 5000;
 
 /** The issuer's refusals of a refresh that end its login (RFC 6749 5.2). */
 const ENDING_REFUSALS = ["GRANT_INVALID", "CLIENT_UNAUTHENTICATED"] as const;
+
+/** The refresh token of a client as the keychain stores it. */
+const refreshSecretSchema = schema.object({
+    /** The token that renews. */
+    token: schema.string().min(1),
+    /** The next token, drawn before a renewal asks for it. */
+    next: schema.string().min(1).exactOptional(),
+});
+/** The refresh token of a client as the keychain stores it. */
+type RefreshSecret = schema.Infer<typeof refreshSecretSchema>;
+
+/** The refresh token of a client as the keychain stores it. */
+const RefreshSecret = {
+    /** Read a stored secret, one stored as the token alone among them. */
+    read(stored: string): RefreshSecret {
+        return stored.startsWith("{")
+            ? refreshSecretSchema.parse(JSON.parse(stored))
+            : { token: stored };
+    },
+};
 
 /** The local logins of a native device, which its sign-ins write. */
 export type LoginClient = DeviceClient<{ readonly login: typeof login }>;
@@ -261,7 +282,7 @@ export class NativeClient implements LoginCredential {
         return tokens;
     }
 
-    /** Refresh a login's account token, storing the refresh token the issuer rotates to. */
+    /** Refresh a login's account token, storing the next refresh token. */
     issue(signedIn: Login): Promise<string> {
         return this.#scope.span("destack.login.refresh", {}, () => this.#refresh(signedIn));
     }
@@ -374,15 +395,25 @@ export class NativeClient implements LoginCredential {
         clientId: Identifier<"client">,
     ): Promise<string | Error | undefined> {
         // spend each refresh token once, one renewal of the client at a time
-        const { sessions } = this.#options;
+        const { sessions, environment } = this.#options;
         await using _lock = await sessions.lock(clientId);
-        const refreshToken = await sessions.load(clientId);
-        if (refreshToken === undefined) {
+        const stored = await sessions.load(clientId);
+        if (stored === undefined) {
+            return undefined;
+        }
+
+        // store the next token before asking, as a lost answer has the same request sent again
+        const { token, next = (await Credential.create("refresh-token", environment)).secret } =
+            RefreshSecret.read(stored);
+        const renewing = JSON.stringify({ token, next } satisfies RefreshSecret);
+        if (!(await sessions.saveIf(clientId, stored, renewing))) {
             return undefined;
         }
 
         // refresh, failing on anything but a refusal that ends the login
-        const refreshed = await issuer.refresh(clientId, refreshToken).catch((error: unknown) => {
+        const successor = await Digest.of(next, environment.crypto);
+        const refreshing = issuer.refresh(clientId, token, successor);
+        const refreshed = await refreshing.catch((error: unknown) => {
             if (isEnding(error)) {
                 return error;
             }
@@ -396,8 +427,9 @@ export class NativeClient implements LoginCredential {
             return refreshed;
         }
 
-        // store the token the issuer rotated to, unless a sign-out forgot the client meanwhile
-        await sessions.saveIf(clientId, refreshToken, TokenSet.refreshToken(refreshed));
+        // go on with the next token, unless a sign-out forgot the client meanwhile
+        const renewed = JSON.stringify({ token: next } satisfies RefreshSecret);
+        await sessions.saveIf(clientId, renewing, renewed);
 
         return refreshed.accessToken;
     }
@@ -479,7 +511,8 @@ export class NativeClient implements LoginCredential {
 
         // store the client's refresh token and key before the login has the client
         await using _lock = await sessions.lock(sub);
-        await sessions.save(clientId, TokenSet.refreshToken(tokens));
+        const issued = { token: TokenSet.refreshToken(tokens) } satisfies RefreshSecret;
+        await sessions.save(clientId, JSON.stringify(issued));
         await keys.generate(clientId);
 
         // let the client be revoked

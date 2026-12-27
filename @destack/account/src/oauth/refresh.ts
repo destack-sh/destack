@@ -2,7 +2,7 @@ import type { UniverseOrigin } from "../address/address.ts";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import type { ObjectStore } from "@destack/object/server";
-import { schema } from "@destack/schema";
+import { Digest, schema } from "@destack/schema";
 import { OAuthError } from "../authentication/token.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
@@ -19,6 +19,8 @@ const RefreshRequest = schema.looseObject({
     scope: schema.string().exactOptional(),
     /** The package asked for, the granted one. */
     resource: schema.string().min(1).exactOptional(),
+    /** The digest of the next token the client drew, which makes its request repeatable. */
+    successor: Digest.exactOptional(),
 });
 
 /** What the refresh grant reads tokens from and stores their successors in. */
@@ -35,7 +37,7 @@ export interface RefreshOptions {
     };
 }
 
-/** Renew a client's tokens with its refresh token, rotating it (RFC 6749 6). */
+/** Renew a client's tokens with its refresh token, rotating it once (RFC 6749 6). */
 export function refreshGrant(options: RefreshOptions): GrantType {
     return async ({ body, headers }) => {
         // authenticate the client and read the request
@@ -73,10 +75,23 @@ export function refreshGrant(options: RefreshOptions): GrantType {
             );
         }
 
-        // refuse a token spent before, revoking its family
-        if (row.status === "rotated") {
+        // refuse a spent token returning without the successor it was spent on, revoking its family
+        const { successor } = asked;
+        const isSpent = row.status === "rotated";
+        if (isSpent && (successor === undefined || successor !== row.successor)) {
             await RefreshToken.revoke(objects, database, row, environment);
             throw OAuthError.of("GRANT_INVALID", "refresh token is invalid: was used before");
+        }
+        // refuse a late repeat, whose client renewed with the successor since
+        else if (
+            isSpent &&
+            successor !== undefined &&
+            !(await RefreshToken.isRepeatable(row, successor, database))
+        ) {
+            throw OAuthError.of(
+                "GRANT_INVALID",
+                "refresh token is invalid: its successor was used since",
+            );
         }
 
         // describe the person through the client, until the token lapses, as offline access outlives the session
@@ -102,6 +117,7 @@ export function refreshGrant(options: RefreshOptions): GrantType {
                 row: consent,
                 family: row.family,
                 rotating: row,
+                ...(successor === undefined ? {} : { successor }),
             },
         });
     };

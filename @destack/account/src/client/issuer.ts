@@ -8,7 +8,7 @@ import type { ConsentRequest } from "../authentication/request.ts";
 import { type Fetch, PackageMount } from "@destack/object";
 import type { StepUp } from "@destack/access";
 import { PackageId } from "@destack/package";
-import { type Identifier, schema } from "@destack/schema";
+import { type Digest, type Identifier, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { Bookmark, BOOKMARK_HEADER, ObjectCollection } from "@destack/object/client";
 import { type PartitionId, type PersonCredential, Pkce } from "@destack/access/token";
@@ -140,7 +140,7 @@ export interface TokenSet {
     readonly accessToken: string;
     /** When the access token expires, in UTC epoch milliseconds. */
     readonly expiresAt: number;
-    /** The refresh token, null for a client that asked none, such as an installation's origin. */
+    /** The refresh token, null for a client that asked none or drew it itself. */
     readonly refreshToken: string | null;
 }
 
@@ -494,12 +494,17 @@ export class Issuer {
         }
     }
 
-    /** Refresh a client's tokens with its refresh token. */
-    refresh(clientId: Identifier<"client">, refreshToken: string): Promise<TokenSet> {
+    /** Refresh a client's tokens with its refresh token, repeatably with a successor it drew. */
+    refresh(
+        clientId: Identifier<"client">,
+        refreshToken: string,
+        successor?: Digest,
+    ): Promise<TokenSet> {
         return this.#tokens({
             grant_type: "refresh_token",
             refresh_token: refreshToken,
             client_id: clientId,
+            ...(successor === undefined ? {} : { successor }),
         });
     }
 

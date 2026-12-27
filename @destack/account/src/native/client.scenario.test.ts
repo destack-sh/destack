@@ -17,6 +17,7 @@ import { Issuer } from "../client/issuer.ts";
 import { ClientKey } from "./client-key.ts";
 import { login, Login } from "./login.ts";
 import { NativeClient, type NativeClientOptions } from "./client.ts";
+import type { Fetch } from "@destack/object";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { worldTelemetry } from "@destack/object/test";
 
@@ -452,6 +453,50 @@ test("renew a client once at a time", async () => {
     const later = await nativeClient.issue(running);
     expect([...tokens, later].map(clientOf)).toEqual([row.client.id, row.client.id, row.client.id]);
 });
+
+test.for([{ stored: "alone" }, { stored: "with its successor" }] as const)(
+    "renew after a lost answer and a restart, the token stored $stored",
+    async ({ stored }) => {
+        // sign a person in on a computer
+        await using accounts = await TestAccount.open();
+        const { browser } = await accounts.signInBrowser(EMAIL);
+        const { nativeClient, options, logins, sessions, laptop } = await native(accounts);
+        const row = await nativeClient.device(async (started) => {
+            await browser.verify(started.userCode, "approve");
+        });
+        if (stored === "alone") {
+            const secret = schema
+                .object({ token: schema.string() })
+                .parse(JSON.parse(present(await sessions.load(row.client.id), "the secret")));
+            await sessions.save(row.client.id, secret.token);
+        }
+        const loginOf = (signingIn: NativeClient, send: Fetch) =>
+            new Login(row, signingIn, send, laptop, new Bookmark());
+
+        // lose an answer, then renew twice on the computer started again
+        const losing: Fetch = async (request) => {
+            const answer = await accounts.fetch(request);
+            await answer.arrayBuffer();
+            throw new TypeError("the answer was lost");
+        };
+        const lost = await nativeClient.issue(loginOf(nativeClient, losing)).then(
+            () => "renewed",
+            (error: unknown) => String(error),
+        );
+        const restarted = new NativeClient(options);
+        const running = loginOf(restarted, (request) => accounts.fetch(request));
+        const renewed = [await restarted.issue(running), await restarted.issue(running)];
+        expect({
+            lost,
+            clients: renewed.map(clientOf),
+            status: (await logins.login.findFirst({ where: { id: row.id } }))?.status,
+        }).toEqual({
+            lost: "TypeError: the answer was lost",
+            clients: [row.client.id, row.client.id],
+            status: "authenticated",
+        });
+    },
+);
 
 test("sign in when withdrawing the earlier client fails", async () => {
     // sign a person in, then again while the issuer refuses calls once the login has the new client

@@ -13,6 +13,6 @@ export default defineHandler(refreshToken, {
             );
         }
 
-        return call.update({ status: "rotated" });
+        return call.update({ status: "rotated", successor: call.input.successor ?? null });
     },
 });

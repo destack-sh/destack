@@ -12,7 +12,7 @@ import type { Environment } from "@destack/environment";
 import { Jwks, Jwt, type JwtClaims, type KeySet } from "@destack/identity";
 import { CallError } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import { type Identifier, Uuid } from "@destack/schema";
+import { type Digest, type Identifier, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { USER_INFO_PATH } from "../authentication/path.ts";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
@@ -80,8 +80,10 @@ export interface Issue {
         readonly sessionId?: string;
         /** The client's value the ID token repeats. */
         readonly nonce?: string;
-        /** The refresh token the grant spends, rotated in the same mutation as its successor. */
+        /** The refresh token the grant spends, or spent before when its client repeats it. */
         readonly rotating?: RefreshToken;
+        /** The digest of the next refresh token the client drew, absent for one to draw. */
+        readonly successor?: Digest;
     };
 }
 
@@ -216,9 +218,17 @@ export class TokenEndpoint {
 
                     return this.issue(issue, transaction).catch(refuse);
                 })
-                .catch(async (error: unknown) => this.#reused(error));
+                .catch((error: unknown) => {
+                    // decide again on a token another request spent meanwhile, as a repeat or a theft
+                    if (error instanceof SpentToken) {
+                        return undefined;
+                    }
+                    throw error;
+                });
 
-            return Response.json(tokens);
+            return tokens === undefined
+                ? await this.#grant(grant, request, span)
+                : Response.json(tokens);
         }
     }
 
@@ -351,6 +361,11 @@ export class TokenEndpoint {
         } else if (transaction === undefined) {
             throw new TypeError("a grant with a consent issues its tokens in a transaction");
         }
+
+        // write nothing for a repeat, whose client has the successor it drew
+        if (consent.rotating?.status === "rotated") {
+            return undefined;
+        }
         const isOffline = scopes.includes(OFFLINE_ACCESS);
         const { assurance } = issue.authentication.credential;
         const terms = { ...consent, scopes, resource: issue.resource, assurance };
@@ -359,25 +374,12 @@ export class TokenEndpoint {
                 ? await RefreshToken.issue(objects, terms, environment, transaction)
                 : await RefreshToken.spend(objects, consent.rotating, environment, transaction);
         } catch (error) {
-            // mark a token spent before for its family's revocation once the transaction ends
+            // mark a token another request spent meanwhile, which the grant decides on again
             if (AccountError.is(error, "TOKEN_UNAUTHENTICATED") && consent.rotating !== undefined) {
-                throw new ReusedToken(consent.rotating, error);
+                throw new SpentToken(consent.rotating, error);
             }
             throw error;
         }
-    }
-
-    /** Revoke the family of a replayed refresh token, a sign of theft (RFC 9700 4.14.2). */
-    async #reused(error: unknown): Promise<never> {
-        // pass on any other failure
-        if (!(error instanceof ReusedToken)) {
-            throw error;
-        }
-
-        // revoke outside the rolled back transaction, then refuse
-        const { objects, database, environment } = this.#options;
-        await RefreshToken.revoke(objects, database, error.token, environment);
-        throw OAuthError.of("GRANT_INVALID", "refresh token is invalid: was used before");
     }
 
     /** Read a grant check's refusal as an unauthorized client or an invalid grant. */
@@ -513,14 +515,10 @@ export function spaceSeparated(value: string | undefined): string[] {
     return (value ?? "").split(" ").filter((word) => word !== "");
 }
 
-/** The replay of a refresh token spent before, whose family the endpoint revokes. */
-class ReusedToken extends Error {
-    /** The replayed token. */
-    readonly token: RefreshToken;
-
-    /** Mark a replayed token. */
+/** The use of a refresh token another request spent since the grant read it. */
+class SpentToken extends Error {
+    /** Mark a spent token. */
     constructor(token: RefreshToken, cause: unknown) {
-        super(`refresh token ${token.id} was used before`, { cause });
-        this.token = token;
+        super(`refresh token ${token.id} was spent meanwhile`, { cause });
     }
 }

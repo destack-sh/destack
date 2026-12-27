@@ -76,6 +76,102 @@ test("keep a token for reading to reads in each exchange", async () => {
     expect(outcomes).toEqual([reading, reading]);
 });
 
+/** Renew a person's client with a refresh token and the successor it drew, if any. */
+async function renew(
+    fixture: TestAccount,
+    clientId: string,
+    token: string,
+    successor?: Credential,
+): Promise<readonly [number, string]> {
+    const answer = await provider(fixture, "/oauth2/token", {
+        grant_type: "refresh_token",
+        refresh_token: token,
+        client_id: clientId,
+        ...(successor === undefined ? {} : { successor: successor.digest }),
+    });
+    const body = schema
+        .looseObject({
+            refresh_token: schema.string().exactOptional(),
+            error_description: schema.string().exactOptional(),
+        })
+        .parse(await answer.json());
+    const issued = body.refresh_token === undefined ? "no refresh token" : "a refresh token";
+
+    return [answer.status, body.error_description ?? issued];
+}
+
+/** Sign a person in, answering their client, its refresh token and three successors it drew. */
+async function openRenewal(fixture: TestAccount) {
+    const { clientId, ...person } = await (await fixture.signIn(OWNER_EMAIL)).record();
+    const first = present(person.tokens.refreshToken, "the refresh token");
+    const draw = () => Credential.create("refresh-token", fixture.environment);
+
+    return { clientId, first, second: await draw(), third: await draw(), fourth: await draw() };
+}
+
+test("repeat a renewal with the successor its client drew", async () => {
+    // renew twice with one request, as a client whose first answer was lost
+    await using fixture = await TestAccount.open();
+    const { clientId, first, second, third, fourth } = await openRenewal(fixture);
+    const renewed = await renew(fixture, clientId, first, second);
+    const repeated = await renew(fixture, clientId, first, second);
+
+    // renew with the successor, then receive the first request late
+    const next = await renew(fixture, clientId, second.secret, third);
+    const late = await renew(fixture, clientId, first, second);
+    const after = await renew(fixture, clientId, third.secret, fourth);
+
+    // expect the late request refused alone, the client going on
+    const granted = [200, "no refresh token"];
+    expect({ renewed, repeated, next, late, after }).toEqual({
+        renewed: granted,
+        repeated: granted,
+        next: granted,
+        late: [400, "refresh token is invalid: its successor was used since"],
+        after: granted,
+    });
+});
+
+test.for([{ successor: "no" }, { successor: "another" }] as const)(
+    "end the sign-in of a used token returning with $successor successor",
+    async ({ successor }) => {
+        // renew a client, then use its first token again as a thief
+        await using fixture = await TestAccount.open();
+        const { clientId, first, second, third, fourth } = await openRenewal(fixture);
+        const renewed = await renew(fixture, clientId, first, second);
+        const stolen = await renew(
+            fixture,
+            clientId,
+            first,
+            successor === "no" ? undefined : fourth,
+        );
+
+        // expect the theft to end the client's own token too
+        expect({
+            renewed,
+            stolen,
+            own: await renew(fixture, clientId, second.secret, third),
+        }).toEqual({
+            renewed: [200, "no refresh token"],
+            stolen: [400, "refresh token is invalid: was used before"],
+            own: [400, "refresh token is invalid: unknown or belongs to another client"],
+        });
+    },
+);
+
+test("renew twice at once with one successor", async () => {
+    // send one request twice at once, then renew with the successor
+    await using fixture = await TestAccount.open();
+    const { clientId, first, second, third } = await openRenewal(fixture);
+    const both = await Promise.all([
+        renew(fixture, clientId, first, second),
+        renew(fixture, clientId, first, second),
+    ]);
+    const after = await renew(fixture, clientId, second.secret, third);
+    const granted = [200, "no refresh token"];
+    expect({ both, after }).toEqual({ both: [granted, granted], after: granted });
+});
+
 test("rotate and revoke tokens", async () => {
     // redeem a code of a registered client for its tokens
     await using fixture = await TestAccount.open();

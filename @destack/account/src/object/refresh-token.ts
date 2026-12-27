@@ -1,5 +1,5 @@
 import { AuthenticationAssurance, none } from "@destack/access";
-import { eq, type SelectRecord, Table } from "@destack/db";
+import { and, eq, type SelectRecord, Table } from "@destack/db";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { defineObject, field, expiring } from "@destack/object";
@@ -39,6 +39,8 @@ export const refreshToken = defineObject(
             assurance: field.json(AuthenticationAssurance).optional(),
             /** Whether the token renews, or was spent on its successor. */
             status: field.enum(REFRESH_TOKEN_STATUSES),
+            /** The digest of the successor its client drew, absent for one the issuer drew. */
+            successor: field.string(Digest).sensitive("deterministic").optional(),
             /** When the token lapses. */
             expiresAt: field.time(),
         },
@@ -73,6 +75,10 @@ export const refreshToken = defineObject(
             title: t.context("action")`Rotate`,
             permission: "write",
             visibility: "package",
+            input: schema.object({
+                /** The digest of the successor the client drew, absent for one the issuer drew. */
+                successor: Digest.exactOptional(),
+            }),
         }),
         /** Remove a token, as its family ends. */
         delete: method.delete({ visibility: "package" }),
@@ -83,7 +89,7 @@ export type RefreshToken = SelectRecord<typeof refreshToken.table>;
 
 /** The refresh tokens of consents, rotated at each use within a family (RFC 9700 4.14.2). */
 export const RefreshToken = {
-    /** Issue a refresh token of a consent in a family, answering the token. */
+    /** Issue a refresh token of a consent in a family, answering one its client did not draw. */
     async issue(
         objects: Pick<ObjectStore, "mutate" | "as">,
         terms: {
@@ -99,13 +105,18 @@ export const RefreshToken = {
             readonly assurance?: AuthenticationAssurance | undefined;
             /** The token the new one succeeds, spent in the same mutation. */
             readonly rotating?: RefreshToken | undefined;
+            /** The digest of the new token its client drew, absent for one to draw here. */
+            readonly successor?: Digest | undefined;
         },
         environment: Pick<Environment, "clock" | "crypto" | "random">,
         transaction: Transaction,
-    ): Promise<string> {
-        // draw the token and store its digest, spending its predecessor with it
-        const drawn = await Credential.create("refresh-token", environment);
-        const { rotating } = terms;
+    ): Promise<string | undefined> {
+        // draw the token unless its client did, then store its digest, spending its predecessor with it
+        const { rotating, successor } = terms;
+        const drawn =
+            successor === undefined
+                ? await Credential.create("refresh-token", environment)
+                : undefined;
         await objects.mutate(
             objects.as(refreshToken),
             {
@@ -113,10 +124,15 @@ export const RefreshToken = {
                 calls: [
                     ...(rotating === undefined
                         ? []
-                        : [refreshToken.call("rotate", refreshToken.target(rotating))]),
+                        : [
+                              refreshToken.call("rotate", {
+                                  ...refreshToken.target(rotating),
+                                  ...(successor === undefined ? {} : { successor }),
+                              }),
+                          ]),
                     refreshToken.call("create", {
                         ...refreshToken.in(terms.row.scope),
-                        digest: drawn.digest,
+                        digest: present(successor ?? drawn?.digest, "the new token's digest"),
                         family: terms.family,
                         consent: oauthConsent.reference(terms.row.scope, terms.row.id),
                         scopes: [...terms.scopes],
@@ -130,7 +146,7 @@ export const RefreshToken = {
             { transaction },
         );
 
-        return drawn.secret;
+        return drawn?.secret;
     },
 
     /** Spend a refresh token without a successor, as a renewal dropping the offline scope does. */
@@ -177,6 +193,23 @@ export const RefreshToken = {
             .findFirst({ where: { id: row.consent.id } });
 
         return { row, consent: present(consent, `the consent of refresh token ${row.id}`) };
+    },
+
+    /** Report whether a spent token's successor is unused, so its client may ask again. */
+    async isRepeatable(
+        spent: RefreshToken,
+        successor: Digest,
+        database: DatabaseConnection,
+    ): Promise<boolean> {
+        // read the successor by its digest in the token's family
+        const { table } = refreshToken;
+        const [next] = await database
+            .select({ status: table.status })
+            .from(table)
+            .where(and(eq(table.digest, successor), eq(table.family, spent.family)))
+            .limit(1);
+
+        return next?.status === "live";
     },
 
     /** Revoke a family's tokens, as a replayed code or token reveals a theft (RFC 9700 4.14.2). */

@@ -103,7 +103,8 @@ export async function signIn(native: NativeClient) {
 }
 ```
 
-The keychain has a refresh token for each client, and `NativeClient.issue` refreshes a login's token with its client's.
+The keychain stores a refresh token for each client.
+`NativeClient.issue` stores the next refresh token before it sends its digest as `successor`, so a client can repeat a refresh whose answer was lost.
 
 ```ts excerpt src/native/client.ts
 export class NativeClient {
@@ -126,7 +127,7 @@ export class NativeClient {
         ask: (started: EmailSignIn) => Promise<string>,
         signUp?: schema.Input<typeof SignUp>,
     ): Promise<Login["row"]>;
-    /** Refresh a login's account token, storing the refresh token the issuer rotates to. */
+    /** Refresh a login's account token, storing the next refresh token. */
     issue(signedIn: Login): Promise<string>;
     /** Forget a person whose client was withdrawn: their refresh token, key and login here. */
     async forget(current: Login["row"]): Promise<void>;
