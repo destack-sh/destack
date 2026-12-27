@@ -16,6 +16,7 @@ import type { BuildTreeCache } from "../dependency/tree.ts";
 import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
 import { BuildError } from "../error/index.ts";
 import {
+    BuildHost,
     BuildReader,
     ImportMap,
     BuildImage,
@@ -733,10 +734,8 @@ export class LocalBuildStore
         const readers = await this.#listed(builds);
         const contents = async (digest: Digest) =>
             readers.get(digest) ?? (await this.contents(digest));
-        const get = async (digest: Digest) =>
-            readers.get(digest)?.manifest ?? (await this.get(digest));
         const store = {
-            get,
+            isShipped: () => false,
             heads: (targets: readonly Digest[]) => this.heads(targets),
             image: (digest: Digest) => this.image(digest),
             contents,
@@ -876,6 +875,10 @@ export class LocalBuildStore
         await BuildLayer.writeIndex(
             directory,
             images,
+            await BuildHost.of(
+                [...images.values()],
+                async (digest) => (await contents(digest)).manifest,
+            ),
             links,
             history,
             attachments,

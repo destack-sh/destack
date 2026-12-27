@@ -1,5 +1,5 @@
 import { type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
-import { Digest, found, present, schema, type Version } from "@destack/schema";
+import { Digest, found, nth, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
 import {
@@ -337,9 +337,11 @@ export class BuildStore<
             return false;
         }
 
-        // require the manifest of each build it lists
+        // require the manifest of each build it lists outside the layer
         const image = root.kind === "image" ? await this.image(root.digest) : undefined;
-        const builds = image === undefined ? [root.digest] : BuildImage.builds(image);
+        const builds = (image === undefined ? [root.digest] : BuildImage.builds(image)).filter(
+            (build) => !this.#isShipped(build, runtimes),
+        );
         const readers = await Promise.all(builds.map((build) => this.find(build)));
         if (readers.some((reader) => reader === undefined)) {
             return false;
@@ -347,12 +349,13 @@ export class BuildStore<
 
         // require each runtime's outputs of the root and of the builds it loads
         const opened = new Map(builds.map((build, index) => [build, readers[index]]));
-        const stored = (build: Digest, runtime: Runtime) =>
-            this.#hasOutputs(
+        const stored = async (build: Digest, runtime: Runtime) =>
+            this.#isShipped(build, runtimes) ||
+            (await this.#hasOutputs(
                 build,
                 present(opened.get(build), `build ${build} of image ${root.digest}`),
                 runtime,
-            );
+            ));
         const first = image?.root ?? root.digest;
         for (const runtime of runtimes) {
             if (!(await stored(first, runtime))) {
@@ -364,7 +367,9 @@ export class BuildStore<
                 image === undefined
                     ? new Set([root.digest])
                     : await BuildBundle.loads(image, runtime, async (build) =>
-                          (await stored(build, runtime)) ? opened.get(build) : undefined,
+                          (await stored(build, runtime))
+                              ? (opened.get(build) ?? (await this.find(build)))
+                              : undefined,
                       );
             for (const build of loaded) {
                 if (build !== first && !(await stored(build, runtime))) {
@@ -374,6 +379,11 @@ export class BuildStore<
         }
 
         return true;
+    }
+
+    /** Report whether the layer has what runtimes run of a build, which is all of one it ships. */
+    #isShipped(build: Digest, runtimes: readonly Runtime[] | "all"): boolean {
+        return runtimes !== "all" && this.layer.head(build) !== undefined;
     }
 
     /** Report whether every output of a runtime a build lists lies here. */
@@ -413,7 +423,12 @@ export class BuildStore<
             return true;
         }
 
-        // find the output a pull stored
+        return await this.#hasOutput(digest, output);
+    }
+
+    /** Report whether a pull stored an output of a build, or of an image a runtime loads. */
+    async #hasOutput(digest: Digest, output: string): Promise<boolean> {
+        // find its row over the mounted layer
         const [row] = await this.database
             .select({ name: buildOutput.name })
             .from(buildOutput)
@@ -741,7 +756,7 @@ export class BuildStore<
             // pull a new root with them, or add those a stored one lacks
             const isKnown = (await this.#head(root.digest)) !== undefined;
             const read = await this.#pull(source, root, runtimes, isKnown ? [] : attached);
-            if (isKnown) {
+            if (isKnown && attached.length > 0) {
                 await this.#pullAttachments(source, root.digest, attached);
             }
 
@@ -775,17 +790,23 @@ export class BuildStore<
         runtimes: readonly Runtime[] | "all",
         attached: readonly PackageFile[],
     ): Promise<number> {
+        // pull nothing for an image pulled for the runtimes before
+        if (root.kind === "image" && runtimes !== "all") {
+            const isPulled = await Promise.all(
+                runtimes.map((runtime) => this.#hasOutput(root.digest, runtime)),
+            );
+            if (isPulled.every(Boolean)) {
+                return 0;
+            }
+        }
+
         // pull nothing for a root the store has with every build whole
         if ((await this.#head(root.digest)) !== undefined) {
             const builds =
                 root.kind === "image"
                     ? BuildImage.builds(await this.image(root.digest))
                     : [root.digest];
-
-            // trust the layer for what runtimes run, which is all of a build it has
-            const isShipped = (build: Digest) =>
-                runtimes !== "all" && this.layer.head(build) !== undefined;
-            const stored = builds.filter((build) => !isShipped(build));
+            const stored = builds.filter((build) => !this.#isShipped(build, runtimes));
             const complete = await this.#complete(
                 stored,
                 this.#isLayerMounted(buildManifest.layer),
@@ -815,20 +836,27 @@ export class BuildStore<
                   ? await this.image(root.digest)
                   : BuildImage.parse(BuildStore.#json(bytes));
 
-        // open each build, a pulled one over its buffered lists
-        const builds = image === undefined ? [root.digest] : BuildImage.builds(image);
+        // open each build outside the layer, a pulled one over its buffered lists
+        const builds = (image === undefined ? [root.digest] : BuildImage.builds(image)).filter(
+            (build) => !this.#isShipped(build, runtimes),
+        );
         await gather(builds.map((build) => ({ kind: "manifest", digest: build })));
 
         // read back a stored build that lacks an output the runtimes need
-        for (const build of builds) {
-            const manifest = { kind: "manifest", digest: build } as const;
-            if (!buffers.has(build) && !(await this.isLoadable(manifest, runtimes))) {
-                buffers.set(build, await this.#bytesOf(build, buffers));
-            }
-        }
+        await Promise.all(
+            builds.map(async (build) => {
+                const manifest = { kind: "manifest", digest: build } as const;
+                if (!buffers.has(build) && !(await this.isLoadable(manifest, runtimes))) {
+                    buffers.set(build, await this.#bytesOf(build, buffers));
+                }
+            }),
+        );
         const readers = new Map<Digest, BuildReader>();
-        for (const build of builds) {
-            readers.set(build, await this.#pulledReader(build, buffers, readers));
+        const opened = await Promise.all(
+            builds.map((build) => this.#pulledReader(build, buffers, readers)),
+        );
+        for (const [index, build] of builds.entries()) {
+            readers.set(build, nth(opened, index));
         }
 
         // pull the lists, refusing a pulled build whose lists lack their formats
@@ -843,7 +871,8 @@ export class BuildStore<
         // list the objects the runtimes need, the buffered manifests and image among them
         const view = {
             image: async () => present(image, `the image ${root.digest}`),
-            contents: async (build: Digest) => found(readers, build),
+            isShipped: (build: Digest) => this.#isShipped(build, runtimes),
+            contents: async (build: Digest) => readers.get(build) ?? (await this.contents(build)),
             references: async (build: Digest) =>
                 (await found(readers, build).references()).map((file): BuildObject => ({
                     kind: "file",
@@ -870,7 +899,6 @@ export class BuildStore<
 
                 return result;
             },
-            get: async (build: Digest) => found(readers, build).manifest,
         };
         const objects =
             runtimes === "all"
@@ -909,6 +937,18 @@ export class BuildStore<
                 yield* buffered.filter(({ digest }) => digest === root.digest).map(entry);
             })(),
         );
+
+        // record what each runtime loads of an image
+        if (root.kind === "image" && runtimes !== "all") {
+            const layer = this.layer.digest ?? null;
+            await this.database
+                .insert(buildOutput)
+                .values(runtimes.map((name) => ({ manifest: root.digest, name, layer })))
+                .onConflictDoUpdate({
+                    target: [buildOutput.manifest, buildOutput.name],
+                    set: { layer },
+                });
+        }
 
         return buffers.size + files.length;
     }
@@ -1107,19 +1147,11 @@ export class BuildStore<
 
     /** Link the builtins an image leaves to its host, from the layer the store ships. */
     async host(image: BuildImage): Promise<BuildImage> {
-        // read the shipped builds
-        const host = await this.scope.span("destack.build.host", {}, async (span) => {
-            const opened = await this.layer.host();
-            span.setAttributes({ "destack.build.count": opened.links.size });
-
-            return opened;
-        });
-
-        // link the image to them
+        // link the image to the shipped builds
         const builds = { "destack.build.count": BuildImage.builds(image).length };
 
         return await this.scope.span("destack.build.host.link", builds, () =>
-            host.link(image, (digest) => this.get(digest)),
+            this.layer.host.link(image, (digest) => this.get(digest)),
         );
     }
 

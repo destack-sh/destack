@@ -490,6 +490,50 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
     }).toEqual({ isLoadable: true, outputs: [true, false] });
 });
 
+test("pull an image once for each runtime", async () => {
+    // store an image at a distributor, with notes no runtime loads
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    await using store = await LocalBuildStore.temporary(environment);
+    const build = await distributor.put(
+        await written(
+            "export const answer = 42;",
+            environment.crypto,
+            ANSWER,
+            {},
+            { "docs/notes.txt": "kept" },
+        ),
+    );
+    const image = await imageAlone(distributor, build);
+    const root = { kind: "image" as const, digest: image };
+
+    // count the reads each pull makes
+    let reads = 0;
+    const source = {
+        attachments: (digest: Digest) => distributor.attachments(digest),
+        read: (objects: Parameters<typeof distributor.read>[0]) => {
+            reads += 1;
+
+            return distributor.read(objects);
+        },
+    };
+    const pull = async (runtime: "bun" | "workerd") => {
+        reads = 0;
+        await store.pull(source, root, [runtime]);
+
+        return reads;
+    };
+
+    // read once for each runtime: the image, its manifest, its lists and its files
+    expect({
+        first: await pull("bun"),
+        again: await pull("bun"),
+        other: await pull("workerd"),
+        last: await pull("workerd"),
+    }).toEqual({ first: 4, again: 0, other: 4, last: 0 });
+});
+
 test("pull partial layers whole", async () => {
     // layer a release with a Bun output for the cloud, in a store whose own blobs have none of it
     const simulation = testSimulation();
@@ -835,46 +879,6 @@ test("read each file of a cloud layer once to map an image", async () => {
     const { manifest } = await store.contents(library);
     const exported = present(manifest.lists.exports["bun"], "the list of exports");
     expect(fetched).toEqual([library, exported.digest]);
-});
-
-test("read the host of a layer again after a failed read", async () => {
-    // ship a library in a cloud layer
-    const simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = await files.makeTemporaryDirectory("test-stores-");
-    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
-    const library = await store.put(
-        await written("export const answer = 42;", crypto, { ...LIBRARY, role: "library" }),
-    );
-    const distribution = join(directory, "distribution");
-    await store.writeLayer([await imageAlone(store, library)], [], distribution, "cloud");
-
-    // open it through assets that fail the first read of a blob
-    let failures = 1;
-    const fetch = async (input: string) => {
-        const { pathname } = new URL(input);
-        if (pathname.startsWith(`/${LAYER_BLOBS}/`) && failures > 0) {
-            failures -= 1;
-
-            return new Response(null, { status: 503 });
-        }
-
-        return new Response(await files.readFile(join(distribution, pathname)));
-    };
-    const layer = await BuildLayer.assets({ fetch }, crypto);
-
-    // refuse the failed read, then read the host
-    const refused = await refusal(layer.host());
-    const { builds } = await layer.host();
-    expect({ refused, builds }).toEqual({
-        refused: [
-            "INTERNAL_SERVER_ERROR",
-            "LAYER_FILE_BROKEN",
-            `the layer has no file '${LAYER_BLOBS}/${library}': its assets answered 503`,
-        ],
-        builds: new Map([[LIBRARY.name, library]]),
-    });
 });
 
 test("link closures only", async () => {

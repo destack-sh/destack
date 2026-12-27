@@ -14,11 +14,11 @@ export const buildManifest = defineTable("manifest", {
     layer: text("layer"),
 });
 
-/** The outputs a store pulled of builds it has in part, each with its loaded files and maps. */
+/** The outputs a store pulled: of builds it has in part, and of images for a runtime. */
 export const buildOutput = defineTable("output", {
-    /** The build, whose manifest's deletion takes the record. */
+    /** The build or image, whose manifest's deletion takes the record. */
     manifest: blob("manifest", { onDelete: "cascade" }).primaryKey(),
-    /** The output's name in the build. */
+    /** The output's name in the build, or the runtime that loads the image. */
     name: text("name").primaryKey(),
     /** The layer holding the files the store lacks, absent once the store holds them all. */
     layer: text("layer"),

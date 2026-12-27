@@ -93,9 +93,12 @@ export const BuildObject = {
         return [...files.values(), ...(await describeRecords(store, roots, builds))];
     },
 
-    /** List the objects some runtimes run of images and builds: files, manifests, then images. */
+    /** List the objects some runtimes run of roots outside a layer: files, manifests, images. */
     async runtime(
-        store: Pick<BuildStore, "get" | "contents" | "heads" | "image">,
+        store: Pick<BuildStore, "contents" | "heads" | "image"> & {
+            /** Report whether a layer has what the runtimes run of a build. */
+            readonly isShipped: (build: Digest) => boolean;
+        },
         roots: readonly Pick<BuildObject, "kind" | "digest">[],
         runtimes: readonly Runtime[],
     ): Promise<BuildObject[]> {
@@ -105,7 +108,9 @@ export const BuildObject = {
         for (const root of roots) {
             const image = root.kind === "image" ? await store.image(root.digest) : undefined;
             for (const build of image === undefined ? [root.digest] : BuildImage.builds(image)) {
-                builds.add(build);
+                if (!store.isShipped(build)) {
+                    builds.add(build);
+                }
             }
             for (const runtime of runtimes) {
                 const reached =
@@ -121,12 +126,16 @@ export const BuildObject = {
         // take what the runtimes loading each build run of it, and what they read beside a bundle
         const bundled = BuildBundle.runtimes(runtimes);
         const files = new Map<Digest, BuildObject>();
-        for (const build of builds) {
-            const reader = await store.contents(build);
-            const run = await reader.runFiles([...(imported.get(build) ?? [])]);
-            for (const file of [...run, ...(await reader.linkedFiles(bundled))]) {
-                files.set(file.digest, { kind: "file", digest: file.digest, size: file.size });
-            }
+        const read = await Promise.all(
+            [...builds].map(async (build) => {
+                const reader = await store.contents(build);
+                const run = await reader.runFiles([...(imported.get(build) ?? [])]);
+
+                return [...run, ...(await reader.linkedFiles(bundled))];
+            }),
+        );
+        for (const { digest, size } of read.flat()) {
+            files.set(digest, { kind: "file", digest, size });
         }
 
         return [...files.values(), ...(await describeRecords(store, roots, builds))];
