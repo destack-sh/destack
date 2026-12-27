@@ -140,10 +140,10 @@ test("lend an account to an app until its person leaves the space", async () => 
     const left = await lease(lent.id);
     const again = await refusal(lend());
 
-    // end the loan by the hourly check
+    // end the loan by the daily check
     const loans = async () => (await home.database.select().from(loan.table)).length;
     const before = await loans();
-    await company.simulation.jump(company.environment.clock.now() + 61 * 60_000);
+    await company.simulation.jump(company.environment.clock.now() + 25 * 60 * 60_000);
     await home.settle();
     const after = await loans();
     await enter();

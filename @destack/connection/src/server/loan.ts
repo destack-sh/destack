@@ -8,8 +8,8 @@ import { connection } from "../object/connection.ts";
 import { loan } from "../object/loan.ts";
 import { type ConnectionCredential, Runner } from "./token.ts";
 
-/** The time between two checks of a loan, one call to the universe each: an hour. */
-const CHECK_MILLISECONDS = 60 * 60_000;
+/** The time between two checks of a loan, a day, as each lease checks it too. */
+const CHECK_MILLISECONDS = 24 * 60 * 60_000;
 
 /** Serve loans: each leases its connection while its person is in the borrower's space. */
 export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof loan> {
