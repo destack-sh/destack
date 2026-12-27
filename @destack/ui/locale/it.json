@@ -1758,7 +1758,7 @@
             "source": "stage",
             "context": "label",
             "locations": [
-                "src/facet/facet.browser.scenario.tsx",
+                "src/facet/facet.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
@@ -2159,7 +2159,7 @@
         "1tvd1nkhgts2q": {
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
-                "src/facet/facet.browser.scenario.tsx",
+                "src/facet/facet.scenario.tsx",
                 "src/history/history.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
@@ -2989,7 +2989,7 @@
         "267chja2jo2if": {
             "source": "Private",
             "context": "option",
-            "locations": ["src/facet/facet.browser.scenario.tsx"],
+            "locations": ["src/facet/facet.scenario.tsx"],
             "translation": "Privata"
         },
         "2694cocbn0ig1": {
@@ -4227,7 +4227,7 @@
         "2lulwdbozf5fd": {
             "source": "No stage",
             "context": "option",
-            "locations": ["src/facet/facet.browser.scenario.tsx"],
+            "locations": ["src/facet/facet.scenario.tsx"],
             "translation": "Nessuna fase"
         },
         "2luoxo3yxrted": {
@@ -4636,7 +4636,7 @@
         "2qmnighdbwo7j": {
             "source": "published",
             "context": "label",
-            "locations": ["src/facet/facet.browser.scenario.tsx"],
+            "locations": ["src/facet/facet.scenario.tsx"],
             "translation": "pubblicata"
         },
         "2qogb3d19lowr": {
@@ -5343,7 +5343,7 @@
         "31858y6ux2ulb": {
             "source": "All notes",
             "context": "title",
-            "locations": ["src/facet/facet.browser.scenario.tsx"],
+            "locations": ["src/facet/facet.scenario.tsx"],
             "translation": "Tutte le note"
         },
         "318u35mo72pkz": {
@@ -6167,7 +6167,7 @@
             "context": "option",
             "locations": [
                 "src/activity/activity.browser.scenario.tsx",
-                "src/facet/facet.browser.scenario.tsx",
+                "src/facet/facet.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
                 "src/object-filter/object-filter.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
@@ -7330,7 +7330,7 @@
         "3rezech5tcsu6": {
             "source": "Published",
             "context": "option",
-            "locations": ["src/facet/facet.browser.scenario.tsx"],
+            "locations": ["src/facet/facet.scenario.tsx"],
             "translation": "Pubblicata"
         },
         "3rmius9myh70d": {
@@ -7471,7 +7471,7 @@
             "source": "Draft",
             "context": "option",
             "locations": [
-                "src/facet/facet.browser.scenario.tsx",
+                "src/facet/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -9719,7 +9719,7 @@
             "source": "Idea",
             "context": "option",
             "locations": [
-                "src/facet/facet.browser.scenario.tsx",
+                "src/facet/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
