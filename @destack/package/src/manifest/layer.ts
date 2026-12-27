@@ -7,7 +7,6 @@ import { BuildManifest } from "./manifest.ts";
 import type { PackageOutput } from "./output.ts";
 import { ViewDescription } from "./view.ts";
 import { Runtime } from "../runtime/index.ts";
-import type { Toolchain } from "../toolchain/toolchain.ts";
 import { BuildListCache, BuildReader, MANIFEST_PATH } from "./reader.ts";
 import { Digest, present, schema } from "@destack/schema";
 
@@ -221,6 +220,12 @@ function compareDigest(bytes: Uint8Array, offset: number, wanted: Uint8Array): n
 /** The origin a Worker reads its static assets at through their binding, which ignores the host. */
 const ASSETS_ORIGIN = "https://assets.invalid";
 
+/** The files a layer leaves to the toolchain. */
+export interface ExternalFiles {
+    /** Find where a file lies by its digest, absent for one the toolchain lacks. */
+    readonly file: (digest: Digest) => string | undefined;
+}
+
 /** Where a layer's files lie: a directory on disk, or the static assets a Worker version ships. */
 type BuildLayerSource =
     | {
@@ -231,7 +236,7 @@ type BuildLayerSource =
           /** The files reading it, and the crypto verifying what they read. */
           readonly environment: Pick<Environment<"files">, "files" | "crypto">;
           /** Read the toolchain with the layer's external files, absent for a layer without any. */
-          readonly toolchain: (() => Promise<Pick<Toolchain, "file">>) | undefined;
+          readonly toolchain: (() => Promise<ExternalFiles>) | undefined;
       }
     | {
           /** The static assets a Worker version ships, a layer finding files by digest. */
@@ -339,7 +344,7 @@ export class BuildLayer {
     static async open(
         directory: string,
         environment: Pick<Environment<"files">, "files" | "crypto">,
-        toolchain?: () => Promise<Pick<Toolchain, "file">>,
+        toolchain?: () => Promise<ExternalFiles>,
     ): Promise<BuildLayer> {
         // read the index and the tables
         const { files } = environment;
