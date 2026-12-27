@@ -145,8 +145,8 @@ test("tell who changed what, with the values before and after", async () => {
     await change({ status: "done" });
     const reopened = await change({ status: "open" });
     expect([renamed, reopened]).toEqual([
-        ["bob renamed Trip", "Was “Plan”"],
-        ["bob changed Trip", "Status: done → open"],
+        ["bob edited Trip", "Title: Plan → Trip"],
+        ["bob edited Trip", "Status: done → open"],
     ]);
 });
 

@@ -21,7 +21,7 @@ export const NotificationContentDefinition = schema.object({
 /** The content a declaration writes. */
 export interface NotificationContentDefinition {
     /** The headline. */
-    readonly title: Message<"title" | "actor" | "change">;
+    readonly title: Message<"title" | "actor">;
 }
 
 /** The text field a notification's action asks for, in the recipient's language. */

@@ -79,7 +79,7 @@ const STORED = {
     change: { title: "Plan", text: "" },
     firstOccurredAt: START,
     occurredAt: START,
-    title: "Ada renamed Plan",
+    title: "Ada edited Plan",
     body: "",
     icon: { icon: "pencil" },
     summary: "1 change",

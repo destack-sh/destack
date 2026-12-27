@@ -162,7 +162,6 @@ export const notice = defineObject(
         occur: method.update({ permission: "create", visibility: "package" }),
         withdraw: method.delete({ permission: "create", visibility: "package" }),
         notify: method.mutation({
-            title: t.context("action")`Notify`,
             permission: "create",
             target: "scope",
             visibility: "package",
@@ -180,7 +179,6 @@ export const notice = defineObject(
             }),
         }),
         tell: method.mutation({
-            title: t.context("action")`Tell`,
             permission: "create",
             target: "scope",
             visibility: "package",
@@ -196,6 +194,8 @@ export const notice = defineObject(
         }),
         act: method.mutation({
             title: t.context("action")`Act`,
+            success: t`Answer to ${argument("objects")} sent`,
+            failure: t`Could not answer ${argument("objects")}`,
             permission: "read",
             input: schema.object({
                 /** The declared action's name. */

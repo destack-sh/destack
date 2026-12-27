@@ -96,7 +96,6 @@ export const reminder = defineObject(
         }),
         /** Extend the reminders of a changed object's parent to the object. */
         cover: method.mutation({
-            title: t.context("action")`Cover`,
             permission: "schedule",
             target: "scope",
             visibility: "package",
@@ -108,7 +107,6 @@ export const reminder = defineObject(
         }),
         /** Extend the reminder to the objects in its parent, a page at a time. */
         spread: method.mutation({
-            title: t.context("action")`Spread`,
             permission: "schedule",
             visibility: "package",
             input: schema.object({
@@ -122,7 +120,6 @@ export const reminder = defineObject(
         }),
         /** Remind of a start that came due, and find the next. */
         schedule: method.mutation({
-            title: t.context("action")`Schedule`,
             permission: "schedule",
             visibility: "package",
         }),

@@ -32,7 +32,6 @@ export const summary = defineObject(
         findOrCreate: method.create({ visibility: "package", fields: ["at"] }),
         /** Send it to each summary destination of the notifications waiting for it. */
         send: method.mutation({
-            title: t.context("action")`Send`,
             permission: "write",
             visibility: "package",
         }),

@@ -56,7 +56,6 @@ export const notification = defineObject(
         }),
         /** Deliver its last occurrence to each destination due now, deferring the others. */
         deliver: method.mutation({
-            title: t.context("action")`Deliver`,
             permission: "write",
             visibility: "package",
         }),
@@ -70,6 +69,8 @@ export const notification = defineObject(
         /** Move it out of the inbox until the notice occurs again. */
         archive: method.mutation({
             title: t.context("action")`Archive`,
+            success: t`${argument("objects")} archived`,
+            failure: t`Could not archive ${argument("objects")}`,
             icon: "archive",
             permission: "read",
             inverse: "unarchive",
@@ -77,6 +78,8 @@ export const notification = defineObject(
         /** Move it back into the inbox. */
         unarchive: method.mutation({
             title: t.context("action")`Unarchive`,
+            success: t`${argument("objects")} unarchived`,
+            failure: t`Could not unarchive ${argument("objects")}`,
             icon: "archive-arrow-up",
             permission: "read",
             inverse: "archive",

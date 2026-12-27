@@ -12,12 +12,6 @@
             "locations": ["src/server/notice.ts"],
             "translation": "Puoi visualizzare"
         },
-        "12or0glb5bmbs": {
-            "source": "Cover",
-            "context": "action",
-            "locations": ["src/object/reminder.ts"],
-            "translation": "Coprire"
-        },
         "146tpr7bs95ay": {
             "source": [
                 ".input {$count :number}",
@@ -32,16 +26,6 @@
                 "one {{promemoria}}",
                 "* {{promemoria}}"
             ]
-        },
-        "14gfj6dwmaewh": {
-            "source": [
-                ".input {$change :string}",
-                ".match $change",
-                "renamed {{{$actor} renamed {$title}}}",
-                "* {{{$actor} changed {$title}}}"
-            ],
-            "locations": ["src/object/change.ts"],
-            "translation": ".input {$change :string} .match $change renamed {{{$actor} ha rinominato {$title}}} * {{{$actor} ha modificato {$title}}}"
         },
         "183wh6mq33zac": {
             "source": "object",
@@ -92,12 +76,6 @@
             "locations": ["src/server/notice.ts"],
             "translation": "{$field}: {$after}"
         },
-        "1f9u35wzykkoa": {
-            "source": "Tell",
-            "context": "action",
-            "locations": ["src/object/notice.ts"],
-            "translation": "Comunica"
-        },
         "1fhyqbitnr2qh": {
             "source": [
                 ".input {$count :number}",
@@ -112,6 +90,11 @@
                 "one {{riepilogo}}",
                 "* {{riepiloghi}}"
             ]
+        },
+        "1gaamxcxbrf7d": {
+            "source": "Could not archive {$objects}",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Impossibile archiviare {$objects}"
         },
         "1hc2cmvkscj72": {
             "source": [
@@ -210,6 +193,11 @@
             "locations": ["src/object/access.ts"],
             "translation": "Qualcuno vuole accedere a qualcosa che condividi."
         },
+        "1ubqj6okv0nl3": {
+            "source": "{$objects} archived",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Archiviato: {$objects}"
+        },
         "1v24vxdbr6vz0": {
             "source": "interruption",
             "context": "label",
@@ -258,6 +246,16 @@
             "locations": ["src/object/reminder.ts"],
             "translation": "Qualcosa per cui hai impostato un promemoria inizia presto."
         },
+        "21rvzy23x86z6": {
+            "source": "Could not unarchive {$objects}",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Impossibile ripristinare {$objects} dall'archivio"
+        },
+        "22jy9g3c5e8vj": {
+            "source": "Could not answer {$objects}",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Impossibile rispondere a {$objects}"
+        },
         "22wr1f76xzgax": {
             "source": "Show banners",
             "context": "title",
@@ -273,7 +271,7 @@
         "273trtw5y1myv": {
             "source": "Send",
             "context": "action",
-            "locations": ["src/object/summary.ts", "src/object/thread.ts"],
+            "locations": ["src/object/thread.ts"],
             "translation": "Invia"
         },
         "27pzk1pfk5lqw": {
@@ -337,12 +335,6 @@
             "locations": ["src/object/notice.ts"],
             "translation": "ora"
         },
-        "2lo7a6by6xpli": {
-            "source": "Spread",
-            "context": "action",
-            "locations": ["src/object/reminder.ts"],
-            "translation": "Estendere"
-        },
         "2mcvnx54tvetb": {
             "source": "Needs your OK",
             "context": "title",
@@ -376,15 +368,15 @@
             "locations": ["src/object/thread.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} risposta}} * {{{$count} risposte}}"
         },
+        "2upn66ul1q6tw": {
+            "source": "Answer to {$objects} sent",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Risposta inviata: {$objects}"
+        },
         "2v3c7lnrpi4a4": {
             "source": "You can edit",
             "locations": ["src/server/notice.ts"],
             "translation": "Puoi modificare"
-        },
-        "2wq1xzjcvvkwh": {
-            "source": "Was “{$title}”",
-            "locations": ["src/server/notice.ts"],
-            "translation": "Prima “{$title}”"
         },
         "31iaxl7apyz0r": {
             "source": "Someone needs your OK.",
@@ -444,12 +436,6 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "I riepiloghi arrivano anche qui."
         },
-        "3dejkkn31m3pg": {
-            "source": "Notify",
-            "context": "action",
-            "locations": ["src/object/notice.ts"],
-            "translation": "Notifica"
-        },
         "3f3097skvq0xl": {
             "source": "{$title}",
             "locations": ["src/object/reminder.ts"],
@@ -494,12 +480,6 @@
                 "one {{{$count} cosa aspetta il tuo ok}}",
                 "* {{{$count} cose aspettano il tuo ok}}"
             ]
-        },
-        "3hlsquraqwcb8": {
-            "source": "Schedule",
-            "context": "action",
-            "locations": ["src/object/reminder.ts"],
-            "translation": "Pianifica"
         },
         "3i2cqstda37w3": {
             "source": "reason",
@@ -558,12 +538,6 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Orari del riepilogo"
         },
-        "3sh2fgcxn4jom": {
-            "source": "Deliver",
-            "context": "action",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Consegna"
-        },
         "3su5phwk62k6": {
             "source": [
                 ".input {$count :number}",
@@ -595,6 +569,11 @@
             "locations": ["src/server/state.ts"],
             "translation": "Può modificare"
         },
+        "6adulju7bdw0": {
+            "source": "{$objects} unarchived",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Ripristinato dall'archivio: {$objects}"
+        },
         "6u583ub8gokk": {
             "source": "{$actor} shared {$title} with you",
             "locations": ["src/object/share.ts"],
@@ -623,6 +602,11 @@
             "context": "title",
             "locations": ["src/object/reaction.ts"],
             "translation": "Reazioni"
+        },
+        "9mwzqpf7c6pp": {
+            "source": "{$actor} edited {$title}",
+            "locations": ["src/object/change.ts"],
+            "translation": "{$actor} ha modificato {$title}"
         },
         "acscamzt2p96": {
             "source": "Allow",
