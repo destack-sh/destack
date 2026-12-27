@@ -76,7 +76,7 @@ export class BunSimulationRuntime implements SimulationRuntime {
     process(root: string, home: string): ProcessOptions {
         // take the host's search path, refusing a host without one
         const { host } = this;
-        const { PATH } = host.variables;
+        const { PATH, DESTACK_VERSION } = host.variables;
         if (PATH === undefined) {
             throw new TypeError("the host process has no PATH");
         }
@@ -84,7 +84,12 @@ export class BunSimulationRuntime implements SimulationRuntime {
         // put the home and the working directory in the world's root
         return {
             arguments: [],
-            variables: { PATH, HOME: home },
+            variables: {
+                PATH,
+                HOME: home,
+                // run source at the version the host gives
+                ...(DESTACK_VERSION === undefined ? {} : { DESTACK_VERSION }),
+            },
             workingDirectory: root,
             id: 1,
             userId: host.userId,
