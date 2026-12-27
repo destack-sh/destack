@@ -18,8 +18,8 @@ import {
 } from "../bucket/index.ts";
 import { BucketError } from "../error/index.ts";
 
-/** The bytes of each part of a blob written in parts: 8 MiB. */
-const PART_BYTES = 8 * 1024 * 1024;
+/** The bytes of each part of a blob written in parts: 5 MiB, the S3 and R2 minimum. */
+const PART_BYTES = 5 * 1024 * 1024;
 
 /** The milliseconds in a day. */
 const DAY_MILLISECONDS = 86_400_000;
