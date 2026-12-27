@@ -10,7 +10,7 @@ const FETCH_DEPTH = 1;
 /** The status git exits with where a push refuses a reference. */
 const REFUSED_CODE = 1;
 
-/** Git's work on leased repositories: single-commit working trees, branch heads and pushes. */
+/** Git's work on leased repositories: single-commit working trees, references and pushes. */
 export const GitLease = {
     /** Fetch one commit or reference of a leased repository into a new working tree. */
     async checkout(
@@ -63,24 +63,17 @@ export const GitLease = {
         return (await Git.run(directory, ["rev-parse", "HEAD"], environment, { signal })).trim();
     },
 
-    /** Read a branch's head at a leased repository's remote, absent for a missing branch. */
-    async head(
+    /** Report whether a leased repository has no reference yet, on any branch. */
+    async isEmpty(
         lease: Lease,
-        branch: string,
         directory: string,
         environment: LocalGitEnvironment,
         signal: AbortSignal,
-    ): Promise<string | undefined> {
-        // list the branch's reference at the remote
-        const listed = await Git.run(
-            directory,
-            ["ls-remote", lease.url, `refs/heads/${branch}`],
-            environment,
-            GitLease.options(lease, signal),
-        );
-        const [commit] = listed.trim().split("\t");
+    ): Promise<boolean> {
+        const options = GitLease.options(lease, signal);
+        const listed = await Git.run(directory, ["ls-remote", lease.url], environment, options);
 
-        return commit === "" ? undefined : commit;
+        return listed.trim() === "";
     },
 
     /** Commit a working tree's changes and push them to a branch still at a base. */
