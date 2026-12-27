@@ -459,21 +459,21 @@ Each part of a page has its own module.
 
 Home frames the view of each app and draws the space around it.
 
-| Region  | Owner | What it shows                                                 |
-| ------- | ----- | ------------------------------------------------------------- |
-| rail    | Home  | the person's spaces and apps, each tile with its statuses     |
-| headers | Home  | the app's title over the start, the page's title over the end |
-| start   | app   | the app's panels with `region: "start"`, such as a navigation |
-| main    | app   | the page                                                      |
-| end     | app   | the app's panels with `region: "end"`, such as an inspector   |
+| Region | Owner | What it shows                                             |
+| ------ | ----- | --------------------------------------------------------- |
+| rail   | Home  | the person's spaces and apps, each tile with its statuses |
+| header | Home  | the title of the app, and the title of the page           |
+| start  | app   | the panels with `region: "start"`, such as a navigation   |
+| main   | app   | the page                                                  |
+| end    | app   | the panels with `region: "end"`, such as an inspector     |
 
-An app declares its panels, and draws each one itself.
+Declare a panel in the `panels` of `defineView`.
 
 ```tsx
 import { type JSX, useDocument } from "@destack/view";
 import type { PanelDefinition } from "@destack/view/declare";
 
-/** The panel at the end, for a view's `panels`. */
+/** The inspector of the notes. */
 export const inspector: PanelDefinition = {
     name: "inspector",
     title: t.context("title")`Inspector`,
@@ -481,7 +481,7 @@ export const inspector: PanelDefinition = {
     component: async () => ({ default: Inspector }),
 };
 
-/** Render the title of the page's object. */
+/** Render the identifier of the page's object. */
 function Inspector(): JSX.Element {
     const document = useDocument();
 
@@ -489,12 +489,12 @@ function Inspector(): JSX.Element {
 }
 ```
 
-A panel reads what the page beside it shows.
+These functions read the page from its panels.
 
-| Function         | What it returns                                 |
-| ---------------- | ----------------------------------------------- |
-| `useDocument()`  | the page's object and list, each `null` without |
-| `useSelection()` | the objects the person selected on the page     |
+| Function         | What it returns                                |
+| ---------------- | ---------------------------------------------- |
+| `useDocument()`  | the object and the list of the page, or `null` |
+| `useSelection()` | the objects the person selected on the page    |
 
 `defineStatus` declares a kind of status.
 `StatusItem` shows the status while it is mounted.
