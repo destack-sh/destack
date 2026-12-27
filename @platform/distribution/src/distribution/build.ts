@@ -1,4 +1,4 @@
-import { DistributionPlatform } from "@destack/package";
+import { DISTRIBUTION_LAYER, DISTRIBUTION_MANIFEST, DistributionPlatform } from "@destack/package";
 import { CHECKOUT } from "./checkout.ts";
 import { Profile } from "@destack/update/release";
 import { checkDistribution } from "./check.ts";
@@ -24,7 +24,7 @@ import { read, run } from "./command.ts";
 import { print } from "./output.ts";
 import { configureApplication } from "./application.ts";
 import { Signer } from "../signing/signer.ts";
-import { Install, DISTRIBUTION_DIRECTORY, TOOLCHAIN_DIRECTORY } from "@destack/update";
+import { Install, TOOLCHAIN_DIRECTORY } from "@destack/update";
 
 /** The directory beside a built distribution with its bundles' source maps, outside archives. */
 const MAPS_DIRECTORY = "maps";
@@ -146,7 +146,8 @@ async function compileExecutable(
         mode: "release",
     });
     const shipped = DistributionPlatform.parse(`${platform.system}-${platform.architecture}`);
-    await releases.writeDistribution(join(bin, DISTRIBUTION_DIRECTORY), shipped);
+    await releases.writeDistribution(bin, shipped);
+    await releases.writeToolchain(bin, join(directory, TOOLCHAIN_DIRECTORY));
 }
 
 /** Bundle the native desktop with Tauri and return its application directory. */
@@ -231,8 +232,8 @@ async function placeExecutable(
     await files.mkdir(helpers, { recursive: true });
     await files.mkdir(resources, { recursive: true });
 
-    // move the first-party releases into the resources
-    for (const each of [DISTRIBUTION_DIRECTORY]) {
+    // move the shipped packages into the resources
+    for (const each of [DISTRIBUTION_MANIFEST, DISTRIBUTION_LAYER]) {
         await files.rename(join(bin, each), join(resources, each));
     }
 

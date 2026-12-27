@@ -163,13 +163,16 @@ test("publish a toolchain that a person can check out", async () => {
     await environment.files.mkdir(checkout);
     const blobs = new URL(BLOBS, ORIGIN);
     await manifest.checkout(checkout, { blobs, sources: [] }, environment);
-    const files = await Promise.all(
-        Object.keys(TOOLCHAIN).map(async (path) => [
-            path,
-            await environment.files.readTextFile(join(checkout, path)),
-        ]),
-    );
-    expect(Object.fromEntries(files)).toEqual(TOOLCHAIN);
+    const unpacked = join(directory, "unpacked");
+    await environment.files.mkdir(unpacked);
+    await manifest.unpack(unpacked, new URL(ORIGIN), environment);
+
+    // read both, the one from the blobs and the one from the pack
+    const read = async (from: string) => (await Manifest.read(from, environment)).encode();
+    expect([await read(checkout), await read(unpacked)]).toEqual([
+        manifest.encode(),
+        manifest.encode(),
+    ]);
 });
 
 test("continue an interrupted upload with the missing blobs alone", async () => {
@@ -216,7 +219,7 @@ test("keep a release without a blob from becoming current", async () => {
     // refuse the release, then publish it once the blob arrives
     const refused = publish(signed, configuration, environment);
     await expect(refused).rejects.toThrow(
-        `release storage lacks 1 of 5 blobs, such as '${BLOBS}${digest}'`,
+        `release storage lacks 1 of 6 blobs, such as '${BLOBS}${digest}'`,
     );
     const before = (await stored()).includes("metadata/timestamp.json");
     lost.clear();

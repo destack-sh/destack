@@ -2,7 +2,7 @@ import * as S3 from "@destack/bucket/s3";
 import type { Bucket } from "@destack/bucket";
 import { S3Client } from "bun";
 import type { Environment } from "@destack/environment";
-import { BLOBS } from "@destack/update/publish";
+import { BLOBS, PACKS } from "@destack/update/publish";
 import { RepositoryConfiguration } from "./configuration.ts";
 
 /** The Cloudflare account keeping the release buckets. */
@@ -104,9 +104,10 @@ export class R2ReleaseBucket {
         return paths;
     }
 
-    /** List the paths of the blobs in the bucket. */
+    /** List the paths of the blobs and packs in the bucket. */
     async list(): Promise<ReadonlySet<string>> {
-        const paths = await Promise.all(DIGITS.map((digit) => this.#list(`${BLOBS}${digit}`)));
+        const prefixes = [...DIGITS.map((digit) => `${BLOBS}${digit}`), PACKS];
+        const paths = await Promise.all(prefixes.map((prefix) => this.#list(prefix)));
 
         return new Set(paths.flat());
     }

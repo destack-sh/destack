@@ -29,8 +29,10 @@ import {
     PackageRelease,
     type PackageVersion,
 } from "@destack/package";
+import { Manifest } from "@destack/update";
 import {
     BuildImage,
+    BuildLayer,
     type BuildReader,
     ImportMap,
     LAYER_INDEX,
@@ -691,17 +693,35 @@ export class PlatformBuild implements AsyncDisposable {
         return images;
     }
 
-    /** Write a distribution's layer of the images it serves, its manifest listing every release. */
+    /** Write an application's layer of the images it serves, its manifest listing every release. */
     async writeDistribution(directory: string, platform: DistributionPlatform): Promise<void> {
         // write the releases' layer over the last one, then remove what it no longer lists
         await this.store.environment.files.mkdir(directory, { recursive: true });
         const shipped = join(directory, DISTRIBUTION_LAYER);
         const images = await this.#served();
-        await this.store.writeLayer(images, this.#bundled(images), shipped, "computer");
+        await this.store.writeLayer(images, this.#bundled(images), shipped, "application");
         await this.store.pruneLayer(shipped);
 
         // write the manifest beside it
         await this.#writeManifest(directory, platform);
+    }
+
+    /** Write the external files of a distribution's layer into its toolchain, once each. */
+    async writeToolchain(directory: string, toolchain: string): Promise<void> {
+        // find what the toolchain lacks of the layer's files
+        const { environment } = this.store;
+        const layer = await BuildLayer.open(join(directory, DISTRIBUTION_LAYER), environment);
+        const { files } = await Manifest.read(toolchain, environment);
+        const known = new Set(files.map((file) => file.digest));
+        const missing = layer.external().filter((file) => !known.has(file.digest));
+
+        // place it below the toolchain by digest
+        await this.store.place(
+            missing.map(({ digest }) => ({
+                file: { path: digest, digest },
+                destination: join(toolchain, DISTRIBUTION_LAYER, digest),
+            })),
+        );
     }
 
     /** Link a distribution's layer to the store's cached layer of the releases, which it roots. */

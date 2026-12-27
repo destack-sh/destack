@@ -15,7 +15,7 @@ import { RepositoryConfiguration } from "./index.ts";
 import { RepositoryRenewal } from "./renewal.ts";
 import { R2ReleaseBucket } from "./bucket.ts";
 import { downloadNameOf } from "../distribution/catalog.ts";
-import { BLOBS, ReleaseRepository } from "@destack/update/publish";
+import { BLOBS, PACKS, ReleaseRepository } from "@destack/update/publish";
 import { MetadataDocument } from "./document.ts";
 import { PUBLIC_PATH } from "./layout.ts";
 
@@ -324,8 +324,8 @@ function downloadName(path: string): string | undefined {
 
 /** Select the media type of an explicitly supported publication file. */
 function contentType(path: string): string {
-    // serve blobs as their gzip bytes, which updaters decompress
-    if (path.startsWith(BLOBS)) {
+    // serve blobs and packs as their gzip bytes, which updaters decompress
+    if (path.startsWith(BLOBS) || path.startsWith(PACKS)) {
         return "application/gzip";
     }
 
