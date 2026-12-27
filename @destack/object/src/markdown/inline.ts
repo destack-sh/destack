@@ -1,24 +1,11 @@
 import type { SyntaxNode } from "@lezer/common";
 import { JsonValue, nth } from "@destack/schema";
 import type { Subject } from "@destack/sync";
-import type { TextSpan } from "../sequence/index.ts";
+import type { TextNode, TextSpan } from "../sequence/index.ts";
 import { TextValue } from "../sequence/rich.ts";
+import { entityOf, HtmlTag, INLINE_TYPES, unescaped } from "./html.ts";
 import { InlineIcon } from "./icon.ts";
 import { Mention, MENTION_WORD } from "./mention.ts";
-
-/** The characters Markdown names by entities, as writers use them. */
-const ENTITIES: Readonly<Record<string, string>> = {
-    amp: "&",
-    lt: "<",
-    gt: ">",
-    quot: '"',
-    apos: "'",
-    nbsp: " ",
-    copy: "©",
-    hellip: "…",
-    mdash: "—",
-    ndash: "–",
-};
 
 /** The marks nodes set on the text in them. */
 const MARKS: Readonly<Record<string, string>> = {
@@ -27,6 +14,12 @@ const MARKS: Readonly<Record<string, string>> = {
     Strikethrough: "strike",
     InlineCode: "code",
 };
+
+/** The nodes after which a line starts, whose indent shows nothing. */
+const STARTS: ReadonlySet<string> = new Set(["HardBreak", "QuoteMark"]);
+
+/** A line break of HTML. */
+const BREAK = /^<br\s*\/?>$/iu;
 
 /** The nodes that mark text and show nothing themselves. */
 const HIDDEN: ReadonlySet<string> = new Set([
@@ -51,6 +44,15 @@ type Marks = Readonly<Record<string, JsonValue>>;
 /** A stretch of text with its marks, or an inline node. */
 type Piece = { text: string; marks?: Marks } | Extract<TextSpan, { readonly node: unknown }>;
 
+/** What a tag does: mark the text after it, end its marks, or stand with its text for a node. */
+type TagEffect =
+    | { readonly kind: "open"; readonly marks: Marks }
+    | { readonly kind: "close" }
+    | { readonly kind: "node"; readonly node: TextNode | null; readonly to: number };
+
+/** A character of an address or an image's words written as itself or by its entity. */
+const ESCAPED = /\\([!-/:-@[-`{-~])|&(?:\w+|#\d+|#x[\da-f]+);/giu;
+
 /** Reads the text within the blocks of some Markdown. */
 export class Inline {
     /** The Markdown. */
@@ -61,6 +63,8 @@ export class Inline {
     readonly #isBreaking: boolean;
     /** Find the subject of a typed word, absent to read each as text. */
     readonly #mention: ((word: string) => Subject | undefined) | undefined;
+    /** Whether the text is still being written, so its open tags may close later. */
+    readonly #isWriting: boolean;
 
     /** Read the text of some Markdown. */
     constructor(
@@ -68,12 +72,14 @@ export class Inline {
         references: ReadonlyMap<string, string>,
         isBreaking: boolean,
         mention: ((word: string) => Subject | undefined) | undefined,
+        isWriting = false,
     ) {
         // remember the text and how to read it
         this.#text = text;
         this.#references = references;
         this.#isBreaking = isBreaking;
         this.#mention = mention;
+        this.#isWriting = isWriting;
     }
 
     /** Read a label as links compare it, without its brackets. */
@@ -85,7 +91,7 @@ export class Inline {
     spans(node: SyntaxNode, start = node.from): TextSpan[] {
         // drop the space around the text and after a task's mark
         const spans: Piece[] = [];
-        this.#walk(node, {}, spans, start);
+        this.#walk(node.firstChild, start, node.to, {}, spans);
         const first = spans[0];
         const last = spans.at(-1);
         if (first !== undefined && "text" in first) {
@@ -103,18 +109,13 @@ export class Inline {
                     return span;
                 }
 
-                // take the subject of the span's link address
+                // read the address of the span's link
                 const link = span.marks?.["link"];
                 const href =
                     link !== undefined && JsonValue.isObject(link) ? link["href"] : undefined;
-                const subject = typeof href === "string" ? Mention.subject(href) : undefined;
 
-                // mention
-                if (subject !== undefined && span.text.startsWith("@")) {
-                    return { node: Mention.node(subject) };
-                }
                 // unsafe address: words only
-                else if (href !== undefined && !TextValue.link.safeParse({ href }).success) {
+                if (href !== undefined && !TextValue.link.safeParse({ href }).success) {
                     const { link: _, ...marks } = span.marks ?? {};
 
                     return { ...span, marks };
@@ -151,6 +152,13 @@ export class Inline {
         return text === "" ? [] : [{ text }];
     }
 
+    /** Report whether a block of code is a formula, as GitHub writes it. */
+    isMath(node: SyntaxNode): boolean {
+        const written = node.getChild("CodeInfo");
+
+        return written !== null && this.written(written) === "math";
+    }
+
     /** Read the language of a block of code, null for plain text. */
     language(node: SyntaxNode): string | null {
         const written = node.getChild("CodeInfo");
@@ -159,7 +167,7 @@ export class Inline {
                 ? ""
                 : (this.#text.slice(written.from, written.to).split(/\s/u)[0] ?? "");
 
-        return language === "" ? null : language;
+        return language === "" ? null : unescaped(language);
     }
 
     /** Read the number a list starts at. */
@@ -214,19 +222,111 @@ export class Inline {
             : image;
     }
 
-    /** Add a node's text from an offset to spans, with the marks around it. */
-    #walk(node: SyntaxNode, marks: Marks, spans: Piece[], start = node.from): void {
-        // add the text between the children from the start, then each child
-        let from = start;
-        for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-            if (child.to <= start) {
+    /** Add the text between two places to spans, from its first node on, with some marks. */
+    #walk(first: SyntaxNode | null, from: number, to: number, marks: Marks, spans: Piece[]): void {
+        // add the text before each node, then the node
+        const effects = this.#effects(first, to);
+        const open = [marks];
+        let at = from;
+        for (let child = first; child !== null && child.from < to; child = child.nextSibling) {
+            if (child.to <= at) {
                 continue;
             }
-            this.#typed(from, child.from, marks, spans);
-            this.#child(child, marks, spans);
-            from = child.to;
+            const own = nth(open, open.length - 1);
+            this.#typed(at, child.from, own, spans);
+            const isStart = STARTS.has(child.name) || BREAK.test(this.written(child));
+            at = isStart ? this.#indented(child.to, to) : child.to;
+
+            // mark the text after a tag, end its marks, or read its node
+            const effect = effects.get(child.from);
+            if (effect === undefined) {
+                this.#child(child, own, spans);
+            } else if (effect.kind === "open") {
+                open.push({ ...own, ...effect.marks });
+            } else if (effect.kind === "close") {
+                open.pop();
+            } else {
+                at = effect.to;
+                if (effect.node !== null) {
+                    spans.push({ node: effect.node });
+                }
+            }
         }
-        this.#typed(from, node.to, marks, spans);
+        this.#typed(at, to, nth(open, open.length - 1), spans);
+    }
+
+    /** Find where the text after a line's indent starts. */
+    #indented(from: number, to: number): number {
+        let at = from;
+        while (at < to && /[ \t]/u.test(this.#text[at] ?? "")) {
+            at += 1;
+        }
+
+        return at;
+    }
+
+    /** Find what the tags among nodes do, by where each starts, none for a tag without its pair. */
+    #effects(first: SyntaxNode | null, to: number): Map<number, TagEffect> {
+        // pair each closing tag with the last opening one of its name
+        const effects = new Map<number, TagEffect>();
+        const open: { readonly tag: HtmlTag; readonly from: number; readonly to: number }[] = [];
+        const counts = new Map<string, number>();
+        for (let child = first; child !== null && child.from < to; child = child.nextSibling) {
+            const tag = child.name === "HTMLTag" ? HtmlTag.read(this.written(child)) : undefined;
+            const count = counts.get(tag?.name ?? "") ?? 0;
+
+            // open an element
+            if (tag?.kind === "open") {
+                open.push({ tag, from: child.from, to: child.to });
+                counts.set(tag.name, count + 1);
+            }
+            // close it, and forget those left open in it
+            else if (tag?.kind === "close" && count > 0) {
+                let opening = open.pop();
+                while (opening !== undefined && opening.tag.name !== tag.name) {
+                    counts.set(opening.tag.name, (counts.get(opening.tag.name) ?? 0) - 1);
+                    opening = open.pop();
+                }
+                counts.set(tag.name, count - 1);
+                if (opening !== undefined) {
+                    this.#pair(opening, child, effects);
+                }
+            }
+        }
+
+        // let the tags of unfinished text go on to its end
+        for (const { tag, from } of this.#isWriting ? open : []) {
+            const marks = HtmlTag.marks(tag);
+            if (marks !== undefined) {
+                effects.set(from, { kind: "open", marks });
+            } else if (INLINE_TYPES.has(tag.name)) {
+                effects.set(from, { kind: "node", node: null, to });
+            }
+        }
+
+        return effects;
+    }
+
+    /** Add what two tags of an element do, none for an unknown or invalid one. */
+    #pair(
+        opening: { readonly tag: HtmlTag; readonly from: number; readonly to: number },
+        closing: SyntaxNode,
+        effects: Map<number, TagEffect>,
+    ): void {
+        // read a node from the text between the tags
+        const marks = HtmlTag.marks(opening.tag);
+        const type = INLINE_TYPES.get(opening.tag.name);
+        const content = unescaped(this.#text.slice(opening.to, closing.from));
+        const value = type?.value.safeParse(content).data;
+        if (type !== undefined && value !== undefined) {
+            const node = { type: type.name, value };
+            effects.set(opening.from, { kind: "node", node, to: closing.to });
+        }
+        // else mark the text between them
+        else if (marks !== undefined) {
+            effects.set(opening.from, { kind: "open", marks });
+            effects.set(closing.from, { kind: "close" });
+        }
     }
 
     /** Add a child's text to spans. */
@@ -240,7 +340,7 @@ export class Inline {
         else if (child.name === "InlineCode") {
             this.#add(this.#codeOf(child), { ...marks, code: true }, spans);
         } else if (mark !== undefined) {
-            this.#walk(child, { ...marks, [mark]: true }, spans);
+            this.#walk(child.firstChild, child.from, child.to, { ...marks, [mark]: true }, spans);
         }
         // link its text to its address
         else if (child.name === "Link") {
@@ -252,7 +352,7 @@ export class Inline {
                 : text.includes("@")
                   ? `mailto:${text}`
                   : `https://${text}`;
-            this.#add(text, { ...marks, link: { href } }, spans);
+            this.#add(text, { link: { href }, ...marks }, spans);
         }
         // read a formula as its node
         else if (child.name === "InlineMath") {
@@ -278,38 +378,35 @@ export class Inline {
         } else if (child.name === "Entity") {
             this.#add(entityOf(written), marks, spans);
         }
-        // leave out HTML but for its line breaks
+        // read a line break, and any other tag as text
         else if (child.name === "HTMLTag") {
-            this.#add(/^<br\s*\/?>$/iu.test(written) ? "\n" : "", marks, spans);
+            this.#add(BREAK.test(written) ? "\n" : written, marks, spans);
         } else {
-            this.#walk(child, marks, spans);
+            this.#walk(child.firstChild, child.from, child.to, marks, spans);
         }
     }
 
     /** Add a link's words to spans, linked to its address when it has one. */
     #link(link: SyntaxNode, marks: Marks, spans: Piece[]): void {
-        // take the words between its first two marks, an address among them as words
+        // take the words between its first two marks
         const href = this.#addressOf(link);
         const own = href === undefined ? marks : { ...marks, link: { href } };
         const [open, close] = link.getChildren("LinkMark");
-        let from = open?.to ?? link.from;
+        const from = open?.to ?? link.from;
+        const subject = href === undefined ? undefined : Mention.subject(href);
+
+        // read a mention as its node
+        if (subject !== undefined && this.#text[from] === "@") {
+            spans.push({ node: Mention.node(subject) });
+
+            return;
+        }
+
+        // add the words, the brackets of an unlinked label with them
         if (href === undefined) {
             this.#add("[", marks, spans);
         }
-        for (
-            let child = open?.nextSibling ?? null;
-            child !== null && child.from < (close?.from ?? 0);
-            child = child.nextSibling
-        ) {
-            this.#add(this.#plain(from, child.from), own, spans);
-            if (child.name === "URL") {
-                this.#add(this.#text.slice(child.from, child.to), own, spans);
-            } else {
-                this.#child(child, own, spans);
-            }
-            from = child.to;
-        }
-        this.#add(this.#plain(from, close?.from ?? from), own, spans);
+        this.#walk(open?.nextSibling ?? null, from, close?.from ?? from, own, spans);
 
         // keep the brackets of an unlinked label
         if (href === undefined && close !== undefined) {
@@ -404,19 +501,12 @@ export class Inline {
         const alternative =
             open === undefined || close === undefined ? "" : this.#text.slice(open.to, close.from);
 
-        return { source: this.#addressOf(node) ?? "", alternative };
+        return {
+            source: this.#addressOf(node) ?? "",
+            alternative: alternative.replace(
+                ESCAPED,
+                (written, character?: string) => character ?? entityOf(written),
+            ),
+        };
     }
-}
-
-/** Read the character an entity stands for, the entity itself where it is unknown. */
-function entityOf(written: string): string {
-    // read a name, else a number
-    const name = written.slice(1, -1);
-    if (!name.startsWith("#")) {
-        return ENTITIES[name] ?? written;
-    }
-    const isHexadecimal = /^#x/iu.test(name);
-    const point = Number.parseInt(name.slice(isHexadecimal ? 2 : 1), isHexadecimal ? 16 : 10);
-
-    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : "\ufffd";
 }

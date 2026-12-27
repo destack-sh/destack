@@ -1,6 +1,8 @@
+import { JsonValue } from "@destack/schema";
 import type { Hue } from "@destack/style";
 import type { Glyph } from "../presentation/glyph.ts";
 import type { BlockContext, Element, InlineContext, Line, MarkdownConfig } from "@lezer/markdown";
+import { BLOCK_END, BLOCK_START, BLOCK_TAG } from "./html.ts";
 
 /** The character code of a dollar sign. */
 const DOLLAR = 36;
@@ -20,20 +22,21 @@ export const MATH: MarkdownConfig = {
     ],
 };
 
-/** Toggles as details elements, each opening and closing a block of its own. */
-export const DETAILS: MarkdownConfig = {
-    defineNodes: [{ name: "Details", block: true }],
+/** Lines of tags that make blocks, each with its tags and the text between them. */
+export const TAGS: MarkdownConfig = {
+    defineNodes: [
+        { name: "Tags", block: true },
+        { name: "Tag", block: true },
+    ],
     parseBlock: [
         {
-            name: "Details",
+            name: "Tags",
             before: "HTMLBlock",
-            parse: (context, line) => parseDetails(context, line),
+            parse: (context, line) => parseTags(context, line),
+            endLeaf: (_context, line) => hasTag(line),
         },
     ],
 };
-
-/** The start of a line that opens or closes a toggle. */
-const DETAILS_START = /^<\/?details(?:\s|>|$)/iu;
 
 /** Inline math between single dollar signs, with no space inside either one. */
 export const INLINE_MATH: MarkdownConfig = {
@@ -88,28 +91,8 @@ export const CALLOUT_KINDS = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"] 
 /** A callout kind, such as NOTE. */
 export type CalloutKind = (typeof CALLOUT_KINDS)[number];
 
-/** The callout kind each color writes as, NOTE for the others. */
-const KINDS: Partial<Readonly<Record<Hue, CalloutKind>>> = {
-    green: "TIP",
-    purple: "IMPORTANT",
-    pink: "IMPORTANT",
-    yellow: "WARNING",
-    orange: "WARNING",
-    red: "CAUTION",
-};
-
 /** The alert mark that starts a quote's first line, such as `[!NOTE]`. */
 export const ALERT = /^\[!(\w+)\][ \t]*\n?/u;
-
-/** The opening of a toggle, with its summary. */
-export const DETAILS_OPEN =
-    /^<details(?:\s[^>]*)?>(?:[\s>]*<summary>(?<summary>[\s\S]*?)<\/summary>)?(?<rest>[\s\S]*)$/iu;
-
-/** The closing of a toggle at the end of its block. */
-export const DETAILS_CLOSE = /<\/details>\s*$/iu;
-
-/** A summary that is a heading, for a toggle heading. */
-export const SUMMARY_HEADING = /^\s*<h(?<level>[1-6])>(?<text>[\s\S]*?)<\/h\k<level>>\s*$/iu;
 
 /** Read a block of math, on one line or up to its closing fence. */
 function parseMath(context: BlockContext, line: Line): boolean {
@@ -150,22 +133,50 @@ function parseMath(context: BlockContext, line: Line): boolean {
     return true;
 }
 
-/** Read a toggle's opening or closing, up to a blank line. */
-function parseDetails(context: BlockContext, line: Line): boolean {
-    // open at a details tag
-    if (!DETAILS_START.test(line.text.slice(line.pos))) {
+/** Report whether a line starts with a tag that makes a block, or ends with one that closes it. */
+function hasTag(line: Line): boolean {
+    const written = line.text.slice(line.pos);
+
+    return BLOCK_START.test(written) || BLOCK_END.test(written);
+}
+
+/** Read a line of tags, with the text between them as paragraphs. */
+function parseTags(context: BlockContext, line: Line): boolean {
+    // open at a line with tags
+    if (!hasTag(line)) {
         return false;
     }
 
-    // take the lines up to a blank one, with the marks around them
+    // take the text before each tag, then the tag
     const from = context.lineStart + line.pos;
-    const markers: Element[] = [];
-    while (context.nextLine() && line.text.slice(line.pos).trim() !== "") {
-        markers.push(...line.markers);
+    const written = line.text.slice(line.pos);
+    const children: Element[] = [];
+    let at = 0;
+    for (const { 0: tag, index } of written.matchAll(BLOCK_TAG)) {
+        children.push(...textOf(context, written.slice(at, index), from + at));
+        at = index + tag.length;
+        children.push(context.elt("Tag", from + index, from + at));
     }
-    context.addElement(context.elt("Details", from, context.prevLineEnd(), markers));
+    children.push(...textOf(context, written.slice(at), from + at));
+
+    // add the line as one block, which a longer text reads anew as a whole
+    context.addElement(context.elt("Tags", from, from + written.length, children));
+    context.nextLine();
 
     return true;
+}
+
+/** Read text beside a tag as a paragraph, none for space alone. */
+function textOf(context: BlockContext, text: string, from: number): Element[] {
+    // leave out space alone
+    const trimmed = text.trim();
+    if (trimmed === "") {
+        return [];
+    }
+    const start = from + text.indexOf(trimmed);
+    const inside = context.parser.parseInline(trimmed, start);
+
+    return [context.elt("Paragraph", start, start + trimmed.length, inside)];
 }
 
 /** Read inline math up to a dollar sign with no space before it and no digit after. */
@@ -266,7 +277,7 @@ export function kindOf(alert: string): CalloutKind | undefined {
     return CALLOUT_KINDS.find((kind) => kind === alert.toUpperCase());
 }
 
-/** Read the callout kind a color writes as. */
-export function kindOfColor(color: Hue | null): CalloutKind {
-    return color === null ? "NOTE" : (KINDS[color] ?? "NOTE");
+/** Find the callout kind with an icon and a color, undefined for none. */
+export function kindWith(value: JsonValue): CalloutKind | undefined {
+    return CALLOUT_KINDS.find((kind) => JsonValue.equals(CALLOUTS[kind], value));
 }

@@ -1,6 +1,9 @@
 /** A run of a mark's characters, which opens or closes it. */
 const MARKER = /(\\.)|(`+)|(\*\*\*|\*\*|\*|~~)|(?<![\p{L}\p{N}])(__|_)|(__|_)(?![\p{L}\p{N}])/gu;
 
+/** A tag at the end that nothing closes. */
+const OPEN_TAG = /(?<!\\)<\/?(?:[a-z][^<>]*)?$/iu;
+
 /** The lines that open and close a block of code. */
 const FENCE = /^\s*(?:`{3,}|~{3,})/u;
 
@@ -32,7 +35,8 @@ export function closed(text: string): string {
     const kept =
         isUnderline || (isLone && last.trim() !== "") ? lines.slice(0, -1).join("\n") : text;
 
-    return closeMarks(closeLink(kept));
+    // leave out a tag that is not finished
+    return closeMarks(closeLink(kept.replace(OPEN_TAG, "")));
 }
 
 /** Show the words of a link that is not finished, and nothing of an image. */

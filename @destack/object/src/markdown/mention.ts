@@ -7,7 +7,7 @@ const MENTION_SCHEME = "destack:";
 /** A typed mention: an at sign and a key, handle or identifier, such as @TASK-1. */
 export const MENTION_WORD = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu;
 
-/** How Markdown writes a mention: as a link, as the word people type, or as text with embeds. */
+/** How Markdown is written: mentions as links, as words people type, or all as text to read. */
 export type MentionForm = "link" | "word" | "text";
 
 /** A mention node of rich text, and its Markdown form: a link from its label to its subject. */
@@ -36,9 +36,16 @@ export const Mention = {
 
     /** Read the subject of an address, none for an address of anything else. */
     subject(href: string): Subject | undefined {
-        return href.startsWith(MENTION_SCHEME)
-            ? Subject.read(decodeURIComponent(href.slice(MENTION_SCHEME.length)))
-            : undefined;
+        if (!href.startsWith(MENTION_SCHEME)) {
+            return undefined;
+        }
+
+        // read the key, none for one that is no subject's
+        try {
+            return Subject.read(decodeURIComponent(href.slice(MENTION_SCHEME.length)));
+        } catch {
+            return undefined;
+        }
     },
 
     /** Read the subject a node mentions, none for another node. */

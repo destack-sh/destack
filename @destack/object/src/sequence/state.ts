@@ -598,9 +598,8 @@ export class TextState {
             const item = line.type === "paragraph" ? "- " : "";
             const prefix = box === null ? written : `${item}[${box[1] ?? " "}] `;
             const isQuoting = written === ">";
-            const marked = isQuoting
-                ? undefined
-                : Markdown.prefix(Markdown.stringify([block]) + prefix);
+            const before = line.type === "paragraph" ? "" : Markdown.stringify([block]);
+            const marked = isQuoting ? undefined : Markdown.prefix(before + prefix);
             const kind =
                 marked !== undefined &&
                 line.type !== CELL &&

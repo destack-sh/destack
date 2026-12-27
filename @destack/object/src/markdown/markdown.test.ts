@@ -1,7 +1,13 @@
 import { canonicalize, type JsonValue, nth } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Subject } from "@destack/sync";
-import type { TextBlock, TextSpan } from "../sequence/index.ts";
+import {
+    RICH_TEXT,
+    TEXT_DEPTH,
+    type TextBlock,
+    TextSchema,
+    type TextSpan,
+} from "../sequence/index.ts";
 import { Embed, Markdown, MarkdownParser, Mention } from "./index.ts";
 import { CALLOUT_KINDS, CALLOUTS } from "./dialect.ts";
 import { Writer } from "./writer.ts";
@@ -9,8 +15,8 @@ import { Writer } from "./writer.ts";
 /** The package of the people mentioned. */
 const PEOPLE = "package-01a0c80b-614e-739e-a21a-66fd749e17ca";
 
-/** The summaries of drawn toggles, with characters HTML writes as entities. */
-const SUMMARIES = ["Plan", "a < b & c"] as const;
+/** The schema of every built-in type. */
+const RICH = TextSchema.of(...RICH_TEXT);
 
 /** A document with every construct. */
 const DOCUMENT = [
@@ -122,7 +128,9 @@ test("read every construct as blocks", () => {
                 { text: "code", marks: { code: true } },
                 { text: ", a " },
                 { text: "link", marks: { link: { href: "https://example.com" } } },
-                { text: " and a second line.\nAfter a break & \n bold *stars* " },
+                { text: " and a second line.\nAfter a break & \n" },
+                { text: "bold", marks: bold },
+                { text: " *stars* " },
                 {
                     text: "https://destack.sh",
                     marks: { link: { href: "https://destack.sh" } },
@@ -149,10 +157,8 @@ test("read every construct as blocks", () => {
         { type: "list", value: { style: "number", start: 3 }, spans: [{ text: "four" }] },
         {
             type: "quote",
-            blocks: [
-                { type: "paragraph", spans: [{ text: "quoted" }] },
-                { type: "list", value: { style: "bullet" }, spans: [{ text: "in a list" }] },
-            ],
+            spans: [{ text: "quoted" }],
+            blocks: [{ type: "list", value: { style: "bullet" }, spans: [{ text: "in a list" }] }],
         },
         {
             type: "codeBlock",
@@ -215,22 +221,22 @@ test("roundtrip blocks", () => {
     expect(Markdown.stringify(Markdown.parse(written))).toBe(written);
 });
 
-test("roundtrip any blocks in pieces", () => {
-    // draw documents from text that looks like marks, links, lists and tables
+test("roundtrip any rich text in pieces", () => {
+    // draw documents of every type, from text that looks like marks, tags, lists and tables
     const random = new Random(1);
     const changed: string[] = [];
-    for (let draw = 0; draw < 60; draw += 1) {
+    for (let draw = 0; draw < 150; draw += 1) {
         const blocks = random.blocks(0);
         const written = Markdown.stringify(blocks);
         const read = Markdown.parse(written);
-        if (JSON.stringify(shownOf(read)) !== JSON.stringify(shownOf(blocks))) {
+        if (JSON.stringify(shownOf(read)) !== JSON.stringify(shownBlocks(blocks))) {
             changed.push(written);
         }
 
         // read it in pieces as whole
         const parser = new MarkdownParser();
         while (parser.text.length < written.length) {
-            parser.append(written.slice(parser.text.length, parser.text.length + random.below(30)));
+            parser.append(written.slice(parser.text.length, parser.text.length + random.below(90)));
             parser.blocks(true);
         }
         if (JSON.stringify(parser.blocks(false)) !== JSON.stringify(read)) {
@@ -238,7 +244,9 @@ test("roundtrip any blocks in pieces", () => {
         }
     }
 
+    // expect no change, and every type of rich text drawn
     expect(changed).toEqual([]);
+    expect([...random.drawn].toSorted()).toEqual(RICH_TEXT.map(({ name }) => name).toSorted());
 });
 
 test("read todos with paragraphs", () => {
@@ -340,16 +348,32 @@ test("hide unfinished marks", () => {
     expect(shown.filter((line) => /[*`~[\]()]/u.test(line))).toEqual([]);
 });
 
+/** A person random text mentions. */
+const ADA = Subject.parse({ packageId: PEOPLE, type: "user", scope: "universe", id: "ada" });
+
+/** A page random text embeds. */
+const PAGE = Subject.object(
+    Subject.parse({ packageId: PEOPLE, type: "page", scope: "launch", id: "brief" }),
+);
+
+/** The names of the blocks that stand anywhere. */
+const BLOCKS = RICH_TEXT.flatMap((type) =>
+    "kind" in type && type.kind === "block" && type.parents.length === 0 ? [type.name] : [],
+);
+
 /** What random text is made of, some of it what Markdown reads as more. */
 const WORDS = [
     ..."one x 5 * ! a*b snake_case _a a_ #no [b] <t> a|b ~~s a~b \\e &amp; `q > +".split(" "),
     ..."1. - --- === www.e.com a@b.c https://e.com".split(" "),
+    ..."<u> </u> <p> </p> </callout> <date> <br> &#42; :x: \\".split(" "),
 ];
 
 /** Random blocks, the same every run. */
 class Random {
     /** The state the next number comes from. */
     #state: number;
+    /** The names of the types drawn so far. */
+    readonly drawn = new Set<string>();
 
     /** Start from a seed. */
     constructor(seed: number) {
@@ -358,7 +382,7 @@ class Random {
 
     /** Draw a number from zero up to another. */
     below(end: number): number {
-        this.#state = (this.#state * 1_103_515_245 + 12_345) % 2_147_483_648;
+        this.#state = (Math.imul(this.#state, 1_103_515_245) + 12_345) & 2_147_483_647;
 
         return Math.floor((this.#state / 2_147_483_648) * end);
     }
@@ -378,126 +402,195 @@ class Random {
         return this.many(3, () => this.block(depth));
     }
 
+    /** Draw true once in so many times. */
+    isOnce(times: number): boolean {
+        return this.below(times) === 0;
+    }
+
+    /** Draw a hue or none. */
+    hue(): JsonValue {
+        return this.one([null, "red", "blue"]);
+    }
+
     /** Draw a block, with others in it but for deep ones. */
     block(depth: number): TextBlock {
-        // draw one with text alone
-        const inner = depth < 3 && this.below(2) === 0 ? this.blocks(depth + 1) : [];
-        switch (this.below(depth < 3 ? 12 : 4)) {
-            case 0:
-                return blockOf(
-                    "heading",
-                    { level: 1 + this.below(6), isToggle: false },
-                    this.spans(),
+        // draw what is in it
+        const inner = depth < 3 && this.isOnce(2) ? this.blocks(depth + 1) : [];
+        const spans = this.isOnce(6) ? [] : this.spans();
+        const type = this.one(BLOCKS);
+        const code = this.one(["a", "``` x", "a\n\n  b", "", " $$", "$$\nx", "</p>"]);
+        switch (type) {
+            case "heading": {
+                const value = { level: 1 + this.below(6), isToggle: this.isOnce(2) };
+
+                return this.blockOf(type, value, spans, inner);
+            }
+            case "list": {
+                const style = this.one([
+                    { style: "bullet" },
+                    { style: "number", start: this.one([1, 3, 1_234_567_890]) },
+                ]);
+
+                return this.blockOf(type, style, spans, inner);
+            }
+            case "todo":
+                return this.blockOf(type, { isChecked: this.isOnce(2) }, spans, inner);
+            case "callout": {
+                const icon = this.one([null, { emoji: "🚀" }, { icon: "rocket" }]);
+                const look = this.isOnce(2)
+                    ? { ...CALLOUTS[this.one(CALLOUT_KINDS)] }
+                    : { icon, color: this.hue() };
+
+                return this.blockOf(type, look, spans, inner);
+            }
+            case "codeBlock": {
+                const language = this.one([null, "ts", "math", "c `sharp`"]);
+
+                return this.blockOf(type, { language }, code === "" ? [] : [{ text: code }]);
+            }
+            case "mathBlock":
+                return this.blockOf(type, null, code === "" ? [] : [{ text: code }]);
+            case "columns": {
+                const columns = this.many(3, () =>
+                    this.blockOf("column", null, [], this.isOnce(5) ? [] : this.blocks(depth + 1)),
                 );
-            case 1:
-                return blockOf("divider", null);
-            case 2: {
-                const text = this.one(["a", "``` x", "a\n\n  b"]);
 
-                return blockOf("codeBlock", { language: "ts" }, [{ text }]);
+                return depth < 3 ? this.blockOf(type, null, [], columns) : this.block(depth);
             }
-            // draw one with others in it
-            case 4:
-                return blockOf("list", { style: "bullet" }, this.spans(), inner);
-            case 5:
-                return blockOf("list", { style: "number", start: 1 }, this.spans(), inner);
-            case 6:
-                return blockOf("todo", { isChecked: this.below(2) === 0 }, this.spans(), inner);
-            case 7:
-                return this.below(2) === 0
-                    ? blockOf("quote", null, [], this.blocks(depth + 1))
-                    : this.table();
-            case 8: {
-                const kind = this.one(CALLOUT_KINDS);
+            case "table":
+                return this.table(depth);
+            case "embed": {
+                const look = {
+                    layout: this.one([null, "Board", 'A "b" <c>', "1"]),
+                    width: this.one([null, 0.5, 1]),
+                    align: this.one(["start", "center", "end"]),
+                };
 
-                return blockOf("callout", { ...CALLOUTS[kind] }, this.spans(), inner);
+                return this.blockOf(type, { object: PAGE, ...look });
             }
-            case 9:
-                return blockOf("toggle", null, [{ text: this.one(SUMMARIES) }], inner);
-            case 10: {
-                const level = 1 + this.below(6);
-                const summary = [{ text: this.one(SUMMARIES) }];
+            case "image": {
+                const alternative = this.one(["", "A cat", "a [b] `c` \\ &amp; <p>\nd"]);
 
-                return blockOf("heading", { level, isToggle: true }, summary, inner);
+                return this.blockOf(type, { source: "https://e.com/a.png", alternative });
             }
-            case 11:
-                return blockOf("mathBlock", null, [{ text: this.one(["x^2", "a\n\\le b"]) }]);
+            case "bookmark":
+                return this.blockOf(type, { href: 'https://e.com/?a=1&b="2"' });
+            case "divider":
+            case "contents":
+                return this.blockOf(type, null);
             default:
-                return blockOf("paragraph", null, this.spans());
+                return this.blockOf(type, null, spans, inner);
         }
     }
 
-    /** Draw a table, some of its cells empty. */
-    table(): TextBlock {
+    /** Draw a table, plain or with a look, some of its cells empty. */
+    table(depth: number): TextBlock {
+        const isPlain = this.isOnce(2);
+        const look = () => (isPlain ? null : this.hue());
         const columns = this.many(3, (index) => ({
             id: `column-${String(index)}`,
-            width: null,
+            width: isPlain ? null : this.one([null, 120, 80.5]),
             align: this.one(["start", "center", "end"]),
-            background: null,
+            background: look(),
         }));
         const cell = ({ id }: { readonly id: string }) =>
-            blockOf(
+            this.blockOf(
                 "tableCell",
-                { column: id, background: null },
-                this.below(5) === 0 ? [] : this.spans(),
+                { column: id, background: look() },
+                this.isOnce(5) ? [] : this.spans(),
+                isPlain || depth > 1 || !this.isOnce(4) ? [] : this.blocks(depth + 2),
             );
         const rows = this.many(3, () =>
-            blockOf("tableRow", { background: null }, [], columns.map(cell)),
+            this.blockOf("tableRow", { background: look() }, [], columns.map(cell)),
         );
-        const value = { columns, hasHeaderRow: true, hasHeaderColumn: false };
+        const value = {
+            columns,
+            hasHeaderRow: isPlain || this.isOnce(2),
+            hasHeaderColumn: !isPlain && this.isOnce(2),
+        };
 
-        return blockOf("table", value, [], rows);
+        return this.blockOf("table", value, [], rows);
     }
 
-    /** Draw spans, each with some marks. */
+    /** Draw spans, each with some marks, and inline nodes among them. */
     spans(): TextSpan[] {
-        return this.many(3, (index) => {
-            const words = this.many(3, () => this.one(WORDS)).join(" ");
-            const marks = {
-                ...(this.below(3) === 0 ? { bold: true } : {}),
-                ...(this.below(3) === 0 ? { italic: true } : {}),
-                ...(this.below(5) === 0 ? { strike: true } : {}),
-                ...(this.below(6) === 0 ? { code: true } : {}),
-                ...(this.below(6) === 0
-                    ? {
-                          link: {
-                              href: this.one([
-                                  "https://e.com/a",
-                                  "https://e.com/b(c)",
-                                  "https://e.com/d e",
-                              ]),
-                          },
-                      }
-                    : {}),
-            };
+        return this.many(4, (index) => {
+            // draw a node
+            if (this.isOnce(4)) {
+                const node = this.one([
+                    { type: "mention", value: ADA },
+                    { type: "date", value: "2027-01-15" },
+                    { type: "date", value: "2027-01-15T10:00:00+02:00" },
+                    { type: "icon", value: "bell" },
+                    ...["x^2", "a|b", "a$b", " x", "\\"].map((value) => ({ type: "math", value })),
+                ]);
+                this.drawn.add(node.type);
 
-            return { text: (index > 0 && this.below(2) === 0 ? " " : "") + words, marks };
+                return { node };
+            }
+
+            // draw words with marks
+            const space = this.one([" ", " ", " ", "\n"]);
+            const words = this.many(3, () => this.one(WORDS)).join(space);
+            const drawn: Record<string, [times: number, value: JsonValue]> = {
+                bold: [3, true],
+                italic: [3, true],
+                strike: [5, true],
+                underline: [5, true],
+                code: [6, true],
+                color: [6, this.one(["red", "blue"])],
+                background: [6, this.one(["red", "blue"])],
+                suggestion: [8, { kind: this.one(["insert", "delete"]) }],
+                link: [6, { href: `https://e.com/${this.one(["a", "b(c)", "d e"])}` }],
+            };
+            const marks = Object.fromEntries(
+                Object.entries(drawn)
+                    .filter(([, [times]]) => this.isOnce(times))
+                    .map(([name, [, value]]) => [name, value]),
+            );
+            for (const name of Object.keys(marks)) {
+                this.drawn.add(name);
+            }
+
+            return { text: (index > 0 && this.isOnce(2) ? " " : "") + words, marks };
         });
     }
+
+    /** Write a block, and remember its type as drawn. */
+    blockOf(
+        type: string,
+        value: JsonValue,
+        spans: readonly TextSpan[] = [],
+        blocks: readonly TextBlock[] = [],
+    ): TextBlock {
+        this.drawn.add(type);
+
+        return { key: "", type, value, spans, blocks };
+    }
 }
 
-/** Write a block. */
-function blockOf(
-    type: string,
-    value: TextBlock["value"],
-    spans: readonly TextSpan[] = [],
-    blocks: readonly TextBlock[] = [],
-): TextBlock {
-    return { key: "", type, value, spans, blocks };
-}
-
-/** Write blocks as they show: each word and code with its marks, the space between without. */
+/** Write blocks read from Markdown as they show in a text. */
 function shownOf(blocks: readonly TextBlock[]): unknown[] {
+    return shownBlocks(RICH.nest(RICH.flatten(blocks)));
+}
+
+/** Write blocks as they show: words and code with their marks, and lists by their first number. */
+function shownBlocks(blocks: readonly TextBlock[]): unknown[] {
+    let list: JsonValue = null;
+
     return blocks.map((block) => {
         // put a same mark's stretches together
         const stretches: [marks: string, text: string][] = [];
         for (const span of block.spans) {
-            const text = "text" in span ? span.text : "";
-            const marks = "text" in span ? (span.marks ?? {}) : {};
-            const pieces = marks["code"] === true ? [text] : (text.match(/\s+|\S+/gu) ?? []);
-            for (const piece of pieces) {
-                const written = marks["code"] !== true && piece.trim() === "" ? {} : marks;
-                const key = canonicalize(written);
+            if ("node" in span) {
+                stretches.push(["node", canonicalize(span.node)]);
+                continue;
+            }
+            const marks = span.marks ?? {};
+            const pieces = span.text.match(marks["code"] === true ? /\n|[^\n]+/gu : /\s+|\S+/gu);
+            for (const piece of pieces ?? []) {
+                const isSpace = piece === "\n" || (marks["code"] !== true && piece.trim() === "");
+                const key = canonicalize(isSpace ? {} : marks);
                 const before = stretches.at(-1);
                 if (before?.[0] === key) {
                     before[1] += piece;
@@ -507,7 +600,11 @@ function shownOf(blocks: readonly TextBlock[]): unknown[] {
             }
         }
 
-        return [block.type, block.value, stretches, shownOf(block.blocks)];
+        // read the number of a list from its first item
+        const isNumbered = canonicalize(block.value).includes('"number"');
+        list = isNumbered ? (list ?? block.value) : null;
+
+        return [block.type, list ?? block.value, stretches, shownBlocks(block.blocks)];
     });
 }
 
@@ -781,7 +878,7 @@ test("read and write math, callouts and toggles", () => {
             spans: [{ text: "Book the venue" }],
             blocks: [{ type: "list", value: { style: "bullet" }, spans: [{ text: "early" }] }],
         },
-        { type: "quote", blocks: [{ type: "paragraph", spans: [{ text: "[!unknown]" }] }] },
+        { type: "quote", spans: [{ text: "[!unknown]" }] },
         {
             type: "toggle",
             spans: [{ text: "Agenda & notes" }],
@@ -855,3 +952,161 @@ test("roundtrip prices beside formulas", () => {
     ]);
     expect(Markdown.stringify(blocks)).toBe("From \\$5 and \\$6, with $a+b$ for \\$7");
 });
+
+test("write what Markdown lacks as tags", () => {
+    // read a page of tags
+    const written = [
+        '<callout icon="rocket" color="blue">Launch on Friday</callout>',
+        "",
+        '<span color="red" background="yellow">Late</span>, <u>not</u> on <date>2027-01-15</date>',
+        "",
+        "<columns>",
+        "",
+        "<column>",
+        "",
+        "Left",
+        "",
+        "</column>",
+        "",
+        "<column>",
+        "",
+        "- Right",
+        "",
+        "</column>",
+        "",
+        "</columns>",
+        "",
+        "<details>",
+        "<summary>",
+        "",
+        "Costs **now**",
+        "",
+        "</summary>",
+        "",
+        '<bookmark href="https://example.com/?a=1&amp;b=2">https://example.com/?a=1&amp;b=2</bookmark>',
+        "",
+        "</details>",
+        "",
+        '<table hasHeaderRow="false" hasHeaderColumn="true">',
+        '<colgroup><col width="120"><col align="end"></colgroup>',
+        '<tr background="gray">',
+        "<th>Hall</th>",
+        "<td>$ 5</td>",
+        "</tr>",
+        "</table>",
+        "",
+        "<contents />",
+        "",
+        "<p></p>",
+    ].join("\n");
+    const blocks = Markdown.parse(written);
+
+    // expect the blocks, and the Markdown written back
+    expect(outlineOf(blocks)).toEqual([
+        {
+            type: "callout",
+            value: { icon: { icon: "rocket" }, color: "blue" },
+            spans: [{ text: "Launch on Friday" }],
+        },
+        paragraph(
+            { text: "Late", marks: { color: "red", background: "yellow" } },
+            { text: ", " },
+            marked("not", "underline"),
+            { text: " on " },
+            { node: { type: "date", value: "2027-01-15" } },
+        ),
+        {
+            type: "columns",
+            blocks: [
+                { type: "column", blocks: [paragraph({ text: "Left" })] },
+                {
+                    type: "column",
+                    blocks: [
+                        { type: "list", value: { style: "bullet" }, spans: [{ text: "Right" }] },
+                    ],
+                },
+            ],
+        },
+        {
+            type: "toggle",
+            spans: [{ text: "Costs " }, marked("now", "bold")],
+            blocks: [{ type: "bookmark", value: { href: "https://example.com/?a=1&b=2" } }],
+        },
+        {
+            type: "table",
+            value: {
+                columns: [
+                    { id: "column-0", width: 120, align: "start", background: null },
+                    { id: "column-1", width: null, align: "end", background: null },
+                ],
+                hasHeaderRow: false,
+                hasHeaderColumn: true,
+            },
+            blocks: [
+                {
+                    type: "tableRow",
+                    value: { background: "gray" },
+                    blocks: [cellIn(0, [{ text: "Hall" }]), cellIn(1, [{ text: "$ 5" }])],
+                },
+            ],
+        },
+        { type: "contents" },
+        { type: "paragraph" },
+    ]);
+    expect(Markdown.stringify(blocks)).toBe(written.replace("$ 5", "&#36; 5"));
+
+    // expect the text alone for a person to read
+    expect(Markdown.stringify(blocks.slice(0, 3), undefined, "text")).toBe(
+        "> Launch on Friday\n\nLate, not on 2027-01-15\n\nLeft\n\n- Right",
+    );
+});
+
+test("keep unknown and invalid tags as text", () => {
+    const lines = [
+        "Press <kbd>K</kbd> or <span>go</span>",
+        '<callout color="mauve">Go</callout>',
+        "Bye</p>",
+        "<date>soon</date>",
+    ];
+
+    expect(outlineOf(Markdown.parse(lines.join("\n\n")))).toEqual([
+        paragraph({ text: lines[0] ?? "" }),
+        paragraph({ text: '<callout color="mauve">' }),
+        paragraph({ text: "Go" }),
+        paragraph({ text: "</callout>" }),
+        paragraph({ text: "Bye" }),
+        paragraph({ text: "</p>" }),
+        paragraph({ text: "<date>soon</date>" }),
+    ]);
+});
+
+test("hide unfinished tags while streaming", () => {
+    expect([
+        last('Due <span color="re'),
+        last('Due <span color="red">la'),
+        last("Due <date>2027-"),
+        last('<callout color="blue">Go'),
+    ]).toEqual([
+        paragraph({ text: "Due" }),
+        paragraph({ text: "Due " }, { text: "la", marks: { color: "red" } }),
+        paragraph({ text: "Due" }),
+        { type: "callout", value: { icon: null, color: "blue" }, spans: [{ text: "Go" }] },
+    ]);
+});
+
+test.for(["<u>", "</u>", "<p>", "</p>", "<callout>\n", "<p a='"])(
+    "read many '%s' in time that grows with their number",
+    (tag) => {
+        // read a text of tags without a pair, a few milliseconds each thousand
+        const text = tag.repeat(20_000);
+        const read = Markdown.parse(text);
+
+        // expect a depth the text can have
+        expect(depthOf(read.slice(0, 100))).toBeLessThanOrEqual(TEXT_DEPTH + 1);
+    },
+);
+
+/** Count the levels of nested blocks. */
+function depthOf(blocks: readonly TextBlock[]): number {
+    return blocks.length === 0 ? 0 : 1 + Math.max(...blocks.map((each) => depthOf(each.blocks)));
+}

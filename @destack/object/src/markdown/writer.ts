@@ -1,6 +1,7 @@
 import { canonicalize, type JsonValue, schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import type { TextSpan } from "../sequence/index.ts";
+import { escapedHtml, HtmlTag, SPAN_TYPES, wordOf } from "./html.ts";
 import { InlineIcon } from "./icon.ts";
 import { Mention, type MentionForm } from "./mention.ts";
 
@@ -10,8 +11,24 @@ const Link = schema.looseObject({ href: schema.string() });
 /** The characters that open and close each mark, the outermost first. */
 const ENDS: Readonly<Record<string, string>> = { bold: "**", italic: "_", strike: "~~" };
 
-/** The marks Markdown writes, the outermost first. */
-const MARKS = ["link", ...Object.keys(ENDS)];
+/** The marks written as they are, the outermost first. */
+const MARKS = ["link", ...Object.keys(ENDS), "underline", "suggestion"];
+
+/** The tags of the marks Markdown has no writing for. */
+const TAGS: Readonly<Record<string, string>> = {
+    underline: "u",
+    span: "span",
+    suggestion: "suggestion",
+};
+
+/** A formula Markdown writes between dollar signs. */
+const FORMULA = /^(?!\\$)[^\s$](?:[^\n$]*[^\s$\\])?$/u;
+
+/** A letter or digit at a start, which would join a mark right before it. */
+const JOINED_WORD = /^[\p{L}\p{N}]/u;
+
+/** A digit at a start, which would make the dollar sign before it a price's. */
+const JOINED_DIGIT = /^\d/u;
 
 /** A letter or digit, which a mark's characters join rather than open or close. */
 const WORD = /[\p{L}\p{N}]/u;
@@ -23,6 +40,10 @@ const START_OF_WORD = /^[\p{L}\p{N}]./su;
 const SPECIAL =
     /[\\`*~[\]<&#$]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|!(?=\[)|(?<=https?|ftp|mailto|xmpp):|(?<=www)\.|@(?=[\p{L}\p{N}_-])/giu;
 
+/** The characters Markdown reads as more than themselves within a line of HTML. */
+const LITERAL =
+    /[\\`*~[\]$]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|(?<=https?|ftp|mailto|xmpp):|(?<=www)\.|@(?=[\p{L}\p{N}_-])/giu;
+
 /** The start of a line that Markdown may read as a block's. */
 const START = /^(\s*)(\d{1,9}(?=[.)])|(?=[>+=|-]))/gmu;
 
@@ -30,8 +51,8 @@ const START = /^(\s*)(\d{1,9}(?=[.)])|(?=[>+=|-]))/gmu;
 interface Run {
     /** The text. */
     readonly text: string;
-    /** What it writes as: text, code, a formula, an icon or a mention's label. */
-    readonly kind: "text" | "code" | "math" | "icon" | "mention";
+    /** What it writes as: text, code, a formula, a mention's label, or Markdown as it stands. */
+    readonly kind: "text" | "code" | "math" | "mention" | "written";
     /** Its marks but code, by what tells them apart. */
     readonly marks: ReadonlyMap<string, { readonly type: string; readonly value: JsonValue }>;
 }
@@ -40,8 +61,8 @@ interface Run {
 export class Writer {
     /** The Markdown so far. */
     #text = "";
-    /** Whether a mark closed that a letter right after would open again. */
-    #isClosed = false;
+    /** The character right after that would join what ended, null for none. */
+    #joined: RegExp | null = null;
     /** The marks that are open, the innermost last. */
     readonly #open: string[] = [];
 
@@ -84,7 +105,7 @@ export class Writer {
                 ? codeOf(run.text)
                 : run.kind === "math"
                   ? `$${run.text}$`
-                  : run.kind === "icon"
+                  : run.kind === "written"
                     ? run.text
                     : run.kind === "mention"
                       ? `@${escaped(run.text)}`
@@ -106,9 +127,13 @@ export class Writer {
             const type = run.marks.get(each)?.type ?? "";
             const isLast = index === added.length - 1;
             const isWord = isLast && START_OF_WORD.test(written);
+            const tag = TAGS[type];
             if (type === "link") {
                 this.#text = this.#text.replace(/!$/u, "\\!");
                 this.#add("[");
+            } else if (tag !== undefined) {
+                const value = run.marks.get(each)?.value ?? null;
+                this.#add(HtmlTag.write(tag, HtmlTag.attributes(type, value)));
             } else {
                 if (type === "italic" || !isWord) {
                     this.#text = this.#text.replace(/[\p{L}\p{N}]$/u, encoded);
@@ -118,30 +143,42 @@ export class Writer {
             this.#open.push(each);
         }
         this.#add(written);
+        this.#joined = run.kind === "math" ? JOINED_DIGIT : null;
     }
 
     /** Close the marks above a depth, those of the last stretch. */
     #close(depth: number, last: Run | undefined): void {
         while (this.#open.length > depth) {
             const mark = last?.marks.get(this.#open.pop() ?? "");
+            const type = mark?.type ?? "";
+            const tag = TAGS[type];
             const isWord = WORD.test(this.#text.at(-1) ?? "");
-            const href = Link.safeParse(mark?.value).data?.href ?? "";
-            this.#text +=
-                mark?.type === "link" ? `](${addressOf(href)})` : (ENDS[mark?.type ?? ""] ?? "");
-            this.#isClosed = mark?.type !== "link" && (mark?.type === "italic" || !isWord);
+
+            // end a link, a tag, or characters that a letter right after may join
+            if (type === "link") {
+                const href = Link.safeParse(mark?.value).data?.href ?? "";
+                this.#text += `](${addressOf(href)})`;
+                this.#joined = null;
+            } else if (tag !== undefined) {
+                this.#text += `</${tag}>`;
+                this.#joined = null;
+            } else {
+                this.#text += ENDS[type] ?? "";
+                this.#joined = type === "italic" || !isWord ? JOINED_WORD : null;
+            }
         }
     }
 
-    /** Add Markdown, a letter right after a mark that closed apart from it. */
+    /** Add Markdown, a character that would join what ended before it by its number. */
     #add(written: string): void {
-        this.#text += this.#isClosed ? written.replace(/^[\p{L}\p{N}]/u, encoded) : written;
-        this.#isClosed = false;
+        this.#text += this.#joined === null ? written : written.replace(this.#joined, encoded);
+        this.#joined = null;
     }
 }
 
 /** Write an address, within brackets where it has any or a space. */
 export function addressOf(href: string): string {
-    const safe = href.replace(/[<>\n]/gu, encodeURIComponent);
+    const safe = href.replace(/[<>\n|]/gu, encodeURIComponent);
 
     return /[\s()]/u.test(safe) || safe === "" ? `<${safe}>` : safe;
 }
@@ -159,15 +196,15 @@ function runsOf(
         const icon = "node" in span ? InlineIcon.of(span.node) : undefined;
         const subject = "node" in span ? Mention.of(span.node) : undefined;
 
-        // write a formula as its own stretch
-        if (typeof math === "string") {
+        // write a formula as its own stretch, unless Markdown would read it as text
+        if (typeof math === "string" && (form === "text" || FORMULA.test(math))) {
             joined.push({ text: math, kind: "math", marks: new Map() });
             continue;
         }
         // write an icon as an image, or as a word for a person to read
         else if (icon !== undefined) {
             const text = form === "text" ? InlineIcon.word(icon) : InlineIcon.markdown(icon);
-            joined.push({ text, kind: "icon", marks: new Map() });
+            joined.push({ text, kind: "written", marks: new Map() });
             continue;
         }
         // write a mention as its label, linked where a character beside it would join its word
@@ -177,23 +214,32 @@ function runsOf(
                 /^[\p{L}\p{N}_-]/u.test(textOf(spans[index + 1]));
             const isLinked = form === "link" || (form === "word" && isJoined);
             const value = { href: Mention.address(subject) };
-            const link = [`link ${canonicalize(value)}`, { type: "link", value }] as const;
+            const link = [`mention ${String(index)}`, { type: "link", value }] as const;
             const marks = new Map(isLinked ? [link] : []);
             joined.push({ text: label(subject), kind: "mention", marks });
             continue;
         }
-        // skip any other node
+        // write any other node as a tag around its value, or as the value for a person to read
         else if (!("text" in span)) {
+            const { type, value } = span.node;
+            const text = wordOf(value);
+            joined.push(
+                form === "text"
+                    ? { text, kind: "text", marks: new Map() }
+                    : {
+                          text: `${HtmlTag.write(type)}${literal(text)}</${type}>`,
+                          kind: "written",
+                          marks: new Map(),
+                      },
+            );
             continue;
         }
 
         // put a text's marks with those before it
         const marks = new Map(
-            MARKS.filter((type) => span.marks?.[type] !== undefined).map((type) => {
-                const value = span.marks?.[type] ?? null;
-
-                return [`${type} ${canonicalize(value)}`, { type, value }] as const;
-            }),
+            marksOf(span.marks ?? {})
+                .filter(({ type }) => form !== "text" || TAGS[type] === undefined)
+                .map((mark) => [`${mark.type} ${canonicalize(mark.value)}`, mark] as const),
         );
         const kind = span.marks?.["code"] === undefined ? "text" : "code";
         const last = joined.at(-1);
@@ -208,10 +254,15 @@ function runsOf(
         }
     }
 
-    // take the space around a text apart, but within code, formulas and icons
-    const runs = joined.flatMap((run) => {
+    // take the space around a text apart, and the line breaks in code
+    const runs = joined.flatMap((run): Run[] => {
+        if (run.kind === "code") {
+            return (run.text.match(/\n|[^\n]+/gu) ?? []).map((text) =>
+                text === "\n" ? { ...run, text, kind: "text" } : { ...run, text },
+            );
+        }
         const pieces =
-            run.kind !== "text" ? [run.text] : run.text.match(/^\s+|\S(?:[\s\S]*\S)?|\s+$/gu);
+            run.kind === "text" ? run.text.match(/^\s+|\S(?:[\s\S]*\S)?|\s+$/gu) : [run.text];
 
         return (pieces ?? []).map((text) => ({ ...run, text }));
     });
@@ -228,6 +279,27 @@ function runsOf(
 
         return isSpace(run) ? { ...run, marks: new Map(marks) } : run;
     });
+}
+
+/** List the marks of a text as they are written, its colors as those of one span. */
+function marksOf(marks: Readonly<Record<string, JsonValue>>): {
+    readonly type: string;
+    readonly value: JsonValue;
+}[] {
+    const colors = SPAN_TYPES.flatMap(({ name }) => {
+        const color = marks[name];
+
+        return color === undefined ? [] : [[name, color] as const];
+    });
+
+    return [
+        ...MARKS.flatMap((type) => {
+            const value = marks[type];
+
+            return value === undefined ? [] : [{ type, value }];
+        }),
+        ...(colors.length === 0 ? [] : [{ type: "span", value: Object.fromEntries(colors) }]),
+    ];
 }
 
 /** Read a span's text, empty for a node or none. */
@@ -250,14 +322,21 @@ function codeOf(text: string): string {
     return isPadded ? `${fence} ${text} ${fence}` : fence + text + fence;
 }
 
+/** Write text on one line as both HTML and Markdown read it. */
+export function literal(text: string): string {
+    return escapedHtml(text)
+        .replace(LITERAL, encoded)
+        .replace(/^\s|\s$|\n/gu, encoded);
+}
+
 /** Escape the characters of a text that Markdown may read as more than themselves. */
-function escaped(text: string): string {
+export function escaped(text: string): string {
     return text
         .replace(SPECIAL, (character) => `\\${character}`)
         .replace(START, (_, space: string, number: string) => `${space}${number}\\`);
 }
 
 /** Write a character by its number, as a letter that joins no mark. */
-function encoded(character: string): string {
+export function encoded(character: string): string {
     return `&#${String(character.codePointAt(0))};`;
 }

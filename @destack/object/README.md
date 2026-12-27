@@ -1899,6 +1899,34 @@ export async function starAndUndo(
 ### Read and write Markdown
 
 `Markdown` reads and writes the blocks of a text, and a `MarkdownParser` reads them as the text comes in.
+What Markdown has no writing for is a tag with the name of its type and the fields of its value, so a text reads back as it was:
+
+```md
+> [!TIP]
+> Book the hall early
+
+<callout icon="rocket" color="blue">Launch on Friday</callout>
+
+Due <date>2027-01-15</date>, <span color="red">late</span> and <u>open</u>
+
+<columns>
+
+<column>
+
+- Left
+
+</column>
+
+<column>
+
+- Right
+
+</column>
+
+</columns>
+```
+
+HTML's own tags stand for underlined text, toggles and tables with a look, and an unknown tag stays as text.
 
 ```ts
 import { Markdown, MarkdownParser } from "@destack/object/markdown";
