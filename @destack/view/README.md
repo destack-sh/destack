@@ -1053,6 +1053,17 @@ Set `orientation` to turn it, and `width` for a window that takes part of the sc
 destack test --tier scenario --matrix device=phone,tablet --matrix orientation=portrait,landscape --observe screenshot.png
 ```
 
+### Show a space of an organization
+
+The `membership` global shows a space of an organization, else the space is in the person's own account.
+The scenario does not limit Home to its grant.
+
+| Membership | The person in the space  |
+| ---------- | ------------------------ |
+| `owner`    | manages it               |
+| `admin`    | manages it               |
+| `member`   | reads it and works in it |
+
 ### Show a scenario
 
 A development build serves its scenario page at `OriginPath.scenario`, and the `name` parameter picks the scenario.

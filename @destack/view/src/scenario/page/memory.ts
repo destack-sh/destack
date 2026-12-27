@@ -16,6 +16,7 @@ import {
     account,
     claim,
     HOME_INSTALLATION,
+    organization,
     Region,
     type RegionDefinition,
     Space,
@@ -36,7 +37,12 @@ import objectServer, {
     type PackageSource,
     RemoteStore,
 } from "@destack/object/server";
-import { type Entitlement, accountServer, spaceServer } from "@destack/account/server";
+import {
+    type Entitlement,
+    accountServer,
+    organizationServer,
+    spaceServer,
+} from "@destack/account/server";
 import { OriginPath, PackageId, PackageVersion } from "@destack/package";
 import accountPackage from "@destack/account/package";
 import settingPackage from "@destack/setting/package";
@@ -54,6 +60,7 @@ import {
     Method,
     ObjectType,
     Package,
+    relationship,
     Published,
     revision,
 } from "@destack/object";
@@ -64,7 +71,7 @@ import {
     ObjectStoreDescription,
 } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { RequestId } from "@destack/sync";
+import { type Call, RequestId } from "@destack/sync";
 import { ChannelReplica } from "@destack/object/client/browser";
 import { ObjectChannelServer } from "@destack/object/device/browser";
 import { DeviceElection } from "@destack/object/client/election";
@@ -81,6 +88,7 @@ import {
 } from "@destack/schema";
 import { type ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { DeviceRole } from "../../browser/request.ts";
+import type { ScenarioMembership } from "../interaction.ts";
 import { CONTEXT_SCOPES, SCENARIO_ADDRESS, ViewContext } from "../../declare/context.ts";
 import { type View, type ViewProperties, ViewQuery } from "../../declare/view.ts";
 import { type Component, type JSX, createComponent } from "../../solid/component.ts";
@@ -134,6 +142,8 @@ export interface MemoryViewProperties {
     readonly app: PageApp | null;
     /** Where the view opens, its root and its default state for what is left out. */
     readonly location: Partial<ViewProperties<schema.Object>>;
+    /** The person's membership in the organization of the space, undefined in their own space. */
+    readonly membership: ScenarioMembership | undefined;
     /** Render a part of the view in its place, in the view's world, the whole view when absent. */
     readonly render?: () => JSX.Element;
     /** Take the memory space once it opens, for the steps that cut its link or call in it. */
@@ -323,9 +333,17 @@ export class MemorySpace {
         .identifier("user")
         .parse("user-01996ab0-0000-7000-8000-00000000e004");
     /** The person's personal account. */
-    static readonly #account = Account.personal(MemorySpace.user);
+    static readonly #personal = Account.personal(MemorySpace.user);
     /** The person's home space. */
-    static readonly #userHome = Account.home(MemorySpace.#account);
+    static readonly #userHome = Account.home(MemorySpace.#personal);
+    /** The organization the person is a member of. */
+    static readonly #organization = schema
+        .identifier("organization")
+        .parse("organization-01996ab0-0000-7000-8000-00000000e00b");
+    /** The account of the organization. */
+    static readonly #shared = schema
+        .identifier("account")
+        .parse("account-01996ab0-0000-7000-8000-00000000e00a");
     /** The plan of the scenario's accounts, without placements. */
     static readonly #unentitled: Entitlement = {
         decide: async () => ({
@@ -377,6 +395,8 @@ export class MemorySpace {
         }
     >();
 
+    /** The account of the space. */
+    readonly account: Identifier<"account">;
     /** The person, signed up in the universe's home. */
     readonly person: ViewContext["user"];
     /** The person's device, which every replica lives on and which keeps its local objects. */
@@ -414,6 +434,7 @@ export class MemorySpace {
 
     /** Create a memory space around the universe's home, or the port to the framing page. */
     private constructor(
+        accountId: Identifier<"account">,
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
@@ -422,7 +443,8 @@ export class MemorySpace {
         environment: MemoryEnvironment,
         lifetime: MemoryLifetime,
     ) {
-        // set the person, the types, the builds and the universe
+        // set the account, the person, the types, the builds and the universe
+        this.account = accountId;
         this.person = person;
         this.objects = objects;
         this.#fixtures = fixtures;
@@ -453,7 +475,13 @@ export class MemorySpace {
         // serve the universe's home to the person's device, for the universe and the person's scope
         else {
             this.machine = new MemoryMachine(person, environment, null);
-            this.machine.serve(universe, [Scope.universe.id, person.id, MemorySpace.#account]);
+            this.machine.serve(universe, [
+                Scope.universe.id,
+                person.id,
+                MemorySpace.#personal,
+                MemorySpace.#organization,
+                MemorySpace.#shared,
+            ]);
             lifetime.resources.defer(async () => this.machine.close());
             this.channel = `memory:${RequestId.create(environment)}`;
             this.#tab = null;
@@ -462,6 +490,7 @@ export class MemorySpace {
 
     /** Open a memory space with a person's packages and settings until a signal aborts. */
     static async open(
+        membership: ScenarioMembership | undefined,
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
@@ -508,6 +537,7 @@ export class MemorySpace {
 
             // sign the person up unless restoring a captured universe, then follow their scope
             const created = new MemorySpace(
+                MemorySpace.#accountOf(membership),
                 person,
                 objects,
                 fixtures,
@@ -517,7 +547,7 @@ export class MemorySpace {
                 lifetime,
             );
             if (restored === undefined) {
-                await MemorySpace.#onboard(universe, person);
+                await MemorySpace.#onboard(universe, membership, person);
             }
             await created.#follow();
 
@@ -527,6 +557,7 @@ export class MemorySpace {
 
     /** Join the space of the framing page through a port until a signal aborts. */
     static async join(
+        membership: ScenarioMembership | undefined,
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         port: MemoryPort,
@@ -538,6 +569,7 @@ export class MemorySpace {
 
         return await lifetime.open(async () => {
             const joined = new MemorySpace(
+                MemorySpace.#accountOf(membership),
                 person,
                 objects,
                 new Map(),
@@ -632,7 +664,7 @@ export class MemorySpace {
     ): Promise<MemorySpace> {
         // check for a captured post-setup snapshot when homing a space without fixture installs
         const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
-        const { objects: types, space: joined } = properties;
+        const { membership, objects: types, space: joined } = properties;
         const openedScopes = CONTEXT_SCOPES.filter((name) => properties.view.isOpening(name));
         const isSnapshotable =
             joined === null && !properties.calls.some((step) => step.call === INSTALL_CALL);
@@ -642,6 +674,7 @@ export class MemorySpace {
                       scopes: openedScopes,
                       objects: types.map((object) => `${object.package.id}:${object.name}`),
                       calls: properties.calls,
+                      membership: membership ?? null,
                   },
                   environment.crypto,
               )
@@ -659,6 +692,7 @@ export class MemorySpace {
         const memory =
             joined === null
                 ? await MemorySpace.open(
+                      membership,
                       person,
                       types,
                       properties.fixtures,
@@ -667,7 +701,7 @@ export class MemorySpace {
                       signal,
                       snapshot?.universe,
                   )
-                : await MemorySpace.join(person, types, joined, environment, signal);
+                : await MemorySpace.join(membership, person, types, joined, environment, signal);
 
         // hand the space to the page's steps, which cut its link and make later calls in it
         properties.opened(memory);
@@ -675,7 +709,7 @@ export class MemorySpace {
         // open each scope of the context, restoring captured home databases when available
         const scopes = {
             space: MemorySpace.space,
-            account: MemorySpace.#account,
+            account: memory.account,
             home: MemorySpace.#userHome,
         };
         for (const name of openedScopes) {
@@ -853,7 +887,13 @@ export class MemorySpace {
 
         // place the person in the space
         const { view } = properties;
-        const context = MemorySpace.#context(view.name, profile, this.person, environment);
+        const context = MemorySpace.#context(
+            view.name,
+            this.account,
+            profile,
+            this.person,
+            environment,
+        );
 
         // offer the package's actions and those the view offers until it closes
         for (const declaration of properties.actions) {
@@ -985,11 +1025,12 @@ export class MemorySpace {
 
             return await this.#replica(scope, opened, this.#lifetime);
         }
-        // open another space, with a new home on this page
+        // open another space at a new home on this page, else a scope the universe serves
         else {
             const opened = Object.values(DeviceRole.objects(this.objects, ["space", "device"]));
             const { universe } = this;
-            if (!(universe instanceof MemoryPort)) {
+            const isSpace = schema.identifier("space").safeParse(scope).success;
+            if (isSpace && !(universe instanceof MemoryPort)) {
                 await this.#home(universe, scope, opened, this.#lifetime);
             }
 
@@ -1420,7 +1461,7 @@ export class MemorySpace {
             : await present(this.homes.get(MemorySpace.space), "the space's home").find(type, text);
     }
 
-    /** Read the space of the person's account by its name. */
+    /** Read a space of the account by its name. */
     async #spaceOf(name: string): Promise<Identifier<"space">> {
         // refuse a framed page, as the framing page homes the universe
         const { universe } = this;
@@ -1430,7 +1471,7 @@ export class MemorySpace {
         const row = await universe.database
             .snapshot()
             .read(space.table)
-            .findFirst({ where: { scope: MemorySpace.#account, name } });
+            .findFirst({ where: { scope: this.account, name } });
 
         return present(row, `the space '${name}'`).id;
     }
@@ -1496,7 +1537,7 @@ export class MemorySpace {
             );
             const home = await ObjectStore.memory(reference, {
                 ...memory,
-                policies: [account, space],
+                policies: [organization, account, space],
                 chain: async () => ({ kind: "home", parent }),
                 publisher: () => universe.source.publisher(principalOf),
                 remote: universe.asRemote(Caller.of(principalOf)),
@@ -1519,30 +1560,107 @@ export class MemorySpace {
         });
     }
 
-    /** Sign the person up with their account's spaces. */
-    static async #onboard(universe: ObjectStore, person: ViewContext["user"]): Promise<void> {
+    /** Read the account of the space for a person's membership. */
+    static #accountOf(membership: ScenarioMembership | undefined): Identifier<"account"> {
+        return membership === undefined ? MemorySpace.#personal : MemorySpace.#shared;
+    }
+
+    /** Sign the person up with their account's spaces, and join them to an organization's. */
+    static async #onboard(
+        universe: ObjectStore,
+        membership: ScenarioMembership | undefined,
+        person: ViewContext["user"],
+    ): Promise<void> {
         // sign the person up in the region
         await Region.apply(universe, [MemorySpace.#region]);
         await MemorySpace.#signUp(universe, MemorySpace.#handle, MemorySpace.user);
         const now = universe.environment.clock.now();
 
-        // create the account's other spaces as the person
+        // create an organization with the account of the space
+        if (membership !== undefined) {
+            await MemorySpace.#organize(universe, membership, person);
+        }
+
+        // create the shown space as the person, or as the universe where a member may not
         const caller = AccessContext.of(Caller.of(person), now);
-        await universe.mutate(caller, {
-            id: RequestId.create(universe.environment),
-            calls: [
-                space.call("create", {
-                    ...space.target({ scope: MemorySpace.#account, id: MemorySpace.space }),
-                    name: MemorySpace.#handle,
-                    title: MemorySpace.#name,
+        await MemorySpace.#mutate(
+            universe,
+            membership === undefined ? caller : universe.as(space, now),
+            space.call("create", {
+                ...space.target({
+                    scope: MemorySpace.#accountOf(membership),
+                    id: MemorySpace.space,
                 }),
-                space.call("create", {
-                    ...space.target({ scope: MemorySpace.#account, id: MemorySpace.#work }),
-                    name: "work",
-                    title: "Work",
-                }),
-            ],
-        });
+                name: MemorySpace.#handle,
+                title: MemorySpace.#name,
+            }),
+        );
+
+        // create the other space of their personal account
+        await MemorySpace.#mutate(
+            universe,
+            caller,
+            space.call("create", {
+                ...space.target({ scope: MemorySpace.#personal, id: MemorySpace.#work }),
+                name: "work",
+                title: "Work",
+            }),
+        );
+    }
+
+    /** Make one call at the universe as a caller. */
+    static async #mutate(
+        universe: ObjectStore,
+        caller: AccessContext,
+        request: Call,
+    ): Promise<void> {
+        const id = RequestId.create(universe.environment);
+        await universe.mutate(caller, { id, calls: [request] });
+    }
+
+    /** Create an organization with an account, and relate the person to it. */
+    static async #organize(
+        universe: ObjectStore,
+        membership: ScenarioMembership,
+        person: ViewContext["user"],
+    ): Promise<void> {
+        // create the organization
+        const self = universe.as(organization);
+        const id = MemorySpace.#organization;
+        await MemorySpace.#mutate(
+            universe,
+            self,
+            organization.call("create", {
+                ...organization.target({ scope: Scope.universe.id, id }),
+                name: MemorySpace.#name,
+                handle: "initech",
+                regionId: MemorySpace.#region.code,
+            }),
+        );
+
+        // relate the person to it
+        await MemorySpace.#mutate(
+            universe,
+            self,
+            relationship.call("create", {
+                object: organization.reference(Scope.universe.id, id),
+                relation: membership,
+                subject: person,
+            }),
+        );
+
+        // create the account of the space
+        await MemorySpace.#mutate(
+            universe,
+            self,
+            account.call("create", {
+                ...account.target({ scope: id, id: MemorySpace.#shared }),
+                kind: "shared",
+                handle: "initech-labs",
+                name: MemorySpace.#name,
+                region: Region.reference(MemorySpace.#region.code),
+            }),
+        );
     }
 
     /** Sign a person up by their handle. */
@@ -1567,10 +1685,11 @@ export class MemorySpace {
         );
     }
 
-    /** Serve accounts and spaces as the platform does. */
+    /** Serve accounts, organizations and spaces as the platform does. */
     static #accounts(): readonly ObjectType[] {
         return [
             account.implement(accountServer),
+            organization.implement(organizationServer),
             space.implement(spaceServer([], () => MemorySpace.#unentitled)),
         ];
     }
@@ -1732,13 +1851,23 @@ export class MemorySpace {
     }
 
     /** Mount a view part in the space, with no clients. */
-    static mount(environment: BrowserEnvironment, signal: AbortSignal): ViewMount {
+    static mount(
+        membership: ScenarioMembership | undefined,
+        environment: BrowserEnvironment,
+        signal: AbortSignal,
+    ): ViewMount {
         // read the space's person and locale
         const profile = { locale: MemorySpace.locale, timeZone: MemorySpace.timeZone };
         const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
 
         return ViewMount.of({
-            context: MemorySpace.#context("main", profile, person, environment),
+            context: MemorySpace.#context(
+                "main",
+                MemorySpace.#accountOf(membership),
+                profile,
+                person,
+                environment,
+            ),
             clients: () => new Map(),
             signal,
         });
@@ -1747,6 +1876,7 @@ export class MemorySpace {
     /** Place a person at a view of the page's app, in their language and time zone. */
     static #context(
         view: string,
+        accountId: Identifier<"account">,
         profile: Pick<ViewContext, "locale" | "timeZone">,
         person: ViewContext["user"],
         environment: BrowserEnvironment,
@@ -1759,7 +1889,7 @@ export class MemorySpace {
         return {
             installation: { id: MemorySpace.installation, name },
             space: MemorySpace.space,
-            account: MemorySpace.#account,
+            account: accountId,
             address: SCENARIO_ADDRESS,
             home: MemorySpace.#userHome,
             view,

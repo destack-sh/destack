@@ -1,10 +1,16 @@
 import { defineInteraction, Interaction } from "@destack/scenario";
 import { simulationInteraction } from "@destack/environment/simulation/step";
+import { MEMBERSHIPS } from "@destack/account/object";
 import { objectInteraction } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Device, Orientation, Pointer } from "./device.ts";
 import { Observation } from "./observation.ts";
 import { Step } from "./step.ts";
+
+/** The person's membership in the organization of the space, which reads the space. */
+export const ScenarioMembership = schema.enum(MEMBERSHIPS).extract(["owner", "admin", "member"]);
+/** The person's membership in the organization of the space, which reads the space. */
+export type ScenarioMembership = schema.Infer<typeof ScenarioMembership>;
 
 /** How a host shows UI scenarios: their theme, locale, direction and device. */
 const DisplayGlobals = schema.object({
@@ -26,6 +32,12 @@ const DisplayGlobals = schema.object({
     pointer: Pointer.exactOptional(),
     /** How run steps run actions, by their control when absent. */
     action: schema.enum(["key", "control", "palette", "call"]).exactOptional(),
+    /**
+     * The person's membership in the organization of the space, their own space when absent.
+     *
+     * The memory space does not limit Home to its grant.
+     */
+    membership: ScenarioMembership.exactOptional(),
 });
 /** The input interaction: a person's steps on a page, as a host shows it. */
 const inputInteraction = defineInteraction<Step, Observation, schema.Infer<typeof DisplayGlobals>>({

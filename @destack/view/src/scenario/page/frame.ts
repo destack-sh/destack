@@ -366,6 +366,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
 ): JSX.Element {
     // read the properties its set steps and a host's controls give, as its declaration takes them
     const { scenario } = frame;
+    const membership = frame.globals?.membership;
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the properties are JSON its declaration takes
     const properties = (frame.properties ?? Scenario.properties(scenario)) as PropertiesOf<Of>;
 
@@ -396,6 +397,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
             app: frame.declared.app,
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view's scenario sets its location as its properties
             location: properties,
+            membership,
             opened,
             restyle,
             space: frame.space ?? null,
@@ -413,7 +415,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
     // render the part in the memory space
     else {
         const part = scenario.render;
-        const mount = MemorySpace.mount(useEnvironment(), signal);
+        const mount = MemorySpace.mount(membership, useEnvironment(), signal);
 
         return createComponent(ViewMountContext, {
             value: () => mount,

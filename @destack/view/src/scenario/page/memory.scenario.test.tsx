@@ -330,6 +330,71 @@ test("list the person's spaces in every scope", async () => {
     expect(element.textContent).toBe("example home work of 1");
 });
 
+/** Show the account of the space, and the space if the person manages it. */
+function Managed() {
+    const view = useView();
+    const universe = useClient({ space, account }, { scope: () => Scope.universe.id });
+    const managed = useQuery(() =>
+        universe.space.findMany({
+            scope: EVERY_SCOPE,
+            permission: "manage",
+            where: { id: view().space },
+        }),
+    );
+    const accounts = useQuery(() =>
+        universe.account.findMany({ scope: EVERY_SCOPE, where: { id: view().account } }),
+    );
+    const isComplete = () => managed.status() === "complete" && accounts.status() === "complete";
+    const names = () => [
+        ...accounts().map((each) => each.handle),
+        ...managed().map((each) => each.name),
+    ];
+
+    return <p>{isComplete() ? names().join(" ") : ""}</p>;
+}
+
+/** The space the person manages. */
+const managed = defineView({
+    name: "managed",
+    title: t`Managed`,
+    objects: [space, account, user],
+    component: async () => ({ default: Managed }),
+});
+
+/** The space the person manages in a fresh universe. */
+export const managedFresh = defineScenario({
+    of: managed,
+    interaction: viewInteraction,
+    name: "fresh",
+    when: [],
+});
+
+test.each([
+    { name: "their own", membership: undefined, text: "example example" },
+    { name: "an owner's", membership: "owner", text: "initech-labs example" },
+    { name: "an admin's", membership: "admin", text: "initech-labs example" },
+    { name: "a member's", membership: "member", text: "initech-labs" },
+] as const)("open $name space", async ({ membership, text }) => {
+    // render the view with the membership
+    const element = document.createElement("main");
+    const rendered = renderScenario(
+        element,
+        {
+            declared: TEST_DECLARED,
+            scenario: managedFresh,
+            objects: [space, account, user],
+            dependencies: async () => [],
+            ...(membership === undefined ? {} : { globals: { membership } }),
+        },
+        testBrowser(),
+    );
+    onTestFinished(() => rendered[Symbol.dispose]());
+
+    // show the account, and the space to its managers
+    await changed(element, () => element.textContent !== "", RENDER_MILLISECONDS);
+    expect(element.textContent).toBe(text);
+});
+
 /** A numbered time box in a space, titled by its number. */
 const round = defineObject(
     {
