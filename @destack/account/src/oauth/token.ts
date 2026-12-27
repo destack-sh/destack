@@ -12,14 +12,17 @@ import type { Environment } from "@destack/environment";
 import { Jwks, Jwt, type JwtClaims, type KeySet } from "@destack/identity";
 import { CallError } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import { Uuid } from "@destack/schema";
+import { type Identifier, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { USER_INFO_PATH } from "../authentication/path.ts";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
+import type { UniverseOrigin } from "../address/address.ts";
+import { Directory } from "../client/directory.ts";
 import { AccountError } from "../error/error.ts";
 import type { OAuthConsent } from "../object/oauth-consent.ts";
 import { User } from "../object/user.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
+import { space } from "../object/space.ts";
 import { TokenResource } from "./resource.ts";
 import { type Span, TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
@@ -86,6 +89,8 @@ export interface Issue {
 export interface TokenEndpointOptions {
     /** The issuer's URL, which every token includes. */
     readonly issuer: string;
+    /** The universe, below whose domains spaces answer. */
+    readonly universe: UniverseOrigin;
     /** The account database with the people. */
     readonly database: DatabaseConnection;
     /** The account objects, which store the refresh tokens and read the universe's watermark. */
@@ -279,11 +284,13 @@ export class TokenEndpoint {
             this.#options.objects.watermark(Scope.universe.id),
         );
         const { credential } = issue.authentication;
+        const spaceId = await this.#space(issue);
         const isReadOnly = issue.resource !== undefined && TokenResource.isReadOnly(issue.resource);
         const authentication = {
             ...issue.authentication,
             credential: {
                 ...credential,
+                ...(spaceId === undefined ? {} : { scope: spaceId }),
                 watermarks: [watermark],
                 ...(isReadOnly ? { access: "read" as const } : {}),
             },
@@ -312,6 +319,26 @@ export class TokenEndpoint {
             refresh_token: refreshToken,
             id_token: idToken,
         };
+    }
+
+    /** Find the space whose endpoint a token is for, absent for a package or the universe. */
+    async #space(issue: Issue): Promise<Identifier<"space"> | undefined> {
+        // read the space's address
+        const { database, universe } = this.#options;
+        const { resource } = issue;
+        const address =
+            resource === undefined ? undefined : TokenResource.space(resource, universe);
+        if (address === undefined) {
+            return undefined;
+        }
+
+        // refuse a space that is gone
+        const found = await new Directory(database.snapshot()).find(space, address);
+        if (found === undefined) {
+            throw OAuthError.of("GRANT_INVALID", `grant is invalid: space '${address}' is gone`);
+        }
+
+        return found.id;
     }
 
     /** Issue the refresh token the scopes grant, spending the one the grant rotates. */

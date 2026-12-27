@@ -1,5 +1,10 @@
 import { PackageId } from "@destack/package";
-import { LOOPBACK_DOMAIN, SpaceOrigin, type UniverseOrigin } from "../address/address.ts";
+import {
+    LOOPBACK_DOMAIN,
+    SpaceAddress,
+    SpaceOrigin,
+    type UniverseOrigin,
+} from "../address/address.ts";
 import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
 
@@ -31,15 +36,17 @@ export const TokenResource = {
         ) {
             return false;
         }
-        const isUniverse = url.origin === universe.origin;
-        const isUniverseSpace =
-            universe.url(url.hostname) === url.origin &&
-            SpaceOrigin.parse(url.hostname, universe.domains.space) !== undefined;
-        const isLoopbackSpace =
-            url.protocol === "http:" &&
-            SpaceOrigin.parse(url.hostname, LOOPBACK_DOMAIN) !== undefined;
 
-        return isUniverse || isUniverseSpace || isLoopbackSpace;
+        return url.origin === universe.origin || spaceOf(url, universe) !== undefined;
+    },
+
+    /** Read the address of the space whose MCP endpoint a resource is, absent for any other. */
+    space(identifier: string, universe: UniverseOrigin): SpaceAddress | undefined {
+        const origin = TokenResource.isMcpEndpoint(identifier, universe)
+            ? spaceOf(new URL(identifier), universe)
+            : undefined;
+
+        return origin === undefined ? undefined : SpaceAddress.parse(SpaceAddress.of(origin));
     },
 
     /** Report whether a resource is an MCP endpoint that only reads. */
@@ -69,3 +76,14 @@ export const TokenResource = {
         return audience;
     },
 };
+
+/** Read the space a URL's origin is, in the universe or on a loopback machine. */
+function spaceOf(url: URL, universe: UniverseOrigin): SpaceOrigin | undefined {
+    // read a space below the universe's domain
+    if (universe.url(url.hostname) === url.origin) {
+        return SpaceOrigin.parse(url.hostname, universe.domains.space);
+    }
+
+    // read a space on a loopback machine
+    return url.protocol === "http:" ? SpaceOrigin.parse(url.hostname, LOOPBACK_DOMAIN) : undefined;
+}
