@@ -114,7 +114,7 @@ test("show a page load the space's start, and let a call wait for it", async () 
     const { machine } = computer;
     const started = await machine.space(space);
     const starting = Promise.withResolvers<typeof started>();
-    vi.spyOn(machine, "space")
+    vi.spyOn(machine, "open")
         .mockReturnValueOnce(starting.promise)
         .mockReturnValueOnce(starting.promise);
 

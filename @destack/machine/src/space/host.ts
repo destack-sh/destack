@@ -25,6 +25,8 @@ export const DEFAULT_IDLE_MILLISECONDS = 300_000;
 export interface HostedPartition {
     /** The space identifier. */
     readonly id: Identifier<"space">;
+    /** Start the opened partition once. */
+    readonly start: () => Promise<void>;
     /** Restart if the space's role in the directory changed, returning the current role. */
     readonly restartIfRoleChanged: () => Promise<"primary" | "standby" | "leaving">;
     /** Report whether this partition can be evicted without dropping active work. */
@@ -45,8 +47,8 @@ export interface SpacePartitionHostOptions<Partition extends HostedPartition> {
     readonly storage: Pick<SpaceStorage, "list" | "delete">;
     /** Activation policy: eager (always-on) or on-demand (scale-to-zero). */
     readonly policy: ActivationPolicy;
-    /** Start a partition on demand. */
-    readonly start: (space: Identifier<"space">) => Promise<Partition>;
+    /** Open a partition on demand, which the host then starts. */
+    readonly open: (space: Identifier<"space">) => Promise<Partition>;
     /** Prune retained builds for spaces no longer stored on this machine. */
     readonly prune: (stored: readonly Identifier<"space">[]) => Promise<void>;
     /** Report background lifecycle errors. */
@@ -61,6 +63,8 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
     readonly policy: ActivationPolicy;
     /** Active or starting partitions by space identifier. */
     readonly #active = new Map<Identifier<"space">, Promise<Partition>>();
+    /** Open partitions and those opening, before they start, by space identifier. */
+    readonly #opened = new Map<Identifier<"space">, Promise<Partition>>();
     /** Last touch timestamp per active space for idle eviction. */
     readonly #touched = new Map<Identifier<"space">, number>();
     /** Callbacks awaiting a space's activation, by space identifier. */
@@ -116,6 +120,13 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
         });
     }
 
+    /** Open a space partition on demand and start it, answering before it started. */
+    open(space: Identifier<"space">): Promise<Partition> {
+        const starting = this.activate(space);
+
+        return this.#opened.get(space) ?? starting;
+    }
+
     /** Activate a space partition on demand, deduplicating concurrent starts. */
     activate(space: Identifier<"space">): Promise<Partition> {
         // touch and reuse an active or starting partition
@@ -131,8 +142,8 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
             return Promise.reject(refused);
         }
 
-        // start once and map unexpected failures to SERVER_UNAVAILABLE
-        const starting = this.#options.start(space).catch((error: unknown) => {
+        // open and start once, mapping unexpected failures to SERVER_UNAVAILABLE
+        const refuse = (error: unknown): never => {
             if (ObjectError.is(error, "SERVER_UNAVAILABLE")) {
                 throw error;
             }
@@ -145,9 +156,17 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
                     ...(failure.retryAfter === undefined ? {} : { retryAfter: failure.retryAfter }),
                 },
             );
+        };
+        const opening = this.#options.open(space).catch(refuse);
+        const starting = opening.then(async (partition) => {
+            await partition.start().catch(refuse);
+
+            return partition;
         });
+        this.#opened.set(space, opening);
         starting.catch(() => {
             this.#active.delete(space);
+            this.#opened.delete(space);
             this.#touched.delete(space);
         });
         this.#active.set(space, starting);
@@ -217,6 +236,7 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
                             await partition.destroy();
                         } finally {
                             this.#active.delete(id);
+                            this.#opened.delete(id);
                             this.#touched.delete(id);
                         }
 
@@ -249,6 +269,7 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
 
         // forget and close the idle partition
         this.#active.delete(space);
+        this.#opened.delete(space);
         this.#touched.delete(space);
         await partition.close();
 
@@ -297,6 +318,7 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
                     ? [
                           result.value.partition.close().finally(() => {
                               this.#active.delete(result.value.id);
+                              this.#opened.delete(result.value.id);
                               this.#touched.delete(result.value.id);
                           }),
                       ]

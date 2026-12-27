@@ -242,6 +242,8 @@ export class PartitionObject {
             // hand a workload's call to its own facet, and serve a partition's facet in an object serving no space
             const space = await starting;
             if (url.pathname === CloudflarePath.start) {
+                await space?.partition.start();
+
                 return new Response(null, { status: 204 });
             }
             const routed = this.#facets.route(request);
@@ -409,6 +411,7 @@ export class PartitionObject {
             const space = present(await this.#space, "the object's space");
             Attribution.publish({ scope: space.partition.id });
             const { machine } = space.partition;
+            await space.partition.start();
             await machine.updateHealth();
             if (machine.health.status === "up") {
                 await space.partition.instance.alarm(clock.now() + ALARM_MILLISECONDS);
@@ -611,9 +614,16 @@ export class PartitionObject {
         // read the machine's health from its directory copy
         await machine.updateHealth();
 
-        // start its one space, refused while the machine is down
-        const partition = await machine.space(space);
+        // open its one space, refused while the machine is down
+        const partition = await machine.open(space);
         root = partition;
+
+        // forget a space that fails to start, so the next request tries again
+        partition.start().catch(() => {
+            this.#space = this.#space.then((current) =>
+                current?.partition === partition ? undefined : current,
+            );
+        });
 
         return { partition, storage: host, runtime };
     }

@@ -56,6 +56,7 @@ import {
     TOKEN_LIFETIME_MILLISECONDS,
     TokenCache,
 } from "@destack/access/token";
+import { LAG_MILLISECONDS } from "@destack/access/authorizer";
 import { and, Bucket, eq } from "@destack/db";
 import { Stack } from "@destack/package/stack";
 import { Authentication, Caller, CALLER_HEADER, Contact, Grant, principal } from "@destack/access";
@@ -67,8 +68,7 @@ import {
     HttpMethod,
     WebSocketUpgrade,
 } from "@destack/environment";
-import type { ObjectStore } from "@destack/object/server";
-import type { SpacePartition, SpacePartitionStart } from "../space/partition.ts";
+import type { SpacePartition } from "../space/partition.ts";
 import { BucketKind } from "@destack/bucket";
 import { S3_PACKAGE } from "@destack/bucket/s3";
 import { ConnectionKind, ConnectionSpec } from "@destack/connection/declare";
@@ -183,10 +183,6 @@ export class Gateway {
     readonly #originServer: Origin;
     /** The space the gateway serves. */
     readonly #space: SpacePartition;
-    /** The start of the space's workload the gateway serves, with its S3 API. */
-    readonly #start: SpacePartitionStart;
-    /** The space's object store, serving the packages its workloads call by package name. */
-    readonly #objects: ObjectStore;
     /** The runtimes running the space's instances, by server runtime. */
     readonly #runtimes: ReadonlyMap<string, Runtime>;
     /** How the space acts for its installations' subjects under their grants. */
@@ -198,11 +194,9 @@ export class Gateway {
     >();
 
     /** Serve a space's installations through its machine's runtimes. */
-    constructor(space: SpacePartition, start: SpacePartitionStart, store: ObjectStore) {
-        // set the space, its start, its store and the runtimes by name
+    constructor(space: SpacePartition) {
+        // set the space and the runtimes by name
         this.#space = space;
-        this.#start = start;
-        this.#objects = store;
         this.#runtimes = new Map(space.machine.runtimes.map((runtime) => [runtime.name, runtime]));
         this.#tokens = Gateway.#exchange(space);
 
@@ -211,8 +205,10 @@ export class Gateway {
     }
 
     /** List the packages the space's store serves now. */
-    #packages(): readonly Package[] {
-        return this.#objects.packages.map((served) => served.package);
+    async #packages(): Promise<readonly Package[]> {
+        const { store } = await this.#space.ready();
+
+        return store.packages.map((served) => served.package);
     }
 
     /** Exchange tokens for the installations' subjects at the universe, reusing live ones. */
@@ -261,15 +257,23 @@ export class Gateway {
             // serve MCP Streamable HTTP and RFC 9728 protected resource metadata
             const pathname = new URL(request.url).pathname;
             if (StreamableHttp.handles(pathname)) {
+                await this.#space.start();
+                await this.#space.ready();
+
                 return await this.#mcp(request, voucher);
             }
 
-            // serve an installation's or the space's origin, else a route below its mount
+            // serve an installation's or the space's origin, whose pages wait for no start
             const host = this.#host(request);
-            const routed =
-                host === undefined
-                    ? await this.#route(request, voucher)
-                    : await this.#origin(host, request);
+            const paged = host === undefined ? undefined : await this.#origin(host, request);
+            if (paged instanceof Response) {
+                return paged;
+            }
+
+            // else serve a route below its mount once the space started
+            await this.#space.start();
+            await this.#space.ready();
+            const routed = host === undefined ? await this.#route(request, voucher) : paged;
             if (routed instanceof Response) {
                 return routed;
             }
@@ -278,7 +282,9 @@ export class Gateway {
             const mounted = routed === undefined ? PackageMount.of(request) : undefined;
             const packageId =
                 mounted === undefined ? undefined : PackageId.parse(mounted.packageId);
-            const isOwn = this.#packages().some((handle) => handle.id === packageId);
+            const isOwn =
+                mounted !== undefined &&
+                (await this.#packages()).some((handle) => handle.id === packageId);
             if (mounted !== undefined && isOwn) {
                 return await this.#space.call(
                     present(packageId, "the mounted package"),
@@ -300,13 +306,13 @@ export class Gateway {
                 (await this.#space.call(installationPackage.id, forwarded, voucher))
             );
         } catch (error) {
-            // answer a request its caller aborted as closed by the client, and refuse any other failure
+            // answer a request its caller aborted as closed by the client, and refuse any other, with why the space cannot start
             const failure = request.signal.aborted
                 ? CallError.http("CLIENT_CLOSED_REQUEST", {
                       message: "the caller closed the request",
                       cause: error,
                   })
-                : error;
+                : (this.#space.refusal ?? error);
 
             return this.refuse(request, failure);
         }
@@ -588,7 +594,9 @@ export class Gateway {
         }
         // serve the buckets over S3 at the host their client signed, which a front door forwards
         else if (isS3) {
-            return await this.#start.s3.fetch(Forwarded.restore(request));
+            const { start } = await this.#space.ready();
+
+            return await start.s3.fetch(Forwarded.restore(request));
         }
         // serve a call or a webhook to an installation
         else if (installed !== undefined) {
@@ -700,7 +708,7 @@ export class Gateway {
         const installed = { ...mounted, request };
 
         // hand an installation the space's store serves to its package there
-        const isStored = this.#packages().some((handle) => handle.id === served.packageId);
+        const isStored = (await this.#packages()).some((handle) => handle.id === served.packageId);
         if (isStored) {
             const answered = await this.#store(served, installed, voucher);
 
@@ -760,7 +768,8 @@ export class Gateway {
         const packageId = PackageId.parse(served.packageId);
         const path = new URL(installed.request.url).pathname;
         const mounted = PackageMount.of(installed.request);
-        const handle = this.#packages().find((each) => each.id === packageId);
+        const handle = (await this.#packages()).find((each) => each.id === packageId);
+        await this.#space.start();
         const isServed =
             mounted !== undefined &&
             (mounted.packageId === packageId ||
@@ -1328,7 +1337,7 @@ export class Gateway {
     /** Resolve an address an installation calls, from an instance or its store. */
     async resolve(caller: EgressCaller, address: string, path: string): Promise<Destination> {
         // take a package the space serves for every workload as a caller verified here
-        const served = this.#packages().find((handle) => handle.name === address);
+        const served = (await this.#packages()).find((handle) => handle.name === address);
         if (served !== undefined) {
             return {
                 kind: "package",
@@ -1418,17 +1427,17 @@ export class Gateway {
         if (!isBound) {
             throw MachineError.of("BUCKET_DENIED", `bucket '${bucketId}' is forbidden: unbound`);
         }
-        const { s3 } = this.#start;
 
         return {
             kind: "package",
             audience: S3_PACKAGE.id,
-            fetch: (request) => {
+            fetch: async (request) => {
                 // address the key path-style below the bucket, as the space's own access key
+                const { start } = await this.#space.ready();
                 const url = new URL(request.url);
                 url.pathname = `/${bucketId}${url.pathname}`;
 
-                return s3.serve(copyRequest(request, {}, url.href), caller.scope);
+                return await start.s3.serve(copyRequest(request, {}, url.href), caller.scope);
             },
         };
     }
@@ -1707,10 +1716,9 @@ export class Gateway {
     isFollowing(): boolean {
         // read when the last page came
         const { database } = this.#space;
-        const { lag } = this.#objects.authorizer.schema;
         const name = Shape.replicaName(DURABLE_PUBLICATION);
 
-        return new ReplicaSet(database).isLive(name, Scope.universe.id, lag);
+        return new ReplicaSet(database).isLive(name, Scope.universe.id, LAG_MILLISECONDS);
     }
 
     /** Vouch for a subject an installation acts for: anyone as a visitor, a person as exchanged. */

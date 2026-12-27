@@ -1637,7 +1637,9 @@ export class Origin {
 
     /** Verify a person's token toward an installation's package in the space. */
     async #verify(request: Request, token: string, found: Installation): Promise<Authentication> {
-        // verify the token as the request's bearer, without the session cookie a reopened browser sends beside it
+        // verify the token once the space started, as the request's bearer, without the session cookie a reopened browser sends beside it
+        await this.#space.start();
+        await this.#space.ready();
         const headers = new Headers(request.headers);
         headers.delete("cookie");
         headers.set("authorization", `Bearer ${token}`);

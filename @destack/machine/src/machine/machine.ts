@@ -378,7 +378,7 @@ export class Machine {
                 kind: "on-demand",
                 idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
             },
-            start: (space) => SpacePartition.start(this, space),
+            open: (space) => SpacePartition.open(this, space),
             prune: (stored) => this.cache.prune(stored),
             capture: (error) => this.#capture(error),
             now: () => this.clock.now(),
@@ -1045,6 +1045,11 @@ export class Machine {
         return this.partitions.activate(space);
     }
 
+    /** Open a space once while serving, answering before it serves. */
+    open(space: Identifier<"space">): Promise<SpacePartition> {
+        return this.partitions.open(space);
+    }
+
     /** Locate a space by its identifier or address where its machine answers. */
     async locate(space: Identifier<"space"> | string): Promise<accountObject.PlacementEndpoint> {
         // find the space by its identifier, else by its address in the directory replica
@@ -1439,13 +1444,13 @@ export class Machine {
             return SpaceRequest.move(routed.moved);
         }
 
-        // start the space and hand it the request, refusing a space that fails to start
+        // open the space and hand it the request, refusing a space that does not open
         const { request } = routed;
         try {
-            const starting = this.space(routed.space);
+            const opening = this.open(routed.space);
             const space = await (ViewState.navigation(request) === undefined
-                ? starting
-                : this.#awaitStart(routed.space, starting));
+                ? opening
+                : this.#awaitStart(routed.space, opening));
 
             return await space.fetch(request, voucher);
         } catch (error) {

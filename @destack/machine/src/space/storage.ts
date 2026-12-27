@@ -78,7 +78,11 @@ export interface SpaceStorage {
     readonly list: () => Promise<readonly Identifier<"space">[]>;
     /** Report whether a space is stored here: any on a computer, the object's one on Workers. */
     readonly isLocal: (space: Identifier<"space">) => boolean;
-    /** Open a space's volume with its database migrated to the space's tables, until it closes. */
+    /**
+     * Open a space's volume with its database migrated to the engine's tables, until it closes.
+     *
+     * A replicated table that a release applied changes with the release, when the space starts.
+     */
     readonly open: (space: Identifier<"space">) => Promise<SpaceVolume>;
     /** Delete a closed space's volume. */
     readonly delete: (space: Identifier<"space">) => Promise<void>;

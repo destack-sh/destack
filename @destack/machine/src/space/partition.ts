@@ -290,8 +290,6 @@ export interface SpacePartitionStart {
     readonly bootstrap: ReadonlyMap<PackageId, BuildReader>;
     /** The space's store, once it serves. */
     readonly store: PromiseWithResolvers<ObjectStore>;
-    /** The gateway routing the installations' calls, once the store serves. */
-    readonly gateway: PromiseWithResolvers<Gateway>;
     /** The connections the start opened, closed as it retires. */
     readonly connections: DisposableStack;
     /** The start's remotes of scopes at other homes, by scope. */
@@ -344,6 +342,14 @@ export class SpacePartition {
         | undefined;
     /** The last reconciled installation state key for the current start. */
     #servedState: { readonly start: SpacePartitionStart; readonly key: string } | undefined;
+    /** The start of the space's workload, once asked. */
+    #starting: Promise<void> | undefined;
+    /** The first start the workload prepares, which calls wait for. */
+    readonly #prepared = Promise.withResolvers<SpacePartitionStart>();
+    /** Why the space cannot start, absent while it may. */
+    refusal: Error | undefined;
+    /** The gateway routing the space's requests and its installations' calls. */
+    readonly #gateway: Gateway;
     /** The space's running workload, once started. */
     #instance: WorkloadInstance | undefined;
     /** The space store's side of its machine's sockets, absent where the runtime keeps them. */
@@ -389,6 +395,8 @@ export class SpacePartition {
             fields.machine.environment,
         );
         this.health = new Health(fields.id, fields.machine.environment.telemetry);
+        this.#gateway = new Gateway(this);
+        this.#prepared.promise.catch(() => undefined);
     }
 
     /** The space's database. */
@@ -396,20 +404,19 @@ export class SpacePartition {
         return this.volume.database;
     }
 
-    /** Open a space on its machine and start its workload. */
-    static start(machine: Machine, id: Identifier<"space">): Promise<SpacePartition> {
-        // start the space in a span of its own, linked to the pass that asked for it
+    /** Open a space on its machine: its volume, its keys and the gateway that serves its pages. */
+    static open(machine: Machine, id: Identifier<"space">): Promise<SpacePartition> {
+        // open the space in a span of its own, linked to the pass that asked for it
         const { telemetry } = machine.environment;
 
         return Telemetry.detach(telemetry, (links) =>
             machine.scope.span(
-                "destack.space.start",
+                "destack.space.open",
                 { "destack.space.id": id },
                 async () => {
                     // open the space's volume
                     const volume = await machine.storage.open(id);
                     try {
-                        const { environment } = machine;
                         const space = new SpacePartition({
                             id,
                             machine,
@@ -418,17 +425,44 @@ export class SpacePartition {
                             identities: await machine.identities(),
                         });
 
+                        // key it, its pages reading their sessions with its keys
+                        await space.key();
+
+                        return space;
+                    }
+                    // close the space's volume when it does not open, as a close does
+                    catch (error) {
+                        await volume.close();
+                        throw error;
+                    }
+                },
+                { links },
+            ),
+        );
+    }
+
+    /** Start the space's workload once, closing its volume when the start fails. */
+    start(): Promise<void> {
+        // start it in a span of its own, linked to the pass that asked for it
+        const { machine, id } = this;
+        const { environment } = machine;
+        this.#starting ??= Telemetry.detach(environment.telemetry, (links) =>
+            machine.scope.span(
+                "destack.space.start",
+                { "destack.space.id": id },
+                async () => {
+                    try {
                         // keep the space store's sockets at the machine's host, sending through it in this process
-                        space.#hibernation = machine.hibernation?.instance(id);
+                        this.#hibernation = machine.hibernation?.instance(id);
 
                         // start the machine workload serving the space
-                        space.#instance = await WorkloadInstance.start(spaceWorkload, {
+                        this.#instance = await WorkloadInstance.start(spaceWorkload, {
                             environment,
-                            ...(space.#hibernation === undefined
+                            ...(this.#hibernation === undefined
                                 ? {}
-                                : { hibernation: space.#hibernation }),
-                            resources: new ResourceContext().bind(machineSpace, space),
-                            callKey: () => space.callKey(),
+                                : { hibernation: this.#hibernation }),
+                            resources: new ResourceContext().bind(machineSpace, this),
+                            callKey: () => this.callKey(),
                             ...(machine.alarm === undefined ? {} : { alarm: machine.alarm }),
                             ...(machine.memory === undefined
                                 ? {}
@@ -442,18 +476,21 @@ export class SpacePartition {
                                 instance: id,
                             }),
                         });
-
-                        return space;
                     }
-                    // close the space's volume when its start fails, as a close does
+                    // mark the space down, refuse the requests it runs with why, and close the volume
                     catch (error) {
-                        await volume.close();
+                        this.health.set("down", `it cannot start: ${Failure.of(error).message}`);
+                        this.refusal = this.health.refusal();
+                        this.#prepared.reject(this.refusal);
+                        await this.volume.close();
                         throw error;
                     }
                 },
                 { links },
             ),
         );
+
+        return this.#starting;
     }
 
     /** Prepare a start of the space's workload: its role, buckets, forge, remote and jobs. */
@@ -462,9 +499,9 @@ export class SpacePartition {
             "destack.space.prepare",
             { "destack.space.id": this.id },
             async () => {
-                // open the space's keys, and serve its buckets over S3 with credentials its root secret derives
+                // key the space, and serve its buckets over S3 with credentials its root secret derives
                 const { volume, machine } = this;
-                await this.open();
+                await this.key();
                 const buckets = volume.buckets(async (scope) => {
                     const root =
                         scope === this.id
@@ -542,11 +579,11 @@ export class SpacePartition {
                     failed,
                     bootstrap: await SpacePartition.#bootstrap(machine),
                     store: Promise.withResolvers(),
-                    gateway: Promise.withResolvers(),
                     connections,
                     remotes: new Map(),
                 };
                 this.#start = start;
+                this.#prepared.resolve(start);
                 this.#reads = new Map();
                 this.#own = undefined;
 
@@ -733,7 +770,6 @@ export class SpacePartition {
                     const started = SpacePartition.#started(serving);
                     store.setPending(SpacePartition.#pending(start.rows, started));
                     start.store.resolve(store);
-                    start.gateway.resolve(new Gateway(this, start, store));
 
                     return {
                         packages: store.packages,
@@ -746,9 +782,7 @@ export class SpacePartition {
                     this.health.set("down", `it cannot start: ${Failure.of(error).message}`);
                     const refusal = present(this.health.refusal(), "the refusal of a space down");
                     start.store.reject(refusal);
-                    start.gateway.reject(refusal);
                     start.store.promise.catch(() => undefined);
-                    start.gateway.promise.catch(() => undefined);
                     throw error;
                 }
             },
@@ -864,12 +898,24 @@ export class SpacePartition {
         return this.volume.measure(this.buckets, from, to, this.machine.traffic);
     }
 
-    /** Take the current start's gateway, once its store serves. */
-    gateway(): Promise<Gateway> {
-        return this.#current().gateway.promise;
+    /** Read the current start with its store, once it serves. */
+    async ready(): Promise<{
+        readonly start: SpacePartitionStart;
+        readonly store: ObjectStore;
+    }> {
+        const start = this.#start ?? (await this.#prepared.promise);
+
+        return { start, store: await start.store.promise };
     }
 
-    /** Send an installation's call out through the current start's gateway. */
+    /** Take the gateway, once the store serves. */
+    async gateway(): Promise<Gateway> {
+        await this.ready();
+
+        return this.#gateway;
+    }
+
+    /** Send an installation's call out through the gateway. */
     async #egress(caller: EgressCaller, request: Request): Promise<Response> {
         return (await this.gateway()).send(caller, request);
     }
@@ -883,8 +929,7 @@ export class SpacePartition {
         return new HandlerClient({
             server,
             declarations,
-            send: async (request) =>
-                (await this.#current().gateway.promise).handle(row.id, request),
+            send: async (request) => (await this.gateway()).handle(row.id, request),
         });
     }
 
@@ -916,10 +961,10 @@ export class SpacePartition {
     }
 
     /** Start the space's identity where the directory places it here, then key its columns. */
-    open(): Promise<void> {
-        // open the space's keys and replicas in its span
+    key(): Promise<void> {
+        // start the space's keys in its span
         return this.machine.scope.span(
-            "destack.space.open",
+            "destack.space.key",
             { "destack.space.id": this.id },
             async () => {
                 // start the identity of a space placed here
@@ -2349,7 +2394,7 @@ export class SpacePartition {
                         `the installation of revision ${revision.id}`,
                     );
                     const image = new InstallationTarget(installed, this).image(Build.image(built));
-                    if (image === undefined) {
+                    if (image === undefined || failed.has(installed.id)) {
                         return [];
                     }
 
@@ -2929,7 +2974,7 @@ export class SpacePartition {
             url: Egress.url(EGRESS_ORIGIN, address),
             fetch: async (request: Request) => this.#egress(await caller(), request),
             authorize: async (request: Request) =>
-                (await this.#current().gateway.promise).authorize(await caller(), request),
+                (await this.gateway()).authorize(await caller(), request),
         });
         const peers = new Map<string, ObjectConnection>();
 
@@ -3081,6 +3126,7 @@ export class SpacePartition {
     async call(packageId: PackageId, request: Request, voucher?: Voucher): Promise<Response> {
         return await this.run(async () => {
             // find the package, then hand it the request
+            await this.start();
             const served = this.instance.packages.find((handle) => handle.id === packageId);
             if (served === undefined) {
                 throw MachineError.of("PACKAGE_NOT_FOUND", `package '${packageId}' not found`);
@@ -3093,6 +3139,7 @@ export class SpacePartition {
     /** Hand the space store a socket's message or close its machine's host delivered. */
     async receive(request: Request): Promise<void> {
         // wait for a ready store, except for a close, which only ends a connection, a draining store's too
+        await this.start();
         const hibernation = present(this.#hibernation, "the space store's sockets");
         if (request.method !== "DELETE") {
             await this.instance.ready();
@@ -3117,53 +3164,51 @@ export class SpacePartition {
             return probed;
         }
 
-        // serve anything else through the gateway once it serves, tracking in-flight work
+        // serve anything else through the gateway, a space without its own scope once it serves
         return await this.run(async () => {
-            const start = this.#current();
-            const gateway = await start.gateway.promise;
-            if (start.role === "primary") {
+            const { role } = (await this.#isInstantiated()) ? {} : (await this.ready()).start;
+            if (role === "primary") {
                 await this.#waitInstantiated(request.signal);
             }
 
-            return await gateway.serve(request, voucher);
+            return await this.#gateway.serve(request, voucher);
         });
+    }
+
+    /** Report whether the space's own scope exists, which its instantiation records first. */
+    async #isInstantiated(): Promise<boolean> {
+        const [scope] = await this.database
+            .select({ scope: Scope.table.scope })
+            .from(Scope.table)
+            .where(eq(Scope.table.scope, this.id));
+
+        return scope !== undefined;
     }
 
     /** Wait until the space is instantiated, refusing it as starting past the wait. */
     async #waitInstantiated(signal: AbortSignal): Promise<void> {
-        // read whether its own scope exists, which its instantiation records first
-        const isInstantiated = async () => {
-            const [scope] = await this.database
-                .select({ scope: Scope.table.scope })
-                .from(Scope.table)
-                .where(eq(Scope.table.scope, this.id));
-
-            return scope !== undefined;
-        };
-        if (await isInstantiated()) {
-            return;
-        }
-
         // wait for the instantiation's commit, then refuse a space still waiting with when to ask again
         const deadline = Deadline.request(
             this.machine.environment.telemetry.context.active(),
             this.machine.clock,
         );
         const waited = AbortSignal.any([signal, deadline.signal]);
-        await this.database.log.waitUntil(isInstantiated, waited).catch((error: unknown) => {
-            // refuse a space still starting at the deadline
-            if (!Deadline.isPassed(deadline.signal) || signal.aborted) {
-                throw error;
-            }
-            throw MachineError.of(
-                "SPACE_UNAVAILABLE",
-                `space '${this.id}' is unavailable: starting`,
-                {
-                    retryAfter: SPACE_RETRY_MILLISECONDS,
-                    cause: error,
-                },
-            );
-        });
+        await this.database.log
+            .waitUntil(() => this.#isInstantiated(), waited)
+            .catch((error: unknown) => {
+                // refuse a space still starting at the deadline
+                if (!Deadline.isPassed(deadline.signal) || signal.aborted) {
+                    throw error;
+                }
+                throw MachineError.of(
+                    "SPACE_UNAVAILABLE",
+                    `space '${this.id}' is unavailable: starting`,
+                    {
+                        retryAfter: SPACE_RETRY_MILLISECONDS,
+                        cause: error,
+                    },
+                );
+            });
     }
 
     /** Stop the space's workload, then release what the machine opened for it. */
@@ -3731,7 +3776,7 @@ export class SpacePartition {
 
     /** Forward an instance's telemetry export, stamped with its installation and instance. */
     async telemetry(spec: InstanceSpec, signal: OtlpSignal, body: unknown): Promise<void> {
-        const gateway = await this.#current().gateway.promise;
+        const gateway = await this.gateway();
         await gateway.telemetry(spec, signal, body);
     }
 

@@ -49,11 +49,12 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
         health,
         storage,
         policy: { kind: "on-demand", idleMilliseconds: 500 },
-        start: async (id) => {
-            started.push(id);
-
+        open: async (id) => {
             return {
                 id,
+                start: async () => {
+                    started.push(id);
+                },
                 restartIfRoleChanged: async () => "primary",
                 isIdle: () => !isBusy,
                 close: async () => {
@@ -107,11 +108,12 @@ test("eager policy activates all stored and placed spaces on sync and never idle
         health,
         storage,
         policy: { kind: "eager" },
-        start: async (id) => {
-            started.push(id);
-
+        open: async (id) => {
             return {
                 id,
+                start: async () => {
+                    started.push(id);
+                },
                 restartIfRoleChanged: async () => "primary",
                 isIdle: () => true,
                 close: async () => {},
@@ -144,8 +146,9 @@ test("waitActive resolves once an asleep space activates or its caller aborts", 
         health,
         storage,
         policy: { kind: "on-demand", idleMilliseconds: 500 },
-        start: async (id) => ({
+        open: async (id) => ({
             id,
+            start: async () => {},
             restartIfRoleChanged: async () => "primary",
             isIdle: () => true,
             close: async () => {},
