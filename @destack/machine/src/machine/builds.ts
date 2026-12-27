@@ -1,6 +1,6 @@
 import { Cache, type Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
+import { BuildObject, BuildOrigin, type BuildStore, RemoteBuildStore } from "@destack/build/store";
 import type * as packageRuntime from "@destack/package/runtime";
 import type { BlobUpload } from "@destack/db/database";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -34,7 +34,6 @@ import {
     type BuildReader,
     type ImportMap,
 } from "@destack/package/manifest";
-import { RegistryError } from "@destack/registry/error";
 import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { type Digest, type Identifier, Version } from "@destack/schema";
@@ -322,21 +321,7 @@ export class BuildCache {
                     },
                     attachments: async () => await (await open()).attachments(),
                 };
-                await this.store.pull(source, root, runtimes);
-
-                // verify the root build belongs to the requested package
-                const build =
-                    root.kind === "image"
-                        ? (await this.store.image(root.digest)).root
-                        : root.digest;
-                const built = BuildManifest.package(await this.store.get(build));
-                if (built.id !== packageId) {
-                    const kind = root.kind === "image" ? "image" : "build";
-                    throw RegistryError.of(
-                        "MANIFEST_INVALID",
-                        `${kind} '${root.digest}' is invalid: its root is a build of '${built.name}' instead of the requested package`,
-                    );
-                }
+                await this.store.pull(source, root, runtimes, BuildOrigin.package(packageId));
             },
         );
     }
@@ -477,12 +462,12 @@ export class BuildCache {
         return found.image;
     }
 
-    /** Push a stored image and its builds to an account's forge. */
+    /** Push a stored image and its builds to an account's forge as one of its publishers. */
     async push(
         store: BuildStore,
         image: Digest,
         account: Identifier<"account">,
-        fetch?: Fetch,
+        fetch: Fetch,
     ): Promise<void> {
         return this.#options.scope.span(
             "destack.machine.push",
@@ -495,10 +480,7 @@ export class BuildCache {
                 );
                 const home = Account.home(account);
                 const url = `${await this.#registryUrl(home)}${registryPackage.mounts.builds.path}/${handle}/`;
-                const uploads = new RemoteBuildStore(
-                    url,
-                    fetch ?? this.#options.fetch(registryPackage.id, { partition: home }),
-                );
+                const uploads = new RemoteBuildStore(url, fetch);
                 await uploads.push(store, [image]);
             },
         );

@@ -154,7 +154,7 @@ import registryPackage from "@destack/registry/package";
 import { S3Credentials, type S3Server } from "@destack/bucket/s3";
 import { PartitionRemote } from "./remote.ts";
 import { BuildBundle } from "@destack/build/bundle";
-import { BuildStore } from "@destack/build/store";
+import { BuildOrigin, BuildStore } from "@destack/build/store";
 import { ReleaseTypes, SpaceStorage, type SpaceVolume } from "./storage.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
@@ -1264,9 +1264,7 @@ export class SpacePartition {
 
     /** Report whether the space's machine loads an image from here. */
     async isLoadable(image: Digest): Promise<boolean> {
-        const root = { kind: "image", digest: image } as const;
-
-        return (await this.builds.storeOf(root, this.machine.targets)) !== undefined;
+        return (await this.#storeOf(image)) !== undefined;
     }
 
     /** Pull an image with the builds it loads into the machine's builds once. */
@@ -1285,23 +1283,51 @@ export class SpacePartition {
         return pulling;
     }
 
-    /** Pull a published image from its forge, or the space's own image from the space's builds. */
+    /** Pull a published image from its forge, or copy one that the space built. */
     async #pull(packageId: PackageId, image: Digest): Promise<BuildImage> {
-        // find the store with the machine's builds of the image
-        const { builds, targets } = this.machine;
+        // find the store that has it
+        const { builds, cache, targets } = this.machine;
         const root = { kind: "image", digest: image } as const;
-        const keeper = await this.builds.storeOf(root, targets);
+        const store = await this.#storeOf(image);
 
         // pull a published image from its forge
-        if (keeper === undefined) {
-            await this.machine.cache.pull(packageId, root);
+        if (store === undefined) {
+            await cache.pull(packageId, root);
         }
-        // pull the space's own image from the space's builds
-        else if (keeper === this.builds) {
-            await builds.pull(this.builds, root, targets);
+        // copy an image that the space built
+        else if (store === this.builds) {
+            await builds.pull(this.builds, root, targets, BuildOrigin.machine);
         }
 
         return await builds.image(image);
+    }
+
+    /** Find the store to load an image from: the machine's, else the space's for its own builds. */
+    async #storeOf(image: Digest): Promise<BuildStore | undefined> {
+        // prefer the machine's store
+        const { builds, targets } = this.machine;
+        const root = { kind: "image", digest: image } as const;
+        if (await builds.isLoadable(root, targets)) {
+            return builds;
+        }
+
+        // use the space's store for an image that one of its builds made
+        const built = await this.database
+            .snapshot()
+            .read(build.table)
+            .findFirst({
+                where: {
+                    scope: this.id,
+                    expiredAt: { isNull: true },
+                    state: "succeeded",
+                    runner: { isNotNull: true },
+                    image,
+                },
+            });
+
+        return built !== undefined && (await this.builds.isLoadable(root, targets))
+            ? this.builds
+            : undefined;
     }
 
     /** Pull an image and open its dependency builds, shared across spaces via BuildCache. */
