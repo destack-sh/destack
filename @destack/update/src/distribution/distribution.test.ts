@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test, onTestFinished, refusal } from "@des
 import { createRootKey, TestUpdate } from "../test/index.ts";
 import { ReleaseRepository, type SigningKey } from "../publish/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
-import { Install, type InstallEnvironment } from "./distribution.ts";
+import { Install, type InstallEnvironment, TOOLCHAIN_MANIFEST } from "./distribution.ts";
 import { testSimulation } from "@destack/object/test";
 import { Process } from "@destack/environment";
 
@@ -103,8 +103,7 @@ test("check a toolchain out once", async () => {
         new Manifest(listed, []).encode(),
     );
     const checkout = async (manifest: string) => {
-        const name = Install.toolchainManifest(repository.environment.host.architecture);
-        await files.writeTextFile(join(resources, name), manifest);
+        await files.writeTextFile(join(resources, TOOLCHAIN_MANIFEST), manifest);
         const { directory } = await distribution.toolchain();
         if (directory === undefined) {
             throw new TypeError("a distribution's toolchain has a directory");
@@ -126,6 +125,7 @@ test("check a toolchain out once", async () => {
         }
         const [first, joined] = await Promise.all([checkout(both), checkout(both)]);
         const reused = await checkout(both);
+        const found = (await distribution.toolchain()).file(command.digest);
 
         // check the next two out with the feed's blobs gone, copying every file from the first
         await files.remove(join(repository.path, "targets", "blobs"), { recursive: true });
@@ -142,6 +142,7 @@ test("check a toolchain out once", async () => {
             first,
             joined,
             reused,
+            found,
             second,
             third,
             kept: (await files.readDirectory(root))
@@ -152,6 +153,7 @@ test("check a toolchain out once", async () => {
             first: directories[0],
             joined: directories[0],
             reused: directories[0],
+            found: join(first, command.path),
             second: directories[1],
             third: directories[2],
             kept: [second, third].toSorted(),

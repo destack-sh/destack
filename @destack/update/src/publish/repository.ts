@@ -16,6 +16,7 @@ import type { SigningKey } from "./key.ts";
 import { parseObject } from "./json.ts";
 import { TrustedRoot } from "./root.ts";
 import { TargetCustom } from "../release/release.ts";
+import { TOOLCHAIN_MANIFEST } from "../distribution/distribution.ts";
 import { UpdateError } from "../error/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
 import { Digest } from "@destack/schema";
@@ -28,9 +29,6 @@ export const LIFETIME_DAYS = { targets: 365, snapshot: 14, timestamp: 14 } as co
 
 /** The directory of the blobs of releases and toolchains in a repository, each at its digest. */
 export const BLOBS = "targets/blobs/";
-
-/** The file in a release's resources with the manifest of its toolchain. */
-const TOOLCHAIN_MANIFEST = /^toolchain-(?:arm64|x64)\.json$/u;
 
 /** Keys authorized to publish routine release metadata. */
 export interface ReleaseKeys extends RenewalKeys {
@@ -195,7 +193,7 @@ async function listBlobs(
         const release = Manifest.parse(await files.readTextFile(path));
 
         // read the toolchain's manifest from the release's blob of it
-        const file = release.files.find((each) => TOOLCHAIN_MANIFEST.test(basename(each.path)));
+        const file = release.files.find((each) => basename(each.path) === TOOLCHAIN_MANIFEST);
         if (file === undefined) {
             throw UpdateError.of(
                 "METADATA_INVALID",

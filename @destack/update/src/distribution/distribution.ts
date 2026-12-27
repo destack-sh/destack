@@ -1,10 +1,5 @@
 import { dlopen } from "bun:ffi";
-import {
-    type Architecture,
-    type Environment,
-    FileSystemError,
-    type Process,
-} from "@destack/environment";
+import { type Environment, FileSystemError, type Process } from "@destack/environment";
 import { Digest, schema, Uuid } from "@destack/schema";
 import { Toolchain } from "@destack/package/toolchain";
 import { verifyApplication } from "../apple/install.ts";
@@ -34,8 +29,8 @@ const ST_RDONLY = 1n;
 /** The command's executable inside a native Windows package's application directory. */
 const WINDOWS_COMMAND = "helpers/destack.exe";
 
-/** The directory in a release's resources with the first-party releases it ships. */
-export const DISTRIBUTION_DIRECTORY = "distribution";
+/** The file in a release's resources with its toolchain's manifest. */
+export const TOOLCHAIN_MANIFEST = "toolchain.json";
 
 /** The name of the toolchain directory below a home and beside a distribution build. */
 export const TOOLCHAIN_DIRECTORY = "toolchain";
@@ -499,9 +494,13 @@ export class Install {
             : join(application, "Contents", "Resources");
     }
 
-    /** Name the file in a release's resources with an architecture's toolchain manifest. */
-    static toolchainManifest(architecture: Architecture): string {
-        return `toolchain-${architecture}.json`;
+    /** Find the directory with the native libraries an executable loads. */
+    static libraries(executable: string): string {
+        const application = Install.bundle(executable);
+
+        return application === undefined
+            ? dirname(resolve(executable))
+            : join(application, "Contents", "Frameworks");
     }
 
     /** Find the toolchain: the source workspace's, else the release's, checked out once. */
@@ -512,11 +511,13 @@ export class Install {
             return Toolchain.workspace();
         }
 
-        // read the host's toolchain manifest from the resources
-        const resources = Install.resources(executable);
-        const { files, crypto, host } = environment;
-        const manifest = join(resources, Install.toolchainManifest(host.architecture));
-        const text = await files.readTextFile(manifest);
+        // read the toolchain's manifest from the resources
+        const { files, crypto } = environment;
+        const text = await files.readTextFile(
+            join(Install.resources(executable), TOOLCHAIN_MANIFEST),
+        );
+        const manifest = Manifest.parse(text);
+        const paths = new Map(manifest.files.map((file) => [file.digest, file.path]));
 
         // find its directory by its digest, resolving links as its modules load by their real paths
         await files.mkdir(join(home, TOOLCHAIN_DIRECTORY), { recursive: true });
@@ -525,21 +526,21 @@ export class Install {
 
         // reuse a checked-out toolchain
         if (await files.exists(directory)) {
-            return Toolchain.at(directory);
+            return Toolchain.at(directory, undefined, paths);
         }
 
         // check the manifest out under a lock, unless another process did while it waited
         await using lock = await files.lock(`${root}.lock`, "exclusive");
         void lock;
         if (await files.exists(directory)) {
-            return Toolchain.at(directory);
+            return Toolchain.at(directory, undefined, paths);
         }
 
         // check out into a temporary directory beside the others, copying their unchanged files, then move it in
         const others = await Install.#toolchains(root, files);
         const staging = await files.makeTemporaryDirectory(".toolchain-", { directory: root });
         try {
-            await Manifest.parse(text).checkout(
+            await manifest.checkout(
                 staging,
                 {
                     blobs: Manifest.blobs(this.options.repository),
@@ -560,7 +561,7 @@ export class Install {
             await files.remove(path, { recursive: true });
         }
 
-        return Toolchain.at(directory);
+        return Toolchain.at(directory, undefined, paths);
     }
 
     /** List the checked-out toolchains below a directory, with when each last changed. */
