@@ -9,6 +9,9 @@ permissions:
     contents: read
 
 env:
+    # abort stalled git fetch connections after 15 s so actions/checkout retries instead of hanging
+    GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+    GIT_HTTP_LOW_SPEED_TIME: "15"
     # the shared test store: the last durations of each package's test files and check
     DESTACK_CI_STORE: https://27c0d00fb3a27a4ccbf46a3cceab9301.r2.cloudflarestorage.com/destack-ci
     DESTACK_CI_STORE_KEY_ID: ${{ secrets.DESTACK_CI_STORE_KEY_ID }}
