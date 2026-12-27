@@ -51,7 +51,7 @@ export const ACCESS_MAPPINGS: readonly TableMapping[] = [
         table: accessRelationship,
         id: "id",
         scope: "scope",
-        attributes: { "object-id": "objectId" },
+        attributes: { "object-id": "objectId", "object-package-id": "objectPackageId" },
         relations: {
             subject: {
                 column: "subjectId",
@@ -77,7 +77,7 @@ export const ACCESS_MAPPINGS: readonly TableMapping[] = [
         table: accessInvitation,
         id: "id",
         scope: "scope",
-        attributes: { "object-id": "objectId" },
+        attributes: { "object-id": "objectId", "object-package-id": "objectPackageId" },
         relations: {
             inviter: {
                 column: "inviterId",
