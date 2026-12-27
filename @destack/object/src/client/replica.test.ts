@@ -3582,6 +3582,40 @@ function breakHome(): never {
     throw Failure.error(Failure.http("INTERNAL_SERVER_ERROR", "the home is broken"));
 }
 
+test("tell of a change whose home stays unavailable, until it passes", async () => {
+    // open a device whose home is unavailable, then create a note
+    let isAway = true;
+    const { client, database, environment, simulation, pass } = await openPushing(async () =>
+        isAway
+            ? Promise.reject(Failure.error(Failure.http("SERVICE_UNAVAILABLE", "the home is away")))
+            : undefined,
+    );
+    const created = client.note.create({ title: "First" });
+    await created.predicted;
+
+    // stay calm for the first failures, then tell of it
+    const failing = () => client.$sync.value.push.failing?.error.code;
+    await pass(2_000);
+    const early = failing();
+    await pass(10_000);
+    const late = failing();
+
+    // save it once the home is back
+    isAway = false;
+    await pass(60_000);
+    await simulation.wait(created);
+    expect({ early, late, end: failing(), titles: await titles(database) }).toEqual({
+        early: undefined,
+        late: "SERVICE_UNAVAILABLE",
+        end: undefined,
+        titles: ["First"],
+    });
+
+    // log each failed push
+    const messages = worldTelemetry(environment).take();
+    expect(new Set(messages.map(({ message }) => message))).toEqual(new Set(["the home is away"]));
+});
+
 test("tell of a change whose pushes keep failing, until it passes or is dropped", async () => {
     // open a device whose home fails every push while it is broken
     let isBroken = true;

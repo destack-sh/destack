@@ -650,8 +650,8 @@ export class Outbox {
         backoff.fail();
         const isBlocked = outage.fail();
 
-        // tell of a change that keeps failing for a reason waiting does not lift, one home at a time
-        const isLasting = !Failure.isTransient(failure) && outage.failures >= LASTING_FAILURES;
+        // tell of a change that keeps failing, one home at a time
+        const isLasting = outage.failures >= LASTING_FAILURES;
         if (isLasting && [undefined, home].includes(this.#failingHome())) {
             this.failing.set({ id: leading.id, calls: [...leading.calls], error: failure });
         }
