@@ -707,6 +707,7 @@
                 "@destack/machine/src/cloudflare/worker.ts",
                 "@destack/machine/src/cloudflare/tail.ts",
                 "@destack/machine/src/cloudflare/test/layer.ts",
+                "@destack/machine/src/cloudflare/test/machine.ts",
                 "@destack/machine/src/cloudflare/test/scenario.ts",
                 "@destack/machine/src/cloudflare/runtime/test/partition.ts",
                 "@destack/machine/src/cloudflare/graph.ts",

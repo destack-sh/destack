@@ -5,8 +5,11 @@ import { Resolver } from "@destack/package/resolver";
 import { testHost } from "@destack/test/host";
 import { rolldown } from "rolldown";
 
-/** Bundle a module for workerd with its declarations' module metadata, as one ES module. */
-export async function bundleWorker(module: URL): Promise<string> {
+/** Bundle a module and the modules its deploy supplies for workerd, as one ES module. */
+export async function bundleWorker(
+    module: URL,
+    supplied: Readonly<Record<string, string>> = {},
+): Promise<string> {
     // bundle the module for the Workers runtime, leaving its built-in modules to it
     const bundle = await rolldown({
         input: fileURLToPath(module),
@@ -14,6 +17,12 @@ export async function bundleWorker(module: URL): Promise<string> {
         resolve: { conditionNames: ["workerd", "worker", "browser"] },
         external: [/^node:/u, /^cloudflare:/u],
         plugins: [
+            {
+                name: "supplied",
+                resolveId: (specifier) =>
+                    Object.hasOwn(supplied, specifier) ? specifier : undefined,
+                load: (id) => supplied[id],
+            },
             modulePlugin(
                 new ModuleTransformer({
                     resolver: new Resolver(testHost().files, {

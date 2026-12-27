@@ -29,6 +29,8 @@ export class BundleFiles {
     readonly #environment: Pick<Environment, "crypto" | "compression">;
     /** The described files by image or bundle and path, absent where it lacks one. */
     readonly #files = new Memo<BundleFile | undefined>();
+    /** The described chunks by bundle and path, values that the requests of an isolate share. */
+    readonly #chunks = new Map<string, PackageFile>();
 
     /** Describe and answer files in a realm. */
     constructor(environment: Pick<Environment, "crypto" | "compression">) {
@@ -65,16 +67,25 @@ export class BundleFiles {
             return undefined;
         }
 
-        // answer the bundle's own file
+        // find the bundle's own file
         const bundle = await open();
-        const found = await this.describe(bundle.digest, path, async () => [bundle]);
+        if (!bundle.has(path)) {
+            return undefined;
+        }
 
-        return found === undefined
-            ? undefined
-            : await this.answer(request, found.file, found.load, {
-                  "cache-control": IMMUTABLE,
-                  "access-control-allow-origin": "*",
-              });
+        // describe the file, once for the requests after this one
+        const load = async () => present(bundle.file(path), `file '${path}'`);
+        const key = `${bundle.digest} ${path}`;
+        const { crypto } = this.#environment;
+        const file =
+            this.#chunks.get(key) ??
+            (await PackageFile.describe(path, MediaType.of(path), await load(), crypto));
+        this.#chunks.set(key, file);
+
+        return await this.answer(request, file, load, {
+            "cache-control": IMMUTABLE,
+            "access-control-allow-origin": "*",
+        });
     }
 
     /** Read the bundle path a request reads a chunk at, absent for any other request. */

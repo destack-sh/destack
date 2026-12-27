@@ -19,7 +19,6 @@ import {
     copyRequest,
     type Environment,
     type FetchOptions,
-    Once,
 } from "@destack/environment";
 import { CONNECTING_IP_HEADER, WorkerdEnvironment } from "@destack/environment/workerd";
 import { type LocalKeyring, MemoryKeychain } from "@destack/identity";
@@ -153,7 +152,19 @@ function isFetcher(value: unknown): value is Fetcher {
     );
 }
 
-/** The managed machine a Worker runs as: its bindings, keys, identity and directory replica. */
+/** The secrets of a managed machine: its root keys and its identity. */
+export interface CloudflareMachineKeys {
+    /** The machine's root keys. */
+    readonly keyring: LocalKeyring;
+    /** The machine's identity, proven with its unsealed key. */
+    readonly identity: MachineKey;
+}
+
+/**
+ * The managed machine a Worker runs as: its bindings, directory replica and shipped releases.
+ *
+ * An isolate shares one among its requests, so it has values alone and no running reads.
+ */
 export class CloudflareMachine {
     /** The database of a managed machine's object: its directory replica. */
     static readonly database = defineDatabase({
@@ -166,10 +177,6 @@ export class CloudflareMachine {
     readonly bindings: MachineBindings;
     /** The machine. */
     readonly id: Identifier<"machine">;
-    /** The machine's root keys. */
-    readonly keyring: LocalKeyring;
-    /** The machine's identity, proven with its unsealed key. */
-    readonly identity: MachineKey;
     /** The isolate's environment, sending account package requests through the universe. */
     readonly environment: Environment;
     /** The directory replica in the machine's object. */
@@ -182,8 +189,6 @@ export class CloudflareMachine {
     readonly issuer: string;
     /** The distribution the Worker's bundle ships. */
     readonly manifest: DistributionManifest;
-    /** The machine's own layer over the shipped releases. */
-    readonly #releases = new Once<BuildLayer>();
     /** The files of the platform's bundle the isolate answers. */
     readonly #files: BundleFiles;
 
@@ -191,21 +196,12 @@ export class CloudflareMachine {
     constructor(
         fields: Pick<
             CloudflareMachine,
-            | "bindings"
-            | "id"
-            | "keyring"
-            | "identity"
-            | "environment"
-            | "replica"
-            | "issuer"
-            | "manifest"
+            "bindings" | "id" | "environment" | "replica" | "issuer" | "manifest"
         >,
     ) {
-        // set the bindings, keys, directory replica and shared verifier
+        // set the bindings, directory replica and shared verifier
         this.bindings = fields.bindings;
         this.id = fields.id;
-        this.keyring = fields.keyring;
-        this.identity = fields.identity;
         this.environment = fields.environment;
         this.replica = fields.replica;
         this.issuer = fields.issuer;
@@ -260,8 +256,29 @@ export class CloudflareMachine {
             ),
         };
 
-        // unseal the machine's root keys and its key
+        // read the directory from the replica in the machine's object, through a stub per request as the isolate outlives each
         const id = schema.identifier("machine").parse(bindings.DESTACK_MACHINE_ID);
+        const objects = Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION);
+        const replica = DurableObjectReader.connect(
+            { fetch: (request) => objects.get(objects.idFromName(id)).fetch(request) },
+            CloudflareMachine.database.tables,
+            environment,
+        );
+
+        return new CloudflareMachine({
+            bindings,
+            id,
+            environment,
+            replica,
+            issuer: universe.issuer,
+            manifest,
+        });
+    }
+
+    /** Unseal the machine's keys with AWS, which its objects alone use. */
+    async unseal(): Promise<CloudflareMachineKeys> {
+        // open the root keys and the machine's key
+        const { bindings, environment, id } = this;
         const envelope = new Envelope(
             EnvelopeConfiguration.parse(JSON.parse(bindings.DESTACK_ENVELOPE)),
             Envelope.machine(id),
@@ -275,40 +292,22 @@ export class CloudflareMachine {
             envelope.keyring(bindings.DESTACK_ROOT_KEY, environment),
             envelope.open(bindings.DESTACK_MACHINE_KEY),
         ]);
+
+        // prove the machine's identity with its key
         const keychain = new MemoryKeychain();
         await keychain.save(id, key);
-        const identity = new MachineKey(id, keychain, environment);
 
-        // read the directory from the replica in the machine's object, through a stub per request as the isolate outlives each
-        const objects = Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION);
-        const replica = DurableObjectReader.connect(
-            { fetch: (request) => objects.get(objects.idFromName(id)).fetch(request) },
-            CloudflareMachine.database.tables,
-            environment,
-        );
-
-        return new CloudflareMachine({
-            bindings,
-            id,
-            keyring,
-            identity,
-            environment,
-            replica,
-            issuer: universe.issuer,
-            manifest,
-        });
+        return { keyring, identity: new MachineKey(id, keychain, environment) };
     }
 
-    /** Open the releases the Worker version ships, with the machine's own running reads. */
-    releases(): Promise<BuildLayer> {
-        return this.#releases.get(async () => {
-            // take the layer opened first in the isolate, whose values its objects share
-            const opened =
-                releases ?? (await BuildLayer.assets(this.bindings.RELEASES, this.environment));
-            releases ??= opened;
+    /** Open the releases the Worker version ships, with running reads of the caller's own. */
+    async releases(): Promise<BuildLayer> {
+        // take the layer opened first in the isolate, whose values every caller shares
+        const opened =
+            releases ?? (await BuildLayer.assets(this.bindings.RELEASES, this.environment));
+        releases ??= opened;
 
-            return releases.fork();
-        });
+        return releases.fork();
     }
 
     /** Answer a chunk of the platform's bundle in the isolate, absent for any other request. */
@@ -370,13 +369,14 @@ export class CloudflareMachine {
     }
 
     /** Derive the key the machine's journals fingerprint sensitive inputs under. */
-    callKey(): Promise<CryptoKey> {
-        return CallKey.of(this.keyring, this.environment.crypto);
+    callKey({ keyring }: Pick<CloudflareMachineKeys, "keyring">): Promise<CryptoKey> {
+        return CallKey.of(keyring, this.environment.crypto);
     }
 
     /** Store the machine's replicas in its object's storage, starting each space placed here. */
     async startDirectory(
         storage: DurableObjectStorage,
+        keys: CloudflareMachineKeys,
         start: (space: Identifier<"space">) => Promise<void>,
     ): Promise<DurableObjectWorkloadInstance> {
         // store the replicas in the object's own storage, in the isolate's environment
@@ -385,7 +385,7 @@ export class CloudflareMachine {
         await database.migrate(CloudflareMachine.database.tables, { scope: this.id });
 
         // follow them as the machine through the universe's account package
-        const publisher = this.publisher();
+        const publisher = this.publisher(keys);
         const instance = await WorkloadInstance.start(directoryWorkload, {
             environment: this.environment,
             resources: new ResourceContext().bind(directoryConfiguration, {
@@ -396,11 +396,11 @@ export class CloudflareMachine {
                     this.environment,
                     { kind: "file" },
                 ),
-                machine: this.identity,
+                machine: keys.identity,
                 publisher,
                 start,
             }),
-            callKey: () => this.callKey(),
+            callKey: () => this.callKey(keys),
             serverOptions: () => ({
                 environment: this.environment,
                 authenticate: () => Promise.reject(CloudflareMachine.#refusal()),
@@ -417,7 +417,7 @@ export class CloudflareMachine {
     }
 
     /** Open the machine's connection to the universe's account package, followed as itself. */
-    publisher(): ObjectConnection {
+    publisher({ identity }: Pick<CloudflareMachineKeys, "identity">): ObjectConnection {
         return ObjectConnection.open({
             url: ObjectConnection.url(
                 PackageMount.url(
@@ -426,7 +426,7 @@ export class CloudflareMachine {
                 ),
             ),
             authorize: (request) =>
-                this.identity
+                identity
                     .at(this.issuer, (sent) => this.environment.network.fetch(sent))
                     .authorize(request, accountPackage.id, {}),
             environment: this.environment,
@@ -434,7 +434,7 @@ export class CloudflareMachine {
     }
 
     /** Host the region's relay, at its region's relay origin, calling its instances' objects. */
-    async relay(): Promise<RelayHost> {
+    async relay(keys: CloudflareMachineKeys): Promise<RelayHost> {
         // read the machine's row in the directory replica
         const snapshot = this.replica.snapshot();
         const row = await snapshot
@@ -456,7 +456,7 @@ export class CloudflareMachine {
         );
 
         // follow the universe as the machine, and call each instance in its own object
-        const publisher = this.publisher();
+        const publisher = this.publisher(keys);
 
         return new RelayHost({
             origin: region.relay,

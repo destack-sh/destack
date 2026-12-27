@@ -1,7 +1,7 @@
 import { Health } from "@destack/object/server";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { ANY_PARTITION, Bearer } from "@destack/access/token";
-import { CloudflareMachine, type MachineBindings } from "./machine.ts";
+import { CloudflareMachine, type CloudflareMachineKeys, type MachineBindings } from "./machine.ts";
 import { CLOUD_RUNTIMES } from "@destack/package/runtime";
 import { DistributionManifest, WorkloadPath } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
@@ -133,6 +133,8 @@ export class PartitionObject {
     readonly #alarms: AlarmClock;
     /** The managed machine the object runs as, once read. */
     readonly #cloud = new Once<CloudflareMachine>();
+    /** The machine's keys, once unsealed. */
+    readonly #keys = new Once<CloudflareMachineKeys>();
     /** The machine's directory replica, in the machine partition's object alone. */
     readonly #directory: Promise<DurableObjectWorkloadInstance> | undefined;
     /** The space in the object, once its partition started. */
@@ -173,7 +175,10 @@ export class PartitionObject {
                       const { clock } = WorkerdEnvironment.system;
                       await this.#alarms.alarm(DIRECTORY_PARTY).setAlarm(clock.now());
 
-                      return (await this.#machine()).startDirectory(state.storage, (space) =>
+                      // start it as the machine
+                      const [cloud, keys] = await Promise.all([this.#machine(), this.#unseal()]);
+
+                      return cloud.startDirectory(state.storage, keys, (space) =>
                           this.#startSpace(space),
                       );
                   })
@@ -360,8 +365,8 @@ export class PartitionObject {
     /** Start the relay's root or a tunnel over the object's storage, its sockets kept here. */
     async #startRelay(partition: string | undefined): Promise<RelayObject> {
         // keep the instance's memory in the object's storage, which outlives hibernation
-        const cloud = await this.#machine();
-        const host = await cloud.relay();
+        const [cloud, keys] = await Promise.all([this.#machine(), this.#unseal()]);
+        const host = await cloud.relay(keys);
         const storage = new DurableObjectDatabaseHost(this.#storage, cloud.environment);
         const memory: EphemeralHost = { open: async (tables) => storage.connect(tables) };
 
@@ -441,6 +446,11 @@ export class PartitionObject {
         );
     }
 
+    /** Read the machine's keys, unsealing them again after a failure. */
+    #unseal(): Promise<CloudflareMachineKeys> {
+        return this.#keys.get(async () => (await this.#machine()).unseal());
+    }
+
     /** Add the work a space's traces measured, as the machine's tail posts it, to its traffic. */
     async #count(request: Request): Promise<Response> {
         // refuse an object without a space
@@ -489,7 +499,7 @@ export class PartitionObject {
         // open the space's storage in the object as the managed machine
         const space = schema.identifier("space").parse(spaceId);
         const bindings = this.#bindings;
-        const cloud = await this.#machine();
+        const [cloud, { keyring, identity }] = await Promise.all([this.#machine(), this.#unseal()]);
         const host = await DurableObjectSpaceStorage.open({
             space,
             environment: cloud.environment,
@@ -501,7 +511,7 @@ export class PartitionObject {
             facet: (installation) => this.#facets.facet(installation),
             graphs: bindings.GRAPH,
             jurisdiction: bindings.DESTACK_JURISDICTION,
-            keyring: cloud.keyring,
+            keyring,
             send: (request) => cloud.environment.network.fetch(request),
             mail: cloud.mail(),
         });
@@ -543,8 +553,8 @@ export class PartitionObject {
         const machine = new Machine({
             id: cloud.id,
             environment: cloud.environment,
-            identity: cloud.identity,
-            keyring: cloud.keyring,
+            identity,
+            keyring,
             database: cloud.replica,
             describe: async () => ({ osVersion: null, update: null, host: null }),
             enrollment: (view) => cloud.enrollment(view ?? cloud.replica.snapshot()),
@@ -633,8 +643,8 @@ export class PartitionObject {
 
 /** The machine Worker's handler in an isolate, handing each request to the object of its space. */
 export class MachineWorker {
-    /** The managed machine the isolate resolves origins' spaces as, once derived. */
-    readonly #cloud = new Once<CloudflareMachine>();
+    /** The managed machine the isolate resolves origins' spaces as, absent before the first. */
+    #cloud: CloudflareMachine | undefined;
 
     /** Serve a request in the object of its space, stating a refused upgrade on a socket. */
     async fetch(given: Request, bindings: MachineBindings): Promise<Response> {
@@ -741,9 +751,14 @@ export class MachineWorker {
         return CloudflareMachine.object(bindings, name).fetch(routed.request);
     }
 
-    /** Read the isolate's managed machine, deriving it again after a failed derivation. */
-    #machine(bindings: MachineBindings): Promise<CloudflareMachine> {
-        return this.#cloud.get(() => CloudflareMachine.read(bindings, WorkerdEnvironment.system));
+    /** Read the isolate's managed machine, which requests share once one has read it. */
+    async #machine(bindings: MachineBindings): Promise<CloudflareMachine> {
+        // read it in this request, as a promise of another one stays pending once that request ends
+        const read =
+            this.#cloud ?? (await CloudflareMachine.read(bindings, WorkerdEnvironment.system));
+        this.#cloud ??= read;
+
+        return this.#cloud;
     }
 }
 
