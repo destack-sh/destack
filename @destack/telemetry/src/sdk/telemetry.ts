@@ -147,6 +147,8 @@ export class Telemetry {
     readonly clock: Environment["clock"];
     /** The clock durations are measured on, the host's as the sessions' is. */
     readonly monotonic: Environment["telemetry"]["monotonic"];
+    /** The work to run as objects are collected. */
+    readonly finalizers: Environment["telemetry"]["finalizers"];
     /** The application's own logger, recording uncaught failures and sessions. */
     readonly #logger: Logger;
     /** The counter of ended sessions by status. */
@@ -181,6 +183,7 @@ export class Telemetry {
             options.report(error instanceof Error ? error : new Error(String(error)));
         this.clock = environment.clock;
         this.monotonic = Clock.monotonic;
+        this.finalizers = new FinalizationRegistry((finalize) => finalize());
         this.#sessionProcessor = new SessionProcessor(environment.random);
 
         // identify every signal with the same resource

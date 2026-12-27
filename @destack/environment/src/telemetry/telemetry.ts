@@ -59,6 +59,8 @@ export interface Telemetry {
     readonly clock: Clock;
     /** The clock durations are measured on: the host's, also in a simulated world. */
     readonly monotonic: Pick<Clock, "now">;
+    /** The work to run as objects are collected. */
+    readonly finalizers: Finalizers;
     /** Take spans another process ended, such as a sandboxed worker's, into this pipeline. */
     readonly ingestSpans: (spans: readonly ReadableSpan[]) => void;
     /** Run work in the active context without tracing it. */
@@ -66,6 +68,9 @@ export interface Telemetry {
     /** Report whether the active context traces, false inside an untraced run. */
     readonly isTraced: () => boolean;
 }
+
+/** Work to run once an object is collected: a reference to the object would prevent it. */
+export type Finalizers = Pick<FinalizationRegistry<() => void>, "register">;
 
 /** Telemetry sources, and the trace context HTTP headers carry between processes. */
 export const Telemetry = {
@@ -79,6 +84,7 @@ export const Telemetry = {
             context,
             clock,
             monotonic: Clock.monotonic,
+            finalizers: new FinalizationRegistry((finalize) => finalize()),
             // drop another process's spans, as this telemetry exports nothing
             ingestSpans: () => {},
             untraced: (work) => context.with(suppressTracing(context.active()), work),

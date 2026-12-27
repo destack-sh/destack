@@ -26,7 +26,7 @@ import { type Resource, resourceFromAttributes } from "@opentelemetry/resources"
 import { Clock } from "../clock/clock.ts";
 import type { Random } from "../random/random.ts";
 import { TraceIdGenerator } from "./generator.ts";
-import { type Telemetry, W3C_PROPAGATOR } from "./telemetry.ts";
+import { type Finalizers, type Telemetry, W3C_PROPAGATOR } from "./telemetry.ts";
 import { SpanPath } from "./span.ts";
 import { STATEMENT_SHAPES_ATTRIBUTE, StatementShape } from "./statement.ts";
 import { EXCEPTION_EVENT, exceptionCauses } from "./exception.ts";
@@ -132,6 +132,8 @@ export class SimulatedTelemetry implements Telemetry {
     readonly clock: Clock;
     /** The host's clock, which durations read as the world's clock stands still for real work. */
     readonly monotonic: Pick<Clock, "now"> = Clock.monotonic;
+    /** The work to run as the world's objects are collected. */
+    readonly finalizers: Finalizers = new FinalizationRegistry((finalize) => finalize());
     /** The ended spans, column by column, each with its host time when it ran here. */
     readonly #spans = new SpanTable();
     /** The emitted log records. */
@@ -192,6 +194,7 @@ export class SimulatedTelemetry implements Telemetry {
             context: this.context,
             clock: this.clock,
             monotonic: this.monotonic,
+            finalizers: this.finalizers,
             ingestSpans: (spans) => this.#ingest(spans, providers.meters),
             untraced: (work) => this.untraced(work),
             isTraced: () => this.isTraced(),

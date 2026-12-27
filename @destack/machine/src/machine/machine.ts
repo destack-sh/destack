@@ -291,7 +291,9 @@ export class Machine {
     readonly traffic = new Traffic();
 
     /** Create the cache of the object types images declare, which machines of one process share. */
-    static typeCache(telemetry: Pick<Telemetry, "meters">): Cache<Promise<readonly ObjectType[]>> {
+    static typeCache(
+        telemetry: Pick<Telemetry, "meters" | "finalizers">,
+    ): Cache<Promise<readonly ObjectType[]>> {
         return BuildCache.typeCache(telemetry);
     }
 

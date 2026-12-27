@@ -1,3 +1,4 @@
+import type { Attributes, UpDownCounter } from "@opentelemetry/api";
 import { ENVIRONMENT_SCOPE } from "../telemetry/runner.ts";
 import type { Telemetry } from "../telemetry/telemetry.ts";
 
@@ -17,7 +18,7 @@ export class Cache<Value> {
     /** The running reads by key, which `load` joins and stores. */
     readonly #reads = new Map<string, Promise<Value>>();
     /** The weight of the stored values. */
-    #weight = 0;
+    readonly #weight: CacheWeight;
     /** The takes, by how the cache answered them. */
     readonly #requests;
     /** The values dropped to stay within the capacity. */
@@ -33,8 +34,8 @@ export class Cache<Value> {
         readonly name: string;
         /** The most weight the stored values have together. */
         readonly capacity: number;
-        /** The telemetry counting its takes and evictions. */
-        readonly telemetry: Pick<Telemetry, "meters">;
+        /** The telemetry counting its takes, evictions and weight. */
+        readonly telemetry: Pick<Telemetry, "meters" | "finalizers">;
         /** Weigh a value and its key, one by default. */
         readonly weigh?: (key: string, value: Value) => number;
         /** Release a value dropped past the capacity. */
@@ -54,6 +55,12 @@ export class Cache<Value> {
         const meter = telemetry.meters.getMeter(ENVIRONMENT_SCOPE);
         this.#requests = meter.createCounter("destack.cache.requests", { unit: "{request}" });
         this.#evictions = meter.createCounter("destack.cache.evictions", { unit: "{entry}" });
+
+        // count the weight until the cache is collected, as an evicted object clears nothing
+        const weights = meter.createUpDownCounter("destack.cache.weight", { unit: "{weight}" });
+        const weight = new CacheWeight(weights, this.#named);
+        this.#weight = weight;
+        telemetry.finalizers.register(this, () => weight.clear());
     }
 
     /** Read a key's value, marking it used last. */
@@ -129,15 +136,15 @@ export class Cache<Value> {
         this.delete(key);
         const weight = this.#weigh(key, value);
         this.#values.set(key, { value, weight });
-        this.#weight += weight;
+        this.#weight.add(weight);
 
         // drop the oldest past the capacity
         for (const [oldest, kept] of this.#values) {
-            if (this.#weight <= this.#capacity) {
+            if (this.#weight.total <= this.#capacity) {
                 break;
             }
             this.#values.delete(oldest);
-            this.#weight -= kept.weight;
+            this.#weight.add(-kept.weight);
             this.#evicted?.(kept.value);
             this.#evictions.add(1, this.#named);
         }
@@ -149,7 +156,7 @@ export class Cache<Value> {
         const kept = this.#values.get(key);
         if (kept !== undefined) {
             this.#values.delete(key);
-            this.#weight -= kept.weight;
+            this.#weight.add(-kept.weight);
         }
     }
 
@@ -162,11 +169,38 @@ export class Cache<Value> {
     clear(): void {
         this.#reads.clear();
         this.#values.clear();
-        this.#weight = 0;
+        this.#weight.clear();
     }
 
     /** Count a take a wrapping cache answered itself, such as a shared read. */
     count(result: CacheResult): void {
         this.#requests.add(1, this.#answers[result]);
+    }
+}
+
+/** The weight of one cache's values, apart from the cache so that it outlives it. */
+class CacheWeight {
+    /** The weight of the values stored now. */
+    total = 0;
+    /** The weight of every cache of the meter. */
+    readonly #counter: UpDownCounter;
+    /** The cache's name attribute. */
+    readonly #named: Attributes;
+
+    /** Count a cache's weight by its name. */
+    constructor(counter: UpDownCounter, named: Attributes) {
+        this.#counter = counter;
+        this.#named = named;
+    }
+
+    /** Add a stored value's weight, negative for a dropped one. */
+    add(weight: number): void {
+        this.total += weight;
+        this.#counter.add(weight, this.#named);
+    }
+
+    /** Take the whole weight back. */
+    clear(): void {
+        this.add(-this.total);
     }
 }

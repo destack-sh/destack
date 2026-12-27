@@ -212,7 +212,9 @@ export interface BuildCacheOptions {
 /** Machine-wide cache of releases, images, manifests, object types, bundles and import maps. */
 export class BuildCache {
     /** Create an empty type cache shared across a process or isolate. */
-    static typeCache(telemetry: Pick<Telemetry, "meters">): Cache<Promise<readonly ObjectType[]>> {
+    static typeCache(
+        telemetry: Pick<Telemetry, "meters" | "finalizers">,
+    ): Cache<Promise<readonly ObjectType[]>> {
         return new Cache({
             name: "machine_types",
             capacity: DECLARED_IMAGES,

@@ -1,3 +1,4 @@
+import { fullGC } from "bun:jsc";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { Cache } from "./cache.ts";
@@ -77,4 +78,48 @@ test("drop the least recently used values past the capacity", async () => {
     await cache.load("a", async () => "other");
     await cache.load("c", async () => "cccc");
     expect(cache.values()).toEqual(["aaaa", "cccc"]);
+});
+
+test("count the weight of stored values until a drop, a clear or the cache's collection", async () => {
+    // read the weight of a world's text caches
+    const { telemetry } = testSimulation();
+    const weight = async () =>
+        (await telemetry.metrics())
+            .flatMap((each) => each.scopeMetrics.flatMap((scope) => scope.metrics))
+            .filter((metric) => metric.descriptor.name === "destack.cache.weight")
+            .flatMap((metric) => metric.dataPoints.map((point) => point.value));
+    const open = () =>
+        new Cache<string>({
+            name: "test_text",
+            capacity: 8,
+            weigh: (_key, value) => value.length,
+            telemetry,
+        });
+
+    // store past the capacity, replace a value, delete one, then clear
+    const cache = open();
+    const weights = [];
+    for (const change of [
+        () => cache.set("a", "aaaa"),
+        () => cache.set("b", "bbb"),
+        () => cache.set("c", "cc"),
+        () => cache.set("b", "b"),
+        () => cache.delete("c"),
+        () => cache.clear(),
+    ]) {
+        change();
+        weights.push(...(await weight()));
+    }
+
+    // leave a filled cache to the collector
+    (() => open().set("a", "aaaa"))();
+    const filled = await weight();
+    await expect
+        .poll(async () => {
+            fullGC();
+
+            return await weight();
+        })
+        .toEqual([0]);
+    expect([weights, filled]).toEqual([[4, 7, 5, 3, 1, 0], [4]]);
 });

@@ -130,7 +130,7 @@ export class PreparedQueryCache {
     #next = 0;
 
     /** Create the prepared queries of a connection, counted as the prepared query cache. */
-    constructor(telemetry: Pick<Telemetry, "meters">) {
+    constructor(telemetry: Pick<Telemetry, "meters" | "finalizers">) {
         this.#queries = new Cache({
             name: "prepared_query",
             capacity: PREPARED_QUERY_BYTES,
