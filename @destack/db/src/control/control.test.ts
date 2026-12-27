@@ -3234,3 +3234,91 @@ test("fail a cursor passing without moving its checkpoint", async () => {
         passes: 100,
     });
 });
+
+test("save no position of an untouched set", async () => {
+    // run two positioned sets watching different tables
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [job, note, lock]);
+    const jobs: Controller<typeof job> = {
+        name: "jobs",
+        table: job,
+        when: { status: "open" },
+        reconcile: async () => {},
+    };
+    const notes: Projection = {
+        name: "notes",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "rows",
+        project: async () => {},
+    };
+    const loop = new ControlLoop(
+        database,
+        [
+            { controllers: [jobs], projections: [], cursors: [], position: "jobs-set" },
+            { controllers: [], projections: [notes], cursors: [], position: "notes-set" },
+        ],
+        { positionInterval: 0 },
+    );
+    running(loop);
+    await loop.idle();
+
+    // commit a note: only notes-set advances, jobs-set stays at its initial sequence
+    const initial = await database.log.checkpointed(["jobs-set", "notes-set"]);
+    await database.transaction((transaction) =>
+        transaction.insert(note).values({ id: "n1", scope: "a" }).execute(),
+    );
+    await loop.idle();
+    const after = await database.log.checkpointed(["jobs-set", "notes-set"]);
+
+    expect({
+        jobsMoved: after.get("jobs-set")?.sequence !== initial.get("jobs-set")?.sequence,
+        notesMoved:
+            (after.get("notes-set")?.sequence ?? 0) > (initial.get("notes-set")?.sequence ?? 0),
+    }).toEqual({ jobsMoved: false, notesMoved: true });
+});
+
+test("list a set again once a release adds a table to its position", async () => {
+    // save a set watching notes alone while an open job already exists
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation, [job, note, lock]);
+    await write([{ id: "existing", status: "open", dueAt: 0 }]);
+    const notes: Projection = {
+        name: "notes",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "rows",
+        project: async () => {},
+    };
+    const first = new ControlLoop(
+        database,
+        [{ controllers: [], projections: [notes], cursors: [], position: "app-set" }],
+        { positionInterval: 0 },
+    );
+    const firstTasks = new TaskGroup();
+    firstTasks.run((signal) => first.run(signal));
+    await first.idle();
+    await firstTasks.close();
+
+    // start a second loop whose same position adds the job controller
+    const reconciled: string[] = [];
+    const jobs: Controller<typeof job> = {
+        name: "jobs",
+        table: job,
+        when: { status: "open" },
+        reconcile: async (rows) => {
+            reconciled.push(nth(rows, 0).id);
+        },
+    };
+    const second = new ControlLoop(
+        database,
+        [{ controllers: [jobs], projections: [notes], cursors: [], position: "app-set" }],
+        { positionInterval: 0 },
+    );
+    running(second);
+    await second.idle();
+
+    expect(reconciled).toEqual(["existing"]);
+});

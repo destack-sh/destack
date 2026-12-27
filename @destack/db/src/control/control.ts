@@ -100,9 +100,6 @@ const ProjectionKey = schema.union([schema.string(), schema.number()]).transform
 /** The most compiled stored conditions a loop keeps: 10,000 at about 1 KB each, about 10 MB. */
 const STORED_CONDITIONS = 10_000;
 
-/** How long the log keeps changes past a stopped loop's position: a week. */
-const POSITION_HOLD_MILLISECONDS = 7 * 24 * 60 * 60_000;
-
 /** The most due keys of a checkpoint: 1,000 keys of about 40 bytes, 40 KB a write. */
 const MAX_DUE_KEYS = 1000;
 
@@ -409,7 +406,9 @@ export class ControlLoop {
     /** The loops, activations and settles a run waits for once stopped. */
     readonly #tasks = new Set<Promise<void>>();
     /** Each set's checkpoint as the loop last read or wrote it, by name. */
-    readonly #checkpointed = new Map<string, Checkpoint>();
+    readonly #checkpointed = new Map<string, Checkpoint & { readonly tables: readonly string[] }>();
+    /** Each set's latest log sequence for its own watched tables, by position name. */
+    readonly #sequences = new Map<string, number>();
     /** The checkpoint each cursor's last pass left, by cursor name, absent before its first. */
     readonly #taken = new Map<string, number | undefined>();
     /** The time each set's position was last written at, by its name, in UTC epoch milliseconds. */
@@ -537,6 +536,7 @@ export class ControlLoop {
         for (const position of this.#checkpointed.keys()) {
             if (!positions.has(position)) {
                 this.#checkpointed.delete(position);
+                this.#sequences.delete(position);
                 this.#written.delete(position);
             }
         }
@@ -1202,9 +1202,11 @@ export class ControlLoop {
                 const running = isFirst
                     ? [...this.#sets].filter(([set]) => set.activation === undefined)
                     : [];
+                const resumedSets = new Set<ControllerSet>();
                 for (const [set, members] of running) {
                     const jobs = members.filter((job) => job.status === "active");
                     if (await this.#resume(set, jobs, after, signal)) {
+                        resumedSets.add(set);
                         for (const job of jobs.filter((each) => this.#continued.has(each))) {
                             continued.add(job);
                         }
@@ -1214,6 +1216,15 @@ export class ControlLoop {
                 const pending = active().filter((controller) => !continued.has(controller));
                 await this.#probeEmpty(pending);
                 await Promise.all(pending.map((controller) => this.#list(controller, "start")));
+                for (const [set, members] of this.#sets) {
+                    if (
+                        set.position !== undefined &&
+                        !resumedSets.has(set) &&
+                        members.some((job) => job.status === "active" && this.#continued.has(job))
+                    ) {
+                        this.#sequences.set(set.position, after);
+                    }
+                }
                 this.#followed = after;
                 this.#selected = after;
                 this.#isListed = true;
@@ -1236,13 +1247,20 @@ export class ControlLoop {
             let isCompacted = false;
             try {
                 for await (const page of this.database.log.follow({ tables, after }, following)) {
+                    const touched = new Set<string>();
                     for (const change of page.changes) {
+                        touched.add(change.table[TABLE].sqlName);
                         await this.#instruments.span(
                             "destack.controller.select",
                             { "db.collection.name": change.table[TABLE].sqlName },
                             () => this.#changed(change),
                             { duration: false },
                         );
+                    }
+
+                    // advance only the sets whose watched tables changed on this page
+                    if (touched.size > 0) {
+                        this.#advanceSets(touched, page.sequence);
                     }
 
                     // record the consumed sequence for idle waiters, and let other tasks run
@@ -1272,10 +1290,18 @@ export class ControlLoop {
         until: number,
         signal: AbortSignal,
     ): Promise<boolean> {
-        // read where the set's jobs stopped
+        // read where the set's jobs stopped, listing again if a release added a table
         const continued = jobs.filter((job) => this.#continued.has(job));
-        const from = set.position === undefined ? undefined : this.#checkpointed.get(set.position);
-        if (continued.length === 0 || from === undefined) {
+        const { position } = set;
+        const from = position === undefined ? undefined : this.#checkpointed.get(position);
+        if (continued.length === 0 || position === undefined || from === undefined) {
+            return false;
+        }
+        const savedTables = new Set(from.tables);
+        const currentTables = [
+            ...new Set(continued.flatMap((job) => ControlLoop.#tables(job.definition))),
+        ];
+        if (currentTables.some((table) => !savedTables.has(table[TABLE].sqlName))) {
             return false;
         }
 
@@ -1290,7 +1316,14 @@ export class ControlLoop {
             }
         }
 
-        return await this.#replay(continued, from.sequence, until, signal);
+        // replay changes since the saved checkpoint, recording the set's latest sequence
+        const replayed = await this.#replay(continued, from.sequence, until, signal);
+        if (replayed === undefined) {
+            return false;
+        }
+        this.#sequences.set(position, replayed);
+
+        return true;
     }
 
     /** Run some of a set's jobs once the set is activated. */
@@ -1335,6 +1368,9 @@ export class ControlLoop {
             const pending = active.filter((job) => !isResumed || !this.#continued.has(job));
             await this.#probeEmpty(pending);
             await Promise.all(pending.map((job) => this.#list(job, "activation")));
+            if (set.position !== undefined && !isResumed) {
+                this.#sequences.set(set.position, until);
+            }
         } finally {
             // settle the loop and the activated jobs
             for (const job of active) {
@@ -1345,16 +1381,16 @@ export class ControlLoop {
         }
     }
 
-    /** Wake jobs for the changes in a range of the log, false when compacted. */
+    /** Wake jobs for changes in a log range, returning the last matched sequence or undefined. */
     async #replay(
         jobs: readonly Job[],
         from: number,
         until: number,
         signal: AbortSignal,
-    ): Promise<boolean> {
+    ): Promise<number | undefined> {
         // read the changes up to the last one selected without them
         if (until <= from) {
-            return true;
+            return from;
         }
         const tables = [...new Set(jobs.flatMap((each) => ControlLoop.#tables(each.definition)))];
         const reading = new AbortController();
@@ -1367,26 +1403,50 @@ export class ControlLoop {
                     isAdvancing: true,
                 },
             );
+            let latest = from;
             for await (const page of pages) {
-                for (const change of page.changes.filter((each) => each.sequence <= until)) {
+                const matched = page.changes.filter((each) => each.sequence <= until);
+                for (const change of matched) {
                     for (const job of jobs) {
                         await this.#wakeJob(job, change, this.#clock.now());
                     }
+                }
+                if (matched.length > 0) {
+                    latest = Math.max(latest, Math.min(page.sequence, until));
                 }
                 if (page.sequence >= until) {
                     break;
                 }
             }
 
-            return true;
+            return latest;
         } catch (error) {
             // report compaction
             if (DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
-                return false;
+                return undefined;
             }
             throw error;
         } finally {
             reading.abort();
+        }
+    }
+
+    /** Advance each set's sequence when any of its continued jobs watches a touched table. */
+    #advanceSets(touched: ReadonlySet<string>, sequence: number): void {
+        for (const set of this.#sets.keys()) {
+            const { position } = set;
+            if (position === undefined) {
+                continue;
+            }
+            const isTouched = this.#continuedOf(set).some((job) =>
+                ControlLoop.#tables(job.definition).some((table) =>
+                    touched.has(table[TABLE].sqlName),
+                ),
+            );
+            if (isTouched) {
+                const previous = this.#sequences.get(position) ?? 0;
+                this.#sequences.set(position, Math.max(previous, sequence));
+            }
         }
     }
 
@@ -2375,12 +2435,13 @@ export class ControlLoop {
 
     /** Log why the idle loop leaves some sets' positions behind the follow, once per change. */
     #logDeferred(): void {
-        // list each set behind the follow with the jobs that owe it a pass
+        // list each set behind its own watched changes with the jobs that owe it a pass
         const behind = [...this.#sets.keys()].filter(
             (set) =>
                 set.position !== undefined &&
                 this.#continuedOf(set).length > 0 &&
-                this.#followed !== this.#checkpointed.get(set.position)?.sequence,
+                (this.#sequences.get(set.position) ?? 0) !==
+                    this.#checkpointed.get(set.position)?.sequence,
         );
         const owing = behind.flatMap((set) => {
             const isFull = this.#isAboveDue(set);
@@ -2437,7 +2498,8 @@ export class ControlLoop {
         return {
             name: position,
             tables: [...new Set(continued.flatMap((job) => ControlLoop.#tables(job.definition)))],
-            sequence: this.#followed,
+            sequence:
+                this.#sequences.get(position) ?? this.#checkpointed.get(position)?.sequence ?? 0,
             jobs: Object.fromEntries(jobs),
         };
     }
@@ -2488,11 +2550,14 @@ export class ControlLoop {
             return;
         }
 
-        // move them forward to the one sequence they were read at, holding their changes for a stopped loop
-        const expiresAt = this.#clock.now() + POSITION_HOLD_MILLISECONDS;
-        await this.database.log.forward(moved, first.sequence, expiresAt);
-        for (const { name, sequence, jobs } of moved) {
-            this.#checkpointed.set(name, { sequence, jobs });
+        // move each set forward to its own sequence, holding unpassed changes by their age
+        await this.database.log.forward(moved, 0);
+        for (const { name, sequence, tables, jobs } of moved) {
+            this.#checkpointed.set(name, {
+                sequence,
+                tables: tables.map((table) => table[TABLE].sqlName),
+                jobs,
+            });
             this.#written.set(name, this.#clock.now());
         }
     }

@@ -1249,12 +1249,22 @@ export class Log {
         return row === undefined ? undefined : LogColumn.integer(row["sequence"]);
     }
 
-    /** Move several cursors' checkpoints forward to a sequence in one statement, never backward. */
-    async forward(
-        cursors: readonly (LogCursor & Pick<Checkpoint, "jobs">)[],
-        sequence: number,
-        expiresAt: number,
-    ): Promise<void> {
+    /** Read a reader's checkpoint sequence and JSON state, absent without one. */
+    async checkpointState(name: string): Promise<CheckpointState | undefined> {
+        // read the checkpoint row and parse its stored JSON object
+        const [row] = await this.database.all(
+            sql`SELECT sequence, wakes FROM ${sql.relation(LOG_CHECKPOINT)} WHERE name = ${name}`,
+        );
+        if (row === undefined) {
+            return undefined;
+        }
+        const state = JsonValue.object(JsonValue.parse(LogColumn.text(row["wakes"])));
+
+        return { sequence: LogColumn.integer(row["sequence"]), state };
+    }
+
+    /** Move cursors' checkpoints forward to their sequences in one statement, never backward. */
+    async forward(cursors: readonly (LogCursor & Checkpoint)[], expiresAt: number): Promise<void> {
         // write no cursors without a statement
         if (cursors.length === 0) {
             return;
@@ -1263,7 +1273,7 @@ export class Log {
         const rows = sql.join(
             cursors.map(
                 (cursor) =>
-                    sql`(${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)}, ${JSON.stringify(cursor.jobs)})`,
+                    sql`(${cursor.name}, ${cursor.sequence}, ${expiresAt}, ${LogCursor.tables(cursor)}, ${JSON.stringify(cursor.jobs)})`,
             ),
             sql`, `,
         );
