@@ -469,29 +469,38 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         }
     }
 
-    /** List the blobs of the earliest share of live leases. */
-    async leases(share: number): Promise<Digest[]> {
-        // find the last lease end in the share
+    /** List the blobs whose live leases fall in the earliest share or end by a moment. */
+    async leases(selection: number | { readonly until: number }): Promise<Digest[]> {
+        // resolve the cutoff moment from the earliest share of live leases or directly from the caller
         const now = this.environment.clock.now();
         const live = gt(blobTable.leasedUntil, now);
-        const counted = await this.database.select({ count: count() }).from(blobTable).where(live);
-        const taken = Math.ceil(nth(counted, 0).count * share);
-        if (taken === 0) {
-            return [];
+        let until: number;
+        if (typeof selection === "object") {
+            until = selection.until;
+        } else {
+            const counted = await this.database
+                .select({ count: count() })
+                .from(blobTable)
+                .where(live);
+            const taken = Math.ceil(nth(counted, 0).count * selection);
+            if (taken === 0) {
+                return [];
+            }
+            const [last] = await this.database
+                .select({ until: blobTable.leasedUntil })
+                .from(blobTable)
+                .where(live)
+                .orderBy(asc(blobTable.leasedUntil))
+                .offset(taken - 1)
+                .limit(1);
+            until = present(last, "lease end").until;
         }
-        const [last] = await this.database
-            .select({ until: blobTable.leasedUntil })
-            .from(blobTable)
-            .where(live)
-            .orderBy(asc(blobTable.leasedUntil))
-            .offset(taken - 1)
-            .limit(1);
 
-        // take every blob leased until then
+        // take every blob leased until that moment
         const rows = await this.database
             .select({ digest: blobTable.digest })
             .from(blobTable)
-            .where(and(live, lte(blobTable.leasedUntil, present(last, "lease end").until)));
+            .where(and(live, lte(blobTable.leasedUntil, until)));
 
         return rows.map(({ digest }) => digest);
     }
