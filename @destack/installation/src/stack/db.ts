@@ -13,6 +13,7 @@ import {
     machine,
     placement,
     space,
+    spaceSession,
     user,
 } from "@destack/account/object";
 import registryPackage from "@destack/registry/package";
@@ -31,6 +32,7 @@ export const spaceReplicated: readonly Table[] = [
     machine.table,
     hostname.table,
     space.table,
+    spaceSession.table,
     placement.table,
     assignment.table,
 ];
