@@ -6,13 +6,17 @@ import {
 } from "@destack/account/authentication";
 import {
     AccessContext,
+    anyone,
     Caller,
     none,
     InstallationId,
     PermissionReference,
+    intersection,
     member,
+    permission,
     principal,
     relation,
+    resource,
     self,
     through,
     union,
@@ -76,7 +80,7 @@ import { Plan } from "@destack/resource";
 import { Failure, type FamilyError } from "@destack/error";
 import { canonicalize, Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
-import { space, Space } from "@destack/account/object";
+import { account, HOME_INSTALLATION, organization, space, Space } from "@destack/account/object";
 import type { StackClient } from "../client/client.ts";
 import { InstallationError, type InstallationReason } from "../error/index.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
@@ -303,6 +307,9 @@ export const InstallationPlan = schema.object({
 /** A plan waiting for approval on an installation. */
 export type InstallationPlan = schema.Infer<typeof InstallationPlan>;
 
+/** The relation of whoever has a share of an object of the installed package. */
+export const GUEST = "guest";
+
 /** A package installed in a space at a source, under a name. */
 export const installation = defineObject(
     {
@@ -456,13 +463,29 @@ export const installation = defineObject(
             represents: principal.installation,
             attributes: {
                 scope: "string",
+                name: "string",
                 rollout: "string",
                 "version-type": "string",
                 "version-id": "string",
             },
+            relations: {
+                [GUEST]: {
+                    subjects: [
+                        principal.user,
+                        principal.installation,
+                        principal.agent,
+                        principal.group.members("member"),
+                        account.members("member"),
+                        organization.members("member"),
+                        principal.user.all(),
+                        anyone.all(),
+                    ],
+                    grantedBy: "control",
+                },
+            },
             permissions: {
                 read: union(through("scope", "read"), relation("machine")),
-                list: union(through("scope", "list"), member(), relation("machine")),
+                list: union(permission("open"), relation("machine")),
                 create: none(),
                 write: none(),
                 delete: none(),
@@ -474,7 +497,12 @@ export const installation = defineObject(
                 analyze: none(),
                 reveal: none(),
                 apply: none(),
-                open: union(through("scope", "list"), member()),
+                open: union(
+                    through("scope", "read"),
+                    member(),
+                    relation(GUEST),
+                    intersection(through("scope", "list"), resource({ name: HOME_INSTALLATION })),
+                ),
             },
             guard: {
                 read: "read",
