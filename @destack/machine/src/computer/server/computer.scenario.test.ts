@@ -432,11 +432,12 @@ test("provision each person's spaces on one machine", async () => {
     const client = opened.connect(machinePackage);
     const target = { deviceId: opened.device.id, id: machine.id };
 
-    // enroll as the owner, then sign a second person in and provision theirs, twice
+    // enroll as the owner, then sign a second person in and provision theirs, twice at once and again
     await opened.enroll(await opened.signIn(OWNER_EMAIL), owner.account);
     const second = await opened.signIn("second@example.com");
-    await client.computer.provision({ ...target, login: second.id });
-    await client.computer.provision({ ...target, login: second.id });
+    const provision = () => client.computer.provision({ ...target, login: second.id });
+    await Promise.all([provision(), provision()]);
+    await provision();
 
     // read each person's spaces of this machine, and where the universe placed them
     const { database } = universe.storage;
@@ -474,6 +475,33 @@ test("provision each person's spaces on one machine", async () => {
         spaces: [
             [false, "sandbox", true, machine.id],
             [true, "sandbox", true, machine.id],
+        ],
+        captured: [],
+    });
+});
+
+test("provision one person's sandbox on two computers", async () => {
+    // enroll two computers of the owner
+    const opened = await TestComputer.open();
+    const { owner, universe } = opened.world;
+    const other = await TestComputer.open({ world: opened.world });
+    for (const computer of [opened, other]) {
+        await computer.enroll(await computer.signIn(OWNER_EMAIL), owner.account);
+    }
+
+    // expect a sandbox space for each, under names of their own
+    const { space: spaces } = accountObject;
+    const rows = await universe.storage.database
+        .select({ name: spaces.table.name, title: spaces.table.title })
+        .from(spaces.table)
+        .where(eq(spaces.table.role, "sandbox"))
+        .orderBy(spaces.table.name);
+    const { name: first } = await opened.machine.record();
+    const { name: second } = await other.machine.record();
+    expect({ rows, captured: [...opened.captured(), ...other.captured()] }).toEqual({
+        rows: [
+            { name: "sandbox", title: `Sandbox on ${first}` },
+            { name: "sandbox-2", title: `Sandbox on ${second}` },
         ],
         captured: [],
     });

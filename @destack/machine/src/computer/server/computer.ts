@@ -1,7 +1,7 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { principal, StepUp, type TableMapping } from "@destack/access";
 import { assignment, placement, Platform, type SpaceRole } from "@destack/account/object";
-import { SPACE_NAME_LENGTH, SpaceAddress } from "@destack/account/address";
+import { SpaceAddress } from "@destack/account/address";
 import type { Session, UserIdentity } from "@destack/account/client";
 import {
     type CallKey,
@@ -41,6 +41,7 @@ import machinePackage from "../../package.ts";
 import { CheckoutServer } from "../checkout/server/index.ts";
 import { installation } from "@destack/installation/object";
 import { job } from "@destack/workflow";
+import { AccountError } from "@destack/account/error";
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
 
@@ -573,14 +574,20 @@ export class ComputerServer {
         // create the sandbox once
         if (!placed.has("sandbox")) {
             const machine = await this.machine.record();
-            const name = ComputerServer.#spaceName(machine.name, "sandbox");
-            await session.client(accountPackage).space.create({
-                accountId: personal.id,
-                name,
-                title: `Sandbox on ${machine.name}`,
-                machine: this.machine.id,
-                role: "sandbox",
-            });
+            try {
+                await session.client(accountPackage).space.create({
+                    accountId: personal.id,
+                    name: "sandbox",
+                    title: `Sandbox on ${machine.name}`,
+                    machine: this.machine.id,
+                    role: "sandbox",
+                });
+            } catch (error) {
+                // take the sandbox another call created
+                if (!AccountError.is(error, "SPACE_EXISTS")) {
+                    throw error;
+                }
+            }
         }
 
         return {};
@@ -606,12 +613,5 @@ export class ComputerServer {
         });
 
         return new Map(spaces.map((each) => [present(each.role, "the space's role"), each.id]));
-    }
-
-    /** Name a space of a machine: its name cut to fit, then the suffix. */
-    static #spaceName(machine: string, suffix: string): string {
-        const kept = machine.slice(0, SPACE_NAME_LENGTH - suffix.length - 1).replace(/-+$/u, "");
-
-        return `${kept}-${suffix}`;
     }
 }
