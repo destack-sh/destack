@@ -880,6 +880,9 @@ interface ObjectAssembler<Configuration extends ObjectConfiguration> {
     ) => ObjectAssembly<Configuration>;
 }
 
+/** Decide whether a record meets a method's condition. */
+type Matcher = (record: JsonObject) => boolean;
+
 /** The members a type derives from its definition, each on first use. */
 type ObjectDerived<Configuration extends ObjectConfiguration> = {
     /** The table, methods, field lists and event kind. */
@@ -916,8 +919,8 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly setters: () => ReadonlyMap<string, Action>;
     /** The update clients call to set the properties people define, absent without one. */
     readonly propertyUpdate: () => string | undefined;
-    /** The compiled conditions of the methods that declare one, by method. */
-    readonly matchers: () => ReadonlyMap<Method, (record: JsonObject) => boolean>;
+    /** The compiled conditions of the methods that declare one, by the condition. */
+    readonly matchers: () => ReadonlyMap<NonNullable<Method["where"]>, Matcher>;
 };
 
 /** A definition as declared: expanded by traits and lists present, without its derived methods. */
@@ -1658,7 +1661,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw this.refusal(schema.string().parse(target["id"]), phase);
         }
         // refuse a target outside the method's condition
-        const matcher = this.derived.matchers().get(method);
+        const matcher = this.#matcher(method);
         if (matcher?.({ ...Table.json(this.table, target), ...measures }) === false) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
@@ -1686,18 +1689,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return names.filter((name) => compared.has(name));
     }
 
+    /** Read the compiled condition of a method, with or without a handler, absent for none. */
+    #matcher({ where }: Method): Matcher | undefined {
+        return where === undefined
+            ? undefined
+            : present(this.derived.matchers().get(where), "the method's compiled condition");
+    }
+
     /** Compile each method's condition once, refusing a variable, which a target lacks. */
-    #matchers(): ReadonlyMap<Method, (record: JsonObject) => boolean> {
+    #matchers(): ReadonlyMap<NonNullable<Method["where"]>, Matcher> {
         return new Map(
             Object.keys(this.methods).flatMap((name) => {
-                const method = this.method(name);
+                const { where } = this.method(name);
 
-                return method.where === undefined
+                return where === undefined
                     ? []
                     : [
                           [
-                              method,
-                              Condition.matcher(method.where, this.table, refuseVariable, {
+                              where,
+                              Condition.matcher(where, this.table, refuseVariable, {
                                   extras: this.rollups,
                               }),
                           ] as const,
@@ -4256,7 +4266,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // run only on objects that meet the condition, leaving a row without its count to the call
         const isMet =
-            this.derived.matchers().get(method)?.(row) !== false ||
+            this.#matcher(method)?.(row) !== false ||
             this.measuresOf(method).some((each) => row[each] === undefined);
 
         // run a transition only from the states it leaves
