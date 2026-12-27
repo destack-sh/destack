@@ -148,18 +148,23 @@ export class Identity implements Credential, Signer {
         // reuse an exchanged token for the same audience and binding while within its window
         const key = canonicalize([audience, bound]);
 
-        return this.#exchanged.token(key, this.environment.clock.now(), async () => {
-            // exchange the subject's account token at the universe's issuer
-            const accountToken = await this.granted.token(accountPackage.id, {});
-            const issuer = new Issuer(this.issuer, this.send, this.environment, new Bookmark());
-            const exchanged = await issuer
-                .exchange({ token: accountToken, type: ACCESS_TOKEN_TYPE }, audience, bound)
-                .catch((error: unknown) => {
-                    throw bound.subject === undefined ? error : UserIdentity.refusal(error);
-                });
+        return this.#exchanged.token(key, this.environment.clock.now(), () =>
+            this.refresh(audience, bound),
+        );
+    }
 
-            return exchanged.accessToken;
-        });
+    /** Exchange the subject's token anew, which the issuer refuses once a bound sign-in ended. */
+    async refresh(audience: PackageId, bound: TokenBinding): Promise<string> {
+        // exchange the subject's account token at the universe's issuer
+        const accountToken = await this.granted.token(accountPackage.id, {});
+        const issuer = new Issuer(this.issuer, this.send, this.environment, new Bookmark());
+        const exchanged = await issuer
+            .exchange({ token: accountToken, type: ACCESS_TOKEN_TYPE }, audience, bound)
+            .catch((error: unknown) => {
+                throw bound.subject === undefined ? error : UserIdentity.refusal(error);
+            });
+
+        return exchanged.accessToken;
     }
 
     /** Sign an assertion of the subject for a token endpoint (RFC 7523). */
