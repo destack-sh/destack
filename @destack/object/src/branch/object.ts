@@ -5,7 +5,7 @@ import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { BranchType } from "./type.ts";
 import { grantRequest } from "../access/request.ts";
-import { nested, shareable } from "../trait/index.ts";
+import { nested, shareable, Undoable } from "../trait/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The longest branch title, a sentence's worth. */
@@ -65,6 +65,7 @@ export const branch = defineObject(
                 /** The calls to append, in order. */
                 calls: schema.array(Call).min(1).max(MAX_PUSHED_CALLS),
             }),
+            inverse: Undoable.nested,
         }),
 
         /** Merge an open branch: run its calls in one mutation as their authors and close it. */

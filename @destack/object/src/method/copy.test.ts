@@ -2,7 +2,7 @@ import { principal, relation, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { type JsonObject, PlainDate, present, schema, TimeZone } from "@destack/schema";
 import type { TextSpan } from "../sequence/mark.ts";
-import { Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import {
     creating,
@@ -246,6 +246,37 @@ test("save a task as a template and create from it", async () => {
             waitsOn: principal.user.reference(Scope.universe.id, users.alice),
         },
     });
+});
+
+test("undo saving and repeating a task as a template", async () => {
+    // serve alice's space with a task
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { store, environment, scope } = objects;
+    const work = objects.as(users.alice).client(workPackage);
+    const alice = userContext(users.alice, scope, { environment }).access();
+    const { id } = await work.task.create({ scope, title: "Launch" });
+
+    // save it as a template and repeat it, undoing each by its request
+    const timing = { timing: "cron", cron: "0 9 * * 1", timezone: TimeZone.utc } as const;
+    const calls = [
+        task.call("saveTemplate", { scope, id, title: "Plan" }),
+        task.call("repeat", { scope, id, title: "Weekly", timing }),
+    ];
+    const titles = async () => (await work.template.findMany({ scope })).map(({ title }) => title);
+    const seen: string[][] = [];
+    for (const call of calls) {
+        const request = RequestId.create(environment);
+        await store.mutate(alice, { id: request, calls: [call] });
+        seen.push(await titles());
+        const undo = task.record("undo", { id, request }, scope);
+        await store.mutate(alice, { id: RequestId.create(environment), calls: [undo] });
+        seen.push(await titles());
+    }
+
+    expect(seen).toEqual([["Plan"], [], ["Weekly"], []]);
 });
 
 test("fill a creation from the text, its place, the template, then the defaults", async () => {

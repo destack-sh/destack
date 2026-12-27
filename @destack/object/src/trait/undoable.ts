@@ -22,16 +22,20 @@ export type UndoableProcedures<Object extends ObjectType> = {
     >;
 };
 
+/** Invert a call through the calls it nests alone, such as one that only records others. */
+const nested = (): readonly Call[] => [];
+
 /** The verbs that undo a caller's earlier requests on an object. */
 export const Undoable = {
     /** Invert a call through the calls it nests alone, such as one that only records others. */
-    nested: (): readonly Call[] => [],
+    nested,
 
     /**
      * Undo a request of the caller's on this object, inverting each call it ran, newest first.
      *
      * The caller undoes only their own requests, which already needed their permissions.
      * Each inverse call then authorizes itself, so undo needs only read.
+     * An undo refuses a request whole where one of its calls has no inverse or is final.
      * An undo that takes nothing back is refused.
      */
     undo: defineMethod<{
@@ -46,6 +50,7 @@ export const Undoable = {
         permission: "read",
         mutates: true,
         isPredicted: true,
+        inverse: nested,
         target: "id",
         result: "value",
         procedure: (_name, schemas) => ({
@@ -58,7 +63,10 @@ export const Undoable = {
             const { id } = context;
             const request = RequestId.schema.parse(context.input["request"]);
             const stored = await context.steps(request);
-            const steps = stored?.map((each) => resolve(context.type(each.object), each, request));
+            const calls = stored?.map((steps) =>
+                steps.map((each) => resolve(context.type(each.object), each, request)),
+            );
+            const steps = calls?.flat();
             const [root] = steps ?? [];
             const isElsewhere =
                 root !== undefined &&
@@ -67,6 +75,17 @@ export const Undoable = {
                     Step.id(root) !== id);
             if (steps === undefined || root === undefined || isElsewhere) {
                 throw ObjectError.of("REQUEST_NOT_FOUND", `request '${request}' not found`);
+            }
+
+            // refuse a request with a call undo leaves alone, once at the home
+            const refused = calls
+                ?.flatMap(([called]) => called ?? [])
+                .find(({ object, name }) => !object.isUndoable(name));
+            if (refused !== undefined && !context.isPredicted) {
+                throw ObjectError.of(
+                    "REQUEST_CONFLICT",
+                    `cannot undo request '${request}': '${refused.object.name}.${refused.name}' has no inverse`,
+                );
             }
 
             // invert each step newest first, against its object's row now
@@ -81,13 +100,26 @@ export const Undoable = {
                 const current = row ? table[TABLE].encodeRecord(row) : undefined;
 
                 // leave a call only the home runs to it in a prediction
-                const calls = Step.inverse(step, current, context.now).filter(
+                const inverses = Step.inverse(step, current, context.now).filter(
                     ({ type, method }) =>
                         !context.isPredicted ||
                         context.type(type)?.method(method).isPredicted !== false,
                 );
-                await context.mutate(context.caller, calls);
-                inverted += calls.length;
+
+                // refuse a deletion for good and a state no transition leaves again, once at the home
+                const isLeft =
+                    step.before !== undefined &&
+                    step.after !== undefined &&
+                    !Step.isReversible(step, Object.keys(step.after));
+                const isFinal = isLeft || step.object.isDestructive(step.name);
+                if (isFinal && inverses.length === 0 && !context.isPredicted) {
+                    throw ObjectError.of(
+                        "REQUEST_CONFLICT",
+                        `cannot undo request '${request}': '${step.object.name}.${step.name}' is final`,
+                    );
+                }
+                await context.mutate(context.caller, inverses);
+                inverted += inverses.length;
             }
 
             // refuse an undo that takes nothing back, once at the home

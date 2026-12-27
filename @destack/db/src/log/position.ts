@@ -183,7 +183,7 @@ export interface LogReplay {
     readonly request: string;
     /** The results in call order. */
     readonly results: readonly JsonValue[];
-    /** The steps of the request's calls in the order they ran. */
+    /** The steps of each of the request's calls in the order they ran. */
     readonly steps: readonly JsonValue[];
     /** Whether they have a secret, which the log encrypts them for. */
     readonly isSecret?: boolean;

@@ -188,6 +188,16 @@ export const StoredStep = {
         };
     },
 
+    /** Store a call that undo does not take back, by its method and object. */
+    call(object: ObjectType, name: string, id: string | undefined): StoredStep {
+        return {
+            object: object.typeReference,
+            release: object.package.version,
+            name,
+            input: id === undefined ? {} : { id },
+        };
+    },
+
     /** Resolve a stored step to its object type, absent once the type changed release. */
     resolve(stored: StoredStep, object: ObjectType): Step | undefined {
         return stored.release === object.package.version ? { ...stored, object } : undefined;

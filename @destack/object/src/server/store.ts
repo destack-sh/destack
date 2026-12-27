@@ -6267,10 +6267,12 @@ export class ObjectStore {
             await authorization.requireSeen(this.objects);
         }
 
-        // open a request's steps at its first call
-        const steps =
-            options.steps ??
-            (options.request !== undefined && options.parentId === undefined ? [] : undefined);
+        // open a request's steps at its first call, where undo takes the call back
+        const isUndoable =
+            options.request !== undefined &&
+            options.parentId === undefined &&
+            object.isUndoable(name);
+        const steps = options.steps ?? (isUndoable ? [] : undefined);
         const inner = steps === undefined ? options : { ...options, steps };
 
         // run invoked calls in the call's transaction and scope, skipping the clone for built-in reads
@@ -6329,11 +6331,6 @@ export class ObjectStore {
             steps.splice(at, 0, StoredStep.of(object, name, input, { before, after }, executed));
         }
 
-        // record the steps of a call only where undo takes one back
-        const isUndoable = (step: StoredStep) =>
-            context.type(step.object)?.method(step.name).inverse !== undefined;
-        const recorded = steps?.some(isUndoable) === true ? steps : [];
-
         // present the result, track changes and record the call
         const presented = await this.#format(
             context.snapshot,
@@ -6377,7 +6374,7 @@ export class ObjectStore {
             options.request,
             options.component,
             transaction.changes.writes("every") > writes || prepared !== undefined,
-            recorded,
+            steps,
         );
 
         return presented;
@@ -6886,7 +6883,7 @@ export class ObjectStore {
         request: CallRequest | undefined,
         component: string | undefined,
         isEffective: boolean,
-        steps: readonly StoredStep[],
+        undoable: readonly StoredStep[] | undefined,
     ): void {
         // record only a principal's calls, a nested call taking effect within its parent
         if (context.execution.parentId !== undefined) {
@@ -6927,7 +6924,10 @@ export class ObjectStore {
         });
         const isSecret =
             object.isSecret(name, "result") ||
-            steps.some((step) => context.requireType(step.object).isSecret(step.name, "step"));
+            undoable?.some((step) =>
+                context.requireType(step.object).isSecret(step.name, "step"),
+            ) === true;
+        const steps = undoable ?? (method.mutates ? [StoredStep.call(object, name, id)] : []);
         transaction.batch(this.#calls, () => {
             const record = recorder.ended(
                 object.audit(name),

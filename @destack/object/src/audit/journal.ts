@@ -32,7 +32,7 @@ export interface CallRecording {
     readonly caller?: string;
     /** The call's place in its request, the first when absent. */
     readonly position?: number;
-    /** The steps of the call and the calls it ran, in start order. */
+    /** The step of the call, then those of the calls it ran where undo takes it back. */
     readonly steps?: readonly StoredStep[];
     /** Whether the result or a step has a secret, none when absent. */
     readonly isSecret?: boolean;
@@ -237,7 +237,7 @@ export class Journal {
         return {
             ...first.key,
             results: keyed.map(({ result }) => result),
-            steps: keyed.flatMap(({ steps }) => steps),
+            steps: keyed.map(({ steps }) => steps),
             isSecret: keyed.some(({ isSecret }) => isSecret),
         };
     }
@@ -334,16 +334,16 @@ export class Journal {
         return recorded.at(-1)?.outcome;
     }
 
-    /** Read the steps of a request's calls in start order, absent before it ran. */
+    /** Read the steps of each of a request's calls in start order, absent before it ran. */
     async steps(
         request: RequestIdentity,
         database: DatabaseConnection = this.database,
-    ): Promise<readonly StoredStep[] | undefined> {
+    ): Promise<readonly (readonly StoredStep[])[] | undefined> {
         const recorded = await database.log.request(request.caller, Journal.#request(request));
 
         return recorded === undefined
             ? undefined
-            : schema.array(StoredStep.schema).parse(recorded.steps);
+            : schema.array(schema.array(StoredStep.schema)).parse(recorded.steps);
     }
 
     /** Read a request's recorded call results in order. */

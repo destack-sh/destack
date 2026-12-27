@@ -4234,6 +4234,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Report whether undo takes a method's call back. */
+    isUndoable(method: string): boolean {
+        return Method.isUndoable(this.method(method), this.methods);
+    }
+
     /** Report whether a method removes its target for good, which people confirm first. */
     isDestructive(method: string): boolean {
         // count a purge and a delete as final, but not a move to the trash or out of a set
@@ -6847,10 +6852,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
                     // derive undo for a stored type with an invertible client method
                     const storage = ObjectType.storageKind(definition.storage);
+                    const composed = { ...declared, ...traitMethods, ...managing };
                     const isInvertible =
                         (storage === "durable" || storage === "local") &&
-                        Object.values({ ...declared, ...traitMethods, ...managing }).some(
-                            (method) => method.inverse !== undefined && Method.isRouted(method),
+                        Object.values(composed).some(
+                            (method) =>
+                                Method.isUndoable(method, composed) && Method.isRouted(method),
                         );
                     const undoing = isInvertible ? { undo: Method.declared(Undoable.undo) } : {};
                     const derived = [traitMethods, managing, undoing].flatMap((methods) =>
@@ -6863,7 +6870,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                         );
                     }
 
-                    return { ...declared, ...traitMethods, ...managing, ...undoing };
+                    return { ...composed, ...undoing };
                 },
                 definition: (methods) => {
                     // derive the table, which a tree's parent refers to this type for

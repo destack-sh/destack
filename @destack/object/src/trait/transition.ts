@@ -85,13 +85,13 @@ export const transitions: TraitBehavior<StateFields> = {
         // derive one method per transition
         const methods: Record<string, Method> = {};
         for (const [field, machine] of fields) {
-            for (const [name, transition] of Object.entries(machine.transitions)) {
+            for (const name of Object.keys(machine.transitions)) {
                 if (Object.hasOwn(methods, name)) {
                     throw new TypeError(
                         `transition '${name}' is declared by more than one state field`,
                     );
                 }
-                methods[name] = Transitions.method(field, name, transition);
+                methods[name] = Transitions.method(field, name, machine);
             }
         }
 
@@ -227,8 +227,10 @@ export const Transitions = {
         }
     },
 
-    /** Change one state field through one transition. */
-    method(field: string, name: string, transition: StateMachine["transitions"][string]): Method {
+    /** Change one state field through one transition, undone where the machine leads back. */
+    method(field: string, name: string, machine: StateMachine): Method {
+        const transition = present(machine.transitions[name], `the transition '${name}'`);
+
         return defineMethod<{ kind: "transition" }>({
             kind: "transition",
             permission: transition.permission,
@@ -238,6 +240,9 @@ export const Transitions = {
             ...(transition.title === undefined ? {} : { title: transition.title }),
             ...(transition.icon === undefined ? {} : { icon: transition.icon }),
             transition: { field, from: transition.from, to: transition.to },
+            isUndoable: transition.from.some((left) =>
+                StateMachine.allows(machine, transition.to, left),
+            ),
             inverse: (step) => {
                 // find the transition leading back
                 const left = step.before?.[field];
@@ -249,8 +254,7 @@ export const Transitions = {
                 );
 
                 // move a free machine back through an update
-                const machine = step.object.fields[field]?.machine;
-                if (back === undefined && machine?.moves === "any" && typeof left === "string") {
+                if (back === undefined && machine.moves === "any" && typeof left === "string") {
                     const before = present(step.before, `the row before '${name}'`);
                     const restored = Object.fromEntries(
                         (transition.fields ?? []).map((recorded) => {

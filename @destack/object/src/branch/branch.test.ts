@@ -25,7 +25,7 @@ import type { JsonObject } from "@destack/schema";
 import { Branch } from "./branch.ts";
 import { branchType } from "./object.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
-import { users } from "../../tests/fixture/user.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A note of a space, drafted on branches. */
@@ -162,6 +162,25 @@ test("draft and merge a branch", async () => {
             notes: [replayed(present(after, "the drafted note"))],
         },
     });
+});
+
+test("undo pushing to a branch", async () => {
+    // push a note to a branch, then undo the push by its request
+    const { objects, client, request, draft, read } = await serveBranches();
+    await using _served = objects;
+    const { id } = await client.branch.create({ ...request(), title: "Drafts" });
+    const { store, environment, scope } = objects;
+    const alice = userContext(users.alice, scope, { environment }).access();
+    const pushed = RequestId.create(environment);
+    const push = branch.record("push", { id, calls: [draft] }, scope);
+    await store.mutate(alice, { id: pushed, calls: [push] });
+    const undo = branch.record("undo", { id, request: pushed }, scope);
+    await store.mutate(alice, { id: RequestId.create(environment), calls: [undo] });
+
+    // expect an open branch without calls and changes
+    const entries = await client.branchEntry.findMany(request());
+    const { branch: opened, changes } = await read(id);
+    expect([opened?.state, entries, changes]).toEqual(["open", [], []]);
 });
 
 test("pick one call of a branch, then drop the other", async () => {

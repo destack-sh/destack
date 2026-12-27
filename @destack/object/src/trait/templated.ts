@@ -10,6 +10,7 @@ import { ActionInput, type InputPresence } from "../declare/input.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { TraitBehavior, TraitPermission, TraitPermissionOf } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
+import { Undoable } from "./undoable.ts";
 
 /** The name of the type of templates, declared in this package. */
 export const TEMPLATE = "template";
@@ -139,6 +140,7 @@ export const Templated = {
                 icon: "repeat",
                 permission,
                 isPredicted: false,
+                inverse: Undoable.nested,
                 input: REPEAT_INPUT,
                 output: ObjectReference,
             })
@@ -153,6 +155,7 @@ export const Templated = {
                 icon: "layout-template",
                 permission,
                 isPredicted: false,
+                inverse: Undoable.nested,
                 input: SAVE_TEMPLATE_INPUT,
                 output: ObjectReference,
             })

@@ -622,13 +622,15 @@ export class MethodCall<
         return this.#location.kind === "store" && this.#location.isPredicted;
     }
 
-    /** Read the steps of a caller's request in the call's scope, absent when not found. */
-    async steps(request: string): Promise<readonly StoredStep[] | undefined> {
+    /** Read the steps of each call of a caller's request in the scope, absent when not found. */
+    async steps(request: string): Promise<readonly (readonly StoredStep[])[] | undefined> {
         const execution = this.execution;
 
         // read the device's record in a prediction, else the home's log
         if (execution.isPredicted) {
-            return execution.requests?.get(request);
+            const predicted = execution.requests?.get(request);
+
+            return predicted === undefined ? undefined : [predicted];
         } else {
             const identity = {
                 caller: Caller.key(this.caller),

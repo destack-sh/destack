@@ -471,6 +471,16 @@ export const Method = {
         return Method.declaration(declared);
     },
 
+    /** Report whether undo takes a method back, a creation only where the methods delete. */
+    isUndoable(declared: Method, methods: Readonly<Record<string, Method>>): boolean {
+        // allow a creation that restores the existing row it updates
+        const isCreation =
+            Method.creates(declared) && (declared.onConflict?.update ?? []).length === 0;
+        const isDeletable = Object.values(methods).some(({ kind }) => kind === "delete");
+
+        return declared.inverse !== undefined && (!isCreation || isDeletable);
+    },
+
     /** Report whether clients may call a method, which public routes then answer. */
     isRouted(method: Pick<Method, "visibility">): boolean {
         return method.visibility === undefined || method.visibility === "client";
