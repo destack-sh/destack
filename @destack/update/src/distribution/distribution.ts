@@ -528,8 +528,9 @@ export class Install {
             return Toolchain.at(directory);
         }
 
-        // check the manifest out under the update lock, unless another process did while it waited
-        await using updater = await this.open();
+        // check the manifest out under a lock, unless another process did while it waited
+        await using lock = await files.lock(`${root}.lock`, "exclusive");
+        void lock;
         if (await files.exists(directory)) {
             return Toolchain.at(directory);
         }
@@ -540,7 +541,10 @@ export class Install {
         try {
             await Manifest.parse(text).checkout(
                 staging,
-                { blobs: updater.repository.blobs, sources: others.map(({ path }) => path) },
+                {
+                    blobs: Manifest.blobs(this.options.repository),
+                    sources: others.map(({ path }) => path),
+                },
                 environment,
             );
             await files.rename(staging, directory);

@@ -51,7 +51,7 @@ export class UpdateRepository {
         // locate the feed's blobs and metadata, and this cache's downloads
         this.environment = environment;
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-        this.blobs = new URL("targets/blobs/", url);
+        this.blobs = Manifest.blobs(url);
         this.downloads = join(directory, "downloads");
         this.locations = {
             metadataDir: join(directory, "metadata"),

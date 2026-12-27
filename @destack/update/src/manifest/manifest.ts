@@ -119,6 +119,11 @@ export class Manifest {
         this.links = links.toSorted((left, right) => compare(left.path, right.path));
     }
 
+    /** Find where a feed has the blobs of its manifests' files, each at its digest. */
+    static blobs(feed: URL): URL {
+        return new URL("targets/blobs/", feed);
+    }
+
     /** Parse a manifest's signed encoding, refusing an unsafe path. */
     static parse(text: string): Manifest {
         const parsed = ManifestDocument.safeParse(JSON.parse(text));

@@ -118,13 +118,13 @@ test("check a toolchain out once", async () => {
             .map((entry) => entry.name)
             .toSorted();
     try {
-        // check the first toolchain out from the feed, then reuse it
+        // check the first toolchain out from the feed by two callers at once, then reuse it
         await files.mkdir(resources, { recursive: true });
         const [both, alone, other] = toolchains;
         if (both === undefined || alone === undefined || other === undefined) {
             throw new TypeError("the scenario lists three toolchains");
         }
-        const first = await checkout(both);
+        const [first, joined] = await Promise.all([checkout(both), checkout(both)]);
         const reused = await checkout(both);
 
         // check the next two out with the feed's blobs gone, copying every file from the first
@@ -140,6 +140,7 @@ test("check a toolchain out once", async () => {
         );
         expect({
             first,
+            joined,
             reused,
             second,
             third,
@@ -149,6 +150,7 @@ test("check a toolchain out once", async () => {
             files: { second: await listed(second), third: await listed(third) },
         }).toEqual({
             first: directories[0],
+            joined: directories[0],
             reused: directories[0],
             second: directories[1],
             third: directories[2],
