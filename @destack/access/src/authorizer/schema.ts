@@ -71,7 +71,7 @@ const ACTOR_PRINCIPALS: readonly Policy[] = [
 export const LAG_BEATS = 3;
 
 /** How long an access replica stays live without a page: three 10-second beats, in ms. */
-const LAG_MILLISECONDS = LAG_BEATS * 10_000;
+export const LAG_MILLISECONDS = LAG_BEATS * 10_000;
 
 /** A caller's permitted rows of a set by position, and the next time they change. */
 export interface RowAccess {
