@@ -9,6 +9,9 @@ import {
     type Socket,
 } from "./socket/socket.ts";
 
+/** The null body statuses of the Fetch standard, for which Chromium still gives a stream. */
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
+
 /** A TLS client certificate a request presents (RFC 8705). */
 export interface ClientCertificate {
     /** The certificate chain in PEM. */
@@ -255,7 +258,7 @@ export const Network: {
                 });
 
             // answer a response without a body as it is
-            if (response.body === null) {
+            if (response.body === null || NULL_BODY_STATUSES.has(response.status)) {
                 return response;
             }
 
