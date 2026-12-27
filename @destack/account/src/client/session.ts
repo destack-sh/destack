@@ -58,7 +58,7 @@ export type SessionHost =
     | {
           /** The space, account or machine the host serves, which the token binds to. */
           readonly partition: PartitionId;
-          /** The root its packages mount under, or the directory finding a space's root. */
+          /** The root its packages mount under, or the directory finding a space's or a home's. */
           readonly url: string | Pick<Directory, "package">;
       };
 
@@ -145,9 +145,12 @@ export class Session<Principal extends Credential = Credential> {
         else if (typeof host.url === "string") {
             return { url: `${host.url}${PackageMount.path(packageId)}`, binding };
         }
-        // mount a space's package under the root its directory locates now
+        // mount a space's package, or an account's at its home, under the root its directory locates now
         else {
-            const spaceId = schema.identifier("space").parse(host.partition);
+            const { partition } = host;
+            const spaceId = account.identifies(partition)
+                ? Account.home(partition)
+                : schema.identifier("space").parse(partition);
             const now = this.environment.clock.now();
 
             return { url: await host.url.package(spaceId, packageId, now), binding };
