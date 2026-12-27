@@ -57,6 +57,7 @@ import { userContext, users } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { invitation, relationship } from "../access/index.ts";
 import { argument, plural, t } from "@destack/locale";
+import { PackageVersion } from "@destack/package";
 import { ObjectStore } from "../server/store.ts";
 
 /** The space containing the tasks. */
@@ -2000,4 +2001,40 @@ test("refuse unknown phases", () => {
         const methods = { archive: phases };
         task.implement({ methods }).requireValid();
     }).toThrow(new TypeError("a method's handler has no phase 'handler'"));
+});
+
+test("refuse a method that its server does not authorize", () => {
+    // declare a scoped query that only its server decides
+    const letter = defineObject(
+        {
+            name: "letter",
+            plural: "letters",
+            title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+            scope: space,
+            fields: { text: field.string() },
+            access: { permissions: { read: none() } },
+        },
+        (declared) => ({
+            measure: declared.query({
+                title: t.context("action")`Count`,
+                permission: "read",
+                target: "scope",
+                authorization: "server",
+                output: schema.number(),
+            }),
+        }),
+        {
+            package: PackageVersion.parse({
+                id: "package-01996ab0-0000-7000-8000-0000000000f7",
+                name: "@example/letters",
+                version: "2026.10.0",
+            }),
+        },
+    );
+
+    // refuse a handler without the phase
+    expect(() => {
+        const measure = { handle: async () => await Promise.resolve(1) };
+        letter.implement({ methods: { measure } }).requireValid();
+    }).toThrow(new TypeError("a method that its server authorizes needs an authorize phase"));
 });

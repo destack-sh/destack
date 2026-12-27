@@ -315,8 +315,8 @@ export interface CustomDefinition<
     readonly target?: Target;
     /** What decides a scoped method beside its scope: by default, what its input gives. */
     readonly selected?: ScopeSelection;
-    /** How a scoped method is decided: on its scope, or as a create of its type. */
-    readonly authorization?: "scope" | "create";
+    /** How a scoped method is decided: on its scope, as a create of its type, or by its server. */
+    readonly authorization?: "scope" | "create" | "server";
     /** The condition its target meets, offered and run only on objects that meet it. */
     readonly where?: JsonCondition;
     /** The inverse method name, or a function deriving inverse calls. */
@@ -1149,35 +1149,46 @@ export class MethodBuilder<
                       // decide it as a creation of the type, under its create permission
                       authorize: (context: MethodCall) => context.authorizeCreate(),
                   }
-                : isScoped
+                : isScoped && authorization === "server"
                   ? {
-                        authorize: (context: MethodCall) => context.authorizeScoped(selected),
-                        // decide a plain query on its scope, else on the columns it writes or selects
-                        validate: (object: ObjectType) => {
-                            // refuse a field that the type or the input lacks
-                            const listed = typeof selected === "object" ? selected : [];
-                            const given =
-                                input === undefined
-                                    ? {}
-                                    : InputSchema.fields(InputSchema.of(input)).shape;
-                            const unknown = listed.find(
-                                (name) =>
-                                    object.fields[name] === undefined ||
-                                    !Object.hasOwn(given, name),
-                            );
-                            if (unknown !== undefined) {
-                                throw new TypeError(
-                                    `object '${object.name}' scoped method is invalid: selects the unknown field '${unknown}'`,
-                                );
-                            }
-                            requireScoped(
-                                object,
-                                definition.permission,
-                                mutates || selected !== undefined ? "columns" : "scope",
-                            );
-                        },
+                        // refuse every call until a server decides it
+                        authorization,
+                        authorize: () =>
+                            Promise.reject(
+                                new TypeError(
+                                    "a method that its server authorizes needs an authorize phase",
+                                ),
+                            ),
                     }
-                  : {}),
+                  : isScoped
+                    ? {
+                          authorize: (context: MethodCall) => context.authorizeScoped(selected),
+                          // decide a plain query on its scope, else on the columns it writes or selects
+                          validate: (object: ObjectType) => {
+                              // refuse a field that the type or the input lacks
+                              const listed = typeof selected === "object" ? selected : [];
+                              const given =
+                                  input === undefined
+                                      ? {}
+                                      : InputSchema.fields(InputSchema.of(input)).shape;
+                              const unknown = listed.find(
+                                  (name) =>
+                                      object.fields[name] === undefined ||
+                                      !Object.hasOwn(given, name),
+                              );
+                              if (unknown !== undefined) {
+                                  throw new TypeError(
+                                      `object '${object.name}' scoped method is invalid: selects the unknown field '${unknown}'`,
+                                  );
+                              }
+                              requireScoped(
+                                  object,
+                                  definition.permission,
+                                  mutates || selected !== undefined ? "columns" : "scope",
+                              );
+                          },
+                      }
+                    : {}),
             ...(inverse === undefined
                 ? {}
                 : {

@@ -296,6 +296,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly execute: (this: Method, context: MethodCall) => Promise<unknown>;
     /** Authorize a call before its external work, where it executes. */
     readonly authorize?: (context: MethodCall) => Promise<void>;
+    /** Whether only an authorize phase decides the method, absent once it has one. */
+    readonly authorization?: "server";
     /** Relate a new object to its owner and the subjects it starts with, for creations. */
     readonly relate?: (
         context: MethodCall,
@@ -697,6 +699,8 @@ export const Method = {
             throw new TypeError("a method confirming or cancelling work needs a prepare phase");
         } else if (typed.prepare !== undefined && declared.prepared === undefined) {
             throw new TypeError("a method with a prepare phase must declare prepared work");
+        } else if (declared.authorization === "server" && typed.authorize === undefined) {
+            throw new TypeError("a method that its server authorizes needs an authorize phase");
         }
 
         // run each phase on the call as the method types it
@@ -705,11 +709,12 @@ export const Method = {
         // authorize by the method's authorization first, then by the handler's
         const wrapped = handling.handle;
         const outer = handling.authorize;
+        const first = declared.authorization === "server" ? undefined : declared.authorize;
         const authorize =
-            declared.authorize === undefined && outer === undefined
+            first === undefined && outer === undefined
                 ? undefined
                 : async (context: MethodCall) => {
-                      await declared.authorize?.(context);
+                      await first?.(context);
                       await outer?.(context);
                   };
         // relate the creator, then the handler's subjects
@@ -722,7 +727,7 @@ export const Method = {
                           await declared.relate?.(context, object),
                           await inner(context, object),
                       );
-        const { source, ...unsourced } = declared;
+        const { source, authorization: _authorization, ...unsourced } = declared;
         const wrapping: Method<Configuration> = {
             ...unsourced,
             phases:

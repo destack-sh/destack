@@ -1607,19 +1607,25 @@ export class MethodCall<
         }
     }
 
+    /** Require the create permission of a type in the call's scope. */
+    async requireCreation(this: MethodCall, object: ObjectType): Promise<void> {
+        const creation = new MethodCall<MethodConfiguration, unknown, undefined, undefined>({
+            ...this.#fields,
+            object,
+            name: "create",
+            method: object.method("create"),
+            input: { scope: this.scope },
+            id: undefined,
+            target: undefined,
+        });
+        await creation.#requireCreatable();
+    }
+
     /** Require the add permission on an object's new parent, or on the scope for none. */
     async requireReceiving(this: MethodCall, parent: ObjectReference | undefined): Promise<void> {
         // require the scope to take the object as it takes a new one
         if (parent === undefined) {
-            const creation = new MethodCall<MethodConfiguration, unknown, undefined, undefined>({
-                ...this.#fields,
-                name: "create",
-                method: this.object.method("create"),
-                input: { scope: this.scope },
-                id: undefined,
-                target: undefined,
-            });
-            await creation.#requireCreatable();
+            await this.requireCreation(this.object);
 
             return;
         }
