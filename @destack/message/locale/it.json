@@ -28,12 +28,6 @@
             "locations": ["src/package.ts"],
             "translation": "Invia messaggi su un canale, via email, push, webhook o a un desktop."
         },
-        "3r7s75hff9j62": {
-            "source": "Receive",
-            "context": "action",
-            "locations": ["src/object/message.ts"],
-            "translation": "Ricevi"
-        },
         "3vu1ub5pcebzi": {
             "source": [
                 ".input {$count :number}",

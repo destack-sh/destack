@@ -28,12 +28,6 @@
             "locations": ["src/package.ts"],
             "translation": "Verzend berichten via een kanaal, e-mail, push, webhook of naar een desktop."
         },
-        "3r7s75hff9j62": {
-            "source": "Receive",
-            "context": "action",
-            "locations": ["src/object/message.ts"],
-            "translation": "Ontvangen"
-        },
         "3vu1ub5pcebzi": {
             "source": [
                 ".input {$count :number}",

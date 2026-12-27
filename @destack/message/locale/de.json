@@ -28,12 +28,6 @@
             "locations": ["src/package.ts"],
             "translation": "Sende Nachrichten über einen Kanal, per E-Mail, Push, Webhook oder an einen Desktop."
         },
-        "3r7s75hff9j62": {
-            "source": "Receive",
-            "context": "action",
-            "locations": ["src/object/message.ts"],
-            "translation": "Empfangen"
-        },
         "3vu1ub5pcebzi": {
             "source": [
                 ".input {$count :number}",

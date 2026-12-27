@@ -238,7 +238,7 @@ export const message = defineObject(
             }),
         }),
         /** Record a desktop client showing a sent message, as its receipt. */
-        receive: method.mutation({ title: t.context("action")`Receive`, permission: "read" }),
+        receive: method.mutation({ permission: "read" }),
     }),
 );
 /** A message as its table stores it. */
