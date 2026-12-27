@@ -138,17 +138,18 @@ export class CommandFlagSet {
     static options(set: FlagSet): Readonly<Record<string, CommandOption>> {
         const options: Record<string, CommandOption> = {};
         for (const flag of CommandFlagSet.#own(set).flags) {
-            // describe the flag
+            // describe the flag, which repeats for each passage of a text
             const { description, argument } = flag.usage(TERMINAL_SOURCE);
+            const type = set.requirement === "replacements" ? "strings" : "string";
             options[flag.name] =
                 argument === undefined
                     ? { type: "boolean", description, isNegatable: true }
-                    : { type: "string", description, argument };
+                    : { type, description, argument };
 
             // offer rich text from a file too
             if (isRichText(flag)) {
                 options[fileOption(flag)] = {
-                    type: "string",
+                    type,
                     description: `The file to read --${flag.name} from, - for stdin`,
                     argument: "path",
                 };
@@ -167,14 +168,16 @@ export class CommandFlagSet {
         // find the options given as files
         const given = this.set.flags.filter(isRichText).flatMap((flag) => {
             const name = fileOption(flag);
-            const path = CommandOption.string(options[name], name);
+            const paths = this.#isRepeated
+                ? CommandOption.strings(options[name], name)
+                : [CommandOption.string(options[name], name) ?? []].flat();
 
-            return path === undefined ? [] : [{ flag, name, path }];
+            return paths.length === 0 ? [] : [{ flag, name, paths }];
         });
 
         // refuse a text given twice, and a second reader of standard input
         const twice = given.find(({ flag }) => options[flag.name] !== undefined);
-        const paths = [options["input"], ...given.map(({ path }) => path)];
+        const paths = [options["input"], ...given.flatMap((each) => each.paths)];
         const readers = paths.filter((path) => path === STDIN_VALUE);
         if (twice !== undefined) {
             throw CliError.of(
@@ -189,9 +192,12 @@ export class CommandFlagSet {
         }
 
         // read each file as its flag's text
-        const texts: Record<string, string> = {};
-        for (const { flag, name, path } of given) {
-            texts[flag.name] = await CommandOption.file(path, name, environment, terminal);
+        const texts: Record<string, string | readonly string[]> = {};
+        for (const { flag, name, paths: each } of given) {
+            const read = await Promise.all(
+                each.map((path) => CommandOption.file(path, name, environment, terminal)),
+            );
+            texts[flag.name] = this.#isRepeated ? read : read.join("");
         }
 
         return { ...options, ...texts };
@@ -205,7 +211,9 @@ export class CommandFlagSet {
     /** Parse the given flags and revision option once for one or more calls. */
     async parse(options: CommandCall["options"]): Promise<JsonObject> {
         // read the flags, and the revision the change expects
-        const read = await this.set.parse(CommandFlagSet.#given(options), this.context);
+        const read = this.#isRepeated
+            ? await this.set.replacements(CommandFlagSet.#repeated(options), this.context)
+            : await this.set.parse(CommandFlagSet.#given(options), this.context);
         const written = CommandOption.string(options["revision"], "revision");
         const revision =
             written === undefined ? {} : { revision: CommandFlagSet.#revision(written) };
@@ -337,6 +345,20 @@ export class CommandFlagSet {
                 typeof value === "string" || typeof value === "boolean" ? [[name, value]] : [],
             ),
         );
+    }
+
+    /** Read the texts of each repeated option. */
+    static #repeated(options: CommandCall["options"]): Record<string, readonly string[]> {
+        return Object.fromEntries(
+            Object.entries(options).flatMap(([name, value]) =>
+                typeof value === "object" ? [[name, value]] : [],
+            ),
+        );
+    }
+
+    /** Whether each flag repeats, once for each passage of a text. */
+    get #isRepeated(): boolean {
+        return this.set.requirement === "replacements";
     }
 
     /** Write the flags' values over a JSON input, nested objects member by member. */

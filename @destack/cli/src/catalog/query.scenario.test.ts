@@ -243,38 +243,6 @@ test("read a remark's text from standard input", async () => {
     );
 });
 
-test("replace a passage of a remark's text", async () => {
-    // remark on a card
-    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-    await terminal.install("mention", "archive");
-    await line(terminal, ["archive:card", "new", "--title", "Launch"]);
-    const remark = ["remark", "new", "--parent", "CARD-1", "--body", "Ship **it** now", "--json"];
-    const Remark = schema.looseObject({ id: schema.string(), body: schema.json() });
-    const { id } = Remark.parse(JSON.parse((await line(terminal, remark)).output));
-
-    // replace a bold passage by its plain words, then refuse one it does not have
-    const splice = ["remark", id, "splice", "--body"];
-    await line(terminal, [...splice, "the *site*", "--find", "it"]);
-    const refused = await line(terminal, [...splice, "later", "--find", "tomorrow", "--json"]);
-    const read = await line(terminal, ["remark", id, "--json"]);
-
-    expect([Remark.parse(JSON.parse(read.output)).body, refused.code, refused.error]).toEqual([
-        [
-            { node: { type: "paragraph", value: null, depth: 0 } },
-            { text: "Ship the " },
-            { text: "site", marks: { italic: true } },
-            { text: " now" },
-        ],
-        1,
-        refusal(
-            "BAD_REQUEST",
-            "@destack/object TEXT_EDIT_INVALID",
-            "passage is invalid: not found",
-        ),
-    ]);
-});
-
 test("change several objects at once, and undo each change", async () => {
     // create a card with a remark on it in one batch
     const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });

@@ -24,6 +24,7 @@ import {
     QueryPhase,
     QueryTime,
     RelationGraph,
+    Undo,
 } from "@destack/object";
 import { principal } from "@destack/access";
 import {
@@ -1622,6 +1623,15 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                 const edited = present(target, `the ${noun.name} to edit`);
                 const action = kind === "splice" ? "Edited" : "Replaced";
                 await reportTexts(noun, edited, texts, action, remote, context);
+            }
+
+            // name the blocks a splice removed with its replacements
+            const removed =
+                kind === "splice"
+                    ? flags.removals(nth(texts, 0), Undo.parse(result), flagSet.context)
+                    : undefined;
+            if (removed !== undefined) {
+                await context.terminal.print(`Removed ${removed}`);
             }
 
             // tell a person how to take it back
