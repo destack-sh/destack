@@ -533,14 +533,15 @@ test("grant machine tokens anywhere", async () => {
     await place(accounts, owner, served, cloud.machineId);
 
     expect([
-        // grant tokens in any machine's partition and in any space
+        // grant tokens in any machine's partition, in any space and in any account
         await grant(accounts, laptop, laptop.machineId),
         await grant(accounts, laptop, served),
         await grant(accounts, cloud, served),
         await grant(accounts, laptop, Account.home(ids.account)),
         await grant(accounts, laptop, await accounts.platformHome()),
         await grant(accounts, laptop, cloud.machineId),
-    ]).toEqual(["done", "done", "done", "done", "done", "done"]);
+        await grant(accounts, laptop, ids.account),
+    ]).toEqual(["done", "done", "done", "done", "done", "done", "done"]);
 });
 
 test("grant a space a token", async () => {

@@ -30,13 +30,16 @@ const SPACE_IDENTIFIER = schema.identifier("space");
 /** The identifier schema of machines. */
 const MACHINE_IDENTIFIER = schema.identifier("machine");
 
+/** The identifier schema of accounts. */
+const ACCOUNT_IDENTIFIER = schema.identifier("account");
+
 /** A jwt-bearer request: the assertion, the package and the partition the token acts in. */
 const BearerRequest = schema.looseObject({
     /** The key-signed assertion. */
     assertion: schema.string().min(1),
     /** The package the token is for, as its resource (RFC 8707). */
     resource: schema.string().min(1),
-    /** The partition the call goes to: a space the machine serves, its own partition, or none. */
+    /** The partition the call goes to: a space, an account, a machine, or none. */
     partition: PartitionId.exactOptional(),
     /** The lifetime asked for in seconds, which the issuer bounds (Kubernetes TokenRequest). */
     expiration_seconds: schema
@@ -109,24 +112,25 @@ export function bearerGrant(options: BearerOptions): GrantType {
                       .catch((error: unknown) => BearerGrant.refusal(error))
               ).authentication;
 
-        // read where the subject may act: a machine in machines and spaces, a space or client in spaces, an installation in its space
+        // read where the subject may act: a machine in machines, spaces and accounts, a space or client in spaces, an installation in its space
         const { subject } = asserted;
         const isMachine = principal.machine.is(subject);
         const isSpaceActor =
             isMachine || principal.space.is(subject) || principal.client.is(subject);
         const isSpace = SPACE_IDENTIFIER.safeParse(partition).success;
         const isMachinePartition = MACHINE_IDENTIFIER.safeParse(partition).success;
+        const isAccount = ACCOUNT_IDENTIFIER.safeParse(partition).success;
         const isInstallationSpace = !isSpaceActor && subject.scope === partition;
 
         // refuse any other partition
         if (
             partition !== undefined &&
-            !(isMachine && isMachinePartition) &&
+            !(isMachine && (isMachinePartition || isAccount)) &&
             !(isSpaceActor && isSpace) &&
             !isInstallationSpace
         ) {
             const scopes = isMachine
-                ? "machines and spaces"
+                ? "machines, spaces and accounts"
                 : isSpaceActor
                   ? "spaces"
                   : "its space";
