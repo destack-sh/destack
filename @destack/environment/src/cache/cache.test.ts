@@ -1,6 +1,5 @@
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
-import { TelemetryScope } from "@destack/telemetry";
 import { Cache } from "./cache.ts";
 
 /** Open a cache of text weighed by its length. */
@@ -11,7 +10,7 @@ function textCache(capacity: number): Cache<string> {
         name: "test_text",
         capacity,
         weigh: (_key, value) => value.length,
-        scope: TelemetryScope.of(import.meta.destack.package, telemetry),
+        telemetry,
     });
 }
 

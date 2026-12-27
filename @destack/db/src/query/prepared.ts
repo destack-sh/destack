@@ -1,4 +1,3 @@
-import type { TelemetryScope } from "@destack/telemetry";
 import {
     fill,
     inline,
@@ -22,7 +21,7 @@ import type { ColumnCipher } from "../database/encryption.ts";
 import { Projection, type Selection } from "./selection.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import type { Namespace } from "./namespace.ts";
-import { Cache } from "../cache/cache.ts";
+import { Cache, type Telemetry } from "@destack/environment";
 
 /** The weighted prepared query cache budget per connection, in bytes of SQL, keys and slots. */
 const PREPARED_QUERY_BYTES = 131_072;
@@ -131,7 +130,7 @@ export class PreparedQueryCache {
     #next = 0;
 
     /** Create the prepared queries of a connection, counted as the prepared query cache. */
-    constructor(scope: TelemetryScope) {
+    constructor(telemetry: Pick<Telemetry, "meters">) {
         this.#queries = new Cache({
             name: "prepared_query",
             capacity: PREPARED_QUERY_BYTES,
@@ -140,7 +139,7 @@ export class PreparedQueryCache {
                     key.length + query.template.text.length + query.slots.length * 32,
                     PREPARED_QUERY_FLOOR,
                 ),
-            scope,
+            telemetry,
         });
     }
 

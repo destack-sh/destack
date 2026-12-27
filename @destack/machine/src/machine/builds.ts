@@ -1,4 +1,4 @@
-import { Cache } from "@destack/db";
+import { Cache, type Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
 import type * as packageRuntime from "@destack/package/runtime";
@@ -212,8 +212,12 @@ export interface BuildCacheOptions {
 /** Machine-wide cache of releases, images, manifests, object types, bundles and import maps. */
 export class BuildCache {
     /** Create an empty type cache shared across a process or isolate. */
-    static typeCache(scope: TelemetryScope): Cache<Promise<readonly ObjectType[]>> {
-        return new Cache({ name: "machine_types", capacity: DECLARED_IMAGES, scope });
+    static typeCache(telemetry: Pick<Telemetry, "meters">): Cache<Promise<readonly ObjectType[]>> {
+        return new Cache({
+            name: "machine_types",
+            capacity: DECLARED_IMAGES,
+            telemetry,
+        });
     }
 
     /** The machine's build store. */
@@ -251,16 +255,17 @@ export class BuildCache {
         this.distribution = options.distribution;
         this.targets = options.targets;
         this.destack = options.destack;
-        this.#types = options.types ?? BuildCache.typeCache(options.scope);
+        const { telemetry } = options.store.environment;
+        this.#types = options.types ?? BuildCache.typeCache(telemetry);
         this.#images = new Cache({
             name: "machine_images",
             capacity: DECLARED_IMAGES,
-            scope: options.scope,
+            telemetry,
         });
         this.#dependencies = new Cache({
             name: "machine_dependencies",
             capacity: RESOLVED_DEPENDENCIES,
-            scope: options.scope,
+            telemetry,
         });
     }
 

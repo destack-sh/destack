@@ -11,5 +11,6 @@ export * from "./opener/index.ts";
 export * from "./compression/index.ts";
 export * from "./pipe/index.ts";
 export * from "./telemetry/index.ts";
+export * from "./cache/index.ts";
 export * from "./worker/index.ts";
 export * from "./environment/index.ts";

@@ -1,5 +1,4 @@
 import { Address } from "@destack/resource";
-import { Cache } from "../cache/cache.ts";
 import {
     type StatementTemplate,
     type DriverStatement,
@@ -10,7 +9,7 @@ import {
     sql,
     type SQLWrapper,
 } from "../sql/index.ts";
-import type { Clock, Environment } from "@destack/environment";
+import { Cache, type Clock, type Environment } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
 import { Digest, schema, Version } from "@destack/schema";
 import {
@@ -1252,7 +1251,7 @@ export class DatabaseConnectionState {
             unit: "{retry}",
             attributes: { "db.namespace": "bounded" },
         });
-        this.preparedQueries = new PreparedQueryCache(this.scope);
+        this.preparedQueries = new PreparedQueryCache(options.environment.telemetry);
         this.templates = new Cache({
             name: "template",
             capacity: TEMPLATE_BYTES,
@@ -1261,7 +1260,7 @@ export class DatabaseConnectionState {
                     key.length + template.text.length + template.parameters.length * 32,
                     TEMPLATE_ENTRY_FLOOR,
                 ),
-            scope: this.scope,
+            telemetry: options.environment.telemetry,
         });
         this.declaredReplicas = new Set(options.replicated);
         this.#replicated = this.declaredReplicas;

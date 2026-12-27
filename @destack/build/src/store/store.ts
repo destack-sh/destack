@@ -1,4 +1,4 @@
-import { type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
+import { Cache, type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
 import { Digest, found, nth, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
@@ -11,7 +11,6 @@ import {
     or,
     type SQLWrapper,
     BLOB_TABLES,
-    Cache,
 } from "@destack/db";
 import type { BlobLease, BlobStore, DatabaseConnection } from "@destack/db/database";
 import { type DependencyRelease, graph, type PackageId } from "@destack/package";
@@ -191,7 +190,7 @@ export class BuildStore<
         this.#manifests = new Cache({
             name: "build_manifest",
             capacity: MANIFESTS,
-            scope: this.scope,
+            telemetry: options.environment.telemetry,
         });
         this.cache = new BuildCache(this);
     }

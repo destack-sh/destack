@@ -1,7 +1,6 @@
 import { nth, found, present } from "@destack/schema";
 import {
     and,
-    Cache,
     Key,
     TABLE,
     type Table,
@@ -16,7 +15,6 @@ import {
     type Watermark,
 } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
-import { TelemetryScope } from "@destack/telemetry";
 import { SyncError } from "../error/error.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import type { Encoding } from "../dataflow/sink.ts";
@@ -37,7 +35,7 @@ import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
 import { PAGE_SIZE } from "../dataflow/selection.ts";
 import { Run } from "../dataflow/run.ts";
 import { Memo, type RunCache, type Window } from "../dataflow/cache.ts";
-import { Clock, Notify, type Scheduler, Telemetry, abortable } from "@destack/environment";
+import { Cache, Clock, Notify, type Scheduler, Telemetry, abortable } from "@destack/environment";
 
 /** The default count of recent changes a feed stores in memory. */
 const FEED_CHANGES = 10_000;
@@ -173,10 +171,7 @@ export class Feed implements RunCache {
             name: "feed_rows",
             capacity: ROW_CHARACTERS,
             weigh: Feed.#weigh,
-            scope: TelemetryScope.of(
-                import.meta.destack.package,
-                database.state.environment.telemetry,
-            ),
+            telemetry: database.state.environment.telemetry,
         });
         this.windows = new Memo<Promise<Window>>(MEMO_SEQUENCES);
         this.encodings = new Memo<Encoding>(MEMO_SEQUENCES);

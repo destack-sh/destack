@@ -12,7 +12,7 @@ import { Change } from "./change.ts";
 import { Order, type OrderBy, type OrderRange } from "../query/order.ts";
 import { Namespace, type Extras } from "../query/namespace.ts";
 import { Expression, type RelationReader } from "../expression/expression.ts";
-import type { Cache } from "../cache/cache.ts";
+import type { Cache } from "@destack/environment";
 import { TABLE, Table, type RowImage } from "../table/table.ts";
 import {
     latestOf,

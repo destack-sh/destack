@@ -1,7 +1,6 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
-import { type Environment, type Scheduler, SpanPath } from "@destack/environment";
+import { Cache, type Environment, type Scheduler, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
-import { Cache } from "../cache/cache.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { DriverValue } from "../table/column.ts";
 import type { SqlLimits } from "../database/session.ts";
@@ -99,7 +98,7 @@ export class SqliteStatementCache<Statement> {
             name: "statement",
             capacity: PREPARED_SQL_BYTES,
             weigh: (sql) => Math.max(sql.length, PREPARED_STATEMENT_FLOOR),
-            scope: TelemetryScope.of(import.meta.destack.package, environment.telemetry),
+            telemetry: environment.telemetry,
             evicted: finalize,
         });
     }

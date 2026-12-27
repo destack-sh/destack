@@ -18,7 +18,6 @@ import {
     type Scheduler,
     TaskGroup,
 } from "@destack/environment";
-import { TelemetryScope } from "@destack/telemetry";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { Refusal } from "./refusal.ts";
 import type { Connector, Plan } from "@destack/resource";
@@ -1409,12 +1408,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 },
                 storage: spaces,
                 builds,
-                types: Machine.typeCache(
-                    TelemetryScope.of(
-                        import.meta.destack.package,
-                        simulation.environment(test.id).telemetry,
-                    ),
-                ),
+                types: Machine.typeCache(simulation.environment(test.id).telemetry),
                 targets: ["bun", "browser"],
                 roles: changed.roles ?? ["host", "runner"],
                 isEnforcingEntitlements: changed.isEnforcingEntitlements ?? false,

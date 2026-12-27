@@ -1,10 +1,8 @@
-import type { TelemetryScope } from "@destack/telemetry";
+import { ENVIRONMENT_SCOPE } from "../telemetry/runner.ts";
+import type { Telemetry } from "../telemetry/telemetry.ts";
 
 /** How a cache answered a take: a stored value, a read already running, or a new value. */
-const CACHE_RESULTS = ["hit", "shared", "miss"] as const;
-
-/** How a cache answered a take. */
-export type CacheResult = (typeof CACHE_RESULTS)[number];
+export type CacheResult = "hit" | "shared" | "miss";
 
 /** Values by key up to a total weight, the least recently used dropped first, counted by name. */
 export class Cache<Value> {
@@ -36,14 +34,14 @@ export class Cache<Value> {
         /** The most weight the stored values have together. */
         readonly capacity: number;
         /** The telemetry counting its takes and evictions. */
-        readonly scope: TelemetryScope;
+        readonly telemetry: Pick<Telemetry, "meters">;
         /** Weigh a value and its key, one by default. */
         readonly weigh?: (key: string, value: Value) => number;
         /** Release a value dropped past the capacity. */
         readonly evicted?: (value: Value) => void;
     }) {
         // take the bounds, and declare the takes and evictions by the cache's name
-        const { name, scope } = options;
+        const { name, telemetry } = options;
         this.#capacity = options.capacity;
         this.#weigh = options.weigh ?? (() => 1);
         this.#evicted = options.evicted;
@@ -53,14 +51,9 @@ export class Cache<Value> {
             shared: { "destack.cache.name": name, "destack.cache.result": "shared" },
             miss: { "destack.cache.name": name, "destack.cache.result": "miss" },
         };
-        this.#requests = scope.metric.counter("destack.cache.requests", {
-            unit: "{request}",
-            attributes: { "destack.cache.name": [name], "destack.cache.result": CACHE_RESULTS },
-        });
-        this.#evictions = scope.metric.counter("destack.cache.evictions", {
-            unit: "{entry}",
-            attributes: { "destack.cache.name": [name] },
-        });
+        const meter = telemetry.meters.getMeter(ENVIRONMENT_SCOPE);
+        this.#requests = meter.createCounter("destack.cache.requests", { unit: "{request}" });
+        this.#evictions = meter.createCounter("destack.cache.evictions", { unit: "{entry}" });
     }
 
     /** Read a key's value, marking it used last. */

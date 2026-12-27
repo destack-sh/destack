@@ -8,11 +8,9 @@ import { Order } from "../query/order.ts";
 import { LogColumn, LogPosition } from "./position.ts";
 import type { Snapshot, Visibility } from "./snapshot.ts";
 import { Key } from "../query/key.ts";
-import { Cache } from "../cache/cache.ts";
-import { TelemetryScope } from "@destack/telemetry";
 import { ReadSet } from "./commit.ts";
 import { testSimulation } from "@destack/test/world";
-import type { Environment } from "@destack/environment";
+import { Cache, type Environment } from "@destack/environment";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
 import { nth, schema } from "@destack/schema";
 
@@ -21,9 +19,7 @@ const WRITES = 120;
 
 /** Open a cache of rows for up to a number of lookups. */
 function rowCache(environment: Environment, capacity: number): Cache<readonly Row[]> {
-    const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-
-    return new Cache({ name: "test_rows", capacity, scope });
+    return new Cache({ name: "test_rows", capacity, telemetry: environment.telemetry });
 }
 
 /** The writes between two sampled positions, sampling 20 of the 120. */

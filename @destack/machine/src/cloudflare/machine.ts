@@ -1,4 +1,3 @@
-import { TelemetryScope } from "@destack/telemetry";
 import type { HealthState } from "@destack/object/server";
 import type * as Cloudflare from "@cloudflare/workers-types";
 import { Directory, MachineKey } from "@destack/account/client";
@@ -319,9 +318,7 @@ export class CloudflareMachine {
 
     /** Share the object types images declare between the isolate's space objects. */
     types(): ReturnType<typeof BuildCache.typeCache> {
-        types ??= BuildCache.typeCache(
-            TelemetryScope.of(import.meta.destack.package, this.environment.telemetry),
-        );
+        types ??= BuildCache.typeCache(this.environment.telemetry);
 
         return types;
     }

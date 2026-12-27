@@ -25,9 +25,10 @@ import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
 import { Identity, Key, placement } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import { Cache, eq, Table, type SelectRecord } from "@destack/db";
+import { eq, Table, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot, Following, Alarm } from "@destack/db/database";
 import {
+    type Cache,
     type Environment,
     type FetchOptions,
     copyRequest,
@@ -35,6 +36,7 @@ import {
     HostAddress,
     Once,
     abortable,
+    type Telemetry,
     WebSocketUpgrade,
 } from "@destack/environment";
 import type { Keyring } from "@destack/identity";
@@ -289,8 +291,8 @@ export class Machine {
     readonly traffic = new Traffic();
 
     /** Create the cache of the object types images declare, which machines of one process share. */
-    static typeCache(scope: TelemetryScope): Cache<Promise<readonly ObjectType[]>> {
-        return BuildCache.typeCache(scope);
+    static typeCache(telemetry: Pick<Telemetry, "meters">): Cache<Promise<readonly ObjectType[]>> {
+        return BuildCache.typeCache(telemetry);
     }
 
     /** Serve spaces with a machine's identity, its storage and its runtimes. */

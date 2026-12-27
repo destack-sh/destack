@@ -444,12 +444,7 @@ export class Computer implements AsyncDisposable {
                         ),
                     storage: spaces,
                     builds,
-                    types: Machine.typeCache(
-                        TelemetryScope.of(
-                            import.meta.destack.package,
-                            options.environment.telemetry,
-                        ),
-                    ),
+                    types: Machine.typeCache(options.environment.telemetry),
                     targets: COMPUTER_RUNTIMES,
                     roles: options.roles ?? ["host", "runner"],
                     isEnforcingEntitlements: false,
