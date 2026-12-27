@@ -30,6 +30,9 @@ export const LIFETIME_DAYS = { targets: 365, snapshot: 14, timestamp: 14 } as co
 /** The directory of the blobs of releases and toolchains in a repository, each at its digest. */
 export const BLOBS = "targets/blobs/";
 
+/** The directory of the packs of toolchains in a repository, each at its manifest's digest. */
+export const PACKS = "targets/packs/";
+
 /** Keys authorized to publish routine release metadata. */
 export interface ReleaseKeys extends RenewalKeys {
     /** Authorize distribution files. */
@@ -176,7 +179,7 @@ async function readRepository(
     return { root, timestamp, snapshot, targets };
 }
 
-/** List the paths of the blobs that a repository's releases and their toolchains need. */
+/** List the paths of the blobs and packs that a repository's releases and toolchains need. */
 async function listBlobs(
     directory: string,
     targets: Targets,
@@ -202,7 +205,8 @@ async function listBlobs(
         }
         const toolchain = Manifest.parse(await readBlob(directory, file.digest, environment));
 
-        // take the blobs of both
+        // take the toolchain's pack, and the blobs of both
+        paths.add(`${PACKS}${file.digest}`);
         for (const each of [...release.files, ...toolchain.files]) {
             paths.add(`${BLOBS}${each.digest}`);
         }
@@ -326,7 +330,7 @@ async function createRepository(
     return await writeMetadata(directory, revision, root, keys, targets, environment);
 }
 
-/** Write a toolchain's blobs, refusing files other than its manifest lists. */
+/** Write a toolchain's blobs and its pack, refusing files other than its manifest lists. */
 async function writeToolchain(
     toolchain: Extract<Distribution, { kind: "toolchain" }>,
     targets: string,
@@ -341,7 +345,23 @@ async function writeToolchain(
         );
     }
 
-    await writeBlobs(toolchain.manifest, toolchain.directory, targets, environment);
+    // write its files' blobs
+    const { manifest, directory } = toolchain;
+    await writeBlobs(manifest, directory, targets, environment);
+
+    // write its pack, compressed beside its address and renamed in when complete
+    const { compression, crypto, files } = environment;
+    const packs = join(targets, "packs");
+    const pack = join(packs, await Digest.of(manifest.encode(), crypto));
+    const staging = `${pack}.partial`;
+    await files.mkdir(packs, { recursive: true });
+    await files.remove(staging, { force: true });
+    {
+        await using written = await files.open(staging, { write: true, createNew: true });
+        const packed = Pipe.through(manifest.pack(directory, files), compression.compress("gzip"));
+        await Pipe.to(packed, written.writable());
+    }
+    await files.rename(staging, pack);
 }
 
 /** Write a manifest's blobs from a directory, each file gzipped at its digest, and its file. */

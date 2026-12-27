@@ -1,14 +1,18 @@
-import { type Environment, FileSystemError, Pipe, SpanPath } from "@destack/environment";
-import { Digest, schema } from "@destack/schema";
+import {
+    type Environment,
+    type FileSystem,
+    FileSystemError,
+    Pipe,
+    REQUEST_TIMEOUT_MILLISECONDS,
+    SpanPath,
+} from "@destack/environment";
+import { Digest, found, schema } from "@destack/schema";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CALL_ERROR_STATUSES } from "@destack/error";
 import { UpdateError } from "../error/error.ts";
 
 /** The files a checkout writes at once, as HTTP/2 multiplexes their fetches over one connection. */
 const CONCURRENCY = 16;
-
-/** The longest a blob's fetch takes, in milliseconds: 5 minutes, the 120 MB runtime at 0.4 MB/s. */
-const FETCH_TIMEOUT_MILLISECONDS = 300_000;
 
 /** The span total of the bytes a checkout copies from a source, as the files' sizes add up. */
 const COPIED = "destack.update.download.copied";
@@ -124,6 +128,11 @@ export class Manifest {
         return new URL("targets/blobs/", feed);
     }
 
+    /** Find where a feed has its toolchains' packs, each at its manifest's digest. */
+    static packs(feed: URL): URL {
+        return new URL("targets/packs/", feed);
+    }
+
     /** Parse a manifest's signed encoding, refusing an unsafe path. */
     static parse(text: string): Manifest {
         const parsed = ManifestDocument.safeParse(JSON.parse(text));
@@ -212,6 +221,76 @@ export class Manifest {
         return JSON.stringify({ files: this.files, links: this.links });
     }
 
+    /** Read a directory's files as the manifest's pack: their bytes in order, each digest once. */
+    async *pack(directory: string, files: FileSystem): AsyncIterable<Uint8Array> {
+        for (const file of this.#distinct().values()) {
+            await using handle = await files.open(join(directory, file.path), { read: true });
+            yield* handle.readable();
+        }
+    }
+
+    /** Check the manifest out into a directory from its pack in a feed, verifying each file. */
+    async unpack(directory: string, feed: URL, environment: Environment<"files">): Promise<void> {
+        // fetch the pack at the manifest's digest
+        const { compression, crypto, files } = environment;
+        const digest = await Digest.of(this.encode(), crypto);
+        const { href } = new URL(digest, Manifest.packs(feed));
+        const { response, body } = await Manifest.#fetch(href, environment);
+        if (!response.ok || body === null) {
+            await response.body?.cancel();
+            throw UpdateError.peer(
+                "REPOSITORY",
+                response.status,
+                `could not download pack '${digest}': HTTP ${response.status}`,
+            );
+        }
+
+        // write each file from its bytes, refusing one that differs from its digest
+        await this.#link(directory, files);
+        const distinct = this.#distinct();
+        await using bytes = new PackReader(Pipe.through(body, compression.decompress("gzip")));
+        for (const file of distinct.values()) {
+            const path = join(directory, file.path);
+            await files.mkdir(dirname(path), { recursive: true });
+            const read = await Manifest.#write(path, bytes.take(file.size), file, environment);
+            if (read !== file.digest) {
+                throw UpdateError.of(
+                    "VERIFICATION_BROKEN",
+                    `could not verify '${file.path}' of a pack: its digest does not match`,
+                );
+            }
+        }
+
+        // copy the files with the same bytes as another
+        for (const file of this.files.filter((each) => distinct.get(each.digest) !== each)) {
+            const path = join(directory, file.path);
+            const source = join(directory, found(distinct, file.digest).path);
+            await files.mkdir(dirname(path), { recursive: true });
+            await using copy = await files.open(source, { read: true });
+            await Manifest.#write(path, copy.readable(), file, environment);
+        }
+    }
+
+    /** Find the first file of each digest, in the manifest's order. */
+    #distinct(): ReadonlyMap<Digest, ManifestFile> {
+        const distinct = new Map<Digest, ManifestFile>();
+        for (const file of this.files) {
+            if (!distinct.has(file.digest)) {
+                distinct.set(file.digest, file);
+            }
+        }
+
+        return distinct;
+    }
+
+    /** Write the manifest's links into a directory. */
+    async #link(directory: string, files: FileSystem): Promise<void> {
+        for (const link of this.links) {
+            await files.mkdir(dirname(join(directory, link.path)), { recursive: true });
+            await files.symlink(link.target, join(directory, link.path));
+        }
+    }
+
     /** Check the manifest out into a directory: copy what the sources have, fetch the rest. */
     async checkout(
         directory: string,
@@ -220,10 +299,7 @@ export class Manifest {
     ): Promise<void> {
         // write the links
         const { files } = environment;
-        for (const link of this.links) {
-            await files.mkdir(dirname(join(directory, link.path)), { recursive: true });
-            await files.symlink(link.target, join(directory, link.path));
-        }
+        await this.#link(directory, files);
 
         // find the sources' files named by their digest, which another release may have elsewhere
         const named = new Map<string, string>();
@@ -267,7 +343,7 @@ export class Manifest {
         environment: Environment<"files">,
     ): Promise<void> {
         // write the first copy with the file's size and digest, at its path in a source or by its name
-        const { files, network, clock } = environment;
+        const { files } = environment;
         const path = join(directory, file.path);
         await files.mkdir(dirname(path), { recursive: true });
         const copies = options.sources.map((source) => join(source, file.path));
@@ -292,14 +368,9 @@ export class Manifest {
             }
         }
 
-        // fetch the blob within its timeout
-        const signal = AbortSignal.any([
-            clock.timeout(FETCH_TIMEOUT_MILLISECONDS),
-            ...(options.signal === undefined ? [] : [options.signal]),
-        ]);
-        const response = await network.fetch(
-            new Request(new URL(file.digest, options.blobs).href, { signal }),
-        );
+        // fetch the blob
+        const { href } = new URL(file.digest, options.blobs);
+        const { response, body } = await Manifest.#fetch(href, environment, options.signal);
 
         // refuse a missing blob
         if (response.status === CALL_ERROR_STATUSES.NOT_FOUND) {
@@ -307,7 +378,7 @@ export class Manifest {
             throw UpdateError.of("BLOB_NOT_FOUND", `blob '${file.path}' not found`);
         }
         // refuse a blob the repository failed to answer
-        else if (!response.ok || response.body === null) {
+        else if (!response.ok || body === null) {
             await response.body?.cancel();
             throw UpdateError.peer(
                 "REPOSITORY",
@@ -317,10 +388,7 @@ export class Manifest {
         }
 
         // write the decompressed blob, refusing bytes of another digest
-        const decompressed = Pipe.through(
-            response.body,
-            environment.compression.decompress("gzip"),
-        );
+        const decompressed = Pipe.through(body, environment.compression.decompress("gzip"));
         if ((await Manifest.#write(path, decompressed, file, environment)) !== file.digest) {
             throw UpdateError.of(
                 "VERIFICATION_BROKEN",
@@ -330,6 +398,59 @@ export class Manifest {
 
         // add the fetched bytes to the running spans' totals
         SpanPath.add(environment.telemetry.context.active(), { [FETCHED]: file.size });
+    }
+
+    /** Fetch bytes of the feed, failing once none arrive in a request's time. */
+    static async #fetch(
+        href: string,
+        { clock, network }: Pick<Environment<"files">, "clock" | "network">,
+        stopped?: AbortSignal,
+    ): Promise<{
+        readonly response: Response;
+        readonly body: AsyncIterable<Uint8Array> | null;
+    }> {
+        // wait for the answer, then for each chunk of its body
+        const silence = new AbortController();
+        const signals = stopped === undefined ? [silence.signal] : [silence.signal, stopped];
+        const request = new Request(href, { signal: AbortSignal.any(signals) });
+        const timer = Manifest.#limit(silence, clock);
+        const response = await network.fetch(request).finally(() => clock.clearTimeout(timer));
+        const body = response.body && Manifest.#listen(response.body, silence, clock);
+
+        return { response, body };
+    }
+
+    /** Read a body, ending its fetch once a chunk takes longer than a request. */
+    static async *#listen(
+        body: AsyncIterable<Uint8Array>,
+        silence: AbortController,
+        clock: Environment["clock"],
+    ): AsyncIterable<Uint8Array> {
+        const chunks = body[Symbol.asyncIterator]();
+        try {
+            while (true) {
+                // leave out the time the reader takes with a chunk
+                const timer = Manifest.#limit(silence, clock);
+                const next = await chunks.next().finally(() => clock.clearTimeout(timer));
+                if (next.done === true) {
+                    return;
+                }
+                yield next.value;
+            }
+        } finally {
+            await chunks.return?.();
+        }
+    }
+
+    /** Abort a silent fetch after a request's time, answering the timer. */
+    static #limit(silence: AbortController, clock: Environment["clock"]): number {
+        const seconds = REQUEST_TIMEOUT_MILLISECONDS / 1000;
+        const error = UpdateError.of(
+            "REPOSITORY_UNREACHABLE",
+            `could not download: the repository sent nothing for ${seconds} seconds`,
+        );
+
+        return clock.setTimeout(() => silence.abort(error), REQUEST_TIMEOUT_MILLISECONDS);
     }
 
     /** Write a file's bytes up to its size while digesting them, answering their digest. */
@@ -352,6 +473,45 @@ export class Manifest {
         ]);
 
         return digest;
+    }
+}
+
+/** Reads a pack's bytes file by file. */
+class PackReader implements AsyncDisposable {
+    /** The pack's chunks. */
+    readonly #chunks: AsyncIterator<Uint8Array>;
+    /** The rest of the chunk read last. */
+    #rest: Uint8Array = new Uint8Array();
+
+    /** Read a pack from its start. */
+    constructor(bytes: AsyncIterable<Uint8Array>) {
+        this.#chunks = bytes[Symbol.asyncIterator]();
+    }
+
+    /** End the read, which cancels the pack's fetch. */
+    async [Symbol.asyncDispose](): Promise<void> {
+        await this.#chunks.return?.();
+    }
+
+    /** Read the next bytes up to a count, fewer where the pack ends. */
+    async *take(count: number): AsyncIterable<Uint8Array> {
+        let left = count;
+        while (left > 0) {
+            // read the next chunk once the last is used up
+            if (this.#rest.byteLength === 0) {
+                const next = await this.#chunks.next();
+                if (next.done === true) {
+                    return;
+                }
+                this.#rest = next.value;
+            }
+
+            // give the file what it takes of the chunk
+            const given = this.#rest.subarray(0, left);
+            this.#rest = this.#rest.subarray(given.byteLength);
+            left -= given.byteLength;
+            yield given;
+        }
     }
 }
 
