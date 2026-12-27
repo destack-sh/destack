@@ -47,6 +47,7 @@ import {
 } from "../layer/index.ts";
 import { type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
+import { close } from "./close.stylex.ts";
 import { scrim } from "./scrim.stylex.ts";
 import {
     type ComponentProperties,
@@ -106,6 +107,9 @@ const styles = style.create({
             transitionBehavior: "allow-discrete",
         },
     },
+    // leave room for the close button
+    closable: { [close.room]: size[2] },
+    unclosable: { [close.room]: "0px" },
     // end above the keyboard
     raised: (height: string) => ({ [keyboard.height]: height }),
     sheet: {
@@ -126,6 +130,7 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         gap: space[2],
+        paddingInlineEnd: close.room,
         textAlign: "start",
     },
     footer: {
@@ -473,6 +478,7 @@ export const DialogContent = defineComponent({
                     () => [
                         surface.overlay,
                         styles.content,
+                        properties.showCloseButton ? styles.closable : styles.unclosable,
                         sheet.keyboard() > 0 && styles.raised(`${String(sheet.keyboard())}px`),
                         sheet.isShown() ? [styles.sheet, sheet.styles()] : transition.dialog,
                     ],

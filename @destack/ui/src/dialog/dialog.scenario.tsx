@@ -32,6 +32,23 @@ export const dialogContentDefault = defineScenario({
     render: (properties) => <RenameDialog defaultOpen content={properties} />,
 });
 
+/** A title as wide as the dialog. */
+export const dialogContentLongTitle = defineScenario({
+    of: DialogContent,
+    name: "longTitle",
+    render: (properties) => (
+        <Dialog defaultOpen>
+            <DialogContent {...properties}>
+                <DialogHeader>
+                    <DialogTitle>
+                        Rename the note about everything we still need for the summer in Lisbon?
+                    </DialogTitle>
+                </DialogHeader>
+            </DialogContent>
+        </Dialog>
+    ),
+});
+
 /** Render a dialog that renames a note, open from the start or on its trigger. */
 function RenameDialog(
     properties: PropertiesOf<typeof Dialog> & {
