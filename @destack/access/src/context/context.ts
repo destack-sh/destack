@@ -232,6 +232,8 @@ export interface Authentication {
     readonly caller: Caller;
     /** The credential it presented. */
     readonly credential: Credential;
+    /** Abort once the credential is revoked, absent for one that only expires. */
+    readonly revocation?: AbortSignal;
 }
 
 /** The credential kind of an anonymous visitor a front door tells apart by its address. */
@@ -375,8 +377,8 @@ export const Caller = {
     },
 
     /** Forward a caller and its credential to a runner in a request's headers. */
-    forward(authentication: Authentication, headers: Headers): void {
-        headers.set(CALLER_HEADER, JSON.stringify(authentication));
+    forward({ caller, credential }: Authentication, headers: Headers): void {
+        headers.set(CALLER_HEADER, JSON.stringify({ caller, credential }));
     },
 };
 
