@@ -86,6 +86,8 @@ type PartitionObjectState = PartitionState & {
     readonly id: { readonly toString: () => string; readonly name?: string };
     /** The object's storage. */
     readonly storage: PartitionStorage;
+    /** Stay up until a promise settles, past the answer that started it. */
+    readonly waitUntil: (settled: Promise<unknown>) => void;
     /** Run a closure before the object takes any event. */
     readonly blockConcurrencyWhile: <Value>(closure: () => Promise<Value>) => Promise<Value>;
 };
@@ -559,6 +561,7 @@ export class PartitionObject {
                 );
             },
             alarm: this.#alarms.alarm(SPACE_PARTY),
+            waitUntil: (settled) => this.#state.waitUntil(settled),
             // import in process only the exports the deploy compiled in
             import: (image, subpath) => WorkerdDistribution.import(cloud.manifest, image, subpath),
             distribution: DistributionManifest.distribution(cloud.manifest, "workerd"),

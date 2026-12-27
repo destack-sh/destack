@@ -158,6 +158,8 @@ export type MachineOptions = Pick<
     readonly distribution: Distribution;
     /** The Destack version the machine runs. */
     readonly destack: Version;
+    /** Stay up until work after an answer settles, absent where the process outlives it. */
+    readonly waitUntil?: (settled: Promise<unknown>) => void;
     /** How this machine activates spaces: on-demand (scale-to-zero) or eager (always-on). */
     readonly activation?: ActivationPolicy;
     /** The relay a personal machine tunnels through while enrolled, absent for none. */
@@ -236,6 +238,8 @@ export class Machine {
     readonly bridge: SocketBridge | undefined;
     /** Set a wake-up for a space's earliest due controller key, absent where timers wake them. */
     readonly alarm: Alarm | undefined;
+    /** Stay up until work after an answer settles, absent where the process outlives it. */
+    readonly waitUntil: ((settled: Promise<unknown>) => void) | undefined;
     /** Import an export of an image's root into the machine's process, absent for none. */
     readonly import: (image: Digest, subpath: string) => Promise<unknown>;
     /** The releases the machine ships with it, some of them builtins it runs in its process. */
@@ -335,6 +339,7 @@ export class Machine {
                 ? undefined
                 : new SocketBridge(this.hibernation, options.environment);
         this.alarm = options.alarm;
+        this.waitUntil = options.waitUntil;
         this.import = options.import;
         this.memory = options.memory;
         this.distribution = options.distribution;
