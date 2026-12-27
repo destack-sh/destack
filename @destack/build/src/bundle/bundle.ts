@@ -337,9 +337,11 @@ export class BuildBundle {
         return fields.linkage === "dynamic" && fields.images.length === 1;
     }
 
-    /** Report whether an image is an app with code for a runtime. */
-    static isApp(root: BuildManifest, runtime: BuildBundleRuntime): boolean {
-        return root.role === "app" && BuildManifest.outputs(root, runtime).length > 0;
+    /** Report whether an image is an app or a bridge with code for a runtime. */
+    static isInstallable(root: BuildManifest, runtime: BuildBundleRuntime): boolean {
+        return (
+            PackageRole.isInstallable(root.role) && BuildManifest.outputs(root, runtime).length > 0
+        );
     }
 
     /** Report whether an attachment path lies in a bundle. */

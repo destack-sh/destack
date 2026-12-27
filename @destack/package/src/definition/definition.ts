@@ -85,14 +85,19 @@ export const TestSettings = schema.object({
 /** How a package's tests run beyond the conventions. */
 export type TestSettings = schema.Infer<typeof TestSettings>;
 
-/** The roles a package takes: runtime, bundled, installed, or a host running the engine. */
-export const PACKAGE_ROLES = ["builtin", "library", "app", "host"] as const;
+/** The roles a package takes: runtime, bundled, an app or a bridge, or a host of the engine. */
+export const PACKAGE_ROLES = ["builtin", "library", "app", "bridge", "host"] as const;
 
 /** What a package is: part of the runtime, bundled by its importers, installed, or a host. */
 export const PackageRole = Object.assign(schema.enum(PACKAGE_ROLES), {
     /** Report whether a role makes a package part of the engine, which its apps import. */
-    isEngine(role: PackageRole): boolean {
+    isEngine(role: (typeof PACKAGE_ROLES)[number]): boolean {
         return role === "builtin" || role === "library";
+    },
+
+    /** Report whether a space installs a role's packages: apps, and bridges to other services. */
+    isInstallable(role: (typeof PACKAGE_ROLES)[number]): boolean {
+        return role === "app" || role === "bridge";
     },
 });
 /** What a package is: part of the runtime, bundled by its importers, installed, or a host. */
@@ -104,7 +109,7 @@ const definition = schema.object({
     $schema: SchemaAddress,
     /** The immutable identity assigned when creating this package. */
     id: PackageId,
-    /** What the package is: a builtin, a library, an app or a host. */
+    /** What the package is: a builtin, a library, an app, a bridge or a host. */
     role: PackageRole,
     /** The language used by the package. */
     language: Language,
@@ -175,12 +180,13 @@ export const PackageDefinition = Object.assign(definition, {
     },
     /** Refuse the exports a package's role forbids. */
     requireExports(value: PackageDefinition, name: string, entries: readonly string[]): void {
-        // refuse an app without its package
+        // refuse an app or a bridge without its package
+        const isInstallable = PackageRole.isInstallable(value.role);
         const isPackaged = entries.some((entry) => subpathOf(entry) === "package");
-        if (value.role === "app" && !isPackaged) {
+        if (isInstallable && !isPackaged) {
             throw PackageError.of(
                 "EXPORT_INVALID",
-                `app '${name}' is invalid: missing ./package export`,
+                `${value.role} '${name}' is invalid: missing ./package export`,
             );
         }
         // refuse a library's package
@@ -191,16 +197,16 @@ export const PackageDefinition = Object.assign(definition, {
             );
         }
 
-        // refuse an app's subpath outside the standard ones and its providers
+        // refuse such a package's subpath outside the standard ones and its providers
         const free = entries.find((entry) => {
             const subpath = subpathOf(entry);
 
             return !APP_SUBPATHS.has(subpath) && !subpath.startsWith("provider/");
         });
-        if (value.role === "app" && free !== undefined) {
+        if (isInstallable && free !== undefined) {
             throw PackageError.of(
                 "EXPORT_INVALID",
-                `app '${name}' is invalid: exports '${free}', outside the standard subpaths`,
+                `${value.role} '${name}' is invalid: exports '${free}', outside the standard subpaths`,
             );
         }
 
@@ -247,17 +253,18 @@ export const PackageDefinition = Object.assign(definition, {
             return;
         }
 
-        // read the subpath: an app's implementation is private to it, a test kit to tests
+        // read the subpath: an implementation is private to its app or bridge, a test kit to tests
         const subpath = subpathOf(entry);
         const specifier = subpath === "" ? imported.name : `${imported.name}/${subpath}`;
         const isPrivate = subpath === "server" || subpath.startsWith("provider/");
         const isTestKit = PackageDefinition.isTestKit(entry);
 
-        // refuse an app's implementation
-        if (imported.role === "app" && isPrivate) {
+        // refuse the implementation of an app or a bridge
+        const isInstallable = PackageRole.isInstallable(imported.role);
+        if (isInstallable && isPrivate) {
             throw PackageError.of(
                 "DEPENDENCY_INVALID",
-                `'${importer.name}' is invalid: imports '${specifier}', private to its app`,
+                `'${importer.name}' is invalid: imports '${specifier}', private to its package`,
             );
         }
         // refuse a test kit outside tests
@@ -267,11 +274,11 @@ export const PackageDefinition = Object.assign(definition, {
                 `'${importer.name}' is invalid: imports '${specifier}' outside its tests`,
             );
         }
-        // refuse any app in a builtin, as the runtime never loads userland
-        else if (importer.role === "builtin" && imported.role === "app") {
+        // refuse either in a builtin, as the runtime never loads userland
+        else if (importer.role === "builtin" && isInstallable) {
             throw PackageError.of(
                 "DEPENDENCY_INVALID",
-                `builtin '${importer.name}' is invalid: imports app '${specifier}'`,
+                `builtin '${importer.name}' is invalid: imports ${imported.role} '${specifier}'`,
             );
         }
     },

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Environment } from "@destack/environment";
+import { PackageRole } from "@destack/package";
 import {
     type ModifiersBase,
     type Node,
@@ -360,12 +361,13 @@ export const Readme = {
         toolchain: Toolchain,
         environment: Environment<"files" | "process">,
     ): Promise<ToolResult> {
-        // read the README, which every library has and an app may leave out
+        // read the README, which every library has and an app or a bridge may leave out
         const { files } = environment;
         const source = join(directory, "README.md");
-        const isApp = (await readDefinition(directory, files))?.role === "app";
+        const definition = await readDefinition(directory, files);
+        const isOptional = definition !== undefined && PackageRole.isInstallable(definition.role);
         const isWritten = await files.exists(source);
-        if (!isWritten && isApp) {
+        if (!isWritten && isOptional) {
             return { code: 0, stdout: "", stderr: "" };
         } else if (!isWritten) {
             throw CheckError.of(

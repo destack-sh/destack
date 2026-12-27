@@ -53,7 +53,7 @@ const definition = schema.object({
     $schema: SchemaAddress,
     /** The immutable identity assigned when creating this package. */
     id: PackageId,
-    /** What the package is: a builtin, a library, an app or a host. */
+    /** What the package is: a builtin, a library, an app, a bridge or a host. */
     role: PackageRole,
     /** The language used by the package. */
     language: Language,
@@ -159,13 +159,14 @@ A build is stored in two [formats](../schema#format), and a reader checks the fo
 
 ### Roles
 
-The role of a package sets how it ships and what it may import, and no package imports the `server` or `provider/` exports of an app, or a test kit outside its tests.
+The role of a package sets how it ships and what it may import, and no package imports the `server` or `provider/` exports of an app or a bridge, or a test kit outside its tests.
 
 | Role      | How it ships                   | What it may import     |
 | --------- | ------------------------------ | ---------------------- |
 | `builtin` | linked into the runtime        | builtins and libraries |
 | `library` | bundled into each dependent    | every package          |
 | `app`     | installed into a space         | every package          |
+| `bridge`  | installed into a space         | every package          |
 | `host`    | a program that runs the engine | every package          |
 
 ### Structure

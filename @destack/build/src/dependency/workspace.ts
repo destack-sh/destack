@@ -10,6 +10,7 @@ import {
     type PackageVersion,
     PackageJson,
     PackageName,
+    PackageRole,
     type graph,
 } from "@destack/package";
 import { type BuildReader, BuildHost, BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -938,11 +939,11 @@ export class Workspace {
             }),
         );
 
-        // visit the apps among them
+        // visit the apps and bridges among them
         const fixtures: string[] = [];
         for (const directory of directories.flat()) {
             const read = await readPackageJson(directory, walk.resolver);
-            if (read.definition.role === "app") {
+            if (PackageRole.isInstallable(read.definition.role)) {
                 fixtures.push((await Workspace.#visit(directory, walk)).name);
             }
         }

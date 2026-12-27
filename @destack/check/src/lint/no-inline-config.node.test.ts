@@ -1314,7 +1314,7 @@ tester.run("package-layout", rules["package-layout"], {
             errors: [
                 {
                     message:
-                        "'@destack/check' is invalid: imports '@example/notes/server', private to its app",
+                        "'@destack/check' is invalid: imports '@example/notes/server', private to its package",
                 },
             ],
         },

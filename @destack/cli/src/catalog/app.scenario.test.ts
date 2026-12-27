@@ -125,3 +125,31 @@ test("list a page of many apps", async () => {
             .join(""),
     ]);
 });
+
+test("list apps alone, and find a bridge by its name", async () => {
+    // publish an app, a bridge and a library to everybody
+    const terminal = await open(notebooksHome);
+    const { owner } = terminal.computer.world;
+    const packages = [
+        ["calendar", "app"],
+        ["feeds", "bridge"],
+        ["shapes", "library"],
+    ].map(([name, role]) => ({
+        account: account.reference(owner.subject.id, owner.account),
+        name,
+        role,
+        visibility: "public",
+    }));
+    const created = await line(terminal, ["package", "new", "--input", JSON.stringify(packages)]);
+    expect([created.code, created.error]).toEqual([0, ""]);
+
+    // list the app, find the bridge by its name and a search, and find no library
+    const listed = await line(terminal, ["install"], true);
+    const found = await line(terminal, ["install", "feed"], true);
+    const library = await line(terminal, ["install", "shapes"], true);
+    expect([listed.output, found.output, library.error]).toEqual([
+        `     @${owner.handle}/calendar\n`,
+        `     @${owner.handle}/feeds\n  →  destack install feeds\n`,
+        "  ✕  Could not find the app “shapes”\n     You cannot add an app by this name.\n  →  destack install\n",
+    ]);
+});

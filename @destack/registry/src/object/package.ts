@@ -41,7 +41,7 @@ export const Candidate = schema.object({
     commit: schema.string(),
     /** The version its root build declares. */
     version: schema.string(),
-    /** The role its root build declares: a builtin, a library, an app or a host. */
+    /** The role its root build declares, such as an app or a bridge. */
     role: PackageRole,
     /** The range of engines its root build runs on, `*` for every one. */
     engine: schema.string(),
@@ -99,7 +99,7 @@ export const packageObject = defineObject(
                 .enum(VISIBILITIES)
                 .default("unlisted")
                 .labeled(t.context("label")`visibility`),
-            /** The role its last published release declares: an app, a library or a builtin. */
+            /** The role its last published release declares, such as an app or a bridge. */
             role: field.enum(PACKAGE_ROLES).labeled(t.context("label")`role`),
             /** The terms of the package's releases. */
             vocabulary: field.json(Vocabulary).default({}),

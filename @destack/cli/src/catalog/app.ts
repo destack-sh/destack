@@ -4,7 +4,7 @@ import { Installation, installation } from "@destack/installation/object";
 import { argument, t } from "@destack/locale";
 import { type ConditionOf, EVERY_SCOPE, ObjectAppearance } from "@destack/object";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import { PackageId } from "@destack/package";
+import { PACKAGE_ROLES, PackageId, PackageRole } from "@destack/package";
 import registryPackage from "@destack/registry/package";
 import type { Package, packageObject } from "@destack/registry/object";
 import { type Identifier, schema } from "@destack/schema";
@@ -54,6 +54,14 @@ interface App {
 /** What selects apps among the packages. */
 type AppCondition = ConditionOf<typeof packageObject, typeof packageObject>;
 
+/** Selects the packages a space installs: apps, and bridges to other services. */
+const INSTALLABLE = {
+    role: { in: PACKAGE_ROLES.filter((role) => PackageRole.isInstallable(role)) },
+} as const satisfies AppCondition;
+
+/** Selects apps alone, as a list offers them. */
+const APPS = { role: "app" } as const satisfies AppCondition;
+
 /** Where packages are read: the registry's client, and the scope. */
 interface AppPackages {
     /** The registry's client. */
@@ -96,7 +104,7 @@ export class AppCatalog {
         );
     }
 
-    /** Find an app by its name or its full name, refusing one that several have. */
+    /** Find an app or a bridge by its name or its full name, refusing one that several have. */
     async find(name: string): Promise<App | undefined> {
         // match the full name, else the short one
         const [, handle, short] = ADDRESS.exec(name) ?? [];
@@ -123,12 +131,12 @@ export class AppCatalog {
         return found[0];
     }
 
-    /** Search the apps by a text. */
+    /** Search the apps and bridges by a text. */
     async search(text: string): Promise<readonly App[]> {
         return await this.#read({ SEARCH: text });
     }
 
-    /** List the names of apps that start with a text. */
+    /** List the names of apps and bridges that start with a text. */
     async names(start: string): Promise<readonly string[]> {
         return (await this.#read({ name: { startsWith: start } })).map((app) => app.package.name);
     }
@@ -139,13 +147,13 @@ export class AppCatalog {
     ): Promise<{ readonly apps: readonly App[]; readonly left: number }> {
         // read the person's own, and those of the identifiers
         const [own, present] = await Promise.all([
-            this.#rows(this.#own, {}),
-            this.#rows(this.#published, { id: { in: added } }, added.length),
+            this.#rows(this.#own, APPS),
+            this.#rows(this.#published, { ...APPS, id: { in: added } }, added.length),
         ]);
         const first = [...new Map([...own, ...present].map((each) => [each.id, each])).values()];
 
         // read a page of the others, and count what both leave out
-        const where = { id: { notIn: first.map((each) => each.id) } };
+        const where = { ...APPS, id: { notIn: first.map((each) => each.id) } };
         const others = await this.#rows(this.#published, where);
         const counts = await Promise.all([
             this.#count(this.#own, where),
@@ -170,11 +178,11 @@ export class AppCatalog {
         return nearest === undefined ? undefined : `destack install ${nearest.package.name}`;
     }
 
-    /** Read a page of the apps a condition selects, the person's own first, each once. */
+    /** Read a page of the apps and bridges a condition selects, the person's own first. */
     async #read(where: AppCondition): Promise<App[]> {
         const read = await Promise.all([
-            this.#rows(this.#own, where),
-            this.#rows(this.#published, where),
+            this.#rows(this.#own, { AND: [INSTALLABLE, where] }),
+            this.#rows(this.#published, { AND: [INSTALLABLE, where] }),
         ]);
         const packages = new Map(read.flat().map((each) => [each.id, each]));
 
@@ -190,7 +198,7 @@ export class AppCatalog {
         return limit === 0
             ? []
             : await client.package.findMany({
-                  where: { AND: [where, by], role: "app" },
+                  where: { AND: [where, by] },
                   orderBy: { name: "asc" },
                   limit,
                   scope,
@@ -200,7 +208,7 @@ export class AppCatalog {
     /** Count the apps a condition selects among packages. */
     async #count({ client, scope, by }: AppPackages, where: AppCondition): Promise<number> {
         const [counted] = await client.package.aggregate({
-            where: { AND: [where, by], role: "app" },
+            where: { AND: [where, by] },
             scope,
             values: { count: { function: "count" } },
         });

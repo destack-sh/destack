@@ -41,6 +41,7 @@ import {
     PackageDefinition,
     PackageJson,
     type PackageId,
+    PackageRole,
     type Sandbox,
     SideEffects,
 } from "@destack/package";
@@ -252,12 +253,18 @@ export class ModuleOutput implements Compilation {
         return new Map([...this.project.tree.ids].map(([name, id]) => [id, name]));
     }
 
-    /** The names of the package's fixture apps: its devDependencies that are apps. */
+    /** The names of the package's fixture apps: its devDependencies a space installs. */
     get fixtures(): ReadonlySet<string> {
         const { packageJson, tree } = this.project;
         const developed = Object.keys(packageJson.devDependencies ?? {});
 
-        return new Set(developed.filter((name) => tree.packages[name]?.build?.role === "app"));
+        return new Set(
+            developed.filter((name) => {
+                const role = tree.packages[name]?.build?.role;
+
+                return role !== undefined && PackageRole.isInstallable(role);
+            }),
+        );
     }
 
     /** The runtime the output runs on. */

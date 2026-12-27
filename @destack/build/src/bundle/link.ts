@@ -5,6 +5,7 @@ import {
     DependencyName,
     type PackageId,
     PackageModule,
+    PackageRole,
     SideEffects,
     OriginPath,
 } from "@destack/package";
@@ -142,7 +143,7 @@ export class BuildLinker {
                 const apps = await Promise.all(
                     images
                         .map((image, index) => ({ image, root: nth(roots, index) }))
-                        .filter(({ root }) => BuildBundle.isApp(root, runtime))
+                        .filter(({ root }) => BuildBundle.isInstallable(root, runtime))
                         .map(({ image, root }) => this.#linkApp(runtime, image, root, host)),
                 );
 
@@ -159,7 +160,7 @@ export class BuildLinker {
         const store = this.#store;
         const root = await store.get((await store.image(image)).root);
         const runtimes = BuildBundle.bundled(platforms.layer).filter((each) =>
-            BuildBundle.isApp(root, each),
+            BuildBundle.isInstallable(root, each),
         );
 
         // link a release for each runtime in parallel
@@ -601,7 +602,7 @@ class BuildLink {
         // leave app package modules external in pages
         const installed = new Set(
             roots.flatMap((root) =>
-                runtime === "browser" && root.role === "app"
+                runtime === "browser" && PackageRole.isInstallable(root.role)
                     ? [PackageModule.specifier(BuildManifest.package(root).id)]
                     : [],
             ),

@@ -4,7 +4,7 @@ import { argument, type Message, t } from "@destack/locale";
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { MachineError } from "@destack/machine/error";
-import { type PackageJson, PackageName } from "@destack/package";
+import { type PackageJson, PackageName, PackageRole } from "@destack/package";
 import { TestPlan } from "@destack/test/plan";
 import { type Identifier, present, Version } from "@destack/schema";
 import { principal } from "@destack/access";
@@ -100,7 +100,7 @@ export const devCommand: CommandBody = {
         const manifest = await readPackageJson(directory, await context.engine());
         const device = await context.device();
         const { terminal } = context;
-        if (manifest.definition.role !== "app") {
+        if (!PackageRole.isInstallable(manifest.definition.role)) {
             const warm = await device.loopback.openScenarios({ directory });
             await terminal.print(
                 json

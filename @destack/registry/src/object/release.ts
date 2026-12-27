@@ -30,7 +30,7 @@ export const release = defineObject(
             version: field.string(),
             /** The published image's digest: the package's build and every build it runs with. */
             image: field.blob(),
-            /** The role its root build declares: a builtin, a library, an app or a host. */
+            /** The role its root build declares, such as an app or a bridge. */
             role: field.enum(PACKAGE_ROLES),
             /** The range of engines its root build runs on, `*` for every one. */
             engine: field.string(),

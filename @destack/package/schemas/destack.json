@@ -18,6 +18,7 @@
                         "builtin",
                         "library",
                         "app",
+                        "bridge",
                         "host"
                     ]
                 },

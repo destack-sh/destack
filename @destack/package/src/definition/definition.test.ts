@@ -83,9 +83,10 @@ function readEntrypoints(entrypoints: readonly string[]) {
     }
 }
 
-test("refuse misplaced app parts", () => {
+test("refuse misplaced imports", () => {
     // import each subpath from a builtin, an app and a test, refusing as the layout says
     const app = { name: "@example/notes", role: "app" } as const;
+    const bridge = { name: "@example/feed", role: "bridge" } as const;
     const library = { name: "@example/kit", role: "library" } as const;
     const importers = {
         builtin: { name: "@destack/machine", role: "builtin", isTest: false },
@@ -97,6 +98,8 @@ test("refuse misplaced app parts", () => {
         [app, "./client"],
         [app, "./server"],
         [app, "./provider/stripe"],
+        [bridge, "./client"],
+        [bridge, "./server"],
         [library, "./test"],
         [library, "."],
     ] as const;
@@ -119,30 +122,36 @@ test("refuse misplaced app parts", () => {
     expect(outcomes).toEqual({
         builtin: [
             "builtin '@destack/machine' is invalid: imports app '@example/notes/client'",
-            "'@destack/machine' is invalid: imports '@example/notes/server', private to its app",
-            "'@destack/machine' is invalid: imports '@example/notes/provider/stripe', private to its app",
+            "'@destack/machine' is invalid: imports '@example/notes/server', private to its package",
+            "'@destack/machine' is invalid: imports '@example/notes/provider/stripe', private to its package",
+            "builtin '@destack/machine' is invalid: imports bridge '@example/feed/client'",
+            "'@destack/machine' is invalid: imports '@example/feed/server', private to its package",
             "'@destack/machine' is invalid: imports '@example/kit/test' outside its tests",
             "allowed",
         ],
         app: [
             "allowed",
-            "'@example/board' is invalid: imports '@example/notes/server', private to its app",
-            "'@example/board' is invalid: imports '@example/notes/provider/stripe', private to its app",
+            "'@example/board' is invalid: imports '@example/notes/server', private to its package",
+            "'@example/board' is invalid: imports '@example/notes/provider/stripe', private to its package",
+            "allowed",
+            "'@example/board' is invalid: imports '@example/feed/server', private to its package",
             "'@example/board' is invalid: imports '@example/kit/test' outside its tests",
             "allowed",
         ],
-        test: ["allowed", "allowed", "allowed", "allowed", "allowed"],
+        test: Array.from(imports, () => "allowed"),
         own: [
             "allowed",
             "allowed",
             "allowed",
+            "allowed",
+            "'@example/notes' is invalid: imports '@example/feed/server', private to its package",
             "'@example/notes' is invalid: imports '@example/kit/test' outside its tests",
             "allowed",
         ],
     });
 });
 
-test("refuse invalid app subpaths", () => {
+test("refuse invalid subpaths", () => {
     // check each role's exports, keeping each refusal's message
     const notes = PackageDefinition.parse({
         $schema: "https://destack.app/schemas/destack.json",
@@ -172,6 +181,8 @@ test("refuse invalid app subpaths", () => {
         unpackaged: outcome("app", ["./object"]),
         root: outcome("app", ["./package", "."]),
         free: outcome("app", ["./package", "./oauth"]),
+        bridge: outcome("bridge", ["./package", "./server"]),
+        bare: outcome("bridge", ["./server"]),
         library: outcome("library", [".", "./package"]),
         builtin: outcome("builtin", [".", "./package", "./cloudflare"]),
     }).toEqual({
@@ -179,6 +190,8 @@ test("refuse invalid app subpaths", () => {
         unpackaged: "app '@example/notes' is invalid: missing ./package export",
         root: "app '@example/notes' is invalid: exports '.', outside the standard subpaths",
         free: "app '@example/notes' is invalid: exports './oauth', outside the standard subpaths",
+        bridge: "allowed",
+        bare: "bridge '@example/notes' is invalid: missing ./package export",
         library: "library '@example/notes' is invalid: exports ./package",
         builtin: "allowed",
     });

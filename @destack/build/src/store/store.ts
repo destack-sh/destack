@@ -1110,7 +1110,7 @@ export class BuildStore<
             // take the platform's bundle for a builtin or library
             const platform = await this.platform(runtime);
             const root = await this.get((await this.image(image)).root);
-            if (!BuildBundle.isApp(root, runtime)) {
+            if (!BuildBundle.isInstallable(root, runtime)) {
                 return platform;
             }
 

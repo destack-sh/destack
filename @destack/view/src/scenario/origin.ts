@@ -12,7 +12,7 @@ import type { Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { Catalog, SOURCE_LOCALE } from "@destack/locale";
 import { join } from "node:path";
-import { OriginPath, PackageModule, PackageName } from "@destack/package";
+import { OriginPath, PackageModule, PackageName, PackageRole } from "@destack/package";
 import type { Resolver } from "@destack/package/resolver";
 import { MediaType, type PackageFile } from "@destack/package/file";
 import {
@@ -597,20 +597,21 @@ export class ScenarioServer {
             const workspace = await opened.package(this.#root, "development");
             this.#directories = workspace.members.map((member) => member.directory);
             const available = outputsOf(workspace.root.packageJson);
-            const isLibrary = workspace.root.packageJson.definition.role !== "app";
+            const { role } = workspace.root.packageJson.definition;
+            const isInstallable = PackageRole.isInstallable(role);
             const outputs =
                 available["browser"] === undefined
                     ? available
                     : {
-                          browser: isLibrary
-                              ? { ...available["browser"], entries: {} }
-                              : available["browser"],
+                          browser: isInstallable
+                              ? available["browser"]
+                              : { ...available["browser"], entries: {} },
                       };
             note("build");
             const reader = await workspace.build({
                 outputs,
                 ...(this.#isWarm ? { isWarm: true } : {}),
-                ...(isLibrary && this.#scenarios !== undefined
+                ...(!isInstallable && this.#scenarios !== undefined
                     ? { scenarios: this.#scenarios }
                     : {}),
             });
