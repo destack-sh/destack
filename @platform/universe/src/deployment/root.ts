@@ -24,7 +24,7 @@ const HOST_VARIABLES: ReadonlySet<string> = new Set([
 export const TOFU_VARIABLES = ["TF_", "AWS_"] as const;
 
 /** The prefixes of the variables wrangler reads beside the deployment's credentials. */
-export const WRANGLER_VARIABLES = ["WRANGLER_", "CLOUDFLARE_ACCOUNT_ID"] as const;
+export const WRANGLER_VARIABLES = ["WRANGLER_", "CLOUDFLARE_ACCOUNT_ID", "MINIFLARE_"] as const;
 
 /** A universe or region root's outputs for its Worker, as `tofu output -json` prints them. */
 const WorkerOutputs = schema.object({
