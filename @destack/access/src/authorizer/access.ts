@@ -77,7 +77,7 @@ export class Access {
     /** The next moment time changes the caller's relationships, sets, roles or elevation. */
     readonly until: number | undefined;
     /**
-     * The chain's roles by permission and the caller's bindings, as one JSON list.
+     * The chain's roles by permission and the caller's bindings, as one sorted JSON list.
      *
      * A role is `[permission, role, binding?]`, and a binding is `[null, role, binding]`.
      */
@@ -182,13 +182,19 @@ export class Access {
                 ? [[key, role]]
                 : [...confined].map((binding) => [key, role, binding]);
         };
-        this.roleKey = JSON.stringify([
+        const listed = [
             ...[...roles].flatMap(([key, granted]) =>
                 granted.flatMap((role) => entries(key, role)),
             ),
             ...owning.flatMap((role) => entries(OWNING, role)),
             ...resolved.bindings.map(({ id, roleId }) => [null, roleId, id]),
-        ]);
+        ];
+
+        // sort them, as the database lists them in any order
+        this.roleKey = `[${listed
+            .map((entry) => JSON.stringify(entry))
+            .toSorted()
+            .join(",")}]`;
     }
 
     /** Resolve a caller's access in a scope as a snapshot shows it. */
