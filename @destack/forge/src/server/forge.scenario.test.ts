@@ -1,12 +1,15 @@
 import objectPackage from "@destack/object/package";
 import type { TestPerson } from "@destack/account/test";
+import { TestSpace } from "@destack/machine/test";
+import registryPackage from "@destack/registry/package";
 import { expect, refusal, test } from "@destack/test";
-import { BuildObject, RemoteBuildStore } from "@destack/build/store";
+import { BuildObject, BuildOrigin, RemoteBuildStore } from "@destack/build/store";
 import { TestBuildStore } from "@destack/build/test";
-import { BuildImage } from "@destack/package/manifest";
+import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Digest } from "@destack/schema";
 import { UNRELEASED_MILLISECONDS } from "./index.ts";
 import { account } from "@destack/account/object";
+import { TEST_COMMIT } from "../test/release.ts";
 import forgePackage from "../package.ts";
 import { ACCOUNT_ID, TestForge } from "../test/index.ts";
 import { fixtureBuild } from "../../tests/fixture/build.ts";
@@ -50,7 +53,7 @@ test("serve release builds", async () => {
         `${forge.origin}${forgePackage.mounts.builds.path}/${BuildObject.path(root)}/`,
         forge.endpoint(forge.owner).fetch,
     );
-    await copied.pull(source, root, "all");
+    await copied.pull(source, root, "all", BuildOrigin.machine);
 
     // refuse anonymous and other callers and an unknown build, and serve the build once yanked
     const stranger = forge.stranger();
@@ -87,33 +90,69 @@ test("serve release builds", async () => {
     });
 });
 
-test("stage a machine's push", async () => {
-    // publish the package, and build its next version
+test("store a publisher's push before its release", async () => {
+    // publish the package, and push its next version
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
     const build = await fixtureBuild("answer", "2026.9.1");
-    const digest = await build.reader.digest();
+    const image = await forge.push(build.reader, forge.owner);
+    const versions = async () =>
+        (await forge.client(forge.owner).release.findMany({ scope: forge.space }))
+            .map((release) => release.version)
+            .toSorted();
+    const isStored = await (await forge.store()).contains(image);
+    const staged = await versions();
 
-    // push it as the forge's machine
-    const { url } = forge.endpoint();
-    const { fetch } = forge.home.as(forge.home.machine.id).endpoint(forgePackage);
-    const builds = (packageId: string) =>
-        new RemoteBuildStore(`${url}${forgePackage.mounts.builds.path}/${packageId}/`, fetch);
-    const handle = PackageName.split(build.manifest.package.name).handle;
-    await using pushed = await TestBuildStore.create(forge.environment);
-    const image = await pushed.putImage(BuildImage.of(await pushed.putIndexed(build.reader)));
-    const staged = await refusal(builds(handle).push(pushed, [image]));
-
-    // store the staged build, and release nothing
-    const released = await forge.client(forge.owner).release.findMany({ scope: forge.space });
-    expect({
-        staged,
-        isStored: await (await forge.store()).contains(digest),
-        versions: released.map((release) => release.version),
-    }).toEqual({
-        staged: "done",
+    // release it later from what is stored
+    await forge.release({
+        parentId: BuildManifest.package(build.reader.manifest).id,
+        image,
+        commit: TEST_COMMIT,
+    });
+    expect({ isStored, staged, released: await versions() }).toEqual({
         isStored: true,
-        versions: ["2026.9.0"],
+        staged: ["2026.9.0"],
+        released: ["2026.9.0", "2026.9.1"],
+    });
+});
+
+test("accept uploads from the publishers of an account", async () => {
+    // publish a package, and copy its image to the computer of another person
+    const forge = await TestForge.open();
+    const { image } = await forge.publish((await fixtureBuild("answer")).reader, "public");
+    const store = await forge.store();
+    const { home } = forge;
+    const stranger = forge.stranger();
+    const enrolled = await home.universe.enroll(
+        stranger,
+        stranger.account,
+        "http://stranger.test/",
+    );
+    const computer = await TestSpace.empty({ world: home, owner: stranger, machine: enrolled });
+    await using copied = await TestBuildStore.create(forge.environment);
+    await copied.pull(store, { kind: "image", digest: image }, "all", BuildOrigin.machine);
+
+    // attach a file there, and push it as the computer, its person and the publisher
+    const bytes = new TextEncoder().encode("a note");
+    await copied.attachBytes(image, [{ path: "note.txt", bytes, mediaType: "text/plain" }]);
+    const registry = computer.machine.fetch(registryPackage.id, { partition: forge.space });
+    const pushes = {
+        computer: () => computer.machine.cache.push(copied, image, ACCOUNT_ID, registry),
+        person: () => forge.builds("example", stranger).push(copied, [image]),
+        handle: () => forge.builds(stranger.handle, stranger).push(copied, [image]),
+        publisher: () => forge.builds("example", forge.owner).push(copied, [image]),
+    };
+    const outcomes: Record<string, unknown> = {};
+    for (const [name, push] of Object.entries(pushes)) {
+        const pushed = await refusal(push());
+        const paths = (await store.attachments(image)).map((file) => file.path);
+        outcomes[name] = [Array.isArray(pushed) ? pushed[1] : pushed, paths];
+    }
+    expect(outcomes).toEqual({
+        computer: ["UPLOAD_OUTSIDE_ACCOUNT_NOT_FOUND", []],
+        person: ["UPLOAD_OUTSIDE_ACCOUNT_NOT_FOUND", []],
+        handle: ["UPLOAD_OUTSIDE_ACCOUNT_NOT_FOUND", []],
+        publisher: ["done", ["note.txt"]],
     });
 });
 
@@ -310,7 +349,7 @@ test("serve npm units", async () => {
         `${builds}/${BuildObject.path(root)}/`,
         forge.endpoint(forge.owner).fetch,
     );
-    await copied.pull(source, root, ["bun"]);
+    await copied.pull(source, root, ["bun"], BuildOrigin.machine);
 
     // refuse the build to a stranger
     const refused = await answered(

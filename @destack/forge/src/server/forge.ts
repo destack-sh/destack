@@ -1,5 +1,5 @@
-import { Caller, principal } from "@destack/access";
-import { BuildStore, BuildStoreServer } from "@destack/build/store";
+import { Caller } from "@destack/access";
+import { BuildOrigin, BuildStore, BuildStoreServer } from "@destack/build/store";
 import { BuildLayer } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
 import { inArray, TABLE, type SelectRecord } from "@destack/db";
@@ -486,13 +486,13 @@ export class Forge {
         return new Response(body, { status: response.status, headers: response.headers });
     }
 
-    /** Authorize an upload below an account's handle: an enrolled machine's or a publisher's. */
+    /** Authorize an upload of a publisher below the handle of the account. */
     async #authorizeUpload(
         request: Request,
         scope: string | undefined,
         context: RequestContext,
         objects: ObjectStore,
-    ): Promise<void> {
+    ): Promise<BuildOrigin> {
         // require an identified caller uploading below an account
         if (Caller.isAnonymous(context.access())) {
             throw ForgeError.of(
@@ -507,14 +507,15 @@ export class Forge {
             );
         }
 
-        // stage an enrolled machine's upload
-        const isMachine = principal.machine.is(context.access().subject);
-        if (!isMachine && !(await this.#isPublisher(scope, context, objects))) {
+        // require a publisher of the account
+        if (!(await this.#isPublisher(scope, context, objects))) {
             throw ForgeError.of(
                 "UPLOAD_OUTSIDE_ACCOUNT_NOT_FOUND",
                 "upload target account not found",
             );
         }
+
+        return BuildOrigin.account(scope);
     }
 
     /** Decide whether the caller may publish packages of a handle's account. */
