@@ -459,12 +459,42 @@ Each part of a page has its own module.
 
 Home frames the view of each app and draws the space around it.
 
-| Region    | Owner | What it shows                                             |
-| --------- | ----- | --------------------------------------------------------- |
-| rail      | Home  | the person's spaces and apps, each tile with its statuses |
-| sidebar   | app   | the navigation of the app                                 |
-| main      | app   | the content of the app                                    |
-| inspector | app   | the side content of the app                               |
+| Region  | Owner | What it shows                                                 |
+| ------- | ----- | ------------------------------------------------------------- |
+| rail    | Home  | the person's spaces and apps, each tile with its statuses     |
+| headers | Home  | the app's title over the start, the page's title over the end |
+| start   | app   | the app's panels with `region: "start"`, such as a navigation |
+| main    | app   | the page                                                      |
+| end     | app   | the app's panels with `region: "end"`, such as an inspector   |
+
+An app declares its panels, and draws each one itself.
+
+```tsx
+import { type JSX, useDocument } from "@destack/view";
+import type { PanelDefinition } from "@destack/view/declare";
+
+/** The panel at the end, for a view's `panels`. */
+export const inspector: PanelDefinition = {
+    name: "inspector",
+    title: t.context("title")`Inspector`,
+    region: "end",
+    component: async () => ({ default: Inspector }),
+};
+
+/** Render the title of the page's object. */
+function Inspector(): JSX.Element {
+    const document = useDocument();
+
+    return <p>{document().object?.id ?? "No object"}</p>;
+}
+```
+
+A panel reads what the page beside it shows.
+
+| Function         | What it returns                                 |
+| ---------------- | ----------------------------------------------- |
+| `useDocument()`  | the page's object and list, each `null` without |
+| `useSelection()` | the objects the person selected on the page     |
 
 `defineStatus` declares a kind of status.
 `StatusItem` shows the status while it is mounted.

@@ -241,12 +241,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Cet espace est hors ligne"
         },
-        "2auvtmva36nvo": {
-            "source": "Inspector",
-            "context": "title",
-            "locations": ["src/frame/frame.ts"],
-            "translation": "Inspecteur"
-        },
         "2e17gyscd5xnl": {
             "source": "Compact",
             "context": "option",

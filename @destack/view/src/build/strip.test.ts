@@ -49,7 +49,7 @@ test("skip modules without static views on browser", () => {
 });
 
 test("strip view, panel, route, and phase route components on workerd", () => {
-    // declare a view with panels, inspector, routes, phase route, and static render
+    // declare a view with panels, routes, phase route, and static render
     const code = [
         `import { definePhaseRoute, defineRoute, defineRoutes, defineView } from "@destack/view/declare";`,
         `export const noteRoutes = defineRoutes(note, { list: () => import("./list.tsx"), object: () => import("./note.tsx") });`,
@@ -60,7 +60,6 @@ test("strip view, panel, route, and phase route components on workerd", () => {
         `        definePhaseRoute(() => import("./phase.tsx")),`,
         `    ],`,
         `    panels: [{ name: "nav", title: "Nav", region: "start", component: () => import("./nav.tsx") }],`,
-        `    inspector: () => import("./inspector.tsx"),`,
         `    component: () => import("./root.tsx"),`,
         `    render: {`,
         `        mode: "static",`,
@@ -82,7 +81,6 @@ test("strip view, panel, route, and phase route components on workerd", () => {
         `        definePhaseRoute(${UNAVAILABLE}),`,
         `    ],`,
         `    panels: [{ name: "nav", title: "Nav", region: "start", component: ${UNAVAILABLE} }],`,
-        `    inspector: ${UNAVAILABLE},`,
         `    component: ${UNAVAILABLE},`,
         `    render: {`,
         `        mode: "static",`,

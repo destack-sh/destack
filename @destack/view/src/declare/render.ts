@@ -73,8 +73,8 @@ export const FAILURE_TEMPLATES = {
  */
 const START_SCRIPT = `{
 const host = new URL(location.href).searchParams.get(${JSON.stringify(HOST_PARAMETER)});
-const tell = (message) => parent.postMessage(message, new URL(host).origin);
-if (host !== null) tell(${JSON.stringify(START)});
+const post = (message) => parent.postMessage(message, new URL(host).origin);
+if (host !== null) post(${JSON.stringify(START)});
 let failures = 0, isRetried = false, shown, timer;
 const show = (id) => {
     clearTimeout(timer);
@@ -94,7 +94,7 @@ const read = async (file) => {
 };
 addEventListener("error", async ({ target }) => {
     if (!(target instanceof HTMLScriptElement && target.type === "module")) return;
-    const lose = () => host === null ? show(${JSON.stringify(FAILURE_TEMPLATES.unreachable)}) : tell(${JSON.stringify(MODULE_FAILURE)});
+    const lose = () => host === null ? show(${JSON.stringify(FAILURE_TEMPLATES.unreachable)}) : post(${JSON.stringify(MODULE_FAILURE)});
     if (isRetried) return lose();
     if (host === null) timer = setTimeout(lose, ${OUTAGE_WAIT});
     if (document.readyState === "loading") await new Promise((next) => addEventListener("DOMContentLoaded", next));

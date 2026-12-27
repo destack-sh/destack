@@ -241,12 +241,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Questo spazio è offline"
         },
-        "2auvtmva36nvo": {
-            "source": "Inspector",
-            "context": "title",
-            "locations": ["src/frame/frame.ts"],
-            "translation": "Ispettore"
-        },
         "2e17gyscd5xnl": {
             "source": "Compact",
             "context": "option",

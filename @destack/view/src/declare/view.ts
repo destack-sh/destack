@@ -143,8 +143,6 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly routes?: readonly Route[];
     /** The view's panels, which a shell draws beside its tabs. */
     readonly panels?: readonly PanelDefinition[];
-    /** Load the module whose default export draws the view's inspector, the frame's own without. */
-    readonly inspector?: () => Promise<{ readonly default: Component }>;
     /** The view's own state, which its address's query writes. */
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
@@ -704,8 +702,6 @@ export class View<State extends schema.Object = schema.Object> {
     readonly routes: readonly Route[];
     /** The view's panels, which a shell draws beside its tabs. */
     readonly panels: readonly Panel[];
-    /** The view's own inspector, loaded as it first draws, null to draw the frame's. */
-    readonly inspector: LazyComponent | null;
     /** The schema of the view's own state. */
     readonly state: State;
     /** The roles clients open the view in. */
@@ -746,8 +742,6 @@ export class View<State extends schema.Object = schema.Object> {
         this.objects = definition.objects ?? [];
         this.routes = definition.routes ?? [];
         this.panels = (definition.panels ?? []).map((panel) => new Panel(panel));
-        this.inspector =
-            definition.inspector === undefined ? null : lazyModule(definition.inspector);
         this.state = state;
         this.categories = definition.categories ?? [];
         this.actions = distinct([...this.#creations(), ...(definition.actions ?? [])]);
@@ -785,14 +779,13 @@ export class View<State extends schema.Object = schema.Object> {
         return this.#relations;
     }
 
-    /** Load the code of the view's root, routes, panels and inspector. */
+    /** Load the code of the view's root, routes and panels. */
     preload(): Promise<unknown[]> {
-        // load the root's, the routes', the panels' and the inspector's modules together
+        // load the root's, the routes' and the panels' modules together
         const routes = this.routes.map(({ component }) => component.preload());
         const panels = this.panels.map(({ component }) => component.preload());
-        const inspector = this.inspector === null ? [] : [this.inspector.preload()];
 
-        return Promise.all([this.component.preload(), ...routes, ...panels, ...inspector]);
+        return Promise.all([this.component.preload(), ...routes, ...panels]);
     }
 
     /** Find the first route showing objects of the reference's type, set to show it. */

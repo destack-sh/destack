@@ -11,7 +11,7 @@ export type StripRuntime = "browser" | "workerd";
 const PAGES_PROPERTIES = new Set(["origin", "pages"]);
 
 /** The lazy component properties of a view definition that only rendering runtimes load. */
-const VIEW_COMPONENT_PROPERTIES = new Set(["component", "inspector"]);
+const VIEW_COMPONENT_PROPERTIES = new Set(["component"]);
 
 /** The lazy component properties of a type's routes definition. */
 const ROUTES_COMPONENT_PROPERTIES = new Set(["list", "object"]);

@@ -241,12 +241,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Deze ruimte is offline"
         },
-        "2auvtmva36nvo": {
-            "source": "Inspector",
-            "context": "title",
-            "locations": ["src/frame/frame.ts"],
-            "translation": "Inspector"
-        },
         "2e17gyscd5xnl": {
             "source": "Compact",
             "context": "option",

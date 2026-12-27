@@ -1844,7 +1844,7 @@ export class ActionRegistry {
         action: Action,
         input: ActionInput,
         objects: readonly ObjectReference[],
-        tell: (values: readonly JsonValue[]) => void,
+        notify: (values: readonly JsonValue[]) => void,
     ): () => void {
         // log the follow
         const { call } = action;
@@ -1900,12 +1900,12 @@ export class ActionRegistry {
                         );
 
                         // log and tell the values
-                        this.#telemetry?.log.debug("destack.action.tell", {
+                        this.#telemetry?.log.debug("destack.action.notify", {
                             "destack.action.key": DeclarationReference.key(action.reference),
                             "destack.action.objects": objects.length,
                             "destack.action.values": distinct.size,
                         });
-                        tell([...distinct.values()]);
+                        notify([...distinct.values()]);
                     }
                 }
             } finally {

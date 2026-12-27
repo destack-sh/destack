@@ -84,14 +84,6 @@ export type LocationChange = schema.Infer<typeof LocationChange>;
 
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
 export const LocationState = Object.assign(locationState, {
-    /** Read what an entry's state inspects: its selection, else its objects. */
-    inspected(state: LocationState | null): readonly ObjectReference[] {
-        return state === null
-            ? []
-            : state.selection.length > 0
-              ? state.selection
-              : Object.values(state.objects);
-    },
     /** Replace fields of the current entry's state, nothing for another key or an equal state. */
     update(navigation: Navigation, key: string, change: LocationChange): void {
         // leave another entry, and one that already has the fields

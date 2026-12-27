@@ -1,8 +1,7 @@
 import { type Clock, type Environment, Outage } from "@destack/environment";
 import { Failure } from "@destack/error";
 import type { DeclarationReference } from "@destack/package/declare";
-import { t } from "@destack/locale";
-import type { ViewPanel, ViewPath } from "@destack/package/manifest";
+import type { ViewPath } from "@destack/package/manifest";
 import { ObjectReference } from "@destack/sync";
 import { canonicalize, type JsonObject, type JsonValue, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
@@ -50,13 +49,6 @@ import type {
 } from "./method.ts";
 import { HEADER_INSET } from "./method.ts";
 import type { FrameBadge } from "./badge.ts";
-
-/** The inspector every app's frame draws at the end, shown while its tab inspects objects. */
-export const INSPECTOR: ViewPanel = {
-    name: "inspector",
-    title: t.context("title")`Inspector`,
-    region: "end",
-};
 
 /** What a shell does for a framed app: move its entries, open objects, handle keys and focus. */
 export interface FrameShell {
