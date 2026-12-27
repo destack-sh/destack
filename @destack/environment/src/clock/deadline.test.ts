@@ -37,7 +37,7 @@ test("set deadlines in contexts and write them in headers", () => {
     const context = Deadline.set(ROOT_CONTEXT, deadline);
     const started = Deadline.request(ROOT_CONTEXT, clock);
 
-    // write its time left, and read headers back, refusing a malformed one
+    // write a server's share of its time left, and read headers back, refusing a malformed one
     const headers = new Headers();
     deadline.write(headers);
     const read = [headers, new Headers({ [TIMEOUT_HEADER]: "-5" }), new Headers()].map((each) =>
@@ -54,8 +54,8 @@ test("set deadlines in contexts and write them in headers", () => {
         isSet: true,
         isUnset: true,
         started: 1000 + REQUEST_TIMEOUT_MILLISECONDS,
-        header: "2000",
-        read: [2000, undefined, undefined],
+        header: "1800",
+        read: [1800, undefined, undefined],
     });
 });
 

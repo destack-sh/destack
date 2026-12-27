@@ -7,6 +7,13 @@ export const TIMEOUT_HEADER = "Destack-Timeout-Ms";
 /** The longest timeout of a request, in milliseconds: 30 s, as Heroku's router allows. */
 export const REQUEST_TIMEOUT_MILLISECONDS = 30_000;
 
+/**
+ * The share of the time left that a server gets, the rest bringing its answer back.
+ *
+ * Of 30 s it leaves 3 s for the way back, and after four servers in a row 19 s to work.
+ */
+const SERVER_SHARE = 0.9;
+
 /** The context key of a deadline, as gRPC keeps one in its context. */
 const DEADLINE_KEY = createContextKey("destack.deadline");
 
@@ -107,8 +114,8 @@ export class Deadline {
         return Math.max(0, this.at - this.#clock.now());
     }
 
-    /** Write the milliseconds left into headers. */
+    /** Write a server's share of the milliseconds left into headers. */
     write(headers: Headers): void {
-        headers.set(TIMEOUT_HEADER, String(Math.ceil(this.remaining())));
+        headers.set(TIMEOUT_HEADER, String(Math.floor(this.remaining() * SERVER_SHARE)));
     }
 }

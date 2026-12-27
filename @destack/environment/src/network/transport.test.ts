@@ -190,9 +190,9 @@ test("send deadlines to servers", async () => {
         await read(network.fetch(new Request(url, { headers: { [TIMEOUT_HEADER]: "90000" } }))),
     ];
 
-    // expect the caller's time left, else the server's request timeout, at most that
+    // expect a share of the caller's time left, else the server's request timeout, at most that
     expect(answers.map(Number)).toEqual([
-        2000,
+        1800,
         REQUEST_TIMEOUT_MILLISECONDS,
         REQUEST_TIMEOUT_MILLISECONDS,
     ]);
@@ -222,6 +222,53 @@ test("stop fetches at the deadline", async () => {
     ]).toEqual(["TimeoutError", 1000]);
 });
 
+test("hear from a server why the one behind it is down", async () => {
+    // serve one server that keeps starting, and one that answers nothing
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
+    const behind = simulation.environment("behind");
+    behind.server.http({ hostname: "starting.test", port: 443, fetch: () => answerStarting(0) });
+    behind.server.http({
+        hostname: "silent.test",
+        port: 443,
+        fetch: () => new Promise<Response>(() => {}),
+    });
+
+    // serve one in front that waits for them within its request's deadline, then answers why
+    const front = simulation.environment("front");
+    front.server.http({
+        hostname: "front.test",
+        port: 443,
+        fetch: async (request) => {
+            const name = new URL(request.url).pathname.slice(1);
+            const send = () => front.network.fetch(new Request(`https://${name}.test/`));
+            const deadline = Deadline.request(front.telemetry.context.active(), front.clock);
+
+            return await HttpTransport.wait(send, front.clock, deadline.at).then(
+                ({ status }) => new Response(`${name}: ${status}`),
+                (error: unknown) =>
+                    new Response(`${name}: ${error instanceof Error ? error.name : "unknown"}`),
+            );
+        },
+    });
+
+    // ask for both under a request's deadline
+    const { network, telemetry, clock } = simulation.environment("client");
+    const ask = async (name: string) => {
+        const context = telemetry.context.active();
+        const within = Deadline.set(context, Deadline.request(context, clock));
+        const url = `https://front.test/${name}`;
+        const response = telemetry.context.with(within, () => network.fetch(new Request(url)));
+
+        return await (await simulation.wait(response)).text();
+    };
+
+    // expect both reasons before the client's own deadline passes
+    expect([await ask("starting"), await ask("silent")]).toEqual([
+        "starting: 503",
+        "silent: TimeoutError",
+    ]);
+});
+
 test("roundtrip wait headers", () => {
     // write a wait of one and a half seconds
     const stated = new Headers();
@@ -246,9 +293,10 @@ test("roundtrip wait headers", () => {
 });
 
 test("retry while starting", async () => {
-    // expect the served answer within the deadline, and the starting one once the next wait passes it
-    expect([await waitUntil(5000), await waitUntil(1500)]).toEqual([
+    // expect the served answer within the deadline, and the starting one once the next wait reaches it
+    expect([await waitUntil(5000), await waitUntil(2000), await waitUntil(1500)]).toEqual([
         [200, 3, 2000],
+        [503, 2, 1000],
         [503, 2, 1000],
     ]);
 });

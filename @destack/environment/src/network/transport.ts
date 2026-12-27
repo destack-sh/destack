@@ -121,7 +121,7 @@ export class HttpTransport implements Network {
         let response = await send();
         for (
             let wait = HttpTransport.#startingRetryAfter(response, clock.now());
-            wait !== undefined && clock.now() + wait <= deadline;
+            wait !== undefined && clock.now() + wait < deadline;
             wait = HttpTransport.#startingRetryAfter(response, clock.now())
         ) {
             await response.body?.cancel();
