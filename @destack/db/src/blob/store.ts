@@ -1,5 +1,5 @@
 import { ChunkReader, type Environment } from "@destack/environment";
-import { and, asc, count, eq, gt, inArray, lte } from "../sql/operator.ts";
+import { and, asc, combine, count, eq, gt, inArray, lte } from "../sql/operator.ts";
 import { sql, type SQL } from "../sql/sql.ts";
 import { Column } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -940,7 +940,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         const leased = sql`${candidate}.leased_until > ${now}`;
 
         return sql`SELECT ${candidate}.digest AS digest FROM ${blobTable} AS ${candidate}
-            WHERE ${candidate}.digest IN ${among} AND (${sql.join([leased, ...references], sql` OR `)})`;
+            WHERE ${candidate}.digest IN ${among} AND ${combine([leased, ...references], "OR")}`;
     }
 
     /** List the blobs the partition's rows or leases reference, each once. */
