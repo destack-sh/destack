@@ -85,7 +85,6 @@ export const checkoutSession = defineObject(
         }),
         /** Complete the session with its subscription. */
         settle: method.mutation({
-            title: t.context("action")`Settle`,
             permission: "provide",
             visibility: "package",
             input: schema.object({

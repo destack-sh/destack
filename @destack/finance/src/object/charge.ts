@@ -124,7 +124,6 @@ export const charge = defineObject(
     (method) => ({
         create: method.create({ permission: "provide", visibility: "package" }),
         rate: method.mutation({
-            title: t.context("action")`Rate`,
             permission: "provide",
             target: "scope",
             visibility: "package",

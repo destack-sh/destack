@@ -241,7 +241,6 @@ export const subscription = defineObject(
         create: method.create({ permission: "provide", visibility: "package" }),
         /** Follow the subscription as the provider bills it: its period, state and items. */
         sync: method.mutation({
-            title: t.context("action")`Sync`,
             permission: "provide",
             visibility: "package",
             input: ProviderSubscription,
@@ -249,13 +248,14 @@ export const subscription = defineObject(
         /** Move the subscription to another product, or cancel it for the default product. */
         change: method.mutation({
             title: t.context("action")`Change`,
+            success: t`${argument("objects")} changed`,
+            failure: t`Could not change ${argument("objects")}`,
             permission: "bill",
             input: Purchasable,
             prepared: PlanChange,
         }),
         /** Close an ended period onto the provider's draft invoice. */
         closePeriod: method.mutation({
-            title: t.context("action")`Close period`,
             permission: "provide",
             visibility: "package",
             input: schema.object({
