@@ -14,6 +14,7 @@ import {
     type DigestCrypto,
     type JsonValue,
     nth,
+    Ordinal,
     present,
     schema,
 } from "@destack/schema";
@@ -29,6 +30,15 @@ const GRACE_MILLISECONDS = 60 * 60_000;
 
 /** The bytes a fetch gathers into one pack: 64 MiB, about 13 of R2's 5 MiB parts. */
 const PACK_BYTES = 64 * 1024 * 1024;
+
+/** The bytes of scattered blobs a batch reads ahead: 8 MiB, a sixteenth of a Worker's 128 MB. */
+const AHEAD_BYTES = 8 * 1024 * 1024;
+
+/** The gap a read spans between blobs: 64 KiB, about 1 ms of a stream against 30 ms for a read. */
+const GAP_BYTES = 64 * 1024;
+
+/** The packs' ranges a batch reads at once: six, the connections of one Worker request. */
+const RANGE_READS = 6;
 
 /** The digests one statement binds: 500, far under SQLite's 32,766 parameters. */
 const BATCH_DIGESTS = 500;
@@ -266,30 +276,98 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         );
         const ordered = digests.map((digest) => present(placements.get(digest), `blob ${digest}`));
 
-        // read each run of blobs lying back to back in a pack with one slice, cut into their bodies
-        for (const run of BlobStore.#runs(ordered)) {
-            const first = nth(run, 0);
-            const last = nth(run, run.length - 1);
-            const length = last.offset + last.size - first.offset;
-            await using reader = new ChunkReader(this.#pack(first.pack, first.offset, length), () =>
-                DatabaseError.of(
-                    "CONTENT_UNAVAILABLE",
-                    `pack '${first.pack}' is unavailable: ends before its blobs`,
-                ),
-            );
-            for (const { digest, size } of run) {
-                // yield the body, then skip what its reader left
-                const body = reader.stream(size);
-                yield { digest, size, body };
-                const drained = body[Symbol.asyncIterator]();
-                while ((await drained.next()).done !== true) {
-                    // drain what the reader left
-                }
-            }
-
-            // count the run's bytes read
-            this.#count("read", length);
+        // stream a lone run, and read scattered blobs a window ahead
+        for (const window of BlobStore.#windows(BlobStore.#runs(ordered))) {
+            yield* window.length === 1 ? this.#run(nth(window, 0)) : this.#scattered(window.flat());
         }
+    }
+
+    /** Stream blobs lying back to back in a pack with one slice, cut into their bodies. */
+    async *#run(run: readonly BlobPlacement[]): AsyncIterable<BlobEntry> {
+        // open the run from its first blob to its last
+        const first = nth(run, 0);
+        const last = nth(run, run.length - 1);
+        const length = last.offset + last.size - first.offset;
+        await using reader = this.#reader(first.pack, first.offset, length);
+        for (const { digest, size } of run) {
+            // yield the body, then skip what its reader left
+            const body = reader.stream(size);
+            yield { digest, size, body };
+            const drained = body[Symbol.asyncIterator]();
+            while ((await drained.next()).done !== true) {
+                // drain what the reader left
+            }
+        }
+
+        // count the run's bytes read
+        this.#count("read", length);
+    }
+
+    /** Read a window of scattered blobs ahead, then pass on their bodies in order. */
+    async *#scattered(window: readonly BlobPlacement[]): AsyncIterable<BlobEntry> {
+        const bodies = await this.#ahead(window);
+        for (const { digest, size } of window) {
+            yield { digest, size, body: chunks(present(bodies.get(digest), `blob ${digest}`)) };
+        }
+    }
+
+    /** Read blobs whole, those near each other in a pack with one slice. */
+    async #ahead(
+        placements: readonly BlobPlacement[],
+    ): Promise<Map<Digest, Uint8Array<ArrayBuffer>>> {
+        // order the distinct blobs as they lie, and split them at each wide gap
+        const unique = new Map(placements.map((placement) => [placement.digest, placement]));
+        const lying = [...unique.values()].toSorted(
+            (left, right) =>
+                Ordinal.compare(left.pack, right.pack) ||
+                left.offset - right.offset ||
+                left.size - right.size,
+        );
+        const ranges = BlobStore.#runs(lying, GAP_BYTES).values();
+
+        // read a few ranges at once
+        const bodies = new Map<Digest, Uint8Array<ArrayBuffer>>();
+        const read = async () => {
+            for (const range of ranges) {
+                await this.#range(range, bodies);
+            }
+        };
+        await Promise.all(Array.from({ length: RANGE_READS }, read));
+
+        return bodies;
+    }
+
+    /** Read a range of blobs with one slice, copying each body out of it. */
+    async #range(
+        range: readonly BlobPlacement[],
+        bodies: Map<Digest, Uint8Array<ArrayBuffer>>,
+    ): Promise<void> {
+        // open the range from its first blob to its last
+        const first = nth(range, 0);
+        const last = nth(range, range.length - 1);
+        const length = last.offset + last.size - first.offset;
+        await using reader = this.#reader(first.pack, first.offset, length);
+
+        // skip the gap before each blob, and copy its bytes, so none retains the slice's chunks
+        let { offset } = first;
+        for (const placement of range) {
+            await reader.read(placement.offset - offset);
+            bodies.set(placement.digest, (await reader.read(placement.size)).slice());
+            offset = placement.offset + placement.size;
+        }
+
+        // count the range's bytes read
+        this.#count("read", length);
+    }
+
+    /** Read a range of a pack through a cursor, refusing a pack that ends before it. */
+    #reader(pack: string, offset: number, length: number): ChunkReader {
+        return new ChunkReader(this.#pack(pack, offset, length), () =>
+            DatabaseError.of(
+                "CONTENT_UNAVAILABLE",
+                `pack '${pack}' is unavailable: ends before its blobs`,
+            ),
+        );
     }
 
     /** Read a range of a pack, nothing for an empty one, which storages refuse. */
@@ -299,17 +377,36 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         }
     }
 
-    /** Split placements into runs that lie back to back in one pack, in order. */
-    static #runs(placements: readonly BlobPlacement[]): BlobPlacement[][] {
+    /** Gather runs into windows of up to the bytes read ahead, a longer run alone. */
+    static #windows(runs: readonly BlobPlacement[][]): BlobPlacement[][][] {
+        // start a window at each run the previous one has no room for
+        const windows: BlobPlacement[][][] = [];
+        let bytes = Number.POSITIVE_INFINITY;
+        for (const run of runs) {
+            const size = run.reduce((sum, placement) => sum + placement.size, 0);
+            if (bytes + size > AHEAD_BYTES) {
+                windows.push([]);
+                bytes = 0;
+            }
+            nth(windows, windows.length - 1).push(run);
+            bytes += size;
+        }
+
+        return windows;
+    }
+
+    /** Split placements into runs that lie in order in one pack, at most a gap apart. */
+    static #runs(placements: readonly BlobPlacement[], gap = 0): BlobPlacement[][] {
         // start a run at each blob that does not follow the previous one
         const runs: BlobPlacement[][] = [];
         let previous: BlobPlacement | undefined;
         for (const placement of placements) {
-            // extend the run when the blob starts where the previous one ends
-            const isNext =
-                previous !== undefined &&
-                previous.pack === placement.pack &&
-                previous.offset + previous.size === placement.offset;
+            // extend the run when the blob starts within the gap after the previous one
+            const between =
+                previous?.pack === placement.pack
+                    ? placement.offset - (previous.offset + previous.size)
+                    : -1;
+            const isNext = between >= 0 && between <= gap;
             if (isNext) {
                 nth(runs, runs.length - 1).push(placement);
             } else {

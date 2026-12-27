@@ -189,6 +189,39 @@ test("read empty blobs without packs", async () => {
     });
 });
 
+test("read scattered blobs a window ahead", async () => {
+    // put 601 blobs of 20 KiB in one pack, more bytes than a batch reads ahead
+    const { environment, database } = await openBlobs();
+    const storage = new RecordingStorage(environment.crypto);
+    const store = new BlobStore({ storage, database, environment });
+    const uploads = await Promise.all(
+        Array.from({ length: 601 }, (_, index) =>
+            BlobUpload.bytes(
+                new Uint8Array(new Uint32Array(5120).fill(index).buffer),
+                environment.crypto,
+            ),
+        ),
+    );
+    await store.put(uploads);
+
+    // read every third in turn, as an archive by path reads them, and one of them again
+    const order = [...Array.from({ length: 601 }, (_, index) => (index * 3) % 601), 0];
+    const asked = order.map((index) => present(uploads[index], "an uploaded blob").digest);
+    const read: Digest[] = [];
+    const passed: Record<number, number> = {};
+    for await (const { body } of store.batch(asked)) {
+        read.push(await Digest.of(await gathered(body), environment.crypto));
+        passed[storage.sliced.length] = (passed[storage.sliced.length] ?? 0) + 1;
+    }
+
+    // read the 409 blobs that fit 8 MiB at once, then the first blob and the rest, far from it
+    expect({ read, passed, sliced: storage.sliced }).toEqual({
+        read: asked,
+        passed: { 1: 409, 3: 193 },
+        sliced: [12_308_480, 20_480, 11_755_520],
+    });
+});
+
 test("write a stored JSON value without a pack write", async () => {
     // write one value twice, counting the storage's writes
     const { environment, database } = await openBlobs();
