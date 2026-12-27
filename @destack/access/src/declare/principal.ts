@@ -139,6 +139,7 @@ export const rolePermission = new Policy(OWNER, {
 /** A relation or role binding between a subject and an object. */
 export const relationship = new Policy(OWNER, {
     name: "relationship",
+    attributes: { "object-id": "string" },
     relations: {
         subject: { subjects: [principal.user, principal.machine, principal.installation] },
     },
@@ -152,6 +153,7 @@ export const relationship = new Policy(OWNER, {
 /** A pending grant of a relationship, awaiting its addressee or a grantor. */
 export const invitation = new Policy(OWNER, {
     name: "invitation",
+    attributes: { "object-id": "string" },
     relations: {
         inviter: { subjects: [principal.user, principal.machine, principal.installation] },
         addressee: {
