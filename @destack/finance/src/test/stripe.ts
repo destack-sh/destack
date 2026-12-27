@@ -1,5 +1,5 @@
 import type { ExternalClient } from "@destack/resource";
-import { BunCrypto } from "@destack/environment/bun";
+import { NativeCrypto } from "@destack/environment/bun";
 import { STRIPE_API } from "../declare/connection.ts";
 import { StripeSignature } from "../provider/stripe/signature.ts";
 
@@ -284,7 +284,7 @@ export class TestStripe {
             const headers = await new StripeSignature().sign(
                 { id: String(event["id"]), event: delivery.type, body, sentAt: this.now * 1000 },
                 this.secret(url),
-                BunCrypto,
+                NativeCrypto,
             );
             headers.set("content-type", "application/json");
             const response = await endpoint(new Request(url, { method: "POST", headers, body }));

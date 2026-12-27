@@ -61,6 +61,20 @@ test("decode compressed responses on workerd", async () => {
     });
 });
 
+test("hash a stream on workerd", async () => {
+    // hash 1 MiB of bytes sent as a stream
+    const bytes = new Uint8Array(1024 * 1024).map((_byte, index) => index % 251);
+    const worker = await runScenario();
+    const response = await worker.dispatchFetch("https://scenario.test/", {
+        method: "POST",
+        body: bytes,
+    });
+
+    // answer the digest of the whole bytes
+    const digest = await crypto.subtle.digest("SHA-512", bytes);
+    expect(await response.json()).toEqual(new Uint8Array(digest).toHex());
+});
+
 test("forward an upgrade with its headers on workerd", async () => {
     // serve sockets that echo a message with the upgrade's headers, and refuse one upgrade
     const closed = Promise.withResolvers<number>();

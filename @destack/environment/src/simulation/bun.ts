@@ -2,7 +2,7 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { SimulatedCompression } from "../compression/simulated.ts";
-import { BunCrypto } from "../crypto/bun.ts";
+import { NativeCrypto } from "../crypto/native.ts";
 import { BunFileSystem } from "../file/bun.ts";
 import { SimulatedFileSystem } from "../file/simulated.ts";
 import { BunNetwork } from "../network/bun.ts";
@@ -29,7 +29,7 @@ const RUNTIME = { revision: "0".repeat(40), isStandalone: false } as const;
 /** Bun running simulations: roots below the temporary directory, native hashes and zlib. */
 export class BunSimulationRuntime implements SimulationRuntime {
     /** The WebCrypto operations every node runs, hashing with the native hash. */
-    readonly crypto = BunCrypto;
+    readonly crypto = NativeCrypto;
     /** The compression every node runs, whole inputs at once with zlib. */
     readonly compression = SimulatedCompression;
     /** The host's own network, which reaches host processes through Unix sockets. */

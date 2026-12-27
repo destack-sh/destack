@@ -1,5 +1,6 @@
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { Clock } from "../clock/clock.ts";
+import { NativeCrypto } from "../crypto/native.ts";
 import { Environment } from "../environment/environment.ts";
 import { Network } from "../network/network.ts";
 import { HttpHandler } from "../server/http.ts";
@@ -31,7 +32,11 @@ export const WorkerdEnvironment = {
                 Clock.system,
                 new AsyncLocalStorageContextManager().enable(),
             );
-            const base = { ...Environment.system, network: Network.workerd };
+            const base = {
+                ...Environment.system,
+                crypto: NativeCrypto,
+                network: Network.workerd,
+            };
             const handler = new HttpHandler(telemetry);
             system = { ...Environment.instrument(base, telemetry), handler };
         }

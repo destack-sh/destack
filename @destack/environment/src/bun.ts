@@ -1,5 +1,5 @@
 import { Clock } from "./clock/clock.ts";
-import { BunCrypto } from "./crypto/bun.ts";
+import { NativeCrypto } from "./crypto/native.ts";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { Environment, type HostCapability } from "./environment/environment.ts";
 import { Telemetry } from "./telemetry/telemetry.ts";
@@ -37,7 +37,7 @@ function buildSystem() {
     // compose Bun's host effects, then instrument their boundaries
     const environment = {
         ...Environment.system,
-        crypto: BunCrypto,
+        crypto: NativeCrypto,
         network: new BunNetwork(process.variables),
         telemetry,
         files: new BunFileSystem(),
@@ -56,5 +56,5 @@ export * from "./file/lock/lock.ts";
 export * from "./host/bun.ts";
 export * from "./process/bun.ts";
 export * from "./server/bun.ts";
-export * from "./crypto/bun.ts";
+export * from "./crypto/native.ts";
 export * from "./network/bun.ts";

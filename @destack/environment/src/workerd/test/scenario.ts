@@ -6,10 +6,17 @@ export default {
     async fetch(request: Request): Promise<Response> {
         // answer a socket's events where the request asks for one
         const { searchParams } = new URL(request.url);
-        const { network } = WorkerdEnvironment.system;
+        const { crypto, network } = WorkerdEnvironment.system;
         const address = searchParams.get("socket");
         if (address !== null) {
             return Response.json(await eventsOf(address));
+        }
+
+        // hash the request's body chunk by chunk where the request has one
+        if (request.body !== null) {
+            const digest = await crypto.digest("SHA-512", request.body);
+
+            return Response.json(new Uint8Array(digest).toHex());
         }
 
         // read the target twice through the isolate's network

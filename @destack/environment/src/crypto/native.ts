@@ -9,8 +9,8 @@ const HASHES = new Map([
     ["SHA-512", "sha512"],
 ]);
 
-/** The host's WebCrypto operations, hashing bytes and streams in process with its native hash. */
-export const BunCrypto: Crypto = { ...Crypto.of(crypto.subtle, digest), digest };
+/** The runtime's WebCrypto operations, hashing bytes and streams in process with node:crypto. */
+export const NativeCrypto: Crypto = { ...Crypto.of(crypto.subtle, digest), digest };
 
 /** Hash bytes, or a stream chunk by chunk, in process with the native hash. */
 async function digest(
