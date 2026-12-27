@@ -44,10 +44,10 @@ import {
 /**
  * The manifests a store keeps parsed, the least recently used dropped first.
  *
- * A large package's manifest parses to about 300 KB with its outputs' file lists.
- * An image loads about 60 builds, so 256 keeps a few images' builds within about 80 MB.
+ * A large package's manifest parses to about 300 KB with its outputs' file lists,
+ * so 16 stays within about 5 MB inside a 128 MB isolate.
  */
-const MANIFESTS = 256;
+const MANIFESTS = 16;
 
 /** The rows one statement binds: 500, far under SQLite's 32,766 parameters at two columns. */
 export const BATCH_ROWS = 500;
@@ -61,8 +61,8 @@ const MAP_PREFIX = "map/";
 /** The most bytes one upload sends: 64 MiB, under the 100 MB request body limit of Workers. */
 export const MAX_WRITE_BYTES = 64 * 1024 * 1024;
 
-/** The most bytes a write buffers into one pack, and a file's part: 8 MiB, one bucket part. */
-export const PACK_BYTES = 8 * 1024 * 1024;
+/** The most bytes a write buffers into one pack, and a file's part: 2 MiB. */
+export const PACK_BYTES = 2 * 1024 * 1024;
 
 /** Where a blob lies, with its byte count: in the layer, a pooled build's tree, or a pack. */
 export type BlobLocation =
@@ -1859,30 +1859,46 @@ export class BuildStore<
             object.kind === "file" ? !packed.has(object.digest) : !rows.has(object.digest),
         );
 
-        // store the files from the layer, prefetching ahead so disk reads overlap with pack writes
+        // store the files from the layer, prefetching up to PACK_BYTES
         const copiedFiles = copied.filter((object) => object.kind === "file");
-        const prefetched = new Map<number, Promise<Uint8Array<ArrayBuffer>>>();
-        const readAt = (index: number): void => {
-            const item = copiedFiles[index];
-            if (item !== undefined && !prefetched.has(index)) {
-                prefetched.set(
-                    index,
-                    present(this.layer.read(item.digest), `the layered blob ${item.digest}`),
+        const prefetched = new Map<
+            number,
+            { readonly size: number; readonly read: Promise<Uint8Array<ArrayBuffer>> }
+        >();
+        let prefetchedBytes = 0;
+        let nextPrefetch = 0;
+        const fillPrefetch = (): void => {
+            while (nextPrefetch < copiedFiles.length) {
+                const item = copiedFiles[nextPrefetch];
+                if (item === undefined) {
+                    break;
+                }
+                const size = present(
+                    this.layer.size(item.digest),
+                    `the layered blob ${item.digest}`,
                 );
+                if (prefetched.size > 0 && prefetchedBytes + size > PACK_BYTES) {
+                    break;
+                }
+                prefetched.set(nextPrefetch, {
+                    size,
+                    read: present(this.layer.read(item.digest), `the layered blob ${item.digest}`),
+                });
+                prefetchedBytes += size;
+                nextPrefetch += 1;
             }
         };
-        const prefetchWindow = 32;
         await this.blobs.put(
             copiedFiles.map(({ digest }, index) => ({
                 digest,
                 size: present(this.layer.size(digest), `the layered blob ${digest}`),
                 open: async () => {
-                    // keep the prefetch window full ahead of the pack writer
-                    for (let offset = 0; offset < prefetchWindow; offset++) {
-                        readAt(index + offset);
-                    }
-                    const bytes = await found(prefetched, index);
+                    // keep the prefetch window full up to PACK_BYTES ahead of the pack writer
+                    fillPrefetch();
+                    const entry = found(prefetched, index);
+                    const bytes = await entry.read;
                     prefetched.delete(index);
+                    prefetchedBytes -= entry.size;
 
                     return BuildStore.#chunks(bytes);
                 },

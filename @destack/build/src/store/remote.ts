@@ -16,7 +16,7 @@ import { BuildAttachment, BuildObject } from "./object.ts";
 import { FORMAT_HEADER } from "./server.ts";
 
 /** How many independent file uploads push concurrently before recording manifests and images. */
-const UPLOAD_CONCURRENCY = 4;
+const UPLOAD_CONCURRENCY = 2;
 
 /** A build store another host serves over HTTP: has, read and write below a scope. */
 export class RemoteBuildStore {
