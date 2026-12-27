@@ -991,15 +991,19 @@ export class LocalUniverse {
     async #build(latest: ReadonlyMap<string, PackageRelease>): Promise<PlatformBuild> {
         // leave out releases from before the source's version, as engines never go back
         const { PlatformBuild, releaseVersion } = await import("@platform/distribution");
-        const source = Version.parse(releaseVersion(this.environment));
+        const given = releaseVersion(this.environment);
+        const source = Version.parse(given);
         const reused = new Map(
             [...latest].filter(
                 ([, each]) => Version.compare(each.package.version, Version.release(source)) > 0,
             ),
         );
 
-        // read the version changed packages take, then build
-        const version = PlatformBuild.next(reused, source, this.environment.clock.now());
+        // release a new universe at the release's own version, else changed packages after the last
+        const version =
+            latest.size === 0 && Version.isRelease(given)
+                ? given
+                : PlatformBuild.next(reused, source, this.environment.clock.now());
 
         return await PlatformBuild.build(CHECKOUT, this.environment, {
             ...this.#buildOptions(version),
