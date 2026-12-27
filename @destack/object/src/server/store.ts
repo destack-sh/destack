@@ -3256,15 +3256,20 @@ export class ObjectStore {
             try {
                 for await (const value of stream) {
                     if (signal.aborted) {
-                        return;
+                        break;
                     }
                     yield await encode(value);
                 }
             } catch (error) {
-                if (signal.aborted) {
-                    return;
+                if (!signal.aborted) {
+                    throw error;
                 }
-                throw error;
+            }
+
+            // refuse to end short at a lapse or a deadline
+            const isLapsed = sync.SyncError.is(signal.reason, "CREDENTIAL_UNAUTHENTICATED");
+            if (isLapsed || Deadline.isPassed(signal)) {
+                throw signal.reason;
             }
         })();
     }
