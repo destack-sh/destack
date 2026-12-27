@@ -15,6 +15,7 @@ import {
     type ObjectType,
     property,
     Property,
+    Undo,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import {
@@ -51,6 +52,8 @@ interface McpWrite {
     readonly id: string | undefined;
     /** The calls that write it, in order. */
     readonly calls: readonly Call[];
+    /** The flags that read their input. */
+    readonly flags: FlagSet;
 }
 
 /** A page of stored rows. */
@@ -699,7 +702,7 @@ export class SpaceMcpBackend implements McpBackend {
             created.set(input.as, type.reference(this.#spaceId, id));
         }
 
-        return { type, id, calls };
+        return { type, id, calls, flags };
     }
 
     /** Read a call's input with its method's flags, refusing a field the method does not take. */
@@ -712,7 +715,9 @@ export class SpaceMcpBackend implements McpBackend {
         const flags = await this.#flags(type, method);
         const read = await flags.read(input, this.#context(created));
         const { shape } = InputSchema.fields(type.input(method));
-        const taken = new Set([...Object.keys(shape), ...flags.flags.map(({ path }) => path[0])]);
+        const isSplice = flags.requirement === "replacements";
+        const words = isSplice ? [] : flags.flags.map(({ path }) => path[0]);
+        const taken = new Set([...Object.keys(shape), ...words]);
         const unknown = Object.keys(read).find((name) => !taken.has(name));
 
         // refuse it with those the method takes
@@ -743,11 +748,22 @@ export class SpaceMcpBackend implements McpBackend {
     }
 
     /** Answer a write by the object it changed, or by its result. */
-    async #answer({ type, id, calls }: McpWrite, result: JsonValue): Promise<JsonValue> {
+    async #answer({ type, id, calls, flags }: McpWrite, result: JsonValue): Promise<JsonValue> {
         // answer a text's change by its object, as only an undo reads its edits
         const { kind, result: answered } = type.method(nth(calls, 0).method);
         if ((kind === "replace" || kind === "splice") && id !== undefined) {
-            return this.#format.heading(type, await this.#row(type, id));
+            const heading = this.#format.heading(type, await this.#row(type, id));
+            const { field } = nth(calls, 0).input;
+            const removed =
+                kind === "splice"
+                    ? flags.removals(
+                          schema.string().parse(field),
+                          Undo.parse(result),
+                          this.#context(new Map()),
+                      )
+                    : undefined;
+
+            return removed === undefined ? heading : { ...heading, removed };
         }
 
         // identify an object without reading more, as its change is saved
@@ -939,7 +955,16 @@ export class SpaceMcpBackend implements McpBackend {
     }
 
     /** Describe a method's inputs: a line for each that takes a word, and the others' schemas. */
-    #inputs(type: ObjectType, method: string, { flags }: FlagSet): JsonObject {
+    #inputs(type: ObjectType, method: string, { flags, requirement }: FlagSet): JsonObject {
+        // describe the replacements of a splice
+        if (requirement === "replacements") {
+            return {
+                field: `Text (${type.text.join("|")}, required)`,
+                replacements:
+                    "A list of { find, text } in Markdown: each find is replaced by its text, and must be in the text once. A single { text } is added at the end (required)",
+            };
+        }
+
         // write a line for each input that takes a word
         const defaults = new Map(type.inputs(method).map((each) => [each.name, each.default]));
         const lines: Record<string, JsonValue> = {};
@@ -957,7 +982,7 @@ export class SpaceMcpBackend implements McpBackend {
         const described = schema.jsonObject().parse(toJsonSchema(type.input(method)));
         const properties = JsonValue.object(described["properties"] ?? {});
         const { kind } = type.method(method);
-        const isText = kind === "replace" || kind === "splice";
+        const isText = kind === "replace";
         const set = new Set([
             ...Object.keys(type.in(this.#spaceId)),
             ...flags.map(({ path }) => nth(path, 0)),

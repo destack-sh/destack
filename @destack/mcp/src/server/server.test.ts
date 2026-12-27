@@ -397,7 +397,18 @@ test("write an object in the words it reads as", async () => {
     // change a field and the whole text at once, then a passage of the text
     await write("card", "update", { priority: 0, body: "# Plan\n\nShip **MCP** now." }, id);
     const answers = [
-        await write("card", "splice", { find: "Ship **MCP** now", body: "Ship it *today*" }, id),
+        await write(
+            "card",
+            "splice",
+            {
+                field: "body",
+                replacements: [
+                    { find: "now", text: "*today*" },
+                    { find: "**MCP**", text: "it" },
+                ],
+            },
+            id,
+        ),
         await write("card", "update", { body: "# Plan\n\nShip it *today*, then rest." }, id),
     ];
     const after = await callTool(server, "get", { object: "card", id: "@friday" });
