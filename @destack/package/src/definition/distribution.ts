@@ -4,11 +4,11 @@ import { CLOUD_RUNTIMES, COMPUTER_RUNTIMES, type Runtime } from "../runtime/inde
 import { PackageRole } from "./definition.ts";
 import { type PackageId, type PackageRelease, PackageVersion } from "./package.ts";
 
-/** The file of a distribution listing the releases it ships, which that release alone reads. */
-export const DISTRIBUTION_MANIFEST = "distribution.json";
+/** The file of a distribution listing the packages it ships, which that release alone reads. */
+export const DISTRIBUTION_MANIFEST = "packages.json";
 
-/** The directory of a distribution with its releases' builds, read in place as a layer. */
-export const DISTRIBUTION_LAYER = "releases";
+/** The directory of a distribution with its packages' builds, read in place as a layer. */
+export const DISTRIBUTION_LAYER = "packages";
 
 /** The module a Worker's bundle reads its distribution's manifest from, supplied by its deploy. */
 export const DISTRIBUTION_MODULE = "destack:distribution";
