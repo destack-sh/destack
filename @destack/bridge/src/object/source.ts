@@ -21,6 +21,17 @@ import type { SourceProblem } from "./problem.ts";
 /** Whether a source is up to date. */
 export const SYNCED_CONDITION = "synced";
 
+/** The text of each problem of a source. */
+export const PROBLEM_MESSAGES: Readonly<Record<SourceProblem, Message<"title">>> = {
+    Unreachable: t`Cannot reach ${argument("title")}.`,
+    Invalid: t`${argument("title")} sent something Destack cannot read.`,
+    Unauthorized: t`${argument("title")} needs a new sign-in.`,
+    Forbidden: t`The person who connected ${argument("title")} can no longer change it here.`,
+    Missing: t`${argument("title")} no longer exists.`,
+    Emptied: t`Most of ${argument("title")} was deleted at its source. Nothing was deleted here.`,
+    Uninstalled: t`${argument("title")} needs an app that is not installed.`,
+};
+
 /** The controller that synchronizes sources. */
 export const SYNCHRONIZE_CONTROLLER = "synchronize";
 
@@ -190,7 +201,13 @@ export const source = defineObject(
         on: [{ trait: "authored" }],
         traits: [
             controlled({
-                conditions: { [SYNCED_CONDITION]: SYNCHRONIZE_CONTROLLER },
+                conditions: {
+                    [SYNCED_CONDITION]: {
+                        controller: SYNCHRONIZE_CONTROLLER,
+                        title: t.context("label")`Sync`,
+                        reasons: PROBLEM_MESSAGES,
+                    },
+                },
                 stalls: ["Unauthorized", "Forbidden", "Missing", "Emptied", "Uninstalled"],
             }),
             suspendable({ by: "write" }),
@@ -209,19 +226,21 @@ export const source = defineObject(
         /** Synchronize now. */
         refresh: method.mutation({
             title: t.context("action")`Update now`,
+            success: t`Update of ${argument("objects")} started`,
+            failure: t`Could not update ${argument("objects")}`,
             icon: "refresh-cw",
             permission: "write",
         }),
         /** Synchronize soon, for an open view. */
         poll: method.mutation({
-            title: t.context("action")`Update soon`,
-            icon: "refresh-cw",
             permission: "read",
             isPredicted: false,
         }),
         /** Delete the objects of missing records. */
         prune: method.mutation({
             title: t.context("action")`Remove here too`,
+            success: t`Deleted items of ${argument("objects")} removed`,
+            failure: t`Could not remove the deleted items of ${argument("objects")}`,
             icon: "trash",
             permission: "write",
             isDestructive: true,
@@ -229,6 +248,8 @@ export const source = defineObject(
         /** Continue a source with the caller's access. */
         connect: method.mutation({
             title: t.context("action")`Sync again`,
+            success: t`${argument("objects")} syncing again`,
+            failure: t`Could not sync ${argument("objects")} again`,
             icon: "refresh-cw",
             permission: "write",
             input: schema.object({
@@ -239,6 +260,8 @@ export const source = defineObject(
         /** Stop following, and keep the objects. */
         unfollow: method.mutation({
             title: t.context("action")`Stop syncing`,
+            success: t`${argument("objects")} no longer synced`,
+            failure: t`Could not stop syncing ${argument("objects")}`,
             icon: "link-off",
             permission: "write",
         }),

@@ -87,7 +87,6 @@ export const record = defineObject(
         }),
         /** Replace some fields completely, as `update` merges JSON. */
         replace: method.mutation({
-            title: t.context("action")`Replace`,
             permission: "control",
             visibility: "package",
             input: schema.object({

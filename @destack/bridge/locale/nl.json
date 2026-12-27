@@ -14,6 +14,16 @@
             "locations": ["src/object/source.ts"],
             "translation": "Stoppen met synchroniseren"
         },
+        "1alxy8vnrsq76": {
+            "source": "Could not update {$objects}",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$objects} kon niet worden bijgewerkt"
+        },
+        "1aohqfa6f7y33": {
+            "source": "{$title} no longer exists.",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$title} bestaat niet meer."
+        },
         "1bhkbvyhads8c": {
             "source": [
                 ".input {$count :number}",
@@ -29,17 +39,32 @@
                 "* {{records}}"
             ]
         },
+        "1cxcik2lkivnj": {
+            "source": "Deleted items of {$objects} removed",
+            "locations": ["src/object/source.ts"],
+            "translation": "Verwijderde items van {$objects} weggehaald"
+        },
         "1eadk98gdle42": {
             "source": "source",
             "context": "label",
             "locations": ["src/object/record.ts", "src/object/source.ts"],
             "translation": "bron"
         },
+        "1qrh0hpdk8whm": {
+            "source": "Could not remove the deleted items of {$objects}",
+            "locations": ["src/object/source.ts"],
+            "translation": "De verwijderde items van {$objects} konden niet worden weggehaald"
+        },
         "1z1lkbvfiu1k4": {
             "source": "last update",
             "context": "label",
             "locations": ["src/object/source.ts"],
             "translation": "laatste update"
+        },
+        "263tq5iyd72h6": {
+            "source": "Could not stop syncing {$objects}",
+            "locations": ["src/object/source.ts"],
+            "translation": "Synchroniseren van {$objects} kon niet worden gestopt"
         },
         "29aoez4koutxc": {
             "source": [
@@ -51,23 +76,38 @@
             "locations": ["src/object/source.ts"],
             "translation": ".input {$count :number} .match $count one {{bron}} * {{bronnen}}"
         },
-        "2awta3u2lhxez": {
-            "source": "Replace",
-            "context": "action",
-            "locations": ["src/object/record.ts"],
-            "translation": "Vervangen"
-        },
         "2hy9spw7n01lk": {
             "source": "Follow",
             "context": "action",
             "locations": ["src/object/source.ts"],
             "translation": "Volgen"
         },
+        "2j4e454xgtfm1": {
+            "source": "{$title} sent something Destack cannot read.",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$title} heeft iets gestuurd dat Destack niet kan lezen."
+        },
         "2x8tmugp61ssr": {
             "source": "next update",
             "context": "label",
             "locations": ["src/object/source.ts"],
             "translation": "volgende update"
+        },
+        "30r12fss6m1g": {
+            "source": "Could not sync {$objects} again",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$objects} kon niet weer worden gesynchroniseerd"
+        },
+        "332tnbtr2fdrg": {
+            "source": "{$title} needs a new sign-in.",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$title} heeft een nieuwe aanmelding nodig."
+        },
+        "36qttqjvni71c": {
+            "source": "Sync",
+            "context": "label",
+            "locations": ["src/object/source.ts"],
+            "translation": "Synchronisatie"
         },
         "36vrvfuk7qxbv": {
             "source": "Remove here too",
@@ -93,11 +133,10 @@
             "locations": ["src/object/source.ts"],
             "translation": "volgt voor"
         },
-        "3qrxj26ga3wif": {
-            "source": "Update soon",
-            "context": "action",
+        "3lf6t00fec0we": {
+            "source": "{$title} needs an app that is not installed.",
             "locations": ["src/object/source.ts"],
-            "translation": "Binnenkort bijwerken"
+            "translation": "{$title} heeft een app nodig die niet is geïnstalleerd."
         },
         "3rflgkg88p2lh": {
             "source": "ended",
@@ -117,6 +156,21 @@
             "locations": ["src/object/source.ts"],
             "translation": "Opnieuw synchroniseren"
         },
+        "73tb6avki68u": {
+            "source": "{$objects} syncing again",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$objects} wordt weer gesynchroniseerd"
+        },
+        "9oud131f4mgw": {
+            "source": "Most of {$title} was deleted at its source. Nothing was deleted here.",
+            "locations": ["src/object/source.ts"],
+            "translation": "Het meeste van {$title} is bij de bron verwijderd. Hier is niets verwijderd."
+        },
+        "acscn5qosmvb": {
+            "source": "Cannot reach {$title}.",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$title} is niet bereikbaar."
+        },
         "k5n6s86eumab": {
             "source": "Follow calendars, contacts and other records of external providers.",
             "locations": ["src/package.ts"],
@@ -126,6 +180,21 @@
             "source": "Read the calendars and lists you follow",
             "locations": ["src/package.ts"],
             "translation": "De agenda's en lijsten lezen die je volgt"
+        },
+        "lraducrjwdyx": {
+            "source": "The person who connected {$title} can no longer change it here.",
+            "locations": ["src/object/source.ts"],
+            "translation": "Wie {$title} heeft verbonden, kan het hier niet meer wijzigen."
+        },
+        "nuqnrusq0a0f": {
+            "source": "{$objects} no longer synced",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$objects} wordt niet meer gesynchroniseerd"
+        },
+        "ttsjwgiguu8c": {
+            "source": "Update of {$objects} started",
+            "locations": ["src/object/source.ts"],
+            "translation": "Bijwerken van {$objects} gestart"
         }
     }
 }

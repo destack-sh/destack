@@ -14,6 +14,16 @@
             "locations": ["src/object/source.ts"],
             "translation": "Interrompi sincronizzazione"
         },
+        "1alxy8vnrsq76": {
+            "source": "Could not update {$objects}",
+            "locations": ["src/object/source.ts"],
+            "translation": "Impossibile aggiornare {$objects}"
+        },
+        "1aohqfa6f7y33": {
+            "source": "{$title} no longer exists.",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$title} non esiste più."
+        },
         "1bhkbvyhads8c": {
             "source": [
                 ".input {$count :number}",
@@ -29,17 +39,32 @@
                 "* {{record}}"
             ]
         },
+        "1cxcik2lkivnj": {
+            "source": "Deleted items of {$objects} removed",
+            "locations": ["src/object/source.ts"],
+            "translation": "Elementi eliminati rimossi: {$objects}"
+        },
         "1eadk98gdle42": {
             "source": "source",
             "context": "label",
             "locations": ["src/object/record.ts", "src/object/source.ts"],
             "translation": "fonte"
         },
+        "1qrh0hpdk8whm": {
+            "source": "Could not remove the deleted items of {$objects}",
+            "locations": ["src/object/source.ts"],
+            "translation": "Impossibile rimuovere gli elementi eliminati di {$objects}"
+        },
         "1z1lkbvfiu1k4": {
             "source": "last update",
             "context": "label",
             "locations": ["src/object/source.ts"],
             "translation": "ultimo aggiornamento"
+        },
+        "263tq5iyd72h6": {
+            "source": "Could not stop syncing {$objects}",
+            "locations": ["src/object/source.ts"],
+            "translation": "Impossibile interrompere la sincronizzazione di {$objects}"
         },
         "29aoez4koutxc": {
             "source": [
@@ -51,23 +76,38 @@
             "locations": ["src/object/source.ts"],
             "translation": ".input {$count :number} .match $count one {{fonte}} * {{fonti}}"
         },
-        "2awta3u2lhxez": {
-            "source": "Replace",
-            "context": "action",
-            "locations": ["src/object/record.ts"],
-            "translation": "Sostituisci"
-        },
         "2hy9spw7n01lk": {
             "source": "Follow",
             "context": "action",
             "locations": ["src/object/source.ts"],
             "translation": "Segui"
         },
+        "2j4e454xgtfm1": {
+            "source": "{$title} sent something Destack cannot read.",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$title} ha inviato qualcosa che Destack non può leggere."
+        },
         "2x8tmugp61ssr": {
             "source": "next update",
             "context": "label",
             "locations": ["src/object/source.ts"],
             "translation": "prossimo aggiornamento"
+        },
+        "30r12fss6m1g": {
+            "source": "Could not sync {$objects} again",
+            "locations": ["src/object/source.ts"],
+            "translation": "Impossibile sincronizzare di nuovo {$objects}"
+        },
+        "332tnbtr2fdrg": {
+            "source": "{$title} needs a new sign-in.",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$title} richiede un nuovo accesso."
+        },
+        "36qttqjvni71c": {
+            "source": "Sync",
+            "context": "label",
+            "locations": ["src/object/source.ts"],
+            "translation": "Sincronizzazione"
         },
         "36vrvfuk7qxbv": {
             "source": "Remove here too",
@@ -93,11 +133,10 @@
             "locations": ["src/object/source.ts"],
             "translation": "segue per"
         },
-        "3qrxj26ga3wif": {
-            "source": "Update soon",
-            "context": "action",
+        "3lf6t00fec0we": {
+            "source": "{$title} needs an app that is not installed.",
             "locations": ["src/object/source.ts"],
-            "translation": "Aggiorna a breve"
+            "translation": "{$title} richiede un'app che non è installata."
         },
         "3rflgkg88p2lh": {
             "source": "ended",
@@ -117,6 +156,21 @@
             "locations": ["src/object/source.ts"],
             "translation": "Sincronizza di nuovo"
         },
+        "73tb6avki68u": {
+            "source": "{$objects} syncing again",
+            "locations": ["src/object/source.ts"],
+            "translation": "Di nuovo sincronizzato: {$objects}"
+        },
+        "9oud131f4mgw": {
+            "source": "Most of {$title} was deleted at its source. Nothing was deleted here.",
+            "locations": ["src/object/source.ts"],
+            "translation": "Gran parte di {$title} è stata eliminata all'origine. Qui non è stato eliminato nulla."
+        },
+        "acscn5qosmvb": {
+            "source": "Cannot reach {$title}.",
+            "locations": ["src/object/source.ts"],
+            "translation": "{$title} non è raggiungibile."
+        },
         "k5n6s86eumab": {
             "source": "Follow calendars, contacts and other records of external providers.",
             "locations": ["src/package.ts"],
@@ -126,6 +180,21 @@
             "source": "Read the calendars and lists you follow",
             "locations": ["src/package.ts"],
             "translation": "Leggere i calendari e gli elenchi che segui"
+        },
+        "lraducrjwdyx": {
+            "source": "The person who connected {$title} can no longer change it here.",
+            "locations": ["src/object/source.ts"],
+            "translation": "Chi ha collegato {$title} non può più modificarlo qui."
+        },
+        "nuqnrusq0a0f": {
+            "source": "{$objects} no longer synced",
+            "locations": ["src/object/source.ts"],
+            "translation": "Non più sincronizzato: {$objects}"
+        },
+        "ttsjwgiguu8c": {
+            "source": "Update of {$objects} started",
+            "locations": ["src/object/source.ts"],
+            "translation": "Aggiornamento avviato: {$objects}"
         }
     }
 }
