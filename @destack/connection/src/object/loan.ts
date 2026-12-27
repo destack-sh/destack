@@ -42,6 +42,8 @@ export const loan = defineObject(
                 .hidden(),
             /** The account as people know it, such as ada@example.com. */
             title: field.string(schema.string().min(1)).immutable(),
+            /** The provider's identifier of the account, absent where it gives none. */
+            subject: field.string(schema.string().min(1)).optional().immutable().hidden(),
             /** When its person was last found in the borrower's space. */
             checkedAt: field.time().hidden(),
         },

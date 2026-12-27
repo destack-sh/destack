@@ -37,6 +37,7 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
                     "the connection of a new loan",
                 );
                 const title = lent.title ?? lent.name;
+                const { subject } = lent;
                 const resource = context.input.resource ?? lent.spec.resource;
 
                 // refuse an API that the account is not for
@@ -44,7 +45,13 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
 
                 return await next(
                     context.with({
-                        input: { ...context.input, title, resource, checkedAt: context.now },
+                        input: {
+                            ...context.input,
+                            title,
+                            subject,
+                            resource,
+                            checkedAt: context.now,
+                        },
                     }),
                 );
             },
