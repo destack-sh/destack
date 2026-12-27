@@ -1962,7 +1962,8 @@ export class BuildStore<
         destination: string,
         files: FileSystem,
     ): Promise<void> {
-        const layered = present(this.layer.file(file.digest), `the layered file ${file.path}`);
+        const located = await this.layer.file(file.digest);
+        const layered = present(located, `the layered file ${file.path}`);
         await files.copyFile(layered, destination);
     }
 

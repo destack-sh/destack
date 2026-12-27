@@ -269,6 +269,63 @@ test("place stored and layered files", async () => {
     ]).toEqual(["stored", "export const answer = 42;"]);
 });
 
+test("read external files from the toolchain", async () => {
+    // ship a build with a module that runs and a file that does not as an application's layer
+    const environment = testSimulation().environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const release = await distributor.put(
+        await written("export const answer = 42;", crypto, ANSWER, {}, { "notes.md": "notes" }),
+    );
+    const image = await imageAlone(distributor, release);
+    const shipped = join(directory, "packages");
+    await distributor.writeLayer([image], [], shipped, "application");
+
+    // write the files it leaves out into a toolchain
+    const layer = await BuildLayer.open(shipped, environment);
+    const toolchain = join(directory, "toolchain");
+    await files.mkdir(toolchain);
+    for (const { digest } of layer.external()) {
+        await files.writeFile(join(toolchain, digest), await distributor.bytes(digest));
+    }
+
+    // read the build's files over the layer, noting which come from the toolchain
+    const asked: string[] = [];
+    const path = join(directory, "store");
+    await using store = await LocalBuildStore.open(join(directory, "blobs"), environment);
+    await using layered = await LocalBuildStore.of({
+        blobs: store.blobs,
+        directory: path,
+        trees: LocalBuildStore.ownedTrees(path),
+        environment,
+        layer: await BuildLayer.open(shipped, environment, async () => ({
+            file: (digest) => {
+                asked.push(digest);
+
+                return join(toolchain, digest);
+            },
+        })),
+    });
+    const reader = await layered.contents(release);
+    const read = async (name: string) => new TextDecoder().decode(await reader.load(name));
+    const run = [await read("src/answer.ts"), asked.length];
+    const compile = await read("notes.md");
+    const notes = await reader.file("notes.md");
+    expect({ run, compile, asked }).toEqual({
+        run: ["export const answer = 42;", 0],
+        compile: "notes",
+        asked: [notes.digest],
+    });
+
+    // refuse a file that the toolchain lacks
+    expect(await refusal(layer.file(notes.digest))).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "LAYER_FILE_BROKEN",
+        `the toolchain has no file '${notes.digest}' of the layer`,
+    ]);
+});
+
 test("keep copied-up images", async () => {
     // lay out an image whose build comes only from a layer
     const simulation = testSimulation();

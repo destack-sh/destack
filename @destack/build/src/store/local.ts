@@ -656,7 +656,7 @@ export class LocalBuildStore
         // remove each blob the table does not list
         const blobs = join(directory, LAYER_BLOBS);
         for (const entry of await files.readDirectory(blobs)) {
-            const isListed = Digest.is(entry.name) && layer.size(entry.name) !== undefined;
+            const isListed = Digest.is(entry.name) && layer.has(entry.name);
             if (!isListed) {
                 const path = join(blobs, entry.name);
                 this.scope.log.info("destack.build.store.removed", {
@@ -702,6 +702,7 @@ export class LocalBuildStore
 
         // list each bundle's link and files by digest, without the source maps a cloud layer drops
         const attached = new Set<Digest>();
+        const elsewhere = new Set<Digest>();
         const links: BuildLayerBundle[] = [];
         for (const digest of bundles) {
             const bundle = await BuildBundle.read(digest, this);
@@ -711,8 +712,12 @@ export class LocalBuildStore
                 linkage: bundle.linkage,
                 images: [...bundle.images],
             });
+
+            // leave a bundle of a runtime that an application does not run to the toolchain
+            const isRun =
+                machine !== "application" || BuildLayer.runtimes(machine).includes(bundle.runtime);
             for (const file of bundle.files()) {
-                attached.add(file.digest);
+                (isRun ? attached : elsewhere).add(file.digest);
             }
         }
 
@@ -752,7 +757,7 @@ export class LocalBuildStore
         // read the modules each image's root reaches on the runtimes loading modules by import, for a cloud layer
         const isWhole = machine === "computer";
         const reached = new Set<string>();
-        for (const image of isWhole ? [] : images.values()) {
+        for (const image of machine === "cloud" ? images.values() : []) {
             for (const runtime of runtimes.filter((each) => LOADED_RUNTIMES.has(each))) {
                 const map = await BuildImage.imports(image, runtime, LAYER_BASE, contents);
                 const root = await contents(image.root);
@@ -773,18 +778,18 @@ export class LocalBuildStore
         const sizes: BuildLayerIndex["builds"] = {};
         const manifests = new Map<Digest, Uint8Array<ArrayBuffer>>();
         const needed = new Map<Digest, number>();
+        const external = new Map<Digest, number>();
         const listed = new Map<Digest, PackageFile[]>();
         for (const { digest } of objects.filter((object) => object.kind === "manifest")) {
             const reader = await contents(digest);
             manifests.set(digest, reader.bytes);
             sizes[digest] = reader.bytes.byteLength;
 
-            // take the build's files, whole for a computer, else without what a cloud layer drops
+            // take the build's files, whole for a computer, else without what the machine's layer drops
             const distributed = await reader.references();
             listed.set(digest, distributed);
-            const unreached = isWhole
-                ? new Set<Digest>()
-                : await reader.unused(distributed, reached);
+            const unreached =
+                machine === "cloud" ? await reader.unused(distributed, reached) : new Set<Digest>();
             const outputs = Object.values(reader.manifest.outputs);
             const isShipped = (path: string) => {
                 const output = outputs.find((each) => path.startsWith(`${each.directory}/`));
@@ -797,6 +802,13 @@ export class LocalBuildStore
                 .filter((file) => isShipped(file.path) && !BuildLayer.isNative(file.path));
             for (const file of added) {
                 needed.set(file.digest, file.size);
+            }
+
+            // leave an application's other files to the toolchain
+            for (const file of machine === "application" ? distributed : []) {
+                if (!BuildLayer.isNative(file.path)) {
+                    external.set(file.digest, file.size);
+                }
             }
         }
 
@@ -815,6 +827,9 @@ export class LocalBuildStore
         const unsized = [...attached].filter((digest) => !needed.has(digest));
         for (const [digest, size] of await this.sizes(unsized)) {
             needed.set(digest, size);
+        }
+        for (const [digest, size] of await this.sizes([...elsewhere])) {
+            external.set(digest, size);
         }
 
         // refuse a file over an asset's limit
@@ -849,7 +864,7 @@ export class LocalBuildStore
         for (let start = 0; start < kept.length; start += PLACE_BATCH) {
             await Promise.all(
                 kept.slice(start, start + PLACE_BATCH).map(async (digest) => {
-                    const path = present(last.file(digest), `the replaced file '${digest}'`);
+                    const path = present(await last.file(digest), `the replaced file '${digest}'`);
                     await files.copyFile(path, partial(digest));
                 }),
             );
@@ -872,6 +887,9 @@ export class LocalBuildStore
 
         // write the index
         const placed = [...needed].map(([digest, size]) => ({ digest, size }));
+        const outside = [...external]
+            .filter(([digest]) => !needed.has(digest) && !manifests.has(digest))
+            .map(([digest, size]) => ({ digest, size }));
         await BuildLayer.writeIndex(
             directory,
             images,
@@ -886,6 +904,7 @@ export class LocalBuildStore
             listed,
             machine,
             placed,
+            outside,
             files,
         );
     }

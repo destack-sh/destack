@@ -55,28 +55,19 @@ export interface CompilerCommand {
     readonly arguments: readonly string[];
     /** The directories with the compiler and its tools. */
     readonly read: readonly string[];
-    /** The variables the compiler starts with, such as the path of rolldown's native binding. */
+    /** The variables the compiler starts with, such as its toolchain's directory. */
     readonly variables: Readonly<Record<string, string>>;
 }
 
 /** The commands that start the compiler: a release's beside its executables, or from source. */
 export const CompilerCommand = {
     /** Start a release's executable as its build process, running a toolchain. */
-    beside(
-        executable: string,
-        toolchain: Toolchain,
-        environment: Environment<"host">,
-    ): CompilerCommand {
+    beside(executable: string, toolchain: Toolchain): CompilerCommand {
         // refuse a release's compiler without a toolchain directory, which it reads its tools from
         const { directory } = toolchain;
         if (directory === undefined) {
             throw BuildError.of("INVARIANT_BROKEN", "a release's compiler needs a toolchain");
         }
-
-        // load rolldown's native binding from where the release lays it out in its resources
-        const resources = Install.resources(executable);
-        const platform = Toolchain.platform(environment.host);
-        const binding = join(resources, "node_modules", "@rolldown", `binding-${platform}`);
 
         // stamp the compiler at the toolchain's version, else at the release's own
         const version = toolchain.version ?? import.meta.destack.package.version;
@@ -84,10 +75,16 @@ export const CompilerCommand = {
         return {
             executable,
             arguments: Release.arguments("build"),
-            // read the executable's, the resources' and the toolchain's directories
-            read: [dirname(executable), resources, directory],
+            // read the executable's, its libraries', the resources' and the toolchain's directories
+            read: [
+                ...new Set([
+                    dirname(executable),
+                    Install.libraries(executable),
+                    Install.resources(executable),
+                    directory,
+                ]),
+            ],
             variables: {
-                NAPI_RS_NATIVE_LIBRARY_PATH: join(binding, `rolldown-binding.${platform}.node`),
                 DESTACK_TOOLCHAIN: directory,
                 DESTACK_VERSION: version,
             },
@@ -102,7 +99,7 @@ export const CompilerCommand = {
         // start the release's compiler from a standalone executable
         const { executable } = environment.process;
         if (environment.process.runtime.isStandalone) {
-            return CompilerCommand.beside(executable, toolchain, environment);
+            return CompilerCommand.beside(executable, toolchain);
         }
 
         // run the entry with Bun, reading the workspace that installed the tools and a named toolchain

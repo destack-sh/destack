@@ -1047,11 +1047,24 @@ test("ship a bundle in each machine's layer", async () => {
     const expected = { bundles: [link], read: fields(linked), map: undefined };
     expect({
         computer: await read("computer"),
+        application: await read("application"),
         cloud: await read("cloud"),
     }).toEqual({
         computer: expected,
+        application: expected,
         cloud: expected,
     });
+
+    // leave a worker's bundle, which an application lists and does not run, to the toolchain
+    const worker = await new BuildLinker(distributor, "release").link("workerd", [image], "static");
+    const shipped = join(directory, "worker");
+    await distributor.writeLayer([image], [worker.digest], shipped, "application");
+    const layer = await BuildLayer.open(shipped, environment);
+    const external = new Set(layer.external().map((file) => file.digest));
+    expect({
+        bundles: layer.bundles.map((bundle) => bundle.digest),
+        missing: worker.files().filter((file) => !external.has(file.digest)),
+    }).toEqual({ bundles: [worker.digest], missing: [] });
 });
 
 test("link a layer for the runtimes asked alone", async () => {

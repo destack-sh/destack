@@ -3,7 +3,7 @@ import { isBuiltin } from "node:module";
 import { dirname, extname, join, sep } from "node:path";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import { Digest, schema } from "@destack/schema";
-import { Install } from "@destack/update";
+import { Install, TOOLCHAIN_MANIFEST } from "@destack/update";
 import { MANIFEST_FORMAT } from "@destack/package/manifest";
 import { BuildError } from "../error/index.ts";
 
@@ -130,13 +130,12 @@ export class CompilerFingerprint {
         const { runtime, executable } = this.environment.process;
         if (runtime.isStandalone) {
             const resources = Install.resources(executable);
-            const manifest = Install.toolchainManifest(this.environment.host.architecture);
 
             return await Digest.json(
                 {
                     version: COMPILER_CACHE_KEY,
                     bun: runtime.revision,
-                    toolchain: await this.#file(join(resources, manifest)),
+                    toolchain: await this.#file(join(resources, TOOLCHAIN_MANIFEST)),
                 },
                 this.environment.crypto,
             );
