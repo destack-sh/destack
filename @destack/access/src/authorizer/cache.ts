@@ -14,14 +14,14 @@ import type { accessRole, accessRolePermission } from "../role/table.ts";
 import type { Access } from "./access.ts";
 import type { Decision } from "./decision.ts";
 
-/** The accesses cached per database: a few per active caller and scope, about 1 KB each. */
-const CACHED_ACCESSES = 4096;
+/** The accesses cached per database: one per active caller and scope, 24 KB each, 3 MB in all. */
+const CACHED_ACCESSES = 128;
 
-/** The decisions cached per database: a few per active caller and object, about 512 B each. */
-const CACHED_DECISIONS = 8192;
+/** The decisions cached per database: one per caller and object, 8 KB each, 2 MB in all. */
+const CACHED_DECISIONS = 256;
 
-/** The scope role sets cached per database: one per active scope. */
-const CACHED_ROLES = 1024;
+/** The role sets cached per database: one per active scope, 2 KB each, 128 KB in all. */
+const CACHED_ROLES = 64;
 
 /** A cached value with what its read touched, current while no change touches those reads. */
 interface CacheEntry<Value extends { readonly until?: number | undefined }> {
@@ -57,11 +57,11 @@ export type DecisionCacheAnswer = { readonly decision: Decision } | { readonly m
 
 /** The accesses and decisions resolved in one database, reused while current. */
 export class AuthorizerCache {
-    /** The resolved accesses by caller, scope and links, oldest first. */
+    /** The resolved accesses by caller, scope and links, the oldest read first. */
     readonly #accesses = new Map<string, CacheEntry<Access>>();
-    /** The checked decisions by caller, scope chain, permission and target, oldest first. */
+    /** The checked decisions by caller, scopes, permission and target, the oldest read first. */
     readonly #decisions = new Map<string, CacheEntry<Decision>>();
-    /** The roles, permissions and role relationships by scope, oldest first. */
+    /** The roles, permissions and role relationships by scope, the oldest read first. */
     readonly #roles = new Map<
         string,
         CacheEntry<{
@@ -91,7 +91,7 @@ export class AuthorizerCache {
         return "value" in answer ? { access: answer.value } : answer;
     }
 
-    /** Cache a resolved access current up to the head, dropping the oldest, else refuse it. */
+    /** Cache a resolved access current up to the head, dropping the oldest read, else refuse it. */
     put(
         key: string,
         access: Access,
@@ -109,7 +109,7 @@ export class AuthorizerCache {
         return "value" in answer ? { decision: answer.value } : answer;
     }
 
-    /** Cache a checked decision current up to the head, dropping the oldest, else refuse it. */
+    /** Cache a checked decision current to the head, dropping the oldest read, else refuse it. */
     putDecision(
         key: string,
         decision: Decision,
@@ -137,7 +137,7 @@ export class AuthorizerCache {
         return "value" in answer ? answer.value : undefined;
     }
 
-    /** Cache a scope's roles current up to the head, dropping the oldest, else refuse it. */
+    /** Cache a scope's roles current up to the head, dropping the oldest read, else refuse it. */
     putRoles(
         scope: string,
         roles: {
@@ -182,14 +182,15 @@ export class AuthorizerCache {
             return { miss: { kind: "touched" } };
         }
 
-        // keep the positions it is current at, and add the reads it stands for
+        // keep the positions it is current at as the latest read, and add the reads it stands for
+        entries.delete(key);
         entries.set(key, current);
         snapshot.reads?.add(known.reads);
 
         return { value: known.value };
     }
 
-    /** Cache an entry up to the head, dropping the oldest past the limit, else refuse it. */
+    /** Cache an entry up to the head, dropping the oldest read past the limit, else refuse it. */
     async #put<Value extends { readonly until?: number | undefined }>(
         entries: Map<string, CacheEntry<Value>>,
         limit: number,
@@ -224,7 +225,7 @@ export class AuthorizerCache {
             isLive: snapshot.position === undefined,
         });
 
-        // drop the oldest past the limit
+        // drop the least recently read past the limit
         for (const oldest of entries.keys()) {
             if (entries.size <= limit) {
                 break;
