@@ -198,6 +198,7 @@ Its records stay after `unfollow`, so a later `follow` creates no duplicates.
 
 | Method      | What it does                                          |
 | ----------- | ----------------------------------------------------- |
+| `provider`  | reads the title and icon of the installed bridge      |
 | `providers` | lists the installed bridges and the person's accounts |
 | `preview`   | reads an address without storing it                   |
 | `follow`    | starts or continues a source                          |
@@ -207,6 +208,14 @@ Its records stay after `unfollow`, so a later `follow` creates no duplicates.
 | `connect`   | continues with the caller's access                    |
 | `suspend`   | pauses the source until `resume`                      |
 | `unfollow`  | stops the source and keeps the objects                |
+
+An app uses the sources that it declares without any declared permission.
+`providers` and `preview` decide by their input.
+
+| Input            | What the caller needs                              |
+| ---------------- | -------------------------------------------------- |
+| with a parent    | write access to the parent                         |
+| without a parent | the create permission of the type the source fills |
 
 #### Status
 

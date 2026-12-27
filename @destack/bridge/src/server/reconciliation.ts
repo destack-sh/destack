@@ -1,6 +1,6 @@
 import { AccessContext, Grant, type Manager, principal } from "@destack/access";
 import { and, eq, inArray, isNotNull, type Row, Table } from "@destack/db";
-import type { Transaction } from "@destack/db/database";
+import type { Snapshot, Transaction } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { type Condition, type ObjectReconciliation, Report, SYNCED } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -13,6 +13,7 @@ import { record, type RecordRow } from "../object/record.ts";
 import {
     BUSY,
     LOADING,
+    SHORTEST_INTERVAL,
     type Source,
     source,
     type SourceListing,
@@ -47,9 +48,6 @@ const LONGEST_PAUSE = 64_000;
 /** The maximum refusals of a source, as many as a person reads. */
 const MAX_REFUSALS = 50;
 
-/** The shortest time between two listings: a public file changes a few times a day. */
-export const SHORTEST_INTERVAL = 15 * 60_000;
-
 /** The default time between two listings. */
 const INTERVAL = 60 * 60_000;
 
@@ -82,6 +80,7 @@ type SourceFields = Partial<
         | "isCreatable"
         | "refusals"
         | "title"
+        | "provider"
         | "readAt"
         | "dueAt"
     >
@@ -223,13 +222,18 @@ export class SourceReconciliation {
             const isRead = this.row.readAt !== null || fields.readAt !== undefined;
             const reason = isBusy ? BUSY : fields.listing === null ? SYNCED : undefined;
             const status = isRead ? ("true" as const) : ("unknown" as const);
+
+            // store the progress with the current appearance of the provider
+            const read: Snapshot["read"] = (table) => transaction.view().read(table);
+            const { scope, collection } = this.row;
+            const appearance = await Provider.find({ read, scope }, collection);
             await this.#observe(
                 reason === undefined
                     ? failure === undefined
                         ? undefined
                         : { status: "unknown", reason: LOADING }
                     : { status, reason },
-                { ...fields, dueAt },
+                { ...fields, dueAt, ...(appearance && { provider: appearance }) },
                 transaction,
             );
         });
@@ -789,13 +793,16 @@ export class SourceReconciliation {
             return new Provider(this.#environment, collection, address, undefined, declaration);
         }
         const caller = this.store.as(source, this.now);
+        const read: Snapshot["read"] = (table) => this.store.database.snapshot().read(table);
+        const app = await Provider.app({ read, scope: this.row.scope }, this.row.definition);
         const { account, title } = await this.#environment.lease(
             lent,
-            { personId: delegator.id, collection },
             {
-                query: (call) => this.store.query(caller, call),
-                read: (table) => this.store.database.snapshot().read(table),
+                personId: delegator.id,
+                allows: (each) => app !== undefined && Subject.same(each, app),
+                collection,
             },
+            { query: (call) => this.store.query(caller, call), read },
         );
 
         // store the account's name

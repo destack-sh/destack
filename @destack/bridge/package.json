@@ -13,7 +13,8 @@
         "./package": "./src/package.ts",
         "./record": "./src/record/index.ts",
         "./server": "./src/server.ts",
-        "./stack": "./src/stack/index.ts"
+        "./stack": "./src/stack/index.ts",
+        "./test": "./src/test/index.ts"
     },
     "dependencies": {
         "@destack/access": "workspace:*",

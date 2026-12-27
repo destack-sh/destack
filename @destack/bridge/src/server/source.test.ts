@@ -3,14 +3,16 @@ import {
     accessRelationship,
     AccessContext,
     Caller,
+    type Permission,
     principal,
     Role,
     through,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { space } from "@destack/account/object";
-import { loan } from "@destack/connection/object";
-import { eq, sql, Table } from "@destack/db";
+import { Account, space } from "@destack/account/object";
+import { connection, loan } from "@destack/connection/object";
+import connectionPackage from "@destack/connection/package";
+import { eq, sql, Table, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TaskGroup } from "@destack/environment";
 import { InstallationError } from "@destack/installation/error";
@@ -43,7 +45,7 @@ import {
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
 import { Identifier, JsonValue, nth, present, schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { type Call, type ObjectReference, RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import {
@@ -62,7 +64,8 @@ import { defineRecord, RecordKey } from "../record/index.ts";
 import { BridgeError } from "../error/error.ts";
 import { SourceAccount } from "./account.ts";
 import { controlSource } from "./control.ts";
-import { recordServer } from "./record.ts";
+import recordHandler from "../object/record.handler.ts";
+import sourceHandler from "../object/source.handler.ts";
 import { sourceServer } from "./source.ts";
 
 /** The person who follows. */
@@ -95,6 +98,14 @@ const MINUTE = 60_000;
 
 /** An hour in milliseconds. */
 const HOUR = 60 * MINUTE;
+
+/** The grant of an app. */
+const GRANT = schema.identifier("grant").parse("grant-01996ab0-0000-7000-8000-0000000000cc");
+
+/** A package without an installation. */
+const AGENDA_MISSING = PackageVersion.shape.id.parse(
+    "package-01996ab0-0000-7000-8000-0000000000d9",
+);
 
 /** The host of the file. */
 const HOST = "holidays.example.org";
@@ -253,6 +264,12 @@ const agendaSource = defineSource(
     AGENDA,
 );
 
+/** A source of the bridge's package that fills agendas of the app. */
+const mirrorSource = defineSource(
+    { name: "mirror", object: agenda, record: ListRecord, fields: ["name"] },
+    FILES,
+);
+
 /** The items of a file. */
 const ITEMS = schema.array(
     schema.object({
@@ -342,11 +359,11 @@ const { list } = events.handle({
 /** The base URL of the API. */
 const API = "https://api.example.org/v1";
 
+/** Ada's home. */
+const HOME = Account.home(Account.personal(ADA));
+
 /** The loan of Ada's account. */
-const LOAN = loan.reference(
-    "space-01996ab0-0000-7000-8000-000000000440",
-    "loan-01996ab0-0000-7000-8000-000000000441",
-);
+const LOAN = loan.reference(HOME, "loan-01996ab0-0000-7000-8000-000000000441");
 
 /** One byte more than the server reads of an answer. */
 const HUGE_BYTES = 8 * 1024 * 1024 + 1;
@@ -572,6 +589,8 @@ async function open() {
         isHuge: boolean;
         /** The title of the account. */
         account: string;
+        /** The app that the account is lent for. */
+        app: ObjectReference;
         /** The requests over the limit. */
         limited: "nothing" | "writes" | "all";
         /** How a listing reports deletions. */
@@ -595,6 +614,7 @@ async function open() {
         isReadonly: false,
         isHuge: false,
         account: "ada@example.org",
+        app: installation.reference(SPACE.id, APP),
         limited: "nothing",
         gone: "unseen",
         pageSize: 1000,
@@ -724,6 +744,12 @@ async function open() {
         },
         {
             owner: FILES.package,
+            kind: SOURCE_KIND.name,
+            name: "mirror",
+            description: mirrorSource.description,
+        },
+        {
+            owner: FILES.package,
             kind: COLLECTION_KIND.name,
             name: "event",
             description: events.description,
@@ -769,7 +795,9 @@ async function open() {
         simulation,
         release: async (_view, _scope, packageId) => builds.get(packageId),
         tables: [...stored.tables],
+        scopes: [space.reference(Scope.universe.id, HOME)],
         packages: [
+            connectionPackage,
             Package.of(PackageVersion.of(objectPackage), {
                 objects: [...Object.values(objectPackage.objects), installation],
             }),
@@ -779,14 +807,15 @@ async function open() {
             ...testInstalled(host, [
                 testLocal(
                     defineServer(bridgePackage, {
+                        handlers: [recordHandler, sourceHandler],
                         objects: {
                             source: sourceServer({
                                 network,
                                 clock,
                                 crypto,
                                 telemetry,
-                                lease: async () => {
-                                    if (lost.isTaken) {
+                                lease: async (_reference, { allows }) => {
+                                    if (!allows(lost.app) || lost.isTaken) {
                                         throw BridgeError.of(
                                             "SOURCE_UNAVAILABLE",
                                             "source is unavailable: 'Unauthorized'",
@@ -809,7 +838,6 @@ async function open() {
                                     return await run(reference, input, imports);
                                 },
                             }),
-                            record: recordServer,
                         },
                         kinds: [
                             {
@@ -849,6 +877,11 @@ async function open() {
     const access = new TestAccess(objects.database, objects.environment);
     await access.approve(principal.installation.reference(SPACE.id, APP));
     await access.approve(principal.installation.reference(SPACE.id, host.installation));
+    await access.approve(principal.installation.reference(SPACE.id, BRIDGE));
+
+    // let the bridge package see the loans in Ada's home
+    const borrower = principal.installation.reference(SPACE.id, host.installation);
+    await access.replicateRelationship(LOAN, "borrower", borrower);
 
     // run the controllers
     const tasks = new TaskGroup();
@@ -962,6 +995,25 @@ const NOTES = [PARAGRAPH, { text: "A holiday." }];
 
 /** The condition of a synchronized source. */
 const UP_TO_DATE = { synced: ["true", "Synced"], wait: 60 };
+
+/** The permissions of an app on its own types. */
+const OWN = [agenda, entry, guest].flatMap((type) =>
+    type.grantable.map((name) => type.policy.permission(name)),
+);
+
+/** Act for Ada as an installation with some permissions in the space. */
+function actAs(id: string, permissions: readonly Permission[], now: number): AccessContext {
+    const ada = principal.user.reference(Scope.universe.id, ADA);
+
+    return AccessContext.of(
+        {
+            ...Caller.onBehalfOf(ada, principal.installation.reference(SPACE.id, id)),
+            grants: [GRANT],
+            permissions: permissions.map((permission) => ({ permission, scope: SPACE.id })),
+        },
+        now,
+    );
+}
 
 test("fill an agenda from a file", async () => {
     const { running, follow, read } = await open();
@@ -1543,6 +1595,264 @@ test("list installed providers", async () => {
     ]);
 });
 
+test("list the accounts of one app only", async () => {
+    // lend an account of Ada's to the bridge package for the agenda
+    const { running, objects, scope } = await open();
+    await using _ = running;
+    const { store } = objects;
+    const app = (id: string) => principal.installation.reference(scope, id);
+    const ada = principal.user.reference(Scope.universe.id, ADA);
+    const now = store.clock.now();
+    const query = async (caller: Caller) =>
+        await store.query(
+            AccessContext.of(caller, now),
+            source.call("providers", { spaceId: scope, definition: agendaSource.reference }),
+        );
+    const { id: host } = nth(
+        await objects.database
+            .snapshot()
+            .read(stored.table)
+            .findMany({ where: { packageId: bridgePackage.id } }),
+        0,
+    );
+    const borrower = app(host);
+    const times = { scope: HOME, createdAt: now, updatedAt: now };
+    const parentId = connection.identifier("connection-01996ab0-0000-7000-8000-000000000442");
+    const account = Table.completeRow(connection.table, {
+        ...times,
+        ...connection.table[TABLE].row({ owner: ada }),
+        id: parentId,
+        definitionPackageId: FILES.package.id,
+        definitionVersion: "2026.10.0",
+        definitionName: "item",
+        name: "ada@example.org",
+        spec: {
+            resource: API,
+            scopes: ["items"],
+            protocol: { kind: "key", header: "authorization" },
+        },
+    });
+    const lent = Table.completeRow(loan.table, {
+        ...times,
+        ...loan.table[TABLE].row({ borrower, installation: app(APP), person: ada }),
+        id: loan.identifier(LOAN.id),
+        parentId,
+        object: app(BRIDGE),
+        scopes: ["items"],
+        resource: API,
+        title: "ada@example.org",
+        checkedAt: now,
+    });
+    await objects.database.transaction(async (transaction) => {
+        await transaction.insert(connection.table).values(account);
+        await transaction.insert(loan.table).values(lent);
+    });
+
+    // list them as each app
+    const titles = async (caller: Caller) =>
+        (await query(caller)).providers.flatMap(({ loans }) => loans.map(({ title }) => title));
+    expect({
+        agenda: await titles(Caller.onBehalfOf(ada, app(APP))),
+        person: await titles(Caller.of(ada)),
+        other: await titles(Caller.onBehalfOf(ada, app(BRIDGE))),
+    }).toEqual({
+        agenda: ["ada@example.org"],
+        person: ["ada@example.org"],
+        other: [],
+    });
+});
+
+test("refuse the account of one app to another", async () => {
+    // follow the items for the agenda
+    const { running, objects, settle, simulation, api, lost, connect, scope, parent, read } =
+        await open();
+    await using _ = running;
+    const values = { title: "Secret", notes: "" };
+    api.set("a", { key: "a", values, version: 1, isLocked: false });
+    await connect();
+    const { store } = objects;
+    const row = nth(await objects.as(ADA).client(bridgePackage).source.findMany({ scope }), 0);
+
+    // ask for the account as another app that acts for the same person
+    const ada = principal.user.reference(Scope.universe.id, ADA);
+    const act = (id: string) =>
+        AccessContext.of(
+            Caller.onBehalfOf(ada, principal.installation.reference(scope, id)),
+            store.clock.now(),
+        );
+    const collection = { packageId: FILES.package.id, name: "item" };
+    const attempt = async (caller: AccessContext) => {
+        const mutate = async (call: Call) =>
+            await refusal(
+                store.mutate(caller, { id: RequestId.create(store.environment), calls: [call] }),
+            );
+        const place = { spaceId: scope, parent: agenda.reference(scope, parent.id) };
+        const address = { ...place, collection, address: "mine", loan: LOAN };
+
+        return {
+            follow: await mutate(
+                source.call("follow", { ...address, definition: agendaSource.reference }),
+            ),
+            connect: await mutate(
+                source.call("connect", { spaceId: scope, id: row.id, loan: LOAN }),
+            ),
+            preview: await refusal(
+                store.query(
+                    caller,
+                    source.call("preview", {
+                        ...address,
+                        definition: agendaSource.reference,
+                        values: {},
+                    }),
+                ),
+            ),
+        };
+    };
+    const allowed = await attempt(act(APP));
+    const other = await attempt(act(BRIDGE));
+
+    // read nothing more with a loan for another app
+    lost.app = installation.reference(scope, BRIDGE);
+    api.set("b", { key: "b", values: { title: "Later", notes: "" }, version: 1, isLocked: false });
+    await simulation.jump(store.clock.now() + HOUR);
+    await settle();
+    const { entries, synced } = await read();
+    const denied = problem("Forbidden");
+    expect({ allowed, other, entries, synced }).toEqual({
+        allowed: { follow: "done", connect: "done", preview: "done" },
+        other: { follow: denied, connect: denied, preview: denied },
+        entries: [["Secret", []]],
+        synced: ["false", "Unauthorized"],
+    });
+});
+
+test("preview for the own type of an app only", async () => {
+    // ask as an app with some permissions
+    const { running, objects, scope, parent } = await open();
+    await using _ = running;
+    const { store } = objects;
+    const inside = { parent: agenda.reference(scope, parent.id) };
+    const collection = { packageId: FILES.package.id, name: "event" };
+    const address = `https://${HOST}/holidays`;
+    const attempt = async (
+        id: string,
+        permissions: readonly Permission[],
+        definition = agendaSource.reference,
+    ) => {
+        const caller = actAs(id, permissions, store.clock.now());
+        const ask = async (place: { readonly parent?: ObjectReference }) => {
+            const asked = { spaceId: scope, definition, ...place };
+            const preview = { ...asked, collection, address, values: {} };
+            const answers = [
+                await refusal(store.query(caller, source.call("providers", asked))),
+                await refusal(store.query(caller, source.call("preview", preview))),
+            ];
+
+            return answers.map((each) => (each === "done" ? each : each.slice(0, 2).join(" ")));
+        };
+
+        return { inside: await ask(inside), new: await ask({}) };
+    };
+
+    // try the app, other apps and fewer permissions
+    const read = agenda.policy.permission("read");
+    const missing = { packageId: AGENDA_MISSING, name: "agenda" };
+    const found = {
+        app: await attempt(APP, OWN),
+        reader: await attempt(APP, [read]),
+        part: await attempt(
+            APP,
+            OWN.filter(({ type }) => type !== agenda.name),
+        ),
+        other: await attempt(BRIDGE, OWN),
+        absent: await attempt(BRIDGE, OWN, missing),
+        shell: await attempt(BRIDGE, [...OWN, installation.permission("read")]),
+        mirror: await attempt(BRIDGE, OWN, mirrorSource.reference),
+    };
+    const done = ["done", "done"];
+    const foreign = "SERVICE_UNAVAILABLE SOURCE_UNAVAILABLE";
+    const outside = "FORBIDDEN GRANT_DENIED";
+    const denied = [foreign, foreign];
+    const limited = [outside, outside];
+    expect(found).toEqual({
+        app: { inside: done, new: done },
+        reader: { inside: limited, new: limited },
+        part: { inside: limited, new: limited },
+        other: { inside: denied, new: denied },
+        absent: { inside: denied, new: denied },
+        shell: { inside: ["done", foreign], new: ["done", foreign] },
+        mirror: { inside: done, new: denied },
+    });
+});
+
+test("connect, synchronize and stop with the own types of an app", async () => {
+    // act as the app without any declared permission
+    const { running, objects, settle, served, scope, simulation } = await open();
+    await using _ = running;
+    served.items = [item("a", "One")];
+    const { store } = objects;
+    const caller = () => actAs(APP, OWN, store.clock.now());
+    const query = async <Result>(call: Call<Result>) => await store.query(caller(), call);
+    const mutate = async (call: Call) =>
+        await store.mutate(caller(), { id: RequestId.create(store.environment), calls: [call] });
+
+    // look at the address, then create an agenda that follows it
+    const definition = agendaSource.reference;
+    const place = {
+        spaceId: scope,
+        collection: { packageId: FILES.package.id, name: "event" },
+        address: `https://${HOST}/holidays`,
+    };
+    const { providers } = await query(source.call("providers", { spaceId: scope, definition }));
+    const { records } = await query(source.call("preview", { ...place, definition, values: {} }));
+    const id = agenda.identifier("agenda-01996ab0-0000-7000-8000-000000000501");
+    await mutate(agenda.call("create", { spaceId: scope, id, name: "Mine" }));
+    const parent = agenda.reference(scope, id);
+    await mutate(source.call("follow", { ...place, parent, definition }));
+    await settle();
+
+    // read what arrived
+    const titles = async () =>
+        (await query(entry.call("list", { spaceId: scope }))).items.map(({ title }) => title);
+    const row = async () => nth((await query(source.call("list", { spaceId: scope }))).items, 0);
+    const first = await titles();
+    const followed = await row();
+    const synced = (await query(record.call("list", { spaceId: scope }))).items.length;
+
+    // update, stop, and connect again
+    const target = { spaceId: scope, id: followed.id };
+    served.items = [item("a", "Two")];
+    served.version += 1;
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await mutate(source.call("refresh", target));
+    await settle();
+    const second = await titles();
+    await mutate(source.call("unfollow", target));
+    await settle();
+    const isEnded = (await row()).endedAt !== null;
+    await mutate(source.call("connect", target));
+    await settle();
+    expect({
+        providers: providers.map(({ title }) => title),
+        records: records.map(({ key }) => key),
+        provider: followed.provider?.title,
+        synced,
+        first,
+        second,
+        isEnded,
+        isConnected: (await row()).endedAt === null,
+    }).toEqual({
+        providers: ["files"],
+        records: ["a"],
+        provider: "files",
+        synced: 1,
+        first: ["One"],
+        second: ["Two"],
+        isEnded: true,
+        isConnected: true,
+    });
+});
+
 test("preview an address without storing it", async () => {
     // preview a public and a private address
     const { running, objects, access, served, ada, scope, parent } = await open();
@@ -1551,6 +1861,7 @@ test("preview an address without storing it", async () => {
     const { source: sources } = ada.client(bridgePackage);
     const options = {
         spaceId: scope,
+        definition: agendaSource.reference,
         collection: { packageId: FILES.package.id, name: "event" },
         values: {},
     };
@@ -1591,8 +1902,8 @@ test("preview an address without storing it", async () => {
         isRead: Array.isArray(log) && log.length > 0,
         captured: worldTelemetry(objects.store.environment).take().length,
     }).toEqual({
-        stranger: ["FORBIDDEN", "FORBIDDEN"],
-        editor: ["done", "FORBIDDEN"],
+        stranger: ["FORBIDDEN", "NOT_FOUND"],
+        editor: ["done", "NOT_FOUND"],
         root: { name: "Holidays" },
         keys: ["a"],
         denied: problem("Unreachable"),
@@ -2886,10 +3197,11 @@ test("send corrected and restored entries", async () => {
     const captured = worldTelemetry(objects.store.environment).take();
 
     const seen = async () =>
-        (await ada.client(bridgePackage).record.findMany({ scope })).flatMap(
-            ({ parent: object, refusedAt, refusedReason }) =>
+        (await ada.client(bridgePackage).record.findMany({ scope }))
+            .flatMap(({ parent: object, refusedAt, refusedReason }) =>
                 refusedAt === null ? [] : [[object.id === loud.id, refusedReason ?? null]],
-        );
+            )
+            .toSorted(([one], [other]) => Number(one) - Number(other));
     const shown = await seen();
 
     // edit the refused entry, and delete another

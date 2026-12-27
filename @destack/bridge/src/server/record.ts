@@ -1,7 +1,7 @@
 import { type AccessContext, Manager, type ManagerColumns } from "@destack/access";
 import { type Row, Table } from "@destack/db";
 import type { Snapshot, Transaction } from "@destack/db/database";
-import { InputSchema, type ObjectServer, type ObjectType, textChunk } from "@destack/object";
+import { InputSchema, type ObjectType, textChunk } from "@destack/object";
 import { type ObjectStore, TrackedHistory } from "@destack/object/server";
 import { canonicalize, Identifier, type JsonObject, present, schema } from "@destack/schema";
 import type { Call, ObjectReference } from "@destack/sync";
@@ -573,26 +573,3 @@ function isManagedBy(type: ObjectType, object: Row, sourceId: string): boolean {
 
     return Manager.isManaged(columns) && Manager.read(columns)?.object?.id === sourceId;
 }
-
-/** Serve the records of sources. */
-export const recordServer: ObjectServer<typeof record> = {
-    methods: {
-        replace: async (call) => {
-            // update the given fields
-            const { values, version, changedAt, listedAt, goneAt } = call.input;
-            const { refusedAt, refusedReason, refusedValues } = call.input;
-            const fields = Object.entries({
-                values,
-                version,
-                changedAt,
-                listedAt,
-                goneAt,
-                refusedAt,
-                refusedReason,
-                refusedValues,
-            }).filter(([, value]) => value !== undefined);
-
-            return await call.update(Object.fromEntries(fields));
-        },
-    },
-};

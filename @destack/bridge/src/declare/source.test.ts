@@ -103,6 +103,29 @@ test("refuse an unknown field", async () => {
     ]);
 });
 
+test("refuse a type without a create method", async () => {
+    // map records to a type that nobody creates
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            fields: { title: field.string() },
+            access: { permissions: ["write"] },
+        },
+        () => ({}),
+    );
+    const declared = refusal(() =>
+        defineSource({ name: "event", object: note, record: EventRecord, fields: ["title"] }),
+    );
+
+    expect(await declared).toEqual([
+        "BAD_REQUEST",
+        "SOURCE_INVALID",
+        "source 'event' is invalid: type 'note' has no create method",
+    ]);
+});
+
 test("refuse invalid values", () => {
     // build a calendar, then read one with an invalid name
     const entry = CalendarRecord.record("work", { name: "Work" });

@@ -112,11 +112,19 @@ export function defineSource<
     );
 }
 
-/** Describe a mapping, refusing an unknown field. */
+/** Describe a mapping, refusing a type without a create method and an unknown field. */
 function describe(
     source: string,
     { object, record, fields }: MappingDefinition,
 ): MappingDescription {
+    // refuse a type that nobody creates
+    if (object.methods["create"] === undefined) {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: type '${object.name}' has no create method`,
+        );
+    }
+
     // read the format of each field
     const formats = new Map<string, schema.Infer<typeof FieldFormat>>(
         fields.map((field) =>

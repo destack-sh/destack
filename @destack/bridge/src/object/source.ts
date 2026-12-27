@@ -1,9 +1,17 @@
-import { none, permission, through, union } from "@destack/access";
+import { none, permission, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { loan } from "@destack/connection/object";
 import type { SelectRecord } from "@destack/db";
-import { argument, plural, t } from "@destack/locale";
-import { controlled, defineObject, field, nested, suspendable, SYNCED } from "@destack/object";
+import { argument, Message, plural, t } from "@destack/locale";
+import {
+    controlled,
+    defineObject,
+    field,
+    nested,
+    ObjectAppearance,
+    suspendable,
+    SYNCED,
+} from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -25,12 +33,25 @@ export const BUSY = "Busy";
 /** The reasons of the `synced` condition. */
 export type SourceReason = SourceProblem | typeof LOADING | typeof BUSY | typeof SYNCED;
 
-/** A provider that a space can use. */
-export const ProviderDescription = schema.object({
+/** The shortest time between two listings: a public file changes a few times a day. */
+export const SHORTEST_INTERVAL = 15 * 60_000;
+
+/** The appearance of a provider. */
+export const ProviderAppearance = ObjectAppearance.schema.pick({ icon: true, color: true }).extend({
     /** The installation of the bridge. */
     installation: ObjectReference,
+    /** The title. */
+    title: Message.or(schema.string().min(1)),
+});
+/** The appearance of a provider. */
+export type ProviderAppearance = schema.Infer<typeof ProviderAppearance>;
+
+/** A provider that a space can use. */
+export const ProviderDescription = ProviderAppearance.extend({
     /** The installation that borrows an account. */
     borrower: ObjectReference,
+    /** The installation of the app. */
+    app: ObjectReference,
     /** The handle of the integration for sign-in. */
     publisher: schema.string().min(1),
     /** The account, null for public addresses. */
@@ -46,7 +67,7 @@ export const ProviderDescription = schema.object({
             isPublic: schema.boolean(),
         }),
     ),
-    /** The loans of the caller. */
+    /** The loans of the caller for the app. */
     loans: schema.array(
         schema.object({
             /** The loan. */
@@ -111,6 +132,8 @@ export const source = defineObject(
                 .string(schema.string().min(1))
                 .optional()
                 .labeled(t.context("label")`source`),
+            /** The appearance of the provider, absent before its bridge. */
+            provider: field.json(ProviderAppearance).optional().hidden(),
             /** The person who follows. */
             delegator: field
                 .subject()
@@ -159,8 +182,8 @@ export const source = defineObject(
                 list: permission("read"),
                 read: through("parent", "read"),
                 write: through("parent", "write"),
-                /** Use a source in a parent object, or for a new parent. */
-                preview: union(through("parent", "write"), through("scope", "write")),
+                /** Use a source in a parent object. */
+                preview: through("parent", "write"),
                 control: none(),
             },
         },
@@ -205,7 +228,7 @@ export const source = defineObject(
         }),
         /** Continue a source with the caller's access. */
         connect: method.mutation({
-            title: t.context("action")`Follow again`,
+            title: t.context("action")`Sync again`,
             icon: "refresh-cw",
             permission: "write",
             input: schema.object({
@@ -215,7 +238,7 @@ export const source = defineObject(
         }),
         /** Stop following, and keep the objects. */
         unfollow: method.mutation({
-            title: t.context("action")`Stop following`,
+            title: t.context("action")`Stop syncing`,
             icon: "link-off",
             permission: "write",
         }),
@@ -224,7 +247,7 @@ export const source = defineObject(
             title: t.context("action")`List providers`,
             permission: "preview",
             target: "scope",
-            selected: ["parent"],
+            authorization: "server",
             input: schema.object({
                 /** The parent, absent for a new object. */
                 parent: ObjectReference.exactOptional(),
@@ -239,10 +262,12 @@ export const source = defineObject(
             title: t.context("action")`Preview`,
             permission: "preview",
             target: "scope",
-            selected: ["parent"],
+            authorization: "server",
             input: schema.object({
                 /** The parent, absent for a new object. */
                 parent: ObjectReference.exactOptional(),
+                /** The app's source declaration. */
+                definition: DeclarationReference,
                 /** The bridge's collection. */
                 collection: DeclarationReference,
                 /** The address. */

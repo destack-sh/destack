@@ -1,15 +1,16 @@
 import { loan } from "@destack/connection/object";
 import { now, Table } from "@destack/db";
-import type { MethodCallOf, ObjectServer } from "@destack/object";
+import type { MethodCall, MethodCallOf, ObjectServer } from "@destack/object";
+import type { DeclarationReference } from "@destack/package/declare";
 import { canonicalize, present, schema } from "@destack/schema";
+import { installation } from "@destack/installation/object";
+import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
-import { type Source, source, SYNCED_CONDITION } from "../object/source.ts";
+import { type Source, source } from "../object/source.ts";
 import { PublicFile } from "./file.ts";
+import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
-import { SHORTEST_INTERVAL, SourceReconciliation } from "./reconciliation.ts";
-
-/** The shortest time between two polls of an open account. */
-const POLL_INTERVAL = 30_000;
+import { SourceReconciliation } from "./reconciliation.ts";
 
 /** Serve sources, and synchronize each due source. */
 export function sourceServer(environment: ProviderEnvironment): ObjectServer<typeof source> {
@@ -17,8 +18,11 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
         methods: {
             follow: {
                 handle: async (call, next) => {
-                    // create a due source
-                    const { loan: lent } = call.input;
+                    // require the app for an account, then create a due source
+                    const { definition, loan: lent } = call.input;
+                    if (lent !== undefined && lent !== null) {
+                        await requireApp(call, definition);
+                    }
                     const address =
                         lent === undefined || lent === null
                             ? PublicFile.address(call.input.address)
@@ -27,12 +31,10 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     if (known === undefined) {
                         const title =
                             lent === undefined || lent === null ? new URL(address).hostname : null;
+                        const provider = (await Provider.find(call, call.input.collection)) ?? null;
+                        const input = { ...call.input, address, title, provider, dueAt: call.now };
 
-                        return await next(
-                            call.with({
-                                input: { ...call.input, address, title, dueAt: call.now },
-                            }),
-                        );
+                        return await next(call.with({ input }));
                     }
 
                     // connect an ended source again for the caller
@@ -53,23 +55,6 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     return known;
                 },
             },
-            refresh: (call) => call.update({ dueAt: call.now }),
-            poll: async (call) => {
-                // find the next time of a poll
-                const { readAt, dueAt, endedAt, suspendedAt, loan: lent } = call.target;
-                const wait = lent === null ? SHORTEST_INTERVAL : POLL_INTERVAL;
-                const at = readAt === null ? call.now : Math.max(call.now, readAt + wait);
-
-                // skip due, stopped and failing sources
-                const isDue = dueAt !== null && dueAt <= at;
-                const isStopped = endedAt !== null || suspendedAt !== null;
-                const isFailing = call.target.conditions[SYNCED_CONDITION]?.status === "false";
-
-                return isDue || isStopped || isFailing
-                    ? call.target
-                    : await call.update({ dueAt: at });
-            },
-            prune: (call) => call.update({ prunedAt: call.now, dueAt: call.now }),
             connect: async (call) => {
                 // require an account for an account source
                 const { loan: lent = null } = call.input;
@@ -80,6 +65,11 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                         "SOURCE_INVALID",
                         `source '${id}' is invalid: must keep reading with '${reader}'`,
                     );
+                }
+
+                // require the app for an account
+                if (lent !== null) {
+                    await requireApp(call, call.target.definition);
                 }
 
                 // restart an ended source from the beginning
@@ -93,12 +83,26 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     ...(call.target.endedAt === null ? {} : { ...again, ...none }),
                 });
             },
-            unfollow: (call) => call.update({ endedAt: call.now, dueAt: call.now }),
             providers: {
+                authorize: async (call) => {
+                    // require the app, or a reader of its installation
+                    const app = await Provider.app(call, call.input.definition);
+                    const isReader =
+                        app !== undefined &&
+                        (await call.check(installation.permission("read"), app)).isAllowed;
+                    if (!isReader) {
+                        await requireApp(call, call.input.definition);
+                    }
+                    await requireTarget(call);
+                },
                 prepare: async (call) => ({ providers: await Provider.all(call) }),
                 handle: async (call) => call.prepared,
             },
             preview: {
+                authorize: async (call) => {
+                    await requireApp(call, call.input.definition);
+                    await requireTarget(call);
+                },
                 prepare: async (call) => {
                     // read a public address
                     const { collection, address, values, loan: lent } = call.input;
@@ -113,7 +117,11 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     const personId = call.caller.subject?.id;
                     const { account } = await environment.lease(
                         lent,
-                        { personId, collection },
+                        {
+                            personId,
+                            allows: (app) => Provider.isFrom(call.caller, app),
+                            collection,
+                        },
                         {
                             query: (request) => call.query(call.self, request),
                             read: (table) => call.read(table),
@@ -150,6 +158,40 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
             },
         ],
     };
+}
+
+/** Refuse a source of another app. */
+async function requireApp(
+    call: Pick<MethodCall, "read" | "scope" | "caller">,
+    definition: DeclarationReference,
+): Promise<void> {
+    const app = await Provider.app(call, definition);
+    if (!Provider.isFrom(call.caller, app)) {
+        throw unavailable("Forbidden");
+    }
+}
+
+/** Require the parent of a source, else the creation of the object that it fills. */
+async function requireTarget(
+    call: MethodCallOf<typeof source, "providers" | "preview", unknown>,
+): Promise<void> {
+    // require the parent
+    const { parent, definition } = call.input;
+    if (parent !== undefined) {
+        await call.authorizeScoped(["parent"]);
+
+        return;
+    }
+
+    // refuse a source without a type of its own app
+    const declared = await call.declarations(SOURCE_KIND, definition.packageId);
+    const found = declared.find(({ name }) => name === definition.name);
+    if (found?.description.object.packageId !== definition.packageId) {
+        throw unavailable("Forbidden");
+    }
+
+    // require the creation of the type
+    await call.requireCreation(call.requireType(found.description.object));
 }
 
 /** Find an existing source for the same address and object. */

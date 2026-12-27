@@ -1,10 +1,10 @@
-import { principal } from "@destack/access";
+import { Caller, principal } from "@destack/access";
 import { Account } from "@destack/account/object";
 import { loan } from "@destack/connection/object";
 import type { Snapshot } from "@destack/db/database";
 import type { Clock, Crypto, Network, Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { installation } from "@destack/installation/object";
+import { type Installation, installation } from "@destack/installation/object";
 import { type MethodCall, type MethodCallOf, RequestBody } from "@destack/object";
 import { TelemetryScope } from "@destack/telemetry";
 import type { ServerContext } from "@destack/object/workload";
@@ -30,7 +30,7 @@ import {
 import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
 import type { SourceProblem } from "../object/problem.ts";
-import type { ProviderDescription, source } from "../object/source.ts";
+import type { ProviderAppearance, ProviderDescription, source } from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { SourceAccount } from "./account.ts";
 import { problemOf, unavailable } from "./problem.ts";
@@ -59,12 +59,20 @@ export interface ProviderEnvironment {
 
 /** A collection of an installed bridge. */
 interface BridgeCollection {
-    /** The installation of the bridge. */
-    readonly installation: ObjectReference;
+    /** The appearance of the bridge. */
+    readonly appearance: ProviderAppearance;
     /** The collection. */
     readonly description: CollectionDescription;
     /** The collection of the parent records, absent for none. */
     readonly of?: CollectionDescription;
+}
+
+/** Where a space's installations are read. */
+interface InstallationReader {
+    /** Read a table of the space's database. */
+    readonly read: Snapshot["read"];
+    /** The space. */
+    readonly scope: string;
 }
 
 /** A provider, opened for one address. */
@@ -292,11 +300,16 @@ export class Provider {
     static async all(
         call: MethodCallOf<typeof source, "providers", unknown>,
     ): Promise<ProviderDescription[]> {
-        // find the collections and the caller's loans
+        // find the app, the collections and the caller's loans
         const collections = await Provider.collections(call, call.input.definition);
         const person = call.caller.subject;
+        const app = await Provider.app(call, call.input.definition);
+        if (app === undefined) {
+            throw unavailable("Uninstalled");
+        }
         const isLendable =
             principal.user.is(person) &&
+            Provider.isFrom(call.caller, app) &&
             collections.some(({ description }) => description.account !== null);
         const lent = isLendable
             ? await call.query(
@@ -308,7 +321,8 @@ export class Provider {
         // describe each bridge once
         const borrower = Subject.parse(call.self.subject);
         const providers = new Map<string, ProviderDescription>();
-        for (const { installation: bridge, description, of } of collections) {
+        for (const { appearance, description, of } of collections) {
+            const { installation: bridge } = appearance;
             const known = providers.get(bridge.id);
             const needs = [known?.account, of?.account, description.account].filter(
                 (need) => need !== undefined && need !== null,
@@ -317,8 +331,9 @@ export class Provider {
             const scopes = [...new Set(needs.flatMap((each) => each.scopes))];
             const account = need === null ? null : { ...need, scopes };
             providers.set(bridge.id, {
-                installation: bridge,
+                ...appearance,
                 borrower,
+                app,
                 publisher: nth(description.package.name.slice(1).split("/"), 0),
                 account,
                 collections: [
@@ -333,6 +348,7 @@ export class Provider {
                     .filter(
                         (each) =>
                             each.object.id === bridge.id &&
+                            Subject.same(each.installation, app) &&
                             account !== null &&
                             CollectionAccount.matches(account, each),
                     )
@@ -344,6 +360,59 @@ export class Provider {
         }
 
         return [...providers.values()];
+    }
+
+    /** Find the installation of the app that declares a source, undefined without it. */
+    static async app(
+        context: InstallationReader,
+        { packageId }: DeclarationReference,
+    ): Promise<ObjectReference | undefined> {
+        const found = await Provider.#installation(context, packageId);
+
+        return found && installation.reference(found.scope, found.id);
+    }
+
+    /** Find how the provider of a collection appears, undefined without its bridge. */
+    static async find(
+        context: InstallationReader,
+        { packageId }: DeclarationReference,
+    ): Promise<ProviderAppearance | undefined> {
+        const found = await Provider.#installation(context, packageId);
+
+        return found && Provider.appearance(found);
+    }
+
+    /** Find the installation of a package in a space, undefined without it. */
+    static async #installation(
+        context: InstallationReader,
+        packageId: DeclarationReference["packageId"],
+    ): Promise<Installation | undefined> {
+        const where = { scope: schema.identifier("space").parse(context.scope), packageId };
+
+        return await context.read(installation.table).findFirst({ where });
+    }
+
+    /** Describe how the provider of a bridge appears. */
+    static appearance(bridge: Installation): ProviderAppearance {
+        const { scope, id, title, name, icon, color } = bridge;
+
+        return {
+            installation: installation.reference(scope, id),
+            title: title ?? name,
+            // leave out a stored image, which only its readers can open
+            ...(icon === null || "file" in icon ? {} : { icon }),
+            ...(color === null ? {} : { color }),
+        };
+    }
+
+    /** Report whether a call comes from an app, or from a person without any app. */
+    static isFrom(
+        caller: Pick<Caller, "subject" | "actors">,
+        app: ObjectReference | undefined,
+    ): boolean {
+        const sender = Caller.sender(caller);
+
+        return principal.user.is(sender) || (app !== undefined && Subject.same(sender, app));
     }
 
     /** Find the installed collections for an app's source. */
@@ -366,15 +435,15 @@ export class Provider {
             orderBy: { packageId: "asc" },
         });
         const found: BridgeCollection[] = [];
-        for (const { id, scope, packageId } of installed) {
-            const all = (await call.declarations(COLLECTION_KIND, packageId)).map(
+        for (const bridge of installed) {
+            const all = (await call.declarations(COLLECTION_KIND, bridge.packageId)).map(
                 ({ description }) => description,
             );
             for (const description of all) {
                 const of = all.find(({ name }) => name === description.of);
                 if (types.has(DeclarationReference.key(description.type))) {
                     found.push({
-                        installation: installation.reference(scope, id),
+                        appearance: Provider.appearance(bridge),
                         description,
                         ...(of === undefined ? {} : { of }),
                     });
@@ -391,6 +460,8 @@ export class Provider {
         options: {
             /** The person who lends the account. */
             readonly personId: string | undefined;
+            /** Report whether an app may use the account. */
+            readonly allows: (app: ObjectReference) => boolean;
             /** The collection. */
             readonly collection: DeclarationReference;
         },
@@ -419,6 +490,10 @@ export class Provider {
             bridge?.packageId !== options.collection.packageId
         ) {
             throw unavailable("Forbidden");
+        }
+        // require a loan of its own for each app
+        else if (!options.allows(lent.installation)) {
+            throw unavailable("Unauthorized");
         }
 
         return { account: await SourceAccount.lease(reference, query), title: lent.title };

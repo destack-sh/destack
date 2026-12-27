@@ -8,6 +8,12 @@
             "locations": ["src/object/source.ts"],
             "translation": "Anteprima"
         },
+        "15yoezrys6s2w": {
+            "source": "Stop syncing",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Interrompi sincronizzazione"
+        },
         "1bhkbvyhads8c": {
             "source": [
                 ".input {$count :number}",
@@ -51,23 +57,11 @@
             "locations": ["src/object/record.ts"],
             "translation": "Sostituisci"
         },
-        "2fcwyrof4f090": {
-            "source": "Follow again",
-            "context": "action",
-            "locations": ["src/object/source.ts"],
-            "translation": "Segui di nuovo"
-        },
         "2hy9spw7n01lk": {
             "source": "Follow",
             "context": "action",
             "locations": ["src/object/source.ts"],
             "translation": "Segui"
-        },
-        "2qk3e4rb3ze8m": {
-            "source": "Stop following",
-            "context": "action",
-            "locations": ["src/object/source.ts"],
-            "translation": "Smetti di seguire"
         },
         "2x8tmugp61ssr": {
             "source": "next update",
@@ -116,6 +110,12 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Ponti"
+        },
+        "3vz7l7mkpnnj2": {
+            "source": "Sync again",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Sincronizza di nuovo"
         },
         "k5n6s86eumab": {
             "source": "Follow calendars, contacts and other records of external providers.",
