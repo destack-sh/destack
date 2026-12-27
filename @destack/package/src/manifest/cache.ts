@@ -4,12 +4,12 @@ import type { PackageFile } from "../file/file.ts";
 import type { BuildManifest } from "./manifest.ts";
 
 /**
- * The most file bytes of the values read from many builds: 16 MiB.
+ * The most file bytes of the values read from many builds: 4 MiB.
  *
- * A cloud layer has 3 MB of manifests and bundles, and at most 5 MB of lists.
- * Parsed JSON takes about 1.75 times its bytes in V8: 29 MB of an isolate's 128 MB when full.
+ * A cloud layer has 3 MB of manifests and bundles.
+ * Parsed JSON takes about 1.75 times its bytes in V8: 7 MB of an isolate's 128 MB when full.
  */
-const FILE_CACHE_BYTES = 16 * 1024 * 1024;
+const FILE_CACHE_BYTES = 4 * 1024 * 1024;
 
 /** A value read from a build's file, weighed by the file's bytes. */
 type BuildFileEntry = {
