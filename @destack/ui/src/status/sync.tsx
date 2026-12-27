@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, definePlaceKey } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -72,7 +73,11 @@ export function SyncStatus(): JSX.Element {
     onCleanup(() => handlers.forEach((stop) => stop()));
 
     // read a change that is not saved as a row, with why and what a person can do
-    const rowOf = (change: FrameRefusal, detail: string): StatusRow => ({
+    const rowOf = (
+        change: FrameRefusal,
+        detail: string,
+        { isDiscardable }: { readonly isDiscardable: boolean },
+    ): StatusRow => ({
         text: change.title,
         detail:
             change.text === ""
@@ -101,12 +106,17 @@ export function SyncStatus(): JSX.Element {
                           input: { id: change.id },
                       },
                   ]),
-            {
-                title: locale().render(t.context("action")`Discard`),
-                action: discardChange.reference,
-                input: { id: change.id },
-                isDestructive: true,
-            },
+            // offer no discard of a change that a later attempt may save
+            ...(isDiscardable
+                ? [
+                      {
+                          title: locale().render(t.context("action")`Discard`),
+                          action: discardChange.reference,
+                          input: { id: change.id },
+                          isDestructive: true,
+                      },
+                  ]
+                : []),
         ],
     });
 
@@ -118,6 +128,7 @@ export function SyncStatus(): JSX.Element {
         return rowOf(
             change,
             locale().render(description ?? state.title, description === null ? {} : values),
+            { isDiscardable: true },
         );
     };
 
@@ -130,6 +141,7 @@ export function SyncStatus(): JSX.Element {
                     ? t`This was deleted. Your change is kept on this device.`
                     : t`Could not save this yet. Your change is kept on this device.`,
             ),
+            { isDiscardable: !Failure.isTransient(change.error) },
         );
 
     // describe what asks for the person, and nothing of a calm sync
