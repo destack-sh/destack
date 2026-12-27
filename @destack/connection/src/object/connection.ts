@@ -235,7 +235,17 @@ export const connection = defineObject(
         traits: [
             provisioned({
                 kind: ConnectionKind,
-                conditions: { [AUTHORIZED_CONDITION]: REFRESH_CONTROLLER },
+                conditions: {
+                    [AUTHORIZED_CONDITION]: {
+                        controller: REFRESH_CONTROLLER,
+                        title: t.context("label")`Sign-in`,
+                        reasons: {
+                            Pending: t`Waiting for the sign-in.`,
+                            Expired: t`The sign-in ended. Sign in again.`,
+                            Denied: t`The sign-in was refused.`,
+                        },
+                    },
+                },
                 stalls: ["Pending", "Expired"],
             }),
             bindable({ by: "manage" }),
@@ -260,6 +270,8 @@ export const connection = defineObject(
         /** Replace a supplied credential's material, storing it in the vault first. */
         rotate: method.mutation({
             title: t.context("action")`Rotate`,
+            success: t`${argument("objects")} rotated`,
+            failure: t`Could not rotate ${argument("objects")}`,
             icon: "refresh-cw",
             permission: "manage",
             input: schema.object({
@@ -279,6 +291,8 @@ export const connection = defineObject(
         /** Connect an account with a key, or start its authorization. */
         connect: method.mutation({
             title: t.context("action")`Connect`,
+            success: t`${argument("objects")} connected`,
+            failure: t`Could not connect ${argument("objects")}`,
             icon: "plug",
             permission: "connect",
             target: "scope",
@@ -294,6 +308,8 @@ export const connection = defineObject(
         /** Authorize the account again, or for more scopes. */
         authorize: method.mutation({
             title: t.context("action")`Sign in again`,
+            success: t`Sign-in to ${argument("objects")} started`,
+            failure: t`Could not start the sign-in to ${argument("objects")}`,
             icon: "log-in",
             permission: "manage",
             input: schema.object({
@@ -307,7 +323,6 @@ export const connection = defineObject(
         }),
         /** Complete the authorization with the authorization server's redirect parameters. */
         complete: method.mutation({
-            title: t.context("action")`Complete`,
             permission: "manage",
             input: schema.object({
                 /** The redirect's query parameters, its state and code among them. */

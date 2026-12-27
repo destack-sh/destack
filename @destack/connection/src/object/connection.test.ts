@@ -1,3 +1,4 @@
+import { t } from "@destack/locale";
 import { none } from "@destack/access";
 import type { Insert } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -51,7 +52,9 @@ const earlierConnection = defineObject(
                     name: "connection",
                     provisioned: { spec: EarlierSpec, management: "external" },
                 }),
-                conditions: { [AUTHORIZED_CONDITION]: REFRESH_CONTROLLER },
+                conditions: {
+                    [AUTHORIZED_CONDITION]: { controller: REFRESH_CONTROLLER, title: t`Sign-in` },
+                },
             }),
         ],
     },

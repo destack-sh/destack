@@ -106,8 +106,6 @@ export const Issuer = {
         }),
         /** Remove the app from the external account of an installation. */
         uninstall: method.mutation({
-            title: t.context("action")`Uninstall`,
-            icon: "trash",
             permission: "issue",
             input: schema.object({
                 /** The app's installation on an external account. */
@@ -119,7 +117,6 @@ export const Issuer = {
         }),
         /** Claim the installation a completed installation page redirects back with. */
         installation: method.mutation({
-            title: t.context("action")`Claim installation`,
             permission: "issue",
             input: schema.object({
                 /** The redirect's query parameters. */

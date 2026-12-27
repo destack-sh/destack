@@ -33,6 +33,11 @@
             "locations": ["src/object/integration.ts"],
             "translation": ".input {$count :number} .match $count one {{integração}} * {{integrações}}"
         },
+        "1glx99xe4kl3w": {
+            "source": "Could not rotate {$objects}",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Não foi possível renovar {$objects}"
+        },
         "1t8lalii62dgi": {
             "source": [".input {$count :number}", ".match $count", "one {{loan}}", "* {{loans}}"],
             "locations": ["src/object/loan.ts"],
@@ -42,6 +47,11 @@
                 "one {{empréstimo}}",
                 "* {{empréstimos}}"
             ]
+        },
+        "1wtnya373tzqh": {
+            "source": "Waiting for the sign-in.",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Esperando o login."
         },
         "1xtu0pasq4lsa": {
             "source": "person",
@@ -54,6 +64,11 @@
             "locations": ["src/object/connection.ts"],
             "translation": "Desconectar {$objects}?"
         },
+        "21h17bjg90g5u": {
+            "source": "The sign-in was refused.",
+            "locations": ["src/object/connection.ts"],
+            "translation": "O login foi recusado."
+        },
         "222q5hle3midf": {
             "source": "Sign in again",
             "context": "action",
@@ -64,6 +79,11 @@
             "source": "This account is connected already.",
             "locations": ["src/error/error.ts"],
             "translation": "Esta conta já está conectada."
+        },
+        "26bdoki1lqlvw": {
+            "source": "{$objects} connected",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Conectado: {$objects}"
         },
         "279r74o66f6sh": {
             "source": "Lease",
@@ -76,12 +96,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Este início de sessão já não está aberto. Ligue a conta novamente."
         },
-        "2deiqcpe4hxpd": {
-            "source": "Uninstall",
-            "context": "action",
-            "locations": ["src/object/issuer.ts"],
-            "translation": "Desinstalar"
-        },
         "2mhrmztl2bl7w": {
             "source": "This is another account. Sign in with the one you connected first.",
             "locations": ["src/error/error.ts"],
@@ -92,12 +106,6 @@
             "context": "action",
             "locations": ["src/object/integration.ts"],
             "translation": "Revogar token"
-        },
-        "2rpxvv71cfqsa": {
-            "source": "Complete",
-            "context": "action",
-            "locations": ["src/object/connection.ts"],
-            "translation": "Concluir"
         },
         "2y15qtpwem37s": {
             "source": "Issue",
@@ -126,6 +134,16 @@
             "locations": ["src/error/error.ts"],
             "translation": "Só podes ligar as tuas próprias contas, a apps nos teus espaços."
         },
+        "3b8o7j57qyhhp": {
+            "source": "Could not connect {$objects}",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Não foi possível conectar {$objects}"
+        },
+        "3izpha6iy0h06": {
+            "source": "Could not start the sign-in to {$objects}",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Não foi possível iniciar o login em {$objects}"
+        },
         "3k3oso56hhik6": {
             "source": "provider",
             "context": "label",
@@ -138,12 +156,6 @@
             "locations": ["src/object/integration.ts"],
             "translation": "Autorizar dispositivo"
         },
-        "3mmne0cefu0xp": {
-            "source": "Claim installation",
-            "context": "action",
-            "locations": ["src/object/issuer.ts"],
-            "translation": "Reivindicar instalação"
-        },
         "3p6upzxgr6f83": {
             "source": "Disconnect",
             "context": "action",
@@ -155,6 +167,12 @@
             "context": "action",
             "locations": ["src/object/connection.ts"],
             "translation": "Conectar"
+        },
+        "3ufbck65i2st2": {
+            "source": "Sign-in",
+            "context": "label",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Login"
         },
         "5wfs9crkyvnv": {
             "source": "Request token",
@@ -186,6 +204,11 @@
             "source": "Finish in the browser where you started. Connect the account again.",
             "locations": ["src/error/error.ts"],
             "translation": "Termine no navegador onde começou. Ligue a conta novamente."
+        },
+        "e49wk0ji2s34": {
+            "source": "Sign-in to {$objects} started",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Login iniciado: {$objects}"
         },
         "g4dshvl3dun3": {
             "source": "The service did not allow the connection. Connect the account again.",
@@ -219,6 +242,16 @@
             "context": "action",
             "locations": ["src/object/integration.ts"],
             "translation": "Encontrar integração"
+        },
+        "potd6x3n35l5": {
+            "source": "The sign-in ended. Sign in again.",
+            "locations": ["src/object/connection.ts"],
+            "translation": "O login terminou. Faça login de novo."
+        },
+        "rub46kkepx1y": {
+            "source": "{$objects} rotated",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Renovado: {$objects}"
         }
     }
 }
