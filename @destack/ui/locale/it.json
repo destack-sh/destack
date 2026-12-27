@@ -20,6 +20,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Blocca lo strumento"
         },
+        "10bm92a178d6k": {
+            "source": "Leave out",
+            "context": "action",
+            "locations": ["src/facet/facet.tsx"],
+            "translation": "Escludi"
+        },
         "10d06xgbqty2l": {
             "source": "Add value",
             "context": "action",
@@ -921,11 +927,6 @@
             "locations": ["src/editable/editable.tsx"],
             "translation": "Rifiuta le modifiche quando il testo non può cambiare ora; se assente, come il suo campo."
         },
-        "1cy53r57swe9s": {
-            "source": "Match any filter",
-            "locations": ["src/object-filter/object-filter.tsx"],
-            "translation": "Rispetta almeno un filtro"
-        },
         "1d4046ddwn8t7": {
             "source": "Display",
             "context": "title",
@@ -1325,6 +1326,12 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Inserisci colonna prima"
+        },
+        "1javoaig95d9": {
+            "source": "start",
+            "context": "label",
+            "locations": ["src/inspector/list.browser.scenario.tsx"],
+            "translation": "inizio"
         },
         "1jdd2ua60awpo": {
             "source": "A palette's width, for commands with details.",
@@ -1751,7 +1758,7 @@
             "source": "stage",
             "context": "label",
             "locations": [
-                "src/object-filter/facet.scenario.tsx",
+                "src/facet/facet.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
@@ -2152,10 +2159,10 @@
         "1tvd1nkhgts2q": {
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
+                "src/facet/facet.browser.scenario.tsx",
                 "src/history/history.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
-                "src/object-filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
@@ -2265,6 +2272,7 @@
             "context": "action",
             "locations": [
                 "src/date-picker/content.tsx",
+                "src/facet/facet.tsx",
                 "src/object-filter/object-filter.tsx",
                 "src/search-field/search-field.tsx"
             ],
@@ -2981,7 +2989,7 @@
         "267chja2jo2if": {
             "source": "Private",
             "context": "option",
-            "locations": ["src/object-filter/facet.scenario.tsx"],
+            "locations": ["src/facet/facet.browser.scenario.tsx"],
             "translation": "Privata"
         },
         "2694cocbn0ig1": {
@@ -3237,6 +3245,12 @@
             "context": "label",
             "locations": ["src/palette/palette.tsx"],
             "translation": ".input {$count :number} .match $count one {{{$count} risultato}} * {{{$count} risultati}}"
+        },
+        "29hfjyzvcaidp": {
+            "source": "Nothing selected",
+            "context": "title",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Niente selezionato"
         },
         "29hij9p97i4tl": {
             "source": "A framed select, as in a form.",
@@ -4213,7 +4227,7 @@
         "2lulwdbozf5fd": {
             "source": "No stage",
             "context": "option",
-            "locations": ["src/object-filter/facet.scenario.tsx"],
+            "locations": ["src/facet/facet.browser.scenario.tsx"],
             "translation": "Nessuna fase"
         },
         "2luoxo3yxrted": {
@@ -4486,6 +4500,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
+                "src/inspector/list.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -4621,7 +4636,7 @@
         "2qmnighdbwo7j": {
             "source": "published",
             "context": "label",
-            "locations": ["src/object-filter/facet.scenario.tsx"],
+            "locations": ["src/facet/facet.browser.scenario.tsx"],
             "translation": "pubblicata"
         },
         "2qogb3d19lowr": {
@@ -5000,12 +5015,6 @@
             "locations": ["src/alignment-field/alignment-field.tsx"],
             "translation": "Rifiuta le scelte quando la posizione non può cambiare ora."
         },
-        "2w7ybpgm460d0": {
-            "source": "No facet",
-            "context": "option",
-            "locations": ["src/object-layout-options/object-layout-options.tsx"],
-            "translation": "Nessuna faccetta"
-        },
         "2wb0kiw1mjf0w": {
             "source": "Turn into {$kind}",
             "context": "action",
@@ -5299,10 +5308,16 @@
             "locations": ["src/list-box/list-box.tsx"],
             "translation": "Uno dopo l'altro."
         },
+        "30q0dzdcsu9lv": {
+            "source": "Date",
+            "context": "label",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Data"
+        },
         "30y2mwr34l3rp": {
             "source": "Show more",
             "context": "action",
-            "locations": ["src/object-filter/facet.tsx"],
+            "locations": ["src/facet/facet.tsx"],
             "translation": "Mostra altro"
         },
         "311shrzquzx3q": {
@@ -5328,7 +5343,7 @@
         "31858y6ux2ulb": {
             "source": "All notes",
             "context": "title",
-            "locations": ["src/object-filter/facet.scenario.tsx"],
+            "locations": ["src/facet/facet.browser.scenario.tsx"],
             "translation": "Tutte le note"
         },
         "318u35mo72pkz": {
@@ -5541,11 +5556,6 @@
             "context": "option",
             "locations": ["src/alignment-field/alignment-field.tsx", "src/toast/toast.tsx"],
             "translation": "In alto al centro"
-        },
-        "34mgm8blgtv5s": {
-            "source": "Match all filters",
-            "locations": ["src/object-filter/object-filter.tsx"],
-            "translation": "Rispetta tutti i filtri"
         },
         "34s3gkvx1g2yy": {
             "source": "Letter spacing",
@@ -5964,12 +5974,6 @@
             "locations": ["src/sort/sort.tsx"],
             "translation": "Rimuovi ordinamento"
         },
-        "3a88kp2ax8msw": {
-            "source": "No grouping",
-            "context": "option",
-            "locations": ["src/object-layout-options/object-layout-options.tsx"],
-            "translation": "Nessun raggruppamento"
-        },
         "3aa4brbbc1z2a": {
             "source": "No tokens",
             "context": "title",
@@ -6163,8 +6167,8 @@
             "context": "option",
             "locations": [
                 "src/activity/activity.browser.scenario.tsx",
+                "src/facet/facet.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
-                "src/object-filter/facet.scenario.tsx",
                 "src/object-filter/object-filter.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
@@ -6356,6 +6360,18 @@
             "context": "label",
             "locations": ["src/text-editor/bubble.tsx"],
             "translation": "Link"
+        },
+        "3evfn0oa0le0h": {
+            "source": "Match all",
+            "context": "action",
+            "locations": ["src/object-filter/object-filter.tsx"],
+            "translation": "Rispetta tutti"
+        },
+        "3evz7abn50eho": {
+            "source": "Match any",
+            "context": "action",
+            "locations": ["src/object-filter/object-filter.tsx"],
+            "translation": "Rispetta almeno uno"
         },
         "3ewelgbknmm7j": {
             "source": "List",
@@ -6890,12 +6906,6 @@
             "locations": ["src/value-field/box.tsx", "src/value-field/position.tsx"],
             "translation": "Destra"
         },
-        "3lla2weaxfyf9": {
-            "source": "No ordering",
-            "context": "option",
-            "locations": ["src/object-layout-options/object-layout-options.tsx"],
-            "translation": "Nessun ordinamento"
-        },
         "3lmwjv83fq1uw": {
             "source": "Dark skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
@@ -7320,7 +7330,7 @@
         "3rezech5tcsu6": {
             "source": "Published",
             "context": "option",
-            "locations": ["src/object-filter/facet.scenario.tsx"],
+            "locations": ["src/facet/facet.browser.scenario.tsx"],
             "translation": "Pubblicata"
         },
         "3rmius9myh70d": {
@@ -7461,7 +7471,7 @@
             "source": "Draft",
             "context": "option",
             "locations": [
-                "src/object-filter/facet.scenario.tsx",
+                "src/facet/facet.browser.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -9378,7 +9388,7 @@
         "qhhm076xk385": {
             "source": "Show less",
             "context": "action",
-            "locations": ["src/object-filter/facet.tsx"],
+            "locations": ["src/facet/facet.tsx"],
             "translation": "Mostra meno"
         },
         "qimmhspbdnaq": {
@@ -9709,7 +9719,7 @@
             "source": "Idea",
             "context": "option",
             "locations": [
-                "src/object-filter/facet.scenario.tsx",
+                "src/facet/facet.browser.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -9779,6 +9789,12 @@
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Grande"
+        },
+        "vrigle2m7hvt": {
+            "source": "Only this",
+            "context": "action",
+            "locations": ["src/facet/facet.tsx"],
+            "translation": "Solo questo"
         },
         "vuwpq0qi4bm1": {
             "source": "Sort",

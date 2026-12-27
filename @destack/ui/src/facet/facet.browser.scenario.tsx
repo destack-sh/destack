@@ -4,8 +4,8 @@ import { defineObject, field, ObjectFacet, RelationGraph, type Layout } from "@d
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { createSignal } from "@destack/view";
-import { ObjectFilterFacet } from "./facet.tsx";
-import { ObjectFilter } from "./object-filter.tsx";
+import { Facet } from "./facet.tsx";
+import { ObjectFilter } from "../object-filter/index.ts";
 
 /** A note, which moves from an idea to a draft to done. */
 const note = defineObject({
@@ -54,11 +54,11 @@ const PUBLISHED = new ObjectFacet(note, LAYOUT, "isPublished", [
     { group: { isPublished: false }, values: { count: 2 } },
 ]);
 
-/** The notes counted by stage, picking the done ones in the filter, then every note again. */
-export const objectFilterFacetPickStages = defineScenario({
-    of: ObjectFilterFacet,
+/** Take some stages, one alone, all but one, none, then every note again. */
+export const facetStages = defineScenario({
+    of: Facet,
     interaction: viewInteraction,
-    name: "pickStages",
+    name: "stages",
     layout: "padded",
     render: () => {
         // follow the condition the facet writes
@@ -70,7 +70,7 @@ export const objectFilterFacetPickStages = defineScenario({
                 value={where()}
                 onValueChange={setWhere}
             >
-                <ObjectFilterFacet facet={FACET} />
+                <Facet facet={FACET} />
                 <output>{JSON.stringify(where())}</output>
             </ObjectFilter>
         );
@@ -81,21 +81,37 @@ export const objectFilterFacetPickStages = defineScenario({
             then: [{ count: { text: '{"stage":"done"}' }, is: 1 }],
         },
         {
-            click: { role: "button", name: "No stage 1" },
-            then: [{ count: { text: '{"stage":{"isNull":true}}' }, is: 1 }],
+            click: { role: "button", name: "Idea 2" },
+            then: [{ count: { text: '{"stage":{"in":["done","idea"]}}' }, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Only this", nth: 1 },
+            then: [{ count: { css: "[data-choice=included]" }, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Leave out", nth: 0 },
+            then: [{ count: { css: "[data-choice=excluded]" }, is: 1 }],
         },
         {
             click: { role: "button", name: "No stage 1" },
             then: [{ count: { text: "{}" }, is: 1 }],
         },
+        {
+            click: { role: "button", name: "No stage 1" },
+            then: [{ count: { text: '{"stage":{"isNull":true}}' }, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Clear" },
+            then: [{ count: { text: "{}" }, is: 1 }],
+        },
     ],
 });
 
-/** The notes counted by whether others read them, picking the private ones. */
-export const objectFilterFacetPickPrivate = defineScenario({
-    of: ObjectFilterFacet,
+/** The notes counted by whether others read them, taking the private ones. */
+export const facetBoolean = defineScenario({
+    of: Facet,
     interaction: viewInteraction,
-    name: "pickPrivate",
+    name: "boolean",
     layout: "padded",
     render: () => {
         // follow the condition the facet writes
@@ -107,7 +123,7 @@ export const objectFilterFacetPickPrivate = defineScenario({
                 value={where()}
                 onValueChange={setWhere}
             >
-                <ObjectFilterFacet facet={PUBLISHED} />
+                <Facet facet={PUBLISHED} />
                 <output>{JSON.stringify(where())}</output>
             </ObjectFilter>
         );
@@ -116,6 +132,12 @@ export const objectFilterFacetPickPrivate = defineScenario({
         {
             click: { role: "button", name: "Private 2" },
             then: [{ count: { text: '{"isPublished":false}' }, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Leave out", nth: 0 },
+            then: [
+                { count: { text: '{"isPublished":{"OR":[{"ne":false},{"isNull":true}]}}' }, is: 1 },
+            ],
         },
     ],
 });

@@ -1,6 +1,7 @@
 export * from "./actions.ts";
 export {
     ObjectFilterState,
+    type FilterChoice,
     type ObjectFilterEntry,
     type ObjectFilterOptions,
     type ObjectFilterOther,
@@ -10,7 +11,6 @@ export {
     matchesFilter,
     useObjectFilter,
 } from "./state.ts";
-export * from "./facet.tsx";
 export * from "./object-filter.tsx";
 export * from "./text.ts";
 export * from "./input.tsx";

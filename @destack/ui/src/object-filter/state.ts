@@ -13,8 +13,17 @@ import {
     useContext,
 } from "@destack/view";
 
-/** The comparison of a field without a value, as the object package names it. */
+/** The comparison with any of some values, as the object package names it. */
+const IS = "is";
+
+/** The comparison with none of some values. */
+const IS_NOT = "is-not";
+
+/** The comparison of a field without a value. */
 const EMPTY = "is-empty";
+
+/** The comparison of a field with any value. */
+const PRESENT = "is-present";
 
 /** The names of a condition that combine others. */
 const COMBINING: ReadonlySet<string> = new Set(["AND", "OR", "NOT"]);
@@ -37,6 +46,14 @@ export interface ObjectFilterRule {
     readonly comparison: string;
     /** What it compares with. */
     readonly values: readonly JsonValue[];
+}
+
+/** What a filter says of some values of a field. */
+export interface FilterChoice {
+    /** The values, null for none. */
+    readonly values: readonly JsonValue[];
+    /** Whether the filter leaves the objects with them out. */
+    readonly isExcluded: boolean;
 }
 
 /** Conditions that all hold, or of which any does. */
@@ -78,6 +95,15 @@ export interface ObjectFilterOptions {
     readonly defaultValue?: JsonCondition | undefined;
     /** Handle the condition changing, conditions a person has not finished left out. */
     readonly onValueChange?: (value: JsonCondition) => void;
+}
+
+/** Find the comparison that takes a field's values or none, or leaves them out. */
+function comparisonOf(isNone: boolean, isExcluded: boolean): string {
+    if (isNone) {
+        return isExcluded ? PRESENT : EMPTY;
+    }
+
+    return isExcluded ? IS_NOT : IS;
 }
 
 /** The conditions of a filter, which its parts edit. */
@@ -361,22 +387,27 @@ export class ObjectFilterState {
         this.edit({ ...this.root(), items: [] });
     }
 
-    /** Read the value a facet picks on a field: one value, null for none, undefined for all. */
-    picked(name: string): JsonValue | undefined {
-        // read the field's own rule beside the others, as a pick writes it
+    /** Read what the filter says of a field's values, null for none, undefined without a rule. */
+    choice(name: string): FilterChoice | undefined {
         const rule = this.#facet(name);
-        const [first] = this.comparisons(name);
-        if (rule?.comparison === EMPTY) {
-            return null;
-        } else if (rule?.comparison === first?.name && rule?.values.length === 1) {
-            return rule.values[0];
-        }
+        const isExcluded = rule?.comparison === IS_NOT || rule?.comparison === PRESENT;
 
-        return undefined;
+        // take or leave some values
+        if (rule?.comparison === IS || rule?.comparison === IS_NOT) {
+            return { values: rule.values, isExcluded };
+        }
+        // take or leave the objects without a value
+        else if (rule?.comparison === EMPTY || rule?.comparison === PRESENT) {
+            return { values: [null], isExcluded };
+        }
+        // read no other comparison as a choice
+        else {
+            return undefined;
+        }
     }
 
-    /** Pick a field's value as a facet does: one value, null for none, undefined for every one. */
-    pick(name: string, value: JsonValue | undefined): void {
+    /** Replace what the filter says of a field's values, beside its other conditions. */
+    choose(name: string, { values, isExcluded }: FilterChoice): void {
         // take the other conditions, without the field's own rule
         const root = this.root();
         const others: ObjectFilterSet =
@@ -386,25 +417,54 @@ export class ObjectFilterState {
                       items: root.items.filter((item) => !ObjectFilterState.#isOn(item, name)),
                   }
                 : { id: this.next(), kind: "set", match: "AND", items: [root] };
-        if (value === undefined) {
+        if (values.length === 0) {
             this.edit(others);
             return;
         }
 
-        // add the value as the field's own rule, an empty field as having no value
-        const [first] = this.comparisons(name);
-        const comparison = value === null ? EMPTY : first?.name;
-        if (
-            comparison === undefined ||
-            !this.comparisons(name).some((each) => each.name === comparison)
-        ) {
-            throw new TypeError(
-                `filter field '${name}' is invalid: cannot pick ${JSON.stringify(value)}`,
-            );
+        // write one rule, which says nothing of values beside the objects without one
+        const isNone = values.includes(null);
+        const comparison = comparisonOf(isNone, isExcluded);
+        if (!this.comparisons(name).some((each) => each.name === comparison)) {
+            throw new TypeError(`filter field '${name}' is invalid: has no '${comparison}'`);
         }
-        const values = value === null ? [] : [value];
-        const rule = { id: this.next(), kind: "rule", field: name, comparison, values } as const;
+        const rule: ObjectFilterRule = {
+            id: this.next(),
+            kind: "rule",
+            field: name,
+            comparison,
+            values: isNone ? [] : values,
+        };
         this.edit({ ...others, items: [...others.items, rule] });
+    }
+
+    /** Whether a field can leave a value out, as a boolean's other value says the same. */
+    isExcludable(name: string, value: JsonValue): boolean {
+        const comparison = comparisonOf(value === null, true);
+
+        return this.comparisons(name).some((each) => each.name === comparison);
+    }
+
+    /** Add a value to those the filter takes or leaves of a field, or remove it from them. */
+    toggleValue(name: string, value: JsonValue, isExcluded = false): void {
+        // go on with the values of the same rule
+        const current = this.choice(name);
+        const values = current?.isExcluded === isExcluded ? current.values : [];
+        const isChosen = values.some((each) => canonicalize(each) === canonicalize(value));
+
+        // compare with several values where the field can, and never beside none
+        const comparison = isExcluded ? IS_NOT : IS;
+        const isMany =
+            this.comparisons(name).find((each) => each.name === comparison)?.arity === "many";
+        const kept = values.filter(
+            (each) => canonicalize(each) !== canonicalize(value) && each !== null && isMany,
+        );
+
+        // write them
+        this.choose(name, {
+            values: isChosen ? kept : value === null ? [null] : [...kept, value],
+            isExcluded,
+        });
     }
 
     /** Read the condition the conditions write. */

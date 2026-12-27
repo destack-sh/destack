@@ -260,76 +260,82 @@ test("group conditions", () => {
     ]);
 });
 
-test("pick one value of a field as a facet", () => {
-    const given: JsonCondition[] = [];
-    const [where, setWhere] = createSignal<JsonCondition>({
-        AND: [{ estimate: 2 }, { state: { in: ["open", "done"] } }],
-    });
+test("take and leave values of a field beside the other conditions", () => {
+    // start with two values of the state
     const filter = new ObjectFilterState({
         filters: FILTERS,
-        get value() {
-            return where();
-        },
-        onValueChange: (next) => {
-            given.push(next);
-            setWhere(next);
-        },
+        defaultValue: { AND: [{ estimate: 2 }, { state: { in: ["open", "done"] } }] },
     });
-    const step = (pick: () => void) => {
-        pick();
+    const step = (change: () => void) => {
+        change();
         flush();
 
-        return [filter.picked("state"), filter.without("state")];
+        return [filter.choice("state"), filter.where()];
     };
+    const without = filter.without("state");
 
-    // several values pick none, and each pick replaces the field's own rule alone
-    expect([
-        [filter.picked("state"), filter.without("state")],
-        step(() => filter.pick("state", "done")),
-        step(() => filter.pick("state", null)),
-        step(() => filter.pick("state", undefined)),
-        given,
-    ]).toEqual([
-        [undefined, { estimate: 2 }],
-        ["done", { estimate: 2 }],
-        [null, { estimate: 2 }],
-        [undefined, { estimate: 2 }],
-        [
-            { AND: [{ estimate: 2 }, { state: "done" }] },
-            { AND: [{ estimate: 2 }, { state: { isNull: true } }] },
-            { estimate: 2 },
+    // remove one, leave it out, take the objects without a value, then a value in their place
+    expect({
+        without,
+        steps: [
+            step(() => {}),
+            step(() => filter.toggleValue("state", "done")),
+            step(() => filter.toggleValue("state", "done", true)),
+            step(() => filter.toggleValue("state", null)),
+            step(() => filter.toggleValue("state", "open")),
+            step(() => filter.toggleValue("state", "open")),
         ],
-    ]);
+    }).toEqual({
+        without: { estimate: 2 },
+        steps: [
+            [
+                { values: ["open", "done"], isExcluded: false },
+                { AND: [{ estimate: 2 }, { state: { in: ["open", "done"] } }] },
+            ],
+            [
+                { values: ["open"], isExcluded: false },
+                { AND: [{ estimate: 2 }, { state: "open" }] },
+            ],
+            [
+                { values: ["done"], isExcluded: true },
+                { AND: [{ estimate: 2 }, { state: { OR: [{ ne: "done" }, { isNull: true }] } }] },
+            ],
+            [
+                { values: [null], isExcluded: false },
+                { AND: [{ estimate: 2 }, { state: { isNull: true } }] },
+            ],
+            [
+                { values: ["open"], isExcluded: false },
+                { AND: [{ estimate: 2 }, { state: "open" }] },
+            ],
+            [undefined, { estimate: 2 }],
+        ],
+    });
 });
 
-test("read only what a pick writes as picked", () => {
-    const filter = new ObjectFilterState({
-        filters: FILTERS,
-        defaultValue: { state: { OR: [{ ne: "done" }, { isNull: true }] } },
-    });
-    const excluded = filter.picked("state");
-    filter.pick("state", "open");
+test("choose the values of a boolean, which leaves none out but the missing one", () => {
+    const filter = new ObjectFilterState({ filters: FILTERS });
+    filter.toggleValue("isPinned", null);
     flush();
 
-    // read a rule excluding a value as no pick, which a pick replaces
-    expect([excluded, filter.picked("state"), rulesOf(filter.root())]).toEqual([
-        undefined,
-        "open",
-        [["state", "is", "open"]],
-    ]);
+    expect([
+        filter.where(),
+        [true, false, null].map((value) => filter.isExcludable("isPinned", value)),
+        ["open", null].map((value) => filter.isExcludable("state", value)),
+    ]).toEqual([{ isPinned: { isNull: true } }, [false, false, true], [true, true]]);
 });
 
-test("pick a value beside conditions of which any holds", () => {
+test("take a value beside conditions of which any holds", () => {
     const filter = new ObjectFilterState({
         filters: FILTERS,
         defaultValue: { OR: [{ state: "open" }, { estimate: 2 }] },
     });
-    filter.pick("state", "done");
+    filter.toggleValue("state", "done");
     flush();
 
-    // leave the alternatives whole, the pick beside them
-    expect([filter.picked("state"), rulesOf(filter.root()), filter.without("state")]).toEqual([
-        "done",
+    // leave the alternatives whole, the value beside them
+    expect([filter.choice("state"), rulesOf(filter.root()), filter.without("state")]).toEqual([
+        { values: ["done"], isExcluded: false },
         [
             {
                 OR: [
