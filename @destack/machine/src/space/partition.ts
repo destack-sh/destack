@@ -2935,10 +2935,18 @@ export class SpacePartition {
             : [this.id];
     }
 
-    /** Require a token bound to one of the partitions the space serves, or to none. */
+    /** Require a token bound to one of the partitions the space serves. */
     requirePartition(verified: Authentication): void {
+        // refuse a token bound to none
         const { scope } = verified.credential;
-        if (scope !== undefined && !this.#current().partitions.includes(scope)) {
+        if (scope === undefined) {
+            throw InstallationError.of(
+                "PARTITION_TOKEN_DENIED",
+                "partition is forbidden: the universe token is bound to none",
+            );
+        }
+        // refuse one bound to another
+        else if (!this.#current().partitions.includes(scope)) {
             throw InstallationError.of(
                 "PARTITION_TOKEN_DENIED",
                 "partition is forbidden: the universe token is bound to another partition",

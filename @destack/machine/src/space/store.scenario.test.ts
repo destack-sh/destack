@@ -1,3 +1,4 @@
+import { ObjectCollection } from "@destack/object/client";
 import { TaskGroup } from "@destack/environment";
 import { EVERY_SCOPE, Shape } from "@destack/object";
 import { principal, AccessContext, Caller, CHAIN_PUBLICATION, Role } from "@destack/access";
@@ -325,6 +326,28 @@ test("write account objects at home only", async () => {
             `cannot change memo rows of '${ids.account}': replicas here, so send changes to their home`,
         ],
     });
+});
+
+test("refuse a token bound to no space", async () => {
+    // exchange the owner's token toward the board without a space
+    const { home } = await TestPartition.open();
+    const { accessToken } = await home.owner.exchange(board.id, {});
+
+    // read the cards with it at the home
+    const cards = ObjectCollection.http(
+        board,
+        {
+            url: "https://home.test",
+            headers: { authorization: `Bearer ${accessToken}` },
+            fetch: (request) => home.server(board).fetch(request),
+        },
+        home.environment,
+    ).card;
+    expect(await refusal(cards.findMany({ scope: ids.account }))).toEqual([
+        "FORBIDDEN",
+        "PARTITION_TOKEN_DENIED",
+        "partition is forbidden: the universe token is bound to none",
+    ]);
 });
 
 test("serve the account partition once the home's row arrives", async () => {
