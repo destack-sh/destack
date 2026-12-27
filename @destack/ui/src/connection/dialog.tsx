@@ -32,7 +32,18 @@ import { ConnectionReturn } from "./request.ts";
 
 /** The styles of the dialog. */
 const styles = style.create({
-    body: { display: "flex", flexDirection: "column", gap: space[4] },
+    // scroll the accounts inside the dialog's height, leaving room for focus rings
+    body: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[4],
+        minHeight: 0,
+        overflowY: "auto",
+        marginInline: `calc(-1 * ${space[1]})`,
+        paddingInline: space[1],
+        marginBlock: `calc(-1 * ${space[1]})`,
+        paddingBlock: space[1],
+    },
     note: { margin: 0, color: color.mutedForeground },
 });
 
@@ -94,7 +105,7 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
     const { storage } = useEnvironment();
     const [action, definition] = untrack(() => [properties.action, properties.definition] as const);
     const { object } = definition;
-    const isPrivate = object.fields["access"]?.initial?.value === "private";
+    const isShareable = object.fields["access"] !== undefined;
     const [isOpen, setOpen] = createSignal(false);
     const [chosen, setChosen] = createSignal<ReadonlyMap<string, ConnectionChoice>>(new Map());
     const [isAdding, setAdding] = createSignal(false);
@@ -108,7 +119,11 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
         return await Promise.resolve(undefined);
     };
     const form = { action, title: untrack(() => properties.title) };
-    onCleanup(actions.prompt(prompt, form));
+    onCleanup(
+        action.call === undefined
+            ? actions.handle(action, { run: open })
+            : actions.prompt(prompt, form),
+    );
     onSettled(() => {
         if (ConnectionReturn.take(storage.session, definition)) {
             open();
@@ -133,7 +148,7 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
             return next;
         });
 
-    // create each object with its source as one change
+    // create each object with its source
     const client = useClient({ source });
     const add = async () => {
         setAdding(true);
@@ -142,7 +157,11 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
             await client.$mutation({ key: action.name, message }, async (mutation) => {
                 for (const { collection, loan, address, values } of choices) {
                     const own = properties.values?.({ key: address, values }) ?? {};
-                    const input = JsonValue.of({ ...mapped(definition, values), ...own });
+                    const input = JsonValue.of({
+                        ...mapped(definition, values),
+                        ...(isShareable ? { access: "private" } : {}),
+                        ...own,
+                    });
                     const created = Created.parse(
                         await mutation.call(object, "create", schema.jsonObject().parse(input)),
                     );
@@ -180,7 +199,7 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
                     >
                         {properties.children}
                     </ConnectionDialogContext>
-                    <Show when={isPrivate && chosen().size > 0}>
+                    <Show when={isShareable && chosen().size > 0}>
                         <AsyncBoundary fallback={null}>
                             <ConnectionAudience />
                         </AsyncBoundary>

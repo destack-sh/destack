@@ -1,6 +1,5 @@
 import { SpaceAddress } from "@destack/account/address";
 import { account, space } from "@destack/account/object";
-import { source } from "@destack/bridge/object";
 import * as connections from "@destack/connection/object";
 import { installation } from "@destack/installation/object";
 import { argument, type Message, t } from "@destack/locale";
@@ -55,8 +54,10 @@ const REASONS: Readonly<Record<string, Message>> = {
     Pending: t.context("label")`Not signed in`,
     Expired: t.context("label")`Signed out`,
     Denied: t.context("label")`Sign-in failed`,
-    Failing: t.context("label")`Not responding. Retrying…`,
 };
+
+/** The text of a provider that does not answer. */
+const FAILING = t`Cannot reach ${argument("provider")}.`;
 
 /** The reasons that a sign-in ends. */
 const SIGN_IN_REASONS: ReadonlySet<string> = new Set(["Pending", "Expired", "Denied"]);
@@ -142,24 +143,27 @@ export interface ConnectionDescriptionProperties {
 
 /** Render the provider, then what keeps the account from working, else what uses it. */
 export function ConnectionDescription(properties: ConnectionDescriptionProperties): JSX.Element {
+    // read whether the account works, and whether its provider does not answer
     const current = useConnection();
     const isWorking = () =>
         !connections.connection.lifecycle.isDeleting(current()) &&
         connections.connection.progress(current()) === "current";
+    const isFailing = () =>
+        current().conditions[connections.AUTHORIZED_CONDITION]?.reason === "Failing";
 
     return (
         <ItemDescription>
-            <AsyncBoundary fallback={null}>
-                <ConnectionProvider />
-            </AsyncBoundary>
+            <Show when={!isFailing()}>
+                <AsyncBoundary fallback={null}>
+                    <ConnectionProvider />
+                </AsyncBoundary>
+            </Show>
             <Show
                 when={isWorking()}
                 fallback={
-                    <ObjectCondition
-                        object={connections.connection}
-                        row={current()}
-                        reasons={REASONS}
-                    />
+                    <AsyncBoundary fallback={null}>
+                        <ConnectionProblem />
+                    </AsyncBoundary>
                 }
             >
                 {contentOr(properties, () => (
@@ -169,6 +173,25 @@ export function ConnectionDescription(properties: ConnectionDescriptionPropertie
                 ))}
             </Show>
         </ItemDescription>
+    );
+}
+
+/** Render what keeps the account from working. */
+function ConnectionProblem(): JSX.Element {
+    // tell which provider does not answer, else the account
+    const current = useConnection();
+    const provider = useProvider();
+    const failing = () => ({
+        ...FAILING,
+        values: { provider: provider()?.title ?? current().title ?? current().name },
+    });
+
+    return (
+        <ObjectCondition
+            object={connections.connection}
+            row={current()}
+            reasons={{ ...REASONS, Failing: failing() }}
+        />
     );
 }
 
@@ -187,13 +210,13 @@ function ConnectionUses(): JSX.Element {
     const client = useClient({ loan: connections.loan }, { scope: () => current().scope });
     const loans = useQuery(() => client.loan.findMany({ where: { parent: { id: current().id } } }));
 
-    // read the spaces of their borrowers, addressed by the handles of their accounts
+    // read the spaces of their apps, addressed by the handles of their accounts
     const universe = useClient({ space, account }, { scope: () => Scope.universe.id });
     const spaces = useQuery(() =>
         universe.space.findMany({
             scope: EVERY_SCOPE,
             permission: "read",
-            where: { id: { in: loans().map((each) => space.identifier(each.borrower.scope)) } },
+            where: { id: { in: loans().map((each) => space.identifier(each.installation.scope)) } },
         }),
     );
     const accounts = useQuery(() =>
@@ -220,9 +243,9 @@ function ConnectionUses(): JSX.Element {
                         <ConnectionSpaceUses
                             scope={row().id}
                             address={addressOf(row())}
-                            loans={loans()
-                                .filter((each) => each.borrower.scope === row().id)
-                                .map((each) => each.id)}
+                            apps={loans()
+                                .filter((each) => each.installation.scope === row().id)
+                                .map((each) => each.installation.id)}
                         />
                     </>
                 )}
@@ -237,26 +260,19 @@ function ConnectionSpaceUses(properties: {
     readonly scope: string;
     /** The address of the space. */
     readonly address: string;
-    /** The loans to the space. */
-    readonly loans: readonly connections.Loan["id"][];
+    /** The installations of the apps. */
+    readonly apps: readonly string[];
 }): JSX.Element {
-    // read the apps whose sources read with the loans
+    // read the titles of the apps
     const locale = useLocale();
-    const client = useClient({ source, installation }, { scope: () => properties.scope });
-    const sources = useQuery(() =>
-        client.source.findMany({
-            where: { loan: { id: { in: [...properties.loans] } }, endedAt: { isNull: true } },
+    const client = useClient({ installation }, { scope: () => properties.scope });
+    const installations = useQuery(() =>
+        client.installation.findMany({
+            where: { id: { in: properties.apps.map((id) => installation.identifier(id)) } },
         }),
     );
-    const installations = useQuery(() => client.installation.findMany());
     const appearance = useAppearance(installation);
-    const apps = () => {
-        const using = new Set(sources().map((each) => each.definition.packageId));
-
-        return installations()
-            .filter((each) => using.has(each.packageId))
-            .map((each) => appearance(each).title);
-    };
+    const apps = () => installations().map((each) => appearance(each).title);
 
     return (
         <>

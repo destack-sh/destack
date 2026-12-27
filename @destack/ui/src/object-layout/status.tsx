@@ -1,3 +1,4 @@
+import { source } from "@destack/bridge/object";
 import { argument, t } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { creating, type ObjectRow, type ObjectType, Place } from "@destack/object";
@@ -14,6 +15,7 @@ import {
     useActions,
     useClient,
     useLocale,
+    useMount,
     useQuery,
 } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
@@ -69,8 +71,49 @@ export function ObjectLayoutContent<Row extends ObjectRow>(
     );
 }
 
-/** Render why a query shows nothing: no objects, none matching the filter, or a narrow layout. */
+/** Render why a query shows nothing, once the sources of its package were read. */
 export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
+    /** The query. */
+    readonly query: LayoutQuery<Row>;
+}): JSX.Element {
+    const mount = useMount();
+    const isSourced = () => mount().relations.objects.some((type) => type.same(source));
+
+    return (
+        <Show when={isSourced()} fallback={<ObjectLayoutReason query={properties.query} />}>
+            <ObjectLayoutSources type={properties.query.catalog.type}>
+                <ObjectLayoutReason query={properties.query} />
+            </ObjectLayoutSources>
+        </Show>
+    );
+}
+
+/** Render what is inside once each source of a type's package was read. */
+function ObjectLayoutSources(properties: {
+    /** The type. */
+    readonly type: ObjectType;
+    /** What shows once they were read. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // read the sources without a complete listing
+    const client = useClient({ source });
+    const unread = useQuery(() =>
+        client.source.findMany({
+            where: {
+                readAt: { isNull: true },
+                endedAt: { isNull: true },
+                suspendedAt: { isNull: true },
+            },
+        }),
+    );
+    const isRead = () =>
+        !unread().some(({ definition }) => definition.packageId === properties.type.package.id);
+
+    return <Show when={isRead()}>{properties.children}</Show>;
+}
+
+/** Render the reason: no objects, none matching the filter, or a narrow layout. */
+function ObjectLayoutReason<Row extends ObjectRow>(properties: {
     /** The query. */
     readonly query: LayoutQuery<Row>;
 }): JSX.Element {

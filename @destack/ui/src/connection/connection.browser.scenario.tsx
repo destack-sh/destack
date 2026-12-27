@@ -37,7 +37,7 @@ export const connectionAccounts = defineScenario({
         { count: { text: "ada@example.org" }, is: 1 },
         { count: { text: "Google · Calendar in @ada" }, is: 1 },
         { count: { text: "Signed out" }, is: 1 },
-        { count: { text: "Not responding. Retrying…" }, is: 1 },
+        { count: { text: "Cannot reach Google." }, is: 1 },
         { count: { role: "button", name: "Sign in" }, is: 1 },
         { count: { role: "button", name: "More actions" }, is: 3 },
     ],

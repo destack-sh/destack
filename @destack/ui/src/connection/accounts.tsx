@@ -2,13 +2,11 @@ import { HOME_INSTALLATION } from "@destack/account/object";
 import type { CollectionRecord, SourceType } from "@destack/bridge/declare";
 import { BridgeError } from "@destack/bridge/error";
 import { type ProviderDescription, source, type SourceProblem } from "@destack/bridge/object";
-import { installation } from "@destack/installation/object";
-import { argument, plural, t } from "@destack/locale";
-import type { FindResult } from "@destack/object";
+import { argument, type Message, plural, t } from "@destack/locale";
+import type { FindResult, ObjectAppearance } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     createSignal,
@@ -19,8 +17,6 @@ import {
     Show,
     Switch,
     untrack,
-    useAction,
-    useAppearance,
     useClient,
     useLocale,
     useQuery,
@@ -32,27 +28,48 @@ import { ObjectIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     Item,
+    ItemActions,
+    ItemButton,
     ItemContent,
-    ItemEnd,
+    ItemDescription,
     ItemGroup,
     ItemMedia,
     ItemNote,
     ItemTitle,
 } from "../item/index.ts";
 import { Label } from "../label/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
+import { Spinner } from "../spinner/index.ts";
 import { type ConnectionChoice, useConnectionDialog } from "./dialog.tsx";
 import { useConnectionRequest } from "./request.ts";
+import { useProviderAppearance } from "./source.tsx";
 
 /** The styles of the accounts. */
 const styles = style.create({
-    accounts: { display: "flex", flexDirection: "column", gap: space[2] },
-    account: { display: "flex", flexDirection: "column" },
-    row: { paddingInline: 0 },
-    title: { margin: 0, color: color.mutedForeground },
-    choice: { inlineSize: "100%", fontWeight: "inherit" },
-    more: { alignSelf: "flex-start", marginInlineStart: `calc(-1 * ${space[2]})` },
+    accounts: { display: "flex", flexDirection: "column", flexShrink: 0, gap: space[2] },
+    // align the records with the title of their account
+    inside: { paddingInlineStart: `calc(${space[4]} + ${size[2]} + ${space[3]})` },
+    choice: { inlineSize: "100%", gap: space[3], fontWeight: "inherit" },
+    problem: { display: "flex", gap: space[1], textWrap: "wrap" },
+    mark: { flexShrink: 0, blockSize: "1lh" },
+    // align the icon with the tiles and the text with the titles
+    more: {
+        alignSelf: "flex-start",
+        gap: `calc(${space[3]} + (${size[2]} - ${icon.base}) / 2)`,
+        paddingInlineStart: `calc(${space[4]} + (${size[2]} - ${icon.base}) / 2)`,
+        color: color.mutedForeground,
+    },
 });
+
+/** The text of each problem of an account. */
+const PROBLEMS: Readonly<Record<SourceProblem, Message<"provider">>> = {
+    Unreachable: t`Cannot reach ${argument("provider")}.`,
+    Invalid: t`Destack cannot read this account.`,
+    Unauthorized: t`This account needs a new sign-in.`,
+    Forbidden: t`This app cannot use this account.`,
+    Missing: t`${argument("provider")} cannot find this account.`,
+    Emptied: t`Destack cannot read this account.`,
+    Uninstalled: t`${argument("provider")} is no longer installed.`,
+};
 
 /** The sources that a space follows. */
 const FOLLOWING = { where: { endedAt: { isNull: true } } } as const;
@@ -71,9 +88,8 @@ export function ConnectionDialogAccounts(): JSX.Element {
     // read the providers with the person's accounts
     const { definition, report } = useConnectionDialog();
     const locale = useLocale();
-    const client = useClient({ source, installation });
-    const appearance = useAppearance(installation);
-    const installations = useQuery(() => client.installation.findMany());
+    const client = useClient({ source });
+    const appearanceOf = useProviderAppearance();
     const [providers, setProviders] = createSignal<readonly AccountProvider[]>();
     const [looks, setLooks] = createSignal(0);
     const look = async () => {
@@ -88,37 +104,32 @@ export function ConnectionDialogAccounts(): JSX.Element {
         setFailed(false);
         look().catch((error: unknown) => {
             setFailed(true);
-            report(error);
+            reportError(error);
         });
     };
     onSettled(read);
     const request = useConnectionRequest(definition, look, report);
 
-    // show a provider as its bridge appears
-    const appearanceOf = ({ installation: { id } }: AccountProvider) => {
-        const row = installations().find((each) => each.id === id);
-
-        return row === undefined ? undefined : appearance(row);
-    };
-
-    // name the provider of another account once it is known
+    // title the way to another account by its provider
     const anotherOf = (provider: AccountProvider) => {
-        const title = appearanceOf(provider)?.title;
+        const { title } = appearanceOf(provider);
 
-        return title === undefined
-            ? locale().render(t.context("action")`Another account`)
-            : locale().render(t.context("action")`Another ${argument("provider")} account`, {
-                  provider: title,
-              });
+        return locale().render(t.context("action")`Another ${argument("provider")} account`, {
+            provider: title,
+        });
     };
 
     return (
         <Show
             when={providers()}
             fallback={
-                <Show when={isFailed()} fallback={<SkeletonText lines={2} />}>
-                    <ConnectionFailure isReported onRetry={read} />
-                </Show>
+                <ItemGroup variant="inset">
+                    <Show when={isFailed()} fallback={<ConnectionItem isReading />}>
+                        <ConnectionItem problem={locale().render(t`Cannot read your accounts.`)}>
+                            <ConnectionRetry onRetry={read} />
+                        </ConnectionItem>
+                    </Show>
+                </ItemGroup>
             }
         >
             {(known) => (
@@ -127,102 +138,162 @@ export function ConnectionDialogAccounts(): JSX.Element {
                     keyed={(each) => each.installation.id}
                     fallback={<ConnectionProviders />}
                 >
-                    {(provider) => (
-                        <Show
-                            when={provider().loans.length > 0}
-                            fallback={
-                                <ItemGroup>
-                                    <Item
-                                        variant="outline"
-                                        size="sm"
-                                        render={(attributes) => (
-                                            <button
-                                                type="button"
-                                                {...attributes}
-                                                onClick={() =>
-                                                    request.ask(provider().installation.id)
-                                                }
-                                            />
-                                        )}
-                                    >
-                                        <ItemMedia
-                                            variant="icon"
-                                            icon={appearanceOf(provider())?.icon}
-                                        >
-                                            <ObjectIcon
-                                                reference={provider().installation}
-                                                appearance={appearanceOf(provider())}
-                                            />
-                                        </ItemMedia>
-                                        <ItemContent>
-                                            <ItemTitle>{appearanceOf(provider())?.title}</ItemTitle>
-                                        </ItemContent>
-                                        <ItemEnd>
-                                            <Switch fallback={<Icon icon="chevron-right" />}>
-                                                <Match
-                                                    when={request.isWaiting(
-                                                        provider().installation.id,
-                                                    )}
-                                                >
-                                                    <ItemNote role="status">
-                                                        {locale().render(
-                                                            t`Continue in the other window`,
-                                                        )}
-                                                    </ItemNote>
-                                                </Match>
-                                                <Match
-                                                    when={request.isBlocked(
-                                                        provider().installation.id,
-                                                    )}
-                                                >
-                                                    <ItemNote role="alert">
-                                                        {locale().render(
-                                                            t`Your browser blocked the window`,
-                                                        )}
-                                                    </ItemNote>
-                                                </Match>
-                                            </Switch>
-                                        </ItemEnd>
-                                    </Item>
-                                </ItemGroup>
-                            }
-                        >
-                            {/* The provider */}
-                            <p {...style.attrs(text.sm, styles.title)}>
-                                {appearanceOf(provider())?.title}
-                            </p>
+                    {(provider) => {
+                        // follow the sign-in to it
+                        const id = () => provider().installation.id;
+                        const ask = () => request.ask(id());
+                        const isWaiting = () => request.isWaiting(id());
+                        const isBlocked = () => request.isBlocked(id());
 
-                            {/* What each account has */}
+                        return (
                             <div {...style.attrs(styles.accounts)}>
+                                {/* What each account has */}
                                 <For each={provider().loans} keyed={({ loan }) => loan.id}>
                                     {(account) => (
                                         <ConnectionDialogAccount
                                             provider={provider()}
+                                            appearance={appearanceOf(provider())}
                                             loan={account().loan}
                                             title={account().title}
                                             looks={looks()}
-                                            onSignIn={() => request.ask(provider().installation.id)}
+                                            onSignIn={ask}
                                         />
                                     )}
                                 </For>
-                            </div>
 
-                            {/* Another account */}
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                xstyle={styles.more}
-                                onClick={() => request.ask(provider().installation.id)}
-                            >
-                                <Icon icon="plus" />
-                                {anotherOf(provider())}
-                            </Button>
-                        </Show>
-                    )}
+                                {/* The first account or a sign-in, else another account */}
+                                <Show
+                                    when={
+                                        provider().loans.length === 0 || isWaiting() || isBlocked()
+                                    }
+                                    fallback={
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            xstyle={styles.more}
+                                            onClick={ask}
+                                        >
+                                            <Icon icon="plus" />
+                                            {anotherOf(provider())}
+                                        </Button>
+                                    }
+                                >
+                                    <ItemGroup variant="inset">
+                                        <ConnectionItem
+                                            provider={provider()}
+                                            appearance={appearanceOf(provider())}
+                                            title={appearanceOf(provider()).title}
+                                            note={
+                                                isWaiting()
+                                                    ? locale().render(
+                                                          t`Continue in the other window.`,
+                                                      )
+                                                    : undefined
+                                            }
+                                            problem={
+                                                isBlocked()
+                                                    ? locale().render(
+                                                          t`Your browser blocked the window.`,
+                                                      )
+                                                    : undefined
+                                            }
+                                            onOpen={ask}
+                                        />
+                                    </ItemGroup>
+                                </Show>
+                            </div>
+                        );
+                    }}
                 </For>
             )}
         </Show>
+    );
+}
+
+/** Render a provider or an account as a row, with what happened and what to do at its end. */
+function ConnectionItem(properties: {
+    /** The provider, absent for none. */
+    readonly provider?: AccountProvider;
+    /** The appearance of the provider. */
+    readonly appearance?: ObjectAppearance | undefined;
+    /** The title. */
+    readonly title?: string | undefined;
+    /** What the person waits for. */
+    readonly note?: string | undefined;
+    /** What happened, absent for no problem. */
+    readonly problem?: string | undefined;
+    /** Whether it is being read. */
+    readonly isReading?: boolean;
+    /** Open the provider, which makes the row a button. */
+    readonly onOpen?: () => void;
+    /** What to do. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    return (
+        <Item size="sm">
+            <Show when={properties.provider}>
+                {(provider) => (
+                    <ItemMedia variant="icon" icon={properties.appearance?.icon}>
+                        <ObjectIcon
+                            reference={provider().installation}
+                            appearance={properties.appearance}
+                        />
+                    </ItemMedia>
+                )}
+            </Show>
+            <ItemContent>
+                <Show when={properties.title}>
+                    {(title) => (
+                        <ItemTitle>
+                            <Show when={properties.onOpen} fallback={title()}>
+                                {(open) => (
+                                    <ItemButton onClick={() => open()()}>{title()}</ItemButton>
+                                )}
+                            </Show>
+                        </ItemTitle>
+                    )}
+                </Show>
+                <Show when={properties.note}>
+                    {(note) => <ItemDescription role="status">{note()}</ItemDescription>}
+                </Show>
+                <Show when={properties.problem}>
+                    {(problem) => (
+                        <ItemDescription role="alert" xstyle={styles.problem}>
+                            <Icon icon="triangle-alert" xstyle={styles.mark} />
+                            {problem()}
+                        </ItemDescription>
+                    )}
+                </Show>
+            </ItemContent>
+            <ItemActions>
+                <Switch fallback={properties.children}>
+                    <Match when={properties.isReading}>
+                        <Spinner />
+                    </Match>
+                    <Match when={properties.note}>
+                        <Spinner aria-hidden="true" />
+                    </Match>
+                    <Match when={properties.onOpen}>
+                        <Icon icon="chevron-right" />
+                    </Match>
+                </Switch>
+            </ItemActions>
+        </Item>
+    );
+}
+
+/** Render the button that asks a provider again. */
+function ConnectionRetry(properties: {
+    /** Ask again. */
+    readonly onRetry: () => void;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Button type="button" variant="outline" size="sm" onClick={() => properties.onRetry()}>
+            {locale().render(t.context("action")`Try again`)}
+        </Button>
     );
 }
 
@@ -230,6 +301,8 @@ export function ConnectionDialogAccounts(): JSX.Element {
 function ConnectionDialogAccount(properties: {
     /** The provider. */
     readonly provider: AccountProvider;
+    /** The appearance of the provider. */
+    readonly appearance: ObjectAppearance;
     /** The loan of the account. */
     readonly loan: ConnectionChoice["loan"];
     /** The title of the account, such as its address. */
@@ -240,7 +313,7 @@ function ConnectionDialogAccount(properties: {
     readonly onSignIn: () => void;
 }): JSX.Element {
     // read what the space follows already
-    const { definition, isChosen, choose, report } = useConnectionDialog();
+    const { definition, isChosen, choose } = useConnectionDialog();
     const locale = useLocale();
     const client = useClient({ source });
     const sources = useQuery(() => client.source.findMany(FOLLOWING));
@@ -248,7 +321,7 @@ function ConnectionDialogAccount(properties: {
 
     // list the records that others are inside
     const [choices, setChoices] = createSignal<readonly ConnectionChoice[]>();
-    const [problem, setProblem] = createSignal<SourceProblem | "unknown">();
+    const [problem, setProblem] = createSignal<SourceProblem>();
     const [isPartial, setPartial] = createSignal(false);
     const list = async () => {
         // find the collection that a person follows
@@ -261,6 +334,7 @@ function ConnectionDialogAccount(properties: {
         // read the first page of them
         const { collection } = inside;
         const { records, hasMore } = await client.source.preview({
+            definition: definition.reference,
             collection: inside.of,
             address: provider.account.resource,
             loan,
@@ -299,14 +373,14 @@ function ConnectionDialogAccount(properties: {
                 }
             },
             (error: unknown) => {
-                // tell the provider's problem at the account, and report any other
+                // tell the problem at the account, and report an error of another kind
                 if (number !== newest) {
                     return;
                 } else if (BridgeError.is(error, "SOURCE_UNAVAILABLE")) {
                     setProblem(error.data.problem);
                 } else {
-                    setProblem("unknown");
-                    report(error);
+                    setProblem("Invalid");
+                    reportError(error);
                 }
             },
         );
@@ -338,149 +412,131 @@ function ConnectionDialogAccount(properties: {
         return only !== undefined && others.length === 0 && titleOf(only) === properties.title;
     };
 
+    // tell the problem with the provider's title
+    const problemText = () => {
+        const found = problem();
+        const provider = properties.appearance.title;
+
+        return found === undefined ? undefined : locale().render(PROBLEMS[found], { provider });
+    };
+
     return (
-        <section {...style.attrs(styles.account)}>
+        <ItemGroup variant="inset">
             {/* The account, unless its one record is titled the same */}
             <Show when={!isAlike()}>
-                <p {...style.attrs(text.sm, styles.title)}>{properties.title}</p>
+                <ConnectionItem
+                    provider={properties.provider}
+                    appearance={properties.appearance}
+                    title={properties.title}
+                    problem={problemText()}
+                    isReading={problem() === undefined && choices() === undefined}
+                >
+                    <Switch>
+                        <Match when={problem() === "Unauthorized"}>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => properties.onSignIn()}
+                            >
+                                {locale().render(t.context("action")`Sign in`)}
+                            </Button>
+                        </Match>
+                        <Match when={problem()}>
+                            <ConnectionRetry
+                                onRetry={() => {
+                                    setProblem(undefined);
+                                    setChoices(undefined);
+                                    read();
+                                }}
+                            />
+                        </Match>
+                    </Switch>
+                </ConnectionItem>
             </Show>
 
             {/* Its records */}
-            <Switch>
-                <Match when={problem() === "Forbidden"}>
-                    <p role="alert" {...style.attrs(text.sm, styles.title)}>
-                        {locale().render(t`This app cannot use this account.`)}
-                    </p>
-                </Match>
-                <Match when={problem() === "Unauthorized"}>
-                    <p role="alert" {...style.attrs(text.sm, styles.title)}>
-                        {locale().render(t`This account needs a new sign-in.`)}{" "}
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => properties.onSignIn()}
-                        >
-                            {locale().render(t.context("action")`Sign in`)}
-                        </Button>
-                    </p>
-                </Match>
-                <Match when={problem()}>
-                    <ConnectionFailure
-                        isReported={problem() === "unknown"}
-                        onRetry={() => {
-                            setProblem(undefined);
-                            read();
-                        }}
-                    />
-                </Match>
-                <Match when={choices()}>
-                    {(known) => (
-                        <ItemGroup>
-                            <For each={known()} keyed={({ address }) => address}>
-                                {(choice) => (
-                                    <Item size="xs" xstyle={styles.row}>
-                                        <Label xstyle={styles.choice}>
-                                            <Checkbox
-                                                checked={isFollowed(choice()) || isChosen(choice())}
-                                                disabled={isFollowed(choice())}
-                                                onCheckedChange={(isTicked) =>
-                                                    choose(choice(), isTicked)
-                                                }
-                                            />
-                                            <ItemContent>
-                                                <ItemTitle>{titleOf(choice())}</ItemTitle>
-                                            </ItemContent>
-                                            <Show when={isFollowed(choice())}>
-                                                <ItemNote>
-                                                    {locale().render(t.context("label")`Added`)}
-                                                </ItemNote>
-                                            </Show>
-                                        </Label>
-                                    </Item>
-                                )}
-                            </For>
-                            <Show when={isPartial()}>
-                                <p {...style.attrs(text.sm, styles.title)}>
-                                    {locale().render(
-                                        t`${plural(argument("count"), { one: "Only the first one shows.", other: "Only the first # show." })}`,
-                                        { count: known().length },
-                                    )}
-                                </p>
-                            </Show>
-                        </ItemGroup>
+            <Show when={problem() === undefined}>
+                <For each={choices()} keyed={({ address }) => address}>
+                    {(choice) => (
+                        <Item size="sm" xstyle={!isAlike() && styles.inside}>
+                            <Label xstyle={styles.choice}>
+                                <Show when={isAlike()}>
+                                    <ItemMedia variant="icon" icon={properties.appearance.icon}>
+                                        <ObjectIcon
+                                            reference={properties.provider.installation}
+                                            appearance={properties.appearance}
+                                        />
+                                    </ItemMedia>
+                                </Show>
+                                <ItemContent>
+                                    <ItemTitle>{titleOf(choice())}</ItemTitle>
+                                </ItemContent>
+                                <Show when={isFollowed(choice())}>
+                                    <ItemNote>
+                                        {locale().render(t.context("label")`Added`)}
+                                    </ItemNote>
+                                </Show>
+                                <Checkbox
+                                    checked={isFollowed(choice()) || isChosen(choice())}
+                                    disabled={isFollowed(choice())}
+                                    onCheckedChange={(isTicked) => choose(choice(), isTicked)}
+                                />
+                            </Label>
+                        </Item>
                     )}
-                </Match>
-                <Match when={true}>
-                    <SkeletonText lines={1} />
-                </Match>
-            </Switch>
-        </section>
-    );
-}
+                </For>
 
-/** Tell that a provider does not answer, with the way to ask again. */
-function ConnectionFailure(properties: {
-    /** Whether the page told the error already, which leaves only the way. */
-    readonly isReported?: boolean;
-    /** Ask again. */
-    readonly onRetry: () => void;
-}): JSX.Element {
-    const locale = useLocale();
-
-    return (
-        <p role="alert" {...style.attrs(text.sm, styles.title)}>
-            <Show when={properties.isReported !== true}>
-                {locale().render(t`Cannot reach this account.`)}{" "}
+                {/* What the list leaves out */}
+                <Show when={choices()?.length === 0}>
+                    <Item size="sm" xstyle={styles.inside}>
+                        <ItemDescription>
+                            {locale().render(t`Nothing to add in this account.`)}
+                        </ItemDescription>
+                    </Item>
+                </Show>
+                <Show when={isPartial()}>
+                    <Item size="sm" xstyle={styles.inside}>
+                        <ItemDescription>
+                            {locale().render(
+                                t`${plural(argument("count"), { one: "Only the first one shows.", other: "Only the first # show." })}`,
+                                { count: choices()?.length ?? 0 },
+                            )}
+                        </ItemDescription>
+                    </Item>
+                </Show>
             </Show>
-            <Button type="button" variant="ghost" size="sm" onClick={properties.onRetry}>
-                {locale().render(t.context("action")`Try again`)}
-            </Button>
-        </p>
+        </ItemGroup>
     );
 }
 
-/** Tell that no app connects accounts yet, with the way to one for a person who may add it. */
+/** Tell that no app connects accounts yet, with the way to one. */
 function ConnectionProviders(): JSX.Element {
-    // read whether the person may add an app
     const locale = useLocale();
     const shell = useShell();
-    const adding = useAction(() => {
-        const action = installation.creation();
-
-        return action === undefined ? undefined : { action };
-    });
 
     return (
-        <Show
-            when={adding.isPermitted() === false}
-            fallback={
-                <p {...style.attrs(text.sm, styles.title)}>
-                    {locale().render(t`Add your provider’s app first.`)}{" "}
-                    <Show when={shell}>
-                        {(home) => (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() =>
-                                    home().show(
-                                        { installation: HOME_INSTALLATION, path: APPS_PATH },
-                                        "here",
-                                    )
-                                }
-                            >
-                                {locale().render(t.context("action")`Browse apps`)}
-                            </Button>
-                        )}
-                    </Show>
-                </p>
-            }
-        >
-            <p {...style.attrs(text.sm, styles.title)}>
-                {locale().render(t`Ask a manager of this space to add your provider’s app.`)}
-            </p>
-        </Show>
+        <ItemGroup variant="inset">
+            <ConnectionItem title={locale().render(t`Add your provider’s app first.`)}>
+                <Show when={shell}>
+                    {(home) => (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                                home().show(
+                                    { installation: HOME_INSTALLATION, path: APPS_PATH },
+                                    "here",
+                                )
+                            }
+                        >
+                            {locale().render(t.context("action")`Browse apps`)}
+                        </Button>
+                    )}
+                </Show>
+            </ConnectionItem>
+        </ItemGroup>
     );
 }
 

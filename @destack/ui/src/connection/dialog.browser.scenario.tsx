@@ -4,15 +4,22 @@ import { SYNCED } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { type JSX, onCleanup, Outlet } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
+import { ActionButton } from "../action/index.ts";
 import {
+    AWAY_BRIDGE,
+    connectFeed,
     CONNECTED_BRIDGE,
+    EMPTY_BRIDGE,
     EXPIRED_BRIDGE,
     feed,
     FEEDS,
     feedSource,
     LONG_BRIDGE,
+    ODD_BRIDGE,
     reader,
 } from "../test/feed.ts";
+import { ConnectionDialogAccounts } from "./accounts.tsx";
+import { ConnectionDialog } from "./dialog.tsx";
 
 /** The package of the installed bridge. */
 const BRIDGE = "package-01a29d3d-60cf-7055-8653-4898ee74b0a1";
@@ -63,6 +70,32 @@ export const sourceWithoutAccount = defineScenario({
     ],
 });
 
+/** Open the dialog by an action without a method. */
+export const sourceAction = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceAction",
+    parameters: {},
+    render: () => (
+        <>
+            <ActionButton action={connectFeed} />
+            <ConnectionDialog
+                action={connectFeed}
+                title={connectFeed.title}
+                definition={feedSource}
+            >
+                <ConnectionDialogAccounts />
+            </ConnectionDialog>
+        </>
+    ),
+    when: [
+        {
+            click: OPEN,
+            then: [{ count: { text: "Add your provider’s app first.", within: DIALOG }, is: 1 }],
+        },
+    ],
+});
+
 /** Render the reader with a window of another origin for each sign-in. */
 function ReaderWithWindow(): JSX.Element {
     // answer each opening with the frame, whose origin is opaque
@@ -79,6 +112,36 @@ function ReaderWithWindow(): JSX.Element {
                 hidden
                 ref={(frame) => {
                     window.open = () => frame.contentWindow;
+                }}
+            />
+            <Outlet view={reader} />
+        </>
+    );
+}
+
+/** Render the reader as inside a frame, in a browser that blocks each window. */
+function ReaderWithoutWindow(): JSX.Element {
+    // refuse each opening
+    const open = window.open.bind(window);
+    window.open = () => null;
+
+    // undo it with the frame
+    onCleanup(() => {
+        window.open = open;
+        Reflect.deleteProperty(window, "parent");
+    });
+
+    return (
+        <>
+            <iframe
+                title="Parent"
+                src="data:text/html,"
+                hidden
+                ref={(frame) => {
+                    Object.defineProperty(window, "parent", {
+                        configurable: true,
+                        get: () => frame.contentWindow,
+                    });
                 }}
             />
             <Outlet view={reader} />
@@ -168,9 +231,97 @@ export const sourceLong = defineScenario({
         {
             click: OPEN,
             then: [
-                { count: { role: "checkbox", within: DIALOG }, is: 2 },
-                { count: { text: "Only the first 2 show.", within: DIALOG }, is: 1 },
+                { count: { role: "checkbox", within: DIALOG }, is: 30 },
+                { count: { text: "Only the first 30 show.", within: DIALOG }, is: 1 },
             ],
+        },
+    ],
+});
+
+/** Tell that an account has no feeds. */
+export const sourceEmpty = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceEmpty",
+    parameters: {},
+    render: () => <Outlet view={reader} />,
+    when: [
+        ...bridge(EMPTY_BRIDGE),
+        {
+            click: OPEN,
+            then: [{ count: { text: "Nothing to add in this account.", within: DIALOG }, is: 1 }],
+        },
+    ],
+});
+
+/** Offer to ask a provider again that does not answer. */
+export const sourceUnreachable = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceUnreachable",
+    parameters: {},
+    render: () => <Outlet view={reader} />,
+    when: [
+        ...bridge(AWAY_BRIDGE),
+        {
+            click: OPEN,
+            then: [
+                { count: { text: "Cannot reach Google.", within: DIALOG }, is: 1 },
+                { count: { role: "button", name: "Try again", within: DIALOG }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Tell that an account cannot be read. */
+export const sourceInvalid = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceInvalid",
+    parameters: {},
+    render: () => <Outlet view={reader} />,
+    when: [
+        ...bridge(ODD_BRIDGE),
+        {
+            click: OPEN,
+            then: [
+                { count: { text: "Destack cannot read this account.", within: DIALOG }, is: 1 },
+                { count: { role: "button", name: "Try again", within: DIALOG }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Tell that the browser blocked the window of a sign-in. */
+export const sourceBlocked = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceBlocked",
+    parameters: {},
+    render: () => <ReaderWithoutWindow />,
+    when: [
+        ...bridge("empty"),
+        { click: OPEN, then: [{ count: DIALOG, is: 1 }] },
+        {
+            click: { role: "button", name: "Google", within: DIALOG },
+            then: [{ count: { text: "Your browser blocked the window.", within: DIALOG }, is: 1 }],
+        },
+    ],
+});
+
+/** Tell that the browser blocked the window of a new sign-in. */
+export const sourceExpiredBlocked = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceExpiredBlocked",
+    parameters: {},
+    render: () => <ReaderWithoutWindow />,
+    when: [
+        ...bridge(EXPIRED_BRIDGE),
+        { click: OPEN, then: [{ count: DIALOG, is: 1 }] },
+        {
+            click: { role: "button", name: "Sign in", within: DIALOG },
+            then: [{ count: { text: "Your browser blocked the window.", within: DIALOG }, is: 1 }],
         },
     ],
 });
@@ -204,7 +355,7 @@ export const sourceFollow = defineScenario({
                 { count: DIALOG, is: 0 },
                 { count: { text: "Reading ada@example.org: 240 items so far" }, is: 1 },
                 { count: { text: "Reading News: 240 items so far" }, is: 1 },
-                { count: { text: "No entries" }, is: 1 },
+                { count: { text: "No entries" }, is: 0 },
                 { count: OPEN, is: 0 },
             ],
         },

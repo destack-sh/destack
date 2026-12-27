@@ -386,6 +386,11 @@
             "locations": ["src/frame/frame.browser.scenario.tsx"],
             "translation": "Einkäufe"
         },
+        "15p0auk1du9v7": {
+            "source": "Not saved in {$provider}. {$provider} does not accept these details.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Nicht in {$provider} gespeichert. {$provider} akzeptiert diese Angaben nicht."
+        },
         "15s46dhc0zqp8": {
             "source": [".input {$count :number}", ".match $count", "one {{task}}", "* {{tasks}}"],
             "locations": ["src/activity/activity.browser.scenario.tsx"],
@@ -685,6 +690,12 @@
             "locations": ["src/view-state/view-state.tsx"],
             "translation": "Melde dich an, um diese Seite zu sehen."
         },
+        "1a87nwduaofpp": {
+            "source": "Up to date",
+            "context": "label",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Aktuell"
+        },
         "1acdhydrrl282": {
             "source": "Month",
             "context": "option",
@@ -709,7 +720,7 @@
         },
         "1aohqfa6f7y33": {
             "source": "{$title} no longer exists.",
-            "locations": ["src/connection/status.tsx"],
+            "locations": ["src/connection/source.tsx"],
             "translation": "{$title} gibt es nicht mehr."
         },
         "1atz3khqvfevk": {
@@ -781,6 +792,11 @@
             "context": "action",
             "locations": ["src/value-field/font.tsx"],
             "translation": "{$p0} verwenden"
+        },
+        "1bqx4zkqcb921": {
+            "source": "{$provider} cannot find this account.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "{$provider} findet dieses Konto nicht."
         },
         "1brf3oc3a5b6": {
             "source": "removed {$before} from {$field}",
@@ -861,6 +877,16 @@
             "context": "label",
             "locations": ["src/object-list/end.tsx"],
             "translation": "Ungelesen"
+        },
+        "1cfx1bru6ol6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Reading, {$count} item so far}}",
+                "* {{Reading, {$count} items so far}}"
+            ],
+            "locations": ["src/connection/details.tsx"],
+            "translation": ".input {$count :number} .match $count one {{Wird gelesen, bisher {$count} Eintrag}} * {{Wird gelesen, bisher {$count} Einträge}}"
         },
         "1ckmjwcra00l": {
             "source": "Cloud",
@@ -1499,6 +1525,11 @@
             "context": "label",
             "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Endet"
+        },
+        "1m437ah8nqj8e": {
+            "source": "Destack cannot read one item.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Destack kann einen Eintrag nicht lesen."
         },
         "1m4rldplf2adn": {
             "source": "How long the words are.",
@@ -2344,6 +2375,11 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Hautfarbe"
         },
+        "1xfrtp72df6g5": {
+            "source": "Cannot read your accounts.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Deine Konten können nicht gelesen werden."
+        },
         "1xgijccdpfwvt": {
             "source": "Enter a person or an email",
             "context": "title",
@@ -2870,7 +2906,7 @@
             "locations": [
                 "src/connection/accounts.tsx",
                 "src/connection/connection.tsx",
-                "src/connection/status.tsx",
+                "src/connection/source.tsx",
                 "src/view-state/view-state.tsx"
             ],
             "translation": "Anmelden"
@@ -2906,6 +2942,11 @@
             "source": "Medium skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Mittlere Hautfarbe"
+        },
+        "25t40lhsohfws": {
+            "source": "{$provider} is no longer installed.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "{$provider} ist nicht mehr installiert."
         },
         "25udgzlev3y2e": {
             "source": "Period",
@@ -2965,6 +3006,12 @@
             "context": "title",
             "locations": ["src/message-scroller/message-scroller.tsx"],
             "translation": "Nachrichten"
+        },
+        "26i6wru9q9eaj": {
+            "source": "Connection",
+            "context": "title",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Verbindung"
         },
         "26nfl8e8kz2c3": {
             "source": "Arrows and interface",
@@ -3715,6 +3762,11 @@
             ],
             "translation": "Tag"
         },
+        "2fzwtd78qs0cu": {
+            "source": "Not saved in {$provider}. The series is not there.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Nicht in {$provider} gespeichert. Die Serie ist dort nicht vorhanden."
+        },
         "2g7t3g6vmh6hq": {
             "source": "Fill",
             "context": "label",
@@ -3730,11 +3782,6 @@
             "context": "title",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Format"
-        },
-        "2gciuf33vhgxa": {
-            "source": "Cannot reach {$title}. Trying again…",
-            "locations": ["src/connection/status.tsx"],
-            "translation": "{$title} ist nicht erreichbar. Neuer Versuch…"
         },
         "2gig2qk6se76k": {
             "source": "Refuses the number and the unit, so the length cannot change now.",
@@ -3943,7 +3990,7 @@
         },
         "2j4e454xgtfm1": {
             "source": "{$title} sent something Destack cannot read.",
-            "locations": ["src/connection/status.tsx"],
+            "locations": ["src/connection/source.tsx"],
             "translation": "{$title} hat etwas geschickt, das Destack nicht lesen kann."
         },
         "2j71bibj9kzbr": {
@@ -4729,11 +4776,6 @@
             "locations": ["src/tree/drop.ts"],
             "translation": "Als Letztes unter {$p0}"
         },
-        "2sw95bzrdgwl4": {
-            "source": "Cannot reach this account.",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "Dieses Konto ist nicht erreichbar."
-        },
         "2t1xd2v35jfmt": {
             "source": "Shrink",
             "context": "option",
@@ -4819,11 +4861,6 @@
             "context": "label",
             "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "Plätze"
-        },
-        "2ugcb2yrp449h": {
-            "source": "Your browser blocked the window",
-            "locations": ["src/connection/accounts.tsx", "src/connection/status.tsx"],
-            "translation": "Dein Browser hat das Fenster blockiert"
         },
         "2ujiei0acqrta": {
             "source": "purple",
@@ -5432,7 +5469,7 @@
         },
         "332tnbtr2fdrg": {
             "source": "{$title} needs a new sign-in.",
-            "locations": ["src/connection/status.tsx"],
+            "locations": ["src/connection/source.tsx"],
             "translation": "{$title} braucht eine neue Anmeldung."
         },
         "3387rlvrdfip9": {
@@ -5688,7 +5725,7 @@
                 "one {{Reading {$title}: {$count} item so far}}",
                 "* {{Reading {$title}: {$count} items so far}}"
             ],
-            "locations": ["src/connection/status.tsx"],
+            "locations": ["src/connection/source.tsx"],
             "translation": ".input {$count :number} .match $count one {{{$title} wird gelesen: bisher {$count} Eintrag}} * {{{$title} wird gelesen: bisher {$count} Einträge}}"
         },
         "36xbvz3mio3yd": {
@@ -6171,6 +6208,11 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Technik und Entwicklung"
         },
+        "3cuy31m1g34kz": {
+            "source": "Not saved in {$provider}. {$provider} refused the change.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Nicht in {$provider} gespeichert. {$provider} hat die Änderung abgelehnt."
+        },
         "3cxrko34jeqhv": {
             "source": "Moved without changes",
             "locations": ["src/diff/diff.tsx"],
@@ -6222,17 +6264,16 @@
             "locations": ["src/timeline/row.tsx"],
             "translation": "{$p0} verschieben"
         },
-        "3dozig0ghm98h": {
-            "source": "Not responding. Retrying…",
-            "context": "label",
-            "locations": ["src/connection/connection.tsx"],
-            "translation": "Antwortet nicht. Neuer Versuch…"
-        },
         "3dro5anonr7xk": {
             "source": "Hidden columns",
             "context": "title",
             "locations": ["src/board/board.tsx"],
             "translation": "Ausgeblendete Spalten"
+        },
+        "3dwvbklg2u6vu": {
+            "source": "Destack cannot read this account.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Destack kann dieses Konto nicht lesen."
         },
         "3dxo3c8vsihw1": {
             "source": "Go to the next page",
@@ -6469,6 +6510,11 @@
             "context": "option",
             "locations": ["src/input-group/input-group.tsx"],
             "translation": "Zeilenanfang"
+        },
+        "3hrej18ksr37z": {
+            "source": "Not saved in {$provider}. The text is too long.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Nicht in {$provider} gespeichert. Der Text ist zu lang."
         },
         "3hs7fslioopp8": {
             "source": "Minute",
@@ -6740,6 +6786,11 @@
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Innen"
         },
+        "3k9z3yrrdpsqp": {
+            "source": "Your browser blocked the window.",
+            "locations": ["src/connection/accounts.tsx", "src/connection/source.tsx"],
+            "translation": "Dein Browser hat das Fenster blockiert."
+        },
         "3kd5ueym4eodu": {
             "source": "Activity",
             "context": "title",
@@ -6804,11 +6855,6 @@
             "locations": ["src/value-field/rating.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Stern}} * {{{$p0} Sterne}}"
         },
-        "3kstp8hihs8ia": {
-            "source": "Ask a manager of this space to add your provider’s app.",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "Bitte jemanden, der diesen Space verwaltet, die App deines Anbieters hinzuzufügen."
-        },
         "3ktjj1czlb4hx": {
             "source": "Add icon",
             "context": "action",
@@ -6829,7 +6875,7 @@
         },
         "3lf6t00fec0we": {
             "source": "{$title} needs an app that is not installed.",
-            "locations": ["src/connection/status.tsx"],
+            "locations": ["src/connection/source.tsx"],
             "translation": "{$title} braucht eine App, die nicht installiert ist."
         },
         "3lfs9h3ebystc": {
@@ -6893,6 +6939,11 @@
             "context": "label",
             "locations": ["src/composer/mention.tsx"],
             "translation": "Erwähnen"
+        },
+        "3m68g8x697db2": {
+            "source": "Not saved in {$provider}. Only the whole series can change there.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Nicht in {$provider} gespeichert. Dort lässt sich nur die ganze Serie ändern."
         },
         "3m6qecdegcj29": {
             "source": [".input {$count :number}", ".match $count", "one {{week}}", "* {{weeks}}"],
@@ -7686,6 +7737,11 @@
             "locations": ["src/status/sync.tsx"],
             "translation": "Verwerfen"
         },
+        "4qboj2fgx0lo": {
+            "source": "Not saved in {$provider}. Destack cannot read it there.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Nicht in {$provider} gespeichert. Destack kann es dort nicht lesen."
+        },
         "4xlfe06k09jq": {
             "source": "A problem that needs attention soon.",
             "locations": ["src/alert/alert.tsx"],
@@ -7764,6 +7820,11 @@
             "locations": ["src/object-layout/status.tsx"],
             "translation": "Filter löschen"
         },
+        "6hfaybqmbcqu": {
+            "source": "Not saved in {$provider}. You can only view it there.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Nicht in {$provider} gespeichert. Du kannst es dort nur ansehen."
+        },
         "6lklvifzmx1c": {
             "source": "light",
             "context": "option",
@@ -7781,6 +7842,11 @@
                 "src/timeline/actions.ts"
             ],
             "translation": "Ansicht"
+        },
+        "6nyx2mfycrnk": {
+            "source": "Cannot reach {$provider}.",
+            "locations": ["src/connection/accounts.tsx", "src/connection/connection.tsx"],
+            "translation": "{$provider} ist nicht erreichbar."
         },
         "6re0lokweb7h": {
             "source": "Whether the tabs lie in a row or a column.",
@@ -7969,6 +8035,11 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Anordnung"
         },
+        "94qqf5vwcvou": {
+            "source": "Nothing to add in this account.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "In diesem Konto gibt es nichts hinzuzufügen."
+        },
         "96oyu7ywszmt": {
             "source": "Refuses every part, so the value cannot change now.",
             "locations": ["src/paint-picker/paint-picker.tsx"],
@@ -8015,7 +8086,7 @@
         },
         "9oud131f4mgw": {
             "source": "Most of {$title} was deleted at its source. Nothing was deleted here.",
-            "locations": ["src/connection/status.tsx"],
+            "locations": ["src/connection/source.tsx"],
             "translation": "Das meiste von {$title} wurde an der Quelle gelöscht. Hier wurde nichts gelöscht."
         },
         "9rlnujusphl9": {
@@ -8064,6 +8135,11 @@
             "context": "title",
             "locations": ["src/pane/pane.tsx"],
             "translation": "Keine Tabs geöffnet"
+        },
+        "acscn5qosmvb": {
+            "source": "Cannot reach {$title}.",
+            "locations": ["src/connection/source.tsx"],
+            "translation": "{$title} ist nicht erreichbar."
         },
         "actvelx2x32q": {
             "source": "axis",
@@ -8188,11 +8264,6 @@
             "source": "Take back {$p0}",
             "locations": ["src/event-calendar/time.tsx"],
             "translation": "{$p0} zurücknehmen"
-        },
-        "c5cwumx9qwwg": {
-            "source": "Continue in the other window",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "Mach im anderen Fenster weiter"
         },
         "c6u2k9hoi6wa": {
             "source": "This and following",
@@ -8339,6 +8410,11 @@
                 "src/value-field/transition.tsx"
             ],
             "translation": "Dauer"
+        },
+        "drnoyovel42h": {
+            "source": "Destack cannot read {$title}.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Destack kann {$title} nicht lesen."
         },
         "ds7vyn3ozh93": {
             "source": "Page",
@@ -8723,12 +8799,6 @@
             "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Letztes Datum"
         },
-        "jb24mzu9x3i3": {
-            "source": "Another account",
-            "context": "action",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "Weiteres Konto"
-        },
         "jddzdqoezctn": {
             "source": "Both",
             "context": "option",
@@ -8876,6 +8946,11 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Woche anzeigen"
         },
+        "lnonyc1rezw0": {
+            "source": "No longer syncs. Everything here stays.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Wird nicht mehr synchronisiert. Alles hier bleibt."
+        },
         "lo3wjn73t87f": {
             "source": "To-do list",
             "context": "option",
@@ -8884,7 +8959,7 @@
         },
         "lraducrjwdyx": {
             "source": "The person who connected {$title} can no longer change it here.",
-            "locations": ["src/connection/status.tsx"],
+            "locations": ["src/connection/source.tsx"],
             "translation": "Wer {$title} verbunden hat, kann es hier nicht mehr ändern."
         },
         "lyiwi59n3dx4": {
@@ -9493,6 +9568,11 @@
             "locations": ["src/object-share/object-share.tsx"],
             "translation": "Link kopiert"
         },
+        "t1p580yqdx7e": {
+            "source": "Continue in the other window.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Mach im anderen Fenster weiter."
+        },
         "t4kwv6enmo92": {
             "source": "Tabs in a strip over their panels, the shown one filled.",
             "locations": ["src/tabs/tabs.tsx"],
@@ -9945,6 +10025,12 @@
             "context": "option",
             "locations": ["src/empty/empty.tsx", "src/item/item.tsx"],
             "translation": "Symbol"
+        },
+        "z7xppvtjpdd5": {
+            "source": "Paused",
+            "context": "label",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Pausiert"
         },
         "zfxec2oyh366": {
             "source": "Ascending",
