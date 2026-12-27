@@ -369,6 +369,7 @@ export class SpaceStore {
                       projector.placement(store, space.machine.storage.main),
                       projector.assignment(start.remote),
                       projector.collaborators(store, start.remote),
+                      projector.guests(store),
                   ]
                 : [],
             cursors: start.cursors.map((cursor) => cursor(store)),

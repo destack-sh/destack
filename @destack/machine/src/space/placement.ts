@@ -2,6 +2,7 @@ import * as installationObject from "@destack/installation/object";
 import {
     deployment,
     Deployment,
+    GUEST,
     installation,
     installationRevision,
     Installation,
@@ -39,11 +40,11 @@ import {
     Report,
     SYNCED,
 } from "@destack/object";
-import { type Identifier, present, schema } from "@destack/schema";
+import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "@destack/object/client";
 import type { ObjectStore } from "@destack/object/server";
-import { AccessContext, Caller, principal, Authorization } from "@destack/access";
+import { AccessContext, Caller, principal, Authorization, Relationship } from "@destack/access";
 import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -54,6 +55,18 @@ const ASSIGNMENT_PLACEMENT: Relation = {
     cardinality: "one",
     on: { kind: "key", column: "id", parent: "placementId" },
 };
+
+/** A guest of an installation. */
+interface Guest {
+    /** The installation. */
+    readonly id: Identifier<"installation">;
+    /** Whom an object of its package is shared with. */
+    readonly subject: Subject;
+    /** The digest of the link the share needs, null without one. */
+    readonly linkDigest: string | null;
+    /** When the last share expires, infinite for one that does not. */
+    readonly until: number;
+}
 
 /** A space's role on a machine: placed here, moving here, or leaving. */
 export type SpaceRole = "primary" | "standby" | "leaving";
@@ -265,7 +278,7 @@ async function send(
     await store.waitWatermarks([watermark], signal);
 }
 
-/** The projections of a space on its primary machine: placement, assignments and collaborators. */
+/** The projections of a space on its primary machine. */
 export class SpaceProjector {
     /** The hosted space identifier. */
     readonly #spaceId: Identifier<"space">;
@@ -675,5 +688,128 @@ export class SpaceProjector {
                 Caller.of(principal.space.reference(Scope.universe.id, row.id)),
             );
         }
+    }
+
+    /** Declare the projection of the guests of the space's installations. */
+    guests(store: ObjectStore): Projection {
+        return {
+            name: "destack.installation.guest",
+            key: "id",
+            result: "process",
+            all: [{ table: accountObject.space.table, column: "id" }],
+            reads: [
+                // read the relationships on its objects
+                {
+                    table: relationship.table,
+                    fields: [
+                        "relation",
+                        "roleId",
+                        "subjectType",
+                        "subjectId",
+                        "expiresAt",
+                        "linkDigest",
+                    ],
+                    on: { id: "objectScope" },
+                },
+                // read its installations
+                {
+                    table: installation.table,
+                    fields: ["packageId", "deletedAt"],
+                    on: { id: "scope" },
+                },
+            ],
+            project: async (key) => this.#guests(key, store),
+        };
+    }
+
+    /** Key a guest by the installation, the subject and the link. */
+    static #key(id: string, share: Pick<Guest, "subject" | "linkDigest">): string {
+        return `${id} ${Subject.key(share.subject)} ${share.linkDigest ?? ""}`;
+    }
+
+    /** Match the guests of the space's installations to whom their objects are shared with. */
+    async #guests(key: string, store: ObjectStore): Promise<void> {
+        // act only for the hosted space
+        if (key !== this.#spaceId) {
+            return;
+        }
+
+        // read the installations, with the shares of the space's objects and the guests
+        const reader = this.#database.snapshot();
+        const installations = await reader
+            .read(installation.table)
+            .findMany({ where: { scope: this.#spaceId } });
+        const related = await reader.read(relationship.table).findMany({
+            where: {
+                object: { scope: this.#spaceId },
+                OR: [{ roleId: { isNotNull: true } }, { relation: GUEST }],
+            },
+        });
+
+        // want a guest of the package's installation for each share, until the last one expires
+        const now = store.clock.now();
+        const packages = new Map(installations.map((row) => [row.packageId, row.id]));
+        const accepts = (id: Identifier<"installation">, subject: Subject) => {
+            const object = installation.reference(this.#spaceId, id);
+
+            return store.authorizer.schema.accepts({ object, relation: GUEST, subject });
+        };
+        const wanted = new Map<string, Guest>();
+        for (const { object, roleId, subject, linkDigest, expiresAt } of related) {
+            // take a current share of an installed package's object
+            const id = packages.get(object.packageId);
+            const until = expiresAt ?? Number.POSITIVE_INFINITY;
+            const isShare = roleId !== null && until > now;
+
+            // want its subject, unless the relation refuses it, until the latest expiry
+            if (id !== undefined && isShare && accepts(id, subject)) {
+                const guest = SpaceProjector.#key(id, { subject, linkDigest });
+                const latest = Math.max(until, wanted.get(guest)?.until ?? until);
+                wanted.set(guest, { id, subject, linkDigest, until: latest });
+            }
+        }
+
+        // read the guests by the same key
+        const guests = new Map(
+            related
+                .filter(({ object, relation }) => relation === GUEST && installation.is(object))
+                .map((each) => [SpaceProjector.#key(each.object.id, each), each]),
+        );
+
+        // relate each new guest or changed expiry, and remove each without a share
+        const changed = [...wanted].filter(([guest, { until }]) => {
+            const known = guests.get(guest);
+
+            return known === undefined || (known.expiresAt ?? Number.POSITIVE_INFINITY) !== until;
+        });
+        const removed = [...guests].filter(([guest]) => !wanted.has(guest));
+        if (changed.length + removed.length === 0) {
+            return;
+        }
+
+        // write the changes as the space
+        const caller = Caller.of(principal.space.reference(Scope.universe.id, this.#spaceId));
+        await this.#database.commit(async (transaction) => {
+            const authorization = new Authorization(
+                store.authorizer,
+                transaction,
+                () => AccessContext.of(caller, now),
+                this.#environment,
+                { within: async () => [] },
+            );
+            for (const [, { id, subject, linkDigest, until }] of changed) {
+                const guest = {
+                    object: installation.reference(this.#spaceId, id),
+                    relation: GUEST,
+                    subject,
+                    ...(linkDigest === null ? {} : { link: { digest: Digest.parse(linkDigest) } }),
+                    ...(Number.isFinite(until) ? { expiresAt: until } : {}),
+                };
+                await Relationship.touch(guest, authorization);
+            }
+            for (const [, { object, id }] of removed) {
+                await Relationship.revoke(object, id, authorization);
+            }
+        });
     }
 }
