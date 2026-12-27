@@ -4,7 +4,7 @@ import { ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { type RecordImage, type SelectRecord, Table } from "@destack/db";
 import type { RowChange, Snapshot } from "@destack/db/database";
-import { schema, canonicalize, Identifier, JsonValue, present } from "@destack/schema";
+import { schema, canonicalize, Identifier, JsonValue, nth, present } from "@destack/schema";
 
 import { FractionalIndex } from "../field/fractional-index.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -213,9 +213,9 @@ export const Chunk = {
         return Object.fromEntries(
             shown.map((field) => [
                 field,
-                joinChunks(rows.filter((row) => row.field === field)).spans(
-                    textSchema(owner, field),
-                ),
+                joinChunks(rows.filter((row) => row.field === field))
+                    .read()
+                    .spans(textSchema(owner, field)),
             ]),
         );
     },
@@ -228,8 +228,9 @@ export const Chunk = {
         field: string,
     ): Promise<TextSequence> {
         const where = { scope, parent: owner, field };
+        const rows = await view.read(textChunkTable).findMany({ where });
 
-        return joinChunks(await view.read(textChunkTable).findMany({ where }));
+        return joinChunks(rows).read();
     },
 
     /** Report whether a row is a link from a text, which follows its mentions and embeds. */
@@ -323,7 +324,7 @@ export const Chunk = {
             parent: call.object.reference(call.scope, call.id),
             field,
         };
-        const current = new TextRope([joinChunks(await readChunks(call, parent))]);
+        const current = joinChunks(await readChunks(call, parent));
 
         // refuse to drop an embedded object, which a splice removes by its passage
         const kept = new Set(embedded(text).map((object) => ObjectReference.key(object)));
@@ -356,7 +357,7 @@ export const Chunk = {
             parent: call.object.reference(call.scope, call.id),
             field,
         };
-        const current = new TextRope([joinChunks(await readChunks(call, parent))]);
+        const current = joinChunks(await readChunks(call, parent));
 
         // splice the spans in
         const edits = current.splice(find, text, textSchema(call.object, field), run);
@@ -802,14 +803,29 @@ function holders(
     inserted: ReadonlyMap<string, Segment>,
     field: string,
 ): Identifier<"chunk">[] {
+    // order each run's pieces, to find the last one that starts at or before an offset
+    const pieces = Map.groupBy(entries, ({ run }) => run);
+    for (const listed of pieces.values()) {
+        listed.sort((left, right) => left.start - right.start);
+    }
+    const latest = (run: string, offset: number) => {
+        // halve the pieces until the one after the last is found
+        const listed = pieces.get(run) ?? [];
+        let low = 0;
+        let high = listed.length;
+        while (low < high) {
+            const middle = (low + high) >>> 1;
+            if (nth(listed, middle).start <= offset) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+
+        return low === 0 ? undefined : listed[low - 1];
+    };
+
     // take the piece holding each element
-    const latest = (run: string, offset: number) =>
-        entries
-            .filter((entry) => entry.run === run && entry.start <= offset)
-            .reduce<RunEntry | undefined>(
-                (best, entry) => (best === undefined || entry.start > best.start ? entry : best),
-                undefined,
-            );
     const held = named.map((element) => {
         const holder = latest(element.run, element.offset);
         if (holder === undefined) {
@@ -888,16 +904,16 @@ function applyEdits(
     allowed: TextSchema,
 ): { readonly sequence: TextSequence; readonly inverse: TextEdit[] } {
     // start from the text before
-    let sequence = joinChunks(rows);
+    let rope = joinChunks(rows);
     const inverses: TextEdit[][] = [];
     for (const edit of edits) {
         // refuse repeated elements and gaps in a run
-        if ("insert" in edit && sequence.isRepeating(edit)) {
+        if ("insert" in edit && rope.isRepeating(edit)) {
             throw ObjectError.of(
                 "RUN_INVALID",
                 `run '${edit.run}' is invalid: '${field}' already has its elements from ${edit.start}`,
             );
-        } else if ("insert" in edit && !sequence.isContinuing(edit)) {
+        } else if ("insert" in edit && !rope.isContinuing(edit)) {
             throw ObjectError.of(
                 "RUN_INVALID",
                 `run '${edit.run}' is invalid: continues at ${edit.start}, inside an element`,
@@ -907,8 +923,8 @@ function applyEdits(
         // check, invert and apply the edit
         try {
             allowed.require(edit);
-            inverses.unshift(TextSequence.inverse(edit, sequence));
-            sequence = sequence.apply(edit);
+            inverses.push(rope.inverse(edit));
+            rope = rope.apply(edit);
         } catch (error) {
             if (error instanceof RangeError) {
                 throw ObjectError.of("TEXT_EDIT_INVALID", error.message);
@@ -917,7 +933,7 @@ function applyEdits(
         }
     }
 
-    return { sequence, inverse: inverses.flat() };
+    return { sequence: rope.read(), inverse: inverses.toReversed().flat() };
 }
 
 /** Issue a count of mark orders for one text field from its counter, returning the first. */
@@ -1156,14 +1172,9 @@ function linkKey({ kind, target }: { readonly kind: string; readonly target: Sub
     return `${kind}\n${canonicalize(target)}`;
 }
 
-/** Assemble a text's sequence from its chunks in position order, with their marks. */
-function joinChunks(rows: readonly Pick<Chunk, "position" | "runs" | "marks">[]): TextSequence {
-    const ordered = orderChunks(rows);
-
-    return new TextSequence(
-        ordered.flatMap((row) => row.runs),
-        ordered.flatMap((row) => row.marks),
-    );
+/** Assemble a text from its chunks in position order, with their marks. */
+function joinChunks(rows: readonly Pick<Chunk, "position" | "runs" | "marks">[]): TextRope {
+    return new TextRope(orderChunks(rows).map((row) => new TextSequence(row.runs, row.marks)));
 }
 
 /** Read the schema of an owner's text field. */

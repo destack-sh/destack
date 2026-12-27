@@ -671,30 +671,6 @@ export class TextSequence {
         return [...deleted, inserted];
     }
 
-    /** Decide whether an insertion names elements its run already has here. */
-    isRepeating(insert: Extract<TextEdit, { readonly insert: unknown }>): boolean {
-        const end = insert.start + TextChange.inserted(insert);
-
-        return this.runs.some(
-            (piece) =>
-                piece.run === insert.run &&
-                piece.start < end &&
-                insert.start < piece.start + TextSequence.length(piece),
-        );
-    }
-
-    /** Decide whether an insertion starts its run or continues it where one of its pieces ends. */
-    isContinuing(insert: Extract<TextEdit, { readonly insert: unknown }>): boolean {
-        return (
-            insert.start === 0 ||
-            this.runs.some(
-                (piece) =>
-                    piece.run === insert.run &&
-                    piece.start + TextSequence.length(piece) === insert.start,
-            )
-        );
-    }
-
     /** Translate an edit into text changes at offsets, each applying after the ones before. */
     translate(edit: TextEdit): TextChange[] {
         // remove the moved characters, then insert them at the target
