@@ -81,7 +81,7 @@ export class Install {
     /** Open a locked update session, refusing an installation that changed under it. */
     async open(isInstalling = false): Promise<Updater>;
     /** Download and stage the latest release when it is newer than the installed one. */
-    async stage(source?: string): Promise<StagedRelease | undefined>;
+    async stage(options: DownloadOptions = {}): Promise<StagedRelease | undefined>;
     /** Read the installed release, the running one before the first activation. */
     async installed(): Promise<Release>;
     /** Read the release staged for activation, absent when none is. */
@@ -130,14 +130,14 @@ export async function stageWithProgress(updater: Updater, signal: AbortSignal) {
 }
 ```
 
-`destack self update` does the same from the terminal, and `--stage` stops after staging.
+`destack self update` has the machine do this and prints how much arrived, and `--stage` stops after staging.
 
 ```sh
 destack self update --stage
 destack self update
 ```
 
-The updater verifies every download against the feed before it stages it.
+The updater verifies every download against the feed before it stages it, and continues a failed one with the files that arrived.
 Activation verifies the staged files again, and keeps the version before it.
 
 ```ts excerpt src/update/updater.ts

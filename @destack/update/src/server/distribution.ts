@@ -1,14 +1,20 @@
 import type { ObjectStore } from "@destack/object/server";
-import type { ObjectReconciliation, ObjectServer } from "@destack/object";
-import type { Identifier } from "@destack/schema";
+import { type ObjectReconciliation, type ObjectServer, SYNCED } from "@destack/object";
+import { Failure } from "@destack/error";
+import { type Identifier, present } from "@destack/schema";
+import { TaskGroup } from "@destack/environment";
 import { now } from "@destack/db";
 import type { Install } from "../distribution/index.ts";
 import { UpdateError } from "../error/index.ts";
-import { distribution } from "../object/index.ts";
+import type { StagedRelease } from "../install/installer.ts";
+import { distribution, STAGE_CONTROLLER, type StageProgress } from "../object/index.ts";
 import { RequestId } from "@destack/sync";
 
 /** How often the distribution stages the feed's latest release: daily, Sparkle's default. */
 const STAGE_INTERVAL_MILLISECONDS = 24 * 60 * 60 * 1000;
+
+/** How often a download writes its progress: once a second, as a person reads it. */
+const PROGRESS_INTERVAL_MILLISECONDS = 1000;
 
 /** The distribution a machine hosts: its installed releases and the restart into a staged one. */
 export interface DistributionHost {
@@ -54,23 +60,12 @@ export function distributionServer(
     return {
         methods: {
             stage: {
-                prepare: async () => {
-                    // stage a newer release, and read the installed one after
-                    const installed = requireHost(host).distribution;
-                    const staged = await installed.stage();
+                handle: (context) => {
+                    // leave the work to the controller, which no caller's deadline ends
+                    requireHost(host);
 
-                    return {
-                        installed: (await installed.installed()).version,
-                        staged: staged?.release.version ?? null,
-                    };
+                    return context.update({ checkStartedAt: context.now, progress: null });
                 },
-                handle: (context) =>
-                    context.update({
-                        installed: context.prepared.installed,
-                        staged: context.prepared.staged,
-                        status: context.prepared.staged === null ? "current" : "staged",
-                        checkedAt: context.now,
-                    }),
             },
             activate: {
                 prepare: async () => {
@@ -93,34 +88,102 @@ export function distributionServer(
                 },
             },
         },
-        // stage a recorded distribution never checked, then again once its last check is a day old
+        // run a check begun, and begin one never made or once the last is a day old
         controllers:
             host === undefined
                 ? []
                 : [
                       {
-                          name: "stage",
-                          when: { checkedAt: { isNull: true } },
-                          reconcile: stage,
+                          name: STAGE_CONTROLLER,
+                          when: { checkStartedAt: { isNotNull: true } },
+                          reconcile: (reconciliation) => stage(host, reconciliation),
+                      },
+                      {
+                          name: "first",
+                          when: {
+                              checkedAt: { isNull: true },
+                              checkStartedAt: { isNull: true },
+                          },
+                          reconcile: begin,
                       },
                       {
                           name: "daily",
                           when: {
+                              checkStartedAt: { isNull: true },
                               checkedAt: {
                                   lte: now.minus({ milliseconds: STAGE_INTERVAL_MILLISECONDS }),
                               },
                           },
-                          reconcile: stage,
+                          reconcile: begin,
                       },
                   ],
     };
 }
 
-/** Stage the latest release of each pending distribution. */
-async function stage(reconciliation: ObjectReconciliation<typeof distribution>): Promise<void> {
+/** Begin a check of each due distribution. */
+async function begin(reconciliation: ObjectReconciliation<typeof distribution>): Promise<void> {
     await reconciliation.mutate(
         reconciliation.rows.map((row) => distribution.call("stage", distribution.target(row))),
     );
+}
+
+/** Stage the latest release, writing what arrived to the distribution's row. */
+async function stage(
+    host: DistributionHost,
+    { rows, signal, store, observe }: ObjectReconciliation<typeof distribution>,
+): Promise<void> {
+    // observe the progress each second while the download runs, which wakes no further check
+    const row = present(rows[0], "the distribution of a check");
+    let progress: StageProgress | undefined;
+    const reporting = new TaskGroup();
+    reporting.run(async (stopping) => {
+        let written: StageProgress | undefined;
+        while (!stopping.aborted) {
+            await store.clock.sleep(PROGRESS_INTERVAL_MILLISECONDS, stopping);
+            if (progress !== undefined && progress !== written) {
+                written = progress;
+                await observe(distribution, row, { fields: { progress } });
+            }
+        }
+    });
+
+    // stage the release, recording why it failed for who waits, before the controller tries again
+    let staged: StagedRelease | undefined;
+    try {
+        staged = await host.distribution.stage({
+            signal,
+            onProgress: (next) => {
+                progress = next;
+            },
+        });
+    } catch (error) {
+        await reporting.close();
+        if (!signal.aborted) {
+            const message = error instanceof Error ? error.message : String(error);
+            const decision = {
+                status: "false",
+                reason: Failure.of(error).reason,
+                message,
+            } as const;
+            await observe(distribution, row, { decision });
+        }
+        throw error;
+    }
+    await reporting.close();
+
+    // record what is installed and staged now
+    const installed = await host.distribution.installed();
+    await observe(distribution, row, {
+        decision: { status: "true", reason: SYNCED, message: "" },
+        fields: {
+            installed: installed.version,
+            staged: staged?.release.version ?? null,
+            status: staged === undefined ? "current" : "staged",
+            checkStartedAt: null,
+            progress: null,
+            checkedAt: store.clock.now(),
+        },
+    });
 }
 
 /** Read the host's distribution. */

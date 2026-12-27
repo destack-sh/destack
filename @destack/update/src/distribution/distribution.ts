@@ -9,6 +9,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { Installer, type StagedRelease } from "../install/installer.ts";
 import { RELEASE_ROOT, Release, type Profile } from "../release/index.ts";
 import { UpdateError } from "../error/index.ts";
+import type { DownloadOptions } from "../repository/download.ts";
 import type { Updater } from "../update/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
 
@@ -660,14 +661,14 @@ export class Install {
     }
 
     /** Download and stage the latest release when it is newer than the installed one. */
-    async stage(source?: string): Promise<StagedRelease | undefined> {
+    async stage(options: DownloadOptions = {}): Promise<StagedRelease | undefined> {
         // keep a release staged earlier until a newer one arrives
         await using updater = await this.open();
         const available = await updater.check();
         if (available === undefined) {
             return updater.staged();
         }
-        const download = await available.download(source === undefined ? {} : { source });
+        const download = await available.download(options);
 
         return updater.stage(download);
     }
