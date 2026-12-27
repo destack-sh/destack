@@ -1,3 +1,4 @@
+import { NDJSON_TYPE } from "../pipe/ndjson.ts";
 import { expect, test } from "@destack/test";
 import { BunServer } from "./bun.ts";
 
@@ -10,30 +11,32 @@ const MESSAGE_COUNT = 48;
 /** The bytes of each message: 1 MiB. */
 const MESSAGE_BYTES = 1024 * 1024;
 
-test("hold event streams open", async () => {
-    // stream two events a pause apart, past the idle timeout
+test("hold streams open", async () => {
+    // stream two parts a pause apart, past the idle timeout, as the type asked for
     const encoder = new TextEncoder();
     const listener = BunServer.http({
         hostname: "127.0.0.1",
         port: 0,
-        fetch: () =>
+        fetch: (request) =>
             new Response(
                 new ReadableStream({
                     async start(controller) {
-                        controller.enqueue(encoder.encode("data: first\n\n"));
+                        controller.enqueue(encoder.encode("first\n"));
                         await Bun.sleep(PAUSE_MILLISECONDS);
-                        controller.enqueue(encoder.encode("data: second\n\n"));
+                        controller.enqueue(encoder.encode("second\n"));
                         controller.close();
                     },
                 }),
-                { headers: { "content-type": "text/event-stream" } },
+                { headers: { "content-type": request.headers.get("accept") ?? "" } },
             ),
     });
 
-    // read both events in full
+    // read an event stream and a stream of JSON lines in full
     try {
-        const response = await fetch(listener.url);
-        expect(await response.text()).toEqual("data: first\n\ndata: second\n\n");
+        const read = async (accept: string) =>
+            (await fetch(listener.url, { headers: { accept } })).text();
+        const streams = await Promise.all(["text/event-stream", NDJSON_TYPE].map(read));
+        expect(streams).toEqual(["first\nsecond\n", "first\nsecond\n"]);
     } finally {
         await listener.stop(true);
     }
