@@ -1,3 +1,4 @@
+import { present } from "@destack/schema";
 import type { DriverValue } from "../table/column.ts";
 import type {
     SqliteConnectionClient,
@@ -38,6 +39,9 @@ export interface DurableObjectStorage {
 
 /** Durable Object SQLite's limits, as measured: 100 bound values, 100 result columns. */
 export const DURABLE_OBJECT_LIMITS: SqlLimits = { variables: 100, columns: 100 };
+
+/** The numbered markers of a statement, and the quoted text and names without any. */
+const MARKERS = /'[^']*'|"[^"]*"|\?(\d+)/gu;
 
 /** The largest integer a number represents exactly, 2^53 - 1. */
 const MAX_EXACT = BigInt(Number.MAX_SAFE_INTEGER);
@@ -127,7 +131,7 @@ export class DurableObjectQuery implements SqliteQueryClient {
         return this.storage.transaction(() => operation(this));
     }
 
-    /** Execute a statement, inlining its values when the storage cannot bind them all. */
+    /** Execute a statement, writing the values into its text that the storage cannot bind. */
     #exec(sql: string, parameters: readonly DriverValue[]): DurableObjectCursor {
         // bind exact integers and booleans as numbers, since the storage binds no bigints and booleans as text
         const values = parameters.map((value) => {
@@ -140,14 +144,15 @@ export class DurableObjectQuery implements SqliteQueryClient {
                 : value;
         });
 
-        // inline more values than the storage binds, or an integer past a number's exact range
+        // write what is past the storage's count, and integers past a number's exact range
         const isBound =
             values.length <= this.limits.variables &&
             values.every((value) => typeof value !== "bigint");
+        const { text, bound } = isBound
+            ? { text: sql, bound: values }
+            : bindHeaviest(sql, values, this.limits.variables);
 
-        return isBound
-            ? this.storage.sql.exec(sql, ...values)
-            : this.storage.sql.exec(inlined(sql, values));
+        return this.storage.sql.exec(text, ...bound);
     }
 
     /** View a blob the storage returns as an ArrayBuffer as bytes. */
@@ -242,37 +247,49 @@ export class DurableObjectTurn extends DurableObjectQuery implements SqliteTurn 
     }
 }
 
-/** Inline a statement's values in place of its numbered markers, skipping quotes and names. */
-function inlined(sql: string, parameters: readonly DriverValue[]): string {
-    // copy the text, replacing each numbered marker outside quotes with its value
-    let text = "";
-    let quote: string | undefined;
-    for (let index = 0; index < sql.length; index += 1) {
-        const character = sql.charAt(index);
-        const number = /^\?(\d+)/u.exec(sql.slice(index, index + 8))?.[1];
-
-        // track the quoted text and names the markers stay out of
-        if (quote !== undefined) {
-            quote = character === quote ? undefined : quote;
-            text += character;
-        } else if (character === "'" || character === '"') {
-            quote = character;
-            text += character;
-        }
-        // write the value a marker numbers
-        else if (number !== undefined) {
-            text += literalOf(parameters[Number(number) - 1]);
-            index += number.length;
-        } else {
-            text += character;
+/** Bind the values that would lengthen a statement most, and write the others into its text. */
+function bindHeaviest(
+    sql: string,
+    values: readonly DriverValue[],
+    count: number,
+): { readonly text: string; readonly bound: readonly DriverValue[] } {
+    // measure how much text each value takes at all its markers
+    const literals = values.map(literalOf);
+    const weights = values.map(() => 0);
+    for (const [, number] of sql.matchAll(MARKERS)) {
+        if (number !== undefined) {
+            const index = Number(number) - 1;
+            weights[index] = (weights[index] ?? 0) + (literals[index]?.length ?? 0);
         }
     }
 
-    return text;
+    // take the heaviest texts and bytes, as the storage would bind a number as a real one
+    const heaviest = values
+        .map((value, index) => ({ value, index, weight: weights[index] ?? 0 }))
+        .filter(
+            ({ value, weight }) =>
+                (typeof value === "string" || value instanceof Uint8Array) && weight > 0,
+        )
+        .toSorted((left, right) => right.weight - left.weight)
+        .slice(0, count);
+    const slots = new Map(heaviest.map(({ index }, slot) => [index, slot + 1]));
+
+    // number their markers anew, and write the other values
+    const text = sql.replaceAll(MARKERS, (match: string, number: string | undefined) => {
+        if (number === undefined) {
+            return match;
+        }
+        const index = Number(number) - 1;
+        const slot = slots.get(index);
+
+        return slot === undefined ? present(literals[index], "a marker's value") : `?${slot}`;
+    });
+
+    return { text, bound: heaviest.map(({ value }) => value) };
 }
 
 /** Write a driver value as a SQLite literal. */
-function literalOf(value: DriverValue | undefined): string {
+function literalOf(value: DriverValue): string {
     // write scalars
     if (value === null) {
         return "NULL";

@@ -401,6 +401,14 @@ export class NoteStore {
             .from(note)
             .where(or(present(head, "a predicate"), ...rest));
 
+        // read them again by a value of 2 kilobytes that 60 of the conditions repeat
+        const long = "y".repeat(2048);
+        const unequal = Array.from({ length: 60 }, () => sql`${note.title} <> ${long}`);
+        const repeated = await database
+            .select()
+            .from(note)
+            .where(and(or(present(head, "a predicate"), ...rest), ...unequal));
+
         // log a row of the wide table, past the arguments one JSON call takes
         const values = Object.fromEntries(
             Array.from({ length: 70 }, (_, index) => [`c${index}`, `v${index}`]),
@@ -421,7 +429,13 @@ export class NoteStore {
         });
         const [counted] = await database.select({ count: count() }).from(note);
 
-        return Response.json({ empty: empty.size, matched, logged, notes: counted?.count });
+        return Response.json({
+            empty: empty.size,
+            matched,
+            repeated,
+            logged,
+            notes: counted?.count,
+        });
     }
 
     /** Write in a transaction, then refuse its client used past it while another runs. */

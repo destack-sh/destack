@@ -196,7 +196,7 @@ onSqlite(
 );
 
 onSqlite(
-    "check emptiness past 100 tables, filter by 150 predicates, log a 70-column row and insert 300 kilobytes within Durable Object SQLite's limits",
+    "check emptiness past 100 tables, filter by 150 predicates and a repeated value, log a 70-column row and insert 300 kilobytes within Durable Object SQLite's limits",
     async () => {
         const worker = await start();
 
@@ -204,7 +204,13 @@ onSqlite(
         const response = await worker.dispatchFetch("https://notes.test/limits");
         expect(await answer(response)).toEqual([
             200,
-            { empty: 119, matched: [{ id: "n149", title: "Last" }], logged: [71], notes: 301 },
+            {
+                empty: 119,
+                matched: [{ id: "n149", title: "Last" }],
+                repeated: [{ id: "n149", title: "Last" }],
+                logged: [71],
+                notes: 301,
+            },
         ]);
     },
 );
