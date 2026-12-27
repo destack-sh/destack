@@ -5,12 +5,12 @@ import { KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
 import { sudo } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
 import { user } from "@destack/account/object";
-import { accessGrant, ANONYMOUS, type Authentication } from "@destack/access";
+import { accessGrant, ANONYMOUS, type Authentication, principal, Role } from "@destack/access";
 import { SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { PackageMount, PART_BYTES, ObjectFilePart, CallError, ScopePath } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import { OriginPath, PackageId } from "@destack/package";
-import { RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import { Digest, Identifier, nth, present, schema } from "@destack/schema";
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
@@ -257,13 +257,32 @@ test("end a page with its client, its grant and its person", async () => {
     const id = await bindClient(bound, computer.device.environment);
     const client = await bound.end(() => account.client.revoke({ scope: owner.id, id }));
 
+    // let Home's grant lapse
+    const { id: home } = present(
+        await stackObject.Installation.find(database, spaceId, HOME_INSTALLATION, "launchable"),
+        "Home's installation",
+    );
+    const delegate = principal.installation.reference(spaceId, home);
+    const where = { delegate: Subject.object(delegate), scope: owner.id };
+    const read = async () =>
+        present(await database.snapshot().read(accessGrant).findFirst({ where }), "Home's grant");
+    const { permissions } = await read();
+    const lapse = await visit.end(async () => {
+        // give it a token's lifetime, then wait it out
+        await owner.client(objectPackage).grant.merge({
+            scope: owner.id,
+            delegate,
+            permissions,
+            expiresAt: computer.machine.clock.now() + TOKEN_LIFETIME_MILLISECONDS,
+        });
+        await computer.world.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
+    });
+    await visit.navigate(`${visit.origin}/`);
+
     // revoke Home's grant
-    const where = { delegateSpaceId: spaceId, scope: owner.id };
-    const given = await database.snapshot().read(accessGrant).findFirst({ where });
+    const given = await read();
     const grant = await visit.end(() =>
-        owner
-            .client(objectPackage)
-            .grant.revoke({ scope: owner.id, id: present(given, "Home's grant").id }),
+        owner.client(objectPackage).grant.revoke({ scope: owner.id, id: given.id }),
     );
 
     // suspend the person, whose sessions leave the space
@@ -279,8 +298,9 @@ test("end a page with its client, its grant and its person", async () => {
         });
 
     const ended = ["open", "/oauth/oauth2/authorize"];
-    expect({ client, grant, suspend, left }).toEqual({
+    expect({ client, lapse, grant, suspend, left }).toEqual({
         client: ended,
+        lapse: ended,
         grant: ended,
         suspend: ended,
         left: [],
@@ -336,29 +356,68 @@ test("end a page's connection after its sign-in", async () => {
     });
 });
 
-test("ask the universe about a person once the space lost it", async () => {
-    // open Home, then cut its computer off
+test("leave out an app its person may no longer open", async () => {
+    // share a space with a trusted app, and open the app in the visitor's page
     const served = await openHome();
-    const { computer } = served;
-    const { network } = computer.world.simulation;
-    const visit = await TestVisit.open(served, OWNER_EMAIL);
-    network.isolate(computer.node);
-    const soon = await visit.load();
-    await computer.world.simulation.sleep(LAG_MILLISECONDS - HEARTBEAT_MILLISECONDS - 1);
-    const within = await visit.load();
-    await computer.world.simulation.sleep(HEARTBEAT_MILLISECONDS + 1);
-    const late = await visit.load();
+    const { computer, spaceId } = served;
+    const { owner, universe, simulation } = computer.world;
+    const { id } = await installTasks(served);
+    const stack = await computer.installations(served.login, spaceId);
+    await stack.installation.update({ scope: spaceId, id, trust: "trusted" });
+    const person = await universe.signIn("viewer@example.test");
+    const objects = owner.client(objectPackage);
+    const shared = await objects.relationship.touch({
+        object: accountObject.space.reference(owner.account, spaceId),
+        role: Role.VIEWER,
+        subject: person.subject,
+    });
+    await simulation.sleep(ARRIVAL_MILLISECONDS);
+    const visit = await TestVisit.open(served, person.email);
+    const { origin } = visit;
+    await visit.navigate(`${origin}${OriginPath.request}?installation=tasks&return=/tasks/board`);
+    const mounts = async () => {
+        const page = new Request(`${origin}/tasks/board`, { headers: DOCUMENT });
+        const document = await visit.fetch(page);
+        const text = await document.text();
 
-    // connect it again
+        return [document.status, text.split(`id="${MOUNT_ELEMENT}">`).length - 1];
+    };
+    const before = await mounts();
+
+    // take the space from the visitor, whose grant to the app stands
+    await objects.relationship.delete({ scope: owner.account, id: shared.id });
+    await simulation.sleep(ARRIVAL_MILLISECONDS);
+    expect({ before, after: await mounts() }).toEqual({ before: [200, 1], after: [200, 0] });
+});
+
+test("open a page from the rows a space has, checking each call", async () => {
+    // open Home, then cut its computer off, sign out, and load the page again
+    const served = await openHome();
+    const { computer, spaceId } = served;
+    const { simulation } = computer.world;
+    const { network } = simulation;
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    const list = () => visit.run(visit.origin, spaceId, stackObject.installation, "list", {});
+    network.isolate(computer.node);
+    await visit.browser.issuer.signOut();
+    const soon = { page: await visit.load(), list: await list() };
+
+    // wait until the space no longer trusts its rows for a call
+    await simulation.sleep(LAG_MILLISECONDS - HEARTBEAT_MILLISECONDS - 1);
+    const within = { page: await visit.load(), list: await list() };
+    await simulation.sleep(HEARTBEAT_MILLISECONDS + 1);
+    const late = { page: await visit.load(), list: await list() };
+
+    // connect it again, which brings the sign-out
     network.rejoin(computer.node);
-    await computer.world.simulation.sleep(ARRIVAL_MILLISECONDS);
-    const again = await visit.load();
+    await simulation.sleep(ARRIVAL_MILLISECONDS);
+    const again = { list: await list(), page: await visit.load() };
     computer.takeRefusals();
     expect({ soon, within, late, again }).toEqual({
-        soon: "open",
-        within: "open",
-        late: "failed 503",
-        again: "open",
+        soon: { page: "open", list: "done" },
+        within: { page: "open", list: "done" },
+        late: { page: "open", list: "SERVICE_UNAVAILABLE" },
+        again: { list: "SESSION_UNAUTHENTICATED", page: "/oauth/oauth2/authorize" },
     });
 });
 
