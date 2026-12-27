@@ -1,13 +1,20 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
-import { UniverseOrigin } from "@destack/account/address";
-import { GRANT_DETAIL } from "@destack/account/authentication";
+import { type ConsentRequest, GRANT_DETAIL, OAuthError } from "@destack/account/authentication";
 import { Issuer } from "@destack/account/client";
 import { ACCESS_TOKEN_TYPE } from "@destack/account/oauth";
 import { TestBrowser, type TestPerson } from "@destack/account/test";
 import { TEST_UNIVERSE } from "@destack/universe/test";
-import { accessGrant, ANONYMOUS, anyone, principal, Role } from "@destack/access";
-import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
+import {
+    accessGrant,
+    ANONYMOUS,
+    anyone,
+    type GrantPermission,
+    principal,
+    Role,
+} from "@destack/access";
+import { type PartitionId, TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
+import { Failure } from "@destack/error";
 import {
     PackageMount,
     PART_BYTES,
@@ -18,7 +25,9 @@ import {
     ScopePath,
     comment,
     draft,
+    EVERY_SCOPE,
     ObjectDescription,
+    type ObjectType,
     ShareLink,
     relationship,
 } from "@destack/object";
@@ -27,10 +36,11 @@ import { DeviceReplica } from "@destack/object/device";
 import { eq } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { OriginPath, PackageId } from "@destack/package";
-import { Digest, Identifier, nth, present, schema } from "@destack/schema";
+import { Digest, Identifier, type JsonObject, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
+import { Scope } from "@destack/sync";
 import installationPackage from "@destack/installation/package";
 import { TaskGroup } from "@destack/environment";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
@@ -64,6 +74,9 @@ import {
     TestHome,
     launch,
 } from "./test/origin.ts";
+
+/** A list of objects. */
+const Listed = schema.looseObject({ items: schema.array(schema.unknown()) });
 
 /** The token of a code a machine redeemed. */
 const Redeemed = schema.looseObject({
@@ -253,28 +266,150 @@ async function visitHome(opened: Awaited<ReturnType<typeof openHome>>, person: T
     return { browser, asked: undefined };
 }
 
-test("open one's own Home without a question, and ask a guest", async () => {
+test("open a space's Home without a question", async () => {
     // open the owner's home and a space on their own computer, and the home as a guest
     const home = await openHome();
     const work = await openWork(home);
     const { owner, universe } = home.computer.world;
-    const own = [await visitHome(home, owner), await visitHome(work, owner)];
     const guest = await universe.signIn("guest@example.test");
-    const { asked, browser } = await visitHome(home, guest);
+    const visits = [
+        await visitHome(home, owner),
+        await visitHome(work, owner),
+        await visitHome(home, guest),
+    ];
 
-    // read what the page asks the guest
-    const reference = present(asked?.searchParams.get("request_uri"), "the request's reference");
-    const { grant } = await browser.issuer.authorization(reference).review();
-    const places = new Set(present(grant, "the grant").permissions.map((each) => each.within));
+    // read what each person gave Home
+    const grants = await universe.storage.database
+        .select({ person: accessGrant.scope, permissions: accessGrant.permissions })
+        .from(accessGrant);
+    const given = (person: { readonly id: string; readonly home: string }) =>
+        grants
+            .filter((each) => each.person === person.id)
+            .flatMap(({ permissions }) => permissions)
+            .filter(({ permission }) => permission === "*")
+            .map(({ scope, objectId }) => {
+                const isHome = scope === person.id || scope === person.home;
 
+                return isHome ? "home" : objectId === undefined ? "space" : "space itself";
+            });
+
+    // expect everything in a home from its owner alone
     expect({
-        own: own.map((each) => each.asked),
-        page: asked?.pathname,
-        places: [...places].toSorted(),
+        asked: visits.map((each) => each.asked),
+        owner: [...new Set(given(owner))].toSorted(),
+        guest: given(guest),
     }).toEqual({
-        own: [undefined, undefined],
-        page: UniverseOrigin.page("consent"),
-        places: ["account", "home"],
+        asked: [undefined, undefined, undefined],
+        owner: ["home", "space"],
+        guest: ["space", "space itself"],
+    });
+});
+
+test("manage an organization's space from its Home", async () => {
+    // found an organization, and invite a person into each role
+    const home = await openHome();
+    const { universe, owner } = home.computer.world;
+    const founded = await owner.client(accountPackage).organization.create({
+        name: "Acme",
+        handle: "acme",
+        regionId: "eu",
+    });
+    const accountId = founded.payer;
+    const spaceId = accountObject.Account.home(accountId);
+    const opened = { ...home, spaceId, address: "@acme" };
+    const address = { space: "@acme", installation: accountObject.HOME_INSTALLATION, path: "/" };
+    const itself = accountObject.space.reference(accountId, spaceId);
+    const friend = await universe.signIn("friend@example.test");
+    const join = async (relation: "admin" | "member" | "guest") => {
+        const login = await home.computer.signIn(`${relation}@example.test`);
+        const person = await universe.signIn(`${relation}@example.test`);
+        const invitation = await owner.client(objectPackage).invitation.create({
+            object: accountObject.organization.reference(Scope.universe.id, founded.id),
+            relation,
+            subject: person.subject,
+        });
+        await person.client(objectPackage).invitation.accept({
+            scope: Scope.universe.id,
+            id: invitation.id,
+        });
+
+        return { login: login.id, person };
+    };
+    const people = {
+        owner: { login: home.login, person: owner },
+        admin: await join("admin"),
+        member: await join("member"),
+        guest: await join("guest"),
+    };
+    await universe.simulation.idle();
+
+    // read, rename, share and delete the space from its Home as each of them
+    const manage = async ({ login, person }: (typeof people)["owner"]) => {
+        const { asked } = await visitHome(opened, person);
+        const page = await openPage({ ...opened, login }, ViewAddress.of(address));
+        const remote = page.connect(accountId);
+        const act = async (type: ObjectType, name: string, input: JsonObject) => {
+            const refused = await refusal(remote.run(type, name, input));
+
+            return typeof refused === "string" ? refused : refused[1];
+        };
+        const list = async (type: ObjectType) =>
+            Listed.parse(await remote.run(type, "list", {})).items.length;
+        const everywhere = accountObject.space.callFrom(
+            "list",
+            { where: { id: spaceId } },
+            EVERY_SCOPE,
+            home.computer.environment,
+        );
+        if (everywhere.kind !== "query") {
+            throw new TypeError("the space's list reads");
+        }
+        const universal = page.connect(Scope.universe.id);
+        const target = { accountId, id: spaceId };
+
+        return {
+            asked: asked?.pathname,
+            rows: await list(accountObject.space),
+            railed: Listed.parse(await universal.call(EVERY_SCOPE, everywhere.call)).items.length,
+            rename: await act(accountObject.space, "update", { ...target, title: "Acme" }),
+            share: await act(relationship, "touch", {
+                object: itself,
+                role: Role.VIEWER,
+                subject: friend.subject,
+            }),
+            isSeeingAccess: (await list(relationship)) > 0,
+            delete: await act(accountObject.space, "delete", target),
+            account: await act(accountObject.account, "update", {
+                scope: founded.id,
+                id: accountId,
+                name: "Taken",
+            }),
+        };
+    };
+    const managed = {
+        owner: await manage(people.owner),
+        admin: await manage(people.admin),
+        member: await manage(people.member),
+        guest: await manage(people.guest),
+    };
+
+    // expect the owner and the admin to manage it, a fresh sign-in before its deletion, and nothing
+    //  of its account
+    const seen = { asked: undefined, rows: 1, railed: 1, isSeeingAccess: true };
+    const outside = { account: "SCOPE_OUTSIDE_REQUEST_NOT_FOUND" };
+    const manager = {
+        ...seen,
+        ...outside,
+        rename: "done",
+        share: "done",
+        delete: "ASSURANCE_UNAUTHENTICATED",
+    };
+    const reader = { ...seen, ...outside, share: "PERMISSION_DENIED" };
+    expect(managed).toEqual({
+        owner: manager,
+        admin: manager,
+        member: { ...reader, rename: "PERMISSION_DENIED", delete: "PERMISSION_DENIED" },
+        guest: { ...reader, rename: "OBJECT_NOT_FOUND", delete: "OBJECT_NOT_FOUND" },
     });
 });
 
@@ -334,9 +469,78 @@ test("ask a guest for what an installation requests, whatever it says of itself"
         }
     }
 
-    // expect the universe to ask each time
-    expect(outcomes.filter(([, , , reason]) => reason !== "CONSENT_REQUIRED")).toEqual([]);
-    expect(outcomes.length).toBe(30);
+    // expect the universe to ask each time, and to refuse what is the guest's own alone
+    const reasons = Object.groupBy(outcomes, ([name]) => String(name));
+    expect(
+        Object.entries(reasons).map(([name, each = []]) => [
+            name,
+            each.length,
+            [...new Set(each.map(([, , , reason]) => reason))],
+        ]),
+    ).toEqual([
+        ["everywhere", 6, ["CLIENT_INVALID"]],
+        ["home", 6, ["CLIENT_INVALID"]],
+        ["package", 6, ["CLIENT_INVALID"]],
+        ["installation", 6, ["CONSENT_REQUIRED"]],
+        ["wildcard", 6, ["CLIENT_INVALID"]],
+    ]);
+});
+
+test("refuse what a space's server asks for beside the space", async () => {
+    // sign a guest in on their own client, beside the owner's home
+    const home = await openHome();
+    const guest = await home.computer.signIn("guest@example.test");
+    const session = await home.computer.device.session(guest.id);
+    const person = guest.subject.id;
+    const own = accountObject.Account.home(accountObject.Account.personal(person));
+
+    // answer as the server of the home, for its space and for the guest's
+    const decide = vi.fn(async () => await Promise.resolve("approve" as const));
+    const answer = async (
+        spaceId: string,
+        entry: GrantPermission,
+        asker: PartitionId = home.spaceId,
+    ) => {
+        const description = { package: accountPackage.id, id: "ask", source: "Ask", values: {} };
+        const request: ConsentRequest = {
+            type: GRANT_DETAIL,
+            delegate: principal.space.reference(Scope.universe.id, spaceId),
+            package: "@example/notes",
+            packageId: accountPackage.id,
+            space: "@example",
+            permissions: [{ entry, within: "home", description }],
+        };
+        const refused = OAuthError.of("CONSENT_REQUIRED", "consent is required", {
+            data: { authorization_details: [request] },
+        });
+        const outcome = await refusal(session.answer(Failure.of(refused), { decide }, asker));
+
+        return typeof outcome === "string" ? outcome : outcome[1];
+    };
+    const everything = { permission: "*", scope: person } as const;
+    const { account: shared } = home.computer.world.owner;
+    const publish = { permission: accountObject.account.permission("publish"), objectId: shared };
+    const { id: machineId } = home.computer.computer.machine;
+
+    // expect the guest to decide on the space's account alone, for the space and its account's home
+    expect({
+        everything: await answer(home.spaceId, everything),
+        other: await answer(own, everything),
+        machine: await answer(home.spaceId, publish, machineId),
+        space: await answer(home.spaceId, publish),
+        account: await answer(home.spaceId, publish, shared),
+        decided: decide.mock.calls.length,
+        granted: (await session.granted(principal.space.reference(Scope.universe.id, home.spaceId)))
+            ?.permissions,
+    }).toEqual({
+        everything: "PERSONAL_PERMISSION_DENIED",
+        other: "DELEGATE_DENIED",
+        machine: "DELEGATE_DENIED",
+        space: "done",
+        account: "done",
+        decided: 2,
+        granted: [publish],
+    });
 });
 
 test("comment on an article under the articles grant", async () => {

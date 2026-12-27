@@ -36,7 +36,8 @@ import {
     type ResultOf,
     SYNCED,
 } from "@destack/object";
-import { account, HOME_INSTALLATION, Space, space } from "@destack/account/object";
+import { ConsentRequest, NORMAL_PERMISSIONS } from "@destack/account/authentication";
+import { Account, account, HOME_INSTALLATION, Space, space } from "@destack/account/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { InstallationController } from "./controller.ts";
 import { Rollout } from "./rollout.ts";
@@ -408,18 +409,34 @@ async function requested(
         id: schema.identifier("user").parse(opener.id),
     });
 
-    // grant them in the space, the opener's home and the space's account, each as the opener reads it
+    // ask as Home in another account's space for the space, and for what every page reads
     const placed = await Space.read(context, target.scope);
-    const permissions = Installation.describe(
-        asked,
-        {
-            space: target.scope,
-            home: [opener.id, homed.id],
-            account: placed.scope,
-            installation: target.id,
-            package: target.packageId,
-        },
-        [...context.objects, ...options.known],
+    const isOwn = placed.scope === Account.personal(opener.id);
+    const isGuest = !isOwn && target.name === HOME_INSTALLATION;
+    const set = isGuest ? { ...NORMAL_PERMISSIONS, space: asked.space ?? [] } : asked;
+    const granted = PermissionSet.grant(set, {
+        space: target.scope,
+        home: [opener.id, homed.id],
+        account: placed.scope,
+        installation: target.id,
+        package: target.packageId,
+    });
+
+    // ask with everything in the space for the space itself, a row of its account
+    const itself = isGuest && asked.space === WILDCARD ? ConsentRequest.onSpace(placed) : [];
+    const wanted = [
+        ...granted,
+        ...itself.map((permission) => ({ within: "account" as const, permission })),
+    ];
+
+    // leave out what only an installation in the opener's own account may have
+    const delegate = principal.installation.reference(target.scope, target.id);
+    const permissions = Installation.describe(wanted, [
+        ...context.objects,
+        ...options.known,
+    ]).filter(
+        ({ entry, within }) =>
+            isOwn || !ConsentRequest.isPersonal({ delegate, account: placed.scope }, entry, within),
     );
 
     // refuse a permission in a scope its type never reads through, except the wildcard and PRESENT

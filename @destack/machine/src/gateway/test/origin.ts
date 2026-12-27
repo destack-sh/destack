@@ -139,9 +139,18 @@ export const notesPackage = definePackage(
             },
             {
                 name: "settings",
-                reason: t`Change your settings`,
+                reason: t`Change its settings`,
                 on: "use",
-                grants: { user: { home: [setting.permission("write")] } },
+                grants: {
+                    user: {
+                        home: [
+                            {
+                                permission: setting.permission("write"),
+                                where: { installation: { placeholder: "installation" } },
+                            },
+                        ],
+                    },
+                },
             },
             { name: "camera", reason: t`Scan notes`, on: "use", sandbox: { camera: {} } },
         ],

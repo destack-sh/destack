@@ -177,11 +177,6 @@ test("open an address signed in at its space's origin", async () => {
     });
 });
 
-/** List the places a grant asks permissions in, each once. */
-function places(detail: ConsentRequest): string[] {
-    return [...new Set(detail.permissions.map((prompt) => prompt.within))].toSorted();
-}
-
 test("open another person's home as its collaborator", async () => {
     // sign a collaborator up
     const opened = await openHome();
@@ -225,10 +220,8 @@ test("open another person's home as its collaborator", async () => {
         statuses: [303, 200],
     });
 
-    // ask them once for what Home does outside the owner's space
-    expect(asked.map((each) => [each.installation, places(each)])).toEqual([
-        ["home", ["account", "home"]],
-    ]);
+    // ask them nothing, as Home does nothing outside the owner's space for them
+    expect(asked).toEqual([]);
 
     // show the name without the source
     expect({ name: seen?.name, source: seen?.source ?? null }).toEqual({

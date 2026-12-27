@@ -1066,7 +1066,7 @@ export class ComputerDevice<
             .token(audience, binding)
             .catch(async (error: unknown) => {
                 // rethrow a refusal the person declines, else exchange again
-                const resolved = await session.answer(Failure.of(error), consent);
+                const resolved = await session.answer(Failure.of(error), consent, "universe");
                 if (resolved === undefined) {
                     throw error;
                 }
