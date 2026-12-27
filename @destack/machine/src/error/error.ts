@@ -81,6 +81,7 @@ const machineError = defineErrorFamily({
 
         // blocked
         BUILD_BLOCKED: {},
+        DIRECTORY_BLOCKED: {},
         EDIT_BLOCKED: {},
         ENROLLMENT_BLOCKED: {},
         LOGIN_BLOCKED: {},
@@ -102,6 +103,9 @@ const machineError = defineErrorFamily({
         SOCKETS_UNSUPPORTED: {},
 
         // moved
+
+        // exists
+        PACKAGE_EXISTS: {},
 
         // conflict
         SESSION_CONFLICT: {},

@@ -50,6 +50,12 @@ import { InstallationError } from "@destack/installation/error";
 /** The lockfile Bun writes at a workspace's root. */
 const LOCKFILE = "bun.lock";
 
+/** The directory of a working tree's Git repository. */
+const GIT_DIRECTORY = ".git";
+
+/** The prefix of the temporary directory with the copy of a Git repository. */
+const COPY_PREFIX = "destack-git-";
+
 /** The path prefix of a development server's update streams. */
 const UPDATES_PATH = `${OriginPath.development}/${DevelopmentPath.events}`;
 
@@ -105,19 +111,13 @@ export class CheckoutServer {
             methods: {
                 create: {
                     prepare: async (context) => {
-                        // open the working tree, then write a template's package into it
+                        // make a template's package, else open the working tree
                         const { directory, source } = context.input;
-                        const tree = await new Git(host).open(
-                            directory,
-                            source,
-                            await this.#remote(),
-                        );
                         if (source.kind === "template") {
-                            await this.#instantiate(directory, source);
-                            await this.#introduce(tree.root, source);
+                            return await this.#make(directory, source);
                         }
 
-                        return tree;
+                        return await new Git(host).open(directory, source, await this.#remote());
                     },
                     handle: (context, next) =>
                         next(
@@ -176,8 +176,9 @@ export class CheckoutServer {
                         if (of === "head") {
                             const released = await git.release(root);
                             commit = released.commit;
-                            const { remote } = context.target;
-                            await this.#advance(root, remote, released.branch, commit, lease);
+                            const remote = await this.#remoteOf(root, context.target.remote);
+                            await this.#push(root, remote, released.branch, commit, lease);
+                            await git.record(root, remote, released.branch, commit);
                         }
                         // else push the working tree as it is to the checkout's reference
                         else {
@@ -655,11 +656,89 @@ export class CheckoutServer {
         return port === "" ? hostname : `${hostname}-${port}`;
     }
 
+    /** Make a template's package in an empty directory: all of it, or nothing when it fails. */
+    async #make(directory: string, source: TemplateSource): Promise<WorkingTree> {
+        // refuse a directory with files, unless they are its Git repository
+        const { host } = this;
+        const { files } = host;
+        await files.mkdir(directory, { recursive: true });
+        const entries = await files.readDirectory(directory);
+        const other = entries.find((entry) => entry.name !== GIT_DIRECTORY);
+        if (other !== undefined) {
+            throw MachineError.of(
+                "DIRECTORY_BLOCKED",
+                `cannot make '${source.name}' in '${directory}': the directory has '${other.name}'`,
+            );
+        }
+
+        // refuse a repository with commits, which the package's push would publish
+        const git = new Git(host);
+        const isRepository = entries.length > 0;
+        if (isRepository && (await git.hasCommit(directory))) {
+            throw MachineError.of(
+                "DIRECTORY_BLOCKED",
+                `cannot make '${source.name}' in '${directory}': its Git repository has commits`,
+            );
+        }
+
+        // refuse a package whose repository has commits
+        const signal = host.clock.timeout(PUSH_MILLISECONDS);
+        if (!(await GitLease.isEmpty(source.lease, directory, host, signal))) {
+            throw MachineError.of("PACKAGE_EXISTS", `package '${source.name}' already exists`);
+        }
+
+        // copy the directory's repository, to restore after a failure
+        const temporary = await files.makeTemporaryDirectory(COPY_PREFIX);
+        const copy = join(temporary, GIT_DIRECTORY);
+        if (isRepository) {
+            await files.copy(join(directory, GIT_DIRECTORY), copy);
+        }
+
+        // write, install and push the package in its place, which its links are relative to
+        let tree: WorkingTree;
+        try {
+            tree = await git.open(directory, source, await this.#remote());
+            await this.#instantiate(directory, source);
+            await this.#introduce(tree.root, source);
+        } catch (error) {
+            // leave the directory as it was, else tell where the copy of its repository is
+            await this.#restore(directory, isRepository ? copy : undefined).catch(
+                (cause: unknown) => {
+                    throw MachineError.of(
+                        "DIRECTORY_BLOCKED",
+                        isRepository
+                            ? `cannot restore '${directory}': the copy of its Git repository is '${copy}'`
+                            : `cannot clear '${directory}': remove its files`,
+                        { cause: new AggregateError([error, cause], "making a package failed") },
+                    );
+                },
+            );
+            await files.remove(temporary, { recursive: true });
+            throw error;
+        }
+
+        // remove the copy
+        await files.remove(temporary, { recursive: true });
+
+        return tree;
+    }
+
+    /** Empty a directory, then copy its Git repository back when it had one. */
+    async #restore(directory: string, copy: string | undefined): Promise<void> {
+        // remove everything in the directory
+        const { files } = this.host;
+        for (const { name } of await files.readDirectory(directory)) {
+            await files.remove(join(directory, name), { recursive: true });
+        }
+
+        // copy the repository back
+        if (copy !== undefined) {
+            await files.copy(copy, join(directory, GIT_DIRECTORY));
+        }
+    }
+
     /** Install a new package's dependencies, then commit and push it with the person's lease. */
-    async #introduce(
-        root: string,
-        source: Extract<WorkingTreeSource, { readonly kind: "template" }>,
-    ): Promise<void> {
+    async #introduce(root: string, source: TemplateSource): Promise<void> {
         // install the dependencies, which writes the lockfile a frozen install reads
         const { host } = this;
         await Workspace.install(root, host, {
@@ -681,15 +760,19 @@ export class CheckoutServer {
         const toolchain = await this.compilers.toolchain();
         await host.scheduler.run(() => configure(root, toolchain, host.files), { isLong: true });
 
-        // commit everything as the person, and push the commit to its branch
+        // commit everything as the person
         const git = new Git(host);
         const { commit, branch } = await git.introduce(
             root,
             `Introduce ${source.name}`,
             source.author,
         );
-        await this.#advance(root, source.remote, branch, commit, source.lease);
-        await git.track(root, await this.#remoteOf(root, source.remote), branch);
+
+        // track the server's branch, then push the commit last, as nothing may fail after it
+        const remote = await this.#remoteOf(root, source.remote);
+        await git.record(root, remote, branch, commit);
+        await git.track(root, remote, branch);
+        await this.#push(root, remote, branch, commit, source.lease);
     }
 
     /** Read the name of a checkout's remote for the server: the one with its URL, else today's. */
@@ -700,16 +783,15 @@ export class CheckoutServer {
     }
 
     /** Move the server's branch forward to a commit, refusing one with other commits. */
-    async #advance(
+    async #push(
         root: string,
-        url: string | null,
+        remote: string,
         branch: string,
         commit: string,
         lease: Lease,
     ): Promise<void> {
         // move the branch with the person's lease
         const { host } = this;
-        const remote = await this.#remoteOf(root, url);
         const signal = host.clock.timeout(PUSH_MILLISECONDS);
         const isAdvanced = await GitLease.advance(lease, root, branch, commit, host, signal);
         if (!isAdvanced) {
@@ -718,16 +800,10 @@ export class CheckoutServer {
                 `cannot release checkout '${root}': branch '${branch}' at '${remote}' has other commits, so pull '${branch}' from '${remote}' first`,
             );
         }
-
-        // record where the server's branch is
-        await new Git(host).record(root, remote, branch, commit);
     }
 
     /** Write a package made from a template's published release into a new directory. */
-    async #instantiate(
-        directory: string,
-        source: Extract<WorkingTreeSource, { readonly kind: "template" }>,
-    ): Promise<void> {
+    async #instantiate(directory: string, source: TemplateSource): Promise<void> {
         // pull the template's release whole, its source files among them
         const { machine, compilers, host } = this;
         const image = await machine.cache.resolve(source.template, source.release);
@@ -764,6 +840,9 @@ export class CheckoutServer {
         await template.write(directory, parameters, await compilers.toolchain(), host.files);
     }
 }
+
+/** A new package's template, remote and author. */
+type TemplateSource = Extract<WorkingTreeSource, { readonly kind: "template" }>;
 
 /** The state of an installation's development: starting, serving, or failed until a save. */
 type DevelopmentState =

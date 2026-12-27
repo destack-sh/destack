@@ -168,7 +168,7 @@ export class Git {
         }
     }
 
-    /** Create a directory with a new Git repository, tracking a remote of the name when given. */
+    /** Create a directory with a Git repository, or take the one there, tracking a given remote. */
     async initialize(
         directory: string,
         remote: string | undefined,
@@ -178,11 +178,10 @@ export class Git {
         Git.#requireAbsolute(directory);
         await this.host.files.mkdir(directory, { recursive: true });
         await this.#git(directory, "init", "--quiet", `--initial-branch=${GitReference.initial}`);
-        if (remote !== undefined) {
-            await this.#git(directory, "remote", "add", name, remote);
-        }
 
-        return this.root(directory, name);
+        return remote === undefined
+            ? this.root(directory, name)
+            : this.connect(directory, remote, name);
     }
 
     /** Clone a remote repository into a new directory as the remote of the name, at a reference. */
@@ -291,6 +290,11 @@ export class Git {
         }
 
         return { commit: head, branch };
+    }
+
+    /** Report whether a repository has a commit on any reference, a stash or HEAD. */
+    async hasCommit(root: string): Promise<boolean> {
+        return (await this.#git(root, "rev-list", "--all", "--max-count=1")) !== "";
     }
 
     /** Commit every file of a new working tree as the person, answering the commit and branch. */
