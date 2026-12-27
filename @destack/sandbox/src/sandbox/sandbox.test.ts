@@ -406,6 +406,7 @@ test("stop on client disconnect", async () => {
             HOME: temporary,
             TMPDIR: temporary,
             CLAUDE_CODE_TMPDIR: temporary,
+            DESTACK_VERSION: import.meta.destack.package.version,
         },
         stdout: "pipe",
         stderr: "pipe",
