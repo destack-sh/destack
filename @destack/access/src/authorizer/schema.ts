@@ -181,7 +181,7 @@ export class AccessSchema {
     /** The scope chain steps of permissions read through enclosing scopes, by permission key. */
     readonly #inherited: Map<string, readonly ChainStep[]>;
 
-    /** How long an access replica may go without its home before refusal, in milliseconds. */
+    /** How long an access replica may go without its home in milliseconds, infinite for any age. */
     readonly lag: number;
 
     /** How deep universe subject sets nest, as the universe's chain replica includes them. */

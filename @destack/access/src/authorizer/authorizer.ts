@@ -128,8 +128,8 @@ export class Authorizer {
         chain: readonly string[],
         subject: Subject,
     ): Promise<readonly ReplicaRegistration[]> {
-        // pass the server at once, reading none
-        if (this.#isServer(subject)) {
+        // pass an unchecked subject at once, reading none
+        if (this.#isUnchecked(subject)) {
             return [];
         }
 
@@ -148,10 +148,10 @@ export class Authorizer {
         // TODO #Robustness: require a signal, so every wait can be stopped
         signal?: AbortSignal,
     ): Promise<void> {
-        // pass the server and a live chain at once
+        // pass an unchecked subject and a live chain at once
         const { lag } = this.schema;
         const set = new ReplicaSet(database);
-        const replicas = this.#isServer(subject) ? [] : await this.#replicas(database, chain);
+        const replicas = this.#isUnchecked(subject) ? [] : await this.#replicas(database, chain);
         if (replicas.every((each) => set.isLive(each.name, each.scope, lag))) {
             return;
         }
@@ -180,7 +180,7 @@ export class Authorizer {
         return including.filter((each) => each.subscription?.publication === CHAIN_PUBLICATION);
     }
 
-    /** Refuse a stale replica of a chain to every subject except the server. */
+    /** Refuse a stale replica of a chain to every checked subject. */
     #requireLive(
         database: DatabaseConnection,
         replicas: readonly ReplicaRegistration[],
@@ -190,7 +190,7 @@ export class Authorizer {
         const { lag } = this.schema;
         const set = new ReplicaSet(database);
         const stale = replicas.find((each) => !set.isLive(each.name, each.scope, lag));
-        if (!this.#isServer(subject) && stale !== undefined) {
+        if (!this.#isUnchecked(subject) && stale !== undefined) {
             throw Authorizer.#stale(stale, lag);
         }
     }
@@ -204,9 +204,11 @@ export class Authorizer {
         );
     }
 
-    /** Report whether a subject is the server, whose calls skip the live check. */
-    #isServer(subject: Subject): boolean {
-        return this.server !== undefined && Subject.same(this.server, subject);
+    /** Report whether a subject skips the live check: the server, or anyone at an infinite lag. */
+    #isUnchecked(subject: Subject): boolean {
+        const isServer = this.server !== undefined && Subject.same(this.server, subject);
+
+        return isServer || this.schema.lag === Number.POSITIVE_INFINITY;
     }
 
     /** The canonical form of each caller list a key wrote, by list. */

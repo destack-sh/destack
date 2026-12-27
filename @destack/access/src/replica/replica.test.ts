@@ -201,6 +201,19 @@ test("relay account access to apps", async () => {
     );
     expect(rows.map((row) => row["id"])).toEqual(["a", "b", "c"]);
 
+    // decide carol's calls at once too by an authorizer without a longest lag
+    const patient = new Authorizer(policies, mappings, { partition: "app", lag: Infinity });
+    const chained = await patient.resolve(app.database.snapshot(), "personal", carol);
+    await patient.waitLive(app.database, chain, carol.subject);
+    const listed = await listRows(
+        patient,
+        app.database.snapshot(),
+        node.permission("read"),
+        chained,
+        item,
+    );
+    expect(listed.map((row) => row["id"])).toEqual(["a", "b", "c"]);
+
     // relay the revocation: carol reads nothing, and the app's replica reflects the universe's position
     await relay();
     expect(await readable(carol)).toEqual([]);
