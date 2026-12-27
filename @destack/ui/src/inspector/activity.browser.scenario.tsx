@@ -55,7 +55,7 @@ function FirstNote(): JSX.Element {
 
     return (
         <Show when={rows()[0]}>
-            {(row) => <InspectorActivity references={[note.reference(row().scope, row().id)]} />}
+            {(row) => <InspectorActivity objects={[note.reference(row().scope, row().id)]} />}
         </Show>
     );
 }

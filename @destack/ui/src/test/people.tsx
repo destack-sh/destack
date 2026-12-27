@@ -26,9 +26,7 @@ export default function People(): JSX.Element {
                                 <SectionTitle>{each().name}</SectionTitle>
                                 <ActionMenuButton />
                             </SectionHeader>
-                            <InspectorLinks
-                                references={[person.reference(each().scope, each().id)]}
-                            />
+                            <InspectorLinks objects={[person.reference(each().scope, each().id)]} />
                         </Section>
                     )}
                 </For>

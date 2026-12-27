@@ -629,8 +629,8 @@ export class CanvasState {
     readonly #showPreviews: (previews: ReadonlyMap<string, CanvasPreview>) => void;
     /** The owner's shapes with the writes to it, by identifier. */
     readonly #stored: Accessor<ReadonlyMap<string, CanvasShape>>;
-    /** Tell the owner a change, shown until the owner shows it. */
-    readonly #tell: (change: CanvasChange) => Promise<void>;
+    /** Notify the owner of a change, shown until the owner shows it. */
+    readonly #notify: (change: CanvasChange) => Promise<void>;
     /** The identifier of the person whose view the camera follows, null for none. */
     readonly following: Accessor<string | null>;
     /** Set the person the camera follows. */
@@ -753,7 +753,7 @@ export class CanvasState {
         this.guides = guides;
         this.erasing = erasing;
         this.#showPreviews = (next) => void showPreviews(next);
-        this.#tell = action(function* (change: CanvasChange) {
+        this.#notify = action(function* (change: CanvasChange) {
             // show each shape written over the ones before
             const { added, updated, removed } = change;
             setWrites((before) => {
@@ -1866,7 +1866,7 @@ export class CanvasState {
         return edits.filter((edit) => Object.keys(edit).length > 1);
     }
 
-    /** Tell the owner a change as one write, showing it until the owner does. */
+    /** Notify the owner of a change as one write, showing it until the owner does. */
     #write(change: CanvasChange): void {
         // skip a change of nothing, or a canvas without an owner to tell
         const { added, updated, removed, moves } = change;
@@ -1878,7 +1878,7 @@ export class CanvasState {
         // tell the owner between flushes, so writes around it land at once
         // NOTE #Incomplete: a move's new order shows once the owner has it
         flush();
-        this.#tell(change).catch(reportError);
+        this.#notify(change).catch(reportError);
         flush();
     }
 

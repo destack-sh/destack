@@ -475,8 +475,8 @@ function CalendarMonths(properties: {
 
     // tell the month shown, such as to load what its days have
     createEffect(dates.first, (month) => {
-        const tell = untrack(() => calendar.onMonthChange);
-        tell?.(month);
+        const change = untrack(() => calendar.onMonthChange);
+        change?.(month);
     });
 
     // focus the focused day once mounted when asked

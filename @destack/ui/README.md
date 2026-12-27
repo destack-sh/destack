@@ -1157,6 +1157,38 @@ A part marks its state with `data-*` flags, so a stylesheet styles a part by its
 }
 ```
 
+### Panels
+
+The start shows what a thing contains, and the end shows what it is like.
+
+| The page shows         | Start                | End                                  |
+| ---------------------- | -------------------- | ------------------------------------ |
+| a list                 | the app's lists      | the list's facets and its display    |
+| an object              | the object's place   | the object's properties and activity |
+| an object, some picked | the object's content | the properties of the picked objects |
+
+`InspectorPanel` draws the end for the selection, else for the page's object or list.
+Give it your own content for a type, or draw the panel from other parts.
+
+```tsx
+import { InspectorLinks, InspectorPanel, InspectorProperties } from "@destack/ui/inspector";
+import type { JSX } from "@destack/view";
+
+/** Render the properties and links of the objects, without their activity. */
+export default function Inspector(): JSX.Element {
+    return (
+        <InspectorPanel>
+            {(objects) => (
+                <>
+                    <InspectorProperties objects={objects()} />
+                    <InspectorLinks objects={objects()} />
+                </>
+            )}
+        </InspectorPanel>
+    );
+}
+```
+
 ### Chrome
 
 Each chrome part takes its sizes from one theme token per measure, so rows line up across the rail, sidebars, tabs and menus; apps and Home compose the parts and set no sizes, weights or paddings.

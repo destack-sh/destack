@@ -12,8 +12,8 @@ import type { RenderAttributes } from "../render/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
-/** How long the button tells what came of a press, long enough to read it. */
-const TOLD_MILLISECONDS = 3000;
+/** How long the button shows what came of a press, long enough to read it. */
+const OUTCOME_MILLISECONDS = 3000;
 
 /** The styles of what came of a press. */
 const styles = style.create({
@@ -62,15 +62,15 @@ export function CopyButton(properties: CopyButtonProperties): JSX.Element {
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [outcome, setOutcome] = createSignal<Outcome>("none", { ownedWrite: true });
     const rest = omit(properties, "value", "label", "icon", "children", "variant", "size");
-    const tell = (next: Outcome): void => {
+    const show = (next: Outcome): void => {
         setOutcome(next);
-        timeout.set(() => setOutcome("none"), TOLD_MILLISECONDS);
+        timeout.set(() => setOutcome("none"), OUTCOME_MILLISECONDS);
     };
     const copy = (): void => {
         const { value } = properties;
         void writeClipboard(typeof value === "string" ? value : value()).then(
-            () => tell("copied"),
-            () => tell("refused"),
+            () => show("copied"),
+            () => show("refused"),
         );
     };
 

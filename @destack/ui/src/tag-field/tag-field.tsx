@@ -303,7 +303,7 @@ export class TagFieldState {
         const refused = parts.filter((part) => this.#take(part) !== undefined);
         this.#setTyped([...refused, rest].join(refused.length > 0 && rest !== "" ? " " : ""));
         flush();
-        this.#tell(refused);
+        this.#notify(refused);
     }
 
     /** Add the text as a tag, and report whether there was one. */
@@ -315,7 +315,7 @@ export class TagFieldState {
             this.#setTyped("");
         }
         flush();
-        this.#tell(isTyped && this.refusal() !== undefined ? [typed] : []);
+        this.#notify(isTyped && this.refusal() !== undefined ? [typed] : []);
 
         return isTyped;
     }
@@ -379,7 +379,7 @@ export class TagFieldState {
     }
 
     /** Tell the owner of tags the field does not take, once the text has them. */
-    #tell(refused: readonly string[]): void {
+    #notify(refused: readonly string[]): void {
         // say why of each, as the next may be refused for another reason
         for (const words of refused) {
             const tag = this.#sanitize(words);

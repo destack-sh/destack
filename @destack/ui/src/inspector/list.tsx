@@ -5,8 +5,7 @@ import type { Layout, ObjectType, QueryPhase, QuickFilter } from "@destack/objec
 import { isSameList, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
-import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
+import { space, stroke } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -28,24 +27,11 @@ import {
     useRelations,
     useView,
 } from "@destack/view";
+import { Facet, FacetQuickFilter } from "../facet/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { contentOr } from "../render/index.ts";
-import {
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleIndicator,
-    CollapsibleTrigger,
-} from "../collapsible/index.ts";
-import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
-import { Icon } from "../icon/index.ts";
 import { ItemGroup } from "../item/index.ts";
-import {
-    ObjectFilter,
-    ObjectFilterFacet,
-    ObjectFilterList,
-    ObjectQuickFilter,
-    useObjectFilter,
-} from "../object-filter/index.ts";
+import { ObjectFilter, useObjectFilter } from "../object-filter/index.ts";
 import {
     ObjectLayoutOptions,
     ObjectLayoutOptionsChanges,
@@ -53,33 +39,26 @@ import {
     ObjectLayoutOptionsGrouping,
     ObjectLayoutOptionsOrdering,
 } from "../object-layout-options/index.ts";
-import { ObjectTypeLink } from "../object-type/index.ts";
-import { SectionCount } from "../section/index.ts";
+import {
+    ObjectProperties,
+    ObjectPropertiesHeader,
+    ObjectPropertiesTitle,
+} from "../object-properties/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Inspector } from "./inspector.tsx";
 
-/** The styles of an inspected list. */
+/** The styles of a list's inspector. */
 const styles = style.create({
-    // end the header's type at the edge of the rows below
-    type: {
-        marginInlineEnd: `calc(${bar.inset} - ${bar.end})`,
-    },
-    filter: {
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: space[2],
-    },
     quick: {
+        // take no room without a filter
+        display: { default: null, ":empty": "none" },
         // line the icons up with the headings, the rows' padding outside it
         marginInline: `calc(-1 * (${space[4]} + ${stroke.border}))`,
     },
-    trigger: {
-        display: "flex",
-        alignItems: "center",
-        gap: space[1],
-        color: color.mutedForeground,
-        fontWeight: weight.medium,
+    // line the changes up with the rows, their own padding outside it
+    changes: {
+        display: { default: null, ":empty": "none" },
+        marginInline: `calc(-1 * ${space[4]})`,
     },
     options: {
         display: "flex",
@@ -147,10 +126,10 @@ const InspectorListContext = createContext<InspectorListState | null>(null);
 
 /** Read the list of the nearest inspector, refusing a caller outside one. */
 export function useInspectorList(): InspectorListState {
-    return present(useContext(InspectorListContext), "an inspected list around");
+    return present(useContext(InspectorListContext), "an inspector's list around");
 }
 
-/** Render the list the page around shows, by default its header, filters, counts and options. */
+/** Render the list the page around shows, by default its counts and options. */
 export function InspectorList(properties: {
     /** The parts. */
     readonly children?: JSX.Element;
@@ -187,15 +166,11 @@ export function InspectorList(properties: {
                                     }
                                 >
                                     {contentOr(properties, () => (
-                                        <>
-                                            <InspectorListHeader />
-                                            <Inspector>
-                                                <InspectorListFilter />
-                                                <InspectorListQuickFilters />
-                                                <InspectorListFacets />
-                                                <InspectorListOptions />
-                                            </Inspector>
-                                        </>
+                                        <Inspector>
+                                            <InspectorListQuickFilters />
+                                            <InspectorListFacets />
+                                            <InspectorListOptions />
+                                        </Inspector>
                                     ))}
                                 </InspectorListRoot>
                             )}
@@ -231,42 +206,6 @@ function InspectorListRoot(properties: {
                 {properties.children}
             </ObjectFilter>
         </InspectorListContext>
-    );
-}
-
-/** Render the title of the list's layout with how many objects it shows, then their type. */
-export function InspectorListHeader(): JSX.Element {
-    const state = useInspectorList();
-    const locale = useLocale();
-
-    return (
-        <Header>
-            <Show when={state.layout().icon} keyed>
-                {(icon) => (
-                    <HeaderIcon>
-                        <Icon icon={icon} />
-                    </HeaderIcon>
-                )}
-            </Show>
-            <HeaderTitle>{locale().render(state.layout().title)}</HeaderTitle>
-            <AsyncBoundary fallback={null}>
-                <SectionCount>{locale().number(state.count())}</SectionCount>
-            </AsyncBoundary>
-            <ObjectTypeLink object={state.object} xstyle={styles.type} />
-        </Header>
-    );
-}
-
-/** Render the conditions of the list's filter, once it has any. */
-export function InspectorListFilter(): JSX.Element {
-    const state = useInspectorList();
-
-    return (
-        <Show when={Object.keys(state.list().filter).length > 0}>
-            <div {...style.attrs(styles.filter)}>
-                <ObjectFilterList />
-            </div>
-        </Show>
     );
 }
 
@@ -316,7 +255,7 @@ function InspectorListQuickFilter(properties: {
 
     return (
         <Show when={isTelling()}>
-            <ObjectQuickFilter filter={properties.filter} count={found()} total={all()} />
+            <FacetQuickFilter filter={properties.filter} count={found()} total={all()} />
         </Show>
     );
 }
@@ -378,7 +317,7 @@ function InspectorListFacet(properties: {
     // leave out a field whose value all the objects share
     return (
         <Show when={facet().values.length > 1}>
-            <ObjectFilterFacet facet={facet()} />
+            <Facet facet={facet()} />
         </Show>
     );
 }
@@ -395,20 +334,21 @@ export function InspectorListOptions(): JSX.Element {
                 layout={state.layout()}
                 onLayoutChange={(next) => state.catalog.arrange(next)}
             >
-                <Collapsible defaultOpen={false}>
-                    <CollapsibleTrigger xstyle={styles.trigger}>
-                        {locale().render(t.context("title")`Display`)}
-                        <CollapsibleIndicator />
-                    </CollapsibleTrigger>
-                    <CollapsibleContent>
-                        <div {...style.attrs(styles.options)}>
-                            <ObjectLayoutOptionsDisplay />
-                            <ObjectLayoutOptionsGrouping />
-                            <ObjectLayoutOptionsOrdering />
+                <ObjectProperties>
+                    <ObjectPropertiesHeader>
+                        <ObjectPropertiesTitle>
+                            {locale().render(t.context("title")`Display`)}
+                        </ObjectPropertiesTitle>
+                    </ObjectPropertiesHeader>
+                    <div {...style.attrs(styles.options)}>
+                        <ObjectLayoutOptionsDisplay />
+                        <ObjectLayoutOptionsGrouping />
+                        <ObjectLayoutOptionsOrdering />
+                        <div {...style.attrs(styles.changes)}>
                             <ObjectLayoutOptionsChanges catalog={state.catalog} />
                         </div>
-                    </CollapsibleContent>
-                </Collapsible>
+                    </div>
+                </ObjectProperties>
             </ObjectLayoutOptions>
         </Show>
     );

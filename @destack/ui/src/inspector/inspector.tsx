@@ -18,7 +18,6 @@ import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { space } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
-import type { View } from "@destack/view/declare";
 import {
     type Accessor,
     createMemo,
@@ -36,14 +35,13 @@ import {
     useClient,
     useContext,
     useLocale,
-    useLocation,
     useLocationState,
     useObjectAppearance,
     useObjects,
     useQuery,
+    useDocument,
     useSelection,
 } from "@destack/view";
-import { useFrame } from "../frame/context.ts";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -91,6 +89,8 @@ import { ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTypeLink } from "../object-type/index.ts";
+import { Empty, EmptyHeader, EmptyTitle } from "../empty/index.ts";
+import { InspectorList } from "./list.tsx";
 
 /** The styles of an inspector. */
 const styles = style.create({
@@ -141,27 +141,6 @@ export function Inspector(properties: InspectorElementProperties): JSX.Element {
             {renderElement("div", "inspector", properties, [text.sm, styles.inspector])}
         </FieldSizeContext>
     );
-}
-
-/** Follow the objects a tab inspects by type: its selection, else those its location shows. */
-export function useInspected(view: View): Accessor<readonly (readonly ObjectReference[])[]> {
-    const selection = useSelection();
-    const [location] = useLocation(view);
-
-    return () => {
-        // take the selection, else what the location shows
-        const selected = selection.items();
-        const inspected = selected.length > 0 ? selected : Object.values(location().objects);
-
-        // group them by type, each type where its first object stands
-        const groups = new Map<string, ObjectReference[]>();
-        for (const reference of inspected) {
-            const key = ObjectTypeReference.key(reference);
-            groups.set(key, [...(groups.get(key) ?? []), reference]);
-        }
-
-        return [...groups.values()];
-    };
 }
 
 /** Render the selection's header: its one object, else how many it holds, nothing while empty. */
@@ -248,10 +227,10 @@ export function InspectorTitle(properties: {
     );
 }
 
-/** The properties of inspected objects of one type. */
+/** The properties of an inspector's objects of one type. */
 export interface InspectorObjectProperties {
     /** The objects, one or several set together. */
-    readonly references: readonly ObjectReference[];
+    readonly objects: readonly ObjectReference[];
     /** What the inspector shows of the objects. */
     readonly children: JSX.Element;
 }
@@ -259,10 +238,7 @@ export interface InspectorObjectProperties {
 /** Render what the inspector shows of objects of one type, set through their place. */
 export function InspectorObject(properties: InspectorObjectProperties): JSX.Element {
     return (
-        <div
-            ref={place(() => Place.objects(properties.references))}
-            {...style.attrs(styles.object)}
-        >
+        <div ref={place(() => Place.objects(properties.objects))} {...style.attrs(styles.object)}>
             {properties.children}
         </div>
     );
@@ -287,16 +263,16 @@ function InspectorSection(properties: {
 /** Render the properties objects of one type declare, nothing once all are gone. */
 export function InspectorProperties(properties: {
     /** The objects, one or several set together. */
-    readonly references: readonly ObjectReference[];
+    readonly objects: readonly ObjectReference[];
     /** The properties, a line for each the type declares when absent. */
     readonly children?: JSX.Element;
 }): JSX.Element {
     // find the objects, and the one whose type takes another, such as tags
-    const found = useObjects(() => properties.references);
+    const found = useObjects(() => properties.objects);
     const { state } = useLocationState();
     const isDetailed = () =>
-        properties.references.length === 1 &&
-        ObjectReference.isSame(properties.references[0], state().details ?? undefined);
+        properties.objects.length === 1 &&
+        ObjectReference.isSame(properties.objects[0], state().details ?? undefined);
     const attached = (type: ObjectType): LookupObject | undefined => {
         const [first] = found();
 
@@ -326,41 +302,78 @@ export function InspectorProperties(properties: {
 /** Render every section the type of some objects has, from its properties to its activity. */
 export function InspectorSections(properties: {
     /** The objects, one or several set together. */
-    readonly references: readonly ObjectReference[];
+    readonly objects: readonly ObjectReference[];
 }): JSX.Element {
     return (
         <>
-            <InspectorProperties references={properties.references} />
-            <InspectorChildren references={properties.references} />
-            <InspectorLinks references={properties.references} />
-            <InspectorActivity references={properties.references} />
+            <InspectorProperties objects={properties.objects} />
+            <InspectorChildren objects={properties.objects} />
+            <InspectorLinks objects={properties.objects} />
+            <InspectorActivity objects={properties.objects} />
         </>
     );
 }
 
-/** Render the inspector a frame draws where its view declares none: the objects' properties. */
-export function InspectorPanel(): JSX.Element {
-    const inspected = useInspected(useFrame());
+/** Render an inspector of the selection, else of the page's list or object. */
+export function InspectorPanel(properties: {
+    /** The content for objects of one type, by default all their sections. */
+    readonly children?: (objects: Accessor<readonly ObjectReference[]>) => JSX.Element;
+}): JSX.Element {
+    // read the selection, else the page's object
+    const selection = useSelection();
+    const document = useDocument();
+    const objects = () => {
+        const { object } = document();
+
+        return selection.items().length > 0 || object === null ? selection.items() : [object];
+    };
+
+    // group the objects by type, each type where its first object stands
+    const groups = () => [
+        ...Map.groupBy(objects(), (each) => ObjectTypeReference.key(each)).values(),
+    ];
 
     return (
-        <>
+        <Show
+            when={objects().length > 0}
+            fallback={
+                <Show when={document().list !== null} fallback={<InspectorEmpty />}>
+                    <InspectorList />
+                </Show>
+            }
+        >
             <InspectorHeader />
             <Inspector>
-                {/* One group per type, kept across changes of its objects */}
+                {/* One group for each type, the same while its objects change */}
                 <For
-                    each={inspected()}
-                    keyed={(references) =>
-                        ObjectTypeReference.key(present(references[0], "an inspected object"))
+                    each={groups()}
+                    keyed={(group) =>
+                        ObjectTypeReference.key(present(group[0], "an object of the inspector"))
                     }
                 >
-                    {(references) => (
-                        <InspectorObject references={references()}>
-                            <InspectorSections references={references()} />
+                    {(group) => (
+                        <InspectorObject objects={group()}>
+                            {properties.children?.(group) ?? (
+                                <InspectorSections objects={group()} />
+                            )}
                         </InspectorObject>
                     )}
                 </For>
             </Inspector>
-        </>
+        </Show>
+    );
+}
+
+/** Render an inspector without an object. */
+function InspectorEmpty(): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Empty status="complete">
+            <EmptyHeader>
+                <EmptyTitle>{locale().render(t.context("title")`Nothing selected`)}</EmptyTitle>
+            </EmptyHeader>
+        </Empty>
     );
 }
 
@@ -370,7 +383,9 @@ function InspectorPropertiesValues(properties: {
 }): JSX.Element {
     // read the objects' one type, then their rows
     const locale = useLocale();
-    const type = createMemo(() => present(properties.objects[0], "an inspected object").type);
+    const type = createMemo(
+        () => present(properties.objects[0], "an object of the inspector").type,
+    );
     const rows = () => properties.objects.map((object) => object.row);
 
     return (
@@ -401,10 +416,10 @@ function InspectorPropertiesValues(properties: {
 
 /** Render the objects inside one object of a tree type, none without any. */
 export function InspectorChildren(properties: {
-    readonly references: readonly ObjectReference[];
+    readonly objects: readonly ObjectReference[];
 }): JSX.Element {
     // find the one object, of a tree type
-    const found = useObjects(() => properties.references);
+    const found = useObjects(() => properties.objects);
     const one = () => {
         const [first] = found();
 
@@ -499,10 +514,10 @@ function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX
 
 /** Render one object's links both ways, with a row adding more where its type takes links. */
 export function InspectorLinks(properties: {
-    readonly references: readonly ObjectReference[];
+    readonly objects: readonly ObjectReference[];
 }): JSX.Element {
     // find the one object
-    const found = useObjects(() => properties.references);
+    const found = useObjects(() => properties.objects);
     const one = () => (found().length === 1 ? found()[0] : undefined);
 
     return (
@@ -573,10 +588,10 @@ function referenceOf({ type, row }: LookupObject): ObjectReference {
 
 /** Render one object's reactions and activity, where its type takes comments or is tracked. */
 export function InspectorActivity(properties: {
-    readonly references: readonly ObjectReference[];
+    readonly objects: readonly ObjectReference[];
 }): JSX.Element {
     // find the one object, of a type with activity
-    const found = useObjects(() => properties.references);
+    const found = useObjects(() => properties.objects);
     const one = () => {
         const [first] = found();
         const hasActivity =
@@ -609,7 +624,7 @@ export function InspectorActivity(properties: {
     );
 }
 
-/** Follow whether the person may add an object of a type to an inspected object. */
+/** Follow whether the person may add an object of a type to an object. */
 function useAddPermission(added: ObjectType, read: () => LookupObject): () => boolean {
     const adding = useAction(() => {
         const { type, row } = read();

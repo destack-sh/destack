@@ -2,6 +2,7 @@ import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type FindResult, Layout, presentable } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import * as style from "@destack/style";
 import { type JSX, LayoutCatalog, LayoutQuery, Outlet, useClient } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
@@ -9,6 +10,12 @@ import { FrameContext } from "../frame/context.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
 import { InspectorList } from "./list.tsx";
+
+/** The styles of the page. */
+const styles = style.create({
+    // take a side panel's width
+    panel: { width: "15rem" },
+});
 
 /** A chore someone does. */
 const chore = defineObject(
@@ -28,13 +35,23 @@ const chore = defineObject(
                     done: { title: t.context("option")`Done` },
                 })
                 .labeled(t.context("label")`status`),
+            /** When it starts. */
+            start: field
+                .date()
+                .optional()
+                .labeled(t.context("label")`start`),
+            /** When it is due. */
+            due: field
+                .date()
+                .optional()
+                .labeled(t.context("label")`due`),
         },
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
         traits: [
             presentable({
-                properties: ["status"],
+                properties: ["status", "start", "due"],
                 layouts: [
                     Layout.of({
                         name: "list",
@@ -80,14 +97,18 @@ export const inspectorList = defineScenario({
             call: "chore.create",
             as: "owner",
             input: { title: "Take out glass", status: "done" },
-            then: [
-                { count: { text: "All chores" }, is: 1 },
-                { texts: VALUES, is: ["Open2", "Done1"] },
-            ],
+            then: [{ texts: VALUES, is: ["Open2", "Done1"] }],
         },
         {
             click: { role: "button", name: "Open 2" },
-            then: [{ count: { css: "[data-slot=inspector] [aria-current=true]" }, is: 1 }],
+            then: [
+                { count: { css: "[data-slot=inspector] [aria-current=true]" }, is: 1 },
+                { texts: { css: "[data-slot=select-value]" }, is: ["None", "None"] },
+            ],
+        },
+        {
+            click: { role: "radio", name: "Calendar" },
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Start", "None"] }],
         },
     ],
 });
@@ -111,7 +132,9 @@ function Chores(): JSX.Element {
         >
             <FrameContext value={chores}>
                 <ObjectLayoutContent query={query}>{null}</ObjectLayoutContent>
-                <InspectorList />
+                <aside {...style.attrs(styles.panel)}>
+                    <InspectorList />
+                </aside>
             </FrameContext>
         </ObjectNavigationContext>
     );

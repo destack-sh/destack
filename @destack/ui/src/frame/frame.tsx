@@ -25,8 +25,6 @@ import {
     useTelemetry,
     useView,
     LocationState,
-    useLocationState,
-    ViewBoundary,
     usePrincipals,
 } from "@destack/view";
 import { HOST_PARAMETER } from "@destack/view/declare";
@@ -35,14 +33,13 @@ import {
     Frame,
     FrameNavigation,
     HEADER_INSET,
-    INSPECTOR,
     useHeaderInset,
     useHost,
     type FrameEntry,
 } from "@destack/view/frame";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
-import { type PanelRegion, type ViewPanel, ViewPath } from "@destack/package/manifest";
+import { type PanelRegion, ViewPath } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import { usePalette } from "@destack/view/palette";
 import { shell } from "@destack/view/setting";
@@ -58,7 +55,6 @@ import { FrameContext, useFrame } from "./context.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Header, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
-import { InspectorList, InspectorPanel } from "../inspector/index.ts";
 import { FramePane } from "./pane.tsx";
 import { PageTitleContext, PageTitleState } from "../page/index.ts";
 import { touch } from "../position/index.ts";
@@ -133,10 +129,6 @@ const styles = style.create({
         inlineSize: "100%",
         borderStyle: "none",
     },
-    // fold a panel that shows nothing in the page's entry, its frame still running
-    folded: {
-        display: "none",
-    },
 });
 
 /** The properties of a frame's root. */
@@ -159,13 +151,6 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
 
     // read the room of the shell's controls
     const room = useRoom();
-
-    // draw the view's own inspector, else the frame's
-    const Inspector = properties.view.inspector;
-
-    // inspect the page's list while the entry has no object
-    const { state } = useLocationState();
-    const list = () => (LocationState.inspected(state()).length === 0 ? state().list : null);
 
     // link and open objects: on the view's own route, else Home's at the shell, none without either
     const link = useLink(properties.view);
@@ -215,7 +200,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                     <ObjectNavigationContext value={navigation}>
                         <Toaster>
                             <Switch>
-                                {/* The open panel, or the inspector */}
+                                {/* The open panel */}
                                 <Match when={panel !== null}>
                                     <div
                                         {...style.attrs(text.sm, styles.fill, [
@@ -225,30 +210,10 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                         ])}
                                     >
                                         <ViewStateInline>
-                                            <Show
-                                                when={panel === INSPECTOR.name}
-                                                fallback={
-                                                    <PanelOutlet
-                                                        view={properties.view}
-                                                        name={present(panel, "the shell's panel")}
-                                                    />
-                                                }
-                                            >
-                                                <ViewBoundary>
-                                                    <Show
-                                                        when={list()}
-                                                        fallback={
-                                                            Inspector === null ? (
-                                                                <InspectorPanel />
-                                                            ) : (
-                                                                <Inspector />
-                                                            )
-                                                        }
-                                                    >
-                                                        <InspectorList />
-                                                    </Show>
-                                                </ViewBoundary>
-                                            </Show>
+                                            <PanelOutlet
+                                                view={properties.view}
+                                                name={present(panel, "the shell's panel")}
+                                            />
                                         </ViewStateInline>
                                     </div>
                                 </Match>
@@ -429,7 +394,7 @@ function FramePanels(properties: {
     const principals = usePrincipals();
     const toaster = useToast();
     const link = useLink(properties.view);
-    const panels = [...properties.view.panels, INSPECTOR];
+    const { panels } = properties.view;
     const { log } = useTelemetry();
     const frames = new Map(
         panels.map((panel) => [
@@ -501,10 +466,6 @@ function FramePanels(properties: {
     // frame the panels at the document's own address, read as each launches
     const locale = useLocale();
     const placed = (region: PanelRegion) => panels.filter((panel) => panel.region === region);
-    const isShown = (panel: ViewPanel) =>
-        panel !== INSPECTOR ||
-        LocationState.inspected(properties.entry.state).length > 0 ||
-        (properties.entry.state?.list ?? null) !== null;
     const framed = (region: PanelRegion) => (
         <For each={placed(region)}>
             {(panel) => (
@@ -514,7 +475,7 @@ function FramePanels(properties: {
                     panel={panel.name}
                     frame={present(frames.get(panel.name), `the frame of panel '${panel.name}'`)}
                     title={locale().render(panel.title)}
-                    xstyle={[styles.region, !isShown(panel) && styles.folded]}
+                    xstyle={styles.region}
                 />
             )}
         </For>
@@ -529,11 +490,7 @@ function FramePanels(properties: {
             {(region) => {
                 const Region = regions[region];
 
-                return (
-                    <Region xstyle={!placed(region).some(isShown) && styles.folded}>
-                        {framed(region)}
-                    </Region>
-                );
+                return <Region>{framed(region)}</Region>;
             }}
         </For>
     );

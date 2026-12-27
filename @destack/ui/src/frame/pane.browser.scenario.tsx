@@ -15,13 +15,7 @@ import {
     ViewMountContext,
 } from "@destack/view";
 import { defineRoute, defineView, ViewAddress } from "@destack/view/declare";
-import {
-    Frame,
-    FrameChannel,
-    type FrameHandlers,
-    type FrameShell,
-    INSPECTOR,
-} from "@destack/view/frame";
+import { Frame, FrameChannel, type FrameHandlers, type FrameShell } from "@destack/view/frame";
 import { viewInteraction } from "@destack/view/scenario";
 import { Button } from "../button/index.ts";
 import { space } from "@destack/theme/tokens.stylex";
@@ -174,7 +168,7 @@ function Shell(properties: {
                             address={BOARD}
                             category="main"
                             title="Tasks"
-                            panel={INSPECTOR.name}
+                            panel="inspector"
                             installation={{ trust: "trusted", revision: "1" }}
                             frame={inspector}
                         />

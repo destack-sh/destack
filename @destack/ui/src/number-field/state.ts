@@ -128,7 +128,7 @@ export class NumberFieldState {
             isControlled: () => "value" in options,
             value: () => options.value,
             defaultValue: untrack(() => options.defaultValue),
-            onChange: (next) => tell(options, "onValueChange", next),
+            onChange: (next) => notify(options, "onValueChange", next),
         });
         this.value = value;
         this.#setValue = setValue;
@@ -271,7 +271,7 @@ export class NumberFieldState {
         this.#setUnreadable(typed === undefined && text.trim() !== "");
         if (typed === undefined && text.trim() !== "") {
             this.#change(undefined);
-            tell(this.options, "onValueCommitted", undefined);
+            notify(this.options, "onValueCommitted", undefined);
         }
         // settle on the number, in another unit where one is typed
         else {
@@ -338,7 +338,7 @@ export class NumberFieldState {
 
     /** Tell that a person settled on the number. */
     finish(): void {
-        tell(this.options, "onValueCommitted", this.value());
+        notify(this.options, "onValueCommitted", this.value());
     }
 
     /** Move the number to its lowest or its highest, where it has one. */
@@ -355,7 +355,7 @@ export class NumberFieldState {
         // settle a field that needs a number back on the last one where none is given
         const isKept = value === undefined && this.options.required === true;
         const kept = this.#take(isKept ? this.value() : value);
-        tell(this.options, "onValueCommitted", kept);
+        notify(this.options, "onValueCommitted", kept);
     }
 
     /** Set the number, with the digits it is written with. */
@@ -414,8 +414,8 @@ export class NumberFieldState {
     }
 }
 
-/** Tell a handler the number, none only to a field that takes none. */
-function tell(
+/** Notify a handler of the number, none only to a field that takes none. */
+function notify(
     options: NumberFieldOptions,
     handler: "onValueChange" | "onValueCommitted",
     value: number | undefined,

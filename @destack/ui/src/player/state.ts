@@ -423,7 +423,7 @@ export class PlayerState {
         element.addEventListener("play", offer, { signal });
 
         // tell where it is, and leave the session as it goes
-        const tell = (): void => {
+        const update = (): void => {
             const { duration, playbackRate, currentTime } = element;
             if (isOffered && Number.isFinite(duration)) {
                 const position = Math.min(currentTime, duration);
@@ -431,7 +431,7 @@ export class PlayerState {
             }
         };
         for (const name of ["loadedmetadata", "play", "pause", "seeked", "ratechange"]) {
-            element.addEventListener(name, tell, { signal });
+            element.addEventListener(name, update, { signal });
         }
         signal.addEventListener("abort", () => {
             if (isOffered) {
