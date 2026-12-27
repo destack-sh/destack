@@ -2045,18 +2045,23 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await stop?.();
     }
 
-    /** Restart the machine hosting the space with some options changed. */
-    async restart(
+    /** Start the machine hosting the space again with some options changed. */
+    async start(
         changes: Pick<
             TestSpaceOptions,
             "roles" | "isEnforcingEntitlements" | "runtimes" | "servers" | "builtins" | "destack"
         >,
-    ): Promise<TestSpace> {
+    ): Promise<void> {
         await this.stop();
         await present(
             this.starts.get(this.#machineId),
             `the start of '${this.#machineId}'`,
         )(changes);
+    }
+
+    /** Start the machine again with some options changed, until it serves the space. */
+    async restart(changes: Parameters<TestSpace["start"]>[0]): Promise<TestSpace> {
+        await this.start(changes);
 
         return await this.serve();
     }

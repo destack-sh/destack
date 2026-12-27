@@ -29,6 +29,7 @@ import {
     installation,
 } from "@destack/installation/object";
 import type { Gateway } from "./gateway.ts";
+import { InstallationTarget } from "../installation/target.ts";
 import type { SpacePartition } from "../space/partition.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { OTLP_EXPORT_BYTES, OtlpSignal } from "@destack/telemetry/otlp";
@@ -1327,13 +1328,22 @@ export class Origin {
 
         // read the revision's image and root once per revision
         return await this.#builds.read(current.id, async () => {
-            // pull the revision's image and open its root
+            // find the image the space runs for the revision
             const snapshot = this.#space.database.snapshot();
             const built = await InstallationRevision.build(snapshot, current.id);
-            const packageId = PackageId.parse(found.packageId);
-            const root = await this.#space.root(packageId, built.image);
+            const image = new InstallationTarget(found, this.#space).image(built.image);
+            if (image === undefined) {
+                throw MachineError.of(
+                    "REVISION_UNAVAILABLE",
+                    `'${found.name}' is unavailable: not provided by this machine`,
+                );
+            }
 
-            return { image: built.image, reader: root };
+            // pull it and open its root
+            const packageId = PackageId.parse(found.packageId);
+            const root = await this.#space.root(packageId, image);
+
+            return { image, reader: root };
         });
     }
 

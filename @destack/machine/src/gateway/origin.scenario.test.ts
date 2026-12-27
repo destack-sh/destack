@@ -1,17 +1,29 @@
-import { HOME_INSTALLATION } from "@destack/account/object";
+import { HOME_INSTALLATION, Space } from "@destack/account/object";
 import { OWNER_EMAIL } from "../computer/test/index.ts";
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { WebSocketUpgrade } from "@destack/environment";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import * as installationObject from "@destack/installation/object";
+import { Installation, InstallationRevision } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { ObjectStorePath, PackageMount, ScopePath, SpaceMount } from "@destack/object";
+import {
+    definePackage,
+    ObjectStorePath,
+    PackageMount,
+    ScopePath,
+    SpaceMount,
+} from "@destack/object";
+import { testBuild, testIdentity } from "@destack/object/test";
 import { ObjectConnection } from "@destack/object/client";
+import { OriginPath, PackageModule, PackageVersion } from "@destack/package";
 import { nth, present, schema } from "@destack/schema";
+import { testHost } from "@destack/test/host";
 import { expect, refusal, test, vi } from "@destack/test";
 import { ViewAddress } from "@destack/view/declare";
+import { TestSpace } from "../test/index.ts";
 import {
     note,
+    notes,
     tasks,
     task,
     tasksPackage,
@@ -61,6 +73,57 @@ test("tell another origin why an installation does not serve", async () => {
         status: 404,
         shared: "*",
         reason: "INSTALLATION_NOT_FOUND",
+    });
+});
+
+test("serve the shipped release before its installation follows it", async () => {
+    // install the notes the machine ships
+    const { crypto } = testHost();
+    const release = (version: string) => {
+        const built = PackageVersion.parse({ ...notes, version });
+
+        return testBuild(
+            definePackage({ ...testIdentity, objects: [] }, { package: built }),
+            crypto,
+        );
+    };
+    const [earlier, later] = [await release("2026.9.0"), await release("2026.9.1")];
+    const fixture = await TestSpace.open({ builtins: [earlier] });
+    await fixture.serve();
+    const id = await fixture.install(earlier);
+    const readShipped = () => fixture.machine.distribution.release(notes.id)?.image;
+    const before = readShipped();
+
+    // read the image of the revision the installation is at
+    const readCurrent = async () => {
+        const snapshot = fixture.database.snapshot();
+        const target = { spaceId: fixture.id, installation: id };
+        const { current } = await Installation.requireServed(fixture.database, target);
+        const revision = present(current, "the current revision of notes");
+
+        return (await InstallationRevision.build(snapshot, revision.id)).image;
+    };
+
+    // load its package's module at once after a start with the next release
+    const { name } = await Space.read(fixture.database.snapshot(), fixture.id);
+    const host = InstallationOrigin.format(
+        { handle: "example", space: name, name: "notes" },
+        TEST_UNIVERSE.domains.space,
+    );
+    await fixture.start({ builtins: [later] });
+    const after = readShipped();
+    const path = `${OriginPath.chunk}/${PackageModule.file(notes.id)}`;
+    const answer = await fixture.machine.serveHost(new Request(`https://${host}${path}`));
+    const module = await answer.text();
+    const loading = await readCurrent();
+
+    // expect the module of the next release, whose revision the installation takes later
+    await fixture.serve();
+    expect({ module, loading, settled: await readCurrent(), isNext: before !== after }).toEqual({
+        module: new TextDecoder().decode(await later.load(PackageModule.path)),
+        loading: before,
+        settled: after,
+        isNext: true,
     });
 });
 
