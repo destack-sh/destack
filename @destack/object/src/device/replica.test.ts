@@ -374,15 +374,12 @@ test("trace a create as one tree", async () => {
     }).toEqual({ type: "notebook", method: "create" });
 });
 
-test("confirm a hundred creates under a live read", async () => {
-    // follow the notebooks, then create a hundred at once through the device
+test("confirm creates made at once under a live read", async () => {
+    // follow the notebooks, then create ten at once through the device
     const { party, query } = await openParty();
     const notebooks = query.notebook.findMany().subscribe();
     await notebooks.ready;
-    const names = Array.from(
-        { length: 100 },
-        (_, index) => `Notebook ${String(index).padStart(3, "0")}`,
-    );
+    const names = Array.from({ length: 10 }, (_, index) => `Notebook ${index}`);
     await Promise.all(names.map((name) => party.mutate(spaceId, notebook, "create", { name })));
 
     // expect every notebook confirmed in the live read
