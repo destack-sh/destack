@@ -1,5 +1,7 @@
 import { Digest } from "@destack/schema";
-import { expect, refusal, test } from "@destack/test";
+import { join } from "node:path";
+import { testSimulation } from "@destack/object/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Manifest, type ManifestFile } from "./manifest.ts";
 
 /** A file entry of a manifest, at a path. */
@@ -60,6 +62,25 @@ test("read manifests with later fields", () => {
     );
 
     expect(read).toEqual(new Manifest([file("a")], [link]));
+});
+
+test("copy a file that moved, without the feed", async () => {
+    // lay out a release with a file named by its digest, which the next has in another directory
+    const environment = testSimulation().environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("destack-manifest-");
+    onTestFinished(() => files.remove(directory, { recursive: true, force: true }));
+    const digest = await Digest.of("module", crypto);
+    await files.mkdir(join(directory, "before", "blobs"), { recursive: true });
+    await files.writeTextFile(join(directory, "before", "blobs", digest), "module");
+    const path = `packages/${digest}`;
+    const after = new Manifest([{ path, digest, size: 6, mode: 0o644 }], []);
+
+    // check the next out over it, at a feed that does not answer
+    const blobs = new URL("http://127.0.0.1:1/");
+    const sources = [join(directory, "before")];
+    await after.checkout(join(directory, "after"), { blobs, sources }, environment);
+    expect(await files.readTextFile(join(directory, "after", path))).toBe("module");
 });
 
 test("encode manifests canonically", () => {

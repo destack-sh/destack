@@ -1,6 +1,6 @@
 import { type Environment, FileSystemError, Pipe, SpanPath } from "@destack/environment";
 import { Digest, schema } from "@destack/schema";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CALL_ERROR_STATUSES } from "@destack/error";
 import { UpdateError } from "../error/error.ts";
 
@@ -218,19 +218,32 @@ export class Manifest {
         options: CheckoutOptions,
         environment: Environment<"files">,
     ): Promise<void> {
-        // write the links, then the files a few at a time
+        // write the links
         const { files } = environment;
         for (const link of this.links) {
             await files.mkdir(dirname(join(directory, link.path)), { recursive: true });
             await files.symlink(link.target, join(directory, link.path));
         }
+
+        // find the sources' files named by their digest, which another release may have elsewhere
+        const named = new Map<string, string>();
+        for (const source of options.sources) {
+            const listed = files.readDirectory(source, { recursive: true });
+            for (const entry of (await listed.catch(FileSystemError.absent)) ?? []) {
+                if (entry.kind === "file" && Digest.is(basename(entry.name))) {
+                    named.set(basename(entry.name), join(source, entry.name));
+                }
+            }
+        }
+
+        // write the files a few at a time
         const total = this.files.reduce((sum, file) => sum + file.size, 0);
         const progress = { received: 0, total };
         const pending = [...this.files];
         const writer = async (): Promise<void> => {
             for (let file = pending.shift(); file !== undefined; file = pending.shift()) {
                 options.signal?.throwIfAborted();
-                await Manifest.#writeFile(directory, file, options, environment);
+                await Manifest.#writeFile(directory, file, named, options, environment);
                 progress.received += file.size;
                 options.onProgress?.({ ...progress });
             }
@@ -249,15 +262,18 @@ export class Manifest {
     static async #writeFile(
         directory: string,
         file: ManifestFile,
+        named: ReadonlyMap<string, string>,
         options: CheckoutOptions,
         environment: Environment<"files">,
     ): Promise<void> {
-        // write the first source's copy with the file's size and digest
+        // write the first copy with the file's size and digest, at its path in a source or by its name
         const { files, network, clock } = environment;
         const path = join(directory, file.path);
         await files.mkdir(dirname(path), { recursive: true });
-        for (const source of options.sources) {
-            const status = await files.lstat(join(source, file.path)).catch((error: unknown) => {
+        const copies = options.sources.map((source) => join(source, file.path));
+        const elsewhere = named.get(basename(file.path));
+        for (const copy of elsewhere === undefined ? copies : [...copies, elsewhere]) {
+            const status = await files.lstat(copy).catch((error: unknown) => {
                 if (!FileSystemError.is(error, "FILE_NOT_FOUND")) {
                     throw error;
                 }
@@ -265,8 +281,8 @@ export class Manifest {
                 return undefined;
             });
             if (status?.kind === "file" && status.size === file.size) {
-                await using copy = await files.open(join(source, file.path), { read: true });
-                const digest = await Manifest.#write(path, copy.readable(), file, environment);
+                await using opened = await files.open(copy, { read: true });
+                const digest = await Manifest.#write(path, opened.readable(), file, environment);
                 if (digest === file.digest) {
                     SpanPath.add(environment.telemetry.context.active(), { [COPIED]: file.size });
 
