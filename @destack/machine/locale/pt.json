@@ -18,11 +18,10 @@
             "locations": ["src/computer/checkout/object/checkout.ts"],
             "translation": ".input {$count :number} .match $count one {{checkout}} * {{checkouts}}"
         },
-        "1e92azmfli5oo": {
-            "source": "Provision",
-            "context": "action",
+        "1ki4qlkhs9j5": {
+            "source": "Could not stop {$objects}",
             "locations": ["src/computer/device/object/computer.ts"],
-            "translation": "Provisionar"
+            "translation": "Não foi possível parar {$objects}"
         },
         "1nu8rd5dvpcns": {
             "source": "Machine",
@@ -36,11 +35,21 @@
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Localizar"
         },
+        "1prdow7vljn7c": {
+            "source": "{$objects} pushed",
+            "locations": ["src/computer/checkout/object/checkout.ts"],
+            "translation": "Enviado: {$objects}"
+        },
         "1tmmsnialnjm6": {
             "source": "List members",
             "context": "action",
             "locations": ["src/computer/checkout/object/checkout.ts"],
             "translation": "Listar membros"
+        },
+        "25kb0crzmqmqz": {
+            "source": "Could not revoke {$objects}",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Não foi possível revogar {$objects}"
         },
         "2a3bmwf4bebie": {
             "source": [
@@ -68,11 +77,21 @@
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": ".input {$count :number} .match $count one {{computador}} * {{computadores}}"
         },
+        "30ef68ddg7k0x": {
+            "source": "{$objects} revoked",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Revogado: {$objects}"
+        },
         "35v5ln2hq91tp": {
             "source": "Space",
             "context": "action",
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Espaço"
+        },
+        "3gjsbgyqup8id": {
+            "source": "Could not push {$objects}",
+            "locations": ["src/computer/checkout/object/checkout.ts"],
+            "translation": "Não foi possível enviar {$objects}"
         },
         "3ldzcau2fsfqe": {
             "source": "Run a machine: serve the spaces placed on it with their modules (buckets, vaults, connections, messages, observability, audit), route their installations' calls and store their builds.",
@@ -85,18 +104,6 @@
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Parar"
         },
-        "4dt8rkrx10on": {
-            "source": "Answer",
-            "context": "action",
-            "locations": ["src/computer/device/object/sign-in.ts"],
-            "translation": "Responder"
-        },
-        "5ieprh46ep9": {
-            "source": "Enroll",
-            "context": "action",
-            "locations": ["src/computer/device/object/computer.ts"],
-            "translation": "Inscrever"
-        },
         "gp92kgd7bhz0": {
             "source": "Update {$app} to {$version}",
             "locations": ["src/installation/rollout.ts"],
@@ -106,6 +113,11 @@
             "source": "Update {$app} to your latest changes",
             "locations": ["src/installation/rollout.ts"],
             "translation": "Atualizar {$app} com as tuas últimas alterações"
+        },
+        "le9ucxv1sbpu": {
+            "source": "{$objects} stopped",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Parado: {$objects}"
         }
     }
 }

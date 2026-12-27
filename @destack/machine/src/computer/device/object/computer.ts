@@ -52,7 +52,6 @@ export const computer = defineObject(
         }),
         link: method.update({ visibility: "package", fields: ["tunnel"] }),
         enroll: method.mutation({
-            title: t.context("action")`Enroll`,
             permission: "write",
             input: schema.object({
                 /** The signed-in person approving the enrollment. */
@@ -66,7 +65,6 @@ export const computer = defineObject(
         }),
         /** Provision the person's sandbox space on the machine, keeping theirs. */
         provision: method.mutation({
-            title: t.context("action")`Provision`,
             permission: "write",
             input: schema.object({
                 /** The signed-in person whose spaces they are. */
@@ -76,6 +74,8 @@ export const computer = defineObject(
         }),
         revoke: method.mutation({
             title: t.context("action")`Revoke`,
+            success: t`${argument("objects")} revoked`,
+            failure: t`Could not revoke ${argument("objects")}`,
             icon: "ban",
             permission: "write",
             prepared: MachineEnrollment,
@@ -109,6 +109,8 @@ export const computer = defineObject(
         /** Stop the machine process once the answer is sent. */
         stop: method.mutation({
             title: t.context("action")`Stop`,
+            success: t`${argument("objects")} stopped`,
+            failure: t`Could not stop ${argument("objects")}`,
             icon: "circle-stop",
             permission: "stop",
         }),

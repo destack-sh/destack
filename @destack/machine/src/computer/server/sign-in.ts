@@ -1,3 +1,5 @@
+import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import { eq, type SelectRecord, Table } from "@destack/db";
 import type { Controller, Following } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
@@ -6,18 +8,22 @@ import { present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import type { ComputerDevice } from "../device/device.ts";
 import { signIn, type SignInState } from "../device/object/index.ts";
+import { OAuthError } from "@destack/account/authentication";
 import type { Login, NativeClient } from "@destack/account/native";
+import machinePackage from "../../package.ts";
 import { SignUp } from "@destack/account/better-auth";
 
 /** The most sign-ins the machine runs at once: a few programs asking together. */
 const RUNNING_SIGN_INS = 8;
 
 /** Run the sign-ins this computer's programs start, writing where each stands. */
-export class SignInRunner {
+export class SignInController {
     /** The device signing people in. */
     readonly #device: ComputerDevice<NativeClient>;
     /** The device's store holding the sign-ins. */
     readonly #store: Pick<ObjectStore, "database" | "mutate" | "as" | "clock" | "environment">;
+    /** The scope the sign-ins are logged in. */
+    readonly #scope: TelemetryScope;
 
     /** Run the sign-ins of a device's store. */
     constructor(
@@ -26,6 +32,7 @@ export class SignInRunner {
     ) {
         this.#device = device;
         this.#store = store;
+        this.#scope = TelemetryScope.of(machinePackage, store.environment.telemetry);
     }
 
     /** Build the controller running each sign-in until it is removed. */
@@ -55,12 +62,21 @@ export class SignInRunner {
 
         // run a starting sign-in, recording the login or the failure
         if (row.state.kind === "starting") {
+            this.#scope.log.info("destack.sign_in.started", {
+                "destack.id": row.id,
+                "destack.sign_in.method": row.method.kind,
+            });
             try {
                 const login = await this.#run(row, signal);
+                await this.#advance(row, { kind: "enrolling" });
                 await this.#device.enroll(login);
                 await this.#advance(row, { kind: "signedIn", login: login.id });
             } catch (error) {
                 if (!signal.aborted) {
+                    this.#scope.log.warn("destack.sign_in.failed", {
+                        "destack.id": row.id,
+                        "error.type": Failure.of(error).code,
+                    });
                     const reason = error instanceof Error ? error.message : String(error);
                     await this.#advance(row, { kind: "failed", reason });
                 }
@@ -102,17 +118,22 @@ export class SignInRunner {
                 signal,
             );
         }
-        // wait for the code mailed to the person, signing them up when asked
+        // mail the person a code, signing them up when asked
         else {
-            const ask = async () => {
-                await advance({ kind: "waiting", email: method.email });
+            const { email } = method;
+            const signUp = method.kind === "signUp" ? SignUp.parse(method.signUp) : undefined;
+            const started = await credential.startEmail(email, signUp);
+            await advance({ kind: "waiting", email });
 
-                return this.#answered(row, signal);
-            };
-
-            return method.kind === "email"
-                ? credential.email(method.email, ask)
-                : credential.email(method.email, ask, SignUp.parse(method.signUp));
+            // ask again for each refused code
+            for (;;) {
+                const code = await this.#answered(row, signal);
+                try {
+                    return await started.verify(code);
+                } catch (error) {
+                    await advance({ kind: "waiting", email, refusal: refusalOf(error) });
+                }
+            }
         }
     }
 
@@ -149,5 +170,20 @@ export class SignInRunner {
             id: RequestId.create(this.#store.environment),
             calls: [call],
         });
+        this.#scope.log.info("destack.sign_in.advanced", {
+            "destack.id": row.id,
+            "destack.sign_in.state": state.kind,
+        });
+    }
+}
+
+/** Read why the issuer refused a mailed code, rethrowing any other failure. */
+function refusalOf(error: unknown): "wrong" | "expired" {
+    if (OAuthError.is(error, "GRANT_INVALID")) {
+        return "wrong";
+    } else if (OAuthError.is(error, "TOKEN_INVALID")) {
+        return "expired";
+    } else {
+        throw error;
     }
 }

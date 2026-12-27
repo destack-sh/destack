@@ -1,12 +1,16 @@
 import { space } from "@destack/account/object";
-import { sql, TABLE } from "@destack/db";
+import { source } from "@destack/bridge/object";
+import { connection, loan } from "@destack/connection/object";
+import { eq, sql, TABLE } from "@destack/db";
 import { DatabaseHandle } from "@destack/db/database";
 import { argument, plural, t } from "@destack/locale";
 import {
     defineObject,
     definePackage,
     field,
+    ObjectDescription,
     type ObjectServer,
+    type ObjectType,
     ResourceState,
 } from "@destack/object";
 import { defineServer } from "@destack/object/server";
@@ -15,9 +19,15 @@ import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { Database, installation, READY_CONDITION } from "@destack/installation/object";
+import {
+    Database,
+    databaseState,
+    installation,
+    READY_CONDITION,
+} from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { TestSpace } from "../test/index.ts";
+import { ReleaseTypes } from "./index.ts";
 import { ADDED_COLUMN, stageEarlierEngine } from "../test/engine.ts";
 
 /** The release of the board a space starts with. */
@@ -247,5 +257,62 @@ test("add an engine's column without the app's files on the machine", async () =
     expect({ hadColumn: ADDED_COLUMN in (before ?? {}), after }).toEqual({
         hadColumn: false,
         after: { ...before, [ADDED_COLUMN]: null },
+    });
+});
+
+/** Describe a type as an earlier release did, each condition by its controller's name. */
+function earlierType(type: ObjectType): ObjectDescription {
+    const description = ObjectDescription.of(type);
+    const { conditions, ...controlled } = type.controlled;
+    const controllers = Object.entries(conditions).map(
+        ([name, { controller }]) => [name, controller] as const,
+    );
+
+    return {
+        ...description,
+        definition: {
+            ...description.definition,
+            controlled: { ...controlled, conditions: Object.fromEntries(controllers) },
+        },
+    };
+}
+
+test("open a space whose app keeps earlier copies of the engine's types", async () => {
+    // add the types an earlier engine wrote beside the app's own to its state
+    const { fixture, build, server, id } = await openBoard();
+    await using _ = fixture;
+    const { volume } = await fixture.space;
+    const { database } = fixture;
+    const main = await Database.main(database.snapshot(), fixture.id);
+    const digests = ResourceState.applied(await Database.states(database.snapshot(), main));
+    const copied: string[] = [];
+    for (const digest of digests) {
+        const state = await volume.blobs.readJson(digest, ReleaseTypes);
+        if (state.packageId === BOARD.id) {
+            const earlier = [source, connection, loan].map(earlierType);
+            const types = [...state.types, ...earlier];
+            const written = await volume.blobs.writeJson(ReleaseTypes.parse({ ...state, types }));
+            const { table } = databaseState;
+            await database.transaction(async (transaction) => {
+                await transaction
+                    .update(table)
+                    .set({ state: written })
+                    .where(eq(table.state, digest));
+            });
+            copied.push(state.packageId);
+        }
+    }
+
+    // start again with the same release, and add a card
+    await fixture.restart({ servers: [server], builtins: [build] });
+    const cards = fixture.person(fixture.owner).client(boardPackage).card;
+    await cards.create({ spaceId: fixture.id, title: "Review", note: "In June" });
+    const { title, note } = await cards.get({ scope: fixture.id, id });
+    const notes = (await readCards(fixture)).map((row) => row["note"]);
+    expect({ copied, title, note, notes }).toEqual({
+        copied: [BOARD.id],
+        title: "Launch",
+        note: "In May",
+        notes: ["In May", "In June"],
     });
 });

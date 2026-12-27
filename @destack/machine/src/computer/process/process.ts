@@ -51,6 +51,9 @@ export const ENDPOINT_MODE = 0o600;
 /** How long a machine's start may take, in milliseconds: a cold start, or another client's. */
 export const START_TIMEOUT_MILLISECONDS = 15_000;
 
+/** The start of the line that tells why a program crashed. */
+const CRASH = "error: ";
+
 /** How long a stop may take to drain and close storage and telemetry, in milliseconds. */
 const STOP_TIMEOUT_MILLISECONDS = 15000;
 
@@ -568,7 +571,10 @@ export class MachineProcess {
         const { files, host } = this.environment;
         const lines =
             log !== undefined && (await files.exists(log)) ? await files.readTextFile(log) : "";
-        const last = lines.trimEnd().split("\n").at(-1) ?? "";
+        const written = lines.trimEnd().split("\n");
+        const crash =
+            outcome === "exited" ? written.findLast((line) => line.startsWith(CRASH)) : undefined;
+        const last = crash ?? written.at(-1) ?? "";
         const output =
             log === undefined ? "read its lines above" : `its log '${log}' ends with '${last}'`;
 
@@ -578,7 +584,7 @@ export class MachineProcess {
         return MachineError.of(
             "START_BROKEN",
             outcome === "exited"
-                ? `machine exited while starting: ${output}`
+                ? `cannot start Destack: ${output}`
                 : `machine is still starting${dialog}: stop it with 'destack self stop', ${output}`,
             { cause },
         );

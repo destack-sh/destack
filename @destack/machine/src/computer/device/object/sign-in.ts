@@ -35,13 +35,20 @@ export const SignInState = schema.discriminatedUnion("kind", [
     /** The person enters a code at a page. */
     schema.object({ kind: schema.literal("enter"), url: schema.url(), userCode: schema.string() }),
     /** The sign-in waits for the code mailed to the person. */
-    schema.object({ kind: schema.literal("waiting"), email: schema.email() }),
+    schema.object({
+        kind: schema.literal("waiting"),
+        email: schema.email(),
+        /** Why the last code was refused, absent before one was. */
+        refusal: schema.enum(["wrong", "expired"]).exactOptional(),
+    }),
     /** The person answered the mailed code. */
     schema.object({
         kind: schema.literal("answered"),
         email: schema.email(),
         code: schema.string(),
     }),
+    /** The computer enrolls as the person, who is signed in. */
+    schema.object({ kind: schema.literal("enrolling") }),
     /** The person is signed in as a login. */
     schema.object({ kind: schema.literal("signedIn"), login: schema.identifier("login") }),
     /** The sign-in failed. */
@@ -80,7 +87,6 @@ export const signIn = defineObject(
         start: method.create({ fields: ["method"] }),
         /** Answer the code mailed to the person. */
         answer: method.mutation({
-            title: t.context("action")`Answer`,
             permission: "answer",
             input: schema.object({
                 /** The mailed code. */

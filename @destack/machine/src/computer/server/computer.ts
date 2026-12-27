@@ -34,7 +34,7 @@ import { type Publisher, RequestId, Scope, SyncError } from "@destack/sync";
 import { Machine } from "../../machine/index.ts";
 import { MachineError } from "../../error/index.ts";
 import { computer, type MachineEnrollment } from "../device/object/index.ts";
-import { SignInRunner } from "./sign-in.ts";
+import { SignInController } from "./sign-in.ts";
 import { ScopeReceiver } from "./scope.ts";
 import { MachineRunner } from "../../machine/runner.ts";
 import machinePackage from "../../package.ts";
@@ -198,7 +198,7 @@ export class ComputerServer {
                         follow: (_rows: unknown, following: Parameters<Machine["follow"]>[0]) =>
                             this.machine.follow(following),
                     },
-                    new SignInRunner(this.device, store).controller(),
+                    new SignInController(this.device, store).controller(),
                 ],
                 projections: [],
                 cursors: [],

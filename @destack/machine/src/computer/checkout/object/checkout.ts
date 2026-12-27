@@ -77,6 +77,8 @@ export const checkout = defineObject(
         /** Push the working tree to the checkout's reference, or HEAD to its branch. */
         push: method.mutation({
             title: t.context("action")`Push`,
+            success: t`${argument("objects")} pushed`,
+            failure: t`Could not push ${argument("objects")}`,
             permission: "push",
             input: schema.object({
                 /** The lease to write the repository, which the person takes from its forge. */

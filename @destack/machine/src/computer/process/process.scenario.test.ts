@@ -67,7 +67,7 @@ test("start on the ready socket", async () => {
         refused: [
             "INTERNAL_SERVER_ERROR",
             "START_BROKEN",
-            `machine exited while starting: its log '${join(exited, "machine.log")}' ends with ''`,
+            `cannot start Destack: its log '${join(exited, "machine.log")}' ends with ''`,
         ],
     });
 

@@ -13,7 +13,7 @@ import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
 import machinePackage from "../../package.ts";
 import signInHandler from "./object/sign-in.handler.ts";
 import { PEOPLE_PATH } from "./credential.ts";
-import { SignInRunner } from "../server/sign-in.ts";
+import { SignInController } from "../server/sign-in.ts";
 import { HOME, TestWorld } from "../../test/world.ts";
 import * as scenarios from "../../scenario/home.ts";
 
@@ -263,24 +263,36 @@ test("sign up through the machine", async () => {
     const code = codes.findLast((mailed) => mailed.email === email);
     await local.signIn.answer({ id, code: present(code, "the mailed code").otp }).predicted;
     await world.simulation.until(
-        async () => (await read()).kind !== "answered",
+        async () => (await read()).kind === "signedIn",
         SIGN_IN_MILLISECONDS,
     );
     const signedIn = await read();
 
-    // expect the wait for the mailed code, then the login the machine signed in
+    // expect the wait for the mailed code, then the login the machine signed in, each step logged
     const logins = await (await device.local()).login.findMany();
-    expect({ waiting, signedIn, logins: logins.map((login) => login.id) }).toEqual({
+    const logged = world.simulation.telemetry.logs
+        .filter(({ attributes }) => attributes["destack.id"] === id)
+        .map(({ eventName, attributes }) => [
+            eventName,
+            attributes["destack.sign_in.method"] ?? attributes["destack.sign_in.state"],
+        ]);
+    expect({ waiting, signedIn, logins: logins.map((login) => login.id), logged }).toEqual({
         waiting: { kind: "waiting", email },
         signedIn: { kind: "signedIn", login: logins[0]?.id },
         logins: [expect.any(String)],
+        logged: [
+            ["destack.sign_in.started", "signUp"],
+            ["destack.sign_in.advanced", "waiting"],
+            ["destack.sign_in.advanced", "enrolling"],
+            ["destack.sign_in.advanced", "signedIn"],
+        ],
     });
 });
 
 test("fail a sign-in the machine does not start", async () => {
     // leave every sign-in as its program started it
     const follow = vi
-        .spyOn(SignInRunner.prototype, "follow")
+        .spyOn(SignInController.prototype, "follow")
         .mockImplementation(async (_rows, { signal, synced }) => {
             synced();
             await waitAborted(signal);

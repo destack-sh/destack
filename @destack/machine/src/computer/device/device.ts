@@ -82,12 +82,14 @@ const SECOND_MILLISECONDS = 1000;
  * How long the machine may take in each state of a sign-in that waits for it, in milliseconds.
  *
  * Starting sends up to two requests that take seconds, and fails after 35 on a silent universe.
- * Finishing waits a minute for the machine to serve and one for the home's place.
+ * Answering sends the code in the same time, with four requests that take seconds together.
+ * Enrolling waits a minute for the machine to serve and one for the home's place.
  * The other two minutes are for its requests, about ten that take seconds together.
  */
 const SIGN_IN_MILLISECONDS: Partial<Record<SignInState["kind"], number>> = {
     starting: 60_000,
-    answered: 240_000,
+    answered: 60_000,
+    enrolling: 240_000,
 };
 
 /** The origin of a request before the package it goes to, never resolving (RFC 2606). */
@@ -600,7 +602,7 @@ export class ComputerDevice<
         const answer = async (code: string) => {
             await local.signIn.answer({ id, code }).predicted;
         };
-        const shown = new Set<string>();
+        let shown: number | undefined;
         const { clock } = this.environment;
         let limited: SignInState["kind"] | undefined;
         let timer: number | undefined;
@@ -608,7 +610,7 @@ export class ComputerDevice<
         const until =
             signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]);
         for await (const row of local.signIn.findFirst({ where: { id } }).watch(until)) {
-            const { state } = present(row, `sign-in ${id}`);
+            const { state, revision } = present(row, `sign-in ${id}`);
 
             // limit how long the machine works on each state
             if (state.kind !== limited) {
@@ -642,9 +644,9 @@ export class ComputerDevice<
             else if (state.kind === "failed") {
                 throw MachineError.of("SIGN_IN_DENIED", state.reason);
             }
-            // show a step the first time the machine writes it
-            else if (!shown.has(state.kind)) {
-                shown.add(state.kind);
+            // show each step the machine writes once
+            else if (revision !== shown) {
+                shown = revision;
                 await show(state, answer);
             }
         }

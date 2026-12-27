@@ -537,7 +537,7 @@ test("act as an agent as its editor", async () => {
         before: [
             "BAD_REQUEST",
             "CLIENT_INVALID",
-            "the token endpoint refused the request: unauthorized_client: impersonation is forbidden: needs permission 'impersonate'",
+            "impersonation is forbidden: needs permission 'impersonate'",
         ],
         after: [writer, [notes]],
     });
