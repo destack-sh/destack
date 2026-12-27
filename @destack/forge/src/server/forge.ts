@@ -336,13 +336,21 @@ export class Forge {
             throw ForgeError.of("PACKAGE_NOT_FOUND", `package at '${path}' not found`);
         }
 
+        // refuse a package the engine ships, whether or not it is published here
+        const full = `@${handle}/${name}`;
+        if (Object.hasOwn(this.#options.distribution.versions(), full)) {
+            throw ForgeError.of(
+                "PACKAGE_BLOCKED",
+                `cannot install package '${full}' from npm: comes with the engine`,
+            );
+        }
+
         // find the package of the name, and read it as the caller, concealing each refusal
         const snapshot = objects.database.snapshot();
         const reader: ClaimReader = {
             acquire: (shape, ttl) => objects.acquire(shape, ttl),
             read: (table) => snapshot.read(table),
         };
-        const full = `@${handle}/${name}`;
         const home = schema.identifier("space").parse(objects.scope);
         const found = (await Forge.find(full, reader, home)).package;
 
@@ -377,7 +385,7 @@ export class Forge {
             const [released] = await snapshot
                 .read(release.table)
                 .findMany({ where: { parent: { id: parentId }, version }, limit: 1 });
-            if (released === undefined) {
+            if (released === undefined || released.tarball === null) {
                 throw ForgeError.of("RELEASE_NOT_FOUND", `release '${version}' not found`);
             }
             const stored = await this.store.blobs.bytes(released.tarball);
@@ -387,7 +395,7 @@ export class Forge {
             });
         }
 
-        // answer the listing of each release new installs take, with its channels as dist-tags
+        // answer the listing of each archive new installs take, with its channels as dist-tags
         const parent = { id: parentId };
         const published = await snapshot
             .read(release.table)
@@ -402,12 +410,20 @@ export class Forge {
                     present(versions.get(each.release.id), "a channel's release"),
                 ]),
             ),
-            published.map((each) => ({
-                version: each.version,
-                listed: each.npm,
-                tarball: `${npm}/${full}/-/${name}-${each.version}.tgz`,
-                ...(each.deprecation === null ? {} : { deprecation: each.deprecation }),
-            })),
+            published.flatMap((each) =>
+                each.npm === null
+                    ? []
+                    : [
+                          {
+                              version: each.version,
+                              listed: each.npm,
+                              tarball: `${npm}/${full}/-/${name}-${each.version}.tgz`,
+                              ...(each.deprecation === null
+                                  ? {}
+                                  : { deprecation: each.deprecation }),
+                          },
+                      ],
+            ),
         );
 
         return Response.json(listing);

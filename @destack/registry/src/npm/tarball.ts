@@ -6,7 +6,7 @@ import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { type Digest, nth, Ordinal, schema } from "@destack/schema";
 import { RegistryError } from "../error/index.ts";
-import { NpmRelease } from "./packument.ts";
+import { type NpmArchive, NpmRelease } from "./packument.ts";
 
 /** The directory npm clients expect every file of a tarball below. */
 const ROOT = "package";
@@ -21,7 +21,7 @@ export const NpmTarball = {
         store: Pick<BuildStore, "image" | "get" | "contents" | "read" | "blobs">,
         image: Digest,
         { crypto, compression }: Pick<Environment, "crypto" | "compression">,
-    ): Promise<{ readonly digest: Digest; readonly listed: NpmRelease }> {
+    ): Promise<NpmArchive> {
         // read the version each of the root's requirements links
         const opened = await store.image(image);
         const links = Object.entries(BuildImage.links(opened, opened.root));
@@ -58,11 +58,11 @@ export const NpmTarball = {
 
         // stream the archive into the store, and hash the stored bytes as npm's subresource integrity
         const archive = Tarball.gzip(entriesOf(store, files, written, crypto), compression);
-        const digest = await store.blobs.write(archive);
-        const hash = new Uint8Array(await crypto.digest("SHA-512", store.blobs.read(digest)));
+        const tarball = await store.blobs.write(archive);
+        const hash = new Uint8Array(await crypto.digest("SHA-512", store.blobs.read(tarball)));
 
         return {
-            digest,
+            tarball,
             listed: {
                 manifest: NpmRelease.installed(manifest),
                 integrity: `sha512-${hash.toBase64()}`,

@@ -107,6 +107,48 @@ test("serve packages to npm", async () => {
     ]);
 });
 
+test("refuse npm clients a package the engine ships", async () => {
+    // ask for a package before its publish, and publish it, from a machine shipping it
+    const forge = await TestForge.open();
+    const { reader } = await fixtureBuild("answer");
+    await forge.home.restart({ builtins: [reader] });
+    const npm = `${forge.origin}${forgePackage.mounts.npm.path}`;
+    const ask = async (path: string) => {
+        const response = await as(forge, forge.owner)(new URL(`${npm}${path}`));
+        const body: unknown = await response.json();
+
+        return [response.status, body];
+    };
+    const before = await ask("/@example%2fanswer");
+    const { release } = await forge.publish(reader);
+
+    // release it without an archive, for the engines it runs on
+    expect([release.version, release.engine, release.npm, release.tarball]).toEqual([
+        "2026.9.0",
+        "*",
+        null,
+        null,
+    ]);
+
+    // answer its listing and its tarball alike, published or not, and never as not found
+    const blocked = {
+        defined: true,
+        code: "PRECONDITION_FAILED",
+        status: 412,
+        message: "cannot install package '@example/answer' from npm: comes with the engine",
+        domain: "@destack/forge",
+        reason: "PACKAGE_BLOCKED",
+    };
+    const after = await Promise.all(
+        ["/@example%2fanswer", "/@example/answer/-/answer-2026.9.0.tgz"].map(ask),
+    );
+    expect([before, ...after]).toEqual([
+        [412, blocked],
+        [412, blocked],
+        [412, blocked],
+    ]);
+});
+
 test("tag releases by channel", async () => {
     // publish a release on latest, then a newer one on next
     const forge = await TestForge.open();

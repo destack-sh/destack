@@ -21,7 +21,7 @@ import {
     PackageVersion,
 } from "@destack/package";
 import { Vocabulary } from "@destack/resource";
-import { NpmRelease } from "../npm/packument.ts";
+import { NpmArchive } from "../npm/packument.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The longest package name in an account: npm's 214 minus a 63 character handle, `@` and `/`. */
@@ -47,10 +47,8 @@ export const Candidate = schema.object({
     engine: schema.string(),
     /** Its root build's declarations, with their terms. */
     declarations: schema.array(graph.Declaration).readonly(),
-    /** What an npm client lists of the release: install fields and tarball hash. */
-    npm: NpmRelease,
-    /** The digest of the stored tarball npm clients download. */
-    tarball: Digest,
+    /** The archive npm clients install, absent for a package the engine ships. */
+    archive: NpmArchive.exactOptional(),
     /** How its root build presents the package, null for a library. */
     presentation: PackageDescription.pick({
         title: true,

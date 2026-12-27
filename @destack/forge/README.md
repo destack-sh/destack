@@ -131,7 +131,7 @@ export async function deprecate(
 ### npm clients
 
 The forge serves npm clients below its `/.npm` mount and a universe's identifier, read-only: a package's listing, and each release's sources as a tarball.
-A release stores its tarball and its listing entry at publish, and both requests serve them as stored.
+A release stores its tarball and its listing entry at publish, except for packages the engine ships, which npm clients cannot install.
 
 ```sh
 npm install @example/site --registry "https://destack.app/.npm/$UNIVERSE"

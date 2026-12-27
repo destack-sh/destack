@@ -173,15 +173,14 @@ async function prepare(
         await store.copyUp([...copies.values()]);
     }
 
-    // archive one package after another for npm clients, so only one reads its files ahead
+    // archive each package the engine does not ship for npm clients, one after another to bound memory
     const publications: Publication[] = [];
     for (const { image, publication } of checked) {
-        const { digest, listed } = await NpmTarball.write(store, image, context.environment);
-        const { release: candidate } = publication;
-        publications.push({
-            ...publication,
-            release: { ...candidate, npm: listed, tarball: digest },
-        });
+        const isShipped = distribution.release(publication.package.id) !== undefined;
+        const archived = isShipped
+            ? {}
+            : { archive: await NpmTarball.write(store, image, context.environment) };
+        publications.push({ ...publication, release: { ...publication.release, ...archived } });
     }
 
     return publications;
@@ -198,9 +197,7 @@ async function check(
 ): Promise<{
     readonly image: Digest;
     readonly builds: readonly Digest[];
-    readonly publication: Omit<Publication, "release"> & {
-        readonly release: Omit<Publication["release"], "npm" | "tarball">;
-    };
+    readonly publication: Publication;
 }> {
     // read the image's root build
     const { account, commit } = context.input;

@@ -34,10 +34,10 @@ export const release = defineObject(
             role: field.enum(PACKAGE_ROLES),
             /** The range of engines its root build runs on, `*` for every one. */
             engine: field.string(),
-            /** What an npm client lists of the release: install fields and tarball hash. */
-            npm: field.json(NpmRelease),
-            /** The stored tarball npm clients download: the release's sources. */
-            tarball: field.blob(),
+            /** What an npm client lists of the release, absent for a package the engine ships. */
+            npm: field.json(NpmRelease).optional(),
+            /** The stored tarball npm clients download, absent for a package the engine ships. */
+            tarball: field.blob().optional(),
             /** The full Git SHA-1 or SHA-256 commit identifier the release was built from. */
             commit: field.string(),
             /** The warning installers show for the release, absent while it is not deprecated. */
@@ -46,6 +46,15 @@ export const release = defineObject(
             yankedAt: field.time().optional(),
         },
         constraints: {
+            archive: {
+                kind: "check",
+                condition: {
+                    OR: [
+                        { npm: { isNotNull: true }, tarball: { isNotNull: true } },
+                        { npm: { isNull: true }, tarball: { isNull: true } },
+                    ],
+                },
+            },
             commit: {
                 kind: "check",
                 condition: {

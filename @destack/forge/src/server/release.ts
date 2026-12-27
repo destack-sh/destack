@@ -37,8 +37,11 @@ async function insert(
     await requireNextVersion(context, packed);
     await advance(context, packed);
 
-    // insert the release
-    return await next(context);
+    // insert the release, its archive as the stored tarball and its listing
+    const { archive } = packed;
+    const archived = archive === undefined ? {} : { npm: archive.listed, tarball: archive.tarball };
+
+    return await next(context.with({ input: { ...context.input, ...archived } }));
 }
 /** Read the release of the image's version, refusing one of another image or a yanked one. */
 async function existing(

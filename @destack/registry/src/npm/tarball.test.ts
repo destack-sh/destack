@@ -69,7 +69,7 @@ test("write an image's root build as an archive", async () => {
     // write it twice, and read the archive back
     const written = await NpmTarball.write(store, image, environment);
     const again = await NpmTarball.write(store, image, environment);
-    const archived = await store.blobs.bytes(written.digest);
+    const archived = await store.blobs.bytes(written.tarball);
     const read: [string, string][] = [];
     const archive = Pipe.through(new Blob([archived]).stream(), compression.decompress("gzip"));
     for await (const entry of Tarball.read(archive)) {
@@ -147,12 +147,12 @@ test("write equal archives however the files lie", async () => {
             }
             const root = await store.put(build);
             const image = await store.putImage(BuildImage.of(root, { [root]: {} }));
-            const { digest, listed } = await NpmTarball.write(store, image, environment);
-            const archived = await filesOf(store, digest, compression);
+            const { tarball, listed } = await NpmTarball.write(store, image, environment);
+            const archived = await filesOf(store, tarball, compression);
             archived.delete("package/package.json");
             archived.delete(`package/${PackageModule.path}`);
 
-            return { digest, listed, archived };
+            return { tarball, listed, archived };
         }),
     );
 

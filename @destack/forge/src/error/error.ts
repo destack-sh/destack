@@ -36,6 +36,7 @@ export const ForgeError = defineErrorFamily({
         CHANNEL_BLOCKED: {},
         CREDENTIAL_BLOCKED: {},
         DEPENDENCY_BLOCKED: {},
+        PACKAGE_BLOCKED: {},
         SECRET_TEXT_BLOCKED: {},
         VERSION_BLOCKED: {},
 

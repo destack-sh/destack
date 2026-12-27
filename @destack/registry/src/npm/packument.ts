@@ -1,4 +1,4 @@
-import { schema, Version, type JsonObject } from "@destack/schema";
+import { Digest, schema, Version, type JsonObject } from "@destack/schema";
 
 /** The header carrying the universe's npm address path, as X-Forwarded-Prefix. */
 export const NPM_PREFIX_HEADER = "x-forwarded-prefix";
@@ -38,6 +38,16 @@ export const NpmRelease = Object.assign(
 );
 /** What an npm client lists of a release. */
 export type NpmRelease = schema.Infer<typeof NpmRelease>;
+
+/** A release's stored tarball, with what an npm client lists of it. */
+export const NpmArchive = schema.object({
+    /** The digest of the stored tarball. */
+    tarball: Digest,
+    /** What an npm client lists of the release. */
+    listed: NpmRelease,
+});
+/** A release's stored tarball, with what an npm client lists of it. */
+export type NpmArchive = schema.Infer<typeof NpmArchive>;
 
 /** One release in a package's listing: its version, what npm lists of it, and its tarball. */
 export interface NpmVersion {
