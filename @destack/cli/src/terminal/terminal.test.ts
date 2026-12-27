@@ -81,8 +81,9 @@ test("paint swatches by depth", () => {
 });
 
 test("read an empty NO_COLOR as unset", () => {
-    expect(open(true, { NO_COLOR: "" }).line("done", PUBLISHED)).toBe(
-        open(true, {}).line("done", PUBLISHED),
+    const [empty, unset, set] = [{ NO_COLOR: "" }, {}, { NO_COLOR: "1" }].map((variables) =>
+        open(true, variables).line("done", PUBLISHED),
     );
-    expect(open(true, { NO_COLOR: "1" }).line("done", PUBLISHED)).toBe("  ✓  “Notes” published");
+
+    expect([empty, set]).toEqual([unset, "  ✓  “Notes” published"]);
 });
