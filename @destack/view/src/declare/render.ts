@@ -4,6 +4,28 @@ import { ViewError } from "../error/error.ts";
 import { OUTAGE_RETRY, OUTAGE_WAIT } from "@destack/environment";
 import { Failure } from "@destack/error";
 
+/** The name of the workload a build derives to render its package's views as their visitors. */
+export const VIEW_WORKLOAD = "view";
+
+/** The export of a server output running its view workload. */
+export const VIEW_EXPORT = `./workload/${VIEW_WORKLOAD}`;
+
+/** The module each view's page starts from, which the view build generates. */
+export const ViewEntry = {
+    /** The prefix of the generated modules rendering each view. */
+    prefix: "virtual:@destack/view/view/",
+
+    /** Read the generated module a view's page starts from, by the view's name. */
+    entrypoint(name: string): string {
+        return `${ViewEntry.prefix}${name}`;
+    },
+
+    /** Read the generated module exporting a client view's module, by the view's name. */
+    module(name: string): string {
+        return `${ViewEntry.prefix}${name}/module`;
+    },
+};
+
 /** The message a framed page sends its shell when it shows no app. */
 const frameFailure = schema.object({
     /** The method that tells of the failure. */
