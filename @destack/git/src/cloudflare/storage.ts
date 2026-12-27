@@ -31,21 +31,23 @@ const ArtifactsToken = schema.looseObject({
     expiresAt: schema.string().min(1),
 });
 
-// TODO #Incomplete: verify on the live service once access exists: handle disposal, name length limits, get right after create, Bearer leases for push and fetch
-/** An Artifacts namespace binding, with the methods of the Workers binding the storage calls. */
+// TODO #Incomplete: verify on the live service once access exists: name length limits, get right after create, Bearer leases for push and fetch
+/** An Artifacts namespace binding, whose answers its caller disposes, as Workers RPC requires. */
 export interface ArtifactsNamespace {
     /** Create a repository with HEAD on a branch, refusing a name in use with ALREADY_EXISTS. */
     readonly create: (
         name: string,
         options: { readonly setDefaultBranch: string },
-    ) => Promise<{ readonly name: string; readonly remote: string }>;
+    ) => Promise<Disposable & { readonly name: string; readonly remote: string }>;
     /** Open a repository's handle, refusing a missing one with NOT_FOUND. */
     readonly get: (name: string) => Promise<ArtifactsRepositoryHandle>;
     /** List a page of repositories, with the cursor of the next page while one follows. */
-    readonly list: (options: { readonly limit: number; readonly cursor?: string }) => Promise<{
-        readonly repos: readonly { readonly name: string }[];
-        readonly cursor?: string;
-    }>;
+    readonly list: (options: { readonly limit: number; readonly cursor?: string }) => Promise<
+        Disposable & {
+            readonly repos: readonly { readonly name: string }[];
+            readonly cursor?: string;
+        }
+    >;
     /** Delete a repository and its tokens, answering false for a missing one. */
     readonly delete: (name: string) => Promise<boolean>;
 }
@@ -53,12 +55,12 @@ export interface ArtifactsNamespace {
 /** A handle of one Artifacts repository. */
 export interface ArtifactsRepositoryHandle extends Disposable {
     /** Read the repository's description, with its credential-free Git remote. */
-    readonly info: () => Promise<{ readonly name: string; readonly remote: string }>;
+    readonly info: () => Promise<Disposable & { readonly name: string; readonly remote: string }>;
     /** Issue a Git token with a scope that lives for some seconds. */
     readonly createToken: (
         scope: "read" | "write",
         ttl: number,
-    ) => Promise<{ readonly plaintext: string; readonly expiresAt: string }>;
+    ) => Promise<Disposable & { readonly plaintext: string; readonly expiresAt: string }>;
 }
 
 /** Repositories stored in an Artifacts namespace binding, named below a prefix. */
@@ -119,7 +121,7 @@ export class ArtifactsStorage implements GitStorage {
             // create the repository under its name, answering an existing one's remote
             const name = ArtifactsStorage.name(this.#prefix, id);
             const options = { setDefaultBranch: GitReference.initial };
-            const answered = await this.#namespace
+            using answered = await this.#namespace
                 .create(name, options)
                 .catch(async (error: unknown) => {
                     if (
@@ -162,7 +164,7 @@ export class ArtifactsStorage implements GitStorage {
         const names: string[] = [];
         let cursor: string | undefined;
         do {
-            const page = await this.#namespace.list({
+            using page = await this.#namespace.list({
                 limit: LIST_LIMIT,
                 ...(cursor === undefined ? {} : { cursor }),
             });
@@ -193,10 +195,10 @@ export class ArtifactsStorage implements GitStorage {
         return this.#span("destack.git.open", async () => {
             // issue a token for the repository and mode at its remote
             using repository = await this.#namespace.get(ArtifactsStorage.name(this.#prefix, id));
-            const { remote } = ArtifactsRepository.parse(await repository.info());
-            const issued = ArtifactsToken.parse(
-                await repository.createToken(mode, TOKEN_TTL_SECONDS),
-            );
+            using described = await repository.info();
+            using token = await repository.createToken(mode, TOKEN_TTL_SECONDS);
+            const { remote } = ArtifactsRepository.parse(described);
+            const issued = ArtifactsToken.parse(token);
 
             // refuse an unreadable expiry
             const expiresAt = Date.parse(issued.expiresAt);

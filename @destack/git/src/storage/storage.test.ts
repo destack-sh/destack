@@ -166,8 +166,8 @@ test("manage Artifacts repositories", async () => {
         },
     ]);
 
-    // call exactly the binding's documented methods, disposing each handle, and read Git with the read token
-    expect([namespace.calls, fetched]).toEqual([
+    // call exactly the binding's documented methods, disposing each answer, and read Git with the read token
+    expect([namespace.calls, fetched, namespace.answered]).toEqual([
         [
             ["create", "git-site.repository-site", { setDefaultBranch: "main" }],
             ["create", "git-site.repository-site", { setDefaultBranch: "main" }],
@@ -186,6 +186,7 @@ test("manage Artifacts repositories", async () => {
             ["delete", "git-site.repository-site", false],
         ],
         [[`${created}/info/refs?service=git-upload-pack`, "Bearer art_v1_1?expires=1791000000"]],
+        new Set(),
     ]);
 });
 
@@ -245,7 +246,13 @@ test("provision Git storage", async () => {
     // destroy the first resource's repositories, listing pages of two
     namespace.calls.length = 0;
     await provision.destroy(record);
-    expect([placement, storage.provider, namespace.names(), namespace.calls]).toEqual([
+    expect([
+        placement,
+        storage.provider,
+        namespace.names(),
+        namespace.calls,
+        namespace.answered,
+    ]).toEqual([
         { reference: resource },
         "cloudflare-artifacts",
         [`${other}.repository-a`],
@@ -256,6 +263,7 @@ test("provision Git storage", async () => {
             ["delete", `${resource}.repository-b`, true],
             ["delete", `${resource}.repository-c`, true],
         ],
+        new Set(),
     ]);
 });
 
@@ -358,6 +366,8 @@ async function unreachable(request: Request): Promise<Response> {
 class TestArtifactsNamespace implements ArtifactsNamespace {
     /** The calls the storage made, in order. */
     readonly calls: unknown[][] = [];
+    /** The answers the storage has not disposed. */
+    readonly answered = new Set<object>();
     /** The repositories by name. */
     readonly #repositories = new Set<string>();
     /** The tokens issued so far. */
@@ -382,7 +392,7 @@ class TestArtifactsNamespace implements ArtifactsNamespace {
         this.#repositories.add(name);
         const created = this.#answers.rename ? "renamed" : name;
 
-        return { name: created, remote: TestArtifactsNamespace.remote(created) };
+        return this.#answer({ name: created, remote: TestArtifactsNamespace.remote(created) });
     }
 
     /** Open a repository's handle, refusing a missing one. */
@@ -396,6 +406,7 @@ class TestArtifactsNamespace implements ArtifactsNamespace {
         // issue tokens and record the handle's disposal
         const calls = this.calls;
         const answers = this.#answers;
+        const answer = this.#answer.bind(this);
         const issue = () => {
             this.#tokens += 1;
 
@@ -406,12 +417,12 @@ class TestArtifactsNamespace implements ArtifactsNamespace {
             info: async () => {
                 calls.push(["info"]);
 
-                return { name, remote: TestArtifactsNamespace.remote(name) };
+                return answer({ name, remote: TestArtifactsNamespace.remote(name) });
             },
             createToken: async (scope, ttl) => {
                 calls.push(["createToken", scope, ttl]);
 
-                return { plaintext: issue(), expiresAt: answers.expiresAt };
+                return answer({ plaintext: issue(), expiresAt: answers.expiresAt });
             },
             [Symbol.dispose]: () => {
                 calls.push(["dispose"]);
@@ -426,7 +437,9 @@ class TestArtifactsNamespace implements ArtifactsNamespace {
         const names = this.names();
         const repos = names.slice(start, start + 2).map((name) => ({ name }));
 
-        return start + 2 < names.length ? { repos, cursor: String(start + 2) } : { repos };
+        return this.#answer(
+            start + 2 < names.length ? { repos, cursor: String(start + 2) } : { repos },
+        );
     }
 
     /** Delete a repository, answering whether it existed. */
@@ -435,6 +448,20 @@ class TestArtifactsNamespace implements ArtifactsNamespace {
         this.calls.push(["delete", name, isDeleted]);
 
         return isDeleted;
+    }
+
+    /** Answer an object its caller disposes, as Workers RPC does. */
+    #answer<Value extends object>(value: Value): Value & Disposable {
+        const { answered } = this;
+        const answer = {
+            ...value,
+            [Symbol.dispose]: () => {
+                answered.delete(answer);
+            },
+        };
+        answered.add(answer);
+
+        return answer;
     }
 
     /** List the stored names in order. */
