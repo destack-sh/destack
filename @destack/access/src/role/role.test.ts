@@ -1,7 +1,7 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Scope } from "@destack/sync";
 import { and, asc, eq, type LogPosition, ne, Table, TABLE } from "@destack/db";
-import { type Snapshot, Transaction } from "@destack/db/database";
+import { ReadSet, type Snapshot, Transaction } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { nth, present, schema } from "@destack/schema";
 import {
@@ -37,6 +37,7 @@ import {
     team,
     teamTable,
 } from "../test/fixture.ts";
+import { AuthorizerCache } from "../authorizer/cache.ts";
 import { openFixture } from "../test/database.ts";
 import { TestAccess } from "../test/access.ts";
 import { listRows } from "../test/listing.ts";
@@ -173,6 +174,36 @@ async function openReadingRole() {
 
     return { database, permit, decide };
 }
+
+test("reuse cached roles at later positions until one changes", async () => {
+    // take a position, which a relationship passes
+    const { database, defineRole, relate } = await openRoleFixture();
+    const cache = new AuthorizerCache();
+    const at = async () => database.log.at(await database.log.position());
+    const personal = space.reference(Scope.universe.id, "personal");
+    const join = async (name: string) => {
+        const subject = principal.user.reference("universe", name);
+        await relate({ object: personal, relation: "member", subject });
+    };
+    await defineRole(1, []);
+    const snapshot = await at();
+    await join("dave");
+
+    // cache the space's roles as a read at the position records them
+    const tables = new Set<string>();
+    const reads = new ReadSet();
+    const recorded = snapshot.tracking(tables).recording(reads);
+    const rows = await recorded.read(accessRole).findMany({ where: { scope: "personal" } });
+    const roles = { rows, permissions: [], relationships: [] };
+    const isCached = await cache.putRoles("personal", roles, [...tables], reads, snapshot);
+
+    // read them after a commit that leaves the roles alone, and after another role
+    await join("erin");
+    const later = await cache.getRoles("personal", await at());
+    await defineRole(2, []);
+    const changed = await cache.getRoles("personal", await at());
+    expect([isCached, later, changed]).toEqual([true, roles, undefined]);
+});
 
 test("decide at a position before its commit wakes the watch", async () => {
     // decide twice at the head, which caches the role

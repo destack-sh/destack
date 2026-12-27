@@ -1,6 +1,7 @@
 import {
     type Change,
     DatabaseError,
+    LOG_TABLES,
     type LogPosition,
     type Select,
     type RecordImage,
@@ -196,10 +197,16 @@ export class AuthorizerCache {
         limit: number,
         key: string,
         value: Value,
-        tables: readonly string[],
+        touched: readonly string[],
         reads: ReadSet,
         snapshot: Snapshot,
     ): Promise<boolean> {
+        // leave out the log's tables, which a read at a position goes through
+        const tables =
+            snapshot.position === undefined
+                ? touched
+                : touched.filter((table) => !LOG_TABLES.includes(table));
+
         // take the head and versions before reading the log, and the earliest position the reads may date from
         const { database } = snapshot;
         const { commits } = database.state;
