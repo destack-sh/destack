@@ -100,6 +100,7 @@ async function open(resource = CALENDAR, resources?: string[]) {
             scope,
             parent: connection.reference(scope, id),
             borrower: app,
+            installation: app,
             object: app,
             scopes,
             ...given,
@@ -266,6 +267,7 @@ test("refuse to lend an account of a company", async () => {
         scope: company.scope,
         parent: connection.reference(company.scope, id),
         borrower: app,
+        installation: app,
         object: app,
         scopes: [],
     });

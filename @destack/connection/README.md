@@ -233,7 +233,7 @@ export async function disconnect(
 ### Loans
 
 A person connects an account once in their own home, and a `loan` lets one app of another space use it for one object.
-A company's connection cannot be lent, as a loan is for a person's own account.
+The `borrower` leases the credential for the `installation`: `@destack/bridge` borrows for a calendar app, and any other app borrows for itself.
 
 ```ts
 import type connectionPackage from "@destack/connection/client";
@@ -251,13 +251,15 @@ export async function lend(
         scope: account.scope,
         parent: account,
         borrower: app,
+        installation: app,
         object: calendar,
         scopes: ["calendar.events"],
     });
 }
 ```
 
-The app calls `loan.lease` for the current credential, and each lease requires that the person is in the app's space and that the account has the `scopes`.
+A company's connection cannot be lent, as a loan is for a person's own account.
+The borrower calls `loan.lease` for the current credential, and each lease requires that the person is in the app's space and that the account has the `scopes`.
 
 | What happens                                         | What the loan does                   |
 | ---------------------------------------------------- | ------------------------------------ |

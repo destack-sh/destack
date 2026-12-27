@@ -14,10 +14,11 @@ export const loan = defineObject(
         title: t`${plural(argument("count"), { one: "loan", other: "loans" })}`,
         fields: {
             /** The installation that borrows it, in any space. */
-            borrower: field
+            borrower: field.subject(principal.installation).immutable().relate("borrower").hidden(),
+            /** The installation it is for, the borrower itself for its own use. */
+            installation: field
                 .subject(principal.installation)
                 .immutable()
-                .relate("borrower")
                 .labeled(t.context("label")`app`),
             /** The person it borrows for. */
             person: field
@@ -26,7 +27,7 @@ export const loan = defineObject(
                 .immutable()
                 .relate("person")
                 .labeled(t.context("label")`person`),
-            /** The object it is for, such as a followed calendar. */
+            /** The object it is for, such as a bridge's installation. */
             object: field.json(ObjectReference).immutable().hidden(),
             /** The scopes it needs of the connection. */
             scopes: field
@@ -66,7 +67,7 @@ export const loan = defineObject(
         /** Lend a connection to an installation for the caller. */
         create: method.create({
             permission: "write",
-            fields: ["borrower", "object", "scopes", "resource"],
+            fields: ["borrower", "installation", "object", "scopes", "resource"],
             isPredicted: false,
         }),
         /** Record that its person was found in the borrower's space, as the connection package. */
