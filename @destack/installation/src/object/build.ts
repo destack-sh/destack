@@ -212,7 +212,6 @@ export const build = defineObject(
         update: method.update({ visibility: "package" }),
         /** Push the succeeded build's files to the forge of its package's account. */
         push: method.mutation({
-            title: t.context("action")`Push`,
             permission: "push",
             input: schema.object({
                 /** The account publishing the build's package. */
@@ -224,6 +223,8 @@ export const build = defineObject(
         /** Publish the succeeded build and its unpublished dependencies for the caller. */
         publish: method.mutation({
             title: t.context("action")`Publish`,
+            success: t`${argument("objects")} published`,
+            failure: t`Could not publish ${argument("objects")}`,
             icon: "upload",
             permission: "push",
             input: schema.object({

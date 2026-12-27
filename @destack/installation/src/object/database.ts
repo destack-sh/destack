@@ -39,6 +39,8 @@ export const database = defineObject(
             icon: "trash-x",
             permission: "manage",
             question: t`Delete the app’s data from ${argument("objects")}?`,
+            success: t`Data deleted from ${argument("objects")}`,
+            failure: t`Could not delete the data from ${argument("objects")}`,
             input: schema.object({
                 /** The package to purge. */
                 packageId: PackageId,

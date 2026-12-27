@@ -234,6 +234,21 @@ const STALLS: ReadonlyMap<string, "PLAN_BLOCKED" | "RELEASE_UNAVAILABLE" | "SETT
         ["WaitingForSettings", "SETTINGS_BLOCKED"],
     ]);
 
+/** What an installation waits for, by the reason. */
+const WAITS: Readonly<Record<string, Message>> = {
+    WaitingForBuild: t`Building the app.`,
+    WaitingForImage: t`Downloading the app.`,
+    WaitingForResources: t`Preparing its data.`,
+    WaitingForSpace: t`Starting the app.`,
+    WaitingForHost: t`Starting the app it belongs to.`,
+    WaitingForMachine: t`Starting the app.`,
+    [AWAITING_APPROVAL]: t`An owner of the space has to approve the app.`,
+    WaitingForChannel: t`This app has no version yet.`,
+    WaitingForRelease: t`This version is not published yet.`,
+    WaitingForEngine: t`This app needs a newer version of Destack.`,
+    WaitingForSettings: t`Some settings of the app are missing.`,
+};
+
 /** What a machine deploys installations on. */
 export const InstallationMachine = schema.object({
     /** The names of its runtimes, in preference order. */
@@ -535,8 +550,16 @@ export const installation = defineObject(
             controlled({
                 approval: true,
                 conditions: {
-                    [DEPLOYED_CONDITION]: DEPLOY_CONTROLLER,
-                    [PLANNED_CONDITION]: PLAN_CONTROLLER,
+                    [PLANNED_CONDITION]: {
+                        controller: PLAN_CONTROLLER,
+                        title: t.context("label")`Plan`,
+                        reasons: WAITS,
+                    },
+                    [DEPLOYED_CONDITION]: {
+                        controller: DEPLOY_CONTROLLER,
+                        title: t.context("label")`Setup`,
+                        reasons: WAITS,
+                    },
                 },
                 finalizers: [DEPLOY_CONTROLLER, PLAN_CONTROLLER],
                 stalls: [...STALLS.keys()],
@@ -549,6 +572,9 @@ export const installation = defineObject(
         list: method.list(),
         create: method.create({
             title: t.context("action")`Add`,
+            question: t`Add ${argument("objects")}?`,
+            success: t`${argument("objects")} added`,
+            failure: t`Could not add ${argument("objects")}`,
             fields: [
                 "packageId",
                 "name",
@@ -575,24 +601,24 @@ export const installation = defineObject(
             ],
         }),
         delete: method.delete({
-            title: t.context("action")`Uninstall`,
-            question: t`Uninstall ${argument("objects")} from ${argument("space")}?`,
+            title: t.context("action")`Remove`,
+            question: t`Remove ${argument("objects")} from ${argument("space")}?`,
             description: t`Your data stays in the space.`,
-            success: t`${argument("objects")} uninstalled`,
-            failure: t`Could not uninstall ${argument("objects")}`,
-            event: t`uninstalled ${argument("objects")}`,
+            success: t`${argument("objects")} removed`,
+            failure: t`Could not remove ${argument("objects")}`,
+            event: t`removed ${argument("objects")}`,
         }),
 
         /** Uninstall the installation and delete its data. */
         purge: method.mutation({
-            title: t.context("action")`Uninstall and delete data`,
+            title: t.context("action")`Remove and delete data`,
             icon: "trash",
             permission: "purge",
-            question: t`Uninstall ${argument("objects")} from ${argument("space")} and delete its data?`,
+            question: t`Remove ${argument("objects")} from ${argument("space")} and delete its data?`,
             description: t`You cannot undo this.`,
-            success: t`${argument("objects")} uninstalled`,
-            failure: t`Could not uninstall ${argument("objects")}`,
-            event: t`uninstalled ${argument("objects")} and deleted its data`,
+            success: t`${argument("objects")} removed`,
+            failure: t`Could not remove ${argument("objects")}`,
+            event: t`removed ${argument("objects")} and deleted its data`,
             isDestructive: true,
             isPredicted: false,
             isUndoable: false,
@@ -608,6 +634,8 @@ export const installation = defineObject(
         /** Target the revision of what the installation follows and apply what its plan allows. */
         reconcile: method.mutation({
             title: t.context("action")`Reconcile`,
+            success: t`Setup of ${argument("objects")} started again`,
+            failure: t`Could not start the setup of ${argument("objects")} again`,
             permission: "apply",
             input: schema.object({
                 /** The space's build to target, absent to take the build of what it follows. */
@@ -619,7 +647,6 @@ export const installation = defineObject(
 
         /** Apply the revision it targets: grant, bind and deploy it, or drain and remove it. */
         deploy: method.mutation({
-            title: t.context("action")`Deploy`,
             permission: "apply",
             visibility: "package",
             input: schema.object({}),
@@ -628,7 +655,6 @@ export const installation = defineObject(
 
         /** Record what its checkout's server serves or saves, or its failure. */
         declare: method.mutation({
-            title: t.context("action")`Declare`,
             permission: "control",
             input: schema.discriminatedUnion("outcome", [
                 schema.object({
@@ -652,7 +678,6 @@ export const installation = defineObject(
 
         /** Record the image of the host's release it follows now. */
         follow: method.mutation({
-            title: t.context("action")`Follow`,
             permission: "write",
             visibility: "package",
             input: schema.object({
@@ -663,7 +688,6 @@ export const installation = defineObject(
 
         /** Apply an approved plan by its digest. */
         apply: method.mutation({
-            title: t.context("action")`Apply`,
             permission: "apply",
             visibility: "installation",
             input: schema.object({

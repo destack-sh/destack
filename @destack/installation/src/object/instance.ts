@@ -89,7 +89,6 @@ export const instance = defineObject(
         delete: method.delete({ visibility: "package" }),
         /** Record an instance stopped, as its machine's instance controller decides. */
         stop: method.mutation({
-            title: t.context("action")`Stop`,
             permission: "write",
             visibility: "package",
         }),

@@ -93,7 +93,6 @@ export const transfer = defineObject(
 
         /** Fence the space against writes as its target, answering where its database stands. */
         fence: method.mutation({
-            title: t.context("action")`Fence`,
             permission: "receive",
             prepared: Fence,
             output: Fence,
@@ -101,7 +100,6 @@ export const transfer = defineObject(
 
         /** Snapshot a resource of the space for the target's recipient key. */
         snapshot: method.mutation({
-            title: t.context("action")`Snapshot`,
             permission: "receive",
             input: schema.object({
                 /** The resource to snapshot. */
@@ -118,13 +116,14 @@ export const transfer = defineObject(
         /** Cancel the transfer as its source machine or one who may create transfers. */
         cancel: method.mutation({
             title: t.context("action")`Cancel`,
+            success: t`${argument("objects")} canceled`,
+            failure: t`Could not cancel ${argument("objects")}`,
             permission: "write",
             prepared: Placement,
         }),
 
         /** Record as the target a transfer's success once it took the space over. */
         complete: method.mutation({
-            title: t.context("action")`Complete`,
             permission: "write",
             visibility: "package",
         }),

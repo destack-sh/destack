@@ -2,28 +2,16 @@
     "package": "package-01a0c80b-614e-739c-9b50-70e5119010b1",
     "locale": "nl",
     "messages": {
+        "10kuzsucjannj": {
+            "source": "{$objects} removed",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} verwijderd"
+        },
         "13zd1ppfrrxu7": {
             "source": "installation",
             "context": "label",
             "locations": ["src/object/deployment.ts", "src/object/revision.ts"],
             "translation": "installatie"
-        },
-        "148sekla62afk": {
-            "source": "Uninstall {$objects} from {$space}?",
-            "locations": ["src/object/installation.ts"],
-            "translation": "{$objects} verwijderen uit {$space}?"
-        },
-        "14qqswnjag2cm": {
-            "source": "Abort upload",
-            "context": "action",
-            "locations": ["src/object/bucket.ts"],
-            "translation": "Upload afbreken"
-        },
-        "166vj1833ibqt": {
-            "source": "Push",
-            "context": "action",
-            "locations": ["src/object/build.ts"],
-            "translation": "Pushen"
         },
         "18cv2c7hy52dq": {
             "source": [
@@ -51,12 +39,6 @@
             "locations": ["src/object/route.ts"],
             "translation": ".input {$count :number} .match $count one {{route}} * {{routes}}"
         },
-        "1b54sougwof5f": {
-            "source": "Apply",
-            "context": "action",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Toepassen"
-        },
         "1bkannibfm60y": {
             "source": [
                 ".input {$count :number}",
@@ -67,16 +49,21 @@
             "locations": ["src/object/installation.ts"],
             "translation": ".input {$count :number} .match $count one {{installatie}} * {{installaties}}"
         },
+        "1c2el92qr00d9": {
+            "source": "Starting the app it belongs to.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "De app waar het bij hoort wordt gestart."
+        },
+        "1dgls4tadfdcd": {
+            "source": "Could not remove {$objects}",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} kon niet worden verwijderd"
+        },
         "1dm8yms5a2hw7": {
             "source": "Trusted",
             "context": "option",
             "locations": ["src/object/installation.ts"],
             "translation": "Vertrouwd"
-        },
-        "1dtm0v3ncosks": {
-            "source": "uninstalled {$objects} and deleted its data",
-            "locations": ["src/object/installation.ts"],
-            "translation": "heeft {$objects} gedeïnstalleerd en de gegevens gewist"
         },
         "1fpw0xfngh3zf": {
             "source": [
@@ -87,6 +74,16 @@
             ],
             "locations": ["src/object/dependency.ts"],
             "translation": ".input {$count :number} .match $count one {{afhankelijkheid}} * {{afhankelijkheden}}"
+        },
+        "1gnr2helqr889": {
+            "source": "Downloading the app.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "De app wordt gedownload."
+        },
+        "1iewifm201d5p": {
+            "source": "Preparing its data.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "De gegevens worden voorbereid."
         },
         "1ioet1jph7jom": {
             "source": "Delete data",
@@ -104,11 +101,27 @@
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{module}} * {{modules}}"
         },
+        "1jw5upe4zipxr": {
+            "source": "Starting the app.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "De app wordt gestart."
+        },
+        "1kcnzvsyaa7b7": {
+            "source": "Add {$objects}?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} toevoegen?"
+        },
         "1oowtgrqulo5t": {
             "source": "Open",
             "context": "action",
             "locations": ["src/object/bucket.ts", "src/object/installation.ts"],
             "translation": "Openen"
+        },
+        "1pieubsayn56o": {
+            "source": "Plan",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Plan"
         },
         "1ppxm7xv0lirm": {
             "source": "List files",
@@ -121,12 +134,6 @@
             "context": "action",
             "locations": ["src/object/installation.ts"],
             "translation": "Toevoegen"
-        },
-        "1s1dmnxioyu4l": {
-            "source": "Snapshot",
-            "context": "action",
-            "locations": ["src/object/transfer.ts"],
-            "translation": "Snapshot maken"
         },
         "1sbls12tj6exu": {
             "source": [
@@ -143,6 +150,16 @@
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "pakket"
+        },
+        "1tjg3rmvtipka": {
+            "source": "Files removed from {$objects}",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Bestanden uit {$objects} verwijderd"
+        },
+        "1v9g0m903zvta": {
+            "source": "{$objects} canceled",
+            "locations": ["src/object/transfer.ts"],
+            "translation": "{$objects} geannuleerd"
         },
         "1vak460upjtip": {
             "source": "status",
@@ -161,6 +178,11 @@
             "locations": ["src/object/installation.ts"],
             "translation": "huidig"
         },
+        "20bcxnufc0evu": {
+            "source": "Setup of {$objects} started again",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Instellen van {$objects} opnieuw gestart"
+        },
         "23iohwd5fqpe5": {
             "source": "build",
             "context": "label",
@@ -177,6 +199,16 @@
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{catalogus}} * {{catalogi}}"
         },
+        "246ukd7gays8v": {
+            "source": "Could not cancel {$objects}",
+            "locations": ["src/object/transfer.ts"],
+            "translation": "{$objects} kon niet worden geannuleerd"
+        },
+        "25bryllehzbe3": {
+            "source": "removed {$objects}",
+            "locations": ["src/object/installation.ts"],
+            "translation": "heeft {$objects} verwijderd"
+        },
         "27127icjsfsnn": {
             "source": "Isolated",
             "context": "option",
@@ -189,27 +221,20 @@
             "locations": ["src/object/deployment.ts"],
             "translation": "geactiveerd"
         },
-        "2bopdh8w6he4d": {
-            "source": "Could not uninstall {$objects}",
-            "locations": ["src/object/installation.ts"],
-            "translation": "{$objects} kon niet worden gedeïnstalleerd"
+        "2b6ose7m3bvgq": {
+            "source": "Could not publish {$objects}",
+            "locations": ["src/object/build.ts"],
+            "translation": "{$objects} kon niet worden gepubliceerd"
+        },
+        "2bkbfse5wx7gr": {
+            "source": "Could not remove the files from {$objects}",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "De bestanden uit {$objects} konden niet worden verwijderd"
         },
         "2d79rasdetgmm": {
             "source": "Fill in the app’s settings to open it.",
             "locations": ["src/error/error.ts"],
             "translation": "Vul de instellingen van de app in om die te openen."
-        },
-        "2deiqcpe4hxpd": {
-            "source": "Uninstall",
-            "context": "action",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Deïnstalleren"
-        },
-        "2do8qbt69y5zq": {
-            "source": "Deploy",
-            "context": "action",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Deployen"
         },
         "2f1jzdwoiiptp": {
             "source": "deployed",
@@ -217,16 +242,15 @@
             "locations": ["src/object/installation.ts"],
             "translation": "geïmplementeerd"
         },
+        "2fln8q7kfhojz": {
+            "source": "Building the app.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "De app wordt gebouwd."
+        },
         "2hrgk1cgw4hk8": {
             "source": "Publish your builds under your account",
             "locations": ["src/package.ts"],
             "translation": "Je builds publiceren onder je account"
-        },
-        "2hy9spw7n01lk": {
-            "source": "Follow",
-            "context": "action",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Volgen"
         },
         "2i0tviouidp9r": {
             "source": "title",
@@ -261,16 +285,15 @@
             "locations": ["src/package.ts"],
             "translation": "Apps in deze space installeren, bijwerken en deïnstalleren"
         },
+        "2o0tyjwb05i4t": {
+            "source": "This app has no version yet.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Deze app heeft nog geen versie."
+        },
         "2oeb6r5ruy6": {
             "source": "Install apps in a space with their dependencies, and apply their resources, bindings and deployments.",
             "locations": ["src/package.ts"],
             "translation": "Installeer apps in een space met hun afhankelijkheden en pas hun resources, bindingen en deployments toe."
-        },
-        "2on61jqi56j9a": {
-            "source": "Fence",
-            "context": "action",
-            "locations": ["src/object/transfer.ts"],
-            "translation": "Afschermen"
         },
         "2oy8fyg3032ec": {
             "source": "name",
@@ -290,16 +313,40 @@
             "locations": ["src/object/installation.ts"],
             "translation": "gewenst"
         },
-        "2rpxvv71cfqsa": {
-            "source": "Complete",
-            "context": "action",
-            "locations": ["src/object/transfer.ts"],
-            "translation": "Voltooien"
+        "2qsaek9qs3l2o": {
+            "source": "Could not start the setup of {$objects} again",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Het instellen van {$objects} kon niet opnieuw worden gestart"
+        },
+        "2sseo5qnrxb1": {
+            "source": "Could not delete the data from {$objects}",
+            "locations": ["src/object/database.ts"],
+            "translation": "De gegevens uit {$objects} konden niet worden verwijderd"
         },
         "2ujc11vbxrma1": {
             "source": "The app could not be updated.",
             "locations": ["src/error/error.ts"],
             "translation": "De app kon niet worden bijgewerkt."
+        },
+        "2urwvby0gbd2m": {
+            "source": "Data deleted from {$objects}",
+            "locations": ["src/object/database.ts"],
+            "translation": "Gegevens uit {$objects} verwijderd"
+        },
+        "2vjnhm6e7qyzx": {
+            "source": "This app needs a newer version of Destack.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Deze app heeft een nieuwere versie van Destack nodig."
+        },
+        "2voi0clzb279q": {
+            "source": "Could not add {$objects}",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} kon niet worden toegevoegd"
+        },
+        "2was9p73501d9": {
+            "source": "{$objects} published",
+            "locations": ["src/object/build.ts"],
+            "translation": "{$objects} gepubliceerd"
         },
         "2y7so7vemytqy": {
             "source": [
@@ -334,21 +381,16 @@
             "locations": ["src/object/installation.ts"],
             "translation": "updates"
         },
-        "3637yuwal6yv8": {
-            "source": "{$objects} uninstalled",
+        "36ivjcil32ey6": {
+            "source": "This version is not published yet.",
             "locations": ["src/object/installation.ts"],
-            "translation": "{$objects} gedeïnstalleerd"
+            "translation": "Deze versie is nog niet gepubliceerd."
         },
         "36kqa7e3ry4c0": {
             "source": "Publish",
             "context": "action",
             "locations": ["src/object/build.ts"],
             "translation": "Publiceren"
-        },
-        "38x4ga2jez26a": {
-            "source": "Uninstall {$objects} from {$space} and delete its data?",
-            "locations": ["src/object/installation.ts"],
-            "translation": "{$objects} verwijderen uit {$space} en de gegevens wissen?"
         },
         "398fd57yisprc": {
             "source": "The app’s new version does not fit the data in this space.",
@@ -371,12 +413,6 @@
             "locations": ["src/object/deployment.ts"],
             "translation": "buiten gebruik"
         },
-        "3cu0h82nrh9gi": {
-            "source": "Create upload",
-            "context": "action",
-            "locations": ["src/object/bucket.ts"],
-            "translation": "Upload maken"
-        },
         "3dex8danko8d9": {
             "source": "Stack",
             "context": "title",
@@ -388,11 +424,6 @@
             "context": "label",
             "locations": ["src/object/deployment.ts"],
             "translation": "workload"
-        },
-        "3kivf23u6j48m": {
-            "source": "uninstalled {$objects}",
-            "locations": ["src/object/installation.ts"],
-            "translation": "heeft {$objects} gedeïnstalleerd"
         },
         "3likbb8dq1bo2": {
             "source": [
@@ -445,23 +476,10 @@
                 "* {{databasestatussen}}"
             ]
         },
-        "3tx7wlepg89k5": {
-            "source": "Uninstall and delete data",
-            "context": "action",
+        "3swt9dkjsoi2b": {
+            "source": "An owner of the space has to approve the app.",
             "locations": ["src/object/installation.ts"],
-            "translation": "Deïnstalleren en gegevens wissen"
-        },
-        "3u7llg40vupbx": {
-            "source": "Stop",
-            "context": "action",
-            "locations": ["src/object/instance.ts"],
-            "translation": "Stoppen"
-        },
-        "4126m23xcrur": {
-            "source": "Complete upload",
-            "context": "action",
-            "locations": ["src/object/bucket.ts"],
-            "translation": "Upload voltooien"
+            "translation": "Een eigenaar van de ruimte moet de app goedkeuren."
         },
         "7if66wxqcr2q": {
             "source": [
@@ -497,11 +515,16 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Bestand lezen"
         },
-        "913nfw92dmkt": {
-            "source": "Declare",
+        "8zftulto2wnd": {
+            "source": "Remove and delete data",
             "context": "action",
             "locations": ["src/object/installation.ts"],
-            "translation": "Declareren"
+            "translation": "Verwijderen en gegevens wissen"
+        },
+        "93li46qpv78y": {
+            "source": "Remove {$objects} from {$space} and delete its data?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} verwijderen uit {$space} en de gegevens wissen?"
         },
         "albldwohw2fg": {
             "source": [
@@ -529,6 +552,16 @@
             "locations": ["src/error/error.ts"],
             "translation": "De app is niet gestart. Destack probeert het zo opnieuw."
         },
+        "bx4wbb5128eh": {
+            "source": "{$objects} added",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} toegevoegd"
+        },
+        "c8wdddtzeclf": {
+            "source": "removed {$objects} and deleted its data",
+            "locations": ["src/object/installation.ts"],
+            "translation": "heeft {$objects} verwijderd en de gegevens gewist"
+        },
         "cya7m9m0glqm": {
             "source": [
                 ".input {$count :number}",
@@ -538,6 +571,12 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{herstel}} * {{herstellingen}}"
+        },
+        "fr37jmznqct4": {
+            "source": "Setup",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Instellen"
         },
         "g0htjesqnk0y": {
             "source": [
@@ -559,6 +598,11 @@
             "source": "The app has no release yet.",
             "locations": ["src/error/error.ts"],
             "translation": "De app heeft nog geen release."
+        },
+        "njjprra4h51c": {
+            "source": "Remove {$objects} from {$space}?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} verwijderen uit {$space}?"
         },
         "q0uab499m9j0": {
             "source": [
@@ -592,10 +636,15 @@
             "locations": ["src/object/installation.ts"],
             "translation": "bovenliggend item"
         },
+        "t9494yxcdq83": {
+            "source": "Some settings of the app are missing.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Enkele instellingen van de app ontbreken."
+        },
         "u3wuxywryzd1": {
             "source": "Remove",
             "context": "action",
-            "locations": ["src/object/bucket.ts"],
+            "locations": ["src/object/bucket.ts", "src/object/installation.ts"],
             "translation": "Verwijderen"
         },
         "valegblxfj3s": {
