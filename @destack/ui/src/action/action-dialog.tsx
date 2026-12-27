@@ -262,12 +262,12 @@ const styles = style.create({
         flexDirection: "column",
         rowGap: space[1],
     },
-    // a creation's icon beside its title
+    // a creation's icon above its title, as on the object's page
     title: {
         display: "flex",
-        // align the icon with the title above a problem
-        alignItems: { default: "center", ":has([data-slot=field-error])": "flex-start" },
-        columnGap: space[2],
+        flexDirection: "column",
+        alignItems: "flex-start",
+        rowGap: space[2],
     },
     // a creation's title, typed as a heading without a box
     heading: {
