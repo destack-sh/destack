@@ -117,7 +117,7 @@ export class PlatformBuild implements AsyncDisposable {
     readonly #opened: AsyncDisposableStack;
 
     /** Keep the releases, images and bundles, and what closes the store. */
-    private constructor(
+    constructor(
         opened: AsyncDisposableStack,
         store: LocalBuildStore,
         releases: ReadonlyMap<string, BuildReader>,
@@ -647,13 +647,14 @@ export class PlatformBuild implements AsyncDisposable {
         const staging = join(directory, `${ASSETS_STAGING}.${process.id}`);
         const images = [...this.images.values()];
 
-        // start from the last layer, whose files the write keeps, as the end removes it anyway
+        // start from a copy of the last layer, whose files the write keeps
         await files.mkdir(directory, { recursive: true });
+        await files.remove(staging, { recursive: true, force: true });
         const last = (await files.readDirectory(directory)).find(
             (entry) => !entry.name.startsWith(ASSETS_STAGING),
         );
         if (last !== undefined) {
-            await files.rename(join(directory, last.name), staging);
+            await files.copy(join(directory, last.name), staging);
         }
 
         // write the layer over it, which writes only its missing files, then remove what it no longer lists
