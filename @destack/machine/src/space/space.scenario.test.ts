@@ -368,7 +368,7 @@ test("serve once bound, leaving out a refused build", async () => {
         image === release.image ? notes : space.root(packageId, image);
     const served = async () =>
         (await space.installations(open)).installed
-            .map((entry) => [entry.installation.id, entry.declarations.map((each) => each.name)])
+            .map((entry) => [entry.installation.id, entry.revisionId])
             .toSorted(([left], [right]) => String(left).localeCompare(String(right)));
 
     // serve nothing while the notes' targets are not bound, though main applied their tables
@@ -422,11 +422,11 @@ test("serve once bound, leaving out a refused build", async () => {
     const unborn = await served();
 
     // serve the space's Home throughout, and notes once bound
-    const homed = [home.id, []];
+    const homed = [home.id, home.current?.id];
     expect({ unbound, applied, waiting, failing, unborn }).toEqual({
         unbound: [homed],
-        applied: [[ids.notes, ["note"]], homed],
-        waiting: [[ids.notes, ["note"]], homed],
+        applied: [[ids.notes, revision], homed],
+        waiting: [[ids.notes, revision], homed],
         failing: { installed: [home.id], failed: [[ids.notes, refused]] },
         unborn: [],
     });
