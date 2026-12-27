@@ -40,7 +40,7 @@ const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> 
 const NATIVE_FILE = /\.(?:node|dylib|dll|so(?:\.\d+)*)$/u;
 
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 25;
+export const LAYER_CACHE_KEY = 26;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -88,6 +88,11 @@ export const BuildLayerIndex = schema.object({
     releases: schema.array(Digest),
     /** Each shipped image, by its digest. */
     images: schema.record(Digest, BuildImage),
+    /** The host an app's images link to: its builds by package name, and each build's links. */
+    host: schema.object({
+        builds: schema.record(schema.string(), Digest),
+        links: BuildImage.shape.builds,
+    }),
     /** The shipped bundles, each with its link. */
     bundles: schema.array(BuildLayerBundle),
     /** The browser bundles of earlier layers which open pages still load, each with its end. */
@@ -237,6 +242,8 @@ export class BuildLayer {
     readonly #references: Uint8Array;
     /** The digest of the index naming the builds the layer ships, absent for an empty layer. */
     readonly digest: Digest | undefined;
+    /** The host of the builtins the layer ships, which links an app's images to them. */
+    readonly host: BuildHost;
     /** The parsed lists of the layer's builds, shared by every reader of them. */
     readonly lists = new BuildListCache();
     /** The manifests' bytes of the layer's builds, each read once. */
@@ -245,8 +252,6 @@ export class BuildLayer {
     readonly #manifests = new Map<Digest, Promise<BuildManifest>>();
     /** The values derived from the layer's files, by the file's digest, then by deriver. */
     readonly #derived = new Map<Digest, WeakMap<object, Promise<unknown>>>();
-    /** The host of the builtins the layer ships, read once. */
-    #host: Promise<BuildHost> | undefined;
 
     /** Create a layer from where its files lie and its index. */
     private constructor(
@@ -256,12 +261,13 @@ export class BuildLayer {
         references: Uint8Array,
         digest: Digest | undefined,
     ) {
-        // take where the files lie, the index, the two tables and the index's digest
+        // take where the files lie, the index, the two tables, the index's digest and its host
         this.#source = source;
         this.#index = index;
         this.#files = files;
         this.#references = references;
         this.digest = digest;
+        this.host = new BuildHost(index.host);
     }
 
     /** Make a layer without builds. */
@@ -272,6 +278,7 @@ export class BuildLayer {
                 cacheKey: LAYER_CACHE_KEY,
                 releases: [],
                 images: {},
+                host: { builds: {}, links: {} },
                 bundles: [],
                 history: [],
                 attachments: {},
@@ -288,10 +295,12 @@ export class BuildLayer {
     /** Open the layer a Worker version ships as its static assets, through their binding. */
     static async assets(assets: AssetBinding, crypto: Environment["crypto"]): Promise<BuildLayer> {
         // read the index and the two tables
-        const text = await (await BuildLayer.#fetch(assets, LAYER_INDEX)).text();
+        const [text, table, references] = await Promise.all([
+            BuildLayer.#fetch(assets, LAYER_INDEX).then((response) => response.text()),
+            BuildLayer.#fetch(assets, LAYER_FILES).then((response) => response.arrayBuffer()),
+            BuildLayer.#fetch(assets, LAYER_REFERENCES).then((response) => response.arrayBuffer()),
+        ]);
         const index = BuildLayerIndex.parse(JSON.parse(text));
-        const table = await (await BuildLayer.#fetch(assets, LAYER_FILES)).arrayBuffer();
-        const references = await (await BuildLayer.#fetch(assets, LAYER_REFERENCES)).arrayBuffer();
 
         return new BuildLayer(
             { kind: "assets", assets, crypto },
@@ -309,10 +318,12 @@ export class BuildLayer {
     ): Promise<BuildLayer> {
         // read the index and the two tables
         const { files } = environment;
-        const text = await files.readTextFile(files.join(directory, LAYER_INDEX));
+        const [text, table, references] = await Promise.all([
+            files.readTextFile(files.join(directory, LAYER_INDEX)),
+            files.readFile(files.join(directory, LAYER_FILES)),
+            files.readFile(files.join(directory, LAYER_REFERENCES)),
+        ]);
         const index = BuildLayerIndex.parse(JSON.parse(text));
-        const table = await files.readFile(files.join(directory, LAYER_FILES));
-        const references = await files.readFile(files.join(directory, LAYER_REFERENCES));
 
         return new BuildLayer(
             { kind: "directory", directory, environment },
@@ -327,6 +338,7 @@ export class BuildLayer {
     static async writeIndex(
         directory: string,
         images: ReadonlyMap<Digest, BuildImage>,
+        host: BuildHost,
         bundles: readonly BuildLayerBundle[],
         history: BuildLayerIndex["history"],
         attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
@@ -370,6 +382,7 @@ export class BuildLayer {
             cacheKey: LAYER_CACHE_KEY,
             releases: [...images.keys()],
             images: Object.fromEntries(images),
+            host: { builds: host.builds, links: host.links },
             bundles: [...bundles],
             history,
             attachments: Object.fromEntries(
@@ -459,30 +472,6 @@ export class BuildLayer {
     /** List the runtimes whose outputs a machine's layer ships. */
     static runtimes(machine: BuildLayerMachine): readonly Runtime[] {
         return MACHINE_RUNTIMES[machine];
-    }
-
-    /** Read the host of the builtins the layer ships, which links an app's images to them. */
-    host(): Promise<BuildHost> {
-        // take the host read before
-        if (this.#host !== undefined) {
-            return this.#host;
-        }
-
-        // take the shipped images and the layer's manifests
-        const shipped = this.#index.releases.map((release) =>
-            present(this.image(release), `the layer's image '${release}'`),
-        );
-        const manifest = (digest: Digest) =>
-            present(this.manifest(digest), `the layer's build '${digest}'`);
-
-        // index them once, forgetting a failed read
-        const reading = BuildHost.of(shipped, manifest);
-        this.#host = reading;
-        reading.catch(() => {
-            this.#host = undefined;
-        });
-
-        return reading;
     }
 
     /** List a shipped image's attached files. */

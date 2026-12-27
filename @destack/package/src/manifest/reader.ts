@@ -462,8 +462,8 @@ export class BuildReader {
     #declared(): Promise<readonly Declaration[]> {
         return this.derive(this.manifest.lists.declarations, DECLARED_DERIVER, async () => {
             // read the declarations, then set the release's identity on the package's own
-            const read = await this.read<JsonValue>(this.manifest.lists.declarations);
-            const declarations = schema.array(Declaration).parse(read);
+            const bytes = await this.load(this.manifest.lists.declarations.path);
+            const declarations = schema.array(Declaration).parse(decode(bytes));
             const { manifest } = this;
             if (!BuildManifest.isPackage(manifest)) {
                 return declarations;
