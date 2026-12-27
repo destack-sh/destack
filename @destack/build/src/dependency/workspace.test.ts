@@ -183,6 +183,46 @@ test("refuse a Destack scope the bunfig sends to npm", async () => {
     ]);
 });
 
+test("pass on why the registry refuses a package", async () => {
+    // serve a refusal as the forge answers it, then a failure of another server
+    const answers = [
+        Response.json(
+            {
+                defined: true,
+                code: "PRECONDITION_FAILED",
+                status: 412,
+                message: "cannot install package '@ada/engine' from npm: comes with the engine",
+                domain: "@destack/forge",
+                reason: "PACKAGE_BLOCKED",
+            },
+            { status: 412 },
+        ),
+        new Response("<h1>Bad Gateway</h1>", { status: 502 }),
+    ];
+    const registry = new WorkspaceRegistry(
+        async () => "https://forge.test/.npm/",
+        async () => present(answers.shift(), "an answer"),
+    );
+
+    // refuse with the forge's reason, else with the status, instead of leaving the scope to npm
+    const refusals = [
+        await refusal(registry.serves("@ada/engine")),
+        await refusal(registry.serves("@ada/engine")),
+    ];
+    expect(refusals).toEqual([
+        [
+            "BAD_REQUEST",
+            "DEPENDENCY_INVALID",
+            "dependency '@ada/engine' is invalid: cannot install package '@ada/engine' from npm: comes with the engine",
+        ],
+        [
+            "BAD_REQUEST",
+            "DEPENDENCY_INVALID",
+            "dependency '@ada/engine' is invalid: the universe's registry answered status 502",
+        ],
+    ]);
+});
+
 test("install a workspace by its lock, linking its own members", async () => {
     // serve a registry that records what Bun asks it for and has nothing
     const asked: string[] = [];

@@ -1,3 +1,4 @@
+import { CallError } from "@destack/object";
 import { BuildError } from "../error/index.ts";
 
 /** A universe's npm registry, which serves the universe's Destack packages to Bun. */
@@ -19,17 +20,20 @@ export class WorkspaceRegistry {
         // ask for the listing as npm clients do, the scope's slash escaped
         const address = new URL(name.replace("/", "%2f"), await this.url());
         const response = await this.#fetch(new Request(address.href));
-        await response.body?.cancel();
 
-        // answer a listing or its absence, refusing any other status
-        if (response.ok) {
-            return true;
-        } else if (response.status === 404) {
-            return false;
+        // answer a listing or its absence, refusing any other status with the universe's reason
+        if (response.ok || response.status === 404) {
+            await response.body?.cancel();
+
+            return response.ok;
         } else {
+            const body: unknown = await response.json().catch(() => undefined);
+            const message =
+                CallError.fromJson(body)?.message ??
+                `the universe's registry answered status ${response.status}`;
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `dependency '${name}' is invalid: the universe's registry answered status ${response.status}`,
+                `dependency '${name}' is invalid: ${message}`,
             );
         }
     }
