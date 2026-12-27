@@ -40,7 +40,7 @@ test("guard links and images", () => {
         drawn("![words](https://example.com/a.png?secret=1)"),
     ]).toEqual([
         `<p>${anchor("https://example.com", "web")} <a href="mailto:a@b.c">mail</a></p>`,
-        "<p>script html</p>",
+        "<p>script <strong>html</strong></p>",
         `<p>${anchor("https://example.com/a.png?secret=1", "words")}</p>`,
     ]);
 });
