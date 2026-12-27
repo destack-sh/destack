@@ -38,7 +38,7 @@ export const sourceWithoutBridge = defineScenario({
     parameters: {},
     render: () => <Outlet view={reader} />,
     when: [
-        { wait: 0, then: [{ count: { text: "No feeds" }, is: 1 }] },
+        { wait: 0, then: [{ count: { text: "No feeds yet" }, is: 1 }] },
         {
             click: OPEN,
             then: [
@@ -285,7 +285,13 @@ export const sourceInvalid = defineScenario({
         {
             click: OPEN,
             then: [
-                { count: { text: "Destack cannot read this account.", within: DIALOG }, is: 1 },
+                {
+                    count: {
+                        text: "odd@example.org sent something Destack cannot read.",
+                        within: DIALOG,
+                    },
+                    is: 1,
+                },
                 { count: { role: "button", name: "Try again", within: DIALOG }, is: 1 },
             ],
         },
@@ -355,7 +361,7 @@ export const sourceFollow = defineScenario({
                 { count: DIALOG, is: 0 },
                 { count: { text: "Reading ada@example.org: 240 items so far" }, is: 1 },
                 { count: { text: "Reading News: 240 items so far" }, is: 1 },
-                { count: { text: "No entries" }, is: 0 },
+                { count: { text: "No entries yet" }, is: 0 },
                 { count: OPEN, is: 0 },
             ],
         },
