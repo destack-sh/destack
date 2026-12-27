@@ -316,8 +316,11 @@ export function InspectorSections(properties: {
 
 /** Render an inspector of the selection, else of the page's list or object. */
 export function InspectorPanel(properties: {
-    /** The content for objects of one type, by default all their sections. */
-    readonly children?: (objects: Accessor<readonly ObjectReference[]>) => JSX.Element;
+    /** The content for the objects of each type, by default all their sections. */
+    readonly children?: (
+        objects: Accessor<readonly ObjectReference[]>,
+        type: ObjectTypeReference,
+    ) => JSX.Element;
 }): JSX.Element {
     // read the selection, else the page's object
     const selection = useSelection();
@@ -351,13 +354,19 @@ export function InspectorPanel(properties: {
                         ObjectTypeReference.key(present(group[0], "an object of the inspector"))
                     }
                 >
-                    {(group) => (
-                        <InspectorObject objects={group()}>
-                            {properties.children?.(group) ?? (
-                                <InspectorSections objects={group()} />
-                            )}
-                        </InspectorObject>
-                    )}
+                    {(group) => {
+                        const type = untrack(() =>
+                            present(group()[0], "an object of the inspector"),
+                        );
+
+                        return (
+                            <InspectorObject objects={group()}>
+                                {properties.children?.(group, type) ?? (
+                                    <InspectorSections objects={group()} />
+                                )}
+                            </InspectorObject>
+                        );
+                    }}
                 </For>
             </Inspector>
         </Show>
