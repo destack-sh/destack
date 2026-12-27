@@ -33,16 +33,18 @@ const styles = style.create({
         flexShrink: 0,
         userSelect: "none",
     },
-    // the icon button that opens the icon picker
-    calloutButton: {
-        padding: 0,
-        borderWidth: 0,
-        borderRadius: radius[1],
-        background: {
-            default: "none",
-            ":hover": { default: null, [media.hover]: color.hover },
+    // place the button after the text
+    calloutAdd: {
+        order: 1,
+    },
+    // hide the button without the caret
+    calloutHidden: {
+        opacity: {
+            default: 0,
+            ":focus-visible": 1,
+            ":hover": { default: null, [media.hover]: 1 },
+            ":is([aria-expanded=true])": 1,
         },
-        font: "inherit",
     },
     calloutText: {
         flexGrow: 1,
@@ -65,8 +67,9 @@ export function TextQuoteBlock(properties: TextBlockProperties): JSX.Element {
 /** Render a callout: its icon, text and nested blocks on its color. */
 export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
     // read the icon and color
-    const { onValueChange } = useContext(TextContext);
+    const { onValueChange, editing } = useContext(TextContext);
     const callout = () => TextValue.callout.parse(properties.block.value);
+    const isBare = () => callout().icon === null;
     const tint = () => {
         const hue = callout().color;
 
@@ -96,7 +99,7 @@ export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
                     <span
                         data-decoration=""
                         contenteditable="false"
-                        {...style.attrs(styles.calloutIcon)}
+                        {...style.attrs(styles.calloutIcon, isBare() && styles.calloutAdd)}
                     >
                         <GlyphPicker
                             glyph={callout().icon ?? undefined}
@@ -105,7 +108,13 @@ export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
                             }
                         >
                             <Popover>
-                                <GlyphPickerTrigger xstyle={styles.calloutButton} />
+                                <GlyphPickerTrigger
+                                    xstyle={
+                                        isBare() &&
+                                        !editing.hasCaret(properties.block) &&
+                                        styles.calloutHidden
+                                    }
+                                />
                                 <GlyphPickerContent>
                                     <GlyphPickerTabs />
                                 </GlyphPickerContent>

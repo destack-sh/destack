@@ -475,6 +475,27 @@ export const textEditorDocument = defineScenario({
     ),
 });
 
+/** Callouts with an icon, an emoji and neither. */
+export const textEditorCallouts = defineScenario({
+    of: TextEditor,
+    name: "callouts",
+    layout: "padded",
+    render: () => (
+        <PlanEditor
+            text={seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), [
+                line("callout", { icon: { icon: "lightbulb" }, color: "blue" }, 0, [
+                    { text: "Teams get a week of support." },
+                ]),
+                line("callout", { icon: { emoji: "🎉" }, color: "pink" }, 0, [
+                    { text: "The first ten teams are in." },
+                ]),
+                line("callout", { icon: null, color: "green" }, 0, [{ text: "Bring a coat." }]),
+                line("callout", { icon: null, color: null }, 0, [{ text: "Doors open at nine." }]),
+            ])}
+        />
+    ),
+});
+
 /** A long text to edit: two hundred sections of every kind of block. */
 export const textEditorLarge = defineScenario({
     of: TextEditor,

@@ -3,11 +3,15 @@ import { TextEditor } from "./text-editor.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 import {
     notes,
+    textEditorCallouts,
     textEditorDocument,
     textEditorEmpty,
     textEditorPlan,
     textEditorSuggestions,
 } from "./text-editor.scenario.tsx";
+
+/** The icon button of the third callout. */
+const CALLOUT_ICON = { role: "button", name: "Change icon", nth: 2 };
 
 /** The colors a color menu lists, once for the text and once for its background. */
 const COLORS = [
@@ -560,6 +564,30 @@ export const textEditorReachTableBar = defineScenario({
         {
             click: { role: "button", name: "Add row" },
             then: [{ count: { role: "row" }, is: 4 }],
+        },
+    ],
+});
+
+/** Add an emoji to a callout, then remove it. */
+export const textEditorCalloutIcon = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "calloutIcon",
+    from: textEditorCallouts,
+    parameters: {},
+    when: [
+        { click: { text: "Bring a coat." } },
+        { click: CALLOUT_ICON },
+        { click: { role: "tab", name: "Emoji" } },
+        ..."coat".split("").map((key) => ({ press: key })),
+        {
+            press: "Enter",
+            then: [{ texts: CALLOUT_ICON, is: ["🧥"] }],
+        },
+        { click: CALLOUT_ICON },
+        {
+            click: { role: "button", name: "Remove" },
+            then: [{ texts: CALLOUT_ICON, is: [""] }],
         },
     ],
 });
