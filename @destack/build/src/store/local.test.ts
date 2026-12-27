@@ -24,6 +24,9 @@ import { hoisted } from "../dependency/test/store.ts";
 import { BuildTree } from "../dependency/tree.ts";
 import { buildLocation } from "./table.ts";
 
+/** An hour, in milliseconds. */
+const HOUR_MILLISECONDS = 60 * 60_000;
+
 /** A day, in milliseconds. */
 const DAY_MILLISECONDS = 24 * 60 * 60_000;
 
@@ -195,6 +198,39 @@ test("evict laid-out trees with their builds", async () => {
         stored: [false, true],
         isTreeKept: false,
     });
+});
+
+test("evict what the last run alone wrote before what every run uses", async () => {
+    // cache a build in a first run
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("test-stores-");
+    const run = async (work: (store: LocalBuildStore) => Promise<void>) => {
+        await using store = await LocalBuildStore.open(directory, environment);
+        await work(store);
+        await simulation.jump(simulation.clock.now() + HOUR_MILLISECONDS);
+    };
+    const keys = { every: Digest.parse("a".repeat(64)), once: Digest.parse("b".repeat(64)) };
+    const cached = async (store: LocalBuildStore, key: Digest, text: string) => {
+        const manifest = await store.put(await written(text, environment.crypto));
+        await store.cache.set(key, { kind: "build", manifest });
+    };
+    await run((store) => cached(store, keys.every, "export const answer = 1;"));
+
+    // use it in a second run, which caches another build, and use it in a third
+    await run(async (store) => {
+        await store.cache.get(keys.every);
+        await cached(store, keys.once, "export const answer = 2;");
+    });
+    await run(async (store) => void (await store.cache.get(keys.every)));
+
+    // evict to just below both
+    await using store = await LocalBuildStore.open(directory, environment);
+    await store.cache.evict((await store.size()) - 1);
+    expect({
+        every: (await store.cache.get(keys.every))?.kind,
+        once: (await store.cache.get(keys.once))?.kind,
+    }).toEqual({ every: "build", once: undefined });
 });
 
 test("release every lease when nothing may stay", async () => {

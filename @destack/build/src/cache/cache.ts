@@ -11,7 +11,7 @@ import { BuildCacheEntry } from "./entry.ts";
 /** How long a cache entry or a used build lasts past its last use: a week. */
 export const CACHE_MILLISECONDS = 7 * 24 * 60 * 60_000;
 
-/** How often a store records a use: daily, a seventh of a cache entry's or build's lifetime. */
+/** How often an open store records a use again: daily, a seventh of an entry's lifetime. */
 export const USE_MILLISECONDS = 24 * 60 * 60_000;
 
 /** The prefix of the root a cache entry retains its blobs by, followed by its key. */
@@ -37,13 +37,21 @@ export class BuildCache implements TransformCache {
     readonly #store: BuildStore;
     /** The builds of cache keys in flight, so callers asking at once build each key once. */
     readonly #building = new Map<Digest, Promise<BuildCacheOutcome>>();
+    /** When the store opened, in UTC epoch milliseconds. */
+    readonly #openedAt: number;
 
     /** Cache over a build store. */
     constructor(store: BuildStore) {
         this.#store = store;
+        this.#openedAt = store.environment.clock.now();
     }
 
-    /** Read many cache keys' entries in one query, recording each stale use once a day. */
+    /** Report whether an entry's last use predates this store's opening or a day. */
+    #isStale(usedAt: number, now: number): boolean {
+        return usedAt < this.#openedAt || now - usedAt >= USE_MILLISECONDS;
+    }
+
+    /** Read many cache keys' entries in one query, recording their use at most once a day. */
     async getMany(keys: readonly Digest[]): Promise<Map<Digest, BuildCacheEntry>> {
         // return early for an empty batch
         const unique = [...new Set(keys)];
@@ -63,7 +71,7 @@ export class BuildCache implements TransformCache {
                 .where(inArray(buildCache.key, batch));
             for (const row of rows) {
                 found.set(Digest.parse(row.key), row.entry);
-                if (now - row.usedAt >= USE_MILLISECONDS) {
+                if (this.#isStale(row.usedAt, now)) {
                     stale.push(row.key);
                 }
             }
@@ -78,7 +86,7 @@ export class BuildCache implements TransformCache {
         return found;
     }
 
-    /** Read a cache key's entry, recording its use once a day, absent for a miss. */
+    /** Read a cache key's entry, recording its use at most once a day, absent for a miss. */
     async get(key: Digest): Promise<BuildCacheEntry | undefined> {
         // read the entry, a root of what it references while it lives
         const [row] = await this.#store.database
@@ -86,9 +94,9 @@ export class BuildCache implements TransformCache {
             .from(buildCache)
             .where(eq(buildCache.key, key));
 
-        // record a hit's use once a day
+        // record a hit's use
         const now = this.#store.environment.clock.now();
-        if (row !== undefined && now - row.usedAt >= USE_MILLISECONDS) {
+        if (row !== undefined && this.#isStale(row.usedAt, now)) {
             await this.#store.database
                 .update(buildCache)
                 .set({ usedAt: now })
@@ -162,20 +170,9 @@ export class BuildCache implements TransformCache {
 
     /** Drop cache entries unused for a week with their roots, answering the next one's end. */
     async expire(): Promise<number | undefined> {
-        // drop the unused entries and their roots, which retires what only they kept
+        // drop the entries of a week ago
         const now = this.#store.environment.clock.now();
-        await this.#store.database.transaction(async (transaction) => {
-            const unused = await transaction
-                .delete(buildCache)
-                .where(lte(buildCache.usedAt, now - CACHE_MILLISECONDS))
-                .returning({ key: buildCache.key });
-            await transaction.delete(buildRoot).where(
-                inArray(
-                    buildRoot.name,
-                    unused.map(({ key }) => `${CACHE_ROOT_PREFIX}${key}`),
-                ),
-            );
-        });
+        await this.#drop(now - CACHE_MILLISECONDS);
 
         // look again once the oldest entry left ends
         const [oldest] = await this.#store.database
@@ -185,6 +182,29 @@ export class BuildCache implements TransformCache {
             .limit(1);
 
         return oldest === undefined ? undefined : oldest.usedAt + CACHE_MILLISECONDS;
+    }
+
+    /** Drop the entries last used by a moment with their roots, retiring what only they kept. */
+    async #drop(usedBy: number): Promise<void> {
+        await this.#store.database.transaction(async (transaction) => {
+            const unused = await transaction
+                .delete(buildCache)
+                .where(lte(buildCache.usedAt, usedBy))
+                .returning({ key: buildCache.key });
+            await transaction.delete(buildRoot).where(
+                inArray(
+                    buildRoot.name,
+                    unused.map(({ key }) => `${CACHE_ROOT_PREFIX}${key}`),
+                ),
+            );
+        });
+    }
+
+    /** Release what was last used by a moment, entries and builds, while alone. */
+    async #release(usedBy: number): Promise<void> {
+        const { blobs } = this.#store;
+        await this.#drop(usedBy);
+        await blobs.release(await blobs.leases({ until: usedBy + CACHE_MILLISECONDS }));
     }
 
     /** Declare the controller dropping the cache entries unused for a week. */
@@ -205,42 +225,34 @@ export class BuildCache implements TransformCache {
         return this.#store.scope.span("destack.build.evict", {}, () => this.#evict(maxBytes));
     }
 
-    /** Drop the oldest share of entries the excess makes up, and prune, until the store fits. */
+    /** Release what the oldest entries used, a share as large as the excess, until it fits. */
     async #evict(maxBytes: number): Promise<void> {
         for (
             let size = await this.#store.size();
             size > maxBytes;
             size = await this.#store.size()
         ) {
-            // take the excess share of least recently used entries, else of the earliest leases
+            // find the last use in the excess share of least recently used entries
             const excess = (size - maxBytes) / size;
             const counted = await this.#store.database.select({ count: count() }).from(buildCache);
-            const share = Math.max(1, Math.ceil(nth(counted, 0).count * excess));
-            const oldest = await this.#store.database
-                .select({ key: buildCache.key })
+            const share = Math.ceil(nth(counted, 0).count * excess);
+            const [last] = await this.#store.database
+                .select({ usedAt: buildCache.usedAt })
                 .from(buildCache)
                 .orderBy(asc(buildCache.usedAt))
-                .limit(share);
-            const leased = oldest.length === 0 ? await this.#store.blobs.leases(excess) : [];
-            if (oldest.length === 0 && leased.length === 0) {
-                return;
-            }
+                .offset(Math.max(share, 1) - 1)
+                .limit(1);
 
-            // drop the entries and their roots at once
-            if (oldest.length > 0) {
-                const keys = oldest.map(({ key }) => key);
-                await this.#store.database.transaction(async (transaction) => {
-                    await transaction.delete(buildCache).where(inArray(buildCache.key, keys));
-                    await transaction.delete(buildRoot).where(
-                        inArray(
-                            buildRoot.name,
-                            keys.map((key) => `${CACHE_ROOT_PREFIX}${key}`),
-                        ),
-                    );
-                });
+            // release what was last used by then
+            if (last !== undefined) {
+                await this.#release(last.usedAt);
             }
-            // end the leases
+            // else release the earliest leases, stopping without any
             else {
+                const leased = await this.#store.blobs.leases(excess);
+                if (leased.length === 0) {
+                    return;
+                }
                 await this.#store.blobs.release(leased);
             }
 
