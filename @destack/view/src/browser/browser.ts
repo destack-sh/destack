@@ -16,6 +16,7 @@ import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/cont
 import { PageDevice } from "./device.ts";
 import { ScopePath } from "@destack/object";
 import { ViewState } from "../declare/state.ts";
+import { untrack } from "../solid/reactive.ts";
 import { ViewError } from "../error/error.ts";
 import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
@@ -408,7 +409,7 @@ async function attach(
     );
     const attaching = opened.follow(actions, signal);
     const telemetry = TelemetryScope.of(view.package, environment.telemetry);
-    const record = ViewState.recorder(telemetry, update.isOutdated);
+    const record = ViewState.recorder(telemetry, () => untrack(update.isOutdated));
 
     // load the view's other pages once its objects are ready, so each opens at once
     attaching
@@ -521,7 +522,7 @@ export async function mount(
             const root = `${origin}${context.base}`;
             const stopping = new AbortController();
             const update = new PageUpdate(environment);
-            const record = ViewState.recorder(instruments, update.isOutdated);
+            const record = ViewState.recorder(instruments, () => untrack(update.isOutdated));
             const catalogs = new CatalogCache(environment.network);
             let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(

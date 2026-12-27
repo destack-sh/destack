@@ -14,6 +14,7 @@ import { IconSprite } from "@destack/icon";
 import { IconLibrary } from "@destack/icon/library";
 import { themeOf } from "@destack/theme/declare";
 import { ViewState } from "../declare/state.ts";
+import { untrack } from "../solid/reactive.ts";
 import { type Component, createComponent, flush } from "solid-js";
 import { hydrate, type JSX } from "@solidjs/web";
 import type { PackageVersion } from "@destack/package";
@@ -187,7 +188,7 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
         root,
         {
             renderId: islandId(root),
-            onError: ViewState.recorder(telemetry, page.isOutdated),
+            onError: ViewState.recorder(telemetry, () => untrack(page.isOutdated)),
         },
     );
 }

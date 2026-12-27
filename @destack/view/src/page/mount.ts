@@ -5,6 +5,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { type Component, createComponent } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
 import { Loading } from "../solid/loading.ts";
+import { untrack } from "../solid/reactive.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
@@ -421,7 +422,7 @@ export function renderRoot(
     const telemetry = TelemetryScope.of(root.package, root.environment.telemetry);
 
     return render(content, element, undefined, {
-        onError: ViewState.recorder(telemetry, root.isOutdated),
+        onError: ViewState.recorder(telemetry, () => untrack(root.isOutdated)),
     });
 }
 
