@@ -2,6 +2,7 @@ import { space } from "@destack/account/object";
 import { principal, relation, through, union } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import {
+    comment,
     customizable,
     defineObject,
     field,
@@ -27,8 +28,13 @@ export const remark = defineObject(
             body: field.text(RICH_TEXT),
         },
         access: {
-            permissions: { read: through("parent", "read"), remark: through("parent", "remark") },
+            permissions: {
+                read: through("parent", "read"),
+                remark: through("parent", "remark"),
+                comment: through("parent", "remark"),
+            },
         },
+        attachments: [comment.attach({ by: "comment" })],
         traits: [
             tracked({ by: "read" }),
             nested({
