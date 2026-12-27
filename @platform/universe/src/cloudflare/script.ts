@@ -513,9 +513,17 @@ export class WorkerScript {
             throw new Error(`'${this.name}' imports '${imported}', which workerd lacks`);
         }
 
+        // escape the characters the bundler leaves in tagged templates: one alone doubles the source
+        const code = chunk.code.replaceAll(/[^\0-\x7f]/gu, (character) =>
+            character
+                .split("")
+                .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+                .join(""),
+        );
+
         // write the module
         await files.mkdir(directory, { recursive: true });
-        await files.writeTextFile(resolve(directory, "index.js"), chunk.code);
+        await files.writeTextFile(resolve(directory, "index.js"), code);
 
         // answer the bundled files, leaving out the supplied virtual modules
         return chunk.moduleIds.filter((id) => !id.startsWith("\0"));
