@@ -1,9 +1,11 @@
 import { LineExporter } from "@destack/environment/line";
 import type { ObjectType, Layout } from "@destack/object";
 import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
+import { Subject } from "@destack/sync";
 import { Cell } from "../cell.ts";
 import { Frame } from "../frame.ts";
 import { Page } from "../page.ts";
+import { INDENT } from "../terminal.ts";
 
 /** A feed drawn for a terminal: one line per event, oldest first, never cut. */
 export const FeedPage = {
@@ -62,6 +64,14 @@ export const FeedPage = {
             if (value === undefined || value === null) {
                 return "";
             }
+            // leave out an identifier, which says nothing to a person
+            else if (schema.anyIdentifier().safeParse(value).success) {
+                return "";
+            }
+            // write whom or what a field refers to by its title
+            else if (Subject.safeParse(value).success) {
+                return cell.paint(cell.text);
+            }
             // write an object as its key=value pairs
             else if (isRecord(value)) {
                 return LineExporter.attributes(value);
@@ -82,7 +92,7 @@ export const FeedPage = {
             ...written.filter((text) => text !== ""),
         ];
 
-        return parts.join(" ").trimEnd();
+        return `${INDENT}${parts.join(" ")}`.trimEnd();
     },
 
     /** Read the fields an entry shows after its time: the layout's, else the title and card's. */

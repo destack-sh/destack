@@ -200,7 +200,7 @@ test("offer each state once beside a transition", () => {
     const titles = mode.kind === "palette" ? mode.entries.map(({ title }) => title.text) : [];
 
     expect({ titles, chosen: ran(pressed(["s", "ArrowDown", "Enter"], chore).step) }).toEqual({
-        titles: ["◐ Started", "● Done"],
+        titles: ["Started", "Done"],
         chosen: { method: "update", targets: ["ticket-1"], input: { state: "done" } },
     });
 });
@@ -225,27 +225,27 @@ test("draw a list beside its object on a wide terminal and alone on a narrow one
         wide: [
             "  Tickets  View                                                                             ● live",
             "",
-            "  ▾ todo 1                                              │   Write the notes  ticket-1",
-            "    ○ Write the notes  ticket-1                         │",
-            "  ▾ started 1                                           │   State  ○ todo",
-            "▎   ◐ Ship the beta    ticket-2                         │",
+            "  ▾  todo 1                                             │   ○  Write the notes   ticket-1",
+            "  ○  Write the notes   ticket-1                         │",
+            "  ▾  started 1                                          │      State   todo",
+            "▎ ◐  Ship the beta     ticket-2                         │",
             "                                                        │",
             "                                                        │",
             "",
-            "  2 tickets",
+            "     2 tickets",
             "  ↑↓ move  s state  e edit  : actions  space select  / filter  v layout  q quit",
         ],
         narrow: [
             "  Tickets  View                                                         ● live",
             "",
-            "  ▾ todo 1",
-            "    ○ Write the notes  ticket-1                                               ",
-            "      Write the notes  ticket-1",
-            "    ",
-            "      State  ○ todo",
-            "  ▾ started 1",
+            "  ▾  todo 1",
+            "  ○  Write the notes   ticket-1                                               ",
+            "    ○  Write the notes   ticket-1",
             "",
-            "  2 tickets",
+            "       State   todo",
+            "  ▾  started 1",
+            "",
+            "     2 tickets",
             "  ↑↓ move  enter details  s state  e edit  : actions  space select  q quit",
         ],
     });

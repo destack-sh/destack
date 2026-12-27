@@ -2,13 +2,7 @@ import { ObjectAppearance, type ObjectType } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Frame } from "../frame.ts";
 import { Page } from "../page.ts";
-import type { Terminal } from "../terminal.ts";
-
-/** The margin a drawing starts at, beside the gutter's words. */
-const MARGIN = "  ";
-
-/** The space between two columns. */
-const GAP = "  ";
+import { GAP, INDENT, type Terminal } from "../terminal.ts";
 
 /** The width a drawing takes when the terminal reports none: 80 columns, the VT100's. */
 const DEFAULT_COLUMNS = 80;
@@ -25,7 +19,7 @@ export const CardGrid = {
         terminal: Pick<Terminal, "columns">,
     ): string[] {
         // fit as many as the terminal's width takes
-        const room = (terminal.columns ?? DEFAULT_COLUMNS) - MARGIN.length + GAP.length;
+        const room = (terminal.columns ?? DEFAULT_COLUMNS) - INDENT.length + GAP.length;
         const perLine = Math.max(1, Math.floor(room / (width + GAP.length)));
         const blank = " ".repeat(width);
         const gap = cards.some((card) => card.length > 1) ? [blank] : [];
@@ -61,7 +55,7 @@ export const GalleryPage = {
         const cards = rows.map((row) => frame.card(row, type, GALLERY_CARD, []));
 
         return CardGrid.lines(cards, GALLERY_CARD, frame.terminal)
-            .map((line) => `${MARGIN}${line}`.trimEnd())
+            .map((line) => `${INDENT}${line}`.trimEnd())
             .join("\n")
             .trimEnd();
     },

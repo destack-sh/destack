@@ -117,39 +117,24 @@ const cards = [
 ];
 
 test("show a table", () => {
-    expect(
-        new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS, {}).table(
-            cards,
-            Frame.columns(card, { kind: "table" }),
-            card,
-        ),
-    ).toBe(
+    // draw it for a person with heads, and for a program without them
+    const table = layoutOf({ kind: "table" });
+    const drawn = [TestCli.terminal(TerminalSize.VT100), TestCli.terminal()].map((terminal) =>
+        new Frame(terminal, CONTEXT, new Map(), RELATIONS, {}).draw(cards, table, card),
+    );
+    expect(drawn).toEqual([
         [
-            "  Headline       Author  Body            ID",
-            "  ─────────────  ──────  ──────────────  ──────",
-            "  Launch         ada     Write the post  card-1",
-            "  ● Intel start  grace   Fix it          card-2",
+            "     Headline      Author   Body",
+            "     Launch        ada      Write the post",
+            "  ●  Intel start   grace    Fix it",
             "",
-            "  2 cards",
+            "     2 cards",
         ].join("\n"),
-    );
+        ["Launch\tada\tWrite the post\tcard-1", "Intel start\tgrace\tFix it\tcard-2"].join("\n"),
+    ]);
 });
 
-test("name an empty layout and the others a person can show", () => {
-    const frame = new Frame(
-        TestCli.terminal(TerminalSize.VT100),
-        CONTEXT,
-        new Map(),
-        RELATIONS,
-        {},
-    );
-
-    expect(frame.draw([], layoutOf({ kind: "list" }), card)).toBe(
-        "  no cards in layout 'list', --layout also takes 'table'",
-    );
-});
-
-test("tell how to create an object of an empty layout", () => {
+test("tell how to add the first object", () => {
     const frame = new Frame(
         TestCli.terminal(TerminalSize.VT100),
         CONTEXT,
@@ -171,12 +156,16 @@ test("tell how to create an object of an empty layout", () => {
         (method) => ({ create: method.create({ fields: ["headline"] }) }),
     );
 
-    expect(frame.draw([], layoutOf({ kind: "list" }), idea)).toBe(
-        [
-            "  no ideas in layout 'list', --layout also takes 'table'",
-            "  create one with 'destack ideas new'",
-        ].join("\n"),
-    );
+    // tell it where people create them, unless a filter hides them
+    expect([
+        frame.empty(idea, "idea", false),
+        frame.empty(idea, "idea", true),
+        frame.empty(card, "card", false),
+    ]).toEqual([
+        "     No ideas yet\n  →  destack idea new",
+        "     No ideas match this filter",
+        "     No cards yet",
+    ]);
 });
 
 test("report an object by the identifier people use", () => {
@@ -187,29 +176,56 @@ test("report an object by the identifier people use", () => {
         RELATIONS,
         {},
     );
-    const ticket = defineObject({
-        name: "ticket",
-        plural: "tickets",
-        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
-        scope: space,
-        fields: { title: field.string() },
-        traits: [
-            presentable({ title: "title" }),
-            numbered({ defaultKey: "TICKET", identifier: "live" }),
-        ],
-    });
+    const ticket = defineObject(
+        {
+            name: "ticket",
+            plural: "tickets",
+            title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
+            scope: space,
+            fields: { title: field.string() },
+            traits: [
+                presentable({ title: "title" }),
+                numbered({ defaultKey: "TICKET", identifier: "live" }),
+            ],
+        },
+        (method) => ({ create: method.create(), delete: method.delete() }),
+    );
     const numberedRow = { id: "ticket-1", number: 2, identifier: "TICKET-2", title: "Ship" };
 
     expect([
-        frame.event("Created", "ticket", ticket, numberedRow, undefined),
-        frame.transition("Started", "ticket", ticket, numberedRow, undefined),
-        frame.event("Created", "card", card, { id: "card-1", headline: "Launch" }, undefined),
-        frame.event("Deleted", "card", card, { headline: "Launch" }, "card-1"),
-    ]).toEqual([
-        "   Created  ticket 'Ship' TICKET-2",
-        "     Moved  ticket 'Ship' to Started TICKET-2",
-        "   Created  card 'Launch' card-1",
-        "   Deleted  card 'Launch' card-1",
+        frame.receipt("create", ticket, numberedRow, undefined),
+        frame.receipt("delete", ticket, { title: "Ship" }, "ticket-1"),
+        frame.receipt("delete", ticket, {}, "ticket-1"),
+    ]).toEqual(["  ✓  “Ship” created   TICKET-2", "  ✓  “Ship” deleted", "  ✓  Ticket deleted"]);
+});
+
+test("show what a method answers", () => {
+    // draw an empty list, a list with a reference and an absent value, and one value
+    const frame = new Frame(
+        TestCli.terminal(TerminalSize.VT100),
+        CONTEXT,
+        new Map(),
+        RELATIONS,
+        {},
+    );
+    const inviter = principal.user.reference("universe", "user-1");
+    const items = [
+        { title: "Desk", inviter, purpose: null, createdAt: 5 },
+        { title: "Hall", inviter, purpose: "Plan it", createdAt: 6 },
+    ];
+    expect([frame.answer({ items: [] }), frame.answer({ items }), frame.answer("nora")]).toEqual([
+        "     Nothing found",
+        [
+            "     Title        Desk",
+            "     Inviter      user-1",
+            "     Created at   5",
+            "",
+            "     Title        Hall",
+            "     Inviter      user-1",
+            "     Purpose      Plan it",
+            "     Created at   6",
+        ].join("\n"),
+        "     nora",
     ]);
 });
 
@@ -218,7 +234,9 @@ test("show one object", () => {
     const frame = new Frame(terminal, CONTEXT, new Map(), RELATIONS, {});
 
     expect(frame.record(cards[0] ?? {}, card)).toBe(
-        ["  Launch  card-1", "", "  Author  ada", "  Body    Write the post"].join("\n"),
+        ["     Launch   card-1", "", "     Author   ada", "     Body     Write the post"].join(
+            "\n",
+        ),
     );
 });
 
@@ -278,18 +296,18 @@ test("show what an object has: its project, rank and tags", () => {
         ),
     ]).toEqual([
         [
-            "  Plant  chore-1",
+            "     Plant   chore-1",
             "",
-            "  Rank     Urgent",
-            "  Project  Garden  GRDN",
-            "  Tags     ● Soon",
+            "     Rank      Urgent",
+            "     Project   Garden  GRDN",
+            "     Tags      ● Soon",
         ].join("\n"),
-        ["  Water  chore-2", "", "  Project  Garden  GRDN"].join("\n"),
+        ["     Water   chore-2", "", "     Project   Garden  GRDN"].join("\n"),
         [
-            "  Plant         ● Soon  Urgent  GRDN  chore-1",
-            "  Water                         GRDN  chore-2",
+            "     Plant          ● Soon   Urgent   GRDN   chore-1",
+            "     Water                            GRDN   chore-2",
             "",
-            "  2 chores",
+            "     2 chores",
         ].join("\n"),
         "Plant\tSoon\nWater\t-",
     ]);
@@ -346,9 +364,7 @@ test("show the managers who approve by their space", () => {
             isKey: false,
         },
     ]);
-    expect(frame.table(rows, columns, approval)).toBe(
-        ["  Approver", "  ─────────", "  @ada/work", "", "  1 approval"].join("\n"),
-    );
+    expect(frame.table(rows, columns, approval)).toBe("@ada/work");
 });
 
 test("show a person by their address", () => {
@@ -374,7 +390,7 @@ test("show a person by their address", () => {
     );
 
     expect(frame.record({ id: "memo-1", title: "Plan", owner: ada }, memo)).toEqual(
-        ["  Plan  memo-1", "", "  Owner  @ada"].join("\n"),
+        ["     Plan   memo-1", "", "     Owner   @ada"].join("\n"),
     );
 });
 
@@ -434,16 +450,16 @@ test("show rich text whole below the fields", () => {
         empty: person.record({ id: "note-2", title: "Empty", body: [] }, note),
     }).toEqual({
         person: [
-            "  Garden  note-1",
+            "     Garden   note-1",
             "",
-            "  Body",
-            "  Seeds",
-            "  ─────",
-            "    • tomato for @Launch with @ada",
+            "     Body",
+            "     Seeds",
+            "     ─────",
+            "       • tomato for @Launch with @ada",
             "",
-            "  Launch",
+            "     Launch",
         ].join("\n"),
-        empty: "  Empty  note-2\n",
+        empty: "     Empty   note-2\n",
     });
 });
 
@@ -475,34 +491,32 @@ test("draw states", () => {
             color: null,
         },
     ];
-    const every = ["title", "state", "estimate", "dueAt", "id"];
+    const table = layoutOf({ kind: "table" });
     const narrow = TestCli.terminal({ columns: 40, rows: 24 });
 
     expect({
         wide: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS, {})
-            .table(issues, Frame.columns(issue, { kind: "table" }), issue)
+            .draw(issues, table, issue)
             .split("\n"),
         narrow: new Frame(narrow, CONTEXT, new Map(), RELATIONS, {})
-            .table(issues, every, issue)
+            .draw(issues, table, issue)
             .split("\n"),
     }).toEqual({
         wide: [
-            "  Title                                State      Estimate  Due at       ID",
-            "  ───────────────────────────────────  ─────────  ────────  ───────────  ───────",
-            "  Write the release notes for the be…  ○ todo            3  in 2 days    issue-1",
-            "  Ship the beta                        ◐ started        13  Thu, Dec 24  issue-2",
-            "  Tag v1                               ● done               3 hours ago  issue-3",
+            "     Title                                      State     Estimate   Due at",
+            "  ○  Write the release notes for the beta an…   todo             3   in 2 days",
+            "  ◐  Ship the beta                              started         13   Thu, Dec 24",
+            "  ●  Tag v1                                     done                 3 hours ago",
             "",
-            "  3 issues",
+            "     3 issues",
         ],
         narrow: [
-            "  Title                     ID       …",
-            "  ────────────────────────  ───────  ─",
-            "  Write the release notes…  issue-1  …",
-            "  Ship the beta             issue-2  …",
-            "  Tag v1                    issue-3  …",
+            "     Title               Due at        …",
+            "  ○  Write the releas…   in 2 days     …",
+            "  ◐  Ship the beta       Thu, Dec 24   …",
+            "  ●  Tag v1              3 hours ago   …",
             "",
-            "  3 issues",
+            "     3 issues",
         ],
     });
 });
@@ -574,12 +588,12 @@ test("draw a list of steps nested under their parents", () => {
         ),
     }).toEqual({
         person: [
-            "  request       done     s1",
-            "  ├─ read       done     s2",
-            "  └─ write      running  s3",
-            "     └─ commit  queued   s4",
+            "     request        done      s1",
+            "     ├─ read        done      s2",
+            "     └─ write       running   s3",
+            "        └─ commit   queued    s4",
             "",
-            "  4 steps",
+            "     4 steps",
         ].join("\n"),
         program: ["0\ts1\trequest", "1\ts2\tread", "1\ts3\twrite", "2\ts4\tcommit"].join("\n"),
     });
@@ -593,14 +607,14 @@ test("draw a waterfall", () => {
             .draw(steps, timeline, step)
             .split("\n"),
     ).toEqual([
-        "                0             10ms           20ms          30ms       40ms",
-        "                ┬─────────────┬──────────────┬─────────────┬─────────────┬",
-        "  request       ██████████████████████████████████████████████████████████  40ms",
-        "  ├─ read         ████████████▌                                              8ms",
-        "  └─ write                       █████████████████████████████▍             20ms",
-        "     └─ commit                                             ██                1ms",
+        "                    0            10ms         20ms         30ms      40ms",
+        "                    ┬────────────┬────────────┬────────────┬────────────┬",
+        "     request        █████████████████████████████████████████████████████   40ms",
+        "     ├─ read          ███████████▎                                           8ms",
+        "     └─ write                      ███████████████████████████▍             20ms",
+        "        └─ commit                                          ██▏               1ms",
         "",
-        "  4 steps over 40ms · 4 on the critical path",
+        "     4 steps over 40ms · 4 on the critical path",
     ]);
 });
 
@@ -671,14 +685,14 @@ test("draw a feed", () => {
             .split("\n"),
     }).toEqual({
         // write the title and card fields when the layout names none
-        derived: ["12:00:01.250 destack.bundle.link ERROR", "", "  1 record"],
+        derived: ["     12:00:01.250 destack.bundle.link ERROR", "", "     1 record"],
         // write oldest first, the severities padded, attributes as key=value, never cut
         person: [
-            '12:00:00.000 INFO  destack.checkout.sync destack.checkout.changed=["src/view/page/missing.tsx"] isInstalling=false',
-            "12:00:00.040 INFO  destack.checkout.served",
-            '12:00:01.250 ERROR destack.bundle.link destack.id=site message="missing export"',
+            '     12:00:00.000 INFO  destack.checkout.sync destack.checkout.changed=["src/view/page/missing.tsx"] isInstalling=false',
+            "     12:00:00.040 INFO  destack.checkout.served",
+            '     12:00:01.250 ERROR destack.bundle.link destack.id=site message="missing export"',
             "",
-            "  3 records",
+            "     3 records",
         ],
         program: [
             '2026-11-19T12:00:00.000Z\t9\tdestack.checkout.sync\t{"destack.checkout.changed":["src/view/page/missing.tsx"],"isInstalling":false}',
@@ -706,12 +720,12 @@ test("draw a board", () => {
         ),
     }).toEqual({
         person: [
-            "  queued 1                  running 1                 done 2",
-            "  commit                    write                     request",
-            "  d · c                     c · a                     a",
+            "     queued 1                 running 1                done 2",
+            "     commit                   write                    request",
+            "     d · c                    c · a                    a",
             "",
-            "                                                      read",
-            "                                                      b · a",
+            "                                                       read",
+            "                                                       b · a",
         ].join("\n"),
         program: [
             "queued\ts4\tcommit",
@@ -756,9 +770,9 @@ test("paint only the values whose tone an object meets", () => {
     );
 
     expect(painted).toEqual([
-        ["Data", "50"],
-        ["Data", terminal.swatch("yellow", "80")],
-        ["Data", terminal.swatch("red", "95")],
+        [terminal.style("bold", "Data"), "50"],
+        [terminal.style("bold", "Data"), terminal.swatch("yellow", "80")],
+        [terminal.style("bold", "Data"), terminal.swatch("red", "95")],
     ]);
 });
 
@@ -784,10 +798,10 @@ test("run a title over the empty columns after it", () => {
     const drawn = Bun.stripANSI(frame.draw(rows, layoutOf({ kind: "list" }), parcel));
 
     expect(drawn.split("\n")).toEqual([
-        "  Books for the reading …  Library  parcel-1",
-        "  Chairs for the reading room       parcel-2",
+        "     Books for the rea…   Library   parcel-1",
+        "     Chairs for the reading room    parcel-2",
         "",
-        "  2 parcels",
+        "     2 parcels",
     ]);
 });
 
@@ -838,33 +852,33 @@ test("draw a calendar", () => {
 
     expect({ wide: draw(TerminalSize.VT100), narrow: draw({ columns: 40, rows: 24 }) }).toEqual({
         wide: [
-            "  November 2026         │ Thu, Nov 19",
-            "  Su Mo Tu We Th Fr Sa  │   ● Tag v1                       issue-3",
-            "   1  2  3  4  5  6  7  │ Sat, Nov 21",
-            "   8  9 10 11 12 13 14  │   ○ Write the release notes   3  issue-1",
-            "  15 16 17 18 19 20 21  │   ◐ Ship the beta            13  issue-2",
-            "  22 23 24 25 26 27 28  │",
-            "  29 30                 │",
+            "     November 2026         │    Thu, Nov 19",
+            "     Su Mo Tu We Th Fr Sa  │ ●  Tag v1                   done           issue-3",
+            "      1  2  3  4  5  6  7  │    Sat, Nov 21",
+            "      8  9 10 11 12 13 14  │ ○  Write the release not…   todo       3   issue-1",
+            "     15 16 17 18 19 20 21  │ ◐  Ship the beta            started   13   issue-2",
+            "     22 23 24 25 26 27 28  │",
+            "     29 30                 │",
             "",
-            "  3 issues",
+            "     3 issues",
         ],
         narrow: [
-            "  November 2026",
-            "  Su Mo Tu We Th Fr Sa",
-            "   1  2  3  4  5  6  7",
-            "   8  9 10 11 12 13 14",
-            "  15 16 17 18 19 20 21",
-            "  22 23 24 25 26 27 28",
-            "  29 30",
+            "     November 2026",
+            "     Su Mo Tu We Th Fr Sa",
+            "      1  2  3  4  5  6  7",
+            "      8  9 10 11 12 13 14",
+            "     15 16 17 18 19 20 21",
+            "     22 23 24 25 26 27 28",
+            "     29 30",
             "",
-            "  Thu, Nov 19",
-            "    ● Tag v1                    issue-3",
+            "     Thu, Nov 19",
+            "  ●  Tag v1         done           issue-3",
             "",
-            "  Sat, Nov 21",
-            "    ○ Write the release n…   3  issue-1",
-            "    ◐ Ship the beta         13  issue-2",
+            "     Sat, Nov 21",
+            "  ○  Write the r…   todo       3   issue-1",
+            "  ◐  Ship the be…   started   13   issue-2",
             "",
-            "  3 issues",
+            "     3 issues",
         ],
     });
 });
@@ -919,25 +933,25 @@ test("draw groups inside groups", () => {
     }).toEqual({
         // head each state's kinds under it, and write both keys for a program
         list: [
-            "  open 2",
-            "    bug 1",
-            "      Fix the login   t1",
-            "    chore 1",
-            "      Bump the deps   t2",
+            "     open 2",
+            "       bug 1",
+            "       Fix the login    t1",
+            "       chore 1",
+            "       Bump the deps    t2",
             "",
-            "  closed 1",
-            "    bug 1",
-            "      Fix the logout  t3",
+            "     closed 1",
+            "       bug 1",
+            "       Fix the logout   t3",
             "",
-            "  3 tickets",
+            "     3 tickets",
         ],
         board: [
-            "  open 2                                 closed 1",
-            "  bug 1                                  bug 1",
-            "  Fix the login                          Fix the logout",
+            "     open 2                               closed 1",
+            "     bug 1                                bug 1",
+            "     Fix the login                        Fix the logout",
             "",
-            "  chore 1",
-            "  Bump the deps",
+            "     chore 1",
+            "     Bump the deps",
         ],
         program: [
             "open\tbug\tt1\tFix the login",
@@ -1015,18 +1029,18 @@ test("draw a list by the days its dates fall on", () => {
             .draw(chores, layout, chore)
             .split("\n"),
     ).toEqual([
-        "  Today 1",
-        "    Sweep         today        chore-1",
+        "     Today 1",
+        "     Sweep          today         chore-1",
         "",
-        "  Tomorrow 1",
-        "    Water         tomorrow     chore-2",
+        "     Tomorrow 1",
+        "     Water          tomorrow      chore-2",
         "",
-        "  December 2026 1",
-        "    Paint         Thu, Dec 24  chore-3",
+        "     December 2026 1",
+        "     Paint          Thu, Dec 24   chore-3",
         "",
-        "  No value 1",
-        "    Tidy                       chore-4",
+        "     No value 1",
+        "     Tidy                         chore-4",
         "",
-        "  4 chores",
+        "     4 chores",
     ]);
 });

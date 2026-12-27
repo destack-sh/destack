@@ -1,8 +1,8 @@
 import { styleText } from "node:util";
 import type { Environment } from "@destack/environment";
-import { Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
+import { Localization, LocaleTag, Message, SOURCE_LOCALE } from "@destack/locale";
+import { nth } from "@destack/schema";
 import { DEFAULT_HUES, type SwatchName } from "@destack/style";
-import type { KeyPress } from "@destack/locale";
 import { Prompt } from "./prompt.ts";
 
 /** A text format understood by the terminal. */
@@ -38,64 +38,57 @@ const TRUECOLOR_TERMINALS = new Set(["truecolor", "24bit"]);
 /** The levels of each channel in the 256-colour palette's 6×6×6 cube. */
 const CUBE_LEVELS: readonly number[] = [0, 95, 135, 175, 215, 255];
 
+/**
+ * The variable that asks programs for output a screen reader can follow, set to any value.
+ *
+ * Its source is https://github.com/charmbracelet/huh#accessibility.
+ */
+const ACCESSIBLE = "ACCESSIBLE";
+
 /** The index of the 256-colour palette's cube, after the 16 system colours. */
 const CUBE_START = 16;
 
 /** A colour a terminal paints in. */
 export type Tone = keyof typeof TONES;
 
-/** The keys a terminal sends in raw mode as escape sequences or control bytes, by their bytes. */
-const SEQUENCES: Readonly<Record<string, string>> = {
-    "\x1b[A": "ArrowUp",
-    "\x1b[B": "ArrowDown",
-    "\x1b[C": "ArrowRight",
-    "\x1b[D": "ArrowLeft",
-    "\r": "Enter",
-    "\n": "Enter",
-    "\x1b": "Escape",
-    "\x7f": "Backspace",
-    "\t": "Tab",
-};
-
-/** The first control byte, ctrl-a, which the control bytes count from. */
-const CONTROL_A = 0x01;
-
-/** The character code of a, which ctrl-a stands for. */
-const LETTER_A = 0x61;
-
-/** The last control byte a letter makes, ctrl-z. */
-const CONTROL_Z = 0x1a;
-
-/** One key's bytes in a chunk: an escape sequence such as an arrow, else one character. */
-const KEY_SEQUENCE = /\x1b\[[A-D]|[\s\S]/gu;
-
 /** The sequences setting or resetting a text or background color, not bold, dim or underline. */
 const COLOR_SEQUENCE = /\x1b\[[34]\d(?:;\d+)*m/gu;
 
-/** The width of the gutter an event and a hint put their one word in, in characters. */
-const GUTTER_WIDTH = 10;
+/** The mark before a sentence: how its work stands, or that it asks. */
+export type Mark = "done" | "running" | "waiting" | "failed" | "question";
 
-/** How an event stands: under way, done, failed, or a step without a state of its own. */
-export type EventState = "running" | "done" | "failed" | "step";
-
-/** How a listed thing stands: ready, changing, off or failed. */
-export type ListState = "ready" | "busy" | "off" | "failed";
-
-/** The dot of each status, which a list shows before a row. */
-const DOTS: Readonly<Record<ListState, { readonly glyph: string; readonly tone?: Tone }>> = {
-    ready: { glyph: "●", tone: "done" },
-    busy: { glyph: "◐", tone: "accent" },
-    off: { glyph: "○" },
+/** The glyph and colour of each mark. */
+const MARKS: Readonly<Record<Mark, { readonly glyph: string; readonly tone?: Tone }>> = {
+    done: { glyph: "✓", tone: "done" },
+    running: { glyph: "◐", tone: "accent" },
+    waiting: { glyph: "○" },
     failed: { glyph: "✕", tone: "failed" },
+    question: { glyph: "?" },
 };
 
-/** The colour of each state's word, none for a step. */
-const STATE_TONES: Readonly<Record<EventState, Tone | undefined>> = {
-    running: "accent",
-    done: "done",
-    failed: "failed",
-    step: undefined,
-};
+/** The quarter turns of the mark of running work. */
+const TURNS = ["◐", "◓", "◑", "◒"];
+
+/** The mark before a command to run next. */
+const NEXT = "→";
+
+/** The space before a line's mark, two columns. */
+export const MARGIN = "  ";
+
+/** The space before a line without a mark, as wide as a margin, a mark and its gap. */
+export const INDENT = "     ";
+
+/** The space between two columns of a line. */
+export const GAP = "   ";
+
+/** The opening quote of any language, with the space French writes after it. */
+const OPENING = "[\\p{Pi}\\p{Ps}]\\s?";
+
+/** The closing quote of any language, with the space French writes before it. */
+const CLOSING = "\\s?[\\p{Pf}\\p{Pi}\\p{Pe}]";
+
+/** A quoted value alone. */
+const QUOTED = new RegExp(`^${OPENING}(.*?)${CLOSING}$`, "su");
 
 /** The terminal a command line writes its output and diagnostics to. */
 export class Terminal implements AsyncDisposable {
@@ -107,8 +100,12 @@ export class Terminal implements AsyncDisposable {
     readonly tone: (tone: Tone, text: string) => string;
     /** Paint text in a swatch: a hue in its color, the text and page colors as plain text. */
     readonly swatch: (swatch: SwatchName, text: string) => string;
+    /** Paint text in colours of the text and its ground, the terminal's own for an absent one. */
+    readonly paint: (text: string, front?: string, back?: string) => string;
     /** Whether standard output is a terminal, which tables align for, else tab-separated. */
     readonly isTerminal: boolean;
+    /** Whether drawings stand still while work runs. */
+    readonly isStill: boolean;
     /** The answers a person types or a script pipes on standard input, read by one reader. */
     readonly prompt: Prompt;
     /** The time zone the terminal shows times in, such as Europe/Zurich. */
@@ -123,6 +120,7 @@ export class Terminal implements AsyncDisposable {
         // set the process, and colour output only on a terminal without NO_COLOR
         this.process = running;
         this.isTerminal = running.stdout.isTerminal;
+        this.isStill = (running.variables[ACCESSIBLE] ?? "") !== "";
         this.timeZone = environment.timeZone;
         this.locale = environment.locale;
         this.localization = Localization.of(LocaleTag.parse(environment.locale), [], {
@@ -134,14 +132,22 @@ export class Terminal implements AsyncDisposable {
             ? (format, text) => styleText(format, text, { validateStream: false })
             : plain;
         const isTruecolor = TRUECOLOR_TERMINALS.has(running.variables["COLORTERM"] ?? "");
-        const paint = (hex: string, text: string) =>
-            isColored ? `\x1b[${foreground(hex, isTruecolor)}m${text}\x1b[39m` : text;
-        this.tone = (tone, text) => paint(TONES[tone], text);
+        this.paint = (text, front, back) => {
+            const fronted =
+                front === undefined || !isColored
+                    ? text
+                    : `\x1b[3${colorOf(front, isTruecolor)}m${text}\x1b[39m`;
+
+            return back === undefined || !isColored
+                ? fronted
+                : `\x1b[4${colorOf(back, isTruecolor)}m${fronted}\x1b[49m`;
+        };
+        this.tone = (tone, text) => this.paint(text, TONES[tone]);
         this.swatch = (swatch, text) =>
             swatch === "foreground" || swatch === "background"
                 ? text
-                : paint(DEFAULT_HUES[swatch], text);
-        this.prompt = new Prompt(running, (text) => this.question(text));
+                : this.paint(text, DEFAULT_HUES[swatch]);
+        this.prompt = new Prompt(this);
     }
 
     /** The terminal's width in characters as it stands now, absent without a terminal. */
@@ -154,64 +160,84 @@ export class Terminal implements AsyncDisposable {
         return this.process.stdout.rows;
     }
 
-    /** Read the terminal's keys as they are pressed, in raw mode until a signal ends it. */
-    async *keys(signal: AbortSignal): AsyncGenerator<KeyPress> {
-        // switch the terminal to raw mode and read its bytes
-        const { stdin } = this.process;
-        stdin.setRawMode(true);
-        const reader = stdin.readable.getReader();
-        const decoder = new TextDecoder();
+    /** Whether a person reads the output and answers with keys. */
+    get isInteractive(): boolean {
+        return this.isTerminal && this.process.stdin.isTerminal;
+    }
 
-        // end a waiting read with the signal
-        const cancel = () => void reader.cancel();
-        signal.addEventListener("abort", cancel, { once: true });
+    /** Whether bold text shows. */
+    get isBold(): boolean {
+        return this.style !== plain;
+    }
 
-        // yield each key a chunk holds, an escape sequence as one key, restoring the mode once done
-        try {
-            for (let read = await reader.read(); !read.done; read = await reader.read()) {
-                const text = decoder.decode(read.value, { stream: true });
-                for (const sequence of text.match(KEY_SEQUENCE) ?? []) {
-                    yield pressOf(sequence);
-                }
-            }
-        } finally {
-            signal.removeEventListener("abort", cancel);
-            reader.releaseLock();
-            stdin.setRawMode(false);
+    /** Draw a mark in its colour, the one of running work turned by ticks. */
+    mark(mark: Mark, ticks = 0): string {
+        const { glyph, tone } = MARKS[mark];
+        const turned =
+            mark === "running" ? nth(TURNS, Math.floor(ticks / 2) % TURNS.length) : glyph;
+
+        return tone === undefined ? turned : this.tone(tone, turned);
+    }
+
+    /** Write a sentence with its mark and a dim detail, and without either look for a program. */
+    line(mark: Mark, sentence: Message | string, detail = "", ticks = 0): string {
+        // separate the detail by a space for a program
+        const text = this.sentence(sentence);
+        if (!this.isTerminal) {
+            return detail === "" ? text : `${text} ${detail}`;
         }
+
+        // set the mark apart in its own column
+        const told = detail === "" ? "" : `${GAP}${this.style("dim", detail)}`;
+
+        return `${MARGIN}${this.mark(mark, ticks)}${MARGIN}${text}${told}`;
     }
 
-    /** Write that something happened: one word in the gutter, what it is about, a dim detail. */
-    event(word: string, state: EventState, text: string, detail?: string): string {
-        // paint the word by its state, and dim the detail
-        const tone = STATE_TONES[state];
-        const painted =
-            tone === undefined ? this.#gutter(word) : this.tone(tone, this.#gutter(word));
-        const detailed = detail === undefined ? "" : ` ${this.style("dim", detail)}`;
+    /** Draw values beside their labels, the labels dim and capitalized for a person. */
+    values(rows: readonly (readonly [label: string, value: string])[]): string {
+        const width = Math.max(0, ...rows.map(([label]) => label.length));
 
-        return `${painted}  ${text}${detailed}`;
+        return rows
+            .map(([label, value]) =>
+                this.isTerminal
+                    ? `${INDENT}${this.style("dim", this.localization.capitalize(label).padEnd(width))}${GAP}${value}`
+                    : `${label.padEnd(width)}  ${value}`,
+            )
+            .join("\n");
     }
 
-    /** Write a question a person answers with yes or no, marked in the gutter. */
-    question(text: string): string {
-        return `${this.tone("accent", this.#gutter("?"))}  ${text} ${this.style("dim", "yes/no")}`;
+    /** Write the command to run next. */
+    next(command: string): string {
+        return this.isTerminal
+            ? this.style("dim", `${MARGIN}${NEXT}${MARGIN}${command}`)
+            : `${NEXT} ${command}`;
     }
 
-    /** Write the dot a list shows before a row, by how the row's thing stands. */
-    dot(status: ListState): string {
-        const { glyph, tone } = DOTS[status];
+    /** Write a message, its quoted values bold in place of their quotes where bold shows. */
+    sentence(message: Message | string): string {
+        // write text as it is
+        if (typeof message === "string" || !this.isBold) {
+            return this.localization.render(message);
+        }
 
-        return tone === undefined ? this.style("dim", glyph) : this.tone(tone, glyph);
-    }
+        // read the values it can quote, those of messages without their own quotes
+        const { localization } = this;
+        const subjects = Object.values(message.values).flatMap((value) => {
+            const inner = Message.safeParse(value).data;
+            const text = inner === undefined ? value : QUOTED.exec(localization.render(inner))?.[1];
 
-    /** Write what a person may do or read next, dim under a fixed word such as next or trace. */
-    hint(word: string, text: string): string {
-        return this.style("dim", `${this.#gutter(word)}  ${text}`);
-    }
+            return typeof text === "string" && text !== "" ? [RegExp.escape(text)] : [];
+        });
+        if (subjects.length === 0) {
+            return localization.render(message);
+        }
 
-    /** Write the heading of one object: its title, then its identifier dim. */
-    heading(title: string, id: string): string {
-        return `${this.style("bold", title)}  ${this.style("dim", id)}`;
+        // write each quoted one in bold in place of its quotes
+        const quoted = new RegExp(`${OPENING}(${subjects.join("|")})${CLOSING}`, "gsu");
+
+        return localization
+            .render(message)
+            .replaceAll(quoted, (_, subject: string) => this.style("bold", subject));
     }
 
     /** Write Markdown as it reads, wrapped to a width: bold, lists, tables and code, uncolored. */
@@ -219,12 +245,7 @@ export class Terminal implements AsyncDisposable {
         // lay it out, in the terminal's own color as a light or dark theme sets it
         const drawn = Bun.markdown.ansi(text, { columns, hyperlinks: false }).trimEnd();
 
-        return this.style === plain ? Bun.stripANSI(drawn) : drawn.replaceAll(COLOR_SEQUENCE, "");
-    }
-
-    /** Pad a line's one word into the gutter on a terminal, and leave it as it is for a program. */
-    #gutter(word: string): string {
-        return this.isTerminal ? word.padStart(GUTTER_WIDTH) : word;
+        return !this.isBold ? Bun.stripANSI(drawn) : drawn.replaceAll(COLOR_SEQUENCE, "");
     }
 
     /** Write a line of a command's output to standard output. */
@@ -244,7 +265,7 @@ export class Terminal implements AsyncDisposable {
 
     /** Start output following a changing value, as text or JSON. */
     live(json: boolean): Live {
-        return new Live(this.process.stdout, json);
+        return new Live(this.process.stdout, json, this.isStill);
     }
 }
 
@@ -254,15 +275,19 @@ export class Live {
     readonly #output: TerminalProcess["stdout"];
     /** Whether the renderings are JSON, appended one line per value. */
     readonly #isJson: boolean;
+    /** Whether a drawing stands still while work runs. */
+    readonly isStill: boolean;
     /** The lines the last drawing took on the terminal. */
     #lines: number;
     /** The last rendering appended elsewhere, absent before the first. */
     #last: string | undefined;
 
     /** Start with nothing drawn on a standard output, as text or JSON. */
-    constructor(output: TerminalProcess["stdout"], json: boolean) {
+    constructor(output: TerminalProcess["stdout"], json: boolean, isStill: boolean) {
+        // take the output and its form, with nothing drawn
         this.#output = output;
         this.#isJson = json;
+        this.isStill = isStill;
         this.#lines = 0;
     }
 
@@ -281,19 +306,22 @@ export class Live {
         }
     }
 
-    /** Draw the next rendering below the last, such as after a question moved the cursor. */
-    release(): void {
-        this.#lines = 0;
+    /** Erase the last rendering from a terminal. */
+    async clear(): Promise<void> {
+        if (this.#lines > 0) {
+            await this.#output.write(`\x1b[${this.#lines}F\x1b[J`);
+            this.#lines = 0;
+        }
     }
 }
 
-/** Write a foreground colour's escape parameters: 24-bit, else the nearest 256-colour one. */
-function foreground(hex: string, isTruecolor: boolean): string {
+/** Write a colour's escape parameters after its plane: 24-bit, else the nearest of 256. */
+function colorOf(hex: string, isTruecolor: boolean): string {
     // read the channels
     const value = Number.parseInt(hex.slice(1), 16);
     const channels = [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
     if (isTruecolor) {
-        return `38;2;${channels.join(";")}`;
+        return `8;2;${channels.join(";")}`;
     }
 
     // take each channel's nearest cube level
@@ -303,25 +331,5 @@ function foreground(hex: string, isTruecolor: boolean): string {
         return distances.indexOf(Math.min(...distances));
     });
 
-    return `38;5;${String(CUBE_START + 36 * red + 6 * green + blue)}`;
-}
-
-/** Read a key's bytes as the key press a keyboard event reports. */
-function pressOf(sequence: string): KeyPress {
-    // read a named key, a control letter, or a character as typed
-    const named = SEQUENCES[sequence];
-    const byte = sequence.codePointAt(0) ?? 0;
-    const isControl =
-        sequence.length === 1 && byte >= CONTROL_A && byte <= CONTROL_Z && named === undefined;
-    const key = named ?? (isControl ? String.fromCodePoint(byte - CONTROL_A + LETTER_A) : sequence);
-    const isLetter = /^[a-z]$/iu.test(key);
-
-    return {
-        key,
-        code: isLetter ? `Key${key.toUpperCase()}` : key,
-        altKey: false,
-        ctrlKey: isControl,
-        metaKey: false,
-        shiftKey: isLetter && key !== key.toLowerCase(),
-    };
+    return `8;5;${String(CUBE_START + 36 * red + 6 * green + blue)}`;
 }

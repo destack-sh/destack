@@ -1,8 +1,5 @@
-import type { Terminal } from "./index.ts";
+import { GAP, INDENT, MARGIN, type Terminal } from "./terminal.ts";
 import { Cell } from "./cell.ts";
-
-/** The margin a grid starts at, beside the gutter's words. */
-const MARGIN = "  ";
 
 /** The width a terminal is taken to have when it reports none: 80, the VT100's. */
 const DEFAULT_COLUMNS = 80;
@@ -13,73 +10,48 @@ const MINIMUM_CELL = 8;
 /** The narrowest width of the first column before other columns hide: three cells. */
 const NAME_MINIMUM = 3 * MINIMUM_CELL;
 
-/** The space between two columns. */
-const GAP = "  ";
-
-/** The line under a grid's header. */
-const RULE = "─";
-
 /** The column standing in for hidden ones, as DuckDB elides them. */
 const ELISION = "…";
 
 /** Columns of cells fitted to a terminal's width, under a header ruled off. */
 export const Grid = {
-    /** Draw cells under a header for a person, else as tab-separated rows for a program. */
-    draw(
-        header: readonly string[],
-        rows: readonly (readonly Cell[])[],
-        terminal: Pick<Terminal, "style" | "isTerminal" | "columns">,
-    ): string {
-        // separate each cell with a tab for a program, with no header
-        if (!terminal.isTerminal) {
-            return rows.map((line) => line.map((each) => each.text).join("\t")).join("\n");
-        }
-
-        const drawn = Grid.lines(header, rows, terminal);
-
-        return [...drawn.header, ...drawn.lines].join("\n");
-    },
-
-    /** Draw cells as lines under a header ruled off, the columns fitted to the terminal. */
+    /** Draw cells as lines under a dim header, each after its mark, fitted to the terminal. */
     lines(
         header: readonly string[],
-        rows: readonly (readonly Cell[])[],
+        rows: readonly { readonly mark: string; readonly cells: readonly Cell[] }[],
         terminal: Pick<Terminal, "style" | "columns">,
     ): { readonly header: readonly string[]; readonly lines: readonly string[] } {
         // size each column to its widest text, then fit them to the terminal, the last one shown
         const widths = header.map((name, index) =>
-            Math.max(Cell.width(name), ...rows.map((line) => Cell.width(line[index]?.text ?? ""))),
+            Math.max(
+                Cell.width(name),
+                ...rows.map(({ cells }) => Cell.width(cells[index]?.text ?? "")),
+            ),
         );
-        const available = (terminal.columns ?? DEFAULT_COLUMNS) - MARGIN.length;
+        const available = (terminal.columns ?? DEFAULT_COLUMNS) - INDENT.length;
         const shown = Grid.fit(widths, available, header.length - 1);
         const isHiding = shown.length < header.length;
 
-        // draw the header, its rule and each row, with an elision column when columns hide
-        const line = (cells: readonly string[], elision: string) =>
-            `${MARGIN}${[...cells, ...(isHiding ? [elision] : [])].join(GAP)}`.trimEnd();
+        // draw each row after its mark, with an elision column when columns hide
         const dim = (text: string) => terminal.style("dim", text);
+        const line = (mark: string, cells: readonly string[]) =>
+            `${MARGIN}${mark}${MARGIN}${[...cells, ...(isHiding ? [dim(ELISION)] : [])].join(GAP)}`.trimEnd();
         const headings = shown.map((index) => {
             // align the header with its column's values
-            const align = rows[0]?.[index]?.align ?? "start";
+            const align = rows[0]?.cells[index]?.align ?? "start";
             const cell = { ...Cell.plain(header[index] ?? ""), align };
 
-            return terminal.style("bold", Cell.fit(cell, widths[index] ?? 0));
+            return dim(Cell.fit(cell, widths[index] ?? 0));
         });
 
         return {
-            header: [
-                line(headings, dim(ELISION)),
+            header: [line(" ", headings)],
+            lines: rows.map(({ mark, cells }) =>
                 line(
-                    shown.map((index) => dim(RULE.repeat(widths[index] ?? 0))),
-                    dim(RULE),
-                ),
-            ],
-            lines: rows.map((cells) =>
-                line(
+                    mark,
                     shown.map((index) =>
                         Cell.fit(cells[index] ?? Cell.plain(""), widths[index] ?? 0),
                     ),
-                    dim(ELISION),
                 ),
             ),
         };

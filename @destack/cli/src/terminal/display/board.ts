@@ -3,12 +3,7 @@ import type { JsonObject } from "@destack/schema";
 import { Cell } from "../cell.ts";
 import { Frame, type HeadedGroup } from "../frame.ts";
 import { CardGrid } from "./gallery.ts";
-
-/** The margin a drawing starts at, beside the gutter's words. */
-const MARGIN = "  ";
-
-/** The space between two columns. */
-const GAP = "  ";
+import { GAP, INDENT } from "../terminal.ts";
 
 /** A board drawn for a terminal: one column per value, its cards under it. */
 export const BoardPage = {
@@ -50,7 +45,6 @@ export const BoardPage = {
             Cell.fit(
                 {
                     ...Cell.plain(`${group.choice.title} ${group.rows.length}`),
-                    paint: (text) => frame.terminal.style("bold", text),
                 },
                 width,
             ),
@@ -60,7 +54,7 @@ export const BoardPage = {
         // set the columns beside each other, the shorter ones blank below their cards
         const height = Math.max(...drawn.map((each) => each.length));
         const lines = Array.from({ length: height }, (_, line) =>
-            `${MARGIN}${drawn.map((each) => each[line] ?? blank).join(GAP)}`.trimEnd(),
+            `${INDENT}${drawn.map((each) => each[line] ?? blank).join(GAP)}`.trimEnd(),
         );
 
         // list the columns without cards on one line below
@@ -68,7 +62,7 @@ export const BoardPage = {
             empty.length === 0
                 ? []
                 : [
-                      `${MARGIN}${frame.terminal.style("dim", `none in ${empty.map((group) => group.choice.title).join(", ")}`)}`,
+                      `${INDENT}${frame.terminal.style("dim", `none in ${empty.map((group) => group.choice.title).join(", ")}`)}`,
                   ];
 
         return [...lines, ...none].join("\n").trimEnd();

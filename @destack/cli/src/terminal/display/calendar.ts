@@ -10,9 +10,7 @@ import { type JsonObject, PlainDate, TimeZone, WEEK_DAYS, type TimeScale } from 
 import { Cell } from "../cell.ts";
 import { Frame } from "../frame.ts";
 import type { Page } from "../page.ts";
-
-/** The margin a drawing starts at, beside the gutter's words. */
-const MARGIN = "  ";
+import { INDENT, MARGIN } from "../terminal.ts";
 
 /** The cells a day takes in a calendar's month: two digits and a gap. */
 const DAY_CELL = 3;
@@ -56,13 +54,13 @@ export const CalendarPage = {
         columns: number,
     ): string {
         // draw the agenda in what the month and the rule leave of the width
-        const taken = WEEK_DAYS * DAY_CELL + RULE.length;
+        const taken = INDENT.length + WEEK_DAYS * DAY_CELL + RULE.length - MARGIN.length;
         const page = CalendarPage.of(frame, rows, display, type, window, columns - taken);
 
         // pair the month's lines with the agenda's, the month padded to its width
         const month = page.header
             .filter((line) => line !== "")
-            .map((line) => line.slice(MARGIN.length));
+            .map((line) => line.slice(INDENT.length));
         const width = Math.max(...month.map((line) => Cell.width(line)));
         const agenda = page.lines.map((line) => line.text.slice(MARGIN.length));
         const rule = frame.terminal.style("dim", RULE.trim());
@@ -70,7 +68,7 @@ export const CalendarPage = {
             const left = month[index] ?? "";
             const padded = `${left}${" ".repeat(Math.max(0, width - Cell.width(left)))}`;
 
-            return `${MARGIN}${padded}  ${rule} ${agenda[index] ?? ""}`.trimEnd();
+            return `${INDENT}${padded}  ${rule} ${agenda[index] ?? ""}`.trimEnd();
         });
 
         return [...lines, "", page.footer].join("\n");
@@ -91,7 +89,7 @@ export const CalendarPage = {
         const [start] = days;
         const end = days.at(-1);
         if (start === undefined || end === undefined) {
-            return [`${MARGIN}${terminal.style("dim", `no ${type.plural} with ${display.by}`)}`];
+            return [`${INDENT}${terminal.style("dim", `no ${type.plural} with ${display.by}`)}`];
         }
         const today = TimeZone.date(moment.timeZone, moment.now);
 
@@ -113,8 +111,8 @@ export const CalendarPage = {
                 .padEnd(DAY_CELL),
         );
         const lines = [
-            `${MARGIN}${terminal.style("bold", span.formatRange(TimeZone.instant("UTC", start.date, "00:00"), TimeZone.instant("UTC", end.date, "00:00")))}`,
-            `${MARGIN}${terminal.style("dim", names.join("").trimEnd())}`,
+            `${INDENT}${terminal.style("bold", span.formatRange(TimeZone.instant("UTC", start.date, "00:00"), TimeZone.instant("UTC", end.date, "00:00")))}`,
+            `${INDENT}${terminal.style("dim", names.join("").trimEnd())}`,
         ];
 
         // pad the first week to its weekday, then draw each day, bold with objects and inverted today
@@ -133,7 +131,7 @@ export const CalendarPage = {
 
                 return `${styled}${" ".repeat(DAY_CELL - Cell.width(number))}`;
             });
-            lines.push(`${MARGIN}${drawn.join("")}`.trimEnd());
+            lines.push(`${INDENT}${drawn.join("")}`.trimEnd());
         }
 
         return lines;

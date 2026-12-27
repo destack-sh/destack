@@ -126,9 +126,9 @@ export const Cell = {
         else if (type.kind === "boolean") {
             return Cell.plain(value === true ? "✓" : ABSENT);
         }
-        // mark a state by its stage and tone, and a choice by its title in its hue
+        // write a choice by its title
         else if (type.kind === "choice") {
-            return choice(type, value, surface);
+            return Cell.plain(ValueType.choice(type, value, surface.localization).title);
         }
         // write another object by its id
         else if (type.kind === "object") {
@@ -157,32 +157,29 @@ export const Cell = {
         );
     },
 
-    /** Mark a state by its icon or its stage, in its hue or a tone, none for another choice. */
+    /** Mark a status by its icon or stage, in its colour, none for a choice of no state machine. */
     mark(
         type: Extract<ValueType, { readonly kind: "choice" }>,
         value: JsonValue,
         surface: Surface,
     ): Cell | undefined {
-        // read where the state lies in its machine
+        // leave a choice outside a state machine
         const stage = ValueType.stage(type, value);
         if (stage === undefined) {
             return undefined;
         }
 
-        // paint it in its hue, else plain with an icon of its own, else by its stage
+        // draw the shape of its icon, else of its stage
         const { color, icon } = ValueType.choice(type, value, surface.localization);
         const name = icon !== undefined && "icon" in icon ? icon.icon : undefined;
         const drawn = typeof name === "string" ? ICON_MARKS[name] : undefined;
-        const paint = (fitted: string) =>
-            color !== undefined
-                ? surface.swatch(color, fitted)
-                : drawn !== undefined
-                  ? fitted
-                  : stage === "initial"
-                    ? surface.style("dim", fitted)
-                    : surface.tone(stage === "final" ? "done" : "accent", fitted);
+        const mark = Cell.plain(drawn ?? STAGE_MARKS[stage]);
 
-        return { text: drawn ?? STAGE_MARKS[stage], align: "start", paint };
+        // paint it, plain without a colour
+
+        return color === undefined
+            ? mark
+            : { ...mark, paint: (fitted) => surface.swatch(color, fitted) };
     },
 
     /** Measure text's visible width in terminal cells. */
@@ -259,28 +256,6 @@ function textOf(
     return type.kind === "text" && type.form === "spans"
         ? Cell.markdown(type, value, (subject) => subject.id, "link")
         : LINKS.plain(ValueType.text(type, value, localization));
-}
-
-/** Write a choice by its title in its hue, and a state by its stage's mark and tone. */
-function choice(
-    type: Extract<ValueType, { readonly kind: "choice" }>,
-    value: JsonValue,
-    surface: Surface,
-): Cell {
-    // mark a state by its stage
-    const { title, color } = ValueType.choice(type, value, surface.localization);
-    const mark = Cell.mark(type, value, surface);
-    if (mark !== undefined) {
-        return { ...mark, text: `${mark.text} ${title}` };
-    }
-
-    // write a choice in its hue
-    const paint =
-        color === undefined
-            ? (fitted: string) => fitted
-            : (fitted: string) => surface.swatch(color, fitted);
-
-    return { text: flatten(title), align: "start", paint };
 }
 
 /** Write a time near a moment relative to it, any other as a date in the locale and zone. */

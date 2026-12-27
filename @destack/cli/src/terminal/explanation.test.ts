@@ -25,7 +25,11 @@ const ADA = Subject.parse({ packageId: PACKAGE, type: "user", scope: "universe",
 const HALL = { ...DESK, id: "hall" };
 
 /** Draw an explanation of writing to the space, without colour. */
-function draw(isAllowed: boolean, grants: readonly Omit<ExplainedGrant, "subject">[]): string[] {
+function draw(
+    isAllowed: boolean,
+    grants: readonly Omit<ExplainedGrant, "subject">[],
+    isVerbose = false,
+): string[] {
     const running = TestCli.process({ NO_COLOR: "1" }, testHost(), {});
     const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
     const explanation: Explanation = {
@@ -38,30 +42,31 @@ function draw(isAllowed: boolean, grants: readonly Omit<ExplainedGrant, "subject
     };
     const labels = new Map([[ExplanationList.key(HALL), "space hall"]]);
 
-    return new ExplanationList(terminal, explanation, labels).draw("you", "space desk").split("\n");
+    return new ExplanationList(terminal, explanation, labels)
+        .draw(undefined, "write", "Desk", isVerbose)
+        .split("\n");
 }
 
-test("list what each grant does", () => {
-    // refuse by a weak role and an expired one, allow by a relation, and allow by a rule alone
+test("say what decides a permission", () => {
+    // refuse by an expired role, allow by a role on the space, on its home and by a rule
     const viewer = { kind: "role", name: "Viewer", object: HALL, failure: "role" } as const;
     const editor = { kind: "role", name: "Editor", object: DESK, failure: "expired" } as const;
     const owner = { kind: "relation", name: "owner", object: DESK } as const;
     expect({
         refused: draw(false, [viewer, viewer, editor]),
         allowed: draw(true, [viewer, owner]),
+        above: draw(true, [viewer, { ...owner, object: HALL }]),
         ruled: draw(true, []),
+        verbose: draw(true, [viewer, owner], true),
     }).toEqual({
-        refused: [
-            "no  you cannot write space desk",
-            "     ├─ ✗ Viewer role on space hall  the role does not grant it",
-            "     └─ ✗ Editor role  expired",
-            "others  have it as owner, Editor role",
-        ],
-        allowed: [
-            "yes  you can write space desk",
-            "     ├─ ✗ Viewer role on space hall  the role does not grant it",
+        refused: ["You cannot write “Desk”", "     Editor: expired", "     Needs the role editor"],
+        allowed: ["You can write “Desk”", "     As its owner"],
+        above: ["You can write “Desk”", "     As owner of space hall"],
+        ruled: ["You can write “Desk”", "     By a rule of its app"],
+        verbose: [
+            "You can write “Desk”",
+            "     ├─ ✕ Viewer role on space hall  gives less than this",
             "     └─ ✓ owner",
         ],
-        ruled: ["yes  you can write space desk", "     └─ ✓ a rule of the space"],
     });
 });

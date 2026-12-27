@@ -4,12 +4,7 @@ import { Axis } from "../axis.ts";
 import { Cell } from "../cell.ts";
 import { Frame } from "../frame.ts";
 import { Page, type PageLine } from "../page.ts";
-
-/** The margin a drawing starts at, beside the gutter's words. */
-const MARGIN = "  ";
-
-/** The space between two columns. */
-const GAP = "  ";
+import { GAP, INDENT } from "../terminal.ts";
 
 /** The width a drawing takes when the terminal reports none: 80 columns, the VT100's. */
 const DEFAULT_COLUMNS = 80;
@@ -43,7 +38,7 @@ export const TimelinePage = {
             return new Page(
                 [],
                 [],
-                `${MARGIN}${terminal.style("dim", `no ${type.plural} with a start and an end`)}`,
+                `${INDENT}${terminal.style("dim", `no ${type.plural} with a start and an end`)}`,
             );
         }
 
@@ -67,9 +62,9 @@ export const TimelinePage = {
         const markWidth = drawn.some((each) => each.isFailed) ? FAILED.length + 1 : 0;
         const barWidth = Math.max(
             MINIMUM_BAR,
-            columns - MARGIN.length - labelWidth - durationWidth - markWidth - 2 * GAP.length,
+            columns - INDENT.length - labelWidth - durationWidth - markWidth - 2 * GAP.length,
         );
-        const indent = `${MARGIN}${" ".repeat(labelWidth)}${GAP}`;
+        const indent = `${INDENT}${" ".repeat(labelWidth)}${GAP}`;
 
         // mark the critical path when objects nest, and draw the axis over a rule
         const critical =
@@ -114,7 +109,7 @@ export const TimelinePage = {
                 key: nesting === undefined ? String(index) : Frame.key(each.row[nesting.id]),
                 depth: each.depth,
                 row: each.row,
-                text: `${MARGIN}${terminal.style("dim", each.guide)}${label}${GAP}${" ".repeat(bar.offset)}${paint(bar.text)}${after}${GAP}${duration}${mark}`,
+                text: `${INDENT}${terminal.style("dim", each.guide)}${label}${GAP}${" ".repeat(bar.offset)}${paint(bar.text)}${after}${GAP}${duration}${mark}`,
             };
         });
 
@@ -126,7 +121,7 @@ export const TimelinePage = {
             ...(failures === 0 ? [] : [`${failures} failed`]),
         ].join(" · ");
 
-        return new Page(header, lines, `${MARGIN}${terminal.style("dim", summary)}`);
+        return new Page(header, lines, `${INDENT}${terminal.style("dim", summary)}`);
     },
 
     /** Write each timed row's start, end, id and title for a program. */

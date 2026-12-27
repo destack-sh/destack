@@ -1,10 +1,8 @@
+import { INDENT, MARGIN } from "./terminal.ts";
 import type { ObjectType } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Cell } from "./cell.ts";
 import type { Frame } from "./frame.ts";
-
-/** The margin a page starts at, beside the gutter's words. */
-const MARGIN = "  ";
 
 /** A pager's lines around the objects: its title, two gaps, the footer, the keys and the prompt. */
 const PAGER_CHROME = 6;
@@ -16,7 +14,7 @@ const SELECTED = "• ";
 const CHANGED = "▎ ";
 
 /** The marks of an open and a folded line with lines below it. */
-const FOLDS = { open: "▾ ", folded: "▸ " } as const;
+const FOLDS = { open: "▾", folded: "▸" } as const;
 
 /** A move on a page: up, down, fold or step out, unfold or step in, details, or select. */
 export type PageKey = "up" | "down" | "left" | "right" | "enter" | "select";
@@ -200,20 +198,24 @@ export class Page {
 
         // draw each fitting line
         const body = fitting.flatMap((line) => {
-            // mark a selected line, else a changed one
+            // mark a parent open or folded, in the margin where the line has a mark of its own
+            const fold = !parents.has(line.key)
+                ? undefined
+                : terminal.style("dim", state.folded.has(line.key) ? FOLDS.folded : FOLDS.open);
+            const isBlank = line.text.startsWith(INDENT);
+            const margin = fold === undefined || isBlank ? MARGIN : `${fold} `;
+            const text =
+                fold !== undefined && isBlank
+                    ? `${fold}${line.text.slice(MARGIN.length + 1)}`
+                    : line.text.slice(MARGIN.length);
+
+            // mark a selected line, else a changed one, and invert the cursor's line in one color
             const mark = state.selected.has(line.key)
                 ? terminal.tone("accent", SELECTED)
                 : view.changed.has(line.key)
                   ? terminal.tone("accent", CHANGED)
-                  : line.text.slice(0, MARGIN.length);
-
-            // mark a parent open or folded, and invert the cursor's line in one color
-            const fold = !parents.has(line.key)
-                ? ""
-                : state.folded.has(line.key)
-                  ? FOLDS.folded
-                  : FOLDS.open;
-            const marked = `${mark}${terminal.style("dim", fold)}${line.text.slice(MARGIN.length)}`;
+                  : margin;
+            const marked = `${mark}${text}`;
             const space = " ".repeat(
                 Math.max(0, (terminal.columns ?? 0) - Cell.width(marked) - MARGIN.length),
             );
@@ -228,7 +230,7 @@ export class Page {
                     ? frame
                           .record(line.row, type)
                           .split("\n")
-                          .map((each) => `${MARGIN}  ${each}`)
+                          .map((each) => (each === "" ? "" : `${MARGIN}${each}`))
                     : [];
 
             return [drawn, ...opened];

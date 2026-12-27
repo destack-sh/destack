@@ -1,10 +1,10 @@
-import type { ObjectType, ObjectTableDisplay } from "@destack/object";
-import type { JsonObject } from "@destack/schema";
+import { ObjectAppearance, type ObjectType, type ObjectTableDisplay } from "@destack/object";
+import { type JsonObject, nth } from "@destack/schema";
 import { Frame } from "../frame.ts";
 import { Grid } from "../grid.ts";
 import { Page } from "../page.ts";
 
-/** A table drawn for a terminal: one row a line under headings ruled off. */
+/** A table drawn for a terminal: one row a line under dim headings. */
 export const TablePage = {
     /** Draw a table as a page: its headings as the header, one line per row. */
     of(
@@ -13,9 +13,20 @@ export const TablePage = {
         display: ObjectTableDisplay,
         type: ObjectType,
     ): Page {
-        // draw the columns' headings and each row's cells, one row a line
-        const columns = Frame.columns(type, display);
+        // put the identifier last, a long one only for a program, unless the display lists its columns
+        const listed = Frame.columns(type, display);
+        const isId = (column: string) => column === "id" && display.fields === undefined;
+        const isKeyed =
+            type.presentation.title === undefined ||
+            rows.some((row) => ObjectAppearance.word(type, row) !== row["id"]);
+        const isShown = !frame.terminal.isTerminal || isKeyed;
+        const columns = [
+            ...listed.filter((column) => !isId(column)),
+            ...listed.filter((column) => isId(column) && isShown),
+        ];
         const attached = display.fields === undefined ? frame.attached : [];
+
+        // draw the columns' headings and each row's cells, one row a line
         const headings = [
             ...columns.map((column) => frame.heading(type, column)),
             ...attached.map((each) => frame.heading(type, each.attachment)),
@@ -32,7 +43,10 @@ export const TablePage = {
         );
         const drawn = Grid.lines(
             headings.filter((_, index) => shown[index] === true),
-            cells.map((row) => row.filter((_, index) => shown[index] === true)),
+            cells.map((row, index) => ({
+                mark: frame.mark(type, nth(rows, index)),
+                cells: row.filter((_, column) => shown[column] === true),
+            })),
             frame.terminal,
         );
         const lines = rows.map((row, index) => ({

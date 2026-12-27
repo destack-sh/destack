@@ -1,19 +1,23 @@
+import { TerminalSize } from "@destack/environment";
+import { testHost } from "@destack/test/host";
 import { expect, refusal, test } from "@destack/test";
-import { Prompt } from "./prompt.ts";
+import { TestCli } from "../test/cli.ts";
+import type { Prompt } from "./prompt.ts";
+import { Terminal } from "./terminal.ts";
 
-/** A standard error that keeps nothing, for a piped prompt that asks silently. */
-const SILENT = {
-    write: async () => {},
-    writeSync: () => {},
-    isTerminal: false,
-    columns: undefined,
-    rows: undefined,
-};
+/** Ask on a terminal whose person presses keys, or on a pipe. */
+function open(stdin: string | ReadableStream<Uint8Array>, isTerminal: boolean): Prompt {
+    const input = isTerminal ? { terminal: TerminalSize.VT100, stdin } : { stdin };
+    const running = TestCli.process({ NO_COLOR: "1" }, testHost(), input);
 
-/** Refuse raw mode on a pipe, as a real process does. */
-function refuseRawMode(): never {
-    throw new TypeError("standard input is invalid: not a terminal");
+    return new Terminal(running, { timeZone: "UTC", locale: "en-US" }).prompt;
 }
+
+/** The spaces a question offers. */
+const SPACES = ["Home", "Studio", "Launch"].map((title) => ({ value: title, title }));
+
+/** The question about a deletion, whose yes is for good. */
+const DELETION = { title: "Delete?", action: "Delete", isFinal: true };
 
 test("read piped answers", async () => {
     // pipe one answer on an input that stays open, as a fifo or an idle terminal does
@@ -22,10 +26,7 @@ test("read piped answers", async () => {
         start: (controller) => controller.enqueue(new TextEncoder().encode("238231\n")),
         cancel: (reason) => cancelled.resolve(reason),
     });
-    const prompt = new Prompt({
-        stdin: { readable, isTerminal: false, setRawMode: refuseRawMode },
-        stderr: SILENT,
-    });
+    const prompt = open(readable, false);
 
     // answer the code, then release the input as a command line's end does
     const answer = await prompt.ask("Code");
@@ -41,10 +42,7 @@ test("read piped answers", async () => {
 test("cancel on dispose", async () => {
     // ask on an input that never sends a line
     const readable = new ReadableStream<Uint8Array>();
-    const prompt = new Prompt({
-        stdin: { readable, isTerminal: false, setRawMode: refuseRawMode },
-        stderr: SILENT,
-    });
+    const prompt = open(readable, false);
     const asking = refusal(() => prompt.ask("Code"));
 
     // release the input while the question waits
@@ -66,14 +64,49 @@ test("confirm piped answers", async () => {
             controller.close();
         },
     });
-    const prompt = new Prompt({
-        stdin: { readable, isTerminal: false, setRawMode: refuseRawMode },
-        stderr: SILENT,
-    });
+    const prompt = open(readable, false);
 
     expect([
-        await prompt.confirm("Delete?"),
-        await prompt.confirm("Delete?"),
-        await prompt.confirm("Delete?"),
+        await prompt.confirm(DELETION),
+        await prompt.confirm(DELETION),
+        await prompt.confirm(DELETION),
     ]).toEqual(["yes", "no", "unanswered"]);
+});
+
+test("confirm by a key", async () => {
+    // press y, n, and Enter, which takes the safe answer of a deletion
+    const allowance = { title: "Allow it?", action: "Allow", isFinal: false };
+    expect([
+        await open("y", true).confirm(DELETION),
+        await open("n", true).confirm(DELETION),
+        await open("\r", true).confirm(DELETION),
+        await open("\r", true).confirm(allowance),
+        await open("\x1b[B\r", true).confirm(allowance),
+        await open("\x1b", true).confirm(DELETION),
+        await refusal(() => open("\x03", true).confirm(DELETION)),
+    ]).toEqual([
+        "yes",
+        "no",
+        "no",
+        "yes",
+        "no",
+        "no",
+        ["CLIENT_CLOSED_REQUEST", "COMMAND_CANCELLED", "command was cancelled"],
+    ]);
+});
+
+test("choose by arrows, letters, numbers and typing", async () => {
+    // move in a short choice, and filter a long one
+    const question = { title: "Switch space", choices: SPACES };
+    const days = Array.from({ length: 31 }, (_, index) => `Day ${index + 1}`);
+    const long = { title: "Day", choices: days.map((title) => ({ value: title, title })) };
+    expect([
+        await open("\r", true).choose(question),
+        await open("\x1b[B\r", true).choose(question),
+        await open("jj\r", true).choose(question),
+        await open("k\r", true).choose(question),
+        await open("2", true).choose(question),
+        await open("day 2\x1b[B\r", true).choose(long),
+        await open("day 9x\x7f\r", true).choose(long),
+    ]).toEqual(["Home", "Studio", "Launch", "Launch", "Studio", "Day 20", "Day 9"]);
 });

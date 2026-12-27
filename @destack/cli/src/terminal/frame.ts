@@ -19,7 +19,7 @@ import {
     RelationGraph,
 } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
-import { Condition } from "@destack/db";
+import { Condition, Row } from "@destack/db";
 import { t } from "@destack/locale";
 import { installation } from "@destack/installation/object";
 import {
@@ -34,10 +34,9 @@ import {
 import { ObjectReference, Subject } from "@destack/sync";
 import { Embed, Mention } from "@destack/object/markdown";
 import type { CommandContext } from "../command/context.ts";
-import type { Terminal } from "./index.ts";
+import { GAP, INDENT, MARGIN, type Mark, type Terminal } from "./index.ts";
 import type { DiscoveryType } from "../catalog/type.ts";
 import { ABSENT, ABSENT_PROGRAM, Cell } from "./cell.ts";
-import { Grid } from "./grid.ts";
 import { Page, type PageLine } from "./page.ts";
 import { BoardPage } from "./display/board.ts";
 import { ListPage } from "./display/list.ts";
@@ -71,23 +70,17 @@ export interface DrawnGroup {
     readonly groups: readonly DrawnGroup[];
 }
 
-/** The margin a drawing starts at, beside the gutter's words. */
-const MARGIN = "  ";
-
-/** The space between two columns. */
-const GAP = "  ";
-
 /** The width a drawing takes when the terminal reports none: 80 columns, the VT100's. */
 const DEFAULT_COLUMNS = 80;
 
-/** The mark an object's color draws before its title. */
+/** The mark of an object in its color. */
 const ACCENT_DOT = "●";
 
 /** The dot between the values of a card. */
 const DETAIL_GAP = " · ";
 
-/** The narrowest board column, below which a board draws its columns as groups. */
-const BOARD_COLUMN = 24;
+/** The narrowest board column: three beside each other on a VT100. */
+const BOARD_COLUMN = 22;
 
 /** The widest board column, about the characters of a title on two lines. */
 const BOARD_COLUMN_WIDEST = 44;
@@ -104,14 +97,24 @@ const SIDE_BY_SIDE = 60;
 /** The indent of an object under its group's heading. */
 const GROUPED = "  ";
 
+/** The answer without a row or value. */
+const NOTHING_FOUND = t.context("title")`Nothing found`;
+
+/** The word for a value that a change found or left empty. */
+const NONE = t.context("option")`None`;
+
 /** The terminal a frame draws on: its styles, place, messages and width. */
 export type Surface = Pick<
     Terminal,
     | "style"
+    | "isBold"
+    | "mark"
+    | "sentence"
+    | "values"
     | "tone"
     | "swatch"
-    | "heading"
-    | "event"
+    | "line"
+    | "next"
     | "markdown"
     | "isTerminal"
     | "timeZone"
@@ -349,11 +352,9 @@ export class Frame {
         );
     }
 
-    /** Write a row's columns as cells, the title marked by its color, references titled. */
+    /** Write a row's columns as cells, the title bold and references titled. */
     cells(type: ObjectType, row: JsonObject, columns: readonly string[]): Cell[] {
-        // read the row's color where the frame draws
         const { terminal } = this;
-        const { color } = ObjectAppearance.of(type, row, this.context, terminal.localization);
 
         return columns.map((column) => {
             // write the key or identifier people use, dim
@@ -390,23 +391,16 @@ export class Frame {
                             terminal,
                             moment.now,
                         );
-            const cell =
+
+            // paint a value in its tone, and set the title apart in bold
+            const toned =
                 tone === undefined
                     ? drawn
                     : { ...drawn, paint: (text: string) => terminal.tone(tone, text) };
 
-            // mark the title with the object's color for a person, unless a state marks the object
-            return terminal.isTerminal &&
-                column === type.presentation.title &&
-                color !== undefined &&
-                Frame.state(type) === undefined
-                ? {
-                      ...cell,
-                      text: `${ACCENT_DOT} ${cell.text}`,
-                      paint: (text: string) =>
-                          `${terminal.swatch(color, text.slice(0, 1))}${cell.paint(text.slice(1))}`,
-                  }
-                : cell;
+            return column === type.presentation.title
+                ? { ...toned, paint: (text: string) => terminal.style("bold", toned.paint(text)) }
+                : toned;
         });
     }
 
@@ -428,83 +422,113 @@ export class Frame {
             : this.terminal.localization.capitalize(this.terminal.localization.render(label));
     }
 
-    /** Draw rows as a table: a header, one row a line and their count, else tab-separated rows. */
+    /** Write rows as a table for a program, the columns separated by tabs. */
     table(rows: readonly JsonObject[], columns: readonly string[], type: ObjectType): string {
-        // draw each row's cells under the columns' headings, the count below for a person
-        const { terminal } = this;
-        const grid = Grid.draw(
-            columns.map((column) => this.heading(type, column)),
-            rows.map((row) => this.cells(type, row, columns)),
-            terminal,
-        );
-
-        return terminal.isTerminal ? `${grid}\n\n${this.counted(rows, type)}` : grid;
+        return rows
+            .map((row) =>
+                this.cells(type, row, columns)
+                    .map(({ text }) => text)
+                    .join("\t"),
+            )
+            .join("\n");
     }
 
-    /** Draw what a method did to an object, by the object's title and the identifier people use. */
-    event(
-        word: string,
-        noun: string,
-        type: ObjectType,
-        row: JsonObject,
-        addressed: string | undefined,
-    ): string {
-        return this.#line(word, this.#subject(noun, type, row), type, row, addressed);
-    }
-
-    /** Draw what a method did to an object, as its declared message says. */
-    success(
+    /** Say what a method did to an object, for a person with the identifier of a new one alone. */
+    receipt(
         method: string,
         type: ObjectType,
         row: JsonObject,
         addressed: string | undefined,
+        object: ObjectType = type,
     ): string {
         // title the object, or count it without a title
-        const { localization } = this.terminal;
-        const label = ObjectAppearance.label(type, row, localization);
+        const { terminal } = this;
+        const isEmpty = Object.keys(row).length === 0;
+        const label = isEmpty ? "" : ObjectAppearance.title(type, row, terminal.localization);
         const objects = label === "" ? type.amount(1) : type.titled(label);
-        const message = localization.render(type.message(method, "success", objects));
+        const isOwn = object === type && row["id"] !== undefined;
+        const id = isOwn ? ObjectAppearance.identifier(type, row) : addressed;
 
-        return this.#line("Done", message, type, row, addressed);
-    }
+        // leave out an identifier the person wrote, and a long one beside a title
+        const isWritten = object === type && addressed !== undefined;
+        const isLong = isOwn && label !== "" && id === row["id"];
+        const isShown = !terminal.isTerminal || (!isWritten && !isLong);
 
-    /** Draw that a transition moved an object to a state, after the object's title. */
-    transition(
-        to: string,
-        noun: string,
-        type: ObjectType,
-        row: JsonObject,
-        addressed: string | undefined,
-    ): string {
-        return this.#line(
-            "Moved",
-            `${this.#subject(noun, type, row)} to ${to}`,
-            type,
-            row,
-            addressed,
+        return terminal.line(
+            "done",
+            object.message(method, "success", objects),
+            isShown ? id : undefined,
         );
     }
 
-    /** Write an object's noun, with its label where its row has fields. */
-    #subject(noun: string, type: ObjectType, row: JsonObject): string {
-        const isEmpty = Object.keys(row).length === 0;
-        const label = isEmpty ? "" : ObjectAppearance.label(type, row, this.terminal.localization);
+    /** Draw each labeled value a change replaced, before and after, empty where none differ. */
+    changes(type: ObjectType, before: JsonObject, after: JsonObject): string {
+        // take the fields and properties that differ as they read
+        const { terminal } = this;
+        const names = [...Object.keys(type.fields), ...Object.keys(this.properties)];
+        const rows = names.flatMap((name) => {
+            // compare the value as it reads
+            const label = type.label(name) ?? this.properties[name]?.label;
+            const [from, to] = [before, after].map((row) => {
+                const { text } = nth(this.cells(type, row, [name]), 0);
 
-        return label === "" ? noun : `${noun} '${label}'`;
+                return text === "" ? terminal.localization.render(NONE) : text;
+            });
+            const isChanged = label !== undefined && from !== to;
+
+            return isChanged ? [[this.heading(type, name), `${from} → ${to}`] as const] : [];
+        });
+
+        return terminal.values(rows);
     }
 
-    /** Draw a done event about an object, its identifier people use after it. */
-    #line(
-        word: string,
-        subject: string,
-        type: ObjectType,
-        row: JsonObject,
-        addressed: string | undefined,
-    ): string {
-        // read the identifier people use, else the one the call addressed
-        const id = row["id"] === undefined ? addressed : ObjectAppearance.identifier(type, row);
+    /** Draw what a method answered that is no object of the type: rows, values or one value. */
+    answer(result: JsonValue): string {
+        // read the list an answer has alone
+        const { terminal } = this;
+        const record = schema.jsonObject().safeParse(result).data;
+        const [only, ...others] = record === undefined ? [] : Object.values(record);
+        const list = Array.isArray(result)
+            ? result
+            : Array.isArray(only) && others.length === 0
+              ? only
+              : undefined;
 
-        return this.terminal.event(word, "done", subject, id);
+        // tell that a list is empty
+        if (list?.length === 0) {
+            return `${INDENT}${terminal.localization.render(NOTHING_FOUND)}`;
+        }
+        // draw each entry of a list as its values
+        else if (list !== undefined) {
+            return list.map((each) => this.answer(schema.json().parse(each))).join("\n\n");
+        }
+        // draw a record's values under their names
+        else if (record !== undefined) {
+            const rows = Object.entries(record).flatMap(([name, value]) => {
+                const text = value === undefined ? undefined : Frame.plain(value);
+
+                return text === undefined
+                    ? []
+                    : [[Casing.kebab(name).replaceAll("-", " "), text] as const];
+            });
+
+            return terminal.values(rows);
+        }
+        // write one value alone
+        else {
+            return `${INDENT}${Frame.plain(result) ?? terminal.localization.render(NOTHING_FOUND)}`;
+        }
+    }
+
+    /** Write a value of an unknown type as text, a reference as its identifier, none for null. */
+    static plain(value: JsonValue): string | undefined {
+        const reference = Subject.safeParse(value).data;
+
+        return value === null
+            ? undefined
+            : typeof value === "object"
+              ? (reference?.id ?? JSON.stringify(value))
+              : String(value);
     }
 
     /** Write what is attached to a row by titles, each after a dot in its color. */
@@ -549,21 +573,53 @@ export class Frame {
         };
     }
 
-    /** Mark a row by its state, blank for a type without one. */
-    #mark(type: ObjectType, row: JsonObject): Cell {
-        // read its state
-        const state = Frame.state(type);
-        const value = state === undefined ? undefined : type.value(row, state);
-        if (state === undefined || value === undefined) {
-            return Cell.plain("");
+    /** Mark a row by the work on it, else by its status or its color, blank for none. */
+    mark(type: ObjectType, row: JsonObject): string {
+        // show the work a condition waits on
+        const { terminal } = this;
+        const standing = this.standing(type, row);
+        if (standing !== undefined) {
+            return terminal.mark(standing.mark);
         }
 
-        // mark it by its stage
-        const valueType = this.relations.valueType(type, state);
-        const mark =
-            valueType.kind === "choice" ? Cell.mark(valueType, value, this.terminal) : undefined;
+        // show the status
+        const state = Frame.state(type);
+        const value = state === undefined ? undefined : type.value(row, state);
+        const valueType = state === undefined ? undefined : this.relations.valueType(type, state);
+        const status =
+            valueType?.kind === "choice" && value !== undefined
+                ? Cell.mark(valueType, value, terminal)
+                : undefined;
+        if (status !== undefined) {
+            return status.paint(status.text);
+        }
 
-        return mark ?? Cell.plain("");
+        // show the color
+        const { color } = ObjectAppearance.of(type, row, this.context, terminal.localization);
+
+        return color === undefined ? " " : terminal.swatch(color, ACCENT_DOT);
+    }
+
+    /** Read the condition a row waits on or failed, none for a current row. */
+    standing(
+        type: ObjectType,
+        row: JsonObject,
+    ): { readonly mark: Mark; readonly title: string } | undefined {
+        // read what keeps it from being current, where its reader sees that
+        const { conditions } = type.controlled;
+        const isRead = [row["generation"], row["conditions"]].every(
+            (each) => each !== null && each !== undefined,
+        );
+        const cause = isRead && type.conditions.length > 0 ? type.cause(Row.parse(row)) : null;
+        if (cause === null) {
+            return undefined;
+        }
+        const title = conditions[cause.name]?.title;
+
+        return {
+            mark: cause.progress === "failed" ? "failed" : "running",
+            title: title === undefined ? "" : this.terminal.localization.render(title),
+        };
     }
 
     /** Read the field of the state a type's objects move through, none for a type without one. */
@@ -579,10 +635,14 @@ export class Frame {
         const { terminal } = this;
         const surface: Surface = {
             style: terminal.style,
+            isBold: terminal.isBold,
+            mark: (mark, ticks) => terminal.mark(mark, ticks),
+            sentence: (message) => terminal.sentence(message),
+            values: (rows) => terminal.values(rows),
             tone: terminal.tone,
             swatch: terminal.swatch,
-            heading: (title, id) => terminal.heading(title, id),
-            event: (...event) => terminal.event(...event),
+            line: (...line) => terminal.line(...line),
+            next: (command) => terminal.next(command),
             markdown: (text, width) => terminal.markdown(text, width),
             isTerminal: terminal.isTerminal,
             timeZone: terminal.timeZone,
@@ -660,7 +720,7 @@ export class Frame {
         const columns = Math.min(terminal.columns ?? DEFAULT_COLUMNS, READING_COLUMNS);
         const head = isHeaded
             ? [
-                  `${MARGIN}${terminal.heading(headed, word === headed ? ObjectAppearance.identifier(type, row) : word)}`,
+                  `${MARGIN}${this.mark(type, row)}${MARGIN}${terminal.style("bold", headed)}${GAP}${terminal.style("dim", word === headed ? ObjectAppearance.identifier(type, row) : word)}`,
                   "",
               ]
             : [];
@@ -669,15 +729,15 @@ export class Frame {
             ...head,
             ...lines.map(
                 ({ heading, cell }) =>
-                    `${MARGIN}${terminal.style("dim", heading.padEnd(width))}  ${cell.paint(cell.text)}`,
+                    `${INDENT}${terminal.style("dim", heading.padEnd(width))}${GAP}${cell.paint(cell.text)}`,
             ),
             ...texts.flatMap(({ field, markdown }, index) => [
                 ...(index === 0 && lines.length === 0 ? [] : [""]),
-                `${MARGIN}${terminal.style("dim", this.heading(type, field))}`,
+                `${INDENT}${terminal.style("dim", this.heading(type, field))}`,
                 ...terminal
-                    .markdown(markdown, columns - MARGIN.length)
+                    .markdown(markdown, columns - INDENT.length)
                     .split("\n")
-                    .map((line) => (line === "" ? "" : `${MARGIN}${line}`)),
+                    .map((line) => (line === "" ? "" : `${INDENT}${line}`)),
             ]),
         ].join("\n");
     }
@@ -788,32 +848,18 @@ export class Frame {
         type: ObjectType,
         window?: TimeScale,
     ): string {
-        // write records for a program, and tell a person which layout is empty and which others there are
+        // write records for a program
         const { terminal } = this;
         const { display } = layout;
         if (!terminal.isTerminal) {
             return this.records(rows, layout, type, window);
-        } else if (rows.length === 0) {
-            const others = type.layouts.filter((each) => each.name !== layout.name);
-            const names = others.map((each) => `'${each.name}'`).join(", ");
-            const also = others.length === 0 ? "" : `, --layout also takes ${names}`;
-            const text = `no ${type.plural} in layout '${layout.name}'${also}`;
-
-            // tell how to create one where the type has a create method
-            const isCreatable = Object.values(type.methods).some(
-                (method) => method.kind === "create" && Method.isRouted(method),
-            );
-            const create = `create one with 'destack ${type.plural} new'`;
-            const lines = isCreatable ? [text, create] : [text];
-
-            return lines.map((line) => `${MARGIN}${terminal.style("dim", line)}`).join("\n");
         }
 
         // draw a board's columns, a calendar's month and a gallery's cards beside each other when they fit
         const columns = terminal.columns ?? DEFAULT_COLUMNS;
         const groups = display.kind === "board" ? this.groups(rows, layout, type) : [];
         const filled = groups.filter((group) => group.rows.length > 0).length;
-        const share = Math.floor((columns - MARGIN.length) / Math.max(1, filled)) - GAP.length;
+        const share = Math.floor((columns - INDENT.length) / Math.max(1, filled)) - GAP.length;
         const width = Math.min(BOARD_COLUMN_WIDEST, share);
         if (display.kind === "board" && width >= BOARD_COLUMN) {
             return BoardPage.draw(this, groups, type, width, Layout.values(layout));
@@ -890,7 +936,7 @@ export class Frame {
             if (group.groups.length > 0) {
                 return group.groups.flatMap((inner) => innermost(inner, depth + 1));
             }
-            const placed = Frame.placed(group.rows, nesting, depth + 1, GROUPED.repeat(depth + 1));
+            const placed = Frame.placed(group.rows, nesting, depth + 1, GROUPED.repeat(depth));
             placings.set(group, placed);
 
             return placed;
@@ -909,7 +955,7 @@ export class Frame {
                 key: `group:${group.key}`,
                 depth,
                 row: undefined,
-                text: `${MARGIN}${GROUPED.repeat(depth)}${this.terminal.style("bold", group.heading)}`,
+                text: `${INDENT}${GROUPED.repeat(depth)}${group.heading}`,
             },
             ...(group.groups.length === 0
                 ? present(placings.get(group), "the rows of an innermost group").map(({ row }) =>
@@ -929,12 +975,30 @@ export class Frame {
                               key: "group:empty",
                               depth: 0,
                               row: undefined,
-                              text: `${MARGIN}${this.terminal.style("dim", `none in ${empty.map((group) => group.title).join(", ")}`)}`,
+                              text: `${INDENT}${this.terminal.style("dim", `none in ${empty.map((group) => group.title).join(", ")}`)}`,
                           },
                       ]),
             ],
             this.counted(rows, type),
         );
+    }
+
+    /** Tell a person that a list is empty, and how to add an object where no filter hides them. */
+    empty(type: ObjectType, noun: string, isFiltered: boolean, hasVerbs = true): string {
+        // write the type's sentence
+        const { terminal } = this;
+        const told = `${INDENT}${terminal.localization.render(type.empty(isFiltered ? "filter" : "none"))}`;
+
+        // tell how to add one where people create it
+        const isCreatable =
+            hasVerbs &&
+            Object.values(type.methods).some(
+                (method) => method.kind === "create" && Method.isRouted(method),
+            );
+
+        return isCreatable && !isFiltered
+            ? `${told}\n${terminal.next(`destack ${noun} new`)}`
+            : told;
     }
 
     /** Read how a layout nests its objects, none unless it shows children as a tree. */
@@ -978,7 +1042,7 @@ export class Frame {
 
     /** Count rows below a drawing, dim. */
     counted(rows: readonly JsonObject[], type: ObjectType): string {
-        return `${MARGIN}${this.terminal.style("dim", `${rows.length} ${rows.length === 1 ? type.name : type.plural}`)}`;
+        return `${INDENT}${this.terminal.style("dim", `${rows.length} ${rows.length === 1 ? type.name : type.plural}`)}`;
     }
 
     /** Draw placed rows as object lines: mark, short identifier, guide, title and key fields. */
@@ -989,14 +1053,13 @@ export class Frame {
         key: string,
         width = this.terminal.columns ?? DEFAULT_COLUMNS,
     ): PageLine[] {
-        // put a key or number before the title, and an identifier after the fields
-        const isShort = placed.every(({ row }) => ObjectAppearance.word(type, row) !== row["id"]);
-        const state = Frame.state(type);
+        // show the status as a word where no colour shows it
+        const state = this.terminal.isBold ? Frame.state(type) : undefined;
         const fields = type.card.filter(
             (field) => !exclude.includes(field) && field !== state && field !== type.numbering?.key,
         );
 
-        // write each row's mark, title, key fields, attached objects and identifier as cells
+        // write each row's title, condition, attached objects, key fields and identifier as cells
         const drawn = placed.map(({ row, depth, indent, guide }) => {
             const [title, id, ...values] = this.cells(type, row, [
                 Frame.title(type),
@@ -1011,25 +1074,27 @@ export class Frame {
                 indent,
                 guide,
                 title: present(title, "a line's title"),
-                before: [this.#mark(type, row), ...(isShort ? [present(id, "a line's id")] : [])],
-                after: [...attached, ...values, ...(isShort ? [] : [present(id, "a line's id")])],
+                mark: this.mark(type, row),
+                after: [
+                    Cell.plain(this.standing(type, row)?.title ?? ""),
+                    ...attached,
+                    ...values,
+                    present(id, "a line's id"),
+                ],
             };
         });
 
         // size each column to its widest cell, leaving out those no row has a value of
-        const widthsOf = (side: "before" | "after") =>
-            (drawn[0]?.[side] ?? []).map((_, index) =>
-                Math.max(...drawn.map((line) => Cell.width(line[side][index]?.text ?? ""))),
-            );
-        const before = widthsOf("before");
-        const after = widthsOf("after");
-        const taken = [...before, ...after]
+        const after = (drawn[0]?.after ?? []).map((_, index) =>
+            Math.max(...drawn.map((line) => Cell.width(line.after[index]?.text ?? ""))),
+        );
+        const taken = after
             .filter((each) => each > 0)
             .reduce((sum, each) => sum + each + GAP.length, 0);
 
         // fit the titles into what the other columns leave of the width
         const indented = Math.max(...drawn.map(({ indent }) => indent.length));
-        const room = width - MARGIN.length - indented - taken;
+        const room = width - INDENT.length - indented - taken;
         const natural = Math.max(
             ...drawn.map(({ guide, title }) => Cell.width(guide) + Cell.width(title.text)),
         );
@@ -1048,21 +1113,16 @@ export class Frame {
             const guide = this.terminal.style("dim", line.guide);
             const titled = titleWidth + free - Cell.width(line.guide);
             const title = Cell.fit(line.title, Math.max(1, titled));
-            const [mark, ...ids] = fitted(line.before, before);
-            const marked = before[0] === 0 ? [] : [present(mark, "a line's mark")];
-            const [head, ...rest] = [
-                ...(marked.length === 0 && mark !== undefined ? [mark] : []),
-                ...ids,
+            const cells = [
                 `${guide}${title}`,
                 ...fitted(line.after.slice(start), after.slice(start)),
             ];
-            const first = [...marked, head].join(" ");
 
             return {
                 key: Frame.key(line.row[key]),
                 depth: line.depth,
                 row: line.row,
-                text: `${MARGIN}${line.indent}${[first, ...rest].join(GAP)}`.trimEnd(),
+                text: `${MARGIN}${line.indent}${line.mark}${MARGIN}${cells.join(GAP)}`.trimEnd(),
             };
         });
     }
@@ -1081,7 +1141,7 @@ export class Frame {
     /** Draw a card to a width: its mark and short identifier, its title, then its values. */
     card(row: JsonObject, type: ObjectType, width: number, exclude: readonly string[]): string[] {
         // write the title, and the key fields with values beside the excluded ones as one dim line
-        const state = Frame.state(type);
+        const state = this.terminal.isBold ? Frame.state(type) : undefined;
         const keys = type.card.filter(
             (field) => !exclude.includes(field) && row[field] !== null && row[field] !== undefined,
         );
@@ -1091,39 +1151,18 @@ export class Frame {
             "id",
             ...shown,
         ]);
-        const values = fields
-            .map((cell, index) => ({
-                ...cell,
-                tone: ObjectAppearance.tone(type, nth(shown, index), row, this.context),
-            }))
-            .filter((each) => each.text !== "");
+        const values = fields.filter((each) => each.text !== "");
 
-        // join the values, each in its tone and dim without one
+        // join the values, dim
         const detail = {
             ...Cell.plain(values.map((each) => each.text).join(DETAIL_GAP)),
-            paint: (text: string) =>
-                text
-                    .split(DETAIL_GAP)
-                    .map((part, index) => {
-                        const tone = values[index]?.tone;
-
-                        return tone === undefined
-                            ? this.terminal.style("dim", part)
-                            : this.terminal.tone(tone, part);
-                    })
-                    .join(this.terminal.style("dim", DETAIL_GAP)),
+            paint: (text: string) => this.terminal.style("dim", text),
         };
 
         // head it by its mark and the key or number people use, none for an identifier
-        const mark = this.#mark(type, row);
+        const mark = this.mark(type, row);
         const isShort = ObjectAppearance.word(type, row) !== row["id"];
-        const head = isShort
-            ? [
-                  mark.text === ""
-                      ? Cell.fit(id, width)
-                      : `${mark.paint(mark.text)} ${Cell.fit(id, width - Cell.width(mark.text) - 1)}`,
-              ]
-            : [];
+        const head = isShort ? [`${mark} ${Cell.fit(id, width - 2)}`] : [];
 
         // write what is attached to it, then its values
         const attached = this.attached

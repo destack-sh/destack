@@ -1,3 +1,4 @@
+import { MARGIN } from "./terminal.ts";
 import {
     Action,
     type ActionInput,
@@ -16,9 +17,6 @@ import { type Page, type PageKey, PageState } from "./page.ts";
 
 /** The keyboard of a terminal, which sends Control for `mod` on every platform. */
 const TERMINAL_KEYBOARD = new Keyboard({ isCommand: false });
-
-/** The margin the pager's own lines start at, beside the gutter's words. */
-const MARGIN = "  ";
 
 /** A key's name rather than a character, such as ArrowUp or Backspace. */
 const NAMED_KEY = /^[A-Z][a-zA-Z]+$/u;

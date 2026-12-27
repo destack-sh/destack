@@ -1,8 +1,14 @@
-import { PermissionReference } from "@destack/access";
+import { AccessError, PermissionReference } from "@destack/access";
+import { AccountError } from "@destack/account/error";
 import { Failure } from "@destack/error";
+import { InstallationError } from "@destack/installation/error";
+import { Message, t } from "@destack/locale";
+import { ObjectError } from "@destack/object/error";
 import { schema } from "@destack/schema";
+import { SyncError } from "@destack/sync/error";
 import type { Terminal } from "../terminal/index.ts";
-import { CliError } from "../error/error.ts";
+import { CliError, Remedy } from "../error/error.ts";
+import { INDENT } from "../terminal/index.ts";
 import type { CommandEnvironment } from "./context.ts";
 
 /** The exit status of a command that failed other than by its usage, as POSIX utilities exit. */
@@ -16,6 +22,27 @@ const SIGN_IN_STATUS = 4;
 
 /** The exit status of a program SIGINT stopped: 128 plus the signal's number, 2. */
 const INTERRUPTED_STATUS = 130;
+
+/** The failures a person meets often, each telling what to do. */
+const DESCRIBED = [CliError, ObjectError, AccessError, AccountError, InstallationError];
+
+/** The failures a command solves whatever caused them, by reason: the sentence and the command. */
+const SOLUTIONS: Readonly<Record<string, { readonly title: Message; readonly next: string }>> = {
+    SESSION_UNAUTHENTICATED: { title: t`You are signed out`, next: "destack login" },
+    STORE_FORMAT_UNSUPPORTED: {
+        title: t`This computer needs the latest version of Destack`,
+        next: "destack self update",
+    },
+};
+
+/** The sentence for a universe out of reach. */
+const UNREACHABLE = t`Cannot reach Destack`;
+
+/** What a person does about a universe out of reach. */
+const RECONNECT = t`Check your internet connection.`;
+
+/** A value an error's message quotes. */
+const QUOTED = /'([^'\n]+)'/gu;
 
 /** The interrupts of a running command: the first aborts it, a second stops its cleanup. */
 export class Interrupt implements Disposable {
@@ -60,6 +87,27 @@ export class Interrupt implements Disposable {
     }
 }
 
+/** A failure as a sentence for a person, over the cause that a program reads. */
+export class SentenceError extends Error {
+    /** The sentence, such as "Could not delete Plans". */
+    readonly title: Message;
+    /** The command that helps, absent where none does. */
+    readonly next: string | undefined;
+    /** What to know about it, empty for nothing, absent where the cause's reason tells. */
+    readonly detail: string | undefined;
+
+    /** Set the sentence, the command and the detail over the cause. */
+    constructor(title: Message, next: string | undefined, cause: unknown, detail?: string) {
+        // describe the failure for a log
+        super("the command failed", { cause });
+
+        // set the sentence, the command and the detail
+        this.title = title;
+        this.next = next;
+        this.detail = detail;
+    }
+}
+
 /** A command's failure as the terminal reports it: its code, message and exit status. */
 export class CommandFailure {
     /** The failure. */
@@ -93,7 +141,11 @@ export class CommandFailure {
 
     /** Read the message of the coded failure, else of the failure itself. */
     get message(): string {
+        // list what a value breaks in words, not as the issues' JSON
         const failure = this.cause ?? this.error;
+        if (failure instanceof schema.Error) {
+            return failure.issues.map((issue) => issue.message).join(", ");
+        }
 
         return failure instanceof Error ? failure.message : String(failure);
     }
@@ -130,6 +182,8 @@ export class CommandFailure {
         // exit as misused, such as without a space to act in
         else if (
             CliError.is(this.cause, "USAGE_INVALID") ||
+            CliError.is(this.cause, "ARGUMENT_INVALID") ||
+            CliError.is(this.cause, "COMMAND_NOT_FOUND") ||
             CliError.is(this.cause, "SPACE_REQUIRED")
         ) {
             return USAGE_STATUS;
@@ -159,25 +213,122 @@ export class CommandFailure {
                 message: this.message,
                 causes: this.causes,
             };
-            const lines = [
-                terminal.event("error", "failed", reported.message),
-                ...(reason === undefined ? [] : [terminal.hint("reason", reason)]),
-                ...reported.causes.map((cause) => terminal.hint("cause", cause)),
-                ...(trace === undefined ? [] : [terminal.hint("trace", trace)]),
-                ...(unreadable === undefined
-                    ? []
-                    : [
-                          terminal.hint(
-                              "ask",
-                              `destack access-request new --object ${unreadable.id}`,
-                          ),
-                      ]),
+            const ask =
+                unreadable === undefined
+                    ? undefined
+                    : `destack access-request new --object ${unreadable.id}`;
+            const { next = ask } = this;
+
+            // write each value under its word for a program
+            const words = [
+                `error  ${reported.message}`,
+                ...(reason === undefined ? [] : [`reason  ${reason}`]),
+                ...reported.causes.map((cause) => `cause  ${cause}`),
+                ...(trace === undefined ? [] : [`trace  ${trace}`]),
+                ...(next === undefined ? [] : [`next  ${next}`]),
             ];
+            const lines = terminal.isTerminal ? this.draw(terminal, next) : words;
+            const answered = next === undefined ? reported : { ...reported, next };
             await terminal.printDiagnostic(
-                json ? JSON.stringify({ error: reported }) : lines.join("\n"),
+                json ? JSON.stringify({ error: answered }) : lines.join("\n"),
             );
         }
 
         return this.status;
     }
+
+    /** Read the command the failure asks a person to run next. */
+    get next(): string | undefined {
+        const { data } = schema.looseObject(Remedy.shape).safeParse(this.failure?.data);
+
+        return data?.next ?? this.solution?.next;
+    }
+
+    /** The sentence and the command that solve it whatever caused it, absent for most failures. */
+    get solution(): { readonly title: Message; readonly next: string } | undefined {
+        return SOLUTIONS[this.failure?.reason ?? ""];
+    }
+
+    /** Whether a connection failed or took too long, and no service answered. */
+    get isUnreachable(): boolean {
+        return Failure.causes(this.error).some(
+            (cause) =>
+                Failure.isUnavailable(cause) ||
+                SyncError.is(cause, "CONNECTION_UNAVAILABLE") ||
+                (cause instanceof DOMException && cause.name === "TimeoutError"),
+        );
+    }
+
+    /** Read what a person can do about the failure in words, as its family declares. */
+    get description(): Message | undefined {
+        // read the description
+        const { failure } = this;
+        const declared =
+            failure === undefined
+                ? undefined
+                : DESCRIBED.map((family) => family.description(failure)).find(
+                      (description) => description !== undefined,
+                  );
+
+        // fill in the failure's data
+        const data = schema.jsonObject().safeParse(failure?.data).data ?? {};
+
+        return declared === undefined ? undefined : { ...Message.parse(declared), values: data };
+    }
+
+    /** Draw the failure as a sentence, over what a person can do about it. */
+    draw(terminal: Terminal, next: string | undefined = this.next): string[] {
+        // tell what to do in words only without a command that does it
+        const { trace, description, error } = this;
+        const { isUnreachable } = this;
+        const own = error instanceof SentenceError ? error : undefined;
+        const isOwn = CliError.is(this.cause) && description !== undefined;
+        const hasReason = !isOwn && next === undefined && description !== undefined;
+        const reason =
+            description === undefined || isOwn
+                ? sentenceOf(this.message, terminal)
+                : terminal.sentence(description);
+
+        // tell a person offline what it is, not which address failed
+        const step = own?.next ?? next;
+        if (isUnreachable && (own !== undefined || !isOwn)) {
+            const sentences = [own === undefined ? [] : [UNREACHABLE], [RECONNECT]].flat();
+
+            return [
+                terminal.line("failed", own?.title ?? UNREACHABLE),
+                `${INDENT}${sentences.map((each) => terminal.sentence(each)).join(". ")}`,
+            ];
+        }
+
+        // tell only the solution where a command solves it
+        const { solution } = this;
+        if (solution !== undefined && own === undefined) {
+            return [terminal.line("failed", solution.title), terminal.next(solution.next)];
+        }
+
+        // write the reason and its causes below the sentence
+        const lines = [
+            ...(hasReason || own !== undefined ? [own?.detail ?? reason] : []),
+            ...(isOwn ? [] : this.causes.map((cause) => sentenceOf(cause, terminal))),
+            ...(trace === undefined ? [] : [terminal.style("dim", `Trace ${trace}`)]),
+        ];
+
+        return [
+            terminal.line(
+                "failed",
+                own?.title ?? (isOwn ? description : sentenceOf(this.message, terminal)),
+            ),
+            ...lines.filter((line) => line !== "").map((line) => `${INDENT}${line}`),
+            ...(step === undefined ? [] : [terminal.next(step)]),
+        ];
+    }
+}
+
+/** Write an error's message as a sentence, its quoted values bold where bold shows. */
+function sentenceOf(message: string, { localization, isBold, style }: Terminal): string {
+    const quoted = message.replaceAll(QUOTED, (_, value: string) =>
+        isBold ? style("bold", value) : `\u201c${value}\u201d`,
+    );
+
+    return localization.capitalize(quoted);
 }
