@@ -724,11 +724,6 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Faixas"
         },
-        "1aohqfa6f7y33": {
-            "source": "{$title} no longer exists.",
-            "locations": ["src/connection/source.tsx"],
-            "translation": "{$title} já não existe."
-        },
         "1atz3khqvfevk": {
             "source": "Frame",
             "context": "title",
@@ -798,11 +793,6 @@
             "context": "action",
             "locations": ["src/value-field/font.tsx"],
             "translation": "Usar {$p0}"
-        },
-        "1bqx4zkqcb921": {
-            "source": "{$provider} cannot find this account.",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "{$provider} não encontra esta conta."
         },
         "1brf3oc3a5b6": {
             "source": "removed {$before} from {$field}",
@@ -1639,11 +1629,6 @@
             "source": "As wide as its content.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Tão largo quanto o conteúdo."
-        },
-        "1n4g0x1s24ha2": {
-            "source": "Nothing matches the filter.",
-            "locations": ["src/object-layout/status.tsx"],
-            "translation": "Nada corresponde ao filtro."
         },
         "1n4nkne1t9m9q": {
             "source": "Never",
@@ -2951,11 +2936,6 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Pele morena"
         },
-        "25t40lhsohfws": {
-            "source": "{$provider} is no longer installed.",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "{$provider} já não está instalado."
-        },
         "25udgzlev3y2e": {
             "source": "Period",
             "context": "label",
@@ -3345,12 +3325,6 @@
             "source": "How much room the card leaves around its content.",
             "locations": ["src/card/card.tsx"],
             "translation": "Quanto espaço o cartão deixa à volta do conteúdo."
-        },
-        "2anitf8h4jddp": {
-            "source": "No matches",
-            "context": "title",
-            "locations": ["src/object-layout/status.tsx"],
-            "translation": "Sem resultados"
         },
         "2anyv3o9jg7pf": {
             "source": "Lock ratio",
@@ -4002,11 +3976,6 @@
             "locations": ["src/sort/sort.tsx"],
             "translation": "Ordenar"
         },
-        "2j4e454xgtfm1": {
-            "source": "{$title} sent something Destack cannot read.",
-            "locations": ["src/connection/source.tsx"],
-            "translation": "{$title} enviou algo que o Destack não consegue ler."
-        },
         "2j71bibj9kzbr": {
             "source": "Drag to set dates",
             "locations": ["src/timeline/track.tsx"],
@@ -4124,12 +4093,6 @@
             "source": "Wrong kind of file",
             "locations": ["src/file-item/limits.ts"],
             "translation": "Tipo de arquivo errado"
-        },
-        "2ko6l4lmhea66": {
-            "source": "No {$type}",
-            "context": "title",
-            "locations": ["src/object-layout/status.tsx"],
-            "translation": "Nenhum item: {$type}"
         },
         "2krdtpaoron79": {
             "source": "Blocks",
@@ -4576,11 +4539,6 @@
             "source": "The edge they stand over.",
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "A borda sobre a qual ficam."
-        },
-        "2q0mc4yez4cpv": {
-            "source": "This account needs a new sign-in.",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "Esta conta precisa de um novo login."
         },
         "2q5uuyuf49v5z": {
             "source": "Whether the conditions sit beside each other, or below with how they combine before each.",
@@ -5482,11 +5440,6 @@
             "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Em uma data"
         },
-        "332tnbtr2fdrg": {
-            "source": "{$title} needs a new sign-in.",
-            "locations": ["src/connection/source.tsx"],
-            "translation": "{$title} precisa de um novo login."
-        },
         "3387rlvrdfip9": {
             "source": "Remove access",
             "context": "action",
@@ -5522,11 +5475,6 @@
                 "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Todos"
-        },
-        "33q0cydryio6n": {
-            "source": "This app cannot use this account.",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "Esta aplicação não pode usar esta conta."
         },
         "340ahzvt4m1st": {
             "source": "Display",
@@ -6274,11 +6222,6 @@
             "locations": ["src/board/board.tsx"],
             "translation": "Colunas ocultas"
         },
-        "3dwvbklg2u6vu": {
-            "source": "Destack cannot read this account.",
-            "locations": ["src/connection/accounts.tsx"],
-            "translation": "O Destack não consegue ler esta conta."
-        },
         "3dxo3c8vsihw1": {
             "source": "Go to the next page",
             "locations": ["src/pagination/pagination.tsx"],
@@ -6888,11 +6831,6 @@
             "context": "action",
             "locations": ["src/text-editor/bubble.tsx"],
             "translation": "Remover link"
-        },
-        "3lf6t00fec0we": {
-            "source": "{$title} needs an app that is not installed.",
-            "locations": ["src/connection/source.tsx"],
-            "translation": "{$title} precisa de uma app que não está instalada."
         },
         "3lfs9h3ebystc": {
             "source": "Bottom left",
@@ -7855,7 +7793,7 @@
         },
         "6nyx2mfycrnk": {
             "source": "Cannot reach {$provider}.",
-            "locations": ["src/connection/accounts.tsx", "src/connection/connection.tsx"],
+            "locations": ["src/connection/connection.tsx"],
             "translation": "Não é possível aceder a {$provider}."
         },
         "6re0lokweb7h": {
@@ -8094,11 +8032,6 @@
             "locations": ["src/stack/stack.tsx"],
             "translation": "recursivo"
         },
-        "9oud131f4mgw": {
-            "source": "Most of {$title} was deleted at its source. Nothing was deleted here.",
-            "locations": ["src/connection/source.tsx"],
-            "translation": "A maior parte de {$title} foi eliminada na origem. Aqui nada foi eliminado."
-        },
         "9rlnujusphl9": {
             "source": "Focus time",
             "context": "option",
@@ -8145,11 +8078,6 @@
             "context": "title",
             "locations": ["src/pane/pane.tsx"],
             "translation": "Nenhum separador aberto"
-        },
-        "acscn5qosmvb": {
-            "source": "Cannot reach {$title}.",
-            "locations": ["src/connection/source.tsx"],
-            "translation": "Não é possível aceder a {$title}."
         },
         "actvelx2x32q": {
             "source": "axis",
@@ -8966,11 +8894,6 @@
             "context": "option",
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Lista de tarefas"
-        },
-        "lraducrjwdyx": {
-            "source": "The person who connected {$title} can no longer change it here.",
-            "locations": ["src/connection/source.tsx"],
-            "translation": "Quem conectou {$title} não pode mais alterá-lo aqui."
         },
         "lyiwi59n3dx4": {
             "source": "Connections",

@@ -2,10 +2,11 @@ import type { SourceType } from "@destack/bridge/declare";
 import {
     type ProviderAppearance,
     source,
+    PROBLEM_MESSAGES,
     SourceProblem,
     SYNCED_CONDITION,
 } from "@destack/bridge/object";
-import { argument, type Message, plural, t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 import type { Action, FindResult, ObjectAppearance } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import {
@@ -38,31 +39,12 @@ const ACCOUNT_PROBLEMS: ReadonlySet<SourceProblem> = new Set([
 /** The text of the first listing, with how much arrived. */
 const READING = t`Reading ${argument("title")}: ${plural(argument("count"), { one: "# item", other: "# items" })} so far`;
 
-/** The text of each problem, with the action that solves it here. */
-const PROBLEMS: Readonly<
-    Record<SourceProblem, { readonly text: Message<"title">; readonly action?: Action }>
-> = {
-    Unreachable: {
-        text: t`Cannot reach ${argument("title")}.`,
-        action: source.action("refresh"),
-    },
-    Invalid: {
-        text: t`${argument("title")} sent something Destack cannot read.`,
-        action: source.action("refresh"),
-    },
-    Unauthorized: { text: t`${argument("title")} needs a new sign-in.` },
-    Forbidden: {
-        text: t`The person who connected ${argument("title")} can no longer change it here.`,
-    },
-    Missing: {
-        text: t`${argument("title")} no longer exists.`,
-        action: source.action("unfollow"),
-    },
-    Emptied: {
-        text: t`Most of ${argument("title")} was deleted at its source. Nothing was deleted here.`,
-        action: source.action("prune"),
-    },
-    Uninstalled: { text: t`${argument("title")} needs an app that is not installed.` },
+/** The action that solves a problem here. */
+const SOLUTIONS: Readonly<Partial<Record<SourceProblem, Action>>> = {
+    Unreachable: source.action("refresh"),
+    Invalid: source.action("refresh"),
+    Missing: source.action("unfollow"),
+    Emptied: source.action("prune"),
 };
 
 /** Read the problem of a source, absent for none. */
@@ -74,7 +56,7 @@ export function problemOf({ conditions }: SourceRow): SourceProblem | undefined 
 export function solutionOf(row: SourceRow): Action | undefined {
     const problem = problemOf(row);
 
-    return problem === undefined ? undefined : PROBLEMS[problem].action;
+    return problem === undefined ? undefined : SOLUTIONS[problem];
 }
 
 /** Report whether a source waits for its account. */
@@ -124,7 +106,7 @@ export function useSourceMessage(
 
         // tell the problem first
         if (problem !== undefined) {
-            return locale().render(PROBLEMS[problem].text, values);
+            return locale().render(PROBLEM_MESSAGES[problem], values);
         }
         const count = rows().reduce((sum, each) => sum + (each.count ?? 0), 0);
 

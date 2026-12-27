@@ -186,10 +186,7 @@ function ObjectLayoutReason<Row extends ObjectRow>(properties: {
                         <EmptyMedia variant="icon">
                             <Icon icon="search-x" />
                         </EmptyMedia>
-                        <EmptyTitle>{locale().render(t.context("title")`No matches`)}</EmptyTitle>
-                        <EmptyDescription>
-                            {locale().render(t`Nothing matches the filter.`)}
-                        </EmptyDescription>
+                        <EmptyTitle>{locale().render(type().empty("filter"))}</EmptyTitle>
                     </EmptyHeader>
                     <EmptyContent>
                         <Button variant="outline" onClick={() => query().setFilter({})}>
@@ -244,11 +241,7 @@ function ObjectLayoutNone(properties: {
                 <EmptyMedia variant="icon">
                     <Icon icon={declared().icon ?? "inbox"} />
                 </EmptyMedia>
-                <EmptyTitle>
-                    {locale().render(t.context("title")`No ${argument("type")}`, {
-                        type: locale().render(declared().title, { count: 0 }),
-                    })}
-                </EmptyTitle>
+                <EmptyTitle>{locale().render(properties.type.empty("none"))}</EmptyTitle>
                 <Show when={declared().description}>
                     {(description) => (
                         <EmptyDescription>{locale().render(description())}</EmptyDescription>

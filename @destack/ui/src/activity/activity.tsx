@@ -620,8 +620,8 @@ function placed(
     line: RevisionLine,
     properties: Readonly<Record<string, Field>>,
 ): JSX.Element {
-    // write the words as they read
-    if (part.kind === "text") {
+    // write the words and labels as they read
+    if (part.kind === "text" || part.text !== undefined) {
         return part.text;
     }
     // draw the subject of a share

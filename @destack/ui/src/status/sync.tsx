@@ -12,6 +12,7 @@ import {
     type StatusRow,
     useActions,
     useLocale,
+    useOutdated,
     useSync,
 } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
@@ -120,6 +121,13 @@ export function SyncStatus(): JSX.Element {
         ],
     });
 
+    // read an older page's refusal as its build, and an older computer's as its own
+    const isOutdated = useOutdated();
+    const refusedState = (failure: Failure) =>
+        ViewState.of(Failure.of(ViewState.error(Failure.error(failure), isOutdated())));
+    const isTooOld = (failure: Failure) =>
+        ["outdated", "old-computer"].includes(refusedState(failure));
+
     // say why its home refused a change, by the failure's own words, else by its state
     const refusedRow = (change: FrameRefusal): StatusRow => {
         const { description, arguments: values } = actions.describe(change.error, []);
@@ -172,6 +180,20 @@ export function SyncStatus(): JSX.Element {
                 icon: "triangle-exclamation-point",
                 tone: "warning",
                 rows: [failingRow(state.push.failing)],
+            };
+        }
+        // refused, as the page or this computer is too old
+        else if (state.connection.status === "offline" && isTooOld(state.connection.failure)) {
+            const { title, description } = ViewState.describe(
+                refusedState(state.connection.failure),
+            );
+            const text = locale().render(title);
+
+            return {
+                text,
+                icon: "triangle-exclamation-point",
+                tone: "warning",
+                rows: [{ text, detail: locale().render(description), actions: [] }],
             };
         }
         // offline, with changes waiting to sync

@@ -10,7 +10,7 @@ export const objectLayoutStatusNone = defineScenario({
     parameters: {},
     when: [{ set: { path: "/terms", query: { layout: "all" } } }],
     then: [
-        { count: { text: "No terms" }, is: 1 },
+        { count: { text: "No terms yet" }, is: 1 },
         { count: { role: "button", name: "Make a term" }, is: 1 },
     ],
 });
@@ -23,7 +23,7 @@ export const objectLayoutStatusNoneProposals = defineScenario({
     parameters: {},
     when: [{ set: { path: "/terms", query: { layout: "proposed" } } }],
     then: [
-        { count: { text: "No terms" }, is: 1 },
+        { count: { text: "No terms yet" }, is: 1 },
         { count: { role: "button", name: "Make a term" }, is: 1 },
         { count: { role: "button", name: "All terms" }, is: 0 },
     ],
@@ -66,7 +66,7 @@ export const objectLayoutStatusFilterToNone = defineScenario({
     when: [
         {
             click: { role: "button", name: "Filter to none" },
-            then: [{ count: { text: "No matches" }, is: 1 }],
+            then: [{ count: { text: "No terms match this filter" }, is: 1 }],
         },
         { click: { role: "button", name: "Clear filter" } },
     ],

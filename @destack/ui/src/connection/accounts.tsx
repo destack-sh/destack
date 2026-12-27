@@ -1,8 +1,13 @@
 import { HOME_INSTALLATION } from "@destack/account/object";
 import type { CollectionRecord, SourceType } from "@destack/bridge/declare";
 import { BridgeError } from "@destack/bridge/error";
-import { type ProviderDescription, source, type SourceProblem } from "@destack/bridge/object";
-import { argument, type Message, plural, t } from "@destack/locale";
+import {
+    PROBLEM_MESSAGES,
+    type ProviderDescription,
+    source,
+    type SourceProblem,
+} from "@destack/bridge/object";
+import { argument, plural, t } from "@destack/locale";
 import type { FindResult, ObjectAppearance } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import * as style from "@destack/style";
@@ -59,17 +64,6 @@ const styles = style.create({
         color: color.mutedForeground,
     },
 });
-
-/** The text of each problem of an account. */
-const PROBLEMS: Readonly<Record<SourceProblem, Message<"provider">>> = {
-    Unreachable: t`Cannot reach ${argument("provider")}.`,
-    Invalid: t`Destack cannot read this account.`,
-    Unauthorized: t`This account needs a new sign-in.`,
-    Forbidden: t`This app cannot use this account.`,
-    Missing: t`${argument("provider")} cannot find this account.`,
-    Emptied: t`Destack cannot read this account.`,
-    Uninstalled: t`${argument("provider")} is no longer installed.`,
-};
 
 /** The sources that a space follows. */
 const FOLLOWING = { where: { endedAt: { isNull: true } } } as const;
@@ -412,12 +406,15 @@ function ConnectionDialogAccount(properties: {
         return only !== undefined && others.length === 0 && titleOf(only) === properties.title;
     };
 
-    // tell the problem with the provider's title
+    // tell the problem of the provider or the account
     const problemText = () => {
+        // read its text
         const found = problem();
-        const provider = properties.appearance.title;
+        const subject = found === "Unreachable" ? properties.appearance.title : properties.title;
 
-        return found === undefined ? undefined : locale().render(PROBLEMS[found], { provider });
+        return found === undefined
+            ? undefined
+            : locale().render(PROBLEM_MESSAGES[found], { title: subject });
     };
 
     return (
