@@ -9,7 +9,7 @@ import {
     type TextSpan,
     TextState,
 } from "@destack/object";
-import { present } from "@destack/schema";
+import { JsonValue, present } from "@destack/schema";
 import { comment } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import {
@@ -473,9 +473,10 @@ export function ActivitySession(properties: {
     /** The fields of the type's properties, as queries name them. */
     readonly properties: Readonly<Record<string, Field>>;
 }): JSX.Element {
-    // write the session's lines once per change of it, which every part below reads
-    const lines = createMemo(() =>
-        properties.object.lines(properties.session, properties.properties),
+    // write the session's lines, reused while they are equal
+    const lines = createMemo(
+        () => properties.object.lines(properties.session, properties.properties),
+        { equals: (one, other) => JsonValue.equals(one, other) },
     );
 
     return (
