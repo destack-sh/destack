@@ -47,6 +47,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Puoi dare solo l'accesso che hai."
         },
+        "3r5pb49w67nf": {
+            "source": "This access was already given.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Questo accesso esiste già."
+        },
         "3u6tj3vg0t6gl": {
             "source": "The app does not have your consent for this.",
             "locations": ["src/error/error.ts"],

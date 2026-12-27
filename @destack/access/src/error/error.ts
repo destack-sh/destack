@@ -17,7 +17,7 @@ export const AccessError = defineErrorFamily({
         TYPE_NOT_FOUND: {},
 
         // exists
-        RELATIONSHIP_EXISTS: {},
+        RELATIONSHIP_EXISTS: { description: t`This access was already given.` },
         ROLE_NAME_EXISTS: {},
 
         // conflict
