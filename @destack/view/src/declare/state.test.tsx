@@ -56,22 +56,24 @@ test("read the state and the request of a failure", () => {
 });
 
 test("read the state of a version mismatch", () => {
-    // refuse for a newer build, a newer app, a newer Home, an older app and a release beside its data
+    // refuse for a newer build, a newer app, a newer Home, an older app, unfit data and an older computer
     const failures = [
         refused("CONFLICT", "BUILD_CONFLICT"),
         refused("CONFLICT", "FRAME_FORMAT_CONFLICT"),
         refused("CONFLICT", "SESSION_CONFLICT"),
         refused("BAD_REQUEST", "FRAME_FORMAT_UNSUPPORTED"),
         refused("PRECONDITION_FAILED", "MIGRATION_BLOCKED"),
+        refused("NOT_IMPLEMENTED", "STORE_FORMAT_UNSUPPORTED"),
     ];
 
-    // expect a reload for the newer versions, an update for the older app, and the data named
+    // expect a reload for the newer versions, an update for the older ones, and the data named
     expect(failures.map((failure) => ViewState.of(failure))).toEqual([
         "outdated",
         "outdated",
         "outdated",
         "unsupported",
         "incompatible",
+        "old-computer",
     ]);
 });
 

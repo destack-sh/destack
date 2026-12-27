@@ -47,6 +47,18 @@ test("read an unloadable module on an outdated page as its build", () => {
     ]);
 });
 
+test("read a refused store format on an outdated page as its build", () => {
+    // refuse the store format of an outdated page and of a current one
+    const refused = ObjectError.of(
+        "STORE_FORMAT_UNSUPPORTED",
+        "format 'store.26' is not supported",
+    );
+    expect([shownState(refused, true), shownState(refused, false)]).toEqual([
+        "outdated",
+        "old-computer",
+    ]);
+});
+
 test("show other failures of an outdated page", () => {
     // refuse a read on an outdated page
     const refused = ObjectError.of("OBJECT_NOT_FOUND", "cannot read page 'page-1': not found");

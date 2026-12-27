@@ -509,6 +509,11 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Accedi per continuare."
         },
+        "7lx94tfvox3v": {
+            "source": "Choose “Check for Updates” in the Destack menu, or run “destack self update”.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Scegli “Cerca aggiornamenti” nel menu di Destack, o esegui “destack self update”."
+        },
         "7zxo7ele80wv": {
             "source": "Open in Peek",
             "context": "action",
@@ -579,6 +584,11 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Atkinson Hyperlegible"
+        },
+        "kbaosgpzkkkf": {
+            "source": "This computer needs the latest version of Destack",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Questo computer ha bisogno dell’ultima versione di Destack"
         },
         "m2zd4pdpnly4": {
             "source": "The link may be wrong, or the page was deleted.",

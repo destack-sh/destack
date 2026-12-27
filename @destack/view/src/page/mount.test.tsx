@@ -449,11 +449,11 @@ test("show an older store format unreported", async () => {
     reject(refusal);
     await changed(container, () => container.querySelector("button") !== null, RENDER_MILLISECONDS);
 
-    // expect the failure part with the unsupported state the kit words, and no report
+    // expect the failure part with the state the kit words, and no report
     const state = ViewState.of(Failure.of(refusal));
     expect([container.textContent, state, reported]).toEqual([
         "NOT_IMPLEMENTED",
-        "unsupported",
+        "old-computer",
         [],
     ]);
 });

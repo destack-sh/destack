@@ -24,6 +24,7 @@ export type ViewState =
     | "outdated"
     | "unsupported"
     | "incompatible"
+    | "old-computer"
     | "failed";
 
 /** A refusal for a missing view grant, read for the installation it names. */
@@ -77,6 +78,10 @@ const STATES: Readonly<
         title: t.context("title")`This app cannot open its data`,
         description: t`The new version does not fit the data in this space. The data stays as it was.`,
     },
+    "old-computer": {
+        title: t`This computer needs the latest version of Destack`,
+        description: t`Choose “Check for Updates” in the Destack menu, or run “destack self update”.`,
+    },
     failed: {
         title: t.context("title")`Something went wrong`,
         description: t`Try again, or reload the page.`,
@@ -117,12 +122,18 @@ export const ViewState = {
         return failure;
     },
 
-    /** Read a thrown value, an unloadable module on an outdated page as a build conflict. */
+    /** Read a thrown value, a lost module or refused format of an outdated page as its build. */
     error(thrown: unknown, isOutdated: boolean): unknown {
-        return isOutdated && ViewError.is(thrown, "MODULE_UNREACHABLE")
+        // read an older page's lost module or refused store format as its build
+        const isOlder =
+            isOutdated &&
+            (ViewError.is(thrown, "MODULE_UNREACHABLE") ||
+                Failure.of(thrown).reason === "STORE_FORMAT_UNSUPPORTED");
+
+        return isOlder
             ? ViewError.of(
                   "BUILD_CONFLICT",
-                  "cannot load page module: its origin serves another build",
+                  "cannot draw the page: its origin serves another build",
                   { cause: thrown },
               )
             : thrown;
@@ -202,10 +213,9 @@ export const ViewState = {
         ) {
             return "outdated";
         }
-        // the app's build, frame or store format is too old
+        // the app's build or frame format is too old
         else if (
             failure.reason === "FRAME_FORMAT_UNSUPPORTED" ||
-            failure.reason === "STORE_FORMAT_UNSUPPORTED" ||
             failure.reason === "BUNDLE_UNSUPPORTED"
         ) {
             return "unsupported";
@@ -213,6 +223,10 @@ export const ViewState = {
         // the app's new release cannot change the space's data
         else if (failure.reason === "MIGRATION_BLOCKED") {
             return "incompatible";
+        }
+        // this computer's store format is too old
+        else if (failure.reason === "STORE_FORMAT_UNSUPPORTED") {
+            return "old-computer";
         }
         // an unavailable service names when to retry
         else if (failure.code === "SERVICE_UNAVAILABLE" && failure.retryAfter !== undefined) {
