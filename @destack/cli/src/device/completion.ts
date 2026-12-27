@@ -92,13 +92,13 @@ export const Completion = {
 
         // offer the choices of the option the partial word is the value of
         if (pending !== undefined) {
-            return values(pending.choices ?? [], pending.description).filter(
+            return values(pending.choices ?? [], pending.description ?? "").filter(
                 (candidate) => candidate.kind === "word" && candidate.text.startsWith(partial),
             );
         }
 
         // offer the command's names, its next argument's values and its flags the partial word starts
-        const argument = await argumentValues(command, positionals, tree);
+        const argument = await argumentValues(command, positionals, partial, tree);
         const offered = [
             ...(await names(tree, command)),
             ...argument,
@@ -127,6 +127,7 @@ function values(offered: readonly string[], description: string): Candidate[] {
 async function argumentValues(
     command: Command,
     positionals: number,
+    start: string,
     tree: CommandTree,
 ): Promise<Candidate[]> {
     // take the command's target, or its next positional argument
@@ -144,7 +145,7 @@ async function argumentValues(
     else {
         return argument.complete === undefined
             ? []
-            : values(await argument.complete(tree.context), argument.name);
+            : values(await argument.complete(tree.context, start), argument.name);
     }
 }
 
@@ -168,9 +169,15 @@ function flags(command: Command, isRoot: boolean): Candidate[] {
     const own = Object.entries(command.options ?? {})
         .filter(([, option]) => option.isHidden !== true)
         .flatMap(([name, option]): Candidate[] => [
-            { kind: "word", text: `--${name}`, description: option.description },
+            { kind: "word", text: `--${name}`, description: described(option) },
             ...(option.isNegatable === true
-                ? [{ kind: "word" as const, text: `--no-${name}`, description: option.description }]
+                ? [
+                      {
+                          kind: "word" as const,
+                          text: `--no-${name}`,
+                          description: described(option),
+                      },
+                  ]
                 : []),
         ]);
 
@@ -184,9 +191,14 @@ function flags(command: Command, isRoot: boolean): Candidate[] {
         ...globals.map((option): Candidate => ({
             kind: "word",
             text: option.flag,
-            description: option.description,
+            description: option.description ?? "",
         })),
     ];
+}
+
+/** Describe an option by its text, else by the values it takes. */
+function described({ description, choices = [] }: CommandOption): string {
+    return description ?? choices.join(", ");
 }
 
 /** Write the bash script: ask the program for the candidates of the typed words. */

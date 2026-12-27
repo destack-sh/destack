@@ -1,3 +1,4 @@
+import { argument, t } from "@destack/locale";
 import { type JsonValue, present, schema, toJsonSchema, Identifier } from "@destack/schema";
 import { type Setting, SettingResolution, type SettingSource } from "@destack/setting";
 import {
@@ -23,13 +24,22 @@ import { CliError } from "../error/index.ts";
 /** The scopes of `--scope`. */
 const SCOPES = ["account", "space", "device"] as const;
 
+/** The sentence after a setting changes. */
+const CHANGED = t`“${argument("name")}” is ${argument("value")}`;
+
+/** The words for the values of a setting without choices. */
+const STATES = {
+    on: t.context("label")`on`,
+    off: t.context("label")`off`,
+    none: t.context("label")`none`,
+};
+
 /** The option with the scope of a value. */
 const SCOPE_OPTION = {
     scope: {
         type: "string",
-        description: "Where the value is placed: account, space or device",
-        argument: "scope",
         choices: SCOPES,
+        example: "space",
     },
 } as const;
 
@@ -43,10 +53,12 @@ class SettingScope {
         this.name = name;
     }
 
-    /** Read the scope of --scope, refusing a command line without one. */
-    static read(options: CommandCall["options"]): SettingScope {
-        // require one of the scopes
-        const named = CommandOption.string(options["scope"], "scope");
+    /** Read the scope of --scope, else the one the setting declares. */
+    static read(options: CommandCall["options"], declared: Setting): SettingScope {
+        // take one of the scopes
+        const { scope } = declared.definition;
+        const home = scope === "user" ? "account" : scope;
+        const named = CommandOption.string(options["scope"], "scope") ?? home;
         const name = SCOPES.find((candidate) => candidate === named);
         if (name === undefined) {
             throw CliError.of(
@@ -81,6 +93,7 @@ class SettingScope {
             throw CliError.of(
                 "SPACE_REQUIRED",
                 `space is required: missing settings here, so pick a space with --space`,
+                { data: { next: "destack switch" } },
             );
         }
 
@@ -181,7 +194,7 @@ class SettingLine {
         const { name } = this;
 
         return {
-            description: `Show the value of ${name}, where it comes from, or its value at --scope`,
+            description: "Show the setting",
             options: SCOPE_OPTION,
             isJson: true,
             async run({ options, isJson: json }, context) {
@@ -192,13 +205,13 @@ class SettingLine {
                     const space = isSpace ? (await context.locate()).placement.space : undefined;
                     const resolved = await (await context.device()).resolve(declared, space);
                     const resolution = SettingResolution.parse(resolved);
-                    await SettingLine.resolution(resolution, json, context.terminal);
+                    await SettingLine.resolution(declared, resolution, json, context.terminal);
                 }
                 // show the value at the scope, else the default
                 else {
-                    const scope = SettingScope.read(options);
+                    const scope = SettingScope.read(options, declared);
                     const current = await scope.current(context, declared);
-                    await SettingLine.show(declared, scope, current, json, context.terminal);
+                    await SettingLine.show(declared, scope, current, json, context.terminal, "get");
                 }
             },
         };
@@ -209,7 +222,7 @@ class SettingLine {
         const { name } = this;
 
         return {
-            description: `Set the value of ${name}`,
+            description: "Change the setting",
             arguments: [
                 {
                     name: "value",
@@ -221,13 +234,13 @@ class SettingLine {
             isJson: true,
             async run({ arguments: { value: text }, options, isJson: json }, context) {
                 // read the value by the declared schema
-                const scope = SettingScope.read(options);
                 const declared = await context.setting(name);
+                const scope = SettingScope.read(options, declared);
                 const value = SettingLine.parse(declared, present(text, "the value argument"));
 
                 // replace the value at the scope, or set the first there
                 await scope.set(context, declared, value);
-                await SettingLine.show(declared, scope, { value }, json, context.terminal);
+                await SettingLine.show(declared, scope, { value }, json, context.terminal, "set");
             },
         };
     }
@@ -237,15 +250,15 @@ class SettingLine {
         const { name } = this;
 
         return {
-            description: `Reset ${name} to its default`,
+            description: "Restore the default",
             options: SCOPE_OPTION,
             isJson: true,
             async run({ options, isJson: json }, context) {
                 // remove the value at the scope
-                const scope = SettingScope.read(options);
                 const declared = await context.setting(name);
+                const scope = SettingScope.read(options, declared);
                 await scope.reset(context, declared);
-                await SettingLine.show(declared, scope, undefined, json, context.terminal);
+                await SettingLine.show(declared, scope, undefined, json, context.terminal, "reset");
             },
         };
     }
@@ -264,14 +277,14 @@ class SettingLine {
         return values.map((value) => (typeof value === "string" ? value : JSON.stringify(value)));
     }
 
-    /** Read a value's text as JSON when the setting's schema accepts that, else as text. */
+    /** Read a value's text as JSON, as on or off, or as text: the first the schema accepts. */
     static parse(declared: Setting, text: string): JsonValue {
         // read the text as JSON, else take it as text
         let candidates: JsonValue[];
         try {
             candidates = [schema.json().parse(JSON.parse(text)), text];
         } catch {
-            candidates = [text];
+            candidates = text === "on" || text === "off" ? [text === "on", text] : [text];
         }
 
         // take the first reading the schema accepts
@@ -290,6 +303,7 @@ class SettingLine {
 
     /** Print an effective value, with its sources on a terminal. */
     static async resolution(
+        declared: Setting,
         resolution: SettingResolution,
         json: boolean,
         terminal: Terminal,
@@ -302,17 +316,41 @@ class SettingLine {
         }
         // print the value with where it comes from on a terminal
         else if (terminal.isTerminal) {
-            const lines = [
-                text,
-                ...sources.map((source) => `  from  ${SettingLine.origin(source)}`),
-                ...overridden.toReversed().map((source) => `  over  ${SettingLine.origin(source)}`),
-            ];
-            await terminal.print(lines.join("\n"));
+            const { localization } = terminal;
+            const words = (source: SettingSource) =>
+                localization.capitalize(SettingLine.origin(source));
+            const origins = sources.map((source) => ["from", words(source)] as const);
+            const hidden = overridden
+                .toReversed()
+                .map((source) => ["instead of", words(source)] as const);
+            const title = localization.render(declared.definition.title);
+            const told = localization.capitalize(SettingLine.text(declared, value, terminal));
+            await terminal.print(terminal.values([[title, told], ...origins, ...hidden]));
         }
         // print the bare value for a program
         else {
             await terminal.print(text);
         }
+    }
+
+    /** Write a value as a person reads it: a choice by its title, a boolean as on or off. */
+    static text(declared: Setting, value: JsonValue, { localization }: Terminal): string {
+        // write the choice's title
+        const choices = declared.choices(localization) ?? [];
+        const choice = choices.find((each) => each.value === value);
+        if (choice !== undefined) {
+            return choice.title;
+        }
+        // write a boolean as on or off
+        else if (typeof value === "boolean") {
+            return localization.render(value ? STATES.on : STATES.off);
+        }
+        // write no value as none
+        else if (value === null) {
+            return localization.render(STATES.none);
+        }
+
+        return typeof value === "string" ? value : JSON.stringify(value);
     }
 
     /** Name where a setting's value comes from: the default, the device, or a scope. */
@@ -323,7 +361,7 @@ class SettingLine {
         }
         // show the device
         else if (source.kind === "device") {
-            return "device";
+            return "this computer";
         }
         // show a value the declaration rejects by where it is placed
         else if (source.kind === "invalid") {
@@ -340,13 +378,14 @@ class SettingLine {
         }
     }
 
-    /** Print a setting's value at a scope, the default when the scope has none. */
+    /** Print a setting's value at a scope after a command, the default when the scope has none. */
     static async show(
         declared: Setting,
         scope: SettingScope,
         current: { readonly value: JsonValue } | undefined,
         json: boolean,
         terminal: Terminal,
+        command: "get" | "set" | "reset",
     ): Promise<void> {
         // show the placed value, else the default
         const { definition } = declared;
@@ -365,10 +404,32 @@ class SettingLine {
             state,
         };
 
-        // print JSON, else the value with its state
+        // print JSON
         const text = typeof shown.value === "string" ? shown.value : JSON.stringify(shown.value);
         const marks = { set: text, default: `${text} (default)`, unset: "(unset)" };
-        await terminal.print(json ? JSON.stringify(shown) : marks[state]);
+        if (json) {
+            await terminal.print(JSON.stringify(shown));
+        }
+        // print the bare value for a program
+        else if (!terminal.isTerminal) {
+            await terminal.print(marks[state]);
+        }
+        // show a person the value under the setting's title
+        else if (command === "get") {
+            const title = terminal.localization.render(definition.title);
+            const told = SettingLine.text(declared, shown.value, terminal);
+            await terminal.print(
+                terminal.values([[title, terminal.localization.capitalize(told)]]),
+            );
+        }
+        // tell a person what it is now
+        else {
+            const name = terminal.localization.render(definition.title);
+            const told = SettingLine.text(declared, shown.value, terminal);
+            const changed = { ...CHANGED, values: { name, value: told } };
+            const detail = command === "reset" ? "default" : undefined;
+            await terminal.print(terminal.line("done", changed, detail));
+        }
     }
 }
 

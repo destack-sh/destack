@@ -119,33 +119,56 @@ async function readRunning(
 /** Render a status snapshot as aligned key-value lines. */
 export function renderStatus(
     snapshot: StatusSnapshot,
-    terminal: Pick<Terminal, "style" | "isTerminal">,
+    terminal: Pick<Terminal, "isTerminal" | "values" | "next">,
 ): string {
-    // format the machine and account lines
+    // show a person what they are signed in to, with what to do next
     const { machine, account, space, universe, directory } = snapshot;
-    const machineLine = formatMachine(machine);
-    const accountLine = formatAccount(account, machine.status === "stopped");
-    const tunnelLine =
-        machine.status !== "stopped" && machine.tunnel !== "none" ? machine.tunnel : undefined;
+    const isStopped = machine.status === "stopped";
+    if (terminal.isTerminal) {
+        const next = isStopped
+            ? "destack self start"
+            : account === null
+              ? "destack login"
+              : undefined;
+        const values = terminal.values([
+            ...(account === null ? [] : [["account", account.name] as const]),
+            ...(space === null ? [] : [["space", space] as const]),
+            ["computer", computerText(machine, account !== null)],
+            ["files", directory],
+        ]);
 
-    // list each fact under its label
-    const facts: [string, string][] = [["machine", machineLine]];
-    if (tunnelLine !== undefined) {
-        facts.push(["tunnel", tunnelLine]);
+        return next === undefined ? values : `${values}\n${terminal.next(next)}`;
     }
-    facts.push(
+
+    // list every fact for a program
+    const tunnel = !isStopped && machine.tunnel !== "none" ? machine.tunnel : undefined;
+
+    return terminal.values([
+        ["machine", formatMachine(machine)],
+        ...(tunnel === undefined ? [] : [["tunnel", tunnel] as const]),
         ["universe", universe],
         ["home", directory],
-        ["account", accountLine],
+        ["account", formatAccount(account, isStopped)],
         ["space", space ?? "-"],
-    );
+    ]);
+}
 
-    // render aligned key-value lines
-    const margin = terminal.isTerminal ? "  " : "";
-
-    return facts
-        .map(([label, value]) => `${margin}${terminal.style("dim", label.padEnd(8))}  ${value}`)
-        .join("\n");
+/** Say how the computer's Destack is, with its version. */
+function computerText(machine: StatusSnapshot["machine"], isSignedIn: boolean): string {
+    // say that it is stopped
+    if (machine.status === "stopped") {
+        return "Destack is not running";
+    }
+    // say that it runs, though it serves no space before a sign-in
+    else if (machine.status === "up" || !isSignedIn) {
+        return machine.version === undefined
+            ? "Destack is running"
+            : `Destack ${machine.version} is running`;
+    }
+    // say what keeps it from running
+    else {
+        return `Destack is not ready${machine.reason === undefined ? "" : `: ${machine.reason}`}`;
+    }
 }
 
 /** Format the machine status line with its version, identifier, or start hint. */

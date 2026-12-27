@@ -111,7 +111,7 @@ test("switch and create spaces", async () => {
     }).toEqual({
         lines: [
             { code: 0, output: whoami(terminal, null), error: "" },
-            { code: 0, output: `Switched  to space '${deskAddress}'`, error: "" },
+            { code: 0, output: `Switched to “${deskAddress}”`, error: "" },
             {
                 code: 0,
                 output: [
@@ -162,7 +162,7 @@ test("switch and create spaces", async () => {
         created: [0, ""],
         switched: {
             code: 0,
-            output: `Switched  to space '${terminal.address("projects")}'`,
+            output: `Switched to “${terminal.address("projects")}”`,
             error: "",
         },
         // forget the descriptions of the person's stores at sign-out
@@ -176,13 +176,14 @@ test("switch and create spaces", async () => {
                         code: "UNAUTHORIZED",
                         message: "authentication required: sign in with destack login",
                         causes: [],
+                        next: "destack login",
                     },
                 }),
             },
             {
                 code: 4,
                 output: "",
-                error: "error  authentication required: sign in with destack login",
+                error: "error  authentication required: sign in with destack login\nnext  destack login",
             },
         ],
     });
@@ -248,7 +249,11 @@ test("delete a space", async () => {
             1,
             `{"error":{"code":"PRECONDITION_FAILED","message":"cannot run 'delete' on '${desk}': confirm it with --yes","causes":[]}}\n`,
         ],
-        deleted: [0, "{}\n", `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`],
+        deleted: [
+            0,
+            "{}\n",
+            `Confirm in your browser that it is you\nOpening your browser ${page ?? ""}\n`,
+        ],
         opened: 1,
         read: [
             1,

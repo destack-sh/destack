@@ -53,12 +53,11 @@ test("list and filter objects", async () => {
     // expect the matching cards in order, each as stored
     expect([table.output, rows.output, json.output, words.output]).toEqual([
         [
-            "  ID                                         Title",
-            `  ${"─".repeat(41)}  ${"─".repeat(5)}`,
-            `  ${plans}  Plans`,
-            `  ${ideas}  Ideas`,
+            "     ID                                          Title",
+            `     ${plans}   Plans`,
+            `     ${ideas}   Ideas`,
             "",
-            "  2 cards",
+            "     2 cards",
             "",
         ].join("\n"),
         `${ideas}\tIdeas\n${plans}\tPlans\n`,
@@ -84,7 +83,9 @@ test("group a view", async () => {
 
     // expect one column for the owner, headed by their handle, the titles and both refusals
     expect([board.output, fields.output, calendar.error, ungrouped.error]).toEqual([
-        [`  @${terminal.computer.world.owner.handle} 2`, "  Plans", "  Ideas", ""].join("\n"),
+        [`     @${terminal.computer.world.owner.handle} 2`, "     Plans", "     Ideas", ""].join(
+            "\n",
+        ),
         "Ideas\nPlans\n",
         failure(
             "BAD_REQUEST",
@@ -174,7 +175,18 @@ test("offer installed nouns", async () => {
     expect({ before, after }).toEqual({
         before: [
             [0, "[]", ""],
-            [2, "", failure("BAD_REQUEST", "unknown command destack archive:cards").trim()],
+            [
+                2,
+                "",
+                JSON.stringify({
+                    error: {
+                        code: "NOT_FOUND",
+                        message: "command 'destack archive:cards' not found",
+                        causes: [],
+                        next: "destack --help",
+                    },
+                }),
+            ],
         ],
         after: [
             [
@@ -281,13 +293,13 @@ test("change several objects at once, and undo each change", async () => {
     const created = await read();
     const edited = await line(terminal, ["remark", id, "update", "--body", "Ship it"], true);
     const changed = await read();
-    const undone = await line(terminal, undoOf(edited));
+    const undone = await line(terminal, undoOf(edited), true);
 
     // edit it in a batch on a terminal, and run the undo it names
     const edit = { object: "remark", method: "update", id, input: { body: "Costs" } };
     const batched = await line(terminal, ["batch", "--input", JSON.stringify(edit)], true);
     const costs = await read();
-    const reverted = await line(terminal, undoOf(batched));
+    const reverted = await line(terminal, undoOf(batched), true);
 
     const restored = await read();
 
@@ -314,8 +326,8 @@ test("change several objects at once, and undo each change", async () => {
         said: [said.output, said.error],
         changed,
         batched: [costs, reverted.code, reverted.error],
-        lasting: [lasting.code, lasting.output.includes(" undo --request ")],
-        mixed: [mixed.code, mixed.output.includes(" undo --request ")],
+        lasting: [lasting.code, lasting.output.includes("destack undo")],
+        mixed: [mixed.code, mixed.output.includes("destack undo")],
         undone: [undone.code, undone.error],
         restored,
     }).toEqual({
@@ -330,7 +342,7 @@ test("change several objects at once, and undo each change", async () => {
             "error  cannot run 'delete' in a batch: run 'destack installation archive delete --yes' instead\n",
         ],
         cards: "Launch\n",
-        said: [`Created  card 'Costs' CARD-2\nUpdated  remark ${id}\n`, ""],
+        said: [`“Costs” created CARD-2\nRemark edited ${id}\n`, ""],
         changed: "Ship it",
         batched: ["Costs", 0, ""],
         lasting: [0, false],

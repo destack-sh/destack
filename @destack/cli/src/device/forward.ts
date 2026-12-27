@@ -6,6 +6,7 @@ import {
     NdjsonDecoderStream,
     type Output,
     Pipe,
+    waitAborted,
 } from "@destack/environment";
 import { Profile } from "@destack/update/release";
 
@@ -40,6 +41,7 @@ const LOCAL_COMMANDS = new Set([
 /** Environment variable names forwarded from the caller's shell to the daemon. */
 const FORWARDED_VARIABLES = new Set([
     "NO_COLOR",
+    "ACCESSIBLE",
     "FORCE_COLOR",
     "TERM",
     "COLORTERM",
@@ -70,6 +72,9 @@ const INTERRUPTED = 130;
 
 /** The code of a connection nothing listens for, as the runtime's fetch reports it. */
 const REFUSED = "ConnectionRefused";
+
+/** How long a command stays silent before a person sees that it waits, 300 ms. */
+const WAIT_MILLISECONDS = 300;
 
 /** The caller's side of a command the running local machine executes. */
 export const DaemonClient = {
@@ -104,6 +109,15 @@ export const DaemonClient = {
         };
         const input = new DaemonInput(stdin, command);
 
+        // tell a person that a silent command waits, until its first answer
+        const answered = new AbortController();
+        const isShown = stdout.isTerminal && !words.includes("--json");
+        const waiting = isShown ? showWaiting(answered.signal, environment) : undefined;
+        const settle = async () => {
+            answered.abort();
+            await waiting;
+        };
+
         // follow it to its exit
         try {
             // send it, falling back to this process on version skew or a machine without the route
@@ -124,9 +138,10 @@ export const DaemonClient = {
                 return undefined;
             }
 
-            return await follow(response.body, input, environment);
+            return await follow(response.body, input, settle, environment);
         } catch (error) {
             // end an interrupted command
+            await settle();
             if (controller.signal.aborted) {
                 return INTERRUPTED;
             }
@@ -136,8 +151,23 @@ export const DaemonClient = {
             if (code === REFUSED) {
                 return undefined;
             }
-            throw error;
+
+            // report a machine that left before the command ended
+            const [{ CommandFailure }, { CliError }, { Terminal }] = await Promise.all([
+                import("../command/failure.ts"),
+                import("../error/index.ts"),
+                import("../terminal/index.ts"),
+            ]);
+            const failure = CliError.of(
+                "MACHINE_UNAVAILABLE",
+                "the machine is unavailable: stopped before the command ended",
+                { cause: error },
+            );
+            const terminal = new Terminal(environment.process, environment);
+
+            return await new CommandFailure(failure).report(words.includes("--json"), terminal);
         } finally {
+            await settle();
             await input.close();
         }
     },
@@ -224,15 +254,38 @@ class DaemonInput {
     }
 }
 
+/** Show that a command waits once it was silent for a while, until its first answer. */
+async function showWaiting(answered: AbortSignal, environment: Environment<"process">) {
+    // leave a command that answers at once alone
+    const { clock, process } = environment;
+    await clock.sleep(WAIT_MILLISECONDS, answered).catch(() => {});
+    if (answered.aborted) {
+        return;
+    }
+
+    // turn a sentence until the answer
+    const [{ Animation }, { Terminal }] = await Promise.all([
+        import("../terminal/animation.ts"),
+        import("../terminal/index.ts"),
+    ]);
+    const terminal = new Terminal(process, environment);
+    await Animation.during("Waiting for Destack", false, { terminal, environment }, () =>
+        waitAborted(answered),
+    );
+}
+
 /** Write a command's output and send its input as the daemon asks, to the command's exit. */
 async function follow(
     body: ReadableStream<Uint8Array>,
     input: DaemonInput,
+    settle: () => Promise<void>,
     environment: Environment<"process">,
 ): Promise<number> {
     // take each frame as it arrives
     const { stdout, stderr } = environment.process;
     for await (const frame of Pipe.through(body, new NdjsonDecoderStream())) {
+        await settle();
+
         // write its output
         if (!(frame instanceof Object)) {
             throw new TypeError(`frame ${JSON.stringify(frame)} is invalid: not an object`);
@@ -258,9 +311,7 @@ async function follow(
     }
 
     // fail a command whose machine stopped
-    await stderr.write("error  command is unavailable: the local machine stopped while it ran\n");
-
-    return 1;
+    throw new Error("the machine closed the connection");
 }
 
 /** Read how a stream stands at the caller, which its output is drawn for. */

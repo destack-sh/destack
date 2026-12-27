@@ -1,3 +1,4 @@
+import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 import { Account, PlacementEndpoint } from "@destack/account/object";
 import {
     CallError,
@@ -25,6 +26,7 @@ import { type ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { DeviceClient } from "@destack/object/device";
 import { Setting, SETTING_KIND } from "@destack/setting";
+import { VIEW_KIND } from "@destack/view/declare";
 
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -197,6 +199,15 @@ export class DiscoveryEntry {
         const { levels } = this.entry;
 
         return levels.length === 0 || levels.some((level) => own.includes(level));
+    }
+
+    /** Whether the package is an app people open, one with a view. */
+    get isApp(): boolean {
+        const { kindPackageId, kind } = VIEW_KIND.identity;
+
+        return (this.package.kinds ?? []).some(
+            (entry) => entry.kindPackageId === kindPackageId && entry.kind === kind,
+        );
     }
 
     /** Open the noun a word refers to, as its store describes it now. */
@@ -694,21 +705,26 @@ export class Discovery {
         if (entry === undefined) {
             return undefined;
         }
-        // list a noun's objects by its plural, in its app's help group
-        else if (entry.lists(word)) {
+        const words = entry.plural.replaceAll("-", " ");
+
+        // list a noun's objects by its plural, an app's main one for its app
+        if (entry.lists(word)) {
             const app = entry.package.installation?.name;
-            const isGrouped = app !== undefined && entry.entry.isPresentable;
+            const isMain = app !== undefined && this.main(app) === entry;
+
+            const { description } = entry.package;
+            const contents = description === undefined ? "" : TERMINAL_SOURCE.render(description);
 
             return {
-                description: `List ${entry.plural} (${entry.qualifier})`,
-                ...(isGrouped ? { group: app } : {}),
+                description: `List ${words}`,
+                ...(isMain ? { app: { name: app, description: contents } } : {}),
                 load: async (context) => (await entry.open(context, word)).list(),
             };
         }
         // get, create and call a noun's objects by its singular
         else {
             return {
-                description: `Get, create and change ${entry.plural} (${entry.qualifier})`,
+                description: `Show or change ${words}`,
                 load: async (context) => (await entry.open(context, word)).command(),
             };
         }
@@ -743,6 +759,16 @@ export class Discovery {
         }
 
         return this.entries.filter((noun) => noun.forms.includes(word));
+    }
+
+    /** Find the main noun of an app: the one with the app's name, else its first people see. */
+    main(app: string): DiscoveryEntry | undefined {
+        const own = this.entries.filter(
+            (noun) =>
+                noun.package.installation?.name === app && noun.isApp && noun.entry.isPresentable,
+        );
+
+        return own.find((noun) => noun.forms.includes(app)) ?? own[0];
     }
 
     /** Find the noun of an object type. */
@@ -795,13 +821,17 @@ export class Discovery {
         return only;
     }
 
+    /** Write a form of a noun, qualified where another noun takes it. */
+    word(noun: DiscoveryEntry, form: string): string {
+        return this.claimants(form).length === 1 ? form : noun.qualify(form);
+    }
+
     /** List the word listing each noun, qualified where a noun or a command takes its word. */
     plurals(commands: readonly string[]): string[] {
         return this.entries.map((noun) => {
-            const isAlone = this.claimants(noun.plural).length === 1;
             const isShadowed = noun.forms.some((form) => commands.includes(form));
 
-            return isAlone && !isShadowed ? noun.plural : noun.qualify(noun.plural);
+            return isShadowed ? noun.qualify(noun.plural) : this.word(noun, noun.plural);
         });
     }
 }

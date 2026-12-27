@@ -2,16 +2,17 @@ import { type Environment, FileSystemError } from "@destack/environment";
 import { parseArgs } from "node:util";
 import { type JsonObject, nth, schema } from "@destack/schema";
 
-import type { Terminal } from "../terminal/index.ts";
+import { GAP, INDENT, type Terminal } from "../terminal/index.ts";
 import type { CommandContext } from "./context.ts";
 import { CliError } from "../error/index.ts";
+import { CommandFailure } from "./failure.ts";
 
 /** The options every command line reads before its command's. */
 export const GLOBAL_OPTIONS = {
     help: { flag: "--help", short: "-h", description: "Show help" },
     json: { flag: "--json", description: "Print JSON" },
-    space: { flag: "--space", description: "Act in a space, DESTACK_SPACE by default" },
-    version: { flag: "--version", short: "-V", description: "Print the installed version" },
+    space: { flag: "--space", example: "@florian/home" },
+    version: { flag: "--version", short: "-V", description: "Show the version" },
 } as const satisfies Readonly<Record<string, GlobalOption>>;
 
 /** The value reading a JSON option from standard input. */
@@ -29,23 +30,8 @@ const NEGATION = "no-";
 /** An option as Node's `parseArgs` takes it. */
 type ParsedOption = { readonly type: "boolean" | "string"; readonly multiple?: boolean };
 
-/** The most edits between a mistyped word and a command it suggests, as git's bound. */
+/** The most edits between a mistyped word and a command it suggests. */
 const SUGGESTION_DISTANCE = 2;
-
-/** The widest line help writes, in characters: the width terminals open at. */
-const HELP_WIDTH = 80;
-
-/** The characters a journey's line puts around its word: two before and two after. */
-const JOURNEY_INDENT = 4;
-
-/** The least width a help line pads its options to, in characters. */
-const OPTION_WIDTH = 24;
-
-/** The spaces between the widest option and its description, in characters. */
-const OPTION_GAP = 2;
-
-/** The most width a help line pads its options to: half the help width. */
-const OPTION_MAX_WIDTH = HELP_WIDTH / 2;
 
 /** An option every command line takes: its flag, its short flag and its line in help. */
 interface GlobalOption {
@@ -53,8 +39,10 @@ interface GlobalOption {
     readonly flag: string;
     /** The short flag, such as -h, absent for none. */
     readonly short?: string;
-    /** The option's line in help. */
-    readonly description: string;
+    /** What the option does, absent where its flag says it. */
+    readonly description?: string;
+    /** A value it takes, absent for a flag without one. */
+    readonly example?: string;
 }
 
 /** A command of the command line: its subcommands, arguments, options and run, as cobra's. */
@@ -77,14 +65,22 @@ export interface Command {
     readonly resolve?: (word: string, context: CommandContext) => Promise<Command | undefined>;
     /** List the words outside `commands` that `resolve` loads, for help and completion. */
     readonly names?: (context: CommandContext) => Promise<readonly string[]>;
-    /** Explain why `resolve` loads no subcommand now, or refuse the command line. */
-    readonly unavailable?: (context: CommandContext) => Promise<string | undefined>;
+    /** Refuse a command line that lacks what `resolve` needs, such as a sign-in. */
+    readonly unavailable?: (context: CommandContext) => Promise<void>;
+    /** Find the command to run for an unknown word, such as "destack install tasks". */
+    readonly alternative?: (word: string, context: CommandContext) => Promise<string | undefined>;
     /** The value leading to a subcommand of any value, such as an object's id. */
     readonly target?: CommandTarget;
-    /** The journeys help lists the subcommands under, a line each, then the groups. */
-    readonly journeys?: readonly CommandJourney[];
-    /** The word help groups the command under, such as its app, absent to leave it out. */
-    readonly group?: string;
+    /** The groups help lists the subcommands in, absent for one list. */
+    readonly groups?: readonly CommandGroup[];
+    /** The app whose main objects it lists, absent to leave it out of the start page. */
+    readonly app?: CommandApp;
+    /** Whether the start page shows it to a person signed in or signed out, absent for both. */
+    readonly isSignedIn?: boolean;
+    /** The block of help that lists it, absent for the last. */
+    readonly section?: CommandSection;
+    /** Whether only a program calls it, which leaves it out of a person's help. */
+    readonly isProgrammatic?: boolean;
     /** Whether help and completion leave the command out. */
     readonly isHidden?: boolean;
     /** Load the command when it runs, importing its module through the context. */
@@ -94,10 +90,24 @@ export interface Command {
 /** A command without its description, which its parent declares. */
 export type CommandBody = Omit<Command, "description">;
 
-/** A journey of a command's help: its word and the subcommands a person takes on it. */
-export interface CommandJourney {
-    /** The journey's one word, such as build. */
-    readonly title: string;
+/** The blocks of a command's help before the rest: its main subcommands, and what it attaches. */
+export const COMMAND_SECTIONS = ["main", "attached"] as const;
+
+/** A block of a command's help before the rest. */
+export type CommandSection = (typeof COMMAND_SECTIONS)[number];
+
+/** An app as the start page lists it. */
+export interface CommandApp {
+    /** The app's name. */
+    readonly name: string;
+    /** Its main objects, empty where its package describes none. */
+    readonly description: string;
+}
+
+/** A group of a command's help: its title and the subcommands in it. */
+export interface CommandGroup {
+    /** The group's title, such as Development, absent for the space the command line acts in. */
+    readonly title?: string;
     /** The words of its subcommands, in the order a person takes them. */
     readonly commands: readonly string[];
 }
@@ -111,7 +121,7 @@ export interface CommandTarget {
     /** Report whether a word is a value. */
     readonly isValue?: (word: string) => boolean;
     /** List the values completion offers. */
-    readonly complete?: (context: CommandContext) => Promise<readonly string[]>;
+    readonly complete?: (context: CommandContext, start: string) => Promise<readonly string[]>;
 }
 
 /** A positional argument of a command. */
@@ -123,7 +133,7 @@ export interface CommandArgument {
     /** The value of an omitted argument, absent for a required one. */
     readonly default?: string;
     /** List the values completion offers. */
-    readonly complete?: (context: CommandContext) => Promise<readonly string[]>;
+    readonly complete?: (context: CommandContext, start: string) => Promise<readonly string[]>;
     /** Whether the argument is a directory the shell completes. */
     readonly isDirectory?: boolean;
 }
@@ -135,10 +145,10 @@ export type CommandOptionValue = string | boolean | readonly string[] | undefine
 export interface CommandOption {
     /** The option's value type: a flag, a string, or a string given any number of times. */
     readonly type: "boolean" | "string" | "strings";
-    /** The option's line in help. */
-    readonly description: string;
-    /** The value's name in help. */
-    readonly argument?: string;
+    /** What the option does, absent where its name says it. */
+    readonly description?: string;
+    /** A value it takes, absent for a flag without one. */
+    readonly example?: string;
     /** Whether help and completion leave the option out. */
     readonly isHidden?: boolean;
     /** The values completion offers. */
@@ -181,36 +191,19 @@ export class CommandTree {
             : await command.resolve?.(word, this.context);
     }
 
-    /** Suggest the commands an unknown word may mean: a journey's, else the nearest words. */
-    async suggestion(
-        command: Command,
-        path: readonly string[],
-        word: string,
-    ): Promise<string | undefined> {
-        // list a journey's commands for its title
-        const journey = command.journeys?.find(({ title }) => title === word);
-        if (journey !== undefined) {
-            const commands = journey.commands.map((each) => [...path, each].join(" "));
-
-            return `${word}: ${commands.join(", ")}`;
-        }
-
-        // find the words within the edit bound
+    /** Find the command an unknown word may mean, the nearest one within a few edits. */
+    async suggestion(command: Command, word: string): Promise<string | undefined> {
+        // compare every command it could be
         const words = [
             ...Object.keys(command.commands ?? {}),
             ...((await command.names?.(this.context)) ?? []),
         ];
         const bound = Math.min(SUGGESTION_DISTANCE, Math.floor(word.length / 2));
-        const measured = words.map((each) => ({ each, edits: distance(each, word) }));
-        const near = measured.filter(({ edits }) => edits <= bound);
+        const near = words
+            .map((each) => ({ each, edits: distance(each, word) }))
+            .filter(({ edits }) => edits <= bound);
 
-        // suggest the nearest words only
-        const least = Math.min(...near.map(({ edits }) => edits));
-        const nearest = near.filter(({ edits }) => edits === least);
-
-        return nearest.length === 0
-            ? undefined
-            : `did you mean ${nearest.map(({ each }) => [...path, each].join(" ")).join(", ")}?`;
+        return near.toSorted((one, other) => one.edits - other.edits)[0]?.each;
     }
 
     /** Find and load a command's subcommand of a word: a named or resolved one, or its target's. */
@@ -263,7 +256,11 @@ export class CommandTree {
         const child = target.command(placeholder);
         const own: [string, Command][] = child.run === undefined ? [] : [[placeholder, child]];
         const subcommands = Object.entries(child.commands ?? {})
-            .filter(([, subcommand]) => subcommand.isHidden !== true)
+            .filter(
+                ([, subcommand]) =>
+                    subcommand.isHidden !== true &&
+                    !(subcommand.isProgrammatic === true && this.context.terminal.isTerminal),
+            )
             .map(([word, subcommand]): [string, Command] => [`${placeholder} ${word}`, subcommand]);
 
         return [...own, ...subcommands];
@@ -297,16 +294,23 @@ export class CommandTree {
             if (child === undefined && hasArguments) {
                 break;
             }
-            // refuse it otherwise, with a reason or a suggestion
+            // refuse it otherwise, with the command it may mean
             else if (child === undefined) {
-                const unknown = `unknown command ${[...path, name].join(" ")}`;
-                const reason =
-                    (await command.unavailable?.(this.context)) ??
-                    (await this.suggestion(command, path, name));
-                throw CliError.of(
-                    "USAGE_INVALID",
-                    reason === undefined ? unknown : `${unknown}: ${reason}`,
-                );
+                await command.unavailable?.(this.context);
+                const near = await this.suggestion(command, name);
+                const alternative =
+                    near === undefined && this.context.terminal.isTerminal
+                        ? await command.alternative?.(name, this.context)
+                        : undefined;
+                const fallback = alternative ?? [...path, "--help"].join(" ");
+                const typed = [...path, name].join(" ");
+                const suggested = [...path, near].join(" ");
+                throw CliError.of("COMMAND_NOT_FOUND", `command '${typed}' not found`, {
+                    data: {
+                        command: [...path.slice(1), name].join(" "),
+                        next: near === undefined ? fallback : suggested,
+                    },
+                });
             }
             path.push(name);
             command = child;
@@ -413,10 +417,14 @@ export class CommandTree {
 
         // read each positional argument, refusing extra words without a rest argument, and missing ones
         const declared = command.arguments ?? [];
-        if (parsed.positionals.length > declared.length && command.rest === undefined) {
+        const typed = path.join(" ");
+        const help = { data: { next: `${typed} --help` } };
+        const extra = parsed.positionals[declared.length];
+        if (extra !== undefined && command.rest === undefined) {
             throw CliError.of(
-                "USAGE_INVALID",
-                `usage is invalid: use '${path.join(" ") + CommandTree.usage(command)}'`,
+                "ARGUMENT_INVALID",
+                `command '${typed}' is invalid: unknown argument '${extra}'`,
+                help,
             );
         }
         const values: Record<string, string | undefined> = {};
@@ -424,8 +432,9 @@ export class CommandTree {
             const value = parsed.positionals[position] ?? argument.default;
             if (value === undefined) {
                 throw CliError.of(
-                    "USAGE_INVALID",
-                    `usage is invalid: use '${path.join(" ") + CommandTree.usage(command)}'`,
+                    "ARGUMENT_INVALID",
+                    `command '${typed}' is invalid: missing '${argument.usage ?? argument.name}'`,
+                    help,
                 );
             }
             values[argument.name] = value;
@@ -511,126 +520,191 @@ export class CommandTree {
         }
     }
 
-    /** Render a command's help: its description, usage, subcommands and options. */
+    /** Render a command's help: what it does, its subcommands and its options. */
     async help(command: Command, path: readonly string[]): Promise<string> {
-        // render the description and usage line
+        // head it by the command as it is typed
         const { terminal } = this.context;
-        const isRun = command.run !== undefined;
-        const suffix = CommandTree.hasSubcommands(command)
-            ? ` <command>${isRun ? ` | ${path.join(" ")}${CommandTree.usage(command)}` : ""}`
-            : CommandTree.usage(command);
-        const lines = [command.description, "", `Usage: ${path.join(" ")}${suffix}`, ""];
+        const words = path.slice(1);
+        const isRoot = words.length === 0;
+        const name = terminal.style("bold", isRoot ? command.description : words.join(" "));
+        const { version } = import.meta.destack.package;
+        const detail = isRoot ? `${version}${GAP}${await this.#standing()}` : command.description;
+        const usage = isRoot ? "" : CommandTree.usage(command);
+        const head = `${name}${usage}${GAP}${terminal.style("dim", detail)}`;
 
-        // list subcommands in help order, reporting why loaded ones are missing, as help must work offline
-        if (CommandTree.hasSubcommands(command)) {
-            let children: [string, Command][];
-            let missing: string | undefined;
-            try {
-                children = await this.children(command);
-            } catch (error) {
-                // list the named ones alone while the machine is stopped, nobody signed in or no space set
-                const { MachineError } = await this.context.module(
-                    () => import("@destack/machine/error"),
-                );
-                const isOffline =
-                    MachineError.is(error, "MACHINE_UNAVAILABLE") ||
-                    CliError.is(error, "SIGN_IN_UNAUTHENTICATED") ||
-                    CliError.is(error, "SPACE_REQUIRED");
-                if (!isOffline) {
-                    throw error;
-                }
-                children = Object.entries(command.commands ?? {}).filter(
-                    ([, child]) => child.isHidden !== true,
-                );
-                missing = error instanceof Error ? error.message : String(error);
-            }
-            // list a group with journeys by them, a line each, the names of no journey last
-            if (command.journeys === undefined) {
-                children.push(...this.lines(command));
-                const width = Math.max(0, ...children.map(([name]) => name.length));
-                for (const [name, child] of children) {
-                    lines.push(`  ${name.padEnd(width + 2)}${child.description}`);
-                }
-            } else {
-                const names = new Set(children.map(([name]) => name));
-                const taken = new Set(command.journeys.flatMap((journey) => journey.commands));
+        // list the subcommands, the start page's by group
+        const listed = CommandTree.hasSubcommands(command)
+            ? await this.#listed(command)
+            : { children: [], missing: undefined };
+        const { children, missing } = listed;
+        const commands =
+            command.groups === undefined
+                ? this.#rows(children)
+                : await this.#start(command.groups, children);
 
-                // group the other words by app
-                const others = children.filter(([name]) => !taken.has(name));
-                const grouped = Map.groupBy(
-                    others.flatMap(([name, child]) =>
-                        child.group === undefined ? [] : [{ name, group: child.group }],
-                    ),
-                    ({ group }) => group,
-                );
+        // tell what to do for the ones that are missing, which the head does for a sign-in
+        const isKnown = missing === undefined || CliError.is(missing, "SIGN_IN_UNAUTHENTICATED");
+        const remedy = isKnown ? undefined : new CommandFailure(missing);
+        const told = remedy === undefined ? [] : [remedy.draw(terminal)];
 
-                // sort the groups by title
-                const groups = [...grouped].toSorted(([one], [other]) => one.localeCompare(other));
-                const journeys = [
-                    ...command.journeys,
-                    ...groups.map(([title, members]) => ({
-                        title,
-                        commands: members.map(({ name }) => name),
-                    })),
-                ];
-                const width = Math.max(...journeys.map(({ title }) => title.length));
-                for (const { title, commands } of journeys) {
-                    // wrap a journey's names under its first, within the help's width
-                    const shown = commands.filter((name) => names.has(name));
-                    const rows = wrap(shown, HELP_WIDTH - width - JOURNEY_INDENT);
-                    for (const [index, row] of rows.entries()) {
-                        const head = index === 0 ? title : "";
-                        lines.push(`  ${terminal.style("dim", head.padEnd(width))}  ${row}`);
-                    }
-                }
+        // list the options
+        const options = isRoot ? [] : this.#options(command);
+
+        return [[`${INDENT}${head}`], commands, options, told.flat()]
+            .filter((block) => block.length > 0)
+            .map((block) => block.join("\n"))
+            .join("\n\n");
+    }
+
+    /** List a command's subcommands, the named ones alone where the others cannot load. */
+    async #listed(command: Command): Promise<{
+        readonly children: readonly [string, Command][];
+        readonly missing: unknown;
+    }> {
+        try {
+            return {
+                children: [...(await this.children(command)), ...this.lines(command)],
+                missing: undefined,
+            };
+        } catch (error) {
+            // fail anything but a stopped machine, a signed-out person and a missing space
+            const { MachineError } = await this.context.module(
+                () => import("@destack/machine/error"),
+            );
+            const isOffline =
+                MachineError.is(error, "MACHINE_UNAVAILABLE") ||
+                CliError.is(error, "SIGN_IN_UNAUTHENTICATED") ||
+                CliError.is(error, "SPACE_REQUIRED");
+            if (!isOffline) {
+                throw error;
             }
-            if (missing !== undefined) {
-                lines.push("", `  More commands load once the machine answers: ${missing}`);
-            }
-            lines.push("");
+            const named = Object.entries(command.commands ?? {}).filter(
+                ([, child]) => child.isHidden !== true,
+            );
+
+            return { children: named, missing: error };
         }
+    }
 
-        // list the options of the command that runs, padded to the widest beside the least width
-        const shown = Object.entries(command.options ?? {})
-            .filter(([, option]) => option.isHidden !== true)
-            .map(([name, option]): [string, string] => {
-                // write a valued option's argument, a repeated one's with an ellipsis
-                const argument = `<${option.argument ?? "value"}>`;
-                const value =
-                    option.type === "string"
-                        ? ` ${argument}`
-                        : option.type === "strings"
-                          ? ` ${argument}...`
-                          : "";
-                const negation = option.isNegatable === true ? "[no-]" : "";
-
-                return [`    --${negation}${name}${value}`, option.description];
-            });
-        const { help, json } = GLOBAL_OPTIONS;
-        const globals: GlobalOption[] = [help, ...(command.isJson === true ? [json] : [])];
-        const options: [string, string][] = [
-            ...globals.map((option): [string, string] => [
-                "short" in option ? `${option.short}, ${option.flag}` : `    ${option.flag}`,
-                option.description,
-            ]),
-            ...shown,
-        ];
-        const width = Math.min(
-            OPTION_MAX_WIDTH,
-            Math.max(OPTION_WIDTH, ...options.map(([label]) => label.length + OPTION_GAP)),
+    /** Draw the start page's groups under their titles, the space's apps in its own. */
+    async #start(
+        groups: readonly CommandGroup[],
+        children: readonly [string, Command][],
+    ): Promise<string[]> {
+        // list the main command of each app
+        const apps = children.flatMap(([name, { app, description }]) =>
+            app === undefined
+                ? []
+                : [[name, app.description.replace(/\.$/u, "") || description] as const],
         );
-        for (const [label, description] of options) {
-            // put a label wider than the column on its own line, its description below at the column
-            if (label.length + OPTION_GAP > width) {
-                lines.push(`  ${label}`, `  ${" ".repeat(width)}${description}`);
-            }
-            // put a label beside its description
-            else {
-                lines.push(`  ${label.padEnd(width)}${description}`);
-            }
-        }
 
-        return lines.join("\n");
+        // put the account first for a person signed out, and leave out the space without one
+        const { terminal } = this.context;
+        const isSignedIn = (await this.context.login()) !== undefined;
+        const space = await this.context.space();
+        const address = space === undefined ? undefined : await this.context.spaceAddress(space);
+        const ordered = (isSignedIn ? groups : groups.toReversed()).filter(
+            ({ title }) => title !== undefined || (isSignedIn && address !== undefined),
+        );
+
+        // take each group's commands in order, the space's apps before its own
+        const byName = new Map(children);
+        const drawn = ordered.map(({ title, commands }) => {
+            const own = commands.flatMap((name): (readonly [string, string])[] => {
+                const child = byName.get(name);
+
+                return child === undefined || (child.isSignedIn ?? isSignedIn) !== isSignedIn
+                    ? []
+                    : [[name, child.description]];
+            });
+            const rows = title === undefined ? [...apps, ...own] : own;
+
+            return { title: title ?? address ?? "", rows };
+        });
+
+        // draw each group's commands below its title
+        const width = Math.max(...drawn.flatMap(({ rows }) => rows.map(([name]) => name.length)));
+
+        return drawn
+            .map(({ title, rows }) =>
+                [
+                    `${INDENT}${title}`,
+                    ...rows.map(([name, description]) => {
+                        const word = terminal.style("bold", name.padEnd(width));
+
+                        return `${INDENT}${word}${GAP}${terminal.style("dim", description)}`;
+                    }),
+                ].join("\n"),
+            )
+            .join("\n\n")
+            .split("\n");
+    }
+
+    /** Write who the terminal acts as, and in which space. */
+    async #standing(): Promise<string> {
+        // read the login, then the space
+        const login = await this.context.login();
+        const space = login === undefined ? undefined : await this.context.space();
+        if (login === undefined) {
+            return "Not signed in";
+        }
+        const { name } = login;
+
+        return space === undefined ? name : `${name} in ${await this.context.spaceAddress(space)}`;
+    }
+
+    /** Draw a line per command: its words, then what it does. */
+    #rows(children: readonly [string, Command][]): string[] {
+        // split them by the block that lists them
+        const { terminal } = this.context;
+        const width = Math.max(0, ...children.map(([name]) => name.length));
+        const blocks = [...COMMAND_SECTIONS, undefined].map((section) =>
+            children.filter(([, child]) => child.section === section),
+        );
+
+        // write each below the last, apart by a line
+        return blocks
+            .filter((block) => block.length > 0)
+            .flatMap((block, index) => [
+                ...(index === 0 ? [] : [""]),
+                ...block.map(
+                    ([name, { description }]) =>
+                        `${INDENT}${terminal.style("bold", name.padEnd(width))}${GAP}${terminal.style("dim", description)}`,
+                ),
+            ]);
+    }
+
+    /** Draw a line per option: its flag with a value it takes, then what it does. */
+    #options(command: Command): string[] {
+        // list the command's own options, then those of every command
+        const { terminal } = this.context;
+        const { help, json } = GLOBAL_OPTIONS;
+        const own = Object.entries(command.options ?? {})
+            .filter(([, option]) => option.isHidden !== true)
+            .map(([name, { isNegatable, example, description }]) => ({
+                flag: `--${isNegatable === true ? `[${NEGATION}]` : ""}${name}`,
+                example,
+                description,
+            }));
+        const globals: readonly GlobalOption[] =
+            command.run === undefined ? [] : command.isJson === true ? [json, help] : [help];
+        const options = [...own, ...globals];
+
+        // align what they do
+        const width = Math.max(
+            0,
+            ...options.map(({ flag, example }) => valued(flag, example).length),
+        );
+
+        return options.map(({ flag, example, description }) => {
+            const value = valued(flag, example).slice(flag.length);
+            const label =
+                description === undefined
+                    ? ""
+                    : `${" ".repeat(width - flag.length - value.length)}${GAP}${terminal.style("dim", description)}`;
+
+            return `${INDENT}${terminal.style("bold", flag)}${value}${label}`;
+        });
     }
 
     /** Render a command's positional arguments, bracketing optional ones. */
@@ -648,20 +722,9 @@ export class CommandTree {
     }
 }
 
-/** Join names with two spaces into lines no wider than a width, a longer name on a line alone. */
-function wrap(names: readonly string[], width: number): string[] {
-    const rows: string[] = [];
-    for (const name of names) {
-        // start a line with a name that does not fit the last
-        const last = rows.at(-1);
-        if (last === undefined || last.length + name.length + 2 > width) {
-            rows.push(name);
-        } else {
-            rows[rows.length - 1] = `${last}  ${name}`;
-        }
-    }
-
-    return rows;
+/** Write a flag with a value it takes. */
+function valued(flag: string, example: string | undefined): string {
+    return example === undefined ? flag : `${flag} ${example}`;
 }
 
 /** JSON input read from `--input`: one object, a JSON array, or NDJSON lines. */
@@ -879,19 +942,27 @@ export const CommandOption = {
     },
 };
 
-/** Count the insertions, deletions and substitutions between two words, as Levenshtein does. */
+/** Count the edits between two words: a substitution as two, a swap of neighbors as one. */
 function distance(left: string, right: string): number {
     // fill the edit table one row at a time
     let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+    let earlier = previous;
     for (let row = 0; row < left.length; row++) {
         const current = [row + 1];
         for (let column = 0; column < right.length; column++) {
-            const cost = left[row] === right[column] ? 0 : 1;
+            const cost = left[row] === right[column] ? 0 : 2;
             const substitution = nth(previous, column) + cost;
             const insertion = nth(current, column) + 1;
             const deletion = nth(previous, column + 1) + 1;
-            current.push(Math.min(substitution, insertion, deletion));
+            const isSwap =
+                row > 0 &&
+                column > 0 &&
+                left[row] === right[column - 1] &&
+                left[row - 1] === right[column];
+            const swap = isSwap ? nth(earlier, column - 1) + 1 : Infinity;
+            current.push(Math.min(substitution, insertion, deletion, swap));
         }
+        earlier = previous;
         previous = current;
     }
 

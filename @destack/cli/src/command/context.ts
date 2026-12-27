@@ -1,9 +1,10 @@
+import type { Confirmation } from "../terminal/prompt.ts";
 import type { Resolver } from "@destack/package/resolver";
 import type { Toolchain } from "@destack/package/toolchain";
 import type { SpaceAddress } from "@destack/account/address";
 import type { WorkspaceRegistry } from "@destack/build";
 import type { Address, ClaimLookup, Location, ObjectType, Package } from "@destack/object";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { Project } from "@destack/check/project";
 import type { Login } from "@destack/account/native";
 import type { Environment } from "@destack/environment";
@@ -33,6 +34,14 @@ export const INSTALL_MILLISECONDS = 5 * 60_000;
 
 /** The environment capabilities a command line runs with. */
 export type CommandEnvironment = Environment<"files" | "process" | "host" | "opener" | "server">;
+
+/** A change of an object, which undo takes back by its request. */
+interface Change {
+    /** The object. */
+    readonly object: ObjectReference;
+    /** The request that changed it. */
+    readonly request: string;
+}
 
 /** What a command line acts in: its environment, this computer's device, the person and a space. */
 export class CommandContext implements AsyncDisposable {
@@ -151,6 +160,9 @@ export class CommandContext implements AsyncDisposable {
             throw CliError.of(
                 "SIGN_IN_UNAUTHENTICATED",
                 "authentication required: sign in with destack login",
+                {
+                    data: { next: "destack login" },
+                },
             );
         }
 
@@ -173,6 +185,37 @@ export class CommandContext implements AsyncDisposable {
         })();
 
         return this.#space;
+    }
+
+    /** Read the person's last change in the space at this computer's terminal, absent for none. */
+    async lastChange(): Promise<Change | undefined> {
+        // read who acts where
+        const { lastChanges } = await this.module(() => import("@destack/account/native"));
+        const login = await this.login();
+        const space = await this.space();
+
+        return (await (await this.device()).setting(lastChanges)).find(
+            (each) => each.login === login?.id && each.space === space,
+        );
+    }
+
+    /** Remember the person's last change in the space, none after one no undo takes back. */
+    async setLastChange(change: Change | undefined): Promise<void> {
+        // leave out the changes of programs, which name their requests
+        const login = await this.login();
+        const space = await this.space();
+        if (!this.terminal.isInteractive || login === undefined || space === undefined) {
+            return;
+        }
+
+        // replace the person's change in the space
+        const { lastChanges } = await this.module(() => import("@destack/account/native"));
+        const device = await this.device();
+        const others = (await device.setting(lastChanges)).filter(
+            (each) => each.login !== login.id || each.space !== space,
+        );
+        const last = change === undefined ? [] : [{ login: login.id, space, ...change }];
+        await device.set(lastChanges, [...others, ...last]);
     }
 
     /** Resolve an address as the signed-in person, a relative one within the space given. */
@@ -241,6 +284,9 @@ export class CommandContext implements AsyncDisposable {
             throw CliError.of(
                 "SPACE_REQUIRED",
                 "space is required: set it with --space <space>, or switch to one with destack switch <space>",
+                {
+                    data: { next: "destack switch" },
+                },
             );
         }
 
@@ -386,26 +432,30 @@ export class CommandContext implements AsyncDisposable {
         readonly account: AccountReference;
     }> {
         // find the account of the name's handle and its home with the forge of its packages
-        const [{ PackageName }, { Account }, { ObjectCollection }, { default: registryPackage }] =
-            await Promise.all([
-                this.module(() => import("@destack/package")),
-                this.module(() => import("@destack/account/object")),
-                this.module(() => import("@destack/object/client")),
-                this.module(() => import("@destack/registry/package")),
-            ]);
-        const device = await this.device();
+        const [{ PackageName }, { Account }] = await Promise.all([
+            this.module(() => import("@destack/package")),
+            this.module(() => import("@destack/account/object")),
+        ]);
         const account = await this.claimant(PackageName.split(name).handle);
         const home = Account.home(account.id);
 
-        // call the registry the home serves
+        return { client: await this.registryAt(home), home, account };
+    }
+
+    /** Open the registry a home serves as the person. */
+    async registryAt(
+        home: Identifier<"space">,
+    ): Promise<ObjectClient<ObjectsOf<typeof registryPackage>>> {
+        // call the registry through the person's session
+        const [{ ObjectCollection }, { default: registryPackage }] = await Promise.all([
+            this.module(() => import("@destack/object/client")),
+            this.module(() => import("@destack/registry/package")),
+        ]);
+        const device = await this.device();
         const session = await this.session();
         const endpoint = session.endpoint(registryPackage.id, await device.host({ space: home }));
 
-        return {
-            client: ObjectCollection.http(registryPackage, endpoint, device.environment),
-            home,
-            account,
-        };
+        return ObjectCollection.http(registryPackage, endpoint, device.environment);
     }
 
     /** Look names up in the universe's claims as the person. */
@@ -521,12 +571,14 @@ export class CommandContext implements AsyncDisposable {
         // tell the person why the browser opens, then sign them in again there
         const { terminal, environment } = this;
         await terminal.printDiagnostic(
-            terminal.event("Waiting", "running", "for you to confirm it is you"),
+            terminal.line("running", "Confirm in your browser that it is you"),
         );
         const device = await this.device();
         const elevated = await device.signIn({ kind: "browser", stepUp }, async (state) => {
             if (state.kind === "open") {
-                await terminal.printDiagnostic(terminal.event("Opening", "running", state.url));
+                await terminal.printDiagnostic(
+                    terminal.line("running", "Opening your browser", state.url),
+                );
                 await environment.opener.openUrl(state.url);
             }
         });
@@ -541,18 +593,21 @@ export class CommandContext implements AsyncDisposable {
     async #decide(detail: ConsentRequest): Promise<ConsentDecision> {
         // name the package, its address if any, its space and each permission as its package describes it
         const named = detail.installation === undefined ? "" : ` (${detail.installation})`;
-        const permissions = detail.permissions.map(
-            (permission) => `  - ${TERMINAL_SOURCE.render(permission.description)}`,
+        const lines = detail.permissions.map((permission) =>
+            TERMINAL_SOURCE.render(permission.description),
         );
-        const question = [
-            `${detail.package}${named} in ${detail.space} asks to:`,
-            ...permissions,
-            "Allow it?",
-        ].join("\n");
 
         // approve a yes, and refuse with --yes once nothing answers
-        const answer = await this.terminal.prompt.confirm(question);
-        if (answer === "unanswered") {
+        const answer = await this.terminal.prompt.confirm({
+            title: `Allow ${detail.package}${named} in ${detail.space}?`,
+            lines,
+            action: "Allow",
+            isFinal: false,
+        });
+        if (answer === "no" && this.terminal.isInteractive) {
+            await this.terminal.print(this.terminal.line("waiting", "Nothing changed"));
+            throw CliError.of("COMMAND_CANCELLED", "command was cancelled");
+        } else if (answer === "unanswered") {
             throw CliError.of(
                 "COMMAND_BLOCKED",
                 `cannot grant what '${detail.package}' asks: unconfirmed, so confirm it with --yes`,
@@ -562,12 +617,23 @@ export class CommandContext implements AsyncDisposable {
         return answer === "yes" ? "approve" : "deny";
     }
 
+    /** Refuse a directory without an app. */
+    async requireApp(directory: string): Promise<void> {
+        const path = join(directory, "package.json");
+        if (!(await this.environment.files.exists(path))) {
+            throw CliError.of("APP_NOT_FOUND", `package.json in '${directory}' not found`, {
+                data: { next: "destack new" },
+            });
+        }
+    }
+
     /** Open a package with the CLI's own toolchain, installing its dependencies by its lock. */
     async project(directory: string): Promise<Project> {
         // install what the lock and package.json ask for, a no-op once node_modules matches
         const { Workspace } = await this.module(() => import("@destack/build"));
         const { Project } = await this.module(() => import("@destack/check/project"));
         const resolved = resolve(directory);
+        await this.requireApp(resolved);
         await Workspace.install(resolved, this.environment, {
             isFrozen: false,
             signal: this.environment.clock.timeout(INSTALL_MILLISECONDS),
@@ -614,7 +680,7 @@ export class CommandContext implements AsyncDisposable {
     }
 
     /** Report whether the person confirms a question on a terminal or a pipe, if not approved. */
-    async isConfirmed(isApproved: boolean, question: string): Promise<boolean> {
+    async isConfirmed(isApproved: boolean, question: Confirmation): Promise<boolean> {
         return isApproved || (await this.terminal.prompt.confirm(question)) === "yes";
     }
 

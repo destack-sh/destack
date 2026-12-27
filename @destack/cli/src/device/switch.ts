@@ -1,3 +1,4 @@
+import { argument, t } from "@destack/locale";
 import { currentSpace } from "@destack/account/native";
 import { present } from "@destack/schema";
 import type { CommandBody } from "../command/command.ts";
@@ -14,14 +15,18 @@ export const switchCommand: CommandBody = {
     ],
     isJson: true,
     async run({ arguments: { space: named }, isJson: json }, context) {
-        // list the spaces without one, marking the current one, as git branch does
+        // read the spaces without one, the current one first
+        const { terminal } = context;
         const session = await context.session();
-        if (named === "") {
-            const spaces = await session.spaces();
-            const current = await context.space();
-            const address = current === undefined ? undefined : await context.spaceAddress(current);
+        const spaces = named === "" ? await session.spaces() : [];
+        const current = named === "" ? await context.space() : undefined;
+        const address = current === undefined ? undefined : await context.spaceAddress(current);
+        const isAsking = named === "" && !json && terminal.isInteractive;
+
+        // list them for a program, marking the current one, as git branch does
+        if (named === "" && !isAsking) {
             const rows = spaces.map((space) => ({ space, isCurrent: space === address }));
-            await context.terminal.print(
+            await terminal.print(
                 json
                     ? JSON.stringify(rows)
                     : rows.map((row) => `${row.isCurrent ? "*" : " "} ${row.space}`).join("\n"),
@@ -30,17 +35,28 @@ export const switchCommand: CommandBody = {
             return;
         }
 
+        // ask a person for one, the current one first
+        const choices = spaces
+            .toSorted((one, other) => Number(other === address) - Number(one === address))
+            .map((space) => ({ value: space, title: space }));
+        const chosen = isAsking
+            ? await terminal.prompt.choose<string>({ title: "Switch space", choices })
+            : present(named, "the space argument");
+
         // resolve the space as the person names it, requiring one they can open
-        const resolved = await context.find(present(named, "the space argument"));
+        const resolved = await context.find(chosen);
         const space = await context.spaceAddress(resolved);
         const client = await context.device();
 
         // set it as this computer's space
         await client.set(currentSpace, resolved);
-        await context.terminal.print(
+        await terminal.print(
             json
                 ? JSON.stringify({ space })
-                : context.terminal.event("Switched", "done", `to space '${space}'`),
+                : terminal.line("done", {
+                      ...t`Switched to “${argument("space")}”`,
+                      values: { space },
+                  }),
         );
     },
 };

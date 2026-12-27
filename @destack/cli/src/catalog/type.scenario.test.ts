@@ -190,8 +190,9 @@ test("call cards from the command line", async () => {
         folder: (await send("--cover", directory)).error,
         wrong: (await send("--cover", text)).error,
         root,
-        journeys: root.output.split("\n").slice(0, 15),
+        groups: root.output.split("\n").slice(0, 18),
         card: (await line(terminal, ["card", "--help"])).output,
+        shown: (await line(terminal, ["card", "--help"], true)).output,
         create: (await line(terminal, ["card", "create", "--help"])).output,
     }).toEqual({
         created: { ...stored, title: "Plans", revision: 1 },
@@ -258,8 +259,9 @@ test("call cards from the command line", async () => {
         without: failure("BAD_REQUEST", `card '${made.id}' is invalid: missing file for 'cover'`),
         // suggest the method a typo after an id is near
         typo: failure(
-            "BAD_REQUEST",
-            `unknown command destack card ${made.id} updat: did you mean destack card ${made.id} update?`,
+            "NOT_FOUND",
+            `command 'destack card ${made.id} updat' not found`,
+            `destack card ${made.id} update`,
         ),
         missing: failure(
             "BAD_REQUEST",
@@ -274,67 +276,91 @@ test("call cards from the command line", async () => {
             `option '--cover' file '${text}' is invalid: wrong file type 'text/plain'`,
         ),
         root: await line(terminal, ["help"]),
-        // list the commands by journey, a line each, then the presentable nouns by app
-        journeys: [
-            `Destack ${import.meta.destack.package.version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
+        // greet the person where they act, then list the first commands under three heads
+        groups: [
+            `     Destack   ${import.meta.destack.package.version}   owner@example.test in @${terminal.computer.world.owner.handle}`,
             "",
-            "Usage: destack <command>",
+            `     @${terminal.computer.world.owner.handle}`,
+            "     search    Search the space",
+            "     install   Add an app",
+            "     undo      Undo the last change",
             "",
-            "  you            login  logout  whoami  status  mcp  self  completion",
-            "  spaces         switch  search  batch",
-            "  apps           installations  open",
-            "  share          invitations",
-            "  build          new  add  remove  upgrade  dev  check  fix  test  build",
-            "                 publish  git",
-            "  settings       setting",
-            "  connection     integrations",
-            "  forge          repositories  packages",
-            "  notification   notices  reminders",
-            "  observability  issues  alerts  logs  spans  metrics  visits  actions",
+            "     Package",
+            "     new       Create a package",
+            "     dev       Develop a package",
+            "     test      Test a package",
+            "     publish   Publish a package",
+            "",
+            "     Account",
+            "     logout    Sign out",
+            "     status    Show your account and computer",
+            "     switch    Switch space",
+            "     setting   Change settings",
         ],
-        card: `Get, create and change cards (work)
+        card: `     card   Show or change cards
 
-Usage: destack card <command>
+     new                  New card
+     <id>                 Show the card
+     <id> edit            Edit
+     <id> delete          Delete
+     <id> restore         Restore
 
-  create-template     New template
-  new                 New card
-  new-ideas           New Ideas Card
-  <id>                Show one of the cards
-  <id> can            Check a permission
-  <id> download       Download a file
-  <id> update         Edit
-  <id> pin            Pin
-  <id> copy           Duplicate
-  <id> delete         Delete
-  <id> restore        Restore
-  <id> purge          Delete forever
-  <id> merge          Merge
-  <id> unmerge        Separate
-  <id> save-template  Save as template
-  <id> repeat         Repeat
-  <id> revert         Revert
-  <id> series         Read series
-  <id> detach         Stop syncing
-  <id> attach         Sync again
-  <id> undo           Undo
-  <id> retitle-ideas  Retitle to Ideas
-  <id> delete-file    Delete file
-  <id> invite         Invite
-  <id> share          Share
-  <id> unshare        Unshare
+     <id> delete-file     Delete file
+     <id> invite          Invite
+     <id> share           Share
+     <id> unshare         Unshare
 
-  -h, --help              Show help
+     create-template      New template
+     new-ideas            New Ideas Card
+     <id> download        Download a file
+     <id> pin             Pin
+     <id> copy            Duplicate
+     <id> purge           Delete forever
+     <id> merge           Merge
+     <id> unmerge         Separate
+     <id> save-template   Save as template
+     <id> repeat          Repeat
+     <id> revert          Revert
+     <id> series          Read series
+     <id> detach          Stop syncing
+     <id> attach          Sync again
+     <id> undo            Undo
+     <id> retitle-ideas   Retitle to Ideas
+     <id> can             Check access
 `,
-        create: `New card
+        shown: `     card   Show or change cards
 
-Usage: destack card create [title]
+     new                  New card
+     <id>                 Show the card
+     <id> edit            Edit
+     <id> delete          Delete
+     <id> restore         Restore
 
-  -h, --help               Show help
-      --json               Print JSON
-      --template <key|id>  Template
-      --title <string>     The title
-      --cover <path>       The cover, from a file, null for none
-      --input <json>       The method's input as a JSON object, - for stdin, @path for a file
+     <id> delete-file     Delete file
+     <id> invite          Invite
+     <id> share           Share
+     <id> unshare         Unshare
+
+     create-template      New template
+     new-ideas            New Ideas Card
+     <id> download        Download a file
+     <id> pin             Pin
+     <id> copy            Duplicate
+     <id> purge           Delete forever
+     <id> merge           Merge
+     <id> save-template   Save as template
+     <id> repeat          Repeat
+     <id> retitle-ideas   Retitle to Ideas
+     <id> can             Check access
+`,
+        create: `     card create [title]   New card
+
+     --template id
+     --title text
+     --cover photo.jpg
+     --input @file       JSON input
+     --json              Print JSON
+     --help              Show help
 `,
     });
 });
@@ -451,7 +477,7 @@ test("copy and template a card from the command line", async () => {
         live,
         templates,
     }).toEqual({
-        copy: { code: 0, output: `Copied  card 'Plans' ${copied}\n`, error: "" },
+        copy: { code: 0, output: `“Plans” duplicated ${copied}\n`, error: "" },
         saved: 0,
         created: 0,
         live: ["Plans", "Plans", "Plans v2"],
@@ -498,11 +524,11 @@ test("merge a duplicate card and restore it", async () => {
 
     expect({ merged, after, restored, separated, stays: stays.id }).toEqual({
         stays: kept,
-        merged: { code: 0, output: `Done  “Lisbon trip” merged ${kept}\n`, error: "" },
+        merged: { code: 0, output: `“Lisbon trip” merged ${kept}\n`, error: "" },
         after: [`Lisbon trip ${kept}`],
         restored: {
             code: 0,
-            output: `Restored  card 'Lisbon trip' ${duplicate}\n`,
+            output: `“Lisbon trip” restored ${duplicate}\n`,
             error: "",
         },
         separated: [`Lisbon ${kept}`, `Lisbon trip ${duplicate}`],
@@ -541,8 +567,31 @@ test("delete an attached file by its identifier", async () => {
     // see the delete find the file's parent
     expect({ before, deleted, after }).toEqual({
         before: 1,
-        deleted: { code: 0, output: `Deleted  file 'notes.txt' ${id}\n`, error: "" },
+        deleted: { code: 0, output: `“notes.txt” deleted ${id}\n`, error: "" },
         after: 0,
+    });
+});
+
+test("tell a person why a list shows nothing", async () => {
+    // list cards of a home without any, by a filter, by an unknown field, and an answer's empty list
+    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const person = async (...words: string[]) => {
+        const size = { terminal: { columns: 80, rows: 24 } };
+        const { code, output, error } = await terminal.run(["--space", "home", ...words], size);
+
+        return [code, output, error];
+    };
+    expect({
+        none: await person("cards"),
+        filtered: await person("cards", "title:Plan"),
+        unknown: await person("cards", "colour:red"),
+        invitations: await person("user", "@me", "invitations"),
+    }).toEqual({
+        none: [0, "     No cards yet\n  →  destack card new\n", ""],
+        filtered: [0, "     No cards match this filter\n", ""],
+        unknown: [1, "", "  ✕  Filter “colour:red” is invalid: “unknown field colour” at 0\n"],
+        invitations: [0, "     Nothing found\n", ""],
     });
 });
 
@@ -674,33 +723,25 @@ test("list union flags", async () => {
     // offer the fields of both modes, the write's metadata one flag per path
     expect(help).toEqual({
         code: 0,
-        output: `Open
+        output: `     bucket ${BUCKET} open   Open
 
-Usage: destack bucket ${BUCKET} open
-
-  -h, --help                              Show help
-      --json                              Print JSON
-      --mode <read|write>                 The mode: read, write
-      --key <string>                      The key
-      --range <string>                    The range
-      --if-match <string>                 The if match
-      --customer-key <string>             The customer key
-      --size <integer>                    The size
-      --http-metadata-content-type <string>
-                                          The http metadata content type
-      --http-metadata-content-language <string>
-                                          The http metadata content language
-      --http-metadata-content-disposition <string>
-                                          The http metadata content disposition
-      --http-metadata-content-encoding <string>
-                                          The http metadata content encoding
-      --http-metadata-cache-control <string>
-                                          The http metadata cache control
-      --http-metadata-cache-expiry <integer>
-                                          The http metadata cache expiry
-      --if-none-match <*>                 The if none match: *
-      --input <json>                      The method's input as a JSON object, - for stdin, @path for a file
-      --wait                              Wait until it is current, showing what it waits on
+     --mode read|write
+     --key text
+     --range text
+     --if-match text
+     --customer-key text
+     --size 12
+     --http-metadata-content-type text
+     --http-metadata-content-language text
+     --http-metadata-content-disposition text
+     --http-metadata-content-encoding text
+     --http-metadata-cache-control text
+     --http-metadata-cache-expiry 12
+     --if-none-match *
+     --input @file                              JSON input
+     --wait                                     Wait until done
+     --json                                     Print JSON
+     --help                                     Show help
 `,
         error: "",
     });

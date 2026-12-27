@@ -73,7 +73,10 @@ test("print version and usage errors", async () => {
             arguments: ["open"],
             code: 2,
             output: [],
-            error: ["error  usage is invalid: use 'destack open <link|address>'"],
+            error: [
+                "error  command 'destack open' is invalid: missing 'link|address'",
+                "next  destack open --help",
+            ],
         },
         {
             arguments: ["completion", "powershell"],
@@ -102,25 +105,28 @@ test("print version and usage errors", async () => {
             arguments: ["open"],
             code: 2,
             output: [],
-            error: ["error  usage is invalid: use 'destack open <link|address>'"],
+            error: [
+                "error  command 'destack open' is invalid: missing 'link|address'",
+                "next  destack open --help",
+            ],
         },
         {
             arguments: ["self", "updat"],
             code: 2,
             output: [],
-            error: ["error  unknown command destack self updat: did you mean destack self update?"],
+            error: ["error  command 'destack self updat' not found", "next  destack self update"],
         },
         {
             arguments: ["self", "upgrade"],
             code: 2,
             output: [],
-            error: ["error  unknown command destack self upgrade"],
+            error: ["error  command 'destack self upgrade' not found", "next  destack self --help"],
         },
         {
             arguments: ["self", "sx"],
             code: 2,
             output: [],
-            error: ["error  unknown command destack self sx"],
+            error: ["error  command 'destack self sx' not found", "next  destack self --help"],
         },
     ];
 
@@ -147,25 +153,15 @@ test("hide hidden commands", async () => {
         activate: await help(["self", "activate", "--help"]),
     }).toEqual({
         self: [
-            "Install, start, stop, update and uninstall this Destack distribution",
-            "Usage: destack self <command>",
-            "  start      Start this computer's machine, or use the one running",
-            "  stop       Stop this computer's machine",
-            "  install    Install Destack for this user",
-            "  update     Stage the latest signed Destack release and restart into it",
-            "  uninstall  Uninstall Destack and retain user state",
-            "  -h, --help              Show help",
+            "     self   Manage Destack",
+            "     start       Start Destack",
+            "     stop        Stop Destack",
+            "     install     Install Destack",
+            "     update      Update Destack",
+            "     uninstall   Uninstall Destack",
         ],
-        uninstall: [
-            "Uninstall Destack and retain user state",
-            "Usage: destack self uninstall",
-            "  -h, --help              Show help",
-        ],
-        activate: [
-            "Restart into the staged release, as the machine asks once a restart is chosen",
-            "Usage: destack self activate",
-            "  -h, --help              Show help",
-        ],
+        uninstall: ["     self uninstall   Uninstall Destack", "     --help   Show help"],
+        activate: ["     self activate   Finish the update", "     --help   Show help"],
     });
 });
 
@@ -177,7 +173,7 @@ test("read negatable options", () => {
             parent: {
                 type: "string",
                 description: "The parent",
-                argument: "name",
+                example: "name",
                 isNegatable: true,
             },
         },
@@ -270,7 +266,7 @@ test("report how to ask for access", async () => {
 
     // expect the command asking for the unreadable one alone
     expect(written).toEqual([
-        `error  space '${target.id}' is forbidden: you cannot 'read'\nreason  @destack/object PERMISSION_DENIED\nask  destack access-request new --object ${target.id}\n`,
+        `error  space '${target.id}' is forbidden: you cannot 'read'\nreason  @destack/object PERMISSION_DENIED\nnext  destack access-request new --object ${target.id}\n`,
         `error  space '${target.id}' is forbidden: you cannot 'write'\nreason  @destack/object PERMISSION_DENIED\n`,
     ]);
 });

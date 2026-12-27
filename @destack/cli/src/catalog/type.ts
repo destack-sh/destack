@@ -1,9 +1,12 @@
-import { space } from "@destack/account/object";
-import { type Localization, Message } from "@destack/locale";
+import { INDENT } from "../terminal/terminal.ts";
+import { Account, space } from "@destack/account/object";
+import { installation } from "@destack/installation/object";
+import { argument, type Localization, Message, t } from "@destack/locale";
 import { Condition, Filter, OrderBy, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import type { DeviceClient } from "@destack/object/device";
 import {
+    Declarable,
     Claim,
     customizable,
     type Field,
@@ -51,8 +54,9 @@ import {
     CommandOption,
     type CommandCall,
 } from "../command/command.ts";
-import { CommandFailure, Interrupt } from "../command/failure.ts";
+import { SentenceError, CommandFailure, Interrupt } from "../command/failure.ts";
 import type { CommandContext } from "../command/context.ts";
+import { root } from "../command/root.ts";
 import type { Live, Terminal } from "../terminal/index.ts";
 
 import {
@@ -67,6 +71,7 @@ import {
 import type { Discovery, DiscoveryEntry } from "./discovery.ts";
 import { ObjectWatch } from "./status.ts";
 import type { DiscoveryStore } from "@destack/object/client";
+import { UNDO } from "./undo.ts";
 import {
     Casing,
     type MethodKind,
@@ -90,6 +95,9 @@ import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import { MediaType } from "@destack/package/file";
 import { basename, join } from "node:path";
 import { CliError } from "../error/index.ts";
+
+/** The kinds of the methods that edit an object. */
+const EDIT_KINDS: ReadonlySet<string> = new Set(["update", "transition", "move"]);
 
 /** The lines a terminal is taken to have when it reports none: 24, the VT100's. */
 const DEFAULT_ROWS = 24;
@@ -116,20 +124,26 @@ const NEW = "new";
 /** The usual name of a create method, which the word new stands for in help. */
 const CREATE = "create";
 
-/** The word for what a method of a kind did to its object, absent for kinds returning data. */
-const RESULT_WORDS: Readonly<Record<string, string | undefined>> = {
-    create: "Created",
-    update: "Updated",
-    copy: "Copied",
-    delete: "Deleted",
-    purge: "Purged",
-    restore: "Restored",
-    archive: "Archived",
-    unarchive: "Unarchived",
-    move: "Moved",
-    revert: "Reverted",
-    edit: "Edited",
-};
+/** The refusal of a title that no object has. */
+const MISSING = t`Could not find “${argument("title")}”`;
+
+/** The refusal of an access check without a permission. */
+const UNASKED = t`Say what to check, such as edit`;
+
+/** The refusal of an edit without a value. */
+const UNCHANGED = t`Nothing to change`;
+
+/** The refusal of a title that several objects have. */
+const AMBIGUOUS = t`Several are called “${argument("title")}”. Use one of these instead.`;
+
+/** The word that edits an object, listed for its method named update. */
+const EDIT = "edit";
+
+/** The name of the method the word edit calls. */
+const UPDATE = "update";
+
+/** The word that restores an object from the trash. */
+const RESTORE = "restore";
 
 /** The word that downloads an object's file. */
 const DOWNLOAD = "download";
@@ -141,13 +155,13 @@ const CAN = "can";
 const PARTIAL = ".partial";
 
 /** The option confirming a removal. */
-const YES_OPTION = {
-    yes: { type: "boolean", description: "Run without asking" },
+export const YES_OPTION = {
+    yes: { type: "boolean", description: "Skip questions" },
 } as const;
 
 /** The option to wait until a controlled object is current, or gone after a delete. */
 const WAIT_OPTION = {
-    wait: { type: "boolean", description: "Wait until it is current, showing what it waits on" },
+    wait: { type: "boolean", description: "Wait until done" },
 } as const;
 
 /** The method kinds the singular noun's commands run: getting one object and listing them. */
@@ -155,6 +169,9 @@ const NOUN_KINDS = new Set(["get", "list"]);
 
 /** The named value of the person signed in. */
 const ME = "@me";
+
+/** The method kinds an object's help lists first. */
+const MAIN_KINDS: ReadonlySet<string> = new Set(["transition", "delete", "restore"]);
 
 /** The method kinds editors call with edit operations, whose text people write through replace. */
 const EDITOR_KINDS = new Set(["edit", "contains"]);
@@ -199,6 +216,13 @@ export class DiscoveryType {
         return this.#builtRelations;
     }
 
+    /** Whether a person reads how to take a method's call back: an edit, or a move to trash. */
+    offersUndo(method: string): boolean {
+        const { kind } = this.type.method(method);
+
+        return this.isUndoable(method) && (EDIT_KINDS.has(kind) || kind === "delete");
+    }
+
     /** Whether the type's undo takes a method's call back. */
     isUndoable(method: string): boolean {
         return (
@@ -208,20 +232,21 @@ export class DiscoveryType {
         );
     }
 
-    /** Draw what a call of a batch did to an object, by its title and the identifier people use. */
-    event(
+    /** Say what a call of a batch did to an object, by its title and identifier. */
+    receipt(
         method: string,
         { id, title }: { readonly id?: string | undefined; readonly title?: string | undefined },
         terminal: Terminal,
     ): string {
-        // say the state a transition moved it to, else the method's word
-        const { kind } = this.type.method(method);
-        const to = this.type.transition(method)?.to;
-        const subject = title === undefined ? this.name : `${this.name} '${title}'`;
+        // title the object, or count it without a title
+        const { type } = this;
+        const objects = title === undefined ? type.amount(1) : type.titled(title);
 
-        return to === undefined
-            ? terminal.event(RESULT_WORDS[kind] ?? "Changed", "done", subject, id)
-            : terminal.event("Moved", "done", `${subject} to ${plain(to)}`, id);
+        // leave out a long identifier beside a title for a person
+        const isLong = id !== undefined && title !== undefined && type.identifies(id);
+        const shown = terminal.isTerminal && isLong ? undefined : id;
+
+        return terminal.line("done", type.message(method, "success", objects), shown);
     }
 
     /** Read the properties people added to the type in its space, by their name in queries. */
@@ -408,21 +433,23 @@ export class DiscoveryType {
         const object = this.command();
         const list = listCommand(this);
         const { target } = object;
-        const searchableTarget =
-            target === undefined || this.type.declared.searchable === undefined
-                ? target
-                : {
-                      ...target,
-                      isValue: (word: string) =>
-                          target.isValue?.(word) !== false &&
-                          (word.startsWith("@") || this.type.addressSchema.safeParse(word).success),
-                  };
+        const isSearchable = this.type.declared.searchable !== undefined;
+        const listed = target && {
+            ...target,
+            // leave every restriction to the list, which refuses an unknown field
+            isValue: (word: string) =>
+                target.isValue?.(word) !== false &&
+                !Filter.isCompact(word) &&
+                (!isSearchable ||
+                    word.startsWith("@") ||
+                    this.type.addressSchema.safeParse(word).success),
+        };
 
         return {
             get commands() {
                 return object.commands ?? {};
             },
-            ...(searchableTarget === undefined ? {} : { target: searchableTarget }),
+            ...(listed === undefined ? {} : { target: listed }),
             ...(list.isJson === undefined ? {} : { isJson: list.isJson }),
             ...(list.rest === undefined ? {} : { rest: list.rest }),
             get options() {
@@ -479,11 +506,11 @@ export class DiscoveryType {
         }
         // get an object by its address, unless the type's key takes the value
         else if (value.startsWith("@") && type.keySchema?.safeParse(value).success !== true) {
-            const { object } = await context.resolve(Address.parse(value));
+            const object = await this.#addressed(value, context);
             if (object.type !== type.name) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `address '${value}' is invalid: locates a ${object.type}`,
+                    `address '${value}' is invalid: must locate type '${type.name}', not ${object.type}`,
                 );
             }
 
@@ -509,7 +536,7 @@ export class DiscoveryType {
         }
 
         // find the one object titled so
-        return { remote, row: await this.#titled(remote, value) };
+        return { remote, row: await this.#titled(remote, value, context) };
     }
 
     /** Label an object by its noun and title, else its noun and id. */
@@ -539,28 +566,61 @@ export class DiscoveryType {
         return { remote, row: schema.jsonObject().parse(row) };
     }
 
+    /** Resolve the object at an address, a space at its account's address too. */
+    async #addressed(value: string, context: CommandContext): Promise<ObjectReference> {
+        const { object } = await context.resolve(Address.parse(value));
+        const isSpace = this.entry.isOf(space.typeReference);
+
+        return isSpace && object.type === "account"
+            ? space.reference(object.id, Account.home(object.id))
+            : object;
+    }
+
     /** Find the one object of a title at a store, ignoring case. */
-    async #titled(remote: ObjectConnection, value: string): Promise<JsonObject> {
+    async #titled(
+        remote: ObjectConnection,
+        value: string,
+        context: CommandContext,
+    ): Promise<JsonObject> {
         // find the objects titled so
         const title = this.requireTitle(value);
         const where = Condition.schema.parse({ [title]: { ilike: Predicate.literal(value) } });
-        const rows = await remote.list(this.type, { where, limit: TITLE_MATCHES });
+        const live = await remote.list(this.type, { where, limit: TITLE_MATCHES });
+
+        // look in the trash where none is live
+        const isTrashable = live.length === 0 && this.type.lifecycle.trashable !== undefined;
+        const trashed = { where, limit: TITLE_MATCHES, ...QueryPhase.only("trashed") };
+        const rows = isTrashable ? await remote.list(this.type, trashed) : live;
         const [row] = rows;
 
         // refuse no match and several matches, listing each match
         if (row === undefined) {
-            throw ObjectError.of(
+            const error = ObjectError.of(
                 "OBJECT_NOT_FOUND",
                 `${this.name} '${value}' not found: pass an identifier or a title, as '${this.plural}' lists them`,
             );
+            const sentence = { ...MISSING, values: { title: value } };
+            throw context.terminal.isTerminal
+                ? new SentenceError(
+                      sentence,
+                      `destack ${this.plural}`,
+                      error,
+                      `No ${plain({ ...this.type.source.title, values: { count: 1 } })} has this title.`,
+                  )
+                : error;
         } else if (rows.length > 1) {
             const ids = rows.map(
                 (each) => schema.looseObject({ id: schema.string() }).parse(each).id,
             );
-            throw CliError.of(
+            const keys = rows.map((each) => ObjectAppearance.identifier(this.type, each));
+            const error = CliError.of(
                 "USAGE_INVALID",
                 `${this.name} '${value}' is invalid: '${ids.join("', '")}' have this title, so pass an identifier`,
             );
+            const sentence = { ...AMBIGUOUS, values: { title: value } };
+            throw context.terminal.isTerminal
+                ? new SentenceError(sentence, undefined, error, keys.join(", "))
+                : error;
         }
 
         return row;
@@ -707,15 +767,28 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     groupBy,
                 ),
             );
-            const draw = async (rows: readonly JsonObject[]) =>
-                json
-                    ? JSON.stringify(rows)
-                    : (await Frame.of(context, noun, rows, acting, named)).draw(
-                          rows,
-                          shaped.layout,
-                          noun.type,
-                          shaped.window,
-                      );
+            // read whether a filter hides objects, the layout's own only where any exist
+            const isHiding = async () =>
+                phase !== undefined ||
+                where !== undefined ||
+                (shaped.query.where !== undefined &&
+                    (await remote.list(noun.type, { limit: 1 })).length > 0);
+            const draw = async (rows: readonly JsonObject[]) => {
+                if (json) {
+                    return JSON.stringify(rows);
+                }
+
+                // tell a person why a list is empty
+                const frame = await Frame.of(context, noun, rows, acting, named);
+                const isEmpty = rows.length === 0 && context.terminal.isTerminal;
+
+                // leave out how to add one where the noun has a command of its own
+                const isCommand = Object.hasOwn(root.commands ?? {}, noun.name);
+
+                return isEmpty
+                    ? frame.empty(noun.type, noun.name, await isHiding(), !isCommand)
+                    : frame.draw(rows, shaped.layout, noun.type, shaped.window);
+            };
             const appended = async (rows: readonly JsonObject[]) =>
                 json
                     ? FeedPage.ordered(rows)
@@ -827,7 +900,7 @@ async function page(paging: {
     const { terminal } = context;
     const { type } = noun;
     const reading = new AbortController();
-    const keys = terminal.keys(reading.signal);
+    const keys = terminal.prompt.keys(reading.signal);
     let shaped = paging.shaped;
     let following = new AbortController();
     const follow = () =>
@@ -1076,7 +1149,23 @@ async function invoke(
                 : await discovery
                       .at(scope, call.object.typeReference, noun.entry)
                       .client(context, scope);
-        result = await called.run(call.object, call.method, { ...input, ...required });
+        const requestId = RequestId.create(context.environment);
+        const isUndoable = noun.type === call.object && noun.isUndoable(call.method);
+        result = await called.run(call.object, call.method, {
+            ...input,
+            ...required,
+            ...(isUndoable ? { requestId } : {}),
+        });
+
+        // remember the change
+        if (call.object.method(call.method).mutates) {
+            const changed = idOf(input) ?? idOf(result);
+            const object =
+                isUndoable && changed !== undefined
+                    ? call.object.reference(scopeOf(called), changed)
+                    : undefined;
+            await context.setLastChange(object && { object, request: requestId });
+        }
     }
 
     return result;
@@ -1179,7 +1268,7 @@ function objectCommand(noun: DiscoveryType): CommandBody {
         const added: [string, Command][] =
             created === undefined || isTaken
                 ? []
-                : [[NEW, methodCommand(noun, created[0], undefined)]];
+                : [[NEW, { ...methodCommand(noun, created[0], undefined), section: "main" }]];
 
         // build scope commands on first read so listing skips constructing create/action commands
         builtCommands = Object.fromEntries([
@@ -1232,20 +1321,34 @@ function objectCommand(noun: DiscoveryType): CommandBody {
                         method.target !== "scope",
                 );
                 const onObject = noun.actions.filter(({ call }) => call?.target !== undefined);
+                // edit under the word edit too, unless a method or an action has the word
+                const isTaken =
+                    called.some(([name]) => name === EDIT) ||
+                    onObject.some((action) => action.verb === EDIT);
+                const edits: [string, Command][] =
+                    isTaken || !called.some(([name]) => name === UPDATE)
+                        ? []
+                        : [[EDIT, { ...methodCommand(noun, UPDATE, id), section: "main" }]];
+
                 // call the object's own methods and actions
                 const own: [string, Command][] = [
-                    [CAN, canCommand(noun, id)],
+                    ...edits,
                     ...(fileFields(noun.type).length === 0
                         ? []
                         : [[DOWNLOAD, downloadCommand(noun, id)] satisfies [string, Command]]),
                     ...called.map(([name]): [string, Command] => [
                         Casing.kebab(name),
-                        methodCommand(noun, name, id),
+                        {
+                            ...methodCommand(noun, name, id),
+                            ...(name === UPDATE && !isTaken ? { isHidden: true } : {}),
+                            ...placeOf(noun.type, name),
+                        },
                     ]),
                     ...onObject.map((action): [string, Command] => [
                         action.verb,
-                        actionCommand(noun, action, id),
+                        { ...actionCommand(noun, action, id), ...sectionOf(noun.type, action) },
                     ]),
+                    [CAN, canCommand(noun, id)],
                 ];
 
                 // call its attachments' actions by their titles, unless its own take the word
@@ -1253,16 +1356,45 @@ function objectCommand(noun: DiscoveryType): CommandBody {
                 const attached = noun.type.attachers().flatMap((action): [string, Command][] => {
                     const word = plain(action.title).toLowerCase().replaceAll(" ", "-");
 
-                    return taken.has(word) ? [] : [[word, actionCommand(noun, action, id, word)]];
+                    return taken.has(word)
+                        ? []
+                        : [
+                              [
+                                  word,
+                                  { ...actionCommand(noun, action, id, word), section: "attached" },
+                              ],
+                          ];
                 });
 
                 return {
                     ...getCommand(noun, id),
+                    section: "main",
                     commands: Object.fromEntries([...own, ...attached]),
                 };
             },
         },
     };
+}
+
+/** List an action first in help where it calls a method listed first. */
+function sectionOf(type: ObjectType, { call }: Action): Pick<Command, "section"> {
+    const isMain = call?.object === type && MAIN_KINDS.has(type.method(call.method).kind);
+
+    return isMain ? { section: "main" } : {};
+}
+
+/** Place an object's method in help: what people do first, else what only a program calls. */
+function placeOf(type: ObjectType, name: string): Pick<Command, "section" | "isProgrammatic"> {
+    // list the changes of its state, its deletion and its restoration first
+    const { kind } = type.method(name);
+    if (MAIN_KINDS.has(kind)) {
+        return { section: "main" };
+    }
+
+    // leave out what no menu titles, and what manages a declaration's object
+    const isManaged = Object.hasOwn(Declarable, name);
+
+    return isManaged || type.actionTitle(name) === undefined ? { isProgrammatic: true } : {};
 }
 
 /** List a type's file fields. */
@@ -1293,8 +1425,8 @@ function downloadCommand(noun: DiscoveryType, id: string): Command {
         options: {
             output: {
                 type: "string",
-                description: "The path or directory to save it to, its own name here by default",
-                argument: "path",
+                description: "Destination",
+                example: "~/Downloads",
             },
         },
         async run({ arguments: given, options, isJson: json }, context) {
@@ -1337,7 +1469,7 @@ function downloadCommand(noun: DiscoveryType, id: string): Command {
             await context.terminal.print(
                 json
                     ? JSON.stringify({ path, size: file.size, type: file.type })
-                    : context.terminal.event("Saved", "done", path),
+                    : context.terminal.line("done", "File saved", path),
             );
         },
     };
@@ -1346,30 +1478,60 @@ function downloadCommand(noun: DiscoveryType, id: string): Command {
 /** Build the command that checks a permission on an object. */
 function canCommand(noun: DiscoveryType, id: string): Command {
     return {
-        description: "Check a permission",
+        description: "Check access",
         isJson: true,
         arguments: [
             {
                 name: "permission",
                 usage: "permission",
+                default: "",
                 complete: async () => [...noun.type.permissions],
             },
         ],
         options: {
             as: {
                 type: "string",
-                description: "The person to check, you by default",
-                argument: "@handle|email",
+                description: "Person",
+                example: "@nora",
             },
             app: {
                 type: "string",
-                description: "The installation acting for the person, in this space",
-                argument: "installation",
+                example: "mail",
+            },
+            verbose: {
+                type: "boolean",
+                description: "Show every rule",
             },
         },
         async run({ arguments: given, options, isJson: json }, context) {
+            // read the permission, by its name or by a method that needs it
+            const word = given["permission"] ?? "";
+            if (word === "") {
+                const typed = `destack ${noun.name} ${id} can`;
+                const error = CliError.of(
+                    "ARGUMENT_INVALID",
+                    `command '${typed}' is invalid: missing 'permission'`,
+                    { data: { next: `${typed} --help` } },
+                );
+                const isPerson = context.terminal.isTerminal;
+                throw isPerson ? new SentenceError(UNASKED, `${typed} edit`, error, "") : error;
+            }
+            const named = noun.type.permissions.includes(word)
+                ? word
+                : Object.entries(noun.type.methods).find(
+                      ([name]) =>
+                          Casing.kebab(name) === (word === EDIT ? UPDATE : word) &&
+                          Method.isRouted(noun.type.method(name)),
+                  )?.[1].permission;
+            if (named === undefined) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `permission '${word}' is invalid: '${noun.name}' has '${noun.type.permissions.join("', '")}'`,
+                );
+            }
+            const permission = schema.string().parse(named);
+
             // read the object's scope
-            const permission = schema.string().parse(given["permission"]);
             const as = CommandOption.string(options["as"], "as");
             const app = CommandOption.string(options["app"], "app");
             const { remote, row } = await noun.find(id, context);
@@ -1408,8 +1570,8 @@ function canCommand(noun: DiscoveryType, id: string): Command {
 
             // draw the answer and its grants
             const list = new ExplanationList(context.terminal, explanation, new Map(labels));
-            const label = ObjectAppearance.label(noun.type, row, context.terminal.localization);
-            await context.terminal.print(list.draw(as ?? "you", `${noun.name} ${label}`));
+            const label = ObjectAppearance.title(noun.type, row, context.terminal.localization);
+            await context.terminal.print(list.draw(as, word, label, options["verbose"] === true));
         },
     };
 }
@@ -1445,7 +1607,7 @@ async function saveFile(
 /** Build the command getting one object, once or live. */
 function getCommand(noun: DiscoveryType, id: string): Command {
     return {
-        description: `Show one of the ${noun.plural}`,
+        description: `Show the ${plain({ ...noun.type.source.title, values: { count: 1 } })}`,
         isJson: true,
         options: { watch: LIST_OPTIONS.watch },
         async run({ options, isJson: json }, context) {
@@ -1521,127 +1683,226 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             };
         },
         async run(call, context) {
-            // ask before a method that removes its target for good
-            const { isJson: json } = call;
+            // tell a person which change failed, and a program its failure alone
             const options = titledOptions(titled, call);
-            if (noun.type.isDestructive(method)) {
-                await requireConfirmation(method, method, noun, id, options, context);
-            }
-
-            // read the method's flags and JSON input
-            const flags = FlagSet.method(noun.type, method);
-            const parsed = await CommandOption.jsonInput(
-                options["input"],
-                "input",
-                context.environment,
-                context.terminal,
+            await runMethod(noun, method, id, { ...call, options }, context).catch(
+                async (error: unknown) => {
+                    const isPlain = !CliError.is(error) && !(error instanceof SentenceError);
+                    throw context.terminal.isTerminal && isPlain
+                        ? await failureOf(noun, method, id, error, context)
+                        : error;
+                },
             );
-
-            // run batch input (JSON array or NDJSON) over one connection for scope methods
-            if (parsed.kind !== "single") {
-                if (id !== undefined) {
-                    throw CliError.of(
-                        "USAGE_INVALID",
-                        "option '--input' is invalid: batch input requires a scope method",
-                    );
-                }
-                await runBatch(noun, method, flags, options, parsed, json, context);
-
-                return;
-            }
-
-            // locate the object, else take the type's store
-            const { remote, id: target } =
-                id === undefined
-                    ? { remote: await noun.client(context), id: undefined }
-                    : await noun.locate(id, context);
-
-            // build the input from the JSON option, the flags and the object's identifier
-            const flagSet = await flagSetOf(noun, flags, remote, context);
-            const given = await flagSet.readFiles(options, context.environment, context.terminal);
-            const written = await flagSet.input(given, parsed.item);
-            const placed =
-                target === undefined
-                    ? {}
-                    : { ...(await keyOf(noun, method, target, written, remote)), id: target };
-            const input = { ...written, ...placed };
-
-            // refuse an input that lacks a required one before calling
-            flags.require(input);
-
-            // call a locating method at its own scope
-            const read = noun.type.method(method).locate;
-            const called = read === undefined ? remote : await noun.client(context, read(input));
-
-            // write each text beside the other fields, all under the request undo takes
-            const run = () => Uuid.v7(context.environment);
-            const requestId = RequestId.create(context.environment);
-            const isUndoable = noun.isUndoable(method);
-            const calls = flags.calls(method, written, run).map((each, index) => {
-                const named = isUndoable && index === 0 ? { requestId } : {};
-                const complete: JsonObject = { ...each.input, ...placed, ...named };
-
-                return { object: noun.type, method: each.method, input: complete };
-            });
-
-            // read the target for the receipt
-            const isValue = noun.type.method(method).result === "value";
-            const before =
-                json || !isValue || target === undefined
-                    ? undefined
-                    : (await noun.get(remote, target)).row;
-
-            // run them, and show the result of the method unless only texts change
-            const [result = null] = await called.runMany(calls);
-            const texts = calls.flatMap(({ method: writer, input: { field } }) =>
-                isTextWrite(noun, writer) ? [schema.string().parse(field)] : [],
-            );
-            const { kind } = noun.type.method(method);
-            if (texts.length < calls.length) {
-                await context.terminal.print(
-                    json
-                        ? JSON.stringify(result)
-                        : await renderResult(
-                              context,
-                              noun,
-                              method,
-                              result,
-                              id,
-                              await noun.context(context, remote),
-                              before,
-                          ),
-                );
-                if (options["wait"] === true) {
-                    const follow = await noun.watch(result, target, remote, context);
-                    await follow.settle(kind === "delete", json);
-                }
-            }
-
-            // report the texts after, by the new title
-            if (texts.length > 0) {
-                const edited = present(target, `the ${noun.name} to edit`);
-                const action = kind === "splice" ? "Edited" : "Replaced";
-                await reportTexts(noun, edited, texts, action, remote, context);
-            }
-
-            // name the blocks a splice removed with its replacements
-            const removed =
-                kind === "splice"
-                    ? flags.removals(nth(texts, 0), Undo.parse(result), flagSet.context)
-                    : undefined;
-            if (removed !== undefined) {
-                await context.terminal.print(`Removed ${removed}`);
-            }
-
-            // tell a person how to take it back
-            const changed =
-                target ?? schema.looseObject({ id: schema.string() }).safeParse(result).data?.id;
-            if (isUndoable && !json && context.terminal.isTerminal && changed !== undefined) {
-                const undo = `destack ${noun.entry.qualify(noun.name)} ${id ?? changed} undo --request ${requestId}`;
-                await context.terminal.print(context.terminal.hint("undo", undo));
-            }
         },
     };
+}
+
+/** Title a failed change by its object, with the command that ends what blocks it. */
+async function failureOf(
+    noun: DiscoveryType,
+    method: string,
+    id: string | undefined,
+    error: unknown,
+    context: CommandContext,
+    called: ObjectType = noun.type,
+): Promise<SentenceError> {
+    // title the object, or count one that nobody can read
+    const { type } = noun;
+    const { localization } = context.terminal;
+    const found = id === undefined ? undefined : await noun.find(id, context).catch(() => {});
+    const label = found === undefined ? "" : ObjectAppearance.title(type, found.row, localization);
+    const objects = label === "" ? type.amount(1) : type.titled(label);
+
+    // offer to restore an object in the trash
+    const isTrashed = ObjectError.is(new CommandFailure(error).cause, "TRASH_BLOCKED");
+    const next =
+        isTrashed && found !== undefined
+            ? `destack ${noun.name} ${ObjectAppearance.identifier(type, found.row)} ${RESTORE}`
+            : undefined;
+
+    return new SentenceError(called.message(method, "failure", objects), next, error);
+}
+
+/** What a person reads after a method in place of its own sentence. */
+export interface Outcome {
+    /** The object's title. */
+    readonly title: string;
+    /** The sentence after it. */
+    readonly message: Message;
+    /** The sentence where the person says no, absent for a method without a question. */
+    readonly kept?: Message;
+    /** Read the command to run next, absent where none helps. */
+    readonly next?: () => Promise<string | undefined>;
+}
+
+/** Run a method as its command was given: ask, call it, and show what it changed. */
+export async function runMethod(
+    noun: DiscoveryType,
+    method: string,
+    id: string | undefined,
+    { options, isJson: json }: CommandCall,
+    context: CommandContext,
+    outcome?: Outcome,
+): Promise<void> {
+    // ask before a method that removes its target for good
+    if (noun.type.isDestructive(method)) {
+        await requireConfirmation(method, method, noun, id, options, context, outcome?.kept);
+    }
+
+    // read the method's flags and JSON input
+    const flags = FlagSet.method(noun.type, method);
+    const parsed = await CommandOption.jsonInput(
+        options["input"],
+        "input",
+        context.environment,
+        context.terminal,
+    );
+
+    // run batch input (JSON array or NDJSON) over one connection for scope methods
+    if (parsed.kind !== "single") {
+        if (id !== undefined) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                "option '--input' is invalid: batch input requires a scope method",
+            );
+        }
+        await runBatch(noun, method, flags, options, parsed, json, context);
+
+        return;
+    }
+
+    // locate the object, else take the type's store
+    const { remote, id: target } =
+        id === undefined
+            ? { remote: await noun.client(context), id: undefined }
+            : await noun.locate(id, context);
+
+    // build the input from the JSON option, the flags and the object's identifier
+    const flagSet = await flagSetOf(noun, flags, remote, context);
+    const given = await flagSet.readFiles(options, context.environment, context.terminal);
+    const written = await flagSet.input(given, parsed.item);
+    const placed =
+        target === undefined
+            ? {}
+            : { ...(await keyOf(noun, method, target, written, remote)), id: target };
+    const input = { ...written, ...placed };
+
+    // refuse an input that lacks a required one before calling, and a person's edit of nothing
+    flags.require(input);
+    const { kind, result: answers } = noun.type.method(method);
+    const isEdit = context.terminal.isTerminal && EDIT_KINDS.has(kind);
+    const [first] = Object.keys(CommandFlagSet.options(flags));
+    if (
+        isEdit &&
+        kind !== "transition" &&
+        first !== undefined &&
+        Object.keys(written).length === 0
+    ) {
+        throw new SentenceError(
+            UNCHANGED,
+            `destack ${noun.name} ${id} ${method === UPDATE ? EDIT : Casing.kebab(method)} --help`,
+            CliError.of("USAGE_INVALID", `command '${method}' is invalid: missing a value`),
+            `Give a value, such as --${first}.`,
+        );
+    }
+
+    // call a locating method at its own scope
+    const read = noun.type.method(method).locate;
+    const called = read === undefined ? remote : await noun.client(context, read(input));
+
+    // write each text beside the other fields, all under the request undo takes
+    const run = () => Uuid.v7(context.environment);
+    const requestId = RequestId.create(context.environment);
+    const isUndoable = noun.isUndoable(method);
+    const calls = flags.calls(method, written, run).map((each, index) => {
+        const named = isUndoable && index === 0 ? { requestId } : {};
+        const complete: JsonObject = { ...each.input, ...placed, ...named };
+
+        return { object: noun.type, method: each.method, input: complete };
+    });
+
+    // read the target for the receipt, and for what an edit replaces
+    const before =
+        json || (answers !== "value" && !isEdit) || target === undefined
+            ? undefined
+            : (await noun.get(remote, target)).row;
+
+    // run them, and show the result of the method unless only texts change
+    const [result = null] = await called.runMany(calls);
+    const texts = calls.flatMap(({ method: writer, input: { field } }) =>
+        isTextWrite(noun, writer) ? [schema.string().parse(field)] : [],
+    );
+    if (texts.length < calls.length) {
+        // wait before a person's receipt, which reads the object as it then is
+        const isPerson = !json && context.terminal.isTerminal;
+        const settle = async () => {
+            if (options["wait"] === true) {
+                const follow = await noun.watch(result, target, remote, context);
+                await follow.settle(kind === "delete", json, outcome?.title);
+            }
+        };
+        await (isPerson ? settle() : undefined);
+        const changed = idOf(result);
+        const isFresh = isPerson && options["wait"] === true && changed !== undefined;
+        const shown = isFresh && kind !== "delete" ? (await noun.get(remote, changed)).row : result;
+        const { terminal } = context;
+        await terminal.print(
+            json
+                ? JSON.stringify(result)
+                : isPerson && outcome !== undefined
+                  ? terminal.line("done", outcome.message)
+                  : await renderResult(
+                        context,
+                        noun,
+                        method,
+                        shown,
+                        target === undefined || kind === "copy" ? undefined : id,
+                        await noun.context(context, remote),
+                        before,
+                    ),
+        );
+        await (isPerson ? undefined : settle());
+
+        // read the types of an app that came or went, for the next command
+        const isApp = noun.entry.isOf(installation.typeReference);
+        await (isApp && options["wait"] === true ? context.discover() : undefined);
+        const next = isPerson ? await outcome?.next?.() : undefined;
+        await (next === undefined ? undefined : terminal.print(terminal.next(next)));
+    }
+
+    // report the texts after, by the new title
+    if (texts.length > 0) {
+        const edited = present(target, `the ${noun.name} to edit`);
+        await reportTexts(noun, method, edited, remote, context);
+    }
+
+    // show the blocks a splice removed with its replacements
+    const removed =
+        kind === "splice"
+            ? flags.removals(nth(texts, 0), Undo.parse(result), flagSet.context)
+            : undefined;
+    if (removed !== undefined) {
+        const isPerson = context.terminal.isTerminal;
+        await context.terminal.print(`${isPerson ? INDENT : ""}Removed ${removed}`);
+    }
+
+    // remember the change, and tell a person how to take it back
+    if (noun.type.method(method).mutates) {
+        const changed = target ?? idOf(result);
+        const object =
+            isUndoable && changed !== undefined
+                ? noun.type.reference(scopeOf(called), changed)
+                : undefined;
+        await context.setLastChange(object && { object, request: requestId });
+    }
+    if (!json && context.terminal.isTerminal && noun.offersUndo(method)) {
+        await context.terminal.print(context.terminal.next(UNDO));
+    }
+}
+
+/** Read the identifier of the object a method answers, absent for any other answer. */
+function idOf(result: JsonValue): string | undefined {
+    return schema.looseObject({ id: schema.string() }).safeParse(result).data?.id;
 }
 
 /** Read a keyed method's key fields from the object. */
@@ -1675,21 +1936,46 @@ async function requireConfirmation(
     id: string | undefined,
     options: Readonly<Record<string, unknown>>,
     context: CommandContext,
+    kept: Message | string = "Nothing changed",
 ): Promise<void> {
-    // take --yes, else the person's answer on a terminal
-    const target = id ?? noun.plural;
-    const word = `${verb.charAt(0).toUpperCase()}${verb.slice(1)}`;
-    const subject = id === undefined ? `'${noun.plural}'` : `${noun.name} '${id}'`;
-    const { description } = noun.type.method(method);
+    // take --yes
+    if (options["yes"] === true) {
+        return;
+    }
+
+    // title the object for the question
+    const { type } = noun;
+    const { localization, isInteractive } = context.terminal;
+    const row = !isInteractive || id === undefined ? {} : (await noun.find(id, context)).row;
+    const label = id === undefined ? "" : ObjectAppearance.title(type, row, localization) || id;
+    const objects = label === "" ? type.amount(1) : type.titled(label);
+
+    // ask the method's question in its space, with its consequence
+    const { description } = type.method(method);
     const consequence =
-        description === undefined
-            ? "You cannot undo this."
-            : context.terminal.localization.render(description);
-    const question = `${word} ${subject}? ${consequence}`;
-    if (!(await context.isConfirmed(options["yes"] === true, question))) {
+        description === undefined ? "You cannot undo this." : localization.render(description);
+    const asked = type.message(method, "question", objects);
+    const here = await context.space();
+    const address = here === undefined ? undefined : await context.spaceAddress(here);
+    const question = {
+        title: {
+            ...asked,
+            values: { ...asked.values, ...(address === undefined ? {} : { space: address }) },
+        },
+        lines: [consequence],
+        action: type.message(method, "title", objects),
+        isFinal: true,
+    };
+    const isConfirmed = await context.isConfirmed(false, question);
+
+    // cancel where a person says no, and tell a program how to confirm
+    if (!isConfirmed && isInteractive) {
+        await context.terminal.print(context.terminal.line("waiting", kept));
+        throw CliError.of("COMMAND_CANCELLED", "command was cancelled");
+    } else if (!isConfirmed) {
         throw CliError.of(
             "COMMAND_BLOCKED",
-            `cannot run '${verb}' on '${target}': confirm it with --yes`,
+            `cannot run '${verb}' on '${id ?? noun.plural}': confirm it with --yes`,
         );
     }
 }
@@ -1803,28 +2089,38 @@ function actionCommand(
 
                 // call the method
                 const acting = await noun.context(context, remote);
-                const result = await invoke(noun, call, remote, values, acting, context);
+                const result = await invoke(noun, call, remote, values, acting, context).catch(
+                    async (error: unknown) => {
+                        // tell a person which change failed
+                        const { method, object } = call;
+                        throw context.terminal.isTerminal && !CliError.is(error)
+                            ? await failureOf(noun, method, id, error, context, object)
+                            : error;
+                    },
+                );
 
-                // show what it answered, or tell what it did to the host
-                const shown = given.isJson
-                    ? JSON.stringify(result)
-                    : isHosted
-                      ? context.terminal.event(
-                            "Done",
-                            "done",
-                            `${word} ${noun.name} '${id}'`,
-                            positional === undefined ? undefined : String(options[positional.name]),
-                        )
-                      : await renderResult(
-                            context,
-                            noun,
-                            call.method,
-                            result,
-                            target,
-                            acting,
-                            applies,
-                        );
-                await context.terminal.print(shown);
+                // tell a program its answer
+                if (given.isJson) {
+                    await context.terminal.print(JSON.stringify(result));
+                }
+                // tell what it did to the host, by the host's title
+                else if (isHosted) {
+                    const { row } = await noun.get(remote, present(target, "the host"));
+                    const addressed =
+                        positional === undefined ? id : String(options[positional.name]);
+                    const { terminal } = context;
+                    const frame = new Frame(terminal, acting, new Map(), noun.relations, {});
+                    await terminal.print(
+                        frame.receipt(call.method, noun.type, row, addressed, call.object),
+                    );
+                }
+                // show what it answered
+                else {
+                    const { method } = call;
+                    await context.terminal.print(
+                        await renderResult(context, noun, method, result, target, acting, applies),
+                    );
+                }
 
                 // follow the result until its conditions settle, when asked
                 if (given.options["wait"] === true) {
@@ -2112,21 +2408,17 @@ function isTextWrite(noun: DiscoveryType, method: string): boolean {
 /** Report the texts a call wrote. */
 async function reportTexts(
     noun: DiscoveryType,
+    method: string,
     id: string,
-    texts: readonly string[],
-    action: "Edited" | "Replaced",
     remote: ObjectConnection,
     context: CommandContext,
 ): Promise<void> {
-    // report each replaced text by the object's title and the identifier people use
+    // tell it by the object's title and the identifier people use
     const read = await remote.run(noun.type, noun.method("get"), { id });
     const row = schema.jsonObject().parse(read);
     const acting = await noun.context(context, remote);
     const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
-    for (const field of texts) {
-        const subject = `${Casing.kebab(field)} of ${noun.name}`;
-        await context.terminal.print(frame.event(action, subject, noun.type, row, id));
-    }
+    await context.terminal.print(frame.receipt(method, noun.type, row, id));
 }
 
 /** Send a file at a path to a store, refusing a path without one. */
@@ -2190,7 +2482,7 @@ async function readRange(
     return bytes;
 }
 
-/** Render a method's result: a changed object as one event, any other result as it is. */
+/** Render a method's result: a change as its sentence, any other result as it is. */
 async function renderResult(
     context: CommandContext,
     noun: DiscoveryType,
@@ -2200,52 +2492,33 @@ async function renderResult(
     acting: ActionContext,
     before: JsonObject = {},
 ): Promise<string> {
-    // read the method's word, and the object or the state it answers
+    // tell a change that answers no object by the object it addressed
     const declared = noun.type.method(method);
     const row = schema.jsonObject().safeParse(result);
-    const word = RESULT_WORDS[declared.kind];
-    const to = noun.type.transition(method)?.to;
-
-    // say a delete moved its object to the trash
-    const isTrash =
-        declared.kind === "delete" &&
-        Object.values(noun.type.methods).some((each) => each.kind === "restore");
-    if (isTrash) {
-        const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
-
-        return frame.transition("the trash", noun.name, noun.type, before, addressed);
+    const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
+    const isTold = noun.type.hasSuccess(method);
+    if (isTold && declared.result === "value") {
+        return frame.receipt(method, noun.type, before, addressed);
     }
-    // say what a method answering no object did to the object it addressed
-    else if (word !== undefined && declared.result === "value") {
-        const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
-
-        return frame.event(word, noun.name, noun.type, before, addressed);
-    }
-    // show what a method returned as it is, unless it answers its object
+    // show what a method returned in words to a person, and as it is to a program
     else if (declared.result !== "object" || !row.success) {
-        return JSON.stringify(result);
+        return context.terminal.isTerminal ? frame.answer(result) : JSON.stringify(result);
     }
-    // say the state a transition moved the object to
-    else if (to !== undefined) {
-        const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
+    // tell a change by the object it answers, and what an edit replaced
+    else if (isTold) {
+        const receipt = frame.receipt(method, noun.type, row.data, addressed);
+        if (!context.terminal.isTerminal || !("id" in before)) {
+            return receipt;
+        }
+        const compared = await Frame.of(context, noun, [before, row.data], acting);
+        const changes = compared.changes(noun.type, before, row.data);
 
-        return frame.transition(plain(to), noun.name, noun.type, row.data, addressed);
+        return changes === "" ? receipt : `${receipt}\n${changes}`;
     }
-    // say what a method declares it did
-    else if (word === undefined && declared.success !== undefined) {
-        const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
-
-        return frame.success(method, noun.type, row.data, addressed);
-    }
-    // show the object a method without a word answers
-    else if (word === undefined) {
+    // show the object a method without a sentence answers
+    else {
         return await Frame.record(context, noun, row.data, acting);
     }
-
-    // say what happened to the object
-    const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
-
-    return frame.event(word, noun.name, noun.type, row.data, addressed);
 }
 
 /** Follow a query's rows on a replica until the signal aborts. */

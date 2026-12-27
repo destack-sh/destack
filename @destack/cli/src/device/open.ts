@@ -1,7 +1,10 @@
 import { Profile } from "@destack/update/release";
 import { Link } from "@destack/desktop/link";
 import { window } from "@destack/desktop/object";
+import { Failure } from "@destack/error";
+import { argument, t } from "@destack/locale";
 import { present } from "@destack/schema";
+import { SentenceError } from "../command/failure.ts";
 import { CommandOption, type CommandBody } from "../command/command.ts";
 
 import type { CommandContext } from "../command/context.ts";
@@ -10,6 +13,9 @@ import { CliError } from "../error/index.ts";
 import { SpaceAddress } from "@destack/account/address";
 import { Address } from "@destack/object";
 
+/** The refusal to open a window where no desktop is installed. */
+const UNOPENED = t`Could not open “${argument("target")}”`;
+
 /** Open a link or an address in a desktop window or the browser. */
 export const openCommand: CommandBody = {
     arguments: [{ name: "target", usage: "link|address" }],
@@ -17,10 +23,9 @@ export const openCommand: CommandBody = {
     options: {
         view: {
             type: "string",
-            description: "The view to open it in, the one with its strongest route by default",
-            argument: "name",
+            example: "about",
         },
-        browser: { type: "boolean", description: "Open in the browser" },
+        browser: { type: "boolean", description: "Use the browser" },
     },
     async run({ arguments: { target: given }, options, isJson: json }, context) {
         // read the link of this profile's desktop, else an address
@@ -35,12 +40,18 @@ export const openCommand: CommandBody = {
             const session = await context.session();
             const device = await context.device();
             const { url } = await device.url(session, address, context.consent());
+
+            // show the address without the access token in its query
+            const { origin, pathname } = new URL(url);
+            const shown = `${origin}${pathname}`;
             await context.terminal.printDiagnostic(
-                context.terminal.event("Opening", "running", url),
+                context.terminal.line("running", "Opening your browser", shown),
             );
             await context.environment.opener.openUrl(url);
             await context.terminal.print(
-                json ? JSON.stringify({ url }) : context.terminal.event("Opened", "done", url),
+                json
+                    ? JSON.stringify({ url: shown })
+                    : context.terminal.line("done", "Browser opened", shown),
             );
         }
         // open it as a window of the running desktop, else launch the desktop with it
@@ -52,14 +63,36 @@ export const openCommand: CommandBody = {
                 const windows = await context.objects({ window }, stack);
                 await windows.window.open({ link });
             } else {
-                await desktop.launch(desktop.locate(), link);
+                await desktop.launch(locate(desktop, target, context), link);
             }
             await context.terminal.print(
-                json ? JSON.stringify({ link }) : context.terminal.event("Opened", "done", link),
+                json
+                    ? JSON.stringify({ link })
+                    : context.terminal.line("done", "Window opened", link),
             );
         }
     },
 };
+
+/** Locate the desktop application, telling a person without it how to use the browser. */
+function locate(desktop: Application, target: string, context: CommandContext): string {
+    try {
+        return desktop.locate();
+    } catch (error) {
+        // keep any other failure, and the code for a program
+        const isMissing = Failure.find(error)?.reason === "APPLICATION_BLOCKED";
+        if (!isMissing || !context.terminal.isTerminal) {
+            throw error;
+        }
+
+        throw new SentenceError(
+            { ...UNOPENED, values: { target } },
+            `destack open ${target} --browser`,
+            error,
+            "This computer does not have the Destack app.",
+        );
+    }
+}
 
 /** Read an address, absolute within the space for a relative one, inside the view asked for. */
 async function addressOf(

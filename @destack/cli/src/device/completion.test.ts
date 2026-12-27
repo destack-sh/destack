@@ -13,7 +13,7 @@ const NOTE: Command = {
             description: "Call note.create",
             isJson: true,
             options: {
-                title: { type: "string", description: "The title", argument: "string" },
+                title: { type: "string", description: "The title", example: "string" },
                 pinned: { type: "boolean", description: "Set pinned" },
             },
             run: async () => {},
@@ -22,7 +22,7 @@ const NOTE: Command = {
             description: "Call note.archive",
             arguments: [{ name: "id" }],
             isJson: true,
-            options: { input: { type: "string", description: "The input", argument: "json" } },
+            options: { input: { type: "string", description: "The input", example: "json" } },
             run: async () => {},
         },
     },
@@ -54,7 +54,7 @@ const TREE: Command = {
             description: "List notes",
             isJson: true,
             options: {
-                where: { type: "string", description: "The filter rows meet", argument: "filter" },
+                where: { type: "string", description: "The filter rows meet", example: "filter" },
                 order: { type: "string", description: "The order", choices: ["asc", "desc"] },
                 watch: { type: "boolean", description: "Follow the rows live" },
             },
@@ -170,7 +170,7 @@ test("complete names and flags", async () => {
                 "build\tBuild a package",
                 "note\tGet, create and change notes",
                 "--help\tShow help",
-                "--version\tPrint the installed version",
+                "--version\tShow the version",
             ],
             ["notes\tList notes", "note\tGet, create and change notes"],
             [

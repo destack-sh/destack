@@ -2,11 +2,292 @@
     "package": "package-01a0c80b-614b-700d-a9f3-53016b869b9a",
     "locale": "nl",
     "messages": {
+        "10rgrhs0qnkqd": {
+            "source": "“{$name}” published",
+            "locations": ["src/checkout/dev.ts"],
+            "translation": "‘{$name}’ gepubliceerd"
+        },
+        "15ylx2w2zxspr": {
+            "source": "Could not open “{$target}”",
+            "locations": ["src/device/open.ts"],
+            "translation": "Kan “{$target}” niet openen"
+        },
+        "165srrql8jydo": {
+            "source": "{$count} more, find one with “destack install <name>”",
+            "locations": ["src/catalog/app.ts"],
+            "translation": "Nog {$count}, zoek met “destack install <name>”"
+        },
+        "18ukskxmadct1": {
+            "source": "“{$who}” can {$permission} “{$target}”",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "‘{$who}’ heeft toegang tot ‘{$target}’: {$permission}"
+        },
+        "19o23p8vsl5fm": {
+            "source": "Creating “{$name}”",
+            "locations": ["src/checkout/new.ts"],
+            "translation": "“{$name}” wordt gemaakt"
+        },
+        "1fgqgbdzk8ws": {
+            "source": "“{$name}” stays as it is",
+            "locations": ["src/catalog/undo.ts"],
+            "translation": "“{$name}” blijft zoals het is"
+        },
+        "1g4ii2hctacvy": {
+            "source": "You cannot {$permission} “{$target}”",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Je kunt ‘{$target}’ niet {$permission}"
+        },
+        "1ge2fthrt359k": {
+            "source": "Nothing found",
+            "context": "title",
+            "locations": ["src/terminal/frame.ts"],
+            "translation": "Niets gevonden"
+        },
+        "1h6qnchjhdfgr": {
+            "source": "You can {$permission} “{$target}”",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Je kunt ‘{$target}’ {$permission}"
+        },
+        "1i6sv73k88e2f": {
+            "source": "“{$name}” built",
+            "locations": ["src/checkout/dev.ts"],
+            "translation": "“{$name}” gebouwd"
+        },
+        "1pda3b7570hn8": {
+            "source": "Signed in as “{$name}”",
+            "locations": ["src/device/login.ts"],
+            "translation": "Aangemeld als ‘{$name}’"
+        },
+        "1pzwikigc71f8": {
+            "source": "“{$who}” cannot {$permission} “{$target}”",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "‘{$who}’ heeft geen toegang tot ‘{$target}’: {$permission}"
+        },
+        "1s03to2r99s81": {
+            "source": "This account is suspended",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Dit account is geblokkeerd"
+        },
+        "1uhghkgmwlujh": {
+            "source": "“{$title}” added to {$space}",
+            "locations": ["src/catalog/app.ts"],
+            "translation": "“{$title}” toegevoegd aan {$space}"
+        },
+        "1v3yp2wp9kzdl": {
+            "source": "none",
+            "context": "label",
+            "locations": ["src/catalog/setting.ts"],
+            "translation": "geen"
+        },
+        "28zc2ra9ozc68": {
+            "source": "Several are called “{$title}”. Use one of these instead.",
+            "locations": ["src/catalog/type.ts"],
+            "translation": "Er zijn er meerdere met de naam “{$title}”. Gebruik een van deze."
+        },
+        "2abjcwqr13j5j": {
+            "source": "By a rule of its app",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Door een regel van de app"
+        },
+        "2djzozz7af6m8": {
+            "source": "Confirm in your browser that it is you",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Bevestig in je browser dat jij het bent"
+        },
+        "2hp299pv97mgt": {
+            "source": "As {$role} of {$object}",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Als {$role} van {$object}"
+        },
+        "2hqdeu1lvaxrg": {
+            "source": "Could not find the command “{$command}”",
+            "locations": ["src/error/error.ts"],
+            "translation": "De opdracht ‘{$command}’ is niet gevonden"
+        },
+        "2ia5dd6wcr0xk": {
+            "source": "Switched to “{$space}”",
+            "locations": ["src/device/switch.ts"],
+            "translation": "Gewisseld naar ‘{$space}’"
+        },
+        "2pmimjswqhrvw": {
+            "source": "{$objects} is back as it was",
+            "locations": ["src/catalog/undo.ts"],
+            "translation": "{$objects} is weer zoals het was"
+        },
+        "2vyviui0xn3lw": {
+            "source": "This sign-in does not cover it",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Deze aanmelding staat dit niet toe"
+        },
+        "2wnoxz4rderjy": {
+            "source": "None",
+            "context": "option",
+            "locations": ["src/terminal/frame.ts"],
+            "translation": "Geen"
+        },
+        "2xsh6vsqxchpe": {
+            "source": "Cannot reach Destack",
+            "locations": ["src/command/failure.ts"],
+            "translation": "Kan Destack niet bereiken"
+        },
+        "2yn36rbq4owwy": {
+            "source": "Developing “{$name}”",
+            "locations": ["src/checkout/dev.ts"],
+            "translation": "‘{$name}’ wordt ontwikkeld"
+        },
+        "31tit5zzurh30": {
+            "source": "Everyone can",
+            "context": "label",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Iedereen kan het"
+        },
+        "322f1cem1xtdp": {
+            "source": "Destack is not installed on this computer",
+            "locations": ["src/error/error.ts"],
+            "translation": "Destack is niet geïnstalleerd op deze computer"
+        },
+        "33u6201bgtkef": {
+            "source": "“{$title}” stays in {$space}",
+            "locations": ["src/catalog/app.ts"],
+            "translation": "“{$title}” blijft in {$space}"
+        },
+        "36pg8k2bdvmp4": {
+            "source": "“{$name}” is {$value}",
+            "locations": ["src/catalog/setting.ts"],
+            "translation": "‘{$name}’ is {$value}"
+        },
+        "3cxxowoq3uu7o": {
+            "source": "off",
+            "context": "label",
+            "locations": ["src/catalog/setting.ts"],
+            "translation": "uit"
+        },
+        "3h4c6mqdmku2r": {
+            "source": "“{$name}” has no changes to publish",
+            "locations": ["src/checkout/dev.ts"],
+            "translation": "‘{$name}’ heeft geen wijzigingen om te publiceren"
+        },
+        "3idbsolpkqs1g": {
+            "source": "Destack stopped before the command ended. Check what changed.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Destack stopte voordat de opdracht klaar was. Controleer wat er is gewijzigd."
+        },
+        "3p5mj5a5wkw66": {
+            "source": "Could not find the app “{$name}”",
+            "locations": ["src/catalog/app.ts"],
+            "translation": "Kan de app “{$name}” niet vinden"
+        },
+        "3s2u5r2o0z5wh": {
+            "source": "Allow the changes to {$app}?",
+            "locations": ["src/catalog/status.ts"],
+            "translation": "Wijzigingen aan {$app} toestaan?"
+        },
+        "3s79tfmx21lli": {
+            "source": "Nothing to undo in {$space}",
+            "locations": ["src/catalog/undo.ts"],
+            "translation": "Niets ongedaan te maken in {$space}"
+        },
+        "3ty1xek7b5pv7": {
+            "source": "Check your internet connection.",
+            "locations": ["src/command/failure.ts"],
+            "translation": "Controleer je internetverbinding."
+        },
+        "3vsnhc1g8buxs": {
+            "source": "“{$title}” removed from {$space}",
+            "locations": ["src/catalog/app.ts"],
+            "translation": "“{$title}” verwijderd uit {$space}"
+        },
+        "5fvrods9auqf": {
+            "source": "This folder has no app",
+            "locations": ["src/error/error.ts"],
+            "translation": "Deze map bevat geen app"
+        },
+        "9vx3jzvbn1kl": {
+            "source": "Could not find “{$title}”",
+            "locations": ["src/catalog/type.ts"],
+            "translation": "“{$title}” niet gevonden"
+        },
+        "cjyq1texp4vy": {
+            "source": "The app may not do this",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "De app mag dit niet"
+        },
+        "dgo3s4jz7atl": {
+            "source": "“{$title}” is already in {$space}",
+            "locations": ["src/catalog/app.ts"],
+            "translation": "“{$title}” staat al in {$space}"
+        },
+        "f8drc1tra4m5": {
+            "source": "“{$name}” signed out",
+            "locations": ["src/device/login.ts"],
+            "translation": "‘{$name}’ afgemeld"
+        },
+        "ftu60gt64bgi": {
+            "source": "“{$name}” is ready",
+            "locations": ["src/checkout/dev.ts"],
+            "translation": "‘{$name}’ is klaar"
+        },
+        "fv4dsspqf1rj": {
+            "source": "Nothing to change",
+            "locations": ["src/catalog/type.ts"],
+            "translation": "Niets te wijzigen"
+        },
+        "ikqj709opz94": {
+            "source": "You are signed out",
+            "locations": ["src/command/failure.ts", "src/error/error.ts"],
+            "translation": "Je bent afgemeld"
+        },
+        "kbaosgpzkkkf": {
+            "source": "This computer needs the latest version of Destack",
+            "locations": ["src/command/failure.ts"],
+            "translation": "Deze computer heeft de nieuwste versie van Destack nodig"
+        },
+        "mlix3hc2dggf": {
+            "source": "“{$name}” cannot be a name",
+            "locations": ["src/checkout/new.ts"],
+            "translation": "“{$name}” kan geen naam zijn"
+        },
+        "o7brpbt4o476": {
+            "source": "on",
+            "context": "label",
+            "locations": ["src/catalog/setting.ts"],
+            "translation": "aan"
+        },
         "oh9einko2o8a": {
             "source": "ID",
             "context": "label",
             "locations": ["src/terminal/frame.ts"],
             "translation": "ID"
+        },
+        "q11s5bmu101i": {
+            "source": "Say what to check, such as edit",
+            "locations": ["src/catalog/type.ts"],
+            "translation": "Zeg wat je wilt controleren, zoals edit"
+        },
+        "q6gn0w5o4emm": {
+            "source": "No space is open",
+            "locations": ["src/error/error.ts"],
+            "translation": "Er is geen ruimte open"
+        },
+        "qqh9eafreed3": {
+            "source": "“{$name}” created",
+            "locations": ["src/checkout/new.ts"],
+            "translation": "‘{$name}’ gemaakt"
+        },
+        "w5iv27g1p08f": {
+            "source": "As its {$role}",
+            "locations": ["src/terminal/explanation.ts"],
+            "translation": "Als {$role}"
+        },
+        "yzh90dpuvdw1": {
+            "source": "Could not sign in",
+            "locations": ["src/device/login.ts"],
+            "translation": "Inloggen is mislukt"
+        },
+        "zhft84j31bbr": {
+            "source": "Several apps are called “{$name}”. Use one of these instead.",
+            "locations": ["src/catalog/app.ts"],
+            "translation": "Er zijn meerdere apps met de naam “{$name}”. Gebruik een van deze."
         }
     }
 }

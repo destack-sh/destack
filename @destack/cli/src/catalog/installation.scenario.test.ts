@@ -81,18 +81,13 @@ test("install, update and place an app", async () => {
     const below = await placement();
     const missing = await run(["installation", "notebooks", "update", "--parent", "journal"]);
 
-    // leave out the wait that a read before the controller's first answer prints
-    const unanswered = "Waiting  installation 'notebooks': not yet 'deployed'\n";
-    const output = installing.output.replace(unanswered, "");
-
     // leave out the wait that a read before the space's look at the channel prints
-    const looking =
-        "Waiting  installation 'notebooks': looking up its release on channel 'latest'\n";
+    const looking = "“Notebooks”: looking up its release on channel 'latest'\n";
     const update = followed.output.replace(looking, "");
 
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
-        installing: [installing.code, output, installing.error],
+        installing: [installing.code, installing.output, installing.error],
         again: [again.code, again.error],
         renamed: [renamed.code, renamed.error],
         pinned: [pinned.code, pinned.output, pinned.error],
@@ -116,7 +111,7 @@ test("install, update and place an app", async () => {
         // install it, then wait for a release on its channel
         installing: [
             0,
-            `Created  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': looking up its release on channel 'latest'\nWaiting  installation 'notebooks': deploying its revision\n`,
+            `“notebooks” added ${id}\n“notebooks”: looking up its release on channel 'latest'\n“Notebooks”: deploying its revision\n`,
             "",
         ],
         // refuse a second installation of the package, by any name
@@ -129,8 +124,8 @@ test("install, update and place an app", async () => {
             "error  'installation' with the same 'scope and packageId' already exists\nreason  @destack/object OBJECT_EXISTS\n",
         ],
         // pin the release, then follow the latest channel again
-        pinned: [0, `Updated  installation 'notebooks' ${id}\n`, ""],
-        followed: [0, `Updated  installation 'notebooks' ${id}\n`, ""],
+        pinned: [0, `“Notebooks” edited ${id}\n`, ""],
+        followed: [0, `“Notebooks” edited ${id}\n`, ""],
         // place it below home as asked, then at the top, then below home again
         placements: { kept: "home", top: null, below: "home" },
         missing: [
@@ -210,14 +205,18 @@ test("delete an installation and purge its data", async () => {
         ],
     }).toEqual({
         deleting: [1, "error  cannot run 'delete' on 'notebooks': confirm it with --yes\n"],
-        uninstalling: [0, `Deleted  installation 'notebooks' ${notebooks?.id}\n`, ""],
+        uninstalling: [0, `“Notebooks” removed ${notebooks?.id}\n`, ""],
         removed: ["notebooks"],
         again: [
             1,
             "error  installation 'notebooks' not found\nreason  @destack/object OBJECT_NOT_FOUND\n",
         ],
         unconfirmed: 1,
-        purged: [0, "main", `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`],
+        purged: [
+            0,
+            "main",
+            `Confirm in your browser that it is you\nOpening your browser ${page ?? ""}\n`,
+        ],
     });
 });
 

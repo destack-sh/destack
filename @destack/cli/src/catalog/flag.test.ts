@@ -99,13 +99,11 @@ test("describe flags as a command's options", () => {
     expect([options["priority"], options["due"]]).toEqual([
         {
             type: "string",
-            description: "The priority: low, normal, high",
-            argument: "low|normal|high",
+            example: "low|normal|high",
         },
         {
             type: "string",
-            description: "The due: a date such as 2026-10-09, or a day such as @tomorrow",
-            argument: "date|@day|null",
+            example: "@tomorrow",
         },
     ]);
 });
@@ -305,8 +303,8 @@ test("refuse a property that does not fit", async () => {
         ["BAD_REQUEST", "FLAG_INVALID", "option '--property Cost' is invalid: takes a number"],
         [
             "BAD_REQUEST",
-            "FLAG_INVALID",
-            "option '--property Stage' is invalid: takes 'oFirst (Draft)', 'oSecond (In review)'",
+            "CHOICE_INVALID",
+            "option '--property Stage' is invalid: takes 'draft', 'in-review'",
         ],
     ]);
 });

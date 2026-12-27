@@ -59,17 +59,16 @@ test("ask the person at the terminal of the command that asks", async () => {
     );
     const deletedExit = await terminal.wait(deleting.exit);
 
-    // ask, refuse and open the browser at the terminal of each delete alone
-    const question = `         ?  Delete space '${desk}'? You cannot undo this. yes/no: `;
+    // stop at a no, and open the browser at the terminal of the delete confirmed
     expect({
         exits: [listedExit, refusedExit, deletedExit],
         errors: [listed.error(), refused.error(), deleting.error()],
     }).toEqual({
-        exits: [0, 1, 0],
+        exits: [0, 130, 0],
         errors: [
             "",
-            `${question}     error  cannot run 'delete' on '${desk}': confirm it with --yes\n`,
-            `${question}   Waiting  for you to confirm it is you\n   Opening  ${page}\n`,
+            "",
+            `  ◐  Confirm in your browser that it is you\n  ◐  Opening your browser   ${page}\n`,
         ],
     });
 });

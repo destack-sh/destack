@@ -105,14 +105,19 @@ test("open a view", async () => {
     const printed = await terminal.run(["open", link, "--browser", "--json"]);
     const [url = ""] = terminal.links();
     const launched = new URL(url);
+    const shown = `${launched.origin}${launched.pathname}`;
 
-    // open the page once, on the installation's origin with Home's launch token, printing and announcing it
+    // open the page once, on the installation's origin with Home's launch token, which no output has
     expect({
         printed,
         opened: terminal.links().length,
         page: [launched.hostname, launched.pathname, [...launched.searchParams.keys()]],
     }).toEqual({
-        printed: { code: 0, output: `${JSON.stringify({ url })}\n`, error: `Opening  ${url}\n` },
+        printed: {
+            code: 0,
+            output: `${JSON.stringify({ url: shown })}\n`,
+            error: `Opening your browser ${shown}\n`,
+        },
         opened: 1,
         page: [`${start}.space.localhost`, "/home", ["token"]],
     });

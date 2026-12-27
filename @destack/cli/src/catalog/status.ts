@@ -4,11 +4,14 @@ import { Installation, installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
 import { type Row, Table } from "@destack/db";
+import { argument, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
+import { Animation } from "../terminal/animation.ts";
+import { GAP, MARGIN } from "../terminal/terminal.ts";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** One object of a controlled type as the person watches it, until current or removed. */
@@ -37,10 +40,21 @@ export class ObjectWatch {
     }
 
     /** Wait until the object is current, or removed when deleting, else refuse what blocks it. */
-    async settle(isDelete: boolean, json: boolean): Promise<void> {
+    async settle(isDelete: boolean, json: boolean, title?: string): Promise<void> {
         // follow the object's row until the command ends
         const { type, objects, id, context } = this;
-        const live = context.terminal.live(json);
+        const { terminal } = context;
+        let work = "";
+        await using animation = new Animation(
+            terminal.live(json),
+            context.environment.clock,
+            (ticks) => ({
+                text: terminal.isTerminal
+                    ? `${MARGIN}${terminal.mark("running", ticks)}${MARGIN}${work}`
+                    : work,
+                isMoving: terminal.isTerminal,
+            }),
+        );
         const { log } = TelemetryScope.of(
             import.meta.destack.package,
             context.environment.telemetry,
@@ -52,6 +66,8 @@ export class ObjectWatch {
             // end once removed, refusing a removal nobody asked for
             if (row === undefined) {
                 if (isDelete) {
+                    await animation.clear();
+
                     return;
                 }
                 throw CliError.of(
@@ -69,33 +85,47 @@ export class ObjectWatch {
                 ...(cause === null ? {} : { "destack.object.condition": cause.name }),
                 ...(reason === undefined ? {} : { "destack.object.reason": reason }),
             });
-            const label = ObjectAppearance.label(type, row, context.terminal.localization);
+            const label = ObjectAppearance.title(type, row, context.terminal.localization);
             const message = cause?.condition?.message;
             const unmet = isDelete ? cause?.name : `not yet '${cause?.name}'`;
             const detail = message === undefined || message === "" ? unmet : message;
 
             // end once current, and served where the object is an installation
             if (cause === null && !isDelete && this.#isServed(row)) {
+                await animation.clear();
+
                 return;
             }
-            // refuse a failed condition
-            else if (cause?.progress === "failed") {
+            // refuse a failed condition, but no failure of an app that stops as it goes
+            else if (cause?.progress === "failed" && !(isDelete && !this.#isFinal(cause.name))) {
+                await animation.clear();
                 throw CliError.of(
                     "COMMAND_BLOCKED",
                     `cannot wait on ${type.name} '${label}': '${cause.name}' failed: ${detail}`,
                 );
             }
 
-            // show the condition it waits on
-            if (cause !== null && !json) {
-                const title = isDelete ? "Removing" : "Waiting";
-                await live.show(
-                    context.terminal.event(title, "running", `${type.name} '${label}': ${detail}`),
-                );
+            // show a person the condition it waits on
+            const named = terminal.sentence(type.titled(title ?? label));
+            if (cause !== null && terminal.isTerminal && !json) {
+                const { title: awaited, reasons } = type.controlled.conditions[cause.name] ?? {};
+                const waited = reasons?.[reason ?? ""] ?? (isDelete ? undefined : awaited);
+                const step =
+                    waited === undefined
+                        ? []
+                        : [terminal.localization.render(waited).replace(/\.$/u, "")];
+                work = [named, ...step.map((each) => terminal.style("dim", each))].join(GAP);
+                await animation.draw();
+            }
+            // tell a program what the condition's controller says
+            else if (cause !== null && !json && message !== undefined && message !== "") {
+                work = `${named}: ${message}`;
+                await animation.draw();
             }
 
             // refuse a wait only a person ends
             if (cause?.progress === "stalled") {
+                await animation.clear();
                 const isApproving = reason === AWAITING_APPROVAL;
                 if (!isApproving || !(await this.#approve(label, json))) {
                     const blockedDetail = isApproving
@@ -106,7 +136,6 @@ export class ObjectWatch {
                         `cannot wait on ${type.name} '${label}': ${blockedDetail}`,
                     );
                 }
-                live.release();
             }
         }
 
@@ -115,6 +144,14 @@ export class ObjectWatch {
             "FOLLOW_UNAVAILABLE",
             `'${id}' is unavailable: following stopped before it was current`,
         );
+    }
+
+    /** Report whether a condition's controller finishes the object's removal. */
+    #isFinal(name: string): boolean {
+        const { conditions, finalizers } = this.type.controlled;
+        const controller = conditions[name]?.controller;
+
+        return controller !== undefined && finalizers.includes(controller);
     }
 
     /** Whether the object is an installation. */
@@ -158,13 +195,15 @@ export class ObjectWatch {
         }
 
         // ask with each step in words
-        const steps = planned.plan.steps.map((step) => `  - ${step.detail}`);
-        const question = [
-            `${type.name} '${label}' waits for approval:`,
-            ...steps,
-            "Approve it?",
-        ].join("\n");
-        const answer = await context.terminal.prompt.confirm(question);
+        const answer = await context.terminal.prompt.confirm({
+            title: {
+                ...t`Allow the changes to ${argument("app")}?`,
+                values: { app: type.titled(label) },
+            },
+            lines: planned.plan.steps.map((step) => step.detail),
+            action: "Allow",
+            isFinal: false,
+        });
         if (answer !== "yes") {
             return false;
         }

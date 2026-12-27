@@ -1,7 +1,6 @@
 import type { SearchResult } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import type { Terminal } from "../terminal/index.ts";
 import { References } from "../terminal/frame.ts";
 import { TestCli } from "../test/cli.ts";
 import { render } from "./search.ts";
@@ -14,10 +13,8 @@ const PACKAGE_ID = schema
 /** A sample space identifier for search test hits. */
 const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000a2");
 
-/** Plain identity terminal formatter for deterministic output assertions. */
-const PLAIN_TERMINAL: Pick<Terminal, "style"> = {
-    style: (_style, text) => text,
-};
+/** The output of a program. */
+const PLAIN_TERMINAL = TestCli.terminal();
 
 /** Empty references, so mentions print as identifiers. */
 const NO_REFERENCES = new References(TestCli.terminal(), new Map());

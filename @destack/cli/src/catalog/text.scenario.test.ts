@@ -165,7 +165,7 @@ test("replace three passages of a page beside a comment", async () => {
         printed: `${PAGE}\n`,
         copied: `${PAGE}\n`,
         noted: "",
-        changed: [0, `Edited  body of remark 'Remark' ${id}\nRemoved ${BOOKMARK}\n`, ""],
+        changed: [0, `“Remark” edited ${id}\nRemoved ${BOOKMARK}\n`, ""],
         after: `${CHANGED}\n`,
         commented: "We ship on Friday",
     });

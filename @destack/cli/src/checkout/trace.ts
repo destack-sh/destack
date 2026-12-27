@@ -31,13 +31,13 @@ export const traceCommand: CommandBody = {
     options: {
         baseline: {
             type: "string",
-            description: "Compare against an earlier run's telemetry",
-            argument: "file",
+            description: "Earlier run",
+            example: "run.json",
         },
         top: {
             type: "string",
-            description: `The rows each section shows, ${TOP} by default`,
-            argument: "count",
+            description: "Number of rows",
+            example: "10",
         },
     },
     isJson: true,

@@ -9,7 +9,7 @@ const READY_MILLISECONDS = 60_000;
 export const selfCommand: CommandBody = {
     commands: {
         start: {
-            description: "Start this computer's machine, or use the one running",
+            description: "Start Destack",
             isJson: true,
             async run({ isJson: json }, context) {
                 // start the machine of this executable, reusing one that runs
@@ -24,37 +24,40 @@ export const selfCommand: CommandBody = {
                 const deadline = environment.clock.now() + READY_MILLISECONDS;
                 const { status, reason } = await setup.machine.loopback.probe(deadline);
                 const isReady = status === "up";
-                await context.terminal.print(
+                const isSignedOut = (await context.login()) === undefined;
+                const { terminal } = context;
+                await terminal.print(
                     json
                         ? JSON.stringify({ started: true, isReady, ...(isReady ? {} : { reason }) })
-                        : context.terminal.event(
-                              "Started",
-                              isReady ? "done" : "step",
-                              "the machine",
-                              isReady ? undefined : `not ready: ${status}: ${reason}`,
-                          ),
+                        : isReady || isSignedOut
+                          ? terminal.line("done", "Destack started")
+                          : terminal.line("running", "Destack is starting", reason),
                 );
+
+                // sign the person in next
+                const isNext = !json && terminal.isTerminal && isSignedOut;
+                await (isNext ? terminal.print(terminal.next("destack login")) : undefined);
             },
         },
         stop: {
-            description: "Stop this computer's machine",
+            description: "Stop Destack",
             isJson: true,
             async run({ isJson: json }, context) {
                 // stop the machine, reporting whether one ran
                 const stopped = await (await Setup.current(context.environment)).halt();
                 const line = stopped
-                    ? context.terminal.event("Stopped", "done", "the machine")
-                    : context.terminal.hint("none", "no machine was running");
+                    ? context.terminal.line("done", "Destack stopped")
+                    : context.terminal.line("waiting", "Destack is not running");
                 await context.terminal.print(json ? JSON.stringify({ stopped }) : line);
             },
         },
         install: {
-            description: "Install Destack for this user",
+            description: "Install Destack",
             options: {
                 source: {
                     type: "string",
-                    argument: "directory",
-                    description: "Verify and install a downloaded release's files",
+                    description: "Downloaded release",
+                    example: "~/Downloads/destack",
                 },
             },
             async run({ options }, context) {
@@ -65,12 +68,12 @@ export const selfCommand: CommandBody = {
             },
         },
         update: {
-            description: "Stage the latest signed Destack release and restart into it",
+            description: "Update Destack",
             isJson: true,
             options: {
                 stage: {
                     type: "boolean",
-                    description: "Download and verify without restarting",
+                    description: "Download without a restart",
                 },
             },
             async run({ options, isJson: json }, context) {
@@ -79,19 +82,18 @@ export const selfCommand: CommandBody = {
             },
         },
         activate: {
-            description:
-                "Restart into the staged release, as the machine asks once a restart is chosen",
+            description: "Finish the update",
             isHidden: true,
             async run(_call, context) {
                 await (await Setup.current(context.environment)).activate();
             },
         },
         uninstall: {
-            description: "Uninstall Destack and retain user state",
+            description: "Uninstall Destack",
             options: {
                 native: {
                     type: "boolean",
-                    description: "Remove user registration before native package removal",
+                    description: "Remove the registration only",
                     isHidden: true,
                 },
             },

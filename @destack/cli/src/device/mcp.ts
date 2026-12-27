@@ -9,7 +9,7 @@ export const mcpCommand: CommandBody = {
     options: {
         "read-only": {
             type: "boolean",
-            description: "Connect to the space's read-only MCP endpoint",
+            description: "Allow reading only",
         },
     },
     async run(call, context) {

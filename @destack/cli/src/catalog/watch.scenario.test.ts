@@ -76,10 +76,10 @@ test("move a deleted repository to the trash", async () => {
         deleted: [deleted.code, deleted.output, deleted.error],
         updated: [updated.code, updated.error],
     }).toEqual({
-        deleted: [0, `Moved  repository 'site' to the trash ${id}\n`, ""],
+        deleted: [0, `“site” moved to trash ${id}\n`, ""],
         updated: [
             1,
-            `error  cannot change repository '${id}': in the trash, so call 'restore' first\nreason  @destack/object OBJECT_BLOCKED\n`,
+            `error  cannot change repository '${id}': in the trash, so call 'restore' first\nreason  @destack/object TRASH_BLOCKED\n`,
         ],
     });
 });
@@ -108,8 +108,8 @@ test("watch objects", async () => {
 test("change a watched card with keys, through a lost connection", async () => {
     // open two cards on a wide terminal that types one key at a time
     const terminal = await open(boardHome);
-    const first = await create(terminal, "First");
-    const second = await create(terminal, "Second");
+    await create(terminal, "First");
+    await create(terminal, "Second");
     const typed = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
     const watching = terminal.start(["--space", "home", "cards", "--watch"], {
         stdin: new ReadableStream<Uint8Array>({ start: typed.resolve }),
@@ -120,9 +120,7 @@ test("change a watched card with keys, through a lost connection", async () => {
     // read the last screen's lines with text, with short names and without the preview
     const screen = () =>
         (watching.output().split("\u001b[J").at(-1) ?? "")
-            .replaceAll(first, "card-1")
-            .replaceAll(second, "card-2")
-            .replaceAll(/@account-\w+…/gu, "@owner")
+            .replaceAll(/@account[-\w]*/gu, "@owner")
             .split("\n")
             .map((each) =>
                 each
@@ -158,9 +156,9 @@ test("change a watched card with keys, through a lost connection", async () => {
     expect({ changed, code, error }).toEqual({
         changed: [
             "  Cards  Table  ● live",
-            "  Title  Owner  ID",
-            "  First  @owner  card-1",
-            "▎ Ideas  @owner  card-2",
+            "  Title  Owner",
+            "  First  @owner",
+            "▎  Ideas  @owner",
             "  2 cards",
             "  Retitle to Ideas: 1 card",
             "  ↑↓ move  : actions  space select  / filter  v layout  q quit",

@@ -3,7 +3,9 @@ import { Markdown } from "@destack/object/markdown";
 import type { SearchRequest, SearchResult } from "@destack/object/client";
 import { present } from "@destack/schema";
 import type { CommandBody } from "../command/command.ts";
-import type { Terminal } from "../terminal/index.ts";
+import type { Subject } from "@destack/sync";
+import { Cell } from "../terminal/cell.ts";
+import { GAP, INDENT, type Terminal } from "../terminal/index.ts";
 import { CliError } from "../error/index.ts";
 import { References } from "../terminal/frame.ts";
 import { PlacementEndpoint } from "@destack/account/object";
@@ -21,49 +23,48 @@ export const searchCommand: CommandBody = {
     arguments: [{ name: "query", default: "" }],
     options: {
         type: {
-            description: "Filter to comma-separated object type names",
             type: "string",
+            example: "task",
         },
         app: {
-            description: "Filter to comma-separated apps by package name, such as @destack/tasks",
             type: "string",
+            example: "@destack/tasks",
         },
         since: {
-            description: "Filter to objects updated at or after a date, such as 2026-12-01",
             type: "string",
+            description: "First day",
+            example: "2026-12-01",
         },
         until: {
-            description: "Filter to objects updated before a date, such as 2026-12-18",
             type: "string",
+            description: "Day after the last",
+            example: "2026-12-18",
         },
         creator: {
-            description: "Filter by creator or owner subject identifier",
             type: "string",
+            example: "@nora",
         },
         parent: {
-            description: "Filter by immediate parent object identifier",
             type: "string",
+            example: "TASK-38",
         },
-        where: {
-            description:
-                'Filter by a JSON condition on the objects\' fields, such as {"status":"todo"}',
-            type: "string",
-        },
+        where: { type: "string", description: "Filter", example: '{"status":"todo"}' },
         limit: {
-            description: "Maximum number of hits to return (default 20)",
             type: "string",
+            description: "Number of results",
+            example: "20",
         },
         facets: {
-            description: "Include facet counts grouped by dimension",
             type: "boolean",
+            description: "Show counts",
         },
         archived: {
-            description: "Include archived objects",
             type: "boolean",
+            description: "Include archived objects",
         },
         deleted: {
-            description: "Include trashed objects",
             type: "boolean",
+            description: "Include the trash",
         },
     },
     async run({ arguments: { query: text }, options, isJson: json }, context) {
@@ -167,41 +168,49 @@ export const searchCommand: CommandBody = {
 /** Render a search result as concise terminal lines. */
 export function render(
     result: SearchResult,
-    terminal: Pick<Terminal, "style">,
+    terminal: Pick<Terminal, "style" | "isTerminal">,
     references: References,
 ): string {
-    // show a correction notice when typos were fixed
+    // tell when typos were corrected, and when nothing matches
+    const { isTerminal } = terminal;
+    const margin = isTerminal ? INDENT : "";
     const lines: string[] = [];
     if (result.isCorrected) {
-        lines.push(terminal.style("dim", `Showing results for "${result.text}"`));
+        const corrected = isTerminal ? `“${result.text}”` : `"${result.text}"`;
+        lines.push(`${margin}${terminal.style("dim", `Showing results for ${corrected}`)}`);
     }
     if (result.hits.length === 0) {
-        lines.push(terminal.style("dim", "No matches."));
+        lines.push(isTerminal ? `${margin}No results for “${result.text}”` : "No matches.");
 
         return lines.join("\n");
     }
 
-    // format each hit with its type, title/id, and optional excerpt
-    for (const hit of result.hits) {
-        const title =
-            typeof hit.row["title"] === "string"
-                ? hit.row["title"]
-                : typeof hit.row["name"] === "string"
-                  ? hit.row["name"]
-                  : hit.reference.id;
-        const heading = `${terminal.style("dim", hit.reference.type)}  ${terminal.style("bold", title)}  ${terminal.style("dim", hit.reference.id)}`;
-        lines.push(heading);
+    // title each hit
+    const titled = result.hits.map((hit) => {
+        // read its title and its number
+        const { title, name, identifier: key } = hit.row;
+        const written = [title, name].find((each) => typeof each === "string");
+        const short = typeof key === "string" ? key : undefined;
+        const text = typeof written === "string" ? written : (short ?? hit.reference.id);
+
+        return { hit, short, title: text };
+    });
+    const width = Math.max(...titled.map((each) => Cell.width(each.title)));
+
+    // write each hit by its title for a person, by its type for a program
+    for (const { hit, short, title } of titled) {
+        const { type, id } = hit.reference;
+        const detail = [type, ...(short === undefined ? [] : [short])].join(GAP);
+        const padding = " ".repeat(width - Cell.width(title));
+        lines.push(
+            isTerminal
+                ? `${margin}${terminal.style("bold", title)}${padding}${GAP}${terminal.style("dim", detail)}`
+                : `${type}  ${title}  ${id}`,
+        );
         if (hit.excerpt !== undefined) {
-            lines.push(
-                `  ${terminal.style(
-                    "dim",
-                    Markdown.inline(
-                        hit.excerpt,
-                        (subject) => references.mention(EXCERPT, subject),
-                        "text",
-                    ),
-                )}`,
-            );
+            const mention = (subject: Subject) => references.mention(EXCERPT, subject);
+            const excerpt = Markdown.inline(hit.excerpt, mention, "text");
+            lines.push(`${isTerminal ? margin : "  "}${terminal.style("dim", excerpt)}`);
         }
     }
 
@@ -210,7 +219,7 @@ export function render(
         const summary = Object.entries(counts)
             .map(([value, count]) => `${value} (${count})`)
             .join(" · ");
-        lines.push(terminal.style("dim", `${dimension}: ${summary}`));
+        lines.push(`${margin}${terminal.style("dim", `${dimension}: ${summary}`)}`);
     }
 
     return lines.join("\n");

@@ -1,3 +1,4 @@
+import { INDENT } from "../terminal/terminal.ts";
 import { join } from "node:path";
 import { Application } from "@destack/desktop/workload";
 import { Autostart } from "@destack/machine/computer";
@@ -16,6 +17,7 @@ import {
 import { verifyApplication } from "@destack/update/apple";
 import { Distribution, type DistributionRow } from "@destack/update/object";
 import updatePackage from "@destack/update/package";
+import { Animation } from "../terminal/animation.ts";
 import { Terminal } from "../terminal/index.ts";
 import type { CommandEnvironment } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -126,10 +128,10 @@ export class Setup {
 
         // report the installation, and the new terminal an archive's command needs
         const isArchive = native === undefined && application === undefined;
-        await setup.terminal.print(setup.terminal.event("Installed", "done", "Destack"));
+        await setup.terminal.print(setup.terminal.line("done", "Destack installed"));
         if (isArchive && !setup.home.isCustom) {
             await setup.terminal.print(
-                setup.terminal.hint("next", "open a new terminal to use the destack command"),
+                `${setup.terminal.isTerminal ? INDENT : ""}Open a new terminal to use the command destack.`,
             );
         }
     }
@@ -186,9 +188,9 @@ export class Setup {
             const [current] = await client.distribution.findMany({ scope: deviceId });
 
             return present(current, "this computer's distribution");
-        });
+        }, options.json);
         if (staged.staged === null || options.isStaging) {
-            await this.terminal.print(options.json ? JSON.stringify(staged) : render(staged));
+            await this.terminal.print(options.json ? JSON.stringify(staged) : this.#staged(staged));
 
             return;
         }
@@ -199,14 +201,42 @@ export class Setup {
         await this.terminal.print(
             options.json
                 ? JSON.stringify({ version: staged.staged })
-                : this.terminal.event("Updated", "done", `Destack to '${staged.staged}'`),
+                : this.terminal.line("done", "Destack updated", staged.staged),
         );
     }
 
+    /** Write a distribution after a check: up to date, or the update and how to finish it. */
+    #staged({ installed, staged }: DistributionRow): string {
+        const { terminal } = this;
+
+        return staged === null
+            ? terminal.line("done", "Destack is up to date", installed)
+            : [
+                  terminal.line("done", "The update is ready", staged),
+                  terminal.next("destack self update"),
+              ].join("\n");
+    }
+
     /** Follow a check the machine runs until it ends, printing how much arrived. */
-    async #waitCheck(read: () => Promise<DistributionRow>): Promise<DistributionRow> {
-        // read the row until the check ends
+    async #waitCheck(
+        read: () => Promise<DistributionRow>,
+        json: boolean,
+    ): Promise<DistributionRow> {
+        // turn the work in place for a person, else print a line for each part that arrived
+        const { terminal } = this;
+        const isMoving = terminal.isTerminal && !json;
+        let work: readonly [sentence: string, detail?: string] = ["Checking for updates"];
         let printed = 0;
+        await using animation = new Animation(
+            terminal.live(json),
+            this.environment.clock,
+            (ticks) => ({
+                text: terminal.line("running", work[0], work[1], ticks),
+                isMoving,
+            }),
+        );
+
+        // read the row until the check ends
         let row = await read();
         while (row.checkStartedAt !== null) {
             // fail with the reason of a failed check, which the machine repeats
@@ -218,19 +248,24 @@ export class Setup {
                 );
             }
 
-            // print each further tenth of the release
+            // read how much of the release arrived
             const { received, total } = row.progress ?? { received: 0, total: 0 };
+            if (total > 0) {
+                work = ["Downloading Destack", `${megabytes(received)} of ${megabytes(total)} MB`];
+            }
+
+            // draw it, or print each further tenth
             const tenths = total === 0 ? 0 : Math.floor((received * PROGRESS_STEPS) / total);
-            if (tenths > printed) {
+            if (isMoving) {
+                animation.show();
+            } else if (tenths > printed) {
                 printed = tenths;
-                const text = `${megabytes(received)} of ${megabytes(total)} MB`;
-                await this.terminal.printDiagnostic(
-                    this.terminal.event("Downloading", "running", text),
-                );
+                await terminal.printDiagnostic(terminal.line("running", ...work));
             }
             await this.environment.clock.sleep(POLL_MILLISECONDS);
             row = await read();
         }
+        await animation.clear();
 
         return row;
     }
@@ -252,7 +287,7 @@ export class Setup {
             await this.#registerApplication(application);
         }
         await this.terminal.print(
-            this.terminal.event("Updated", "done", `Destack to '${installed.release.version}'`),
+            this.terminal.line("done", "Destack updated", installed.release.version),
         );
     }
 
@@ -350,7 +385,9 @@ export class Setup {
         if (isNative) {
             await distribution.requireNative(registration);
             if (registration === undefined) {
-                await this.terminal.print(this.terminal.hint("none", "Destack was not registered"));
+                await this.terminal.print(
+                    this.terminal.line("waiting", "Destack is not installed"),
+                );
 
                 return;
             }
@@ -384,8 +421,8 @@ export class Setup {
         );
         await this.terminal.print(
             [
-                this.terminal.event("Uninstalled", "done", "Destack"),
-                this.terminal.hint("kept", `user state at ${this.home.directory}`),
+                this.terminal.line("done", "Destack uninstalled"),
+                `${this.terminal.isTerminal ? INDENT : ""}Your files stay in ${this.home.directory}.`,
             ].join("\n"),
         );
     }
@@ -614,13 +651,6 @@ export class Setup {
             force: true,
         });
     }
-}
-
-/** Render a distribution after staging: up to date, or a release ready to restart into. */
-function render(row: DistributionRow): string {
-    return row.staged === null
-        ? `Destack ${row.installed} is up to date.`
-        : `Destack ${row.staged} is ready to restart into.`;
 }
 
 /** Write bytes as whole megabytes. */

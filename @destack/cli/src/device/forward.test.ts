@@ -237,7 +237,5 @@ test("run a command again only where no daemon took it", async () => {
     const refused = await openForwarding(failFetch("ConnectionRefused"));
     const broken = await openForwarding(failFetch("ECONNRESET"));
     expect(await DaemonClient.run(["tasks"], refused.environment)).toBe(undefined);
-    await expect(DaemonClient.run(["tasks"], broken.environment)).rejects.toThrow(
-        new Error("the connection failed"),
-    );
+    expect(await DaemonClient.run(["tasks"], broken.environment)).toBe(1);
 });

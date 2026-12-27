@@ -1,12 +1,9 @@
 import { expect, test } from "@destack/test";
-import type { Terminal } from "../terminal/index.ts";
+import { TestCli } from "../test/cli.ts";
 import { renderStatus } from "./status.ts";
 
-/** Plain terminal stub that returns text unstyled. */
-const PLAIN: Pick<Terminal, "isTerminal" | "style"> = {
-    isTerminal: false,
-    style: (_kind, text) => text,
-};
+/** The output of a program. */
+const PLAIN = TestCli.terminal();
 
 test("render stopped, signed-out, and active status snapshots", () => {
     // render a stopped machine snapshot

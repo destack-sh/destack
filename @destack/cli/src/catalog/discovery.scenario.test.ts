@@ -81,6 +81,7 @@ test("list the commands on a computer nobody signed in on", async () => {
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     await terminal.run(["logout"]);
+    const enrolled = await terminal.run(["--help"]);
     const { loopback } = terminal.device;
     const connect = loopback.connection.bind(loopback);
     vi.spyOn(loopback, "connection").mockImplementation((path, scope, partition) => {
@@ -93,25 +94,28 @@ test("list the commands on a computer nobody signed in on", async () => {
 
     // print the help, the first line a person runs
     const { version } = import.meta.destack.package;
-    expect(await terminal.run(["--help"])).toEqual({
+    const page = {
         code: 0,
         error: "",
         output: [
-            `Destack ${version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
+            `     Destack   ${version}   Not signed in`,
             "",
-            "Usage: destack <command>",
+            "     Account",
+            "     login     Sign in",
+            "     status    Show your account and computer",
+            "     setting   Change settings",
             "",
-            "  you       login  logout  whoami  status  mcp  self  completion",
-            "  spaces    switch  search  batch",
-            "  apps      open",
-            "  share     invitations",
-            "  build     new  add  remove  upgrade  dev  check  fix  test  build  publish",
-            "            git",
-            "  settings  setting",
-            "",
-            "  -h, --help              Show help",
+            "     Package",
+            "     new       Create a package",
+            "     dev       Develop a package",
+            "     test      Test a package",
+            "     publish   Publish a package",
             "",
         ].join("\n"),
+    };
+    expect({ enrolled, refused: await terminal.run(["--help"]) }).toEqual({
+        enrolled: page,
+        refused: page,
     });
 });
 

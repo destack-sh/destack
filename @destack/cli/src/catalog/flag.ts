@@ -24,47 +24,42 @@ import { CliError } from "../error/index.ts";
 export const LIST_OPTIONS = {
     where: {
         type: "string",
-        description: "A filter the rows meet, such as 'status = open AND due < @friday'",
-        argument: "filter",
+        description: "Filter",
+        example: '"status = open"',
     },
     sort: {
         type: "string",
-        description: "The fields the rows sort by, a minus first for descending",
-        argument: "fields",
+        description: "Order",
+        example: "-due",
     },
-    limit: { type: "string", description: "The most rows to show", argument: "count" },
+    limit: { type: "string", description: "Number of objects", example: "20" },
     fields: {
         type: "string",
-        description: "The fields to show, comma separated",
-        argument: "fields",
+        description: "Columns",
+        example: "title,due",
     },
-    watch: { type: "boolean", description: "Follow the rows as they change" },
+    watch: { type: "boolean", description: "Follow changes" },
     phase: {
         type: "string",
-        description: "The lifecycle phase whose rows alone it lists: trashed, archived or template",
-        argument: "phase",
+        example: "archived",
     },
     layout: {
         type: "string",
-        description:
-            "The layout to show by name or title: one of the type's or one the space saved",
-        argument: "name",
+        example: "active",
     },
     display: {
         type: "string",
-        description: "How to draw the layout, one of the type's displays, such as board",
-        argument: "kind",
+        example: "board",
     },
     group: {
         type: "string",
-        description:
-            "The fields to group the layout's objects by, outer first, such as status,assignee",
-        argument: "fields",
+        description: "Groups",
+        example: "status,assignee",
     },
     save: {
         type: "string",
-        description: "Save what is shown as a layout of the space, such as 'Due this week'",
-        argument: "title",
+        description: "New layout",
+        example: '"Due this week"',
     },
 } as const;
 
@@ -72,8 +67,7 @@ export const LIST_OPTIONS = {
 export const SEARCH_OPTION = {
     search: {
         type: "string",
-        description: "The words the rows' text contains, such as 'launch notes'",
-        argument: "text",
+        example: '"launch notes"',
     },
 } as const;
 
@@ -81,8 +75,8 @@ export const SEARCH_OPTION = {
 export const INPUT_OPTION = {
     input: {
         type: "string",
-        description: "The method's input as a JSON object, - for stdin, @path for a file",
-        argument: "json",
+        description: "JSON input",
+        example: "@file",
     },
 } as const;
 
@@ -90,8 +84,8 @@ export const INPUT_OPTION = {
 export const REVISION_OPTION = {
     revision: {
         type: "string",
-        description: "The revision the change expects, refused once the object moved past it",
-        argument: "integer",
+        description: "Expected revision",
+        example: "12",
     },
 } as const;
 
@@ -99,8 +93,7 @@ export const REVISION_OPTION = {
 export const PROPERTY_OPTION = {
     property: {
         type: "strings",
-        description: "A property's value by name, such as 'Cost=12', null for none",
-        argument: "name=value",
+        example: "Cost=12",
     },
 } as const;
 
@@ -139,19 +132,20 @@ export class CommandFlagSet {
         const options: Record<string, CommandOption> = {};
         for (const flag of CommandFlagSet.#own(set).flags) {
             // describe the flag, which repeats for each passage of a text
-            const { description, argument } = flag.usage(TERMINAL_SOURCE);
+            const description = labelOf(flag);
+            const example = exampleOf(flag);
             const type = set.requirement === "replacements" ? "strings" : "string";
             options[flag.name] =
-                argument === undefined
-                    ? { type: "boolean", description, isNegatable: true }
-                    : { type, description, argument };
+                example === undefined
+                    ? { type: "boolean", ...description, isNegatable: true }
+                    : { type, ...description, example };
 
             // offer rich text from a file too
             if (isRichText(flag)) {
                 options[fileOption(flag)] = {
                     type,
-                    description: `The file to read --${flag.name} from, - for stdin`,
-                    argument: "path",
+                    description: "Markdown file",
+                    example: "notes.md",
                 };
             }
         }
@@ -523,5 +517,53 @@ export class ListOptions {
         }
 
         return column;
+    }
+}
+
+/** Read a flag's label where its name does not say it. */
+function labelOf({ name, label }: Flag): Pick<CommandOption, "description"> {
+    const written = label === undefined ? name : TERMINAL_SOURCE.render(label);
+    const isSaid = written.toLowerCase().replaceAll(" ", "-") === name;
+
+    return isSaid ? {} : { description: TERMINAL_SOURCE.capitalize(written) };
+}
+
+/** Write a value a flag takes, none for a yes or no. */
+function exampleOf({ type, isFile }: Flag): string | undefined {
+    switch (type.kind) {
+        case "boolean":
+            return undefined;
+        case "choice":
+            return Flag.words(type.choices, TERMINAL_SOURCE).join("|");
+        case "object":
+            return "id";
+        case "time":
+        case "date":
+            return "@tomorrow";
+        case "duration":
+            return '"1h 30m"';
+        case "person":
+            return "@nora";
+        case "number":
+            return "12";
+        case "fields":
+            return "title,due";
+        case "email":
+            return "nora@example.com";
+        case "url":
+            return "https://example.com";
+        case "phone":
+            return "+41441234567";
+        case "language":
+            return "de";
+        case "zone":
+            return "Europe/Zurich";
+        case "json":
+        case "struct":
+        case "variant":
+            return isFile ? "photo.jpg" : "json";
+        case "text":
+        case "message":
+            return "text";
     }
 }

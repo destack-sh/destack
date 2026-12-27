@@ -47,9 +47,11 @@ export function counted(rows: unknown): number {
     return schema.array(Run).parse(rows).length;
 }
 
-/** Write the JSON line a failure prints on standard error. */
-export function failure(code: string, message: string): string {
-    return `${JSON.stringify({ error: { code, message, causes: [] } })}\n`;
+/** Write the JSON line a failure prints on standard error, with the command that helps. */
+export function failure(code: string, message: string, next?: string): string {
+    const help = next === undefined ? {} : { next };
+
+    return `${JSON.stringify({ error: { code, message, causes: [], ...help } })}\n`;
 }
 
 /** Write the JSON error of a refusal with its engine reason. */

@@ -12,6 +12,7 @@ import { ScenarioSpace } from "@destack/view/scenario";
 import { launchBrowser, ScenarioOrigin } from "@destack/view/scenario/origin";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { Animation } from "../terminal/animation.ts";
 import { type CommandBody, CommandOption } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -22,8 +23,8 @@ export const checkCommand: CommandBody = {
     options: {
         since: {
             type: "string",
-            description: "Lint only the modules changed since a commit",
-            argument: "commit",
+            description: "Start commit",
+            example: "main",
         },
     },
     isJson: true,
@@ -31,10 +32,12 @@ export const checkCommand: CommandBody = {
         // check the package with the toolchain it pins
         const project = await context.project(present(directory, "the package argument"));
         const since = typeof options["since"] === "string" ? options["since"] : undefined;
-        const checked = await project.check(since === undefined ? {} : { since });
+        const checked = await Animation.during("Checking the package", json, context, () =>
+            project.check(since === undefined ? {} : { since }),
+        );
 
         // print every diagnostic, refusing a package with any
-        await report(checked, "Checked", json, context);
+        await report(checked, "No problems found", json, context);
     },
 };
 
@@ -46,8 +49,12 @@ export const fixCommand: CommandBody = {
         // fix the package with the toolchain it pins
         const project = await context.project(present(directory, "the package argument"));
 
+        const fixed = await Animation.during("Fixing the package", json, context, () =>
+            project.fix(),
+        );
+
         // print what is left to fix by hand, refusing a package with any
-        await report(await project.fix(), "Fixed", json, context);
+        await report(fixed, "Package fixed", json, context);
     },
 };
 
@@ -55,8 +62,7 @@ export const fixCommand: CommandBody = {
 export const testCommand: CommandBody = {
     commands: {
         trace: {
-            description:
-                "Summarize a test run's telemetry: statements and passes by owner, against a baseline",
+            description: "Summarize telemetry",
             load: async (context) =>
                 (await context.module(() => import("./trace.ts"))).traceCommand,
         },
@@ -66,67 +72,58 @@ export const testCommand: CommandBody = {
     options: {
         tier: {
             type: "string",
-            description: "The tiers to run, comma separated: unit, scenario, bench",
-            argument: "tiers",
+            example: "unit,scenario",
         },
         database: {
             type: "string",
-            description: "The one database to run against: sqlite or postgresql",
-            argument: "database",
+            example: "sqlite",
         },
         grep: {
             type: "string",
-            description: "Run the tests whose full name matches the pattern",
-            argument: "pattern",
+            description: "Test name",
+            example: '"send mail"',
         },
-        list: { type: "boolean", description: "List the tests instead of running them" },
-        watch: { type: "boolean", description: "Run the tests again on each change" },
+        list: { type: "boolean", description: "List tests" },
+        watch: { type: "boolean", description: "Follow changes" },
         open: {
             type: "boolean",
-            description:
-                "Keep the run up, playing again on each change, and print where its pages answer",
+            description: "Keep the pages open",
         },
         observe: {
             type: "string",
-            description:
-                "Read observations after each step, by file name, comma separated: markup.html, screenshot.png, focused",
-            argument: "observations",
+            description: "Observations",
+            example: "screenshot.png",
         },
         matrix: {
             type: "strings",
-            description:
-                "Play each scenario across a global's values, every combination a cell: theme.name=destack,enceladus",
-            argument: "axis",
+            description: "Variants",
+            example: "theme.appearance=light,dark",
         },
         update: {
             type: "boolean",
-            description: "Write the snapshots the tests compare against anew",
+            description: "Update snapshots",
         },
         profile: {
             type: "boolean",
-            description:
-                "Save CPU profiles of each scenario's start and steps beside its observations",
+            description: "Save CPU profiles",
         },
         universe: {
             type: "string",
-            description:
-                "Play the view scenarios in a universe by its origin, in the space of --space, signed in by --as with a code from --mail",
-            argument: "origin",
+            example: "https://destack.app",
         },
         as: {
             type: "string",
-            description: "The email of the person a universe's scenarios sign in as",
-            argument: "email",
+            description: "Account",
+            example: "you@example.com",
         },
         mail: {
             type: "string",
-            description:
-                "The file a local universe keeps its printed mail in, for the sign-in code",
-            argument: "file",
+            description: "Sign-in mail",
+            example: "mail.log",
         },
         cold: {
             type: "boolean",
-            description: "Run in a new browser instead of a running Destack machine's",
+            description: "Start a new browser",
         },
     },
     async run({ arguments: { package: directory }, rest, options }, context) {
@@ -228,14 +225,16 @@ async function runDirectBrowserScenarios(options: {
         );
         const compilers = owned.use(await CompilerPool.open(store, () => context.toolchain()));
         const { origin } = owned.use(
-            await ScenarioOrigin.open({
-                root: options.directory,
-                store,
-                compilers,
-                environment: context.environment,
-                isEager: true,
-                ...(scenarios === undefined ? {} : { scenarios }),
-            }),
+            await Animation.during("Building the scenarios", false, context, () =>
+                ScenarioOrigin.open({
+                    root: options.directory,
+                    store,
+                    compilers,
+                    environment: context.environment,
+                    isEager: true,
+                    ...(scenarios === undefined ? {} : { scenarios }),
+                }),
+            ),
         );
 
         // open a browser when no machine runs one
@@ -364,7 +363,7 @@ function testMode(options: Readonly<Record<string, unknown>>): TestMode {
 /** Print a check's or fix's diagnostics, then refuse a package that has any. */
 async function report(
     checked: CheckResult,
-    verb: "Checked" | "Fixed",
+    sentence: string,
     json: boolean,
     context: CommandContext,
 ): Promise<void> {
@@ -377,7 +376,7 @@ async function report(
         return `${each.filename}${place}  ${each.code ?? each.severity}  ${each.message}`;
     });
     const { terminal } = context;
-    const clean = terminal.event(verb, "done", "no diagnostics");
+    const clean = terminal.line("done", sentence);
     await terminal.print(
         json ? JSON.stringify(checked) : diagnostics.length === 0 ? clean : lines.join("\n"),
     );

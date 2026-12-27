@@ -23,7 +23,7 @@ const SELECTING_VARIABLES = [
 export const gitCommand: CommandBody = {
     commands: {
         setup: {
-            description: "Register destack as git's credential helper, as gh auth setup-git does",
+            description: "Set up git",
             async run(_call, context) {
                 // replace any other helper of the universe's origin, which serves every repository, with this program
                 const { universe } = await context.session();
@@ -37,7 +37,7 @@ export const gitCommand: CommandBody = {
             },
         },
         credential: {
-            description: "Answer git's credential requests with your tokens",
+            description: "Give git your credentials",
             arguments: [{ name: "operation", usage: "get|store|erase" }],
             isHidden: true,
             async run({ arguments: { operation } }, context) {

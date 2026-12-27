@@ -1,3 +1,6 @@
+import { Animation } from "../terminal/animation.ts";
+import { INDENT, MARGIN } from "../terminal/terminal.ts";
+import { argument, type Message, t } from "@destack/locale";
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { MachineError } from "@destack/machine/error";
@@ -21,13 +24,14 @@ import { Interrupt } from "../command/failure.ts";
 import { PackageSpecifier } from "../catalog/specifier.ts";
 import { Release } from "@destack/registry/object";
 
+/** The sentence of a build. */
+const BUILT = t`“${argument("name")}” built`;
+
 /** The option selecting the outputs a build builds. */
 const OUTPUTS_OPTION = {
     outputs: {
         type: "string",
-        description:
-            "The outputs to build, comma separated, every output the package implies by default",
-        argument: "names",
+        example: "browser,server",
     },
 } as const;
 
@@ -43,11 +47,11 @@ type BuildVersion =
 export const devCommand: CommandBody = {
     commands: {
         list: {
-            description: "List active warm checkouts on this computer",
+            description: "List running checkouts",
             load: async () => devListCommand,
         },
         stop: {
-            description: "Stop a warm checkout's scenario server on this computer",
+            description: "Stop a running checkout",
             load: async () => devStopCommand,
         },
     },
@@ -62,12 +66,12 @@ export const devCommand: CommandBody = {
     options: {
         fork: {
             type: "boolean",
-            description: "Develop the package in a fork in your own account",
+            description: "Work in a fork",
         },
         debounce: {
             type: "string",
-            description: "How long saves stay quiet before a sync, in milliseconds",
-            argument: "milliseconds",
+            description: "Delay in milliseconds",
+            example: "200",
         },
     },
     isJson: true,
@@ -101,12 +105,7 @@ export const devCommand: CommandBody = {
             await terminal.print(
                 json
                     ? JSON.stringify(warm)
-                    : terminal.event(
-                          "Developing",
-                          "running",
-                          `scenarios '${warm.installation}' ${warm.previewUrl}`,
-                          `${manifest.package.name} from checkout '${warm.directory}' · live on each save`,
-                      ),
+                    : terminal.line("running", developing(manifest.package.name), warm.previewUrl),
             );
 
             return;
@@ -185,36 +184,41 @@ export const devCommand: CommandBody = {
               })
             : undefined;
 
-        // print the installation's address and scenario preview URL when available
+        // read the installation's address
         const session = await context.session();
         const universe = await session.credential.issuer.universe();
         const address = await context.spaceAddress(spaceId);
         const url = universe.installation({ ...SpaceAddress.origin(address), name }, place.url);
-        const detail =
-            warm === undefined
-                ? `${checkout.package.name} from checkout '${checkout.path}' · live on each save, in this computer's sandbox`
-                : `${checkout.package.name} from checkout '${checkout.path}' · scenarios ${warm.previewUrl}`;
-        await terminal.print(
-            json
-                ? JSON.stringify({
-                      id,
-                      space: spaceId,
-                      name,
-                      url,
-                      ...(warm === undefined ? {} : { scenarios: warm.previewUrl }),
-                      checkout: checkout.id,
-                      machine: checkout.machine,
-                      package: checkout.package.name,
-                      directory: checkout.path,
-                  })
-                : terminal.event("Developing", "running", `installation '${name}' ${url}`, detail),
-        );
+
+        // tell a program what starts, and a person once it runs
+        const started = json
+            ? JSON.stringify({
+                  id,
+                  space: spaceId,
+                  name,
+                  url,
+                  ...(warm === undefined ? {} : { scenarios: warm.previewUrl }),
+                  checkout: checkout.id,
+                  machine: checkout.machine,
+                  package: checkout.package.name,
+                  directory: checkout.path,
+              })
+            : terminal.line("running", developing(checkout.package.name), url);
+        if (json || !terminal.isTerminal) {
+            await terminal.print(started);
+        }
 
         // wait until it runs
         const installations = await context.replica({ space: spaceId }, { type: installation });
         await new ObjectWatch(installation, installations, id, context).settle(false, json);
         if (!json) {
-            await terminal.print(terminal.event("Ready", "done", `installation '${name}'`));
+            const ready = { ...t`“${argument("name")}” is ready`, values: { name } };
+            const scenarios = warm === undefined ? [] : [`Scenarios at ${warm.previewUrl}`];
+            const lines = [
+                terminal.line("done", ready, url),
+                ...scenarios.map((line) => (terminal.isTerminal ? `${INDENT}${line}` : line)),
+            ];
+            await terminal.print(lines.join("\n"));
         }
     },
 };
@@ -233,7 +237,7 @@ const devListCommand: CommandBody = {
             return;
         }
         if (entries.length === 0) {
-            await terminal.print(terminal.event("Developing", "done", "no warm checkouts"));
+            await terminal.print(`${terminal.isTerminal ? INDENT : ""}No running checkouts`);
 
             return;
         }
@@ -248,7 +252,7 @@ const devListCommand: CommandBody = {
 const devStopCommand: CommandBody = {
     arguments: [{ name: "target", isDirectory: true, usage: "./directory" }],
     options: {
-        all: { type: "boolean", description: "Stop every warm checkout on this computer" },
+        all: { type: "boolean", description: "Stop every checkout" },
     },
     isJson: true,
     async run({ arguments: { target }, options, isJson: json }, context) {
@@ -260,13 +264,12 @@ const devStopCommand: CommandBody = {
         await terminal.print(
             json
                 ? JSON.stringify({ stopped })
-                : terminal.event(
-                      "Stopped",
-                      "done",
-                      stopped.length === 0
-                          ? "no matching warm checkouts"
-                          : `${stopped.length} warm checkout${stopped.length === 1 ? "" : "s"}`,
-                  ),
+                : stopped.length === 0
+                  ? `${terminal.isTerminal ? INDENT : ""}No running checkouts`
+                  : terminal.line(
+                        "done",
+                        `${stopped.length} ${stopped.length === 1 ? "checkout" : "checkouts"} stopped`,
+                    ),
         );
     },
 };
@@ -288,7 +291,7 @@ export const buildCommand: CommandBody = {
         await context.terminal.print(
             json
                 ? JSON.stringify(built)
-                : context.terminal.event("Built", "done", `build '${built.image}'`),
+                : context.terminal.line("done", { ...BUILT, values: { name: built.package.name } }),
         );
     },
 };
@@ -299,15 +302,14 @@ export const publishCommand: CommandBody = {
     isJson: true,
     options: {
         ...OUTPUTS_OPTION,
-        yes: { type: "boolean", description: "Allow the account's home to publish as you" },
+        yes: { type: "boolean", description: "Skip questions" },
         dirty: {
             type: "boolean",
-            description:
-                "Publish the uncommitted working tree, as a commit on no branch, whatever its branch is at",
+            description: "Include uncommitted changes",
         },
         channel: {
             type: "string",
-            description: "Move this channel to the releases, latest by default",
+            example: "latest",
         },
     },
     async run({ arguments: { package: directory }, options, isJson: json }, context) {
@@ -356,10 +358,13 @@ async function publish(
         await context.terminal.print(
             json
                 ? JSON.stringify(published)
-                : context.terminal.event(
-                      "Unchanged",
+                : context.terminal.line(
                       "done",
-                      `release '${read.package.name}@${newest.version}'`,
+                      {
+                          ...t`“${argument("name")}” has no changes to publish`,
+                          values: { name: read.package.name },
+                      },
+                      newest.version,
                   ),
         );
 
@@ -368,10 +373,10 @@ async function publish(
 
     // print each release, its dependencies before it
     const lines = published.releases.map((release) =>
-        context.terminal.event(
-            "Published",
+        context.terminal.line(
             "done",
-            `release '${release.package.name}@${release.package.version}'`,
+            { ...t`“${argument("name")}” published`, values: { name: release.package.name } },
+            release.package.version,
         ),
     );
     await context.terminal.print(json ? JSON.stringify(published) : lines.join("\n"));
@@ -444,8 +449,19 @@ async function follow(
     const stack = await context.replica({ space }, { build: stackObject.build });
     using interrupt = new Interrupt(context.environment.process);
 
-    // show each phase until the build finishes
-    const live = context.terminal.live(json);
+    // draw it moving for a person until it finishes
+    const { terminal } = context;
+    const { isTerminal } = terminal;
+    const live = terminal.live(json);
+    await using animation = new Animation(live, context.environment.clock, (ticks) => ({
+        text: `${MARGIN}${terminal.mark("running", ticks)}${MARGIN}Building the app`,
+        isMoving: true,
+    }));
+    if (isTerminal && !json) {
+        animation.show();
+    }
+
+    // tell a program each phase
     try {
         for await (const row of stack.build
             .findFirst({ scope: space, where: { id } })
@@ -453,8 +469,12 @@ async function follow(
             // show each state, and end once the build finished
             if (row !== undefined) {
                 const current = stackObject.Build.of(row);
-                await live.show(json ? JSON.stringify(current) : render(current));
+                if (json || !isTerminal) {
+                    await live.show(json ? JSON.stringify(current) : render(current));
+                }
                 if (stackObject.Build.isFinished(current)) {
+                    await animation.clear();
+
                     return current;
                 }
             }
@@ -484,4 +504,9 @@ function render(current: stackObject.Build): string {
     else {
         return `Build ${current.state}`;
     }
+}
+
+/** Say that a package's changes show as they are saved. */
+function developing(name: string): Message {
+    return { ...t`Developing “${argument("name")}”`, values: { name } };
 }

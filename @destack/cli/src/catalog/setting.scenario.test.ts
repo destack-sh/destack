@@ -34,11 +34,7 @@ test("set and complete device settings", async () => {
         .json()
         .parse(JSON.parse(await output(terminal, [...setting, "--scope", "device"])));
 
-    const flags = [
-        "--scope\tWhere the value is placed: account, space or device",
-        "--help\tShow help",
-        "--json\tPrint JSON",
-    ];
+    const flags = ["--scope\taccount, space, device", "--help\tShow help", "--json\tPrint JSON"];
     expect({
         completed: [toggle.output, completed.output],
         set,
@@ -69,7 +65,7 @@ test("set and complete device settings", async () => {
 
 test("show effective settings", async () => {
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     await output(terminal, ["setting", "autostart", "set", "false", "--scope", "device"]);
 
     // read the effective value as JSON, on a terminal and through a pipe
@@ -93,7 +89,7 @@ test("show effective settings", async () => {
         piped: piped.output,
     }).toEqual({
         resolved: [false, ["device"], ["default"]],
-        shown: "false\n  from  device\n  over  default\n",
+        shown: "     Open at login   Off\n     From            This computer\n     Instead of      Default\n",
         piped: "false\n",
     });
 });

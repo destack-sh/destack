@@ -88,40 +88,21 @@ test("share a space", async () => {
         leave: [leave.code, leave.error],
         left: [left.code, left.output, left.error],
     }).toEqual({
-        own: [
-            0,
-            [
-                "yes  you can write space desk",
-                `     ├─ ✓ owner on user ${world.owner.email}`,
-                `     ├─ ✓ owner on account ${world.owner.handle}`,
-                `     ├─ ✓ Owner role on account ${world.owner.handle}`,
-                "     └─ ✗ signed-in role on universe  the role does not grant it",
-                "",
-            ].join("\n"),
-        ],
+        own: [0, ["You can write “desk”", "     As its owner", ""].join("\n")],
         other: [
             0,
             [
-                `no  ${OTHER_EMAIL} cannot read space desk`,
-                "others  have it as owner, machine, home, Owner role, Viewer role, Commenter role, Editor role",
+                `“${OTHER_EMAIL}” cannot read “desk”`,
+                "     Needs the role owner, viewer, commenter, or editor",
                 "",
             ].join("\n"),
         ],
-        signUp: [0, `Sent  a code to '${OTHER_EMAIL}'\n`],
+        signUp: [0, `We sent a code to ${OTHER_EMAIL}\n`],
         invitations: [0, "", [invitation.id]],
         accept: [0, ""],
         after: [],
-        desk: [
-            0,
-            [
-                "yes  you can write space desk",
-                "     ├─ ✓ Editor role",
-                "     └─ ✗ signed-in role on universe  the role does not grant it",
-                "",
-            ].join("\n"),
-            "",
-        ],
-        switch: [1, `Switched  to space '${terminal.address("desk")}'\n`, ""],
+        desk: [0, ["You can write “desk”", "     As its editor", ""].join("\n"), ""],
+        switch: [1, `Switched to “${terminal.address("desk")}”\n`, ""],
         leave: [0, ""],
         left: [
             1,
@@ -205,59 +186,36 @@ test("create and share an agent", async () => {
     }).toEqual({
         created: [0, ""],
         listed: [0, `Writer\t${id}\n`],
-        own: [
-            0,
-            [
-                "yes  you can impersonate agent Writer",
-                `     ├─ ✓ owner on user ${world.owner.email}`,
-                `     ├─ ✓ owner on account ${world.owner.handle}`,
-                `     ├─ ✓ Owner role on account ${world.owner.handle}`,
-                "     └─ ✗ signed-in role on universe  the role does not grant it",
-                "",
-            ].join("\n"),
-        ],
+        own: [0, ["You can impersonate “Writer”", "     As its owner", ""].join("\n")],
         before: [
             0,
             [
-                `no  ${handle} cannot impersonate agent Writer`,
-                "     └─ ✗ signed-in role on universe  the role does not grant it",
-                "others  have it as owner",
+                `“${handle}” cannot impersonate “Writer”`,
+                "     Needs the role owner or editor",
                 "",
             ].join("\n"),
         ],
-        shared: [0, `Done  share agent 'Writer' @${other.handle}\n`, ""],
-        viewers: [
-            0,
-            VIEWER_EMAILS.map((email) => `Done  share agent 'Writer' ${email}\n`).join(""),
-            "",
-        ],
+        shared: [0, `“Writer” shared @${other.handle}\n`, ""],
+        viewers: [0, VIEWER_EMAILS.map((email) => `“Writer” shared ${email}\n`).join(""), ""],
         viewing: VIEWER_EMAILS.map((email) =>
-            [`yes  ${email} can read agent Writer`, "     └─ ✓ Viewer role", ""].join("\n"),
+            [`“${email}” can read “Writer”`, "     As its viewer", ""].join("\n"),
         ),
         unshared: [
             0,
-            `Done  unshare agent 'Writer' ${VIEWER_EMAILS[0]}\n`,
+            `Access to “Writer” removed ${VIEWER_EMAILS[0]}\n`,
             "",
             [
-                `no  ${VIEWER_EMAILS[0]} cannot read agent Writer`,
-                "others  have it as owner, Owner role, Viewer role, Commenter role, Editor role",
+                `“${VIEWER_EMAILS[0]}” cannot read “Writer”`,
+                "     Needs the role owner, viewer, commenter, or editor",
                 "",
             ].join("\n"),
         ],
-        after: [
-            0,
-            [
-                `yes  ${handle} can impersonate agent Writer`,
-                "     ├─ ✓ Editor role",
-                "     └─ ✗ signed-in role on universe  the role does not grant it",
-                "",
-            ].join("\n"),
-        ],
+        after: [0, [`“${handle}” can impersonate “Writer”`, "     As its editor", ""].join("\n")],
         reads: [
             0,
             [
-                `no  ${id} cannot read space desk`,
-                "others  have it as owner, machine, home, Owner role, Viewer role, Commenter role, Editor role",
+                `“${id}” cannot read “desk”`,
+                "     Needs the role owner, viewer, commenter, or editor",
                 "",
             ].join("\n"),
         ],
