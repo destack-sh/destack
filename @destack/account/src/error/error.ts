@@ -33,6 +33,7 @@ export const AccountError = defineErrorFamily({
         DOMAIN_EXISTS: {},
         FACTOR_EXISTS: {},
         HANDLE_EXISTS: { description: t`The handle is taken. Choose another.` },
+        SPACE_EXISTS: {},
 
         // conflict
         ATTEMPT_CONFLICT: {

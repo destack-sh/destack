@@ -101,6 +101,73 @@ function placements(fixture: TestAccount, person: TestPerson) {
         .orderBy(placement.table.spaceId);
 }
 
+/** Create a person's sandbox space on a machine. */
+function createSandbox(person: TestPerson, machineId: Identifier<"machine">) {
+    return person.client(accountPackage).space.create({
+        accountId: person.account,
+        name: "sandbox",
+        title: "Sandbox",
+        machine: machineId,
+        role: "sandbox",
+    });
+}
+
+test("number the sandbox of each computer of a person", async () => {
+    // enroll two computers with alike names, and one of them again as a new machine
+    await using fixture = await TestAccount.open();
+    const person = await fixture.signIn("person@example.com");
+    const names = ["florians-macbook-pro", "florians-macbook-air", "florians-macbook-pro"];
+    const created: string[] = [];
+    for (const name of names) {
+        const { machineId } = await fixture.enroll(person.account, person, { name });
+        created.push((await createSandbox(person, machineId)).name);
+    }
+
+    // expect a space for each computer, and a refusal for a taken name a person picks
+    expect({
+        created,
+        picked: await refusal(create(fixture, person, "sandbox")),
+    }).toEqual({
+        created: ["sandbox", "sandbox-2", "sandbox-3"],
+        picked: ["CONFLICT", "NAME_EXISTS", "'name' already exists"],
+    });
+});
+
+test("refuse a second sandbox on a machine", async () => {
+    // create two at once on one machine
+    await using fixture = await TestAccount.open();
+    const person = await fixture.signIn("person@example.com");
+    const { machineId } = await fixture.enroll(person.account, person);
+    const outcomes = await Promise.all([
+        refusal(createSandbox(person, machineId)),
+        refusal(createSandbox(person, machineId)),
+    ]);
+
+    // read the one that was created
+    const rows = await fixture.database
+        .select({ id: space.table.id, name: space.table.name })
+        .from(space.table)
+        .where(eq(space.table.role, "sandbox"));
+    const [row] = rows;
+
+    // expect one space and one refusal
+    expect({
+        names: rows.map((each) => each.name),
+        outcomes: outcomes.toSorted((left, right) => String(left).localeCompare(String(right))),
+    }).toEqual({
+        names: ["sandbox"],
+        outcomes: [["CONFLICT", "SPACE_EXISTS", `space '${row?.id}' already exists`], "done"],
+    });
+
+    // create it again once the first is deleted
+    const elevated = await fixture.elevate(person);
+    await elevated.client(accountPackage).space.delete({
+        accountId: person.account,
+        id: present(row, "the sandbox").id,
+    });
+    expect(await refusal(createSandbox(person, machineId))).toBe("done");
+});
+
 test("place a new space", async () => {
     // let a person create spaces in their personal account, with their machine enrolled in it
     await using fixture = await TestAccount.open();

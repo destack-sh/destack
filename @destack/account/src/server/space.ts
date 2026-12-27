@@ -26,6 +26,7 @@ import {
     SERVE_CONTROLLER,
     Space,
     space,
+    type SpaceRole,
 } from "../object/space.ts";
 import type { Installations } from "../object/installations.ts";
 import { AccountError } from "../error/error.ts";
@@ -135,22 +136,19 @@ async function create(
     const { crypto } = context.environment;
     const target = await pickMachine(context, crypto, accountId, spaceId, requested);
 
-    // refuse a local or sandbox space anywhere but on the self-hosted machine it stays on
-    const host =
-        target === undefined
-            ? undefined
-            : await context.read(machine.table).findFirst({ where: { id: target } });
-    if (role !== undefined && role !== "regular" && host?.kind !== "self") {
-        throw AccountError.of(
-            "MACHINE_INVALID",
-            `role '${role}' is invalid: must name the self-hosted machine the space stays on`,
-        );
+    // create a machine's local or sandbox space once, under a free name
+    const { name: preferred } = context.input;
+    let name = preferred;
+    if (role !== undefined && role !== "regular") {
+        await requireRoleFree(context, accountId, target, role);
+        name = await Space.uniqueName(context, accountId, preferred);
     }
+
     // store the hue its id picks when the caller picks no color
     const color = context.input.color ?? Hue.of(context.id);
     const created = await next(
         context.with({
-            input: { ...context.input, color, installations },
+            input: { ...context.input, name, color, installations },
         }),
     );
 
@@ -171,6 +169,41 @@ async function create(
     }
 
     return created;
+}
+
+/** Refuse a role but on a self-hosted machine without a live space of it in the account. */
+async function requireRoleFree(
+    reader: Pick<Snapshot, "read">,
+    accountId: Identifier<"account">,
+    machineId: Identifier<"machine"> | undefined,
+    role: SpaceRole,
+): Promise<void> {
+    // refuse any machine but a self-hosted one, where the space stays
+    const host =
+        machineId === undefined
+            ? undefined
+            : await reader.read(machine.table).findFirst({ where: { id: machineId } });
+    if (host?.kind !== "self") {
+        throw AccountError.of(
+            "MACHINE_INVALID",
+            `role '${role}' is invalid: must name the self-hosted machine the space stays on`,
+        );
+    }
+
+    // refuse a second space of the role on the machine
+    const placements = await reader
+        .read(placement.table)
+        .findMany({ where: { scope: accountId, machine: { id: host.id } } });
+    const existing = await reader.read(space.table).findFirst({
+        where: {
+            id: { in: placements.map((each) => each.space.id) },
+            role,
+            deletedAt: { isNull: true },
+        },
+    });
+    if (existing !== undefined) {
+        throw AccountError.of("SPACE_EXISTS", `space '${existing.id}' already exists`);
+    }
 }
 
 /** Update a space, deciding its placement again when its tenancy changes. */

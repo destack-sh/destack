@@ -50,9 +50,9 @@ export const MachineName = Object.assign(Label.schema(MACHINE_NAME_LENGTH), {
         return Label.slug(name, MACHINE_NAME_LENGTH) || DEFAULT_MACHINE_NAME;
     },
 
-    /** Number a name, cut so that both fit. */
-    numbered(name: string, number: number): string {
-        return `${Label.slug(name, MACHINE_NAME_LENGTH - `-${number}`.length)}-${number}`;
+    /** Read a name, or its first numbered variant that is free. */
+    free(name: string, taken: ReadonlySet<string>): string {
+        return Label.free(name, taken, MACHINE_NAME_LENGTH);
     },
 });
 
@@ -494,15 +494,8 @@ export const Machine = {
         // read the names of the account's live machines
         const owner = account.identifier(accountId);
         const rows = await context.read(machine).findMany({ where: { scope: owner } });
-        const taken = new Set(rows.map((row) => row.name));
 
-        // number the name past the taken ones within a DNS label
-        let name = preferred;
-        for (let number = 2; taken.has(name); number++) {
-            name = MachineName.numbered(preferred, number);
-        }
-
-        return name;
+        return MachineName.free(preferred, new Set(rows.map((row) => row.name)));
     },
 
     /** Read the machine key an assertion identifies by its thumbprint, while it authenticates. */

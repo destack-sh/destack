@@ -399,6 +399,11 @@ export const SpaceName = Object.assign(Label.schema(SPACE_NAME_LENGTH), {
     slug(title: string): string {
         return Label.slug(title, SPACE_NAME_LENGTH);
     },
+
+    /** Read a name, or its first numbered variant that is free. */
+    free(name: string, taken: ReadonlySet<string>): string {
+        return Label.free(name, taken, SPACE_NAME_LENGTH);
+    },
 });
 
 /** A space's address: its account's handle, then its name unless it is the home. */

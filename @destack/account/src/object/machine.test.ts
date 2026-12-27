@@ -72,7 +72,7 @@ test("make computers' names into machine names", () => {
         "sat12-bq145_d3cf4cbb-5a1e-4d8b-93f0-0a1b2c3d4e5f.local",
         "电脑",
     ].map((given) => MachineName.slug(given));
-    const numbered = names.map((given) => MachineName.numbered(given, 12));
+    const numbered = names.map((given) => MachineName.free(given, new Set([given])));
     expect({
         names,
         numbered,
@@ -85,10 +85,10 @@ test("make computers' names into machine names", () => {
             "computer",
         ],
         numbered: [
-            "ada-s-mac-local-12",
-            "build-server-of-the-design-team-4-12",
-            "sat12-bq145-d3cf4cbb-5a1e-4d8b-93f-12",
-            "computer-12",
+            "ada-s-mac-local-2",
+            "build-server-of-the-design-team-4-a-2",
+            "sat12-bq145-d3cf4cbb-5a1e-4d8b-93f0-2",
+            "computer-2",
         ],
         refused: [],
     });

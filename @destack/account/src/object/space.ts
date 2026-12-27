@@ -5,6 +5,7 @@ import {
     defineObject,
     field,
     type KeyFields,
+    type MethodCall,
     controlled,
     shareable,
     StackTarget,
@@ -292,6 +293,18 @@ export const Space = {
             owner: principal.space.reference(Scope.universe.id, row.id),
             relationships: [served, ...open, members],
         };
+    },
+
+    /** Take a preferred space name, or its first free numbered variant in the account. */
+    async uniqueName(
+        context: Pick<MethodCall, "read">,
+        accountId: Identifier<"account">,
+        preferred: string,
+    ): Promise<string> {
+        // read the names of the account's live spaces
+        const rows = await context.read(space).findMany({ where: { scope: accountId } });
+
+        return SpaceName.free(preferred, new Set(rows.map((row) => row.name)));
     },
 
     /** List the spaces of the accounts a payer pays for: its accounts and its organizations'. */

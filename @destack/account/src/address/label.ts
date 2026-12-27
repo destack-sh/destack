@@ -29,6 +29,18 @@ export const Label = {
             .replace(/-+$/u, "");
     },
 
+    /** Read a label, or its first numbered variant that is free, cut so that both fit. */
+    free(label: string, taken: ReadonlySet<string>, length: number): string {
+        // number it past the taken ones
+        let free = label;
+        for (let number = 2; taken.has(free); number += 1) {
+            const suffix = `-${number}`;
+            free = `${Label.slug(label, length - suffix.length)}${suffix}`;
+        }
+
+        return free;
+    },
+
     /** Check a label of at most a length, as a column's condition. */
     condition(length: number): FieldCondition {
         return {
