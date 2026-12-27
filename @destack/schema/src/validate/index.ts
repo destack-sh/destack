@@ -1,5 +1,4 @@
 export {
-    array,
     base64,
     base64url,
     cidrv4,
@@ -29,7 +28,6 @@ export {
     jwt,
     keyof,
     ksuid,
-    literal,
     looseObject,
     mac,
     nanoid,
@@ -52,11 +50,13 @@ export {
     ZodType as Schema,
 } from "zod";
 export {
+    array,
     bigint,
     boolean,
     date,
     exactOptional,
     int,
+    literal,
     never,
     null,
     nullable,
