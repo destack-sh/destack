@@ -19,6 +19,7 @@ import {
     copyRequest,
     type Environment,
     type FetchOptions,
+    Once,
 } from "@destack/environment";
 import { CONNECTING_IP_HEADER, WorkerdEnvironment } from "@destack/environment/workerd";
 import { type LocalKeyring, MemoryKeychain } from "@destack/identity";
@@ -56,8 +57,8 @@ import { BuildCache, DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/inde
 const RELAY_OBJECT = "relay";
 
 // NOTE #Architecture: module state, read-only and fixed to the Worker version
-/** The releases the Worker version ships, opened once per isolate and read by its space objects. */
-let releases: Promise<BuildLayer> | undefined;
+/** The releases the Worker version ships, whose values the isolate's objects share. */
+let releases: BuildLayer | undefined;
 
 // NOTE #Architecture: module state, shared by the isolate's space objects
 /** The object types images declare, declared once per isolate for its space objects. */
@@ -181,6 +182,8 @@ export class CloudflareMachine {
     readonly issuer: string;
     /** The distribution the Worker's bundle ships. */
     readonly manifest: DistributionManifest;
+    /** The machine's own layer over the shipped releases. */
+    readonly #releases = new Once<BuildLayer>();
     /** The files of the platform's bundle the isolate answers. */
     readonly #files: BundleFiles;
 
@@ -296,16 +299,16 @@ export class CloudflareMachine {
         });
     }
 
-    /** Open the releases the Worker version ships once per isolate, read in place. */
+    /** Open the releases the Worker version ships, with the machine's own running reads. */
     releases(): Promise<BuildLayer> {
-        // open them once, forgetting an open that fails
-        const opening = releases ?? BuildLayer.assets(this.bindings.RELEASES, this.environment);
-        releases = opening;
-        opening.catch(() => {
-            releases = undefined;
-        });
+        return this.#releases.get(async () => {
+            // take the layer opened first in the isolate, whose values its objects share
+            const opened =
+                releases ?? (await BuildLayer.assets(this.bindings.RELEASES, this.environment));
+            releases ??= opened;
 
-        return opening;
+            return releases.fork();
+        });
     }
 
     /** Answer a chunk of the platform's bundle in the isolate, absent for any other request. */

@@ -145,7 +145,7 @@ export type MachineOptions = Pick<
     /** Hand an instance's socket event to its runtime, absent where the runtime keeps them. */
     readonly instances: SocketDelivery | undefined;
     /** The object types each image declares, shared by the machines of one process. */
-    readonly types: Cache<Promise<readonly ObjectType[]>>;
+    readonly types: Cache<readonly ObjectType[]>;
     /** Open the memory of the instances this machine runs in its process, by partition. */
     readonly memory?: (partition: string | undefined) => EphemeralHost;
     /** Read the machine's enrollment, through a controller's view when given. */
@@ -293,7 +293,7 @@ export class Machine {
     /** Create the cache of the object types images declare, which machines of one process share. */
     static typeCache(
         telemetry: Pick<Telemetry, "meters" | "finalizers">,
-    ): Cache<Promise<readonly ObjectType[]>> {
+    ): Cache<readonly ObjectType[]> {
         return BuildCache.typeCache(telemetry);
     }
 

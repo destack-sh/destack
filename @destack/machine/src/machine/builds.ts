@@ -191,7 +191,7 @@ export interface BuildCacheOptions {
     /** The Destack version the machine runs. */
     readonly destack: string;
     /** The shared type cache, created when omitted. */
-    readonly types?: Cache<Promise<readonly ObjectType[]>>;
+    readonly types?: Cache<readonly ObjectType[]>;
     /** The machine's telemetry scope. */
     readonly scope: TelemetryScope;
     /** The machine's directory replica. */
@@ -214,7 +214,7 @@ export class BuildCache {
     /** Create an empty type cache shared across a process or isolate. */
     static typeCache(
         telemetry: Pick<Telemetry, "meters" | "finalizers">,
-    ): Cache<Promise<readonly ObjectType[]>> {
+    ): Cache<readonly ObjectType[]> {
         return new Cache({
             name: "machine_types",
             capacity: DECLARED_IMAGES,
@@ -231,7 +231,7 @@ export class BuildCache {
     /** The Destack version the machine runs. */
     readonly destack: string;
     /** The shared declared-type cache. */
-    readonly #types: Cache<Promise<readonly ObjectType[]>>;
+    readonly #types: Cache<readonly ObjectType[]>;
     /** Cached per-digest build image metadata. */
     readonly #images: Cache<BuildImageEntry>;
     /** Cached dependency resolutions by manifest digest. */
@@ -728,15 +728,18 @@ export class BuildCache {
                 .toSorted(),
         ].join("\n");
 
-        // declare once per key
-        const declared = await this.#types.take(key, () => {
-            const declaring = this.#options.scope.span("destack.machine.types", {}, async () =>
-                ObjectTypePool.of([...KNOWN_TYPES, ...resolved]).declare(described),
-            );
-            declaring.catch(() => this.#types.delete(key));
+        // take the types declared before, else declare them once per key
+        const kept = this.#types.get(key);
+        if (kept !== undefined) {
+            this.#types.count("hit");
+        }
+        const declared =
+            kept ??
+            (await this.#options.scope.span("destack.machine.types", {}, () => {
+                const pool = ObjectTypePool.of([...KNOWN_TYPES, ...resolved]);
 
-            return declaring;
-        });
+                return this.#types.take(key, () => pool.declare(described));
+            }));
 
         return declared.filter((type) => type.package.id === root);
     }
