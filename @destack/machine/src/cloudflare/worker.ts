@@ -264,7 +264,9 @@ export class PartitionObject {
 
             // read every module of an instance's build and its dependencies, their imports resolved
             if (url.pathname === WorkloadPath.build) {
-                return Response.json(await space.runtime.modules(Bearer.require(request.headers)));
+                const archive = await space.runtime.modules(Bearer.require(request.headers));
+
+                return new Response(archive, { headers: { "content-type": "application/x-tar" } });
             }
             // call an import for a run of an export in this object
             else if (url.pathname === WorkloadPath.import) {

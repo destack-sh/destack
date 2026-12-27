@@ -1,4 +1,5 @@
 import { WorkloadPath } from "@destack/package";
+import { Tarball, TarballEntry } from "@destack/package/archive";
 import { type Environment, WebSocketClosure } from "@destack/environment";
 import type { Alarm, AlarmClock } from "@destack/db/database";
 import { WORKERD_COMPATIBILITY_DATE, WORKERD_COMPATIBILITY_FLAGS } from "@destack/package/runtime";
@@ -614,12 +615,16 @@ export class InstallationFacet {
                 `could not read the space's modules: ${response.status} '${await response.text()}'`,
             );
         }
-        const modules = schema
-            .record(schema.string(), schema.string())
-            .parse(await response.json());
 
         // type each as a module explicitly, whatever its extension, such as an npm build's .mjs
-        return Object.fromEntries(Object.entries(modules).map(([name, js]) => [name, { js }]));
+        const decoder = new TextDecoder();
+        const modules: Record<string, { readonly js: string }> = {};
+        const archive = present(response.body, "the archive of the space's modules");
+        for await (const entry of Tarball.read(archive)) {
+            modules[entry.path] = { js: decoder.decode(await TarballEntry.bytes(entry)) };
+        }
+
+        return modules;
     }
 
     /** Get a space's object, in its jurisdiction. */

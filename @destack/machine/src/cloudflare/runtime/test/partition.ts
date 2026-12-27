@@ -2,6 +2,7 @@ import { Deadline, waitAborted } from "@destack/environment";
 import { WorkerdEnvironment } from "@destack/environment/workerd";
 import { Failure } from "@destack/error";
 import { WorkloadPath } from "@destack/package";
+import { Tarball, TarballEntry } from "@destack/package/archive";
 import { schema } from "@destack/schema";
 import { CallError } from "@destack/object/error";
 import { Egress } from "@destack/object";
@@ -78,6 +79,12 @@ export class Partition {
         });
     }
 
+    /** Read the one module as an entry of an archive. */
+    async *#modules(): AsyncGenerator<TarballEntry> {
+        const { MODULE_NAME, MODULE } = this.#bindings;
+        yield TarballEntry.of(MODULE_NAME, new TextEncoder().encode(MODULE));
+    }
+
     /** Serve a facet, the space's build and its calls out. */
     async fetch(request: Request): Promise<Response> {
         // hand a request below an installation to its facet, the workloads' own calls among them
@@ -98,7 +105,7 @@ export class Partition {
                 SERVED === "" || request.headers.get("authorization") === `Bearer ${SERVED}`;
 
             return isKnown
-                ? Response.json({ [this.#bindings.MODULE_NAME]: this.#bindings.MODULE })
+                ? new Response(Tarball.stream(this.#modules()))
                 : Response.json({ message: "the instance secret is invalid" }, { status: 401 });
         }
         // call an import for a run, and refuse a call of no such run

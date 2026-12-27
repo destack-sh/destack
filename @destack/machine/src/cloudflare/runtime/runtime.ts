@@ -6,6 +6,7 @@ import { Bearer } from "@destack/access/token";
 import { Digest, type Identifier, JsonValue, present } from "@destack/schema";
 import { BuildBundle } from "@destack/build/bundle";
 import { WorkloadPath } from "@destack/package";
+import { Tarball, TarballEntry } from "@destack/package/archive";
 import type { Deriver } from "@destack/identity";
 import {
     type InstanceExit,
@@ -193,8 +194,8 @@ export class WorkerdRuntime implements Runtime {
         }
     }
 
-    /** Read a worker's modules by file name. */
-    async modules(secret: string): Promise<Record<string, string>> {
+    /** Archive a worker's modules by file name, encoding each as the archive is read. */
+    async modules(secret: string): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
         // require the build a secret proves
         const identified = this.identify(secret);
         if (identified === undefined) {
@@ -213,20 +214,28 @@ export class WorkerdRuntime implements Runtime {
                 const bundle = await this.#bundle(identified.image);
                 const { entrypoint } = InstanceSpec.entry(identified);
                 const key = WorkerdRuntime.#key(identified.build.manifest, entrypoint);
-                const modules = Object.fromEntries(await bundle.modules(key));
+                const modules = await bundle.modules(key);
 
                 // count them and their characters
-                const sources = Object.values(modules);
+                const sources = [...modules.values()];
                 span.setAttribute("destack.runtime.modules.count", sources.length);
                 span.setAttribute(
                     "destack.runtime.modules.characters",
                     sources.reduce((total, source) => total + source.length, 0),
                 );
 
-                return modules;
+                return Tarball.stream(WorkerdRuntime.#entries(modules));
             },
             { level: "info" },
         );
+    }
+
+    /** Encode modules as entries of an archive, one at a time. */
+    static async *#entries(modules: ReadonlyMap<string, string>): AsyncGenerator<TarballEntry> {
+        const encoder = new TextEncoder();
+        for (const [name, source] of modules) {
+            yield TarballEntry.of(name, encoder.encode(source));
+        }
     }
 
     /** Read an instance's main module. */
