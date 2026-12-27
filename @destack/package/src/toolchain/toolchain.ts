@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { FileSystem, Host } from "@destack/environment";
-import type { Version } from "@destack/schema";
+import type { Digest, Version } from "@destack/schema";
 import { Resolver } from "../resolver/index.ts";
 
 /** The compilers and lint rules on disk: a checked-out toolchain, or a workspace's packages. */
@@ -10,21 +10,41 @@ export class Toolchain {
     readonly directory: string | undefined;
     /** The version its compilers stamp builds with, absent for the starting process's own. */
     readonly version: Version | undefined;
+    /** The paths of the toolchain's files below its directory, by digest. */
+    readonly #paths: ReadonlyMap<Digest, string>;
 
     /** Read the tools from a directory, or from the source tree when absent, at a version. */
-    private constructor(directory: string | undefined, version: Version | undefined) {
+    private constructor(
+        directory: string | undefined,
+        version: Version | undefined,
+        paths: ReadonlyMap<Digest, string>,
+    ) {
         this.directory = directory;
         this.version = version;
+        this.#paths = paths;
     }
 
     /** Read the tools a workspace installed, at a version, else the starting process's. */
     static workspace(version?: Version): Toolchain {
-        return new Toolchain(undefined, version);
+        return new Toolchain(undefined, version, new Map());
     }
 
-    /** Read the tools of a toolchain directory, at a version, else the starting process's. */
-    static at(directory: string, version?: Version): Toolchain {
-        return new Toolchain(directory, version);
+    /** Read the tools of a toolchain directory with its files' paths, at a version if given. */
+    static at(
+        directory: string,
+        version?: Version,
+        paths: ReadonlyMap<Digest, string> = new Map(),
+    ): Toolchain {
+        return new Toolchain(directory, version, paths);
+    }
+
+    /** Find where a file of the toolchain lies by its digest, absent for one it lacks. */
+    file(digest: Digest): string | undefined {
+        const path = this.#paths.get(digest);
+
+        return this.directory === undefined || path === undefined
+            ? undefined
+            : join(this.directory, path);
     }
 
     /** Open the engine's resolver: the toolchain's installed engine, else the workspace's. */
