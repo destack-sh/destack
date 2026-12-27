@@ -1712,12 +1712,12 @@ export class SpacePartition {
     }
 
     /** Read the credential to follow as a subject. */
-    async follower(subject: Subject): Promise<Credential> {
+    follower(subject: Subject): Credential {
         // follow as a person under their follow grant
         if (principal.user.is(subject)) {
-            const prompt = this.#prompt(accountObject.user, "follow", subject.id);
+            const space = this.identityOf(this.principal);
 
-            return this.onBehalfOf(Caller.of(subject), await this.requested([prompt]));
+            return space.onBehalfOf(this.#subject(Caller.of(subject)));
         }
         // follow as an installation by its keys
         else if (principal.installation.is(subject)) {

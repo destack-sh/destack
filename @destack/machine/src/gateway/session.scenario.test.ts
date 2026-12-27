@@ -695,6 +695,32 @@ test("refuse a page of a suspended account", async () => {
     expect(suspended).toEqual(["open", "failed 404"]);
 });
 
+test("follow a suspended person again, whose account left the space", async () => {
+    // open Home, then suspend the person whose account the space belongs to
+    const served = await openHome();
+    const { computer, spaceId } = served;
+    const { owner, simulation, universe } = computer.world;
+    const { network } = simulation;
+    const operator = await universe.elevate(await universe.operator());
+    await operator.client(accountPackage).user.suspend({ id: owner.id });
+    await simulation.sleep(ARRIVAL_MILLISECONDS);
+
+    // connect the computer again, which opens each follow again
+    network.isolate(computer.node);
+    await simulation.sleep(HEARTBEAT_MILLISECONDS);
+    network.rejoin(computer.node);
+    await simulation.sleep(HEARTBEAT_MILLISECONDS);
+
+    // expect no account, and no failure, which the world refuses at its end
+    const { database } = await computer.machine.space(spaceId);
+    const { table } = accountObject.account;
+    const account = await database
+        .snapshot()
+        .read(table)
+        .findFirst({ where: { id: owner.account } });
+    expect(account).toBeUndefined();
+});
+
 test("authenticate a person as the universe does", async () => {
     // ask the universe too at each answer of the space
     const served = await openHome();

@@ -172,7 +172,7 @@ export class PartitionRemote implements ObjectRemote, Disposable {
     async #follower(subscription: sync.Subscription): Promise<ObjectRemote> {
         // connect as the subject, else as the space
         const subject = subscription.subject ?? this.#space.principal;
-        const credential = await this.#space.follower(subject);
+        const credential = this.#space.follower(subject);
         const remote = await this.#connect(Subject.key(subject), credential);
 
         // take the state of the latest follower
