@@ -350,6 +350,8 @@ export class SpacePartition {
     #hibernation: Hibernation | undefined;
     /** The workload's current start. */
     #start: SpacePartitionStart | undefined;
+    /** Why the start keeps the tables of installations whose new release cannot change them. */
+    #refused: ReadonlyMap<Identifier<"installation">, unknown> = new Map();
     /** Each installed server the current start read, by the server. */
     #reads = new Map<PackageSource, ServerRead>();
     /** The current start's own servers, with the installed servers they read. */
@@ -480,9 +482,7 @@ export class SpacePartition {
 
                 // change a primary's tables before the code of a new release reads them
                 const role = await this.role();
-                if (role === "primary") {
-                    await this.#migrate();
-                }
+                this.#refused = role === "primary" ? await this.#migrate() : new Map();
 
                 // start serving a primary's applied installations, following the forge's references on a building machine
                 const { installed, unavailable, rows, failed } =
@@ -555,14 +555,14 @@ export class SpacePartition {
         );
     }
 
-    /** Set the main database up for this engine and the machine's new releases. */
-    async #migrate(): Promise<void> {
+    /** Set the main database up for this engine and new releases, answering the ones it refuses. */
+    async #migrate(): Promise<ReadonlyMap<Identifier<"installation">, unknown>> {
         // read the main database, none before the space's instantiation
         const { database, volume } = this;
         const snapshot = database.snapshot();
         const main = await Database.mainMaybe(snapshot, this.id);
         if (main === undefined || main.reference === null) {
-            return;
+            return new Map();
         }
 
         // read the deployed revisions with their builds
@@ -588,20 +588,86 @@ export class SpacePartition {
             const deployed = Build.image(built);
             const image = new InstallationTarget(row, this).image(deployed);
 
-            return image === undefined || image === deployed ? [] : [{ revision, image }];
+            return image === undefined || image === deployed
+                ? []
+                : [{ installationId: row.id, revision, image }];
         });
 
-        // take the new states in place of the deployed releases' states
+        // read what each new release replaces of the states
         const options = { space: this, blobs: volume.blobs };
-        const described = await Promise.all(
-            changed.map(({ image }) => InstallationTarget.describe(image, options)),
+        const changes = await Promise.all(
+            changed.map(async ({ installationId, revision, image }) => {
+                // describe the image's states
+                const { states } = await InstallationTarget.describe(image, options);
+
+                return {
+                    installationId,
+                    replaced: revision.states[MAIN_DATABASE],
+                    added: states[MAIN_DATABASE],
+                };
+            }),
         );
-        const added = described.flatMap(({ states }) => states[MAIN_DATABASE] ?? []);
-        const replaced = new Set(
-            changed.flatMap(({ revision }) => revision.states[MAIN_DATABASE] ?? []),
-        );
+
+        // change the tables for every release at once
         const applied = ResourceState.applied(await Database.states(snapshot, main));
-        const active = new Set([...applied.filter((each) => !replaced.has(each)), ...added]);
+        try {
+            await this.#change(main, applied, changes);
+
+            return new Map();
+        } catch (error) {
+            // fail without a release to leave out, or for anything but a refusal
+            if (changes.length === 0 || !Failure.isRefusal(error)) {
+                throw error;
+            }
+        }
+
+        // else change them for one release after another, leaving out each one refused
+        const refused = new Map<Identifier<"installation">, unknown>();
+        let states: readonly Digest[] = applied;
+        for (const change of changes) {
+            try {
+                states = await this.#change(main, states, [change]);
+            } catch (error) {
+                // fail on anything but a refusal, as the tables may change at the next start
+                if (!Failure.isRefusal(error)) {
+                    throw error;
+                }
+                const { message } = Failure.of(error);
+                refused.set(
+                    change.installationId,
+                    MachineError.of(
+                        "RELEASE_INVALID",
+                        `release is invalid: it cannot change the stored data: ${message}`,
+                        { cause: error },
+                    ),
+                );
+            }
+        }
+
+        // set them up for the engine alone when every release is refused
+        if (refused.size === changes.length) {
+            await this.#change(main, applied, []);
+        }
+
+        return refused;
+    }
+
+    /** Change the main database's tables for releases, answering the states they then meet. */
+    async #change(
+        main: Database,
+        states: readonly Digest[],
+        changes: readonly {
+            /** The state of the deployed release, absent for one without tables. */
+            readonly replaced: Digest | undefined;
+            /** The state of the new release, absent for one without tables. */
+            readonly added: Digest | undefined;
+        }[],
+    ): Promise<readonly Digest[]> {
+        // take the new states in place of the deployed releases' states
+        const { database, volume } = this;
+        const replaced = new Set(changes.flatMap((change) => change.replaced ?? []));
+        const added = changes.flatMap((change) => change.added ?? []);
+        const active = new Set([...states.filter((each) => !replaced.has(each)), ...added]);
         const digests = [...active].toSorted();
 
         // describe the tables of the new states once
@@ -615,12 +681,12 @@ export class SpacePartition {
                         await volume.blobs.readJson(digest, ReleaseTypes),
                     ),
                 ),
-            ).then((states) => SpaceStorage.tables(storage, states, database)));
+            ).then((described) => SpaceStorage.tables(storage, described, database)));
 
         // skip a database with the stamp of the new states
         const stamp = await SpaceStorage.stamp(digests, declare, environment);
         if (await database.isStamped(main.id, stamp)) {
-            return;
+            return digests;
         }
 
         // plan the tables
@@ -635,6 +701,8 @@ export class SpacePartition {
             );
         }
         await database.apply(plan, main.id, this.id, stamp);
+
+        return digests;
     }
 
     /** Serve one start of the space's workload: its store, installations, gateway and meters. */
@@ -1269,6 +1337,7 @@ export class SpacePartition {
         row: Pick<Installation, "id" | "name">,
         description:
             | "its build did not open"
+            | "its release cannot change its tables"
             | "its server did not load"
             | "its server did not start",
         error: unknown,
@@ -2140,7 +2209,7 @@ export class SpacePartition {
             ),
         );
 
-        // fail an installation whose bound build refused to open
+        // fail an installation whose bound build refused to open or whose tables stayed
         for (const [id, error] of failed) {
             const row = present(
                 rows.find((each) => each.id === id),
@@ -2149,9 +2218,15 @@ export class SpacePartition {
             const revisionId = outcomes.get(id)?.revisionId ?? null;
             const isServed = revisionId !== null && revisionId === row.desired?.id;
             if (revisionId === null || (Installation.isBound(row) && !isServed)) {
-                this.#reportFailed(row, "its build did not open", error);
+                const isRefused = this.#refused.has(id);
+                this.#reportFailed(
+                    row,
+                    isRefused ? "its release cannot change its tables" : "its build did not open",
+                    error,
+                );
+                const reason = isRefused ? "MigrationFailed" : "LoadFailed";
                 const { message } = Failure.of(error);
-                outcomes.set(id, { revisionId, refusal: { reason: "LoadFailed", message } });
+                outcomes.set(id, { revisionId, refusal: { reason, message } });
             }
         }
 
@@ -2207,7 +2282,11 @@ export class SpacePartition {
 
     /** Report whether a build started, served or refused by the store. */
     static #hasStarted({ refusal }: InstallationOutcome): boolean {
-        return refusal?.reason !== "LoadFailed" && refusal?.reason !== "StartFailed";
+        return (
+            refusal?.reason !== "LoadFailed" &&
+            refusal?.reason !== "MigrationFailed" &&
+            refusal?.reason !== "StartFailed"
+        );
     }
 
     /** List the keys of an installed set's runs that started. */
@@ -2252,7 +2331,7 @@ export class SpacePartition {
         });
 
         // read each revision's build and its declarations once, noting refusals
-        const failed = new Map<Identifier<"installation">, unknown>();
+        const failed = new Map(this.#refused);
         const declared = new Map(
             await Promise.all(
                 revisions.map(async (revision) => {

@@ -1443,13 +1443,10 @@ export class Origin {
     async #image(
         found: Installation,
     ): Promise<{ readonly image: Digest; readonly reader: BuildReader }> {
-        // refuse an installation the space serves no revision of yet
+        // refuse an installation the space serves no revision of, with why
         const { current } = found;
         if (current === null) {
-            throw MachineError.of(
-                "REVISION_UNAVAILABLE",
-                `'${found.name}' is unavailable: missing revision to serve yet`,
-            );
+            throw Installation.unavailable(found);
         }
 
         // read the revision's image and root once per revision

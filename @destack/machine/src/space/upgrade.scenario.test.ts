@@ -15,7 +15,8 @@ import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { Database } from "@destack/installation/object";
+import { Database, installation, READY_CONDITION } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { TestSpace } from "../test/index.ts";
 import { ADDED_COLUMN, stageEarlierEngine } from "../test/engine.ts";
 
@@ -133,20 +134,32 @@ test("change a space's tables before a new release reads them", async () => {
     });
 });
 
-test("keep the tables when a new release cannot change them", async () => {
-    // refuse the release that turns notes into numbers
+test("leave out an app whose new release cannot change its tables", async () => {
+    // start the release that turns notes into numbers
     const { fixture, build, server, id } = await openBoard();
     await using _ = fixture;
     const laterPackage = definePackage(
         { ...testIdentity, objects: [numberedCard] },
         { package: LATER_BOARD },
     );
-    const refused = await TestSpace.refusals(
+    const reported = await TestSpace.refusals(
         fixture.restart({
             servers: [defineServer(laterPackage, {})],
             builtins: [await testBuild(laterPackage, testHost().crypto)],
         }),
     );
+
+    // read why the board does not serve, from the space that serves without it
+    const rows = await fixture
+        .person(fixture.owner)
+        .client(installationPackage)
+        .installation.findMany({ scope: fixture.id });
+    const states = rows.map((row) => [
+        row.name,
+        installation.progress(row),
+        row.conditions?.[READY_CONDITION]?.message,
+    ]);
+    fixture.takeRefusals();
 
     // start the first release again with the card
     await fixture.restart({ servers: [server], builtins: [build] });
@@ -154,13 +167,20 @@ test("keep the tables when a new release cannot change them", async () => {
         .person(fixture.owner)
         .client(boardPackage)
         .card.get({ scope: fixture.id, id });
-    expect({ refused, title, note }).toEqual({
-        refused: [
+    const refusal =
+        "cannot reach the desired state: table/example__board__card/column/note: declare a conversion for 2026.10.0";
+    expect({ reported, states, title, note }).toEqual({
+        reported: [
+            ["PRECONDITION_FAILED", "PLAN_BLOCKED", `cannot apply database 'main': '${refusal}'`],
             [
-                "SERVICE_UNAVAILABLE",
-                "SERVER_UNAVAILABLE",
-                `space '${fixture.id}' is unavailable: cannot start: cannot reach the desired state: table/example__board__card/column/note: declare a conversion for 2026.10.0`,
+                "BAD_REQUEST",
+                "RELEASE_INVALID",
+                "cannot serve installation 'board': its release cannot change its tables",
             ],
+        ],
+        states: [
+            ["home", "current", ""],
+            ["board", "failed", `release is invalid: it cannot change the stored data: ${refusal}`],
         ],
         title: "Launch",
         note: "In May",
