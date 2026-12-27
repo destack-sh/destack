@@ -222,6 +222,7 @@ test("serve a released site's scripts and assets from its bundle", async () => {
     });
 
     // read the page, then its script's chunk and an asset its build publishes
+    const before = served.computer.world.simulation.telemetry.spans.length;
     const [status, page] = await visit("/");
     const digest = present(PAGE_SCRIPT.exec(page)?.[1], "the page's chunk");
     expect({
@@ -235,6 +236,17 @@ test("serve a released site's scripts and assets from its bundle", async () => {
         script: [200, "const e=1;export{e as hydrated};"],
         asset: [200, "type"],
     });
+
+    // expect the import map read once, and neither a module resolution nor an asset index
+    const spans = served.computer.world.simulation.telemetry.spans.slice(before);
+    const names = new Set(
+        ["imports", "resolution", "assets"].map((name) => `destack.build.${name}`),
+    );
+    expect(
+        spans
+            .filter((span) => names.has(span.name))
+            .map((span) => [span.name, span.attributes["destack.build.count"]]),
+    ).toEqual([["destack.build.imports", 1]]);
 });
 
 test("serve a site on a hostname", async () => {

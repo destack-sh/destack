@@ -1159,11 +1159,7 @@ export class Origin {
         );
         const session = new Session(user, {
             universe: new URL(issuer.url).origin,
-            // serve the space's own calls in process, and send any other
-            send: (sent) =>
-                sent.url.startsWith(`${SpaceMount.url(machine.origin, this.#space.id)}/`)
-                    ? machine.serve(sent)
-                    : machine.send(sent),
+            send: (sent) => this.#send(sent),
             bookmark: new Bookmark(),
             environment,
         });
@@ -1901,20 +1897,25 @@ export class Origin {
         const isReleased = page.installation.source.kind !== "checkout";
         const prefix = `${base}${OriginPath.build}/`;
         const map = await this.#space.imports(page.image, "browser", prefix);
-        const resolution = await this.#resolutions.read(`${page.image} ${base}`, async () =>
-            ModuleResolution.of(
-                map,
-                await reader.digest(),
-                () => false,
-                { builds: prefix, modules: `${base}${OriginPath.module}/` },
-                (build) => this.#reader(build),
-                async (build) => build,
-                this.#space.machine.environment.crypto,
-            ),
-        );
+        const { scope } = this.#space.machine;
 
         // serve a module of the image below its build and resolution
         if (pathname.startsWith(`${OriginPath.module}/`)) {
+            const scopes = { "destack.build.count": Object.keys(map.scopes).length };
+            const resolution = await this.#resolutions.read(`${page.image} ${base}`, () =>
+                scope.span("destack.build.resolution", scopes, async () =>
+                    ModuleResolution.of(
+                        map,
+                        await reader.digest(),
+                        () => false,
+                        { builds: prefix, modules: `${base}${OriginPath.module}/` },
+                        (build) => this.#reader(build),
+                        async (build) => build,
+                        this.#space.machine.environment.crypto,
+                    ),
+                ),
+            );
+
             return await this.#module(request, `${base}${pathname}`, resolution, policy);
         }
         const builds = await this.#loaded.read(
@@ -1923,15 +1924,20 @@ export class Origin {
         );
 
         // serve a released page's asset from its bundles
-        if (isReleased && pathname.startsWith(`${OriginPath.asset}/`)) {
+        const isAsset = pathname.startsWith(`${OriginPath.asset}/`);
+        if (isReleased && isAsset) {
             return await this.#asset(request, page, pathname, policy);
         }
 
         // serve a checkout's asset of a build its import map reaches, unchanging under its name
-        const assets = await this.#assets.read(`${page.image} ${base}`, () =>
-            AssetIndex.of(builds, (digest) => this.#reader(digest)),
-        );
-        const published = assets.find(pathname);
+        const assets = isAsset
+            ? await this.#assets.read(`${page.image} ${base}`, () =>
+                  scope.span("destack.build.assets", { "destack.build.count": builds.size }, () =>
+                      AssetIndex.of(builds, (digest) => this.#reader(digest)),
+                  ),
+              )
+            : undefined;
+        const published = assets?.find(pathname);
         if (published !== undefined) {
             const { reader: emitter, file: emitted } = published;
 
@@ -2537,15 +2543,32 @@ export class Origin {
             },
         };
 
-        // send through this machine
+        // send through this space
         const { machine, universe } = this.#space;
 
         return new Session(credential, {
             universe: universe.origin,
-            send: (request) => machine.send(request),
+            send: (sent) => this.#send(sent),
             bookmark: new Bookmark(),
             environment: machine.environment,
         });
+    }
+
+    /** Send a session's call, one to a package of the space in this process. */
+    #send(sent: Request): Promise<Response> {
+        // take a call below the space's mount
+        const { id, machine } = this.#space;
+        const mount = SpaceMount.url(machine.origin, id);
+        const below = sent.url.startsWith(`${mount}/`) ? sent.url.slice(mount.length) : undefined;
+        const mounted =
+            below === undefined
+                ? undefined
+                : PackageMount.of(copyRequest(sent, {}, new URL(below, machine.origin).href));
+
+        // hand it to the package, and send any other
+        return mounted === undefined
+            ? machine.send(sent)
+            : this.#space.call(PackageId.parse(mounted.packageId), mounted.request);
     }
 
     /** The installation a page acts as for its person. */

@@ -1237,8 +1237,11 @@ export class SpacePartition {
             // link the image's builtins, as its tree does
             const hosted = await this.builds.host(await this.builds.image(image));
 
-            return await BuildImage.imports(hosted, runtime, base, (digest) =>
-                this.builds.contents(digest),
+            // read the image's builds and map their exports
+            const builds = { "destack.build.count": BuildImage.builds(hosted).length };
+
+            return await this.machine.scope.span("destack.build.imports", builds, () =>
+                BuildImage.imports(hosted, runtime, base, (digest) => this.builds.contents(digest)),
             );
         });
     }

@@ -17,6 +17,7 @@ import { expect, test } from "@destack/test";
 import {
     BUILD_PARAMETER,
     CONTEXT_ELEMENT,
+    MOUNT_ELEMENT,
     RELOAD_EVENT,
     TOKEN_PARAMETER,
     ViewAddress,
@@ -144,6 +145,47 @@ test("refuse a frame's stale session", async () => {
         after: [302, OriginPath.authorize],
     });
 });
+
+test("count the requests to the universe of an app's page", async () => {
+    // install tasks, trusted to run in Home's page, and sign in at Home
+    const opened = await openHome();
+    const { id } = await installTasks(opened);
+    const stack = await opened.computer.installations(opened.login, opened.spaceId);
+    await stack.installation.update({ scope: opened.spaceId, id, trust: "trusted" });
+    const { universe, simulation } = opened.computer.world;
+    const home = await TestHome.signIn(opened, await universe.signIn(OWNER_EMAIL));
+
+    // load the app's page as a browser does, listing the requests it waits for
+    const outside = new Set([universe.origin, opened.computer.machine.origin]);
+    const load = async () => {
+        const before = simulation.telemetry.spans.length;
+        const response = await home.fetch("/tasks/board", { headers: DOCUMENT });
+        const page = await response.text();
+        const requests = simulation.telemetry.spans
+            .slice(before)
+            .map(({ attributes }) => attributes["url.full"])
+            .filter((url) => typeof url === "string")
+            .map((url) => new URL(url))
+            .filter(({ origin }) => outside.has(origin))
+            .map(({ pathname }) => pathname);
+
+        return { mounts: page.split(`id="${MOUNT_ELEMENT}">`).length - 1, requests };
+    };
+    const first = await load();
+    const used = await load();
+    await simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
+    const later = await load();
+
+    // expect Home's and the app's tokens alone, and none again while they last
+    const token = "/oauth/oauth2/token";
+    const issued = [token, token, token, token, token];
+    expect({ first, used, later }).toEqual({
+        first: { mounts: 1, requests: issued },
+        used: { mounts: 1, requests: [] },
+        later: { mounts: 1, requests: issued },
+    });
+});
+
 test("open an address signed in at its space's origin", async () => {
     // resolve Home's start to its page at the space's origin, signed in from the device's login
     const opened = await openHome();
