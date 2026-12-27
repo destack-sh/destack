@@ -20,7 +20,7 @@ export type { PackageConfigurator };
 import { defineDatabase, TABLE } from "@destack/db";
 import { LOCAL_BUILD_STORE_TABLES } from "@destack/build/store";
 import { join } from "node:path";
-import { Install, DISTRIBUTION_DIRECTORY } from "@destack/update";
+import { Install } from "@destack/update";
 import type { Toolchain } from "@destack/package/toolchain";
 import { distribution } from "@destack/update/object";
 import { client, MachineRole } from "@destack/account/object";
@@ -80,7 +80,7 @@ import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./proce
 import { Builder } from "./build.ts";
 import { type JobHandler, MachineRunner } from "../machine/runner.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
-import { Environment, HostAddress, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
+import { Environment, HostAddress, Once, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
 import { PartitionRequest } from "../space/index.ts";
 
@@ -1112,14 +1112,15 @@ export class Computer implements AsyncDisposable {
         return store;
     }
 
-    /** Open the layer a distribution declares, else an empty one. */
+    /** Open the layer a distribution declares over its toolchain, else an empty one. */
     static async #layer(
         directory: string,
         manifest: DistributionManifest,
+        toolchain: () => Promise<Toolchain>,
         environment: Environment<"files">,
     ): Promise<BuildLayer> {
         return manifest.isLayered
-            ? await BuildLayer.open(join(directory, DISTRIBUTION_LAYER), environment)
+            ? await BuildLayer.open(join(directory, DISTRIBUTION_LAYER), environment, toolchain)
             : BuildLayer.empty();
     }
 
@@ -1187,9 +1188,7 @@ export class Computer implements AsyncDisposable {
 
         // ship the distribution the environment names, else the one in a release's resources
         const { executable, runtime } = host.process;
-        const standalone = runtime.isStandalone
-            ? join(Install.resources(executable), DISTRIBUTION_DIRECTORY)
-            : undefined;
+        const standalone = runtime.isStandalone ? Install.resources(executable) : undefined;
         const resources = environment["DESTACK_DISTRIBUTION"] ?? standalone;
         if (resources === undefined) {
             throw MachineError.of(
@@ -1292,7 +1291,8 @@ export class Computer implements AsyncDisposable {
         const home = MachineHome.current(environment);
         const installed = home.distribution(environment);
         const { isStandalone } = environment.process.runtime;
-        const toolchain = () => installed.distribution.toolchain();
+        const opened = new Once<Toolchain>();
+        const toolchain = () => opened.get(() => installed.distribution.toolchain());
         const manifest = await BunDistribution.read(configuration.resources, environment.files);
         const started = await Computer.start({
             isolation: "sandbox",
@@ -1308,7 +1308,7 @@ export class Computer implements AsyncDisposable {
             ...(configuration.relay === undefined ? {} : { relay: configuration.relay }),
             ...bundle,
             manifest,
-            layer: await Computer.#layer(configuration.resources, manifest, environment),
+            layer: await Computer.#layer(configuration.resources, manifest, toolchain, environment),
             trees: Computer.ownedTrees(directory),
             keychain: (service) => new BunKeychain(service, environment.files, store),
             process: {
