@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
-import { defineAction, definePlaceKey } from "@destack/object";
+import { defineAction, definePlaceKey, ObjectSync } from "@destack/object";
 import { schema } from "@destack/schema";
 import {
     defineStatus,
@@ -149,7 +149,7 @@ export function SyncStatus(): JSX.Element {
         // read the refusals, waiting changes and connection
         const state = viewSync.sync();
         const refusals = state.push.refusals;
-        const count = state.push.waiting.length;
+        const count = ObjectSync.waiting(state);
         const connection = state.connection.status;
 
         // failed, with a row per refusal
