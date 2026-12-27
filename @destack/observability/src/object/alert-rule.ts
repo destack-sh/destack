@@ -204,7 +204,12 @@ export const alertRule = defineObject(
         traits: [
             tracked({ by: "read" }),
             controlled({
-                conditions: { [EVALUATED_CONDITION]: EVALUATE_CONTROLLER },
+                conditions: {
+                    [EVALUATED_CONDITION]: {
+                        controller: EVALUATE_CONTROLLER,
+                        title: t.context("label")`Check`,
+                    },
+                },
                 finalizers: [EVALUATE_CONTROLLER],
             }),
         ],

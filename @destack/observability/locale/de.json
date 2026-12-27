@@ -27,12 +27,6 @@
             "locations": ["src/object/issue.ts"],
             "translation": "zuerst gesehen"
         },
-        "16u9l5w4t55qk": {
-            "source": "Count",
-            "context": "action",
-            "locations": ["src/object/issue.ts"],
-            "translation": "Zählen"
-        },
         "18frd0604odj0": {
             "source": [
                 ".input {$count :number}",
@@ -177,12 +171,6 @@
             "locations": ["src/object/span.ts"],
             "translation": ".input {$count :number} .match $count one {{Span}} * {{Spans}}"
         },
-        "2jh1rkvh4il0z": {
-            "source": "Occur",
-            "context": "action",
-            "locations": ["src/object/issue.ts"],
-            "translation": "Auftreten"
-        },
         "2ke9wt0ph7r4i": {
             "source": [".input {$count :number}", ".match $count", "one {{visit}}", "* {{visits}}"],
             "locations": ["src/object/visit.ts"],
@@ -312,12 +300,6 @@
             "locations": ["src/object/log.ts"],
             "translation": "Span"
         },
-        "3huj5ryprxtja": {
-            "source": "Release",
-            "context": "action",
-            "locations": ["src/object/alert.ts"],
-            "translation": "Freigeben"
-        },
         "3i1mqjz9pzzy0": {
             "source": "severity",
             "context": "label",
@@ -443,6 +425,12 @@
             "locations": ["src/object/metric.ts"],
             "translation": "Instrument"
         },
+        "phfk9olesqll": {
+            "source": "Check",
+            "context": "label",
+            "locations": ["src/object/alert-rule.ts"],
+            "translation": "Prüfung"
+        },
         "pnx05qr39oig": {
             "source": "Respond",
             "context": "title",
@@ -493,12 +481,6 @@
             "context": "label",
             "locations": ["src/object/alert.ts", "src/object/log.ts", "src/object/span.ts"],
             "translation": "Problem"
-        },
-        "xyq0ttovfizo": {
-            "source": "Record",
-            "context": "action",
-            "locations": ["src/object/issue.ts"],
-            "translation": "Aufzeichnen"
         },
         "yolyhvo3ck4l": {
             "source": "ends",

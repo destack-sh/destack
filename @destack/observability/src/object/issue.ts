@@ -249,7 +249,6 @@ export const issue = defineObject(
         }),
         /** Count further exceptions and the people they affected into an issue. */
         occur: method.mutation({
-            title: t.context("action")`Occur`,
             permission: "detect",
             visibility: "package",
             input: schema.object({
@@ -267,7 +266,6 @@ export const issue = defineObject(
         }),
         /** Record exceptions into their issue, opening or reopening it, as its reader does. */
         record: method.mutation({
-            title: t.context("action")`Record`,
             permission: "detect",
             visibility: "package",
             target: "scope",
@@ -285,7 +283,6 @@ export const issue = defineObject(
         }),
         /** Count a claimed page of a space's exceptions into their issues, as their reader does. */
         count: method.mutation({
-            title: t.context("action")`Count`,
             permission: "detect",
             visibility: "package",
             target: "scope",

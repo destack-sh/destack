@@ -128,7 +128,6 @@ export const alert = defineObject(
         }),
         /** Release a firing alert and start its response. */
         release: method.mutation({
-            title: t.context("action")`Release`,
             permission: "detect",
             visibility: "package",
             input: schema.object({}),
