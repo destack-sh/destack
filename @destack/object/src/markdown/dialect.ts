@@ -47,6 +47,27 @@ export const INLINE_MATH: MarkdownConfig = {
     ],
 };
 
+/** The character code of an opening bracket. */
+const OPENING = 91;
+
+/** The character code of a closing bracket. */
+const CLOSING = 93;
+
+/** The longest text of a link with brackets, as long as a link label. */
+const LINK_LENGTH = 999;
+
+/** Brackets in a link's text, such as `[[1]](https://example.com)`. */
+export const BRACKETS: MarkdownConfig = {
+    defineNodes: [{ name: "Brackets" }],
+    parseInline: [
+        {
+            name: "Brackets",
+            before: "Link",
+            parse: (context, next, position) => parseBrackets(context, next, position),
+        },
+    ],
+};
+
 /** The character code of a backslash. */
 const BACKSLASH = 92;
 
@@ -166,6 +187,53 @@ function parseInlineMath(context: InlineContext, next: number, position: number)
             !isDigit(context.char(at + 1))
         ) {
             return context.addElement(context.elt("InlineMath", position, at + 1));
+        }
+    }
+
+    return -1;
+}
+
+/** Read brackets within a link's text. */
+function parseBrackets(context: InlineContext, next: number, position: number): number {
+    // find the end within an open link
+    const end = next === OPENING && context.hasOpenLink ? closingOf(context, position + 1) : -1;
+    const isLink = end !== -1 && /[([]/u.test(context.slice(end + 1, end + 2));
+    if (end === -1 || isLink) {
+        return -1;
+    }
+
+    // require an address after the text around them
+    const outer = closingOf(context, end + 1);
+    if (outer === -1 || context.slice(outer + 1, outer + 2) !== "(") {
+        return -1;
+    }
+    const inside = context.parser.parseInline(context.slice(position + 1, end), position + 1);
+
+    return context.addElement(context.elt("Brackets", position, end + 1, inside));
+}
+
+/** Find the bracket that closes the text from a position, -1 for none near. */
+function closingOf(context: InlineContext, from: number): number {
+    // count the brackets that open on the way
+    let depth = 0;
+    const end = Math.min(context.end, from + LINK_LENGTH);
+    for (let at = from; at < end; at += 1) {
+        const character = context.char(at);
+        // skip an escaped character
+        if (character === BACKSLASH) {
+            at += 1;
+        }
+        // open an inner bracket
+        else if (character === OPENING) {
+            depth += 1;
+        }
+        // close an inner bracket
+        else if (character === CLOSING && depth > 0) {
+            depth -= 1;
+        }
+        // end the text
+        else if (character === CLOSING) {
+            return at;
         }
     }
 

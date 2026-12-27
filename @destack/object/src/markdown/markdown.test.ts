@@ -809,3 +809,36 @@ test("read and write math, callouts and toggles", () => {
 function iconSpan(name: string): TextSpan {
     return { node: { type: "icon", value: name } };
 }
+
+test("roundtrip links with brackets in their text", () => {
+    // read links with brackets in their text
+    const link = { href: "https://example.com/a" };
+    const text = [
+        "See [[1]](https://example.com/a) and [a [b **c**] d](https://example.com/a).",
+        "[[1] and [one](https://example.com/a)",
+        "[[1]] stays, [x] too",
+    ].join("\n\n");
+    const blocks = Markdown.parse(text);
+
+    // expect the links
+    expect(outlineOf(blocks)).toEqual([
+        paragraph(
+            { text: "See " },
+            { text: "[1]", marks: { link } },
+            { text: " and " },
+            { text: "a [b ", marks: { link } },
+            { text: "c", marks: { link, bold: true } },
+            { text: "] d", marks: { link } },
+            { text: "." },
+        ),
+        paragraph({ text: "[[1] and " }, { text: "one", marks: { link } }),
+        paragraph({ text: "[[1]] stays, [x] too" }),
+    ]);
+    expect(outlineOf(Markdown.parse(Markdown.stringify(blocks)))).toEqual(outlineOf(blocks));
+});
+
+test("read brackets in time that grows with their number", () => {
+    const text = "[".repeat(20_000);
+
+    expect(outlineOf(Markdown.parse(text))).toEqual([paragraph({ text })]);
+});

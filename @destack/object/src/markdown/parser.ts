@@ -7,6 +7,7 @@ import { closed } from "./close.ts";
 import { Embed } from "./embed.ts";
 import {
     ALERT,
+    BRACKETS,
     CALLOUTS,
     kindOf,
     DETAILS,
@@ -19,7 +20,7 @@ import {
 import { Inline } from "./inline.ts";
 
 /** The parser of Markdown with GitHub's extensions, math and toggles. */
-const PARSER = parser.configure([GFM, MATH, INLINE_MATH, DETAILS]);
+const PARSER = parser.configure([GFM, MATH, INLINE_MATH, BRACKETS, DETAILS]);
 
 /** The type of a toggle's opening while its blocks are read. */
 const OPEN = "<details>";
