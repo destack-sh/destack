@@ -49,17 +49,17 @@ const CAPACITY = 100_000;
 /** The recent log sequences whose reads and encodings the memos store for subscribers to share. */
 const MEMO_SEQUENCES = 8;
 
-/** The most characters of rows for lookups: 2,000 rows of 2 KB, 16 MB for 4 spaces. */
-const ROW_CHARACTERS = 4 * 1024 * 1024;
+/** The most characters of rows for lookups: 256 rows of 2 KB, 2 MB for 4 spaces. */
+const ROW_CHARACTERS = 512 * 1024;
 
 /** The default wait before a caught-up stream repeats its position, in milliseconds. */
 const HEARTBEAT_MILLISECONDS = 10_000;
 
 /** The materialized dataflows reads share: one per active query and audience. */
-const SHARED_DATAFLOWS = 256;
+const SHARED_DATAFLOWS = 64;
 
-/** How long a shared dataflow outlives its last read, as Zero keeps a query: five minutes. */
-const SHARED_MILLISECONDS = 300_000;
+/** How long a shared dataflow outlives its last read: one minute. */
+const SHARED_MILLISECONDS = 60_000;
 
 /** The rows of one capture page across tables: 500 rows of about 500 B make a page near 250 KB. */
 const CAPTURE_ROWS = 500;
