@@ -1,4 +1,5 @@
 import { autofocus } from "@destack/view/primitives/focus";
+import { createMutationObserver } from "@destack/view/primitives/mutation-observer";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
@@ -86,6 +87,13 @@ const styles = style.create({
     },
     trigger: {
         display: "contents",
+    },
+    // end a long option on the line
+    value: {
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
     },
     item: {
         display: "flex",
@@ -223,6 +231,13 @@ export const Select = defineComponent({
             }
         });
 
+        // copy a chosen option into the button again once its content changes
+        const [observe] = createMutationObserver(
+            () => [],
+            { characterData: true, childList: true, subtree: true },
+            copyChosen,
+        );
+
         return (
             <SelectContext value={selection}>
                 <select
@@ -234,6 +249,7 @@ export const Select = defineComponent({
                             ref: (created: HTMLSelectElement) => {
                                 element = created;
                                 focus(created);
+                                observe(created);
                             },
                         },
                         rest,
@@ -287,6 +303,24 @@ function choose(select: HTMLSelectElement, values: readonly string[]): void {
     }
 }
 
+/** Choose each chosen option whose content changed again, as a browser copies it only then. */
+function copyChosen(changes: readonly MutationRecord[]): void {
+    // find the options whose content changed
+    const options = new Set(
+        changes.map(({ target }) =>
+            (target instanceof Element ? target : target.parentElement)?.closest("option"),
+        ),
+    );
+
+    // choose the chosen ones again
+    for (const option of options) {
+        if (option?.selected === true) {
+            option.selected = false;
+            option.selected = true;
+        }
+    }
+}
+
 /** The properties of a select's button, whose label the select itself takes. */
 export type SelectTriggerProperties = Omit<
     SelectElementProperties<JSX.ButtonHTMLAttributes<HTMLButtonElement>>,
@@ -302,7 +336,7 @@ export function SelectTrigger(properties: SelectTriggerProperties): JSX.Element 
 export function SelectValue(
     properties: SelectElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    return renderElement("selectedcontent", "select-value", properties, null);
+    return renderElement("selectedcontent", "select-value", properties, styles.value);
 }
 
 /** Group the options a select's picker lists. */
