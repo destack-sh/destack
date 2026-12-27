@@ -915,8 +915,8 @@ class ObjectChannelParty {
             ),
         );
         sent.catch((error: unknown) => globalThis.reportError(error));
-        for (const { sent: tell } of predictions) {
-            tell();
+        for (const { sent: notify } of predictions) {
+            notify();
         }
     }
 }

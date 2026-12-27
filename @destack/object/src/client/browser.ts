@@ -235,7 +235,7 @@ export class ChannelReplica<
         // tell of a mutation the undo stack takes
         const submission = call();
         if (object.storage !== "local") {
-            this.#tell(mutation);
+            this.#notify(mutation);
         }
 
         return submission;
@@ -251,13 +251,13 @@ export class ChannelReplica<
         // queue it, then tell of it
         const id = RequestId.create(this.$environment);
         const submission = this.#remote.mutation(this.$scope, run, id);
-        this.#tell(id);
+        this.#notify(id);
 
         return submission;
     }
 
-    /** Tell the tab's listeners of a mutation it queued. */
-    #tell(mutation: string): void {
+    /** Notify the tab's listeners of a mutation it queued. */
+    #notify(mutation: string): void {
         for (const listener of this.#listeners) {
             listener(mutation);
         }

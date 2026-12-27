@@ -231,7 +231,7 @@ export class TextState {
     restore(edges: TextRange): void {
         this.#edges = edges;
         this.#stored = new Map();
-        this.#tell("restore");
+        this.#notify("restore");
     }
 
     /** Tell a listener of each change with the selection, until it stops. */
@@ -382,7 +382,7 @@ export class TextState {
             head: rope.anchor(selection.head),
             kind,
         };
-        this.#tell("select");
+        this.#notify("select");
     }
 
     /** Count the visible elements; a node counts as one. */
@@ -499,7 +499,7 @@ export class TextState {
         // edit the text under the edges as they are
         const selection = this.#undoSelection(this.#edges);
         const submission = this.#select(selection, () => this.#text.edit(run, send));
-        this.#tell("edit");
+        this.#notify("edit");
 
         return submission;
     }
@@ -1311,8 +1311,8 @@ export class TextState {
         return TextTable.around(this.current(), this.lineIndex(this.from()));
     }
 
-    /** Tell the listeners of a change. */
-    #tell(change: TextStateChange): void {
+    /** Notify the listeners of a change. */
+    #notify(change: TextStateChange): void {
         for (const listener of this.#listeners) {
             listener(this.#edges, change);
         }

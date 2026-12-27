@@ -211,14 +211,14 @@ class PartUpload implements Upload {
         return () => void this.#listeners.delete(listener);
     }
 
-    /** Change how far it is, and tell the listeners. */
+    /** Change how far it is, and notify the listeners. */
     #become(status: UploadStatus): void {
         this.#status = status;
-        this.#tell();
+        this.#notify();
     }
 
-    /** Tell the listeners of a change. */
-    #tell(): void {
+    /** Notify the listeners of a change. */
+    #notify(): void {
         for (const listener of this.#listeners) {
             listener();
         }
@@ -270,7 +270,7 @@ class PartUpload implements Upload {
             const address = ObjectFilePart.address(this.#options.url, digest);
             const answer = await this.#request(address, { method: "PUT", body: bytes });
             this.#parts[place] = ObjectFilePart.parse(answer);
-            this.#tell();
+            this.#notify();
         }
     }
 
