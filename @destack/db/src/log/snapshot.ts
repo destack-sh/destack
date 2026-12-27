@@ -1,4 +1,4 @@
-import { nth, type schema } from "@destack/schema";
+import { nth, present, type schema } from "@destack/schema";
 import type { Search } from "../search/search.ts";
 import { and, inArray, or, sql, type SQL } from "../sql/index.ts";
 import { PreparedQuery } from "../query/prepared.ts";
@@ -12,6 +12,7 @@ import { Change } from "./change.ts";
 import { Order, type OrderBy, type OrderRange } from "../query/order.ts";
 import { Namespace, type Extras } from "../query/namespace.ts";
 import { Expression, type RelationReader } from "../expression/expression.ts";
+import type { Cache } from "../cache/cache.ts";
 import { TABLE, Table, type RowImage } from "../table/table.ts";
 import {
     latestOf,
@@ -101,6 +102,9 @@ export interface RelationView {
     readonly resolve: (row: Row) => Promise<RelationReader>;
 }
 
+/** The most tuples of one read, bounded by the parameter budget. */
+const BATCH_TUPLES = 500;
+
 /** The database's logged columns as they were at a log position. */
 export class Snapshot {
     /** The database read. */
@@ -115,6 +119,8 @@ export class Snapshot {
     readonly #reads: ReadSet | undefined;
     /** The committed rows a committing transaction read by key, absent outside one. */
     readonly #committed: IdentityMap | undefined;
+    /** The rows of lookups at positions, shared by snapshots, absent for one that stores none. */
+    readonly #cache: Cache<readonly Row[]> | undefined;
     /** The rows changed related rows touched, read once per relations, table and sequence. */
     readonly #deltas = new WeakMap<RelationView, Map<string, Promise<Map<string, Row | null>>>>();
 
@@ -123,6 +129,7 @@ export class Snapshot {
         database: DatabaseConnection,
         position: LogPosition | undefined,
         images?: Log["images"],
+        rows?: Cache<readonly Row[]>,
         overlay?: Overlay,
         reads?: ReadSet,
         committed?: IdentityMap,
@@ -134,6 +141,12 @@ export class Snapshot {
         this.#overlay = overlay;
         this.#reads = reads;
         this.#committed = committed;
+        this.#cache = rows;
+    }
+
+    /** Read a table's row images before their first change between two sequences, by key. */
+    images(table: Table, after: number, upto: number): Promise<ReadonlyMap<string, Row | null>> {
+        return this.#images(table, after, upto);
     }
 
     /** The record of the snapshot's reads, absent for a view that records none. */
@@ -156,6 +169,11 @@ export class Snapshot {
     /** The position its committing transaction started at, absent outside one. */
     get base(): LogPosition | undefined {
         return this.#committed?.base ?? undefined;
+    }
+
+    /** Whether no write changes what the snapshot reads: a position and no overlay. */
+    get #isFixed(): boolean {
+        return this.position !== undefined && this.#overlay === undefined;
     }
 
     /** Whether reads see the live database's rows as they are now: no position and no overlay. */
@@ -254,6 +272,7 @@ export class Snapshot {
             this.database,
             this.position,
             this.#images,
+            this.#cache,
             overlay,
             this.#reads,
             committed,
@@ -285,6 +304,7 @@ export class Snapshot {
             this.database.recording(tables),
             this.position,
             this.#images,
+            this.#cache,
             this.#overlay,
             this.#reads,
             this.#committed,
@@ -315,6 +335,7 @@ export class Snapshot {
             this.database,
             this.position,
             this.#images,
+            this.#cache,
             this.#overlay,
             reads,
             this.#committed,
@@ -345,6 +366,7 @@ export class Snapshot {
                       this.database,
                       this.position,
                       this.#images,
+                      this.#cache,
                       this.#overlay,
                       undefined,
                       this.#committed,
@@ -438,27 +460,136 @@ export class Snapshot {
         if (tuples.length === 0) {
             return [];
         }
-        this.#reads?.match(
-            table,
-            Condition.any(
-                tuples.map((tuple) =>
-                    Condition.equal(
-                        Object.fromEntries(
-                            columns.map((column, index) => [column, Scalar.parse(tuple[index])]),
-                        ),
-                    ),
-                ),
-                table,
-            ),
-            "image",
-        );
+
+        // share each tuple's rows at a position
+        if (this.#isFixed) {
+            const distinct = new Map(tuples.map((tuple) => [JSON.stringify(tuple), tuple]));
+            const rows = await this.lookup(table, columns, [...distinct.values()]);
+
+            return rows.flat().map((row) => Table.image(table, row));
+        }
+
         // answer keys the overlay wrote from the overlay alone
+        this.#reads?.match(table, Snapshot.#matching(table, columns, tuples), "image");
         const written = await this.#written(table, columns, tuples);
         if (written !== undefined) {
             return written;
         }
 
-        // read the rows from the database, skipping the head join while the head is unchanged
+        return await this.#selectRows(table, columns, tuples);
+    }
+
+    /** Read a table's rows for each of some tuples, each tuple once for all views of a position. */
+    async lookup(
+        table: Table,
+        columns: readonly string[],
+        tuples: readonly (readonly unknown[])[],
+    ): Promise<(readonly Row[])[]> {
+        // record the read, a shared one too
+        if (tuples.length > 0) {
+            this.#reads?.match(table, Snapshot.#matching(table, columns, tuples), "image");
+            this.database.driver.reads?.add(table[TABLE].sqlName);
+        }
+
+        // read the tuples that no stored or running read has, once all are known
+        const at = [this.position?.epoch, this.position?.sequence];
+        const keyOf = (tuple: readonly unknown[]) =>
+            JSON.stringify([...at, table[TABLE].sqlName, columns, tuple]);
+        const named = new Map(tuples.map((tuple) => [keyOf(tuple), tuple]));
+        const missing: (readonly unknown[])[] = [];
+        const reading = Promise.resolve().then(async () => {
+            const batches = Array.from(
+                { length: Math.ceil(missing.length / BATCH_TUPLES) },
+                (_, index) => missing.slice(index * BATCH_TUPLES, (index + 1) * BATCH_TUPLES),
+            );
+            const rows = await Promise.all(
+                batches.map((batch) => this.#selectRows(table, columns, batch)),
+            );
+
+            return Map.groupBy(rows.flat(), (row: Row) =>
+                keyOf(columns.map((column) => jsonOf(table, column, row))),
+            );
+        });
+
+        // share each tuple's rows where no write changes them
+        const cache = this.#isFixed ? this.#cache : undefined;
+        const read = async (key: string, tuple: readonly unknown[]): Promise<readonly Row[]> => {
+            missing.push(tuple);
+
+            return (await reading).get(key) ?? [];
+        };
+        const found = new Map(
+            await Promise.all(
+                [...named].map(
+                    async ([key, tuple]) =>
+                        [
+                            key,
+                            await (cache?.load(key, () => read(key, tuple)) ?? read(key, tuple)),
+                        ] as const,
+                ),
+            ),
+        );
+
+        return tuples.map((tuple) => present(found.get(keyOf(tuple)), "the rows of a tuple"));
+    }
+
+    /** Match a table's rows whose columns have one of some tuples in JSON form. */
+    static #matching(
+        table: Table,
+        columns: readonly string[],
+        tuples: readonly (readonly unknown[])[],
+    ): Predicate {
+        return Condition.any(
+            tuples.map((tuple) =>
+                Condition.equal(
+                    Object.fromEntries(
+                        columns.map((column, index) => [column, Scalar.parse(tuple[index])]),
+                    ),
+                ),
+            ),
+            table,
+        );
+    }
+
+    /** Read the rows of some tuples from the database. */
+    async #selectRows<Definition extends Table>(
+        table: Definition,
+        columns: readonly string[],
+        tuples: readonly (readonly unknown[])[],
+    ): Promise<RowImage<Definition>[]> {
+        // read text columns by one prepared statement, others by a condition
+        const isText = columns.every(
+            (column) => table[TABLE].column(column).definition.kind === "text",
+        );
+        const { rows, sequence } = isText
+            ? await this.#readTuples(table, columns, tuples)
+            : await this.#readMatching(table, Snapshot.#matching(table, columns, tuples));
+        const images = await this.#since(table, sequence);
+
+        // collect unchanged rows and matching images
+        if (images.size === 0) {
+            return rows.map((row) => Table.image(table, row));
+        }
+        const wanted = new Set(tuples.map((tuple) => JSON.stringify(tuple)));
+        const match = (row: Row) =>
+            wanted.has(JSON.stringify(columns.map((column) => jsonOf(table, column, row))));
+        const kept = rows.filter((row) => !images.has(Key.name(table, row)));
+        for (const image of images.values()) {
+            if (image !== null && match(image)) {
+                kept.push(image);
+            }
+        }
+
+        return kept.map((row) => Table.image(table, row));
+    }
+
+    /** Read the current rows whose text columns have one of some tuples, with the log's head. */
+    async #readTuples(
+        table: Table,
+        columns: readonly string[],
+        tuples: readonly (readonly unknown[])[],
+    ): Promise<{ readonly rows: Row[]; readonly sequence: number | undefined }> {
+        // skip the head join while the head is unchanged
         const isPositioned = this.position !== undefined;
         const dialect = this.database.dialect;
         const selected = Object.entries(table[TABLE].logged);
@@ -489,23 +620,8 @@ export class Snapshot {
         const rows = read
             .filter((values) => values[key] !== null)
             .map((values) => decodeValues(selected, values.slice(offset), dialect));
-        const images = await this.#since(table, sequence);
 
-        // collect unchanged rows and matching images
-        if (images.size === 0) {
-            return rows.map((row) => Table.image(table, row));
-        }
-        const wanted = new Set(tuples.map((tuple) => JSON.stringify(tuple)));
-        const match = (row: Row) =>
-            wanted.has(JSON.stringify(columns.map((column) => jsonOf(table, column, row))));
-        const kept = rows.filter((row) => !images.has(Key.name(table, row)));
-        for (const image of images.values()) {
-            if (image !== null && match(image)) {
-                kept.push(image);
-            }
-        }
-
-        return kept.map((row) => Table.image(table, row));
+        return { rows, sequence };
     }
 
     /** List the key tuples of a condition on a one-column text key alone, else absent. */

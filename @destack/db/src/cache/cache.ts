@@ -16,6 +16,8 @@ export class Cache<Value> {
     readonly #evicted: ((value: Value) => void) | undefined;
     /** The values with their weights, least recently used first. */
     readonly #values = new Map<string, { readonly value: Value; readonly weight: number }>();
+    /** The running reads by key, which `load` joins and stores. */
+    readonly #reads = new Map<string, Promise<Value>>();
     /** The weight of the stored values. */
     #weight = 0;
     /** The takes, by how the cache answered them. */
@@ -88,6 +90,46 @@ export class Cache<Value> {
         return created;
     }
 
+    /** Load a key's value once: the stored one, a running read's, or a new one to store. */
+    load(key: string, read: () => Promise<Value>): Promise<Value> {
+        // answer the stored value
+        const kept = this.get(key);
+        if (kept !== undefined) {
+            this.count("hit");
+
+            return Promise.resolve(kept);
+        }
+
+        // join a running read
+        const running = this.#reads.get(key);
+        if (running !== undefined) {
+            this.count("shared");
+
+            return running;
+        }
+
+        // start one, storing its value unless a set, delete or clear passed it
+        this.count("miss");
+        const reading: Promise<Value> = read().then(
+            (value) => {
+                if (this.#reads.get(key) === reading) {
+                    this.set(key, value);
+                }
+
+                return value;
+            },
+            (error: unknown) => {
+                if (this.#reads.get(key) === reading) {
+                    this.#reads.delete(key);
+                }
+                throw error;
+            },
+        );
+        this.#reads.set(key, reading);
+
+        return reading;
+    }
+
     /** Store a key's value last, dropping the least recently used past the capacity. */
     set(key: string, value: Value): void {
         // replace the key's value
@@ -108,8 +150,9 @@ export class Cache<Value> {
         }
     }
 
-    /** Drop a key's value without releasing it. */
+    /** Drop a key's value without releasing it, and forget its running read. */
     delete(key: string): void {
+        this.#reads.delete(key);
         const kept = this.#values.get(key);
         if (kept !== undefined) {
             this.#values.delete(key);
@@ -122,8 +165,9 @@ export class Cache<Value> {
         return [...this.#values.values()].map((kept) => kept.value);
     }
 
-    /** Drop every value without releasing it. */
+    /** Drop every value without releasing it, and forget the running reads. */
     clear(): void {
+        this.#reads.clear();
         this.#values.clear();
         this.#weight = 0;
     }

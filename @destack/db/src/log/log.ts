@@ -2,6 +2,7 @@ import { sql } from "../sql/index.ts";
 import { listed, Statement, textElements } from "../query/statement.ts";
 import { dialectSQL, type SQL, type SQLWrapper } from "../sql/sql.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
+import type { Cache } from "../cache/cache.ts";
 import { ReplicaMark } from "../database/transaction.ts";
 import { TABLE, type RowImage, Table } from "../table/table.ts";
 import type { Column } from "../table/column.ts";
@@ -258,9 +259,9 @@ export class Log {
         return changes;
     }
 
-    /** Show the database's logged columns as they were at a position. */
-    at(position: LogPosition, images?: Log["images"]): Snapshot {
-        return new Snapshot(this.database, position, images);
+    /** Show the database's logged columns as they were at a position, sharing the rows given. */
+    at(position: LogPosition, images?: Log["images"], rows?: Cache<readonly Row[]>): Snapshot {
+        return new Snapshot(this.database, position, images, rows);
     }
 
     /** Read the latest commit's position: the watch's while it knows it, else the log's head. */

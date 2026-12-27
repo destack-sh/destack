@@ -8,12 +8,23 @@ import { Order } from "../query/order.ts";
 import { LogColumn, LogPosition } from "./position.ts";
 import type { Snapshot, Visibility } from "./snapshot.ts";
 import { Key } from "../query/key.ts";
+import { Cache } from "../cache/cache.ts";
+import { TelemetryScope } from "@destack/telemetry";
+import { ReadSet } from "./commit.ts";
 import { testSimulation } from "@destack/test/world";
+import type { Environment } from "@destack/environment";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
-import { schema } from "@destack/schema";
+import { nth, schema } from "@destack/schema";
 
 /** The writes before each snapshot. */
 const WRITES = 120;
+
+/** Open a cache of rows for up to a number of lookups. */
+function rowCache(environment: Environment, capacity: number): Cache<readonly Row[]> {
+    const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+
+    return new Cache({ name: "test_rows", capacity, scope });
+}
 
 /** The writes between two sampled positions, sampling 20 of the 120. */
 const SAMPLE_STRIDE = 6;
@@ -151,6 +162,115 @@ function byKey(rows: readonly Row[]): Row[] {
         Order.compare(Order.complete([], item), item, left, right),
     );
 }
+
+test("share the reads of a position with the views recording them", async () => {
+    // store two items, and change one past the position
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const first = { id: "i1", scope: "inbox", rank: 1, label: null };
+    const second = { id: "i2", scope: "inbox", rank: 2, label: "x" };
+    await database.transaction((transaction) =>
+        transaction.insert(item).values([first, second]).execute(),
+    );
+    const cache = rowCache(environment, 10);
+    const view = database.log.at(await database.log.position(), undefined, cache);
+    await database.transaction((transaction) =>
+        transaction.update(item).set({ rank: 9 }).where(eq(item.id, "i1")).execute(),
+    );
+
+    // read by key and by a number, then the same through a recording view
+    const touched = new Set<string>();
+    const recording = view.tracking(touched);
+    const answers = [];
+    for (const each of [view, recording]) {
+        answers.push([
+            await each.lookup(item, ["id"], [["i1"], ["i3"]]),
+            await each.lookup(item, ["rank"], [[2], [9]]),
+        ]);
+    }
+
+    // expect the rows as they were, read once, and the table recorded
+    const expected = [
+        [[first], []],
+        [[second], []],
+    ];
+    expect(answers).toEqual([expected, expected]);
+    const [read, again] = await Promise.all(
+        [view, recording].map((each) => each.lookup(item, ["id"], [["i1"]])),
+    );
+    expect([read?.[0] === again?.[0], [...touched]]).toEqual([true, [item[TABLE].sqlName]]);
+
+    // record a shared read for a later conflict too
+    const reads = new ReadSet();
+    await view.recording(reads).lookup(item, ["id"], [["i1"]]);
+    const touches = [first, second].map((row) =>
+        reads.touches({ table: item, before: row, after: { ...row, rank: 7 } }),
+    );
+    expect(touches).toEqual([true, false]);
+});
+
+test("share the latest lookups between positions", async () => {
+    // store three items
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const names = ["i1", "i2", "i3"];
+    const rows = names.map((id, rank) => ({ id, scope: "inbox", rank, label: null }));
+    await database.transaction((transaction) => transaction.insert(item).values(rows).execute());
+
+    // look them up at two positions that share room for four of the six reads
+    const cache = rowCache(environment, 4);
+    const first = database.log.at(await database.log.position(), undefined, cache);
+    await database.transaction((transaction) =>
+        transaction.update(item).set({ rank: 9 }).where(eq(item.id, "i1")).execute(),
+    );
+    const second = database.log.at(await database.log.position(), undefined, cache);
+    const views = [first, second];
+    const read = async (view: Snapshot, id: string) =>
+        nth(await view.lookup(item, ["id"], [[id]]), 0);
+    const reads = [];
+    for (const view of views) {
+        for (const id of names) {
+            reads.push(await read(view, id));
+        }
+    }
+
+    // expect each position's own rows, and the latest four shared
+    expect(reads.map((found) => found.map((row) => row["rank"]))).toEqual([
+        [0],
+        [1],
+        [2],
+        [9],
+        [1],
+        [2],
+    ]);
+    const again = [];
+    for (const [index, found] of [...reads.entries()].toReversed()) {
+        const view = nth(views, Math.floor(index / names.length));
+        again.push((await read(view, nth(names, index % names.length))) === found);
+    }
+    expect(again).toEqual([true, true, true, true, false, false]);
+});
+
+test("look up the rows of a live view again", async () => {
+    // look an item up before and after a change through one view
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const row = { id: "i1", scope: "inbox", rank: 1, label: null };
+    await database.transaction((transaction) => transaction.insert(item).values(row).execute());
+    const view = database.snapshot();
+    const before = await view.lookup(item, ["id"], [["i1"]]);
+    await database.transaction((transaction) =>
+        transaction.update(item).set({ rank: 9 }).where(eq(item.id, "i1")).execute(),
+    );
+    const after = await view.lookup(item, ["id"], [["i1"]]);
+    expect([before, after]).toEqual([[[row]], [[{ ...row, rank: 9 }]]]);
+});
 
 test("read earlier positions", async () => {
     // run in a world of its own
