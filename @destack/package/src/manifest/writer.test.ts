@@ -3,7 +3,8 @@ import { expect, refusal, test } from "@destack/test";
 import { found } from "@destack/schema";
 import { PackageVersion } from "../definition/package.ts";
 import { PackageFile } from "../file/file.ts";
-import { BuildListCache, BuildReader } from "./reader.ts";
+import { BuildReader } from "./reader.ts";
+import { BuildFileCache } from "./cache.ts";
 import { BuildWriter } from "./writer.ts";
 
 /** The package whose build the writer writes. */
@@ -54,7 +55,7 @@ test("write equal bytes once", async () => {
         written,
         (path) => Promise.resolve(new Blob([stored.get(path) ?? new Uint8Array()]).stream()),
         crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     const listed = await reader.files();
 
@@ -129,7 +130,7 @@ test("list loaded files", async () => {
         written,
         async (path) => new Blob([found(stored, path)]).stream(),
         crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     expect({
         bun: pathsOf(await reader.loaded("bun")),

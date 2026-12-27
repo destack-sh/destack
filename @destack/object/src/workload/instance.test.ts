@@ -72,7 +72,7 @@ const serverIn = async (world: Environment): Promise<ServerContext> => ({
     environment: world,
     dependencies: async () => [],
     distribution: new Distribution([], new Set()),
-    layer: BuildLayer.empty(),
+    layer: BuildLayer.empty(world.telemetry),
     settings: {},
     resources: new ResourceContext(),
     keys: {

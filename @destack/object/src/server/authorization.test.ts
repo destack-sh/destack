@@ -529,7 +529,7 @@ test("act by installation delegation", async () => {
         }),
         dependencies: async () => [],
         distribution: new Distribution([], new Set()),
-        layer: BuildLayer.empty(),
+        layer: BuildLayer.empty(world.telemetry),
         settings: {},
         keys: await testKeys(world),
         connect: () => {

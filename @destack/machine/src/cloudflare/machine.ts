@@ -299,8 +299,7 @@ export class CloudflareMachine {
     /** Open the releases the Worker version ships once per isolate, read in place. */
     releases(): Promise<BuildLayer> {
         // open them once, forgetting an open that fails
-        const opening =
-            releases ?? BuildLayer.assets(this.bindings.RELEASES, this.environment.crypto);
+        const opening = releases ?? BuildLayer.assets(this.bindings.RELEASES, this.environment);
         releases = opening;
         opening.catch(() => {
             releases = undefined;

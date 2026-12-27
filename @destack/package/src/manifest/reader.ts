@@ -12,6 +12,7 @@ import type { Runtime } from "../runtime/runtime.ts";
 import { PackageExports, type PackageOutput } from "./output.ts";
 import { parseImports } from "./output.ts";
 import { DependencyName } from "../definition/index.ts";
+import type { BuildFileCache } from "./cache.ts";
 
 /** The path of a build's root manifest beside its files, in stores and running workloads. */
 export const MANIFEST_PATH = "manifest.json";
@@ -31,109 +32,6 @@ const MODULE_MEDIA_TYPE = "text/javascript";
 /** The status of a server unable to answer now, Service Unavailable (RFC 9110 15.6.4). */
 const SERVICE_UNAVAILABLE = 503;
 
-/** The most source bytes of kept values: 4 MiB, about 12 MB once parsed, a tenth of a Worker's. */
-const KEPT_LIST_BYTES = 4 * 1024 * 1024;
-
-/** A list's values as a cache keeps them. */
-interface KeptList {
-    /** The parse of the list, absent before its first read. */
-    value?: Promise<unknown>;
-    /** The values derived from the list, by release, then by deriver. */
-    readonly derived: Map<string, WeakMap<object, Promise<unknown>>>;
-    /** The source bytes of the parse and of each derived value, which are each about as large. */
-    bytes: number;
-}
-
-/** The parsed lists of builds by their file's digest, kept within a byte budget. */
-export class BuildListCache {
-    /** The kept lists, the least recently read first. */
-    readonly #lists = new Map<Digest, KeptList>();
-    /** The source bytes of the kept values. */
-    #bytes = 0;
-
-    /** Read a list's value, parsing it once per digest while kept. */
-    read(file: PackageFile, parse: () => Promise<unknown>): Promise<unknown> {
-        // take a kept value
-        const list = this.#keep(file.digest);
-        if (list.value !== undefined) {
-            return list.value;
-        }
-
-        // parse it once, frozen as every reader shares it, forgetting a failed parse
-        const value = parse().then(freeze);
-        list.value = value;
-        this.#weigh(file, list);
-        value.catch(() => this.#forget(file.digest, list));
-
-        return value;
-    }
-
-    /** Derive a value from a list once per release and deriver, kept while the list is. */
-    derive(
-        file: PackageFile,
-        release: string,
-        deriver: object,
-        derive: () => Promise<unknown>,
-    ): Promise<unknown> {
-        // take the value this deriver derived for the release
-        const list = this.#keep(file.digest);
-        const byDeriver = list.derived.get(release) ?? new WeakMap<object, Promise<unknown>>();
-        list.derived.set(release, byDeriver);
-        const kept = byDeriver.get(deriver);
-        if (kept !== undefined) {
-            return kept;
-        }
-
-        // derive it once, forgetting a failed one
-        const value = derive();
-        byDeriver.set(deriver, value);
-        this.#weigh(file, list);
-        value.catch(() => byDeriver.delete(deriver));
-
-        return value;
-    }
-
-    /** Take a list's kept values, none for a new one, marking it the most recently read. */
-    #keep(digest: Digest): KeptList {
-        // move it to the recent end
-        const list = this.#lists.get(digest) ?? { derived: new Map(), bytes: 0 };
-        this.#lists.delete(digest);
-        this.#lists.set(digest, list);
-
-        return list;
-    }
-
-    /** Count a list's new value, forgetting the least recently read lists past the budget. */
-    #weigh(file: PackageFile, list: KeptList): void {
-        // count it while its list is kept
-        if (this.#lists.get(file.digest) !== list) {
-            return;
-        }
-        list.bytes += file.size;
-        this.#bytes += file.size;
-
-        // forget the others, the least recently read first
-        for (const [digest, each] of this.#lists) {
-            if (this.#bytes <= KEPT_LIST_BYTES) {
-                break;
-            } else if (each !== list) {
-                this.#forget(digest, each);
-            }
-        }
-    }
-
-    /** Forget a list's values, unless the list was read again since. */
-    #forget(digest: Digest, list: KeptList): void {
-        if (this.#lists.get(digest) === list) {
-            this.#lists.delete(digest);
-            this.#bytes -= list.bytes;
-        }
-    }
-}
-
-/** Deriver token for parsed declarations in `BuildListCache`. */
-const DECLARED_DERIVER = {};
-
 /** A build's manifest and files, read through a file transport. */
 export class BuildReader {
     /** The manifest's bytes as stored, addressed by the build's digest. */
@@ -150,8 +48,8 @@ export class BuildReader {
     readonly #digest = new Once<Digest>();
     /** The crypto verifying the files' digests. */
     readonly #crypto: Crypto;
-    /** The parsed lists the reader shares with its owner's other readers. */
-    readonly #lists: BuildListCache;
+    /** The values the reader shares with its owner's other readers. */
+    readonly #fileCache: BuildFileCache;
     /** The release's module of its package with its listing, absent for an npm unit's build. */
     readonly #packageModule = new Once<
         { readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> } | undefined
@@ -162,15 +60,15 @@ export class BuildReader {
         bytes: Uint8Array<ArrayBuffer>,
         stream: BuildReader["stream"],
         crypto: Crypto,
-        lists: BuildListCache,
+        fileCache: BuildFileCache,
         manifest: BuildManifest = BuildManifest.deserialize(bytes),
     ) {
-        // set the manifest bytes and reading, the transport, crypto and parsed lists
+        // set the manifest bytes and reading, the transport, crypto and values
         this.bytes = bytes;
         this.manifest = manifest;
         this.stream = stream;
         this.#crypto = crypto;
-        this.#lists = lists;
+        this.#fileCache = fileCache;
     }
 
     /** Digest the manifest bytes once: the build's address in every store. */
@@ -181,13 +79,13 @@ export class BuildReader {
     /** Write a new build over this build's files, its manifest changed. */
     rewrite(
         change: (manifest: BuildManifest) => BuildManifest,
-        lists: BuildListCache,
+        fileCache: BuildFileCache,
     ): BuildReader {
         return new BuildReader(
             BuildManifest.write(change(this.manifest)),
             this.stream,
             this.#crypto,
-            lists,
+            fileCache,
         );
     }
 
@@ -460,7 +358,7 @@ export class BuildReader {
 
     /** Read the declaration list once per release, identifying the package's own declarations. */
     #declared(): Promise<readonly Declaration[]> {
-        return this.derive(this.manifest.lists.declarations, DECLARED_DERIVER, async () => {
+        return this.derive(this.manifest.lists.declarations, "declared", async () => {
             // read the declarations, then set the release's identity on the package's own
             const bytes = await this.load(this.manifest.lists.declarations.path);
             const declarations = schema.array(Declaration).parse(decode(bytes));
@@ -545,10 +443,10 @@ export class BuildReader {
         }
     }
 
-    /** Derive a value from one of its lists, once per release and deriver on the machine. */
+    /** Derive a value from one of its lists, once per release and name. */
     async derive<Value>(
         file: PackageFile,
-        deriver: object,
+        name: string,
         derive: () => Promise<Value>,
     ): Promise<Value> {
         // key it by the release: a Destack package by its identifier, an npm unit by its name
@@ -557,18 +455,17 @@ export class BuildReader {
             ? manifest.package.id
             : manifest.package.name;
         const release = `${owner}@${manifest.package.version}`;
-        const derived = await this.#lists.derive(file, release, deriver, derive);
 
-        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the deriver keeps one value type under its release
-        return derived as Value;
+        return await this.#fileCache.derive(file, `${release} ${name}`, derive);
     }
 
     /** Read a listed JSON file, typed by its verified digest as the build wrote it. */
     async read<Value>(file: PackageFile): Promise<Value> {
-        const parsed = await this.#lists.read(file, async () => decode(await this.load(file.path)));
-
-        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the verified digest fixes the bytes the build wrote
-        return parsed as Value;
+        return await this.#fileCache.derive(file, "parsed", async () => {
+            // freeze it, as every reader shares it
+            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the verified digest fixes the bytes the build wrote
+            return freeze(decode(await this.load(file.path))) as Value;
+        });
     }
 
     /** Write the build, or the files given of it, to a new directory, its manifest last. */
@@ -596,7 +493,7 @@ export class BuildReader {
         directory: string,
         files: FileSystem,
         crypto: Crypto,
-        lists: BuildListCache,
+        fileCache: BuildFileCache,
         missing?: BuildReader["stream"],
     ): Promise<BuildReader> {
         // read the manifest, then stream each file it lists from the directory, else from where the caller keeps it
@@ -610,7 +507,7 @@ export class BuildReader {
                 : missing(path, signal);
         };
 
-        return new BuildReader(bytes, stream, crypto, lists, manifest);
+        return new BuildReader(bytes, stream, crypto, fileCache, manifest);
     }
 
     /** Open an immutable remote package and verify its root manifest. */
@@ -618,7 +515,7 @@ export class BuildReader {
         location: PackageLocation,
         fetch: (input: URL, init: RequestInit) => Promise<Response>,
         crypto: Crypto,
-        lists: BuildListCache,
+        fileCache: BuildFileCache,
         signal?: AbortSignal,
     ): Promise<BuildReader> {
         // restrict relative reads to this package's HTTP endpoint
@@ -656,7 +553,7 @@ export class BuildReader {
                 return present(file.body, "a package file's body");
             },
             crypto,
-            lists,
+            fileCache,
             manifest,
         );
     }
@@ -667,7 +564,7 @@ export class BuildReader {
         digest: Digest,
         fetch: (input: URL, init: RequestInit) => Promise<Response>,
         crypto: Crypto,
-        lists: BuildListCache,
+        fileCache: BuildFileCache,
     ): Promise<BuildReader> {
         // read and verify the manifest
         const root = new URL(`${digest}/`, base);
@@ -692,7 +589,7 @@ export class BuildReader {
                 return present(file.body, "a package file's body");
             },
             crypto,
-            lists,
+            fileCache,
         );
     }
 

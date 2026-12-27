@@ -419,7 +419,7 @@ export class LocalBuildStore
     async #move(directory: string, signal: AbortSignal | undefined): Promise<Digest> {
         // open the build where it was written, trusting the digests its writer listed
         const { files, crypto } = this.environment;
-        const source = await BuildReader.openDirectory(directory, files, crypto, this.lists);
+        const source = await BuildReader.openDirectory(directory, files, crypto, this.fileCache);
         const build = await source.digest();
         const references = await source.references();
         const digest = await this.store(
@@ -548,7 +548,7 @@ export class LocalBuildStore
                       .readTextFile(join(directory, LAYER_INDEX))
                       .catch(FileSystemError.absent);
         if (directory === undefined || text === undefined) {
-            return BuildLayer.empty();
+            return BuildLayer.empty(this.environment.telemetry);
         }
 
         // open a layer of this layout
@@ -556,7 +556,7 @@ export class LocalBuildStore
 
         return cacheKey === LAYER_CACHE_KEY
             ? await BuildLayer.open(directory, this.environment)
-            : BuildLayer.empty();
+            : BuildLayer.empty(this.environment.telemetry);
     }
 
     /** Link a path to a target, replacing another link or a directory written there. */
@@ -930,7 +930,7 @@ export class LocalBuildStore
                     return await (await opened).stream(path, signal);
                 },
                 this.environment.crypto,
-                this.lists,
+                this.fileCache,
             );
             readers.set(digest, reader);
         }

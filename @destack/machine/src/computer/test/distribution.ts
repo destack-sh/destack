@@ -731,7 +731,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 ...manifest,
                 package: { ...BuildManifest.package(manifest), version },
             }),
-            store.lists,
+            store.fileCache,
         );
         const released = await TestDistribution.#putIndexed(store, reader);
 

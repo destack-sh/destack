@@ -273,7 +273,7 @@ export class WorkloadRunner implements AsyncDisposable {
             // NOTE #Incomplete: a workload process describes only its root build, since its start does not carry an image
             dependencies: async () => [],
             distribution: new Distribution([], new Set()),
-            layer: BuildLayer.empty(),
+            layer: BuildLayer.empty(runner.environment.telemetry),
             settings: start.settings,
             resources,
             keys,

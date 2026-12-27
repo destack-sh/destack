@@ -164,7 +164,7 @@ export class Forge {
         return new BuildStore({
             blobs: options.blobs,
             environment: options.environment,
-            layer: BuildLayer.empty(),
+            layer: BuildLayer.empty(options.environment.telemetry),
             leaseMilliseconds: UNRELEASED_MILLISECONDS,
         });
     }

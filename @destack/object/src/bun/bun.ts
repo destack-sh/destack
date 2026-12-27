@@ -21,7 +21,7 @@ import {
     WORKLOAD_FORMAT,
 } from "../workload/index.ts";
 
-import { BuildListCache, BuildReader } from "@destack/package/manifest";
+import { BuildFileCache, BuildReader } from "@destack/package/manifest";
 
 /** A request handler served on a network interface's port or on a Unix socket. */
 export type BunEndpoint = (
@@ -162,7 +162,7 @@ export async function runWorkload(
         host.workingDirectory,
         environment.files,
         environment.crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     await using workload = await starting(start, build, (error) =>
         host.stderr.writeSync(`workload failed: ${String(error)}\n`),

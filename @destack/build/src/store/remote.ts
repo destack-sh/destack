@@ -5,7 +5,7 @@ import type { Environment } from "@destack/environment";
 import { PackageFile } from "@destack/package/file";
 import {
     BuildImage,
-    BuildListCache,
+    BuildFileCache,
     BuildReader,
     MANIFEST_FORMAT,
 } from "@destack/package/manifest";
@@ -51,7 +51,7 @@ export class RemoteBuildStore {
             location,
             (input, request) => fetch(new Request(input.href, request)),
             crypto,
-            new BuildListCache(),
+            new BuildFileCache(),
         );
     }
 

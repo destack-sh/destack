@@ -382,7 +382,7 @@ export class TestUniverse implements AsyncDisposable {
                     ? await TestUniverse.#distribution(opening, options.builtins)
                     : {
                           distribution: options.distribution,
-                          layer: options.layer ?? BuildLayer.empty(),
+                          layer: options.layer ?? BuildLayer.empty(environment.telemetry),
                       }),
             }),
         );

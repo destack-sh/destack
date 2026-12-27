@@ -161,7 +161,9 @@ export class Kind<
     /** Read a build's declarations of this kind, parsed by its schema once per reader. */
     read(build: BuildReader): Promise<Declaration<schema.Output<Description>>[]> {
         // parse once per release, shared by every reader of the same build
-        return build.derive(build.manifest.lists.declarations, this, async () =>
+        const name = `read ${Kind.key(this.packageId, this.name)}`;
+
+        return build.derive(build.manifest.lists.declarations, name, async () =>
             this.select(await build.declarations()),
         );
     }

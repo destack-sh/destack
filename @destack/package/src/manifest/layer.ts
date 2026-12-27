@@ -1,4 +1,4 @@
-import type { Environment, FileSystem } from "@destack/environment";
+import type { Environment, FileSystem, Telemetry } from "@destack/environment";
 import { PackageFile } from "../file/index.ts";
 import { PackageError } from "../error/index.ts";
 import { BuildHost } from "./host.ts";
@@ -7,7 +7,8 @@ import { BuildManifest } from "./manifest.ts";
 import type { PackageOutput } from "./output.ts";
 import { ViewDescription } from "./view.ts";
 import { Runtime } from "../runtime/index.ts";
-import { BuildListCache, BuildReader, MANIFEST_PATH } from "./reader.ts";
+import { BuildReader, MANIFEST_PATH } from "./reader.ts";
+import { BuildFileCache } from "./cache.ts";
 import { Digest, present, schema } from "@destack/schema";
 
 /** The file of a layer directory indexing its releases, builds and files. */
@@ -269,14 +270,8 @@ export class BuildLayer {
     readonly digest: Digest | undefined;
     /** The host of the builtins the layer ships, which links an app's images to them. */
     readonly host: BuildHost;
-    /** The parsed lists of the layer's builds, shared by every reader of them. */
-    readonly lists = new BuildListCache();
-    /** The manifests' bytes of the layer's builds, each read once. */
-    readonly #builds = new Map<Digest, Promise<Uint8Array<ArrayBuffer>>>();
-    /** The parsed manifests of the layer's builds, each parsed once. */
-    readonly #manifests = new Map<Digest, Promise<BuildManifest>>();
-    /** The values derived from the layer's files, by the file's digest, then by deriver. */
-    readonly #derived = new Map<Digest, WeakMap<object, Promise<unknown>>>();
+    /** The values read from the layer's files, which layers over the same files share. */
+    readonly fileCache: BuildFileCache;
 
     /** Create a layer from where its files lie and its index. */
     private constructor(
@@ -286,6 +281,7 @@ export class BuildLayer {
         external: BuildLayerTable,
         references: Uint8Array,
         digest: Digest | undefined,
+        fileCache: BuildFileCache,
     ) {
         // take where the files lie, the index, the tables, the index's digest and its host
         this.#source = source;
@@ -295,10 +291,24 @@ export class BuildLayer {
         this.#references = references;
         this.digest = digest;
         this.host = new BuildHost(index.host);
+        this.fileCache = fileCache;
+    }
+
+    /** Make a layer with its own running reads over the same files and values. */
+    fork(): BuildLayer {
+        return new BuildLayer(
+            this.#source,
+            this.#index,
+            this.#files,
+            this.#external,
+            this.#references,
+            this.digest,
+            this.fileCache.fork(),
+        );
     }
 
     /** Make a layer without builds. */
-    static empty(): BuildLayer {
+    static empty(telemetry: Pick<Telemetry, "meters" | "finalizers">): BuildLayer {
         return new BuildLayer(
             undefined,
             {
@@ -317,12 +327,17 @@ export class BuildLayer {
             new BuildLayerTable(new Uint8Array()),
             new Uint8Array(),
             undefined,
+            BuildFileCache.of(telemetry),
         );
     }
 
     /** Open the layer a Worker version ships as its static assets, through their binding. */
-    static async assets(assets: AssetBinding, crypto: Environment["crypto"]): Promise<BuildLayer> {
+    static async assets(
+        assets: AssetBinding,
+        environment: Pick<Environment, "crypto" | "telemetry">,
+    ): Promise<BuildLayer> {
         // read the index and the two tables
+        const { crypto, telemetry } = environment;
         const [text, table, references] = await Promise.all([
             BuildLayer.#fetch(assets, LAYER_INDEX).then((response) => response.text()),
             BuildLayer.#fetch(assets, LAYER_FILES).then((response) => response.arrayBuffer()),
@@ -337,13 +352,14 @@ export class BuildLayer {
             new BuildLayerTable(new Uint8Array()),
             new Uint8Array(references),
             await Digest.of(text, crypto),
+            BuildFileCache.of(telemetry),
         );
     }
 
     /** Open the layer in a directory by its index, opening no build, over a toolchain. */
     static async open(
         directory: string,
-        environment: Pick<Environment<"files">, "files" | "crypto">,
+        environment: Pick<Environment<"files">, "files" | "crypto" | "telemetry">,
         toolchain?: () => Promise<ExternalFiles>,
     ): Promise<BuildLayer> {
         // read the index and the tables
@@ -363,6 +379,7 @@ export class BuildLayer {
             new BuildLayerTable(external),
             references,
             await Digest.of(text, environment.crypto),
+            BuildFileCache.of(environment.telemetry),
         );
     }
 
@@ -685,46 +702,32 @@ export class BuildLayer {
 
     /** Read a layered build's manifest once, absent for a build outside the layer. */
     manifest(digest: Digest): Promise<BuildManifest> | undefined {
-        // answer nothing outside the layer, else take the parse once, forgetting a failed one
         if (!this.hasBuild(digest)) {
             return undefined;
         }
-        const known = this.#manifests.get(digest);
-        if (known !== undefined) {
-            return known;
-        }
-        const reading = this.#build(digest).then((bytes) => BuildManifest.deserialize(bytes));
-        this.#manifests.set(digest, reading);
-        reading.catch(() => this.#manifests.delete(digest));
 
-        return reading;
+        const size = present(this.size(digest), `the size of build '${digest}'`);
+
+        return this.fileCache.manifest({ digest, size }, async () =>
+            BuildManifest.deserialize(await this.#build(digest)),
+        );
     }
 
-    /** Derive a value from a layered blob once per deriver, absent for a blob outside the layer. */
-    derive<Value, Context>(
+    /** Derive a value from a layered blob once per name, absent for a blob outside the layer. */
+    derive<Value>(
         digest: Digest,
-        deriver: (bytes: Uint8Array<ArrayBuffer>, context: Context) => Promise<Value>,
-        context: Context,
+        name: string,
+        derive: (bytes: Uint8Array<ArrayBuffer>) => Promise<Value>,
     ): Promise<Value> | undefined {
         // answer nothing outside the layer
-        const reading = this.read(digest);
-        if (reading === undefined) {
+        const size = this.size(digest);
+        if (size === undefined) {
             return undefined;
         }
 
-        // take the deriver's value, deriving it once and forgetting a failed derive
-        const byDeriver = this.#derived.get(digest) ?? new WeakMap<object, Promise<unknown>>();
-        this.#derived.set(digest, byDeriver);
-        const known = byDeriver.get(deriver);
-        if (known !== undefined) {
-            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the deriver keeps one value type under its digest
-            return known as Promise<Value>;
-        }
-        const derived = reading.then((bytes) => deriver(bytes, context));
-        byDeriver.set(deriver, derived);
-        derived.catch(() => byDeriver.delete(deriver));
-
-        return derived;
+        return this.fileCache.derive({ digest, size }, name, async () =>
+            derive(await present(this.read(digest), `the layered blob '${digest}'`)),
+        );
     }
 
     /** Read a layered blob whole, absent for one outside the layer. */
@@ -782,26 +785,17 @@ export class BuildLayer {
                 return new Blob([bytes]).stream();
             },
             crypto,
-            this.lists,
+            this.fileCache,
         );
 
         return reader;
     }
 
-    /** Read the bytes of a build's manifest once, forgetting a failed read. */
+    /** Read the bytes of a build's manifest once. */
     #build(digest: Digest): Promise<Uint8Array<ArrayBuffer>> {
-        // take the read before
-        const known = this.#builds.get(digest);
-        if (known !== undefined) {
-            return known;
-        }
+        const size = present(this.size(digest), `the size of build '${digest}'`);
 
-        // start one
-        const reading = this.#read(digest);
-        this.#builds.set(digest, reading);
-        reading.catch(() => this.#builds.delete(digest));
-
-        return reading;
+        return this.fileCache.bytes({ digest, size }, () => this.#read(digest));
     }
 
     /** Read a blob below the layer whole, by its digest. */

@@ -7,7 +7,7 @@ import {
     BuildWriter,
     BuildImage,
     BuildManifest,
-    BuildListCache,
+    BuildFileCache,
     MANIFEST_FORMAT,
     MANIFEST_PATH,
 } from "@destack/package/manifest";
@@ -105,7 +105,7 @@ async function written(
         manifestBytes,
         async (path) => new Blob([found(bytes, path)]).stream(),
         crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
 }
 
@@ -660,7 +660,7 @@ test("pull partial layers whole", async () => {
         directory: join(directory, "layered"),
         trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
         environment,
-        layer: await BuildLayer.assets({ fetch }, crypto),
+        layer: await BuildLayer.assets({ fetch }, environment),
     });
 
     // pull the image for workerd, which the layer lists without the build's files, then for all runtimes
@@ -741,7 +741,7 @@ test("ship a cloud layer's served files alone", async () => {
         manifestBytes,
         async (path) => new Blob([found(bytes, path)]).stream(),
         crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     const release = await store.put(reader);
     const distribution = join(directory, "distribution");
@@ -825,7 +825,7 @@ test("keep a build's manifest bytes through stores, pools and layers", async () 
     const current = await written("export const answer = 42;", crypto);
     const oldest = { ...current.manifest, format: OLDEST_MANIFEST };
     const bytes = new TextEncoder().encode(canonicalize(oldest));
-    const build = new BuildReader(bytes, current.stream, crypto, new BuildListCache());
+    const build = new BuildReader(bytes, current.stream, crypto, new BuildFileCache());
     const digest = await build.digest();
 
     // store it, copy it to a second store, and pool it there
@@ -890,7 +890,7 @@ test("read cloud layers by digest", async () => {
             ? new Response(await files.readFile(file))
             : new Response(null, { status: 404 });
     };
-    const layer = await BuildLayer.assets({ fetch }, crypto);
+    const layer = await BuildLayer.assets({ fetch }, environment);
     const read = await present(layer.build(release), "the layered release").then((reader) =>
         reader.digest(),
     );
@@ -959,7 +959,7 @@ test("read each file of a cloud layer once to map an image", async () => {
         directory: path,
         trees: LocalBuildStore.ownedTrees(path),
         environment,
-        layer: await BuildLayer.assets({ fetch }, crypto),
+        layer: await BuildLayer.assets({ fetch }, environment),
     });
 
     // link the image and map its modules twice

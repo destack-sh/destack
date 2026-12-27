@@ -12,7 +12,7 @@ import {
     DependencyRelease,
 } from "@destack/package";
 import {
-    BuildListCache,
+    BuildFileCache,
     BuildReader,
     MANIFEST_PATH,
     BuildManifest,
@@ -849,10 +849,10 @@ export class BuildTree {
     ): Promise<ReadonlyMap<string, readonly string[]>> {
         // read each build's exports, whose imports its compile recorded
         const { files, crypto } = environment;
-        const lists = new BuildListCache();
+        const fileCache = new BuildFileCache();
         const read = Object.values(this.builds).map(async (directory) => {
             // open the build where the tree places it
-            const reader = await BuildReader.openDirectory(directory, files, crypto, lists);
+            const reader = await BuildReader.openDirectory(directory, files, crypto, fileCache);
             const exports = Object.values(await reader.exports(runtime));
 
             // list its imports of npm packages

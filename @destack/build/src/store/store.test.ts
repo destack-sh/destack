@@ -14,7 +14,7 @@ import {
     type PackageOutput,
     BuildImage,
     BuildManifest,
-    BuildListCache,
+    BuildFileCache,
     MANIFEST_FORMAT,
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
@@ -110,7 +110,7 @@ async function written(
         manifestBytes,
         async (path) => new Blob([found(bytes, path)]).stream(),
         crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
 }
 
@@ -770,7 +770,7 @@ test("serve builds over HTTP", async () => {
         { manifest: digest, url },
         fetchPackage,
         environment.crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     expect([reader.manifest, await reader.files()]).toEqual([build.manifest, await build.files()]);
     expect(
@@ -779,7 +779,7 @@ test("serve builds over HTTP", async () => {
                 { manifest: Digest.parse("0".repeat(64)), url },
                 fetchPackage,
                 environment.crypto,
-                new BuildListCache(),
+                new BuildFileCache(),
             ),
         ),
     ).toEqual([

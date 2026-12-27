@@ -37,7 +37,7 @@ export class TestBuildStore extends BuildStore implements AsyncDisposable {
         storage: BlobStorage,
         database: SqliteDatabase,
         environment: Environment,
-        layer: BuildLayer = BuildLayer.empty(),
+        layer: BuildLayer = BuildLayer.empty(environment.telemetry),
     ) {
         super({ blobs: new BlobStore({ storage, database, environment }), environment, layer });
         this.#database = database;
@@ -56,7 +56,7 @@ export class TestBuildStore extends BuildStore implements AsyncDisposable {
     static async open(
         directory: string,
         environment: Environment<"files">,
-        layer: BuildLayer = BuildLayer.empty(),
+        layer: BuildLayer = BuildLayer.empty(environment.telemetry),
     ): Promise<TestBuildStore> {
         const storage = await LocalBlobStorage.open(join(directory, "files"), environment, {
             synchronous: "off",

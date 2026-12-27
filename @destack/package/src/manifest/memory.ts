@@ -4,7 +4,8 @@ import { found } from "@destack/schema";
 import type { PackageVersion } from "../definition/package.ts";
 import { Declaration } from "../graph/declaration.ts";
 import { Moniker } from "../graph/moniker.ts";
-import { BuildListCache, BuildReader } from "./reader.ts";
+import { BuildReader } from "./reader.ts";
+import { BuildFileCache } from "./cache.ts";
 import { type BuildContent, BuildWriter } from "./writer.ts";
 
 /** The module declarations live in unless they name one, the package's entry. */
@@ -66,7 +67,7 @@ export const MemoryBuild = {
             }),
             async (path) => new Blob([found(stored, path)]).stream(),
             crypto,
-            new BuildListCache(),
+            new BuildFileCache(),
         );
     },
 

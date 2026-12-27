@@ -11,7 +11,7 @@ import {
 import { PackageFile } from "@destack/package/file";
 import { Resolver } from "@destack/package/resolver";
 import {
-    BuildListCache,
+    BuildFileCache,
     BuildReader,
     BuildWriter,
     type PackageOutput,
@@ -581,7 +581,7 @@ export class NpmCopy {
             manifest,
             async (path) => new Blob([found(written, path)]).stream(),
             this.#environment.crypto,
-            new BuildListCache(),
+            new BuildFileCache(),
         );
     }
 

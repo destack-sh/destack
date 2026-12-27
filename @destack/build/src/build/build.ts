@@ -14,7 +14,7 @@ import { type Digest, schema, type Version } from "@destack/schema";
 import { join, resolve } from "node:path";
 import type { Environment, FileSystem } from "@destack/environment";
 import {
-    BuildListCache,
+    BuildFileCache,
     BuildReader,
     MANIFEST_PATH,
     BuildManifest,
@@ -83,7 +83,7 @@ export class BuildCopy implements AsyncDisposable {
             destination,
             files,
             store.environment.crypto,
-            new BuildListCache(),
+            new BuildFileCache(),
         );
 
         return new BuildCopy(written, destination, "temporary", files);
@@ -97,7 +97,7 @@ export class BuildCopy implements AsyncDisposable {
             directory,
             files,
             crypto,
-            new BuildListCache(),
+            new BuildFileCache(),
         );
         const { manifest } = reader;
         const list = await reader.references();

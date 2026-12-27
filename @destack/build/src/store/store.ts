@@ -17,7 +17,7 @@ import { type DependencyRelease, graph, type PackageId } from "@destack/package"
 import { PackageFile } from "@destack/package/file";
 import {
     BuildLayer,
-    BuildListCache,
+    BuildFileCache,
     BuildReader,
     BuildImage,
     MANIFEST_PATH,
@@ -147,8 +147,8 @@ export class BuildStore<
     readonly blobs: BlobStore<Storage>;
     /** The crypto and clock the store digests and expires with. */
     readonly environment: StoreEnvironment;
-    /** The lists its readers read, by content, shared with its first source or its layer. */
-    readonly lists: BuildListCache;
+    /** The values its readers read, by content, shared with its first source or its layer. */
+    readonly fileCache: BuildFileCache;
     /** The manifest bytes of recently read builds, by digest. */
     readonly #manifests: Cache<Promise<StoredManifest>>;
     /** The source keeping each build of an image read through it, which keeps the image whole. */
@@ -181,10 +181,10 @@ export class BuildStore<
         // take the blobs, the environment, the layer and the lease
         this.blobs = options.blobs;
         this.environment = options.environment;
-        this.layer = options.layer ?? BuildLayer.empty();
+        this.layer = options.layer ?? BuildLayer.empty(options.environment.telemetry);
         this.leaseMilliseconds = options.leaseMilliseconds ?? options.blobs.leaseMilliseconds;
         this.sources = options.sources ?? [];
-        this.lists = this.sources[0]?.lists ?? this.layer.lists;
+        this.fileCache = this.sources[0]?.fileCache ?? this.layer.fileCache;
         this.#pullRemote = options.pull;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.#manifests = new Cache({
@@ -983,7 +983,7 @@ export class BuildStore<
                   bytes,
                   stream,
                   this.environment.crypto,
-                  this.lists,
+                  this.fileCache,
                   BuildStore.#manifest(build, bytes),
               );
     }
@@ -1550,7 +1550,7 @@ export class BuildStore<
                 package: { ...manifest.package, version: versions.version },
                 destack: versions.destack,
             }),
-            new BuildListCache(),
+            new BuildFileCache(),
         );
         const stored = await this.put(released);
 
@@ -1644,7 +1644,7 @@ export class BuildStore<
                 const reader =
                     head === undefined
                         ? await this.contents(digest)
-                        : this.#open(found(read, digest), head, this.lists, listed);
+                        : this.#open(found(read, digest), head, this.fileCache, listed);
 
                 return [digest, reader] as const;
             }),
@@ -1662,7 +1662,7 @@ export class BuildStore<
         if (layered !== undefined && layeredBytes !== undefined && layeredHead !== undefined) {
             const stored = { bytes: await layeredBytes, manifest: await layered };
 
-            return this.#open(stored, layeredHead, this.layer.lists, new Map());
+            return this.#open(stored, layeredHead, this.layer.fileCache, new Map());
         }
 
         // find where the build's manifest lies, forgetting the manifest of a build no longer recorded
@@ -1689,7 +1689,7 @@ export class BuildStore<
             return reading;
         });
 
-        return this.#open(await stored, placed.head, this.lists, new Map());
+        return this.#open(await stored, placed.head, this.fileCache, new Map());
     }
 
     /** Find where a build's manifest lies: its image's source, else here, else a source. */
@@ -1729,7 +1729,7 @@ export class BuildStore<
     #open(
         { bytes, manifest }: StoredManifest,
         head: PackageFile,
-        parsed: BuildListCache,
+        fileCache: BuildFileCache,
         listed: ReadonlyMap<Digest, BlobLocation>,
     ): BuildReader {
         // locate all the build's files in one query, on the first read of a file past its lists
@@ -1780,7 +1780,7 @@ export class BuildStore<
                 return signal ? Pipe.through(stream, new TransformStream(), signal) : stream;
             },
             this.environment.crypto,
-            parsed,
+            fileCache,
             manifest,
         );
 
@@ -2273,7 +2273,7 @@ export class BuildStore<
             const stream = async (path: string) => this.#streamList(buffers, readers, digest, path);
             readers.set(
                 digest,
-                new BuildReader(bytes, stream, this.environment.crypto, this.lists, manifest),
+                new BuildReader(bytes, stream, this.environment.crypto, this.fileCache, manifest),
             );
             sizes.set(digest, bytes.byteLength);
         }

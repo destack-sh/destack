@@ -18,7 +18,7 @@ import { Component } from "../../declare/component.ts";
 import { View } from "../../declare/view.ts";
 import { Catalog } from "@destack/locale";
 import { OriginPath, type PackageId } from "@destack/package";
-import { BuildImage, BuildListCache, BuildManifest, BuildReader } from "@destack/package/manifest";
+import { BuildImage, BuildFileCache, BuildManifest, BuildReader } from "@destack/package/manifest";
 import { CONTEXT_ELEMENT, ViewContext } from "../../declare/context.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
@@ -1045,7 +1045,7 @@ async function openImage(
     const image = BuildImage.parse(await response.json());
 
     // open each build with shared lists, and take the package builds
-    const lists = new BuildListCache();
+    const fileCache = new BuildFileCache();
     const builds = await Promise.all(
         Object.keys(image.builds).map(
             async (digest) =>
@@ -1054,7 +1054,7 @@ async function openImage(
                     Digest.parse(digest),
                     fetch,
                     environment.crypto,
-                    lists,
+                    fileCache,
                 ),
         ),
     );

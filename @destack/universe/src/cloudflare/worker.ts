@@ -121,7 +121,7 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
                 await WorkerdDistribution.read(),
                 "workerd",
             ),
-            layer: await BuildLayer.assets(bindings.RELEASES, environment.crypto),
+            layer: await BuildLayer.assets(bindings.RELEASES, environment),
             definition: UniverseDefinition.parse(declared.default),
             origin: UniverseOrigin.of(
                 UniverseOrigin.schema.parse(JSON.parse(bindings.DESTACK_UNIVERSE)),

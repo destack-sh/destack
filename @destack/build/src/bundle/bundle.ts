@@ -150,6 +150,9 @@ export interface BuildBundleContent {
 /** The fields of a bundle its digest covers. */
 type BundleField = "runtime" | "linkage" | "images" | "chunks" | "exports" | "imports" | "assets";
 
+/** What a bundle's manifest lists, which bundles over the same blobs share. */
+type BundleFields = Pick<BuildBundle, BundleField>;
+
 /** The fields that identify a link. */
 type LinkField = "runtime" | "linkage" | "images";
 
@@ -207,13 +210,28 @@ export class BuildBundle {
     /** Where the blobs lie. */
     readonly #blobs: BundleBlobs;
 
-    /** Make a bundle of its digest, its manifest, where its blobs lie and its host. */
+    /** Make a bundle of its digest, its fields, where its blobs lie and its host. */
     private constructor(
         digest: Digest,
-        manifest: BuildBundleManifest,
+        fields: BundleFields,
         blobs: BundleBlobs,
         host: BuildBundle | undefined,
     ) {
+        // take the fields as they are, which other bundles may share
+        this.digest = digest;
+        this.runtime = fields.runtime;
+        this.linkage = fields.linkage;
+        this.images = fields.images;
+        this.host = host;
+        this.chunks = fields.chunks;
+        this.exports = fields.exports;
+        this.imports = fields.imports;
+        this.assets = fields.assets;
+        this.#blobs = blobs;
+    }
+
+    /** Read a manifest's fields as maps. */
+    static #fields(digest: Digest, manifest: BuildBundleManifest): BundleFields {
         // name each chunk by one string, as parsing copies a digest per mention
         const keys = new Map<string, Digest>(
             Object.keys(manifest.chunks).map((chunk) => [chunk, Digest.parse(chunk)]),
@@ -221,13 +239,8 @@ export class BuildBundle {
         const key = (chunk: Digest) =>
             present(keys.get(chunk), `chunk '${chunk}' of bundle '${digest}'`);
 
-        // take the manifest's fields as maps
-        this.digest = digest;
-        this.runtime = manifest.runtime;
-        this.linkage = manifest.linkage;
-        this.images = manifest.images;
-        this.host = host;
-        this.chunks = new Map(
+        // take the chunks and exports by those names
+        const chunks = new Map(
             Object.entries(manifest.chunks).map(([chunk, each]) => [
                 key(Digest.parse(chunk)),
                 {
@@ -241,15 +254,22 @@ export class BuildBundle {
                 },
             ]),
         );
-        this.exports = new Map(
+        const exports = new Map(
             Object.entries(manifest.exports).map(([name, each]) => [
                 name,
                 { ...each, chunk: key(each.chunk) },
             ]),
         );
-        this.imports = new Map(Object.entries(manifest.imports));
-        this.assets = new Map(Object.entries(manifest.assets));
-        this.#blobs = blobs;
+
+        return {
+            runtime: manifest.runtime,
+            linkage: manifest.linkage,
+            images: manifest.images,
+            chunks,
+            exports,
+            imports: new Map(Object.entries(manifest.imports)),
+            assets: new Map(Object.entries(manifest.assets)),
+        };
     }
 
     /** Make a bundle of a link's content, keeping its blobs in memory. */
@@ -276,8 +296,9 @@ export class BuildBundle {
         // digest the manifest over the blobs
         const manifest = BuildBundle.#manifest({ ...content, chunks, assets });
         const digest = await Digest.json(manifest, crypto);
+        const fields = BuildBundle.#fields(digest, manifest);
 
-        return new BuildBundle(digest, manifest, { kind: "linked", bytes }, undefined);
+        return new BuildBundle(digest, fields, { kind: "linked", bytes }, undefined);
     }
 
     /** Read a link's cache key for direct lookup without attaching to an image. */
@@ -483,10 +504,11 @@ export class BuildBundle {
 
         // bind its manifest to the images, over the same blobs
         const cached = await BuildBundle.read(stored.manifest, store);
-        const manifest = { ...BuildBundle.#manifest(cached), images: [...images] };
-        const digest = await Digest.json(manifest, store.environment.crypto);
+        const { runtime, linkage, chunks, exports, imports, assets } = cached;
+        const fields = { runtime, linkage, images, chunks, exports, imports, assets };
+        const digest = await Digest.json(BuildBundle.#manifest(fields), store.environment.crypto);
 
-        return new BuildBundle(digest, manifest, cached.#blobs, undefined);
+        return new BuildBundle(digest, fields, cached.#blobs, undefined);
     }
 
     /** Take the bundle runtimes among a machine's targets. */
@@ -549,38 +571,30 @@ export class BuildBundle {
 
         return new BuildBundle(
             digest,
-            BuildBundle.#parse(digest, bytes),
+            BuildBundle.#fields(digest, BuildBundle.#parse(digest, bytes)),
             { kind: "stored", store },
             undefined,
         );
     }
 
-    /** Read a bundle a layer ships or remembers, once per layer. */
-    static layered(digest: Digest, layer: BuildLayer, crypto: DigestCrypto): Promise<BuildBundle> {
-        const context = { digest, layer, crypto };
+    /** Read a bundle a layer ships or remembers, over that layer's own reads. */
+    static async layered(
+        digest: Digest,
+        layer: BuildLayer,
+        crypto: DigestCrypto,
+    ): Promise<BuildBundle> {
+        // take the fields, refusing bytes of another digest, which layers over the same files share
+        const fields = await present(
+            layer.derive(digest, "bundle", async (bytes) => {
+                await BuildBundle.#verify(digest, bytes, digest, crypto);
 
-        return present(
-            layer.derive(digest, BuildBundle.#derive, context),
+                return BuildBundle.#fields(digest, BuildBundle.#parse(digest, bytes));
+            }),
             `the layered bundle ${digest}`,
         );
+
+        return new BuildBundle(digest, fields, { kind: "layered", layer, crypto }, undefined);
     }
-
-    /** Derive a layered bundle from its manifest's bytes, refusing bytes of another digest. */
-    static readonly #derive = async (
-        bytes: Uint8Array<ArrayBuffer>,
-        context: {
-            readonly digest: Digest;
-            readonly layer: BuildLayer;
-            readonly crypto: DigestCrypto;
-        },
-    ): Promise<BuildBundle> => {
-        // verify the bytes, then read them over the layer's blobs
-        const { digest, layer, crypto } = context;
-        await BuildBundle.#verify(digest, bytes, digest, crypto);
-        const blobs = { kind: "layered", layer, crypto } as const;
-
-        return new BuildBundle(digest, BuildBundle.#parse(digest, bytes), blobs, undefined);
-    };
 
     /** Parse a bundle's manifest, refusing another format with each issue's path and message. */
     static #parse(digest: Digest, bytes: Uint8Array<ArrayBuffer>): BuildBundleManifest {
@@ -632,7 +646,7 @@ export class BuildBundle {
             }
         }
 
-        return new BuildBundle(this.digest, BuildBundle.#manifest(this), this.#blobs, host);
+        return new BuildBundle(this.digest, this, this.#blobs, host);
     }
 
     /** Report whether the bundle has a chunk, a map, an asset or a host module at a path. */
@@ -1191,7 +1205,7 @@ export class BuildBundle {
     }
 
     /** Make the manifest of a bundle's fields. */
-    static #manifest(bundle: Pick<BuildBundle, BundleField>): BuildBundleManifest {
+    static #manifest(bundle: BundleFields): BuildBundleManifest {
         return {
             format: BUNDLE_FORMAT.tag,
             runtime: bundle.runtime,

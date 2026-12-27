@@ -2,7 +2,7 @@ import type { Crypto } from "@destack/environment";
 import { PackageId, PackageModule } from "@destack/package";
 import {
     BuildImage,
-    BuildListCache,
+    BuildFileCache,
     BuildReader,
     BuildWriter,
     type PackageOutput,
@@ -149,7 +149,7 @@ async function stored(
             manifestBytes,
             async (path) => new Blob([found(bytes, path)]).stream(),
             crypto,
-            new BuildListCache(),
+            new BuildFileCache(),
         ),
     );
 }
@@ -998,7 +998,7 @@ test("share a layer's parses across its stores", async () => {
 
     // expect one parse of each, shared by both stores
     expect({
-        platform: left?.platform === right?.platform,
+        platform: left?.platform.chunks === right?.platform.chunks,
         digest: left?.platform.digest,
         manifest: left?.manifest === right?.manifest,
         files: left?.files === right?.files,

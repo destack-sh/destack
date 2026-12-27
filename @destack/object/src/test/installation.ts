@@ -46,7 +46,7 @@ export async function testServerContext(
         ),
         dependencies: async () => [],
         distribution: new Distribution([], new Set()),
-        layer: BuildLayer.empty(),
+        layer: BuildLayer.empty(environment.telemetry),
         settings: {},
         resources: new ResourceContext(),
         environment,

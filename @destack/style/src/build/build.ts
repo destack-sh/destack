@@ -7,7 +7,7 @@ import { Digest, schema } from "@destack/schema";
 import type { TransformCache } from "@destack/package/build";
 import type { Resolver } from "@destack/package/resolver";
 import { DependencyName } from "@destack/package";
-import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
+import { BuildFileCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
 import type { Runtime } from "@destack/package/runtime";
 
 /** The stylesheet module that carries the StyleX rules a document uses. */
@@ -352,7 +352,7 @@ async function readConstants(
         directory,
         environment.files,
         environment.crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     const listed = (await build.files()).filter((file) => basename(file.path) === CONSTANTS_FILE);
     const decoder = new TextDecoder();

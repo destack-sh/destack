@@ -15,7 +15,7 @@ import {
     property,
 } from "../../tests/fixture/fixture.ts";
 import * as library from "../../tests/fixture/library/request.ts";
-import { BuildReader, BuildListCache, BuildImage, BuildManifest } from "@destack/package/manifest";
+import { BuildReader, BuildFileCache, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Catalog } from "@destack/locale";
 import { graph, PackageDefinition } from "@destack/package";
 import type { Environment, FileSystem } from "@destack/environment";
@@ -122,7 +122,7 @@ test.concurrent("relocate and call a library build", async () => {
             return new Blob([bytes]).stream();
         },
         environment.crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     expect(await refusal(corrupt.files())).toEqual([
         "BAD_REQUEST",

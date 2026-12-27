@@ -9,7 +9,7 @@ import {
     durableObjectConnector,
     CloudflarePath,
 } from "@destack/db/cloudflare";
-import { BuildListCache, BuildReader } from "@destack/package/manifest";
+import { BuildFileCache, BuildReader } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/worker";
@@ -225,7 +225,7 @@ export class DurableObjectRunner {
                 return present(response.body, `the hosting object's body of build file ${path}`);
             },
             this.#runner.environment.crypto,
-            new BuildListCache(),
+            new BuildFileCache(),
         );
         // address the installation's own facet for its alarm and sockets, proving it with the start's secret
         const facet = `https://partition/${started.start.installation}`;

@@ -1116,7 +1116,7 @@ export class Computer implements AsyncDisposable {
     ): Promise<BuildLayer> {
         return manifest.isLayered
             ? await BuildLayer.open(join(directory, DISTRIBUTION_LAYER), environment, toolchain)
-            : BuildLayer.empty();
+            : BuildLayer.empty(environment.telemetry);
     }
 
     /** Read the machine's configuration from its release channel and environment. */

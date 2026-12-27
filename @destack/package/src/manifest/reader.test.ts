@@ -5,7 +5,8 @@ import { Digest, found } from "@destack/schema";
 import { PackageVersion } from "../definition/package.ts";
 import { PackageError } from "../error/error.ts";
 import { MemoryBuild } from "./memory.ts";
-import { BuildListCache, BuildReader } from "./reader.ts";
+import { BuildReader } from "./reader.ts";
+import { BuildFileCache } from "./cache.ts";
 import { BuildWriter } from "./writer.ts";
 
 /** The package whose builds the reader opens. */
@@ -33,7 +34,7 @@ test("refuse mismatched files", async () => {
                     ? Promise.resolve(new Blob([bytes]).stream())
                     : build.stream(path),
             crypto,
-            new BuildListCache(),
+            new BuildFileCache(),
         );
     const changed = new TextEncoder().encode("export {}!\n");
     const longer = new TextEncoder().encode("export {};\nexport {};\n");
@@ -89,7 +90,7 @@ test("open remote builds safely", async () => {
         { manifest: digest, url: "https://registry.example/build" },
         fetch,
         crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     expect([reader.manifest, await reader.load("src/index.js")]).toEqual([build.manifest, content]);
 
@@ -103,7 +104,7 @@ test("open remote builds safely", async () => {
                 },
                 fetch,
                 crypto,
-                new BuildListCache(),
+                new BuildFileCache(),
             ),
         ),
     ).toEqual([
@@ -117,7 +118,7 @@ test("open remote builds safely", async () => {
                 { manifest: digest, url: "https://user:secret@registry.example/build/" },
                 fetch,
                 crypto,
-                new BuildListCache(),
+                new BuildFileCache(),
             ),
         ),
     ).toEqual([
@@ -131,7 +132,7 @@ test("open remote builds safely", async () => {
                 { manifest: digest, url: "https://registry.example/missing/" },
                 fetch,
                 crypto,
-                new BuildListCache(),
+                new BuildFileCache(),
             ),
         ),
     ).toEqual([
@@ -174,7 +175,7 @@ test("read lists once", async () => {
             return await build.stream(path);
         },
         crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     const { lists } = build.manifest;
     expect(await refusal(reader.files())).toEqual([
@@ -224,7 +225,7 @@ test("share frozen parsed lists", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     const build = await MemoryBuild.of(app, [], crypto);
-    const lists = new BuildListCache();
+    const fileCache = new BuildFileCache();
     const loaded: string[] = [];
     const open = () =>
         new BuildReader(
@@ -235,7 +236,7 @@ test("share frozen parsed lists", async () => {
                 return await build.stream(path);
             },
             crypto,
-            lists,
+            fileCache,
         );
 
     // read the file list through both readers, loading it once, and refuse changing it
@@ -246,45 +247,6 @@ test("share frozen parsed lists", async () => {
         isShared: first === second,
         isFrozen: Object.isFrozen(first),
     }).toEqual({ loads: 1, isShared: true, isFrozen: true });
-});
-
-test("forget the least recently read lists with their derived values", async () => {
-    // read and derive three lists of 1.5 MiB, a value and a derived one each
-    const lists = new BuildListCache();
-    const runs: string[] = [];
-    const deriver = {};
-    const take = async (name: string) => {
-        const file = {
-            path: `${name}.json`,
-            size: 1.5 * 1024 * 1024,
-            digest: Digest.parse(name.repeat(64)),
-            mediaType: "application/json",
-        };
-        const value = await lists.derive(file, "app@1", deriver, async () => {
-            runs.push(`derive ${name}`);
-
-            return await lists.read(file, async () => {
-                runs.push(`read ${name}`);
-
-                return [name];
-            });
-        });
-
-        return value;
-    };
-    const first = await take("a");
-    const again = await take("a");
-    const second = await take("b");
-
-    // forget the first list for the second, then read it anew
-    const third = await take("a");
-    expect({ first, isKept: first === again, second, third, runs }).toEqual({
-        first: ["a"],
-        isKept: true,
-        second: ["b"],
-        third: ["a"],
-        runs: ["derive a", "read a", "derive b", "read b", "derive a", "read a"],
-    });
 });
 
 test("read a directory build", async () => {
@@ -320,7 +282,7 @@ test("read a directory build", async () => {
         directory,
         files,
         world.crypto,
-        new BuildListCache(),
+        new BuildFileCache(),
     );
     expect({
         manifest: build.bytes,
