@@ -14,7 +14,7 @@ import { CommandFailure, SentenceError } from "../command/failure.ts";
 import { CliError } from "../error/index.ts";
 import { Cell } from "../terminal/cell.ts";
 import { GAP, INDENT, MARGIN, type Terminal } from "../terminal/index.ts";
-import { type DiscoveryType, runMethod, YES_OPTION } from "./type.ts";
+import { type DiscoveryType, failureOf, runMethod, YES_OPTION } from "./type.ts";
 
 /** The refusal of a name that no app has. */
 const MISSING = t`Could not find the app “${argument("name")}”`;
@@ -416,12 +416,13 @@ export const uninstallCommand: CommandBody = {
     options: YES_OPTION,
     isJson: true,
     async run({ arguments: { app = "" }, options, rest, isJson }, context) {
-        // ask with what stays, then remove it and wait until it is gone
+        // find it
+        const { terminal } = context;
         const noun = await installations(context);
         const { row } = await noun.find(app, context).catch((error: unknown) => {
             const isMissing = new CommandFailure(error).code === "NOT_FOUND";
             const sentence = { ...MISSING, values: { name: app } };
-            throw isMissing && context.terminal.isTerminal
+            throw isMissing && terminal.isTerminal
                 ? new SentenceError(
                       sentence,
                       "destack installations",
@@ -430,13 +431,28 @@ export const uninstallCommand: CommandBody = {
                   )
                 : error;
         });
+
+        // refuse the space's Home before asking
         const call = { arguments: {}, options: { ...options, wait: true }, rest, isJson };
-        const title = ObjectAppearance.title(noun.type, row, context.terminal.localization);
+        const title = ObjectAppearance.title(noun.type, row, terminal.localization);
         const values = { title, space: await context.spaceAddress(await context.requireSpace()) };
-        await runMethod(noun, "delete", app, call, context, {
-            title,
-            message: { ...REMOVED, values },
-            kept: { ...KEPT, values },
-        });
+        try {
+            Installation.requireUninstallable(
+                schema.looseObject({ name: schema.string() }).parse(row),
+            );
+
+            // ask with what stays, then remove it and wait until it is gone
+            await runMethod(noun, "delete", app, call, context, {
+                title,
+                message: { ...REMOVED, values },
+                kept: { ...KEPT, values },
+            });
+        } catch (error) {
+            // tell a person which app stays, and a program its failure alone
+            const isPlain = !CliError.is(error) && !(error instanceof SentenceError);
+            throw terminal.isTerminal && isPlain
+                ? await failureOf(noun, "delete", app, error, context)
+                : error;
+        }
     },
 };

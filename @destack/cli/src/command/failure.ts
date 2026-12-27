@@ -306,10 +306,12 @@ export class CommandFailure {
             return [terminal.line("failed", solution.title), terminal.next(solution.next)];
         }
 
-        // write the reason and its causes below the sentence
+        // write the reason and its other causes below the sentence
         const lines = [
             ...(hasReason || own !== undefined ? [own?.detail ?? reason] : []),
-            ...(isOwn ? [] : this.causes.map((cause) => sentenceOf(cause, terminal))),
+            ...(isOwn ? [] : this.causes)
+                .filter((cause) => cause !== this.message)
+                .map((cause) => sentenceOf(cause, terminal)),
             ...(trace === undefined ? [] : [terminal.style("dim", `Trace ${trace}`)]),
         ];
 

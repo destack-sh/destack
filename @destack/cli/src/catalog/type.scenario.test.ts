@@ -590,6 +590,18 @@ test("quote a title in the next command", async () => {
     });
 });
 
+test("tell a person what to correct", async () => {
+    // create a card without a title
+    const terminal = await open(boardHome);
+    const created = await line(terminal, ["card", "create", "--title", ""], true);
+
+    expect(created).toEqual({
+        code: 1,
+        output: "",
+        error: "  ✕  Could not create card\n     Title: Enter a value.\n",
+    });
+});
+
 test("tell a person why a list shows nothing", async () => {
     // list cards of a home without any, by a filter, by an unknown field, and an answer's empty list
     const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });

@@ -78,6 +78,7 @@ import {
     type ObjectFile,
     type PackageImplementationDescription,
 } from "@destack/object";
+import { Correction } from "@destack/object/error";
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 import {
     type Action,
@@ -1702,7 +1703,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
 }
 
 /** Title a failed change by its object, with the command that ends what blocks it. */
-async function failureOf(
+export async function failureOf(
     noun: DiscoveryType,
     method: string,
     id: string | undefined,
@@ -1724,7 +1725,15 @@ async function failureOf(
             ? `destack ${noun.name} ${Flag.quote(ObjectAppearance.identifier(type, found.row))} ${RESTORE}`
             : undefined;
 
-    return new SentenceError(called.message(method, "failure", objects), next, error);
+    // tell what to correct in each value it refuses
+    const corrections = Correction.of(error).map(({ path: [name = ""], message }) => {
+        const title = called.fields[name]?.label ?? name;
+
+        return `${localization.capitalize(localization.render(title))}: ${localization.render(message)}.`;
+    });
+    const detail = corrections.length === 0 ? undefined : corrections.join(" ");
+
+    return new SentenceError(called.message(method, "failure", objects), next, error, detail);
 }
 
 /** What a person reads after a method in place of its own sentence. */

@@ -97,6 +97,26 @@ test("add and remove an app", async () => {
     });
 });
 
+test("refuse uninstalling the space's Home before asking", async () => {
+    // remove it as a program without a yes, then as a person
+    const terminal = await open();
+    const asked = await line(terminal, ["uninstall", "home"]);
+    const person = await line(terminal, ["uninstall", "home"], true);
+
+    expect([asked, person]).toEqual([
+        {
+            code: 1,
+            output: "",
+            error: "error  cannot uninstall 'home': it is the space's Home, removed only with the space\nreason  @destack/installation HOME_BLOCKED\n",
+        },
+        {
+            code: 1,
+            output: "",
+            error: "  ✕  Could not remove “Start”\n     Every space has a Home.\n",
+        },
+    ]);
+});
+
 test("list a page of many apps", async () => {
     // publish more apps than a page lists
     const terminal = await open(notebooksHome);
