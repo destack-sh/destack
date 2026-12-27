@@ -2,6 +2,7 @@ import { dlopen } from "bun:ffi";
 import { type Environment, FileSystemError, type Process } from "@destack/environment";
 import { Digest, schema, Uuid } from "@destack/schema";
 import { Toolchain } from "@destack/package/toolchain";
+import { TelemetryScope } from "@destack/telemetry";
 import { verifyApplication } from "../apple/install.ts";
 import { ShellPath } from "../install/path.ts";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -540,14 +541,8 @@ export class Install {
         const others = await Install.#toolchains(root, files);
         const staging = await files.makeTemporaryDirectory(".toolchain-", { directory: root });
         try {
-            await manifest.checkout(
-                staging,
-                {
-                    blobs: Manifest.blobs(this.options.repository),
-                    sources: others.map(({ path }) => path),
-                },
-                environment,
-            );
+            const sources = others.map(({ path }) => path);
+            await this.#checkout(manifest, staging, sources);
             await files.rename(staging, directory);
         } finally {
             await files.remove(staging, { recursive: true, force: true });
@@ -562,6 +557,42 @@ export class Install {
         }
 
         return Toolchain.at(directory, undefined, paths);
+    }
+
+    /** Check a toolchain out: the first from its pack, a later one over the files of others. */
+    async #checkout(
+        manifest: Manifest,
+        directory: string,
+        sources: readonly string[],
+    ): Promise<void> {
+        // copy the files of others
+        const { environment, repository } = this.options;
+        const blobs = Manifest.blobs(repository);
+        if (sources.length > 0) {
+            await manifest.checkout(directory, { blobs, sources }, environment);
+
+            return;
+        }
+
+        // unpack the first one
+        const { files, telemetry } = environment;
+        try {
+            await manifest.unpack(directory, repository, environment);
+        } catch (error) {
+            // fetch what a broken pack lacks file by file
+            const scope = TelemetryScope.of(import.meta.destack.package, telemetry);
+            scope.captureException(error, { isEscaped: false });
+            const pack = `${directory}-pack`;
+            await files.rename(directory, pack);
+
+            // copy the files that arrived
+            try {
+                await files.mkdir(directory);
+                await manifest.checkout(directory, { blobs, sources: [pack] }, environment);
+            } finally {
+                await files.remove(pack, { recursive: true, force: true });
+            }
+        }
     }
 
     /** List the checked-out toolchains below a directory, with when each last changed. */

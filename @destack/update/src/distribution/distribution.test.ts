@@ -8,7 +8,7 @@ import { ReleaseRepository, type SigningKey } from "../publish/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
 import { Install, type InstallEnvironment, TOOLCHAIN_MANIFEST } from "./distribution.ts";
 import { testSimulation } from "@destack/object/test";
-import { Process } from "@destack/environment";
+import { Pipe, Process } from "@destack/environment";
 
 /** Offline signers shared as immutable key material. */
 let rootKeys: SigningKey[];
@@ -67,7 +67,10 @@ test("stage a newer release once", async () => {
     }
 });
 
-test("check a toolchain out once", async () => {
+test.each([
+    { pack: "whole", missing: 0 },
+    { pack: "broken", missing: 40 },
+])("check a toolchain out once from a $pack pack", async ({ missing }) => {
     // run a distribution following the fixture's repository, its executable's resources beside it
     await using repository = await TestUpdate.open(
         fixture,
@@ -117,12 +120,24 @@ test("check a toolchain out once", async () => {
             .map((entry) => entry.name)
             .toSorted();
     try {
-        // check the first toolchain out from the feed by two callers at once, then reuse it
+        // take the three toolchains
         await files.mkdir(resources, { recursive: true });
         const [both, alone, other] = toolchains;
         if (both === undefined || alone === undefined || other === undefined) {
             throw new TypeError("the scenario lists three toolchains");
         }
+        // publish the pack of the first toolchain alone
+        const packs = join(repository.path, "targets", "packs");
+        await files.mkdir(packs, { recursive: true });
+        const packed = Pipe.through(
+            new Manifest([command, desktop], []).pack(repository.source, files),
+            environment.compression.compress("gzip"),
+        );
+        const name = await Digest.of(both, environment.crypto);
+        const bytes = await new Response(packed).bytes();
+        await files.writeFile(join(packs, name), bytes.slice(0, bytes.byteLength - missing));
+
+        // check it out by two callers at once, then reuse it
         const [first, joined] = await Promise.all([checkout(both), checkout(both)]);
         const reused = await checkout(both);
         const found = (await distribution.toolchain()).file(command.digest);
