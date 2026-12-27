@@ -163,7 +163,9 @@ export const Session = {
     },
 
     /** Rate a sign-in's last ceremony from 1 to 3, none before one completed. */
-    assurance(signIn: Session): AuthenticationAssurance | undefined {
+    assurance(
+        signIn: Pick<Session, "authenticatedAt" | "authenticationMethod">,
+    ): AuthenticationAssurance | undefined {
         // rate only a completed ceremony
         const { authenticatedAt, authenticationMethod } = signIn;
         if (authenticatedAt === null || authenticationMethod === null) {

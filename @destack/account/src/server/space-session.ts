@@ -12,14 +12,18 @@ export const spaceSessionServer: ObjectServer<typeof spaceSession> = {
             when: { revokedAt: { isNull: true } },
             reads: [
                 { table: user.table, fields: ["email", "emailVerified"], on: { scope: "id" } },
-                { table: session.table, fields: ["expiresAt"], on: { sessionId: "id" } },
+                {
+                    table: session.table,
+                    fields: ["authenticatedAt", "authenticationMethod", "expiresAt"],
+                    on: { sessionId: "id" },
+                },
             ],
             reconcile: renew,
         },
     ],
 };
 
-/** Renew sessions at spaces whose email address or expiry changed. */
+/** Renew sessions at spaces whose person changed their address or signed in again. */
 async function renew({
     rows,
     database,
@@ -29,7 +33,7 @@ async function renew({
     const reader = database.snapshot();
     const renewed = await Promise.all(
         rows.map(async (row) => {
-            const { email, expiresAt } = await SpaceSession.renewal(
+            const renewal = await SpaceSession.renewal(
                 reader,
                 user.identifier(row.scope),
                 row.session === null
@@ -37,9 +41,7 @@ async function renew({
                     : row.session.id,
             );
 
-            return row.email === email && row.expiresAt === expiresAt
-                ? []
-                : [spaceSession.call("renew", { ...spaceSession.target(row), email, expiresAt })];
+            return SpaceSession.renew(row, renewal);
         }),
     );
 

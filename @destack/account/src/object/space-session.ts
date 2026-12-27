@@ -1,14 +1,14 @@
-import { principal, relation, through, union } from "@destack/access";
+import { AuthenticationAssurance, principal, relation, through, union } from "@destack/access";
 import type { PersonCredential, SignInCredential } from "@destack/access/token";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot, Transaction } from "@destack/db/database";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, expiring, field, type MethodCall } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import { type Identifier, present, schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { canonicalize, type Identifier, present, schema } from "@destack/schema";
+import { type Call, RequestId, Scope } from "@destack/sync";
 import { client } from "./client.ts";
-import { session } from "./session.ts";
+import { Session, session } from "./session.ts";
 import { user } from "./user.ts";
 
 /** A person's session at a space, which the space follows to know that they are signed in. */
@@ -29,6 +29,8 @@ export const spaceSession = defineObject(
             origin: field.string(schema.url()).optional(),
             /** The person's verified email address, which shares may name. */
             email: field.string(schema.email()).optional(),
+            /** How strongly and recently the person signed in, absent for a computer's. */
+            assurance: field.json(AuthenticationAssurance).optional(),
             /** The time the browser session expires, absent for a computer's. */
             expiresAt: field.time().optional(),
             /** The time the person signed out or withdrew the client. */
@@ -57,23 +59,29 @@ export const spaceSession = defineObject(
     (method) => ({
         list: method.list(),
         create: method.create({
-            fields: ["space", "session", "client", "origin", "email", "expiresAt"],
+            fields: ["space", "session", "client", "origin", "email", "assurance", "expiresAt"],
             visibility: "package",
             isPredicted: false,
         }),
         /** Link it to the browser's client, whose revocation ends it too. */
         link: method.update({ visibility: "package", fields: ["client"] }),
-        /** Follow the person's email address and the browser session's expiry. */
-        renew: method.update({ visibility: "package", fields: ["email", "expiresAt"] }),
+        /** Follow the person's email address, their latest sign-in and its expiry. */
+        renew: method.update({
+            visibility: "package",
+            fields: ["email", "assurance", "expiresAt"],
+        }),
         revoke: method.update({ visibility: "package", fields: ["revokedAt"] }),
     }),
 );
 /** A stored session at a space. */
 export type SpaceSession = SelectRecord<typeof spaceSession.table>;
 
+/** What a session at a space follows of its person and their sign-in. */
+type Renewal = Pick<SpaceSession, "email" | "assurance" | "expiresAt">;
+
 /** The openings, reads and ends of sessions at spaces. */
 export const SpaceSession = {
-    /** Open a person's session at a space in their browser session or client, once for each. */
+    /** Open a person's session at a space in their browser session or client, or renew it. */
     async open(
         objects: Pick<ObjectStore, "mutate" | "as" | "environment">,
         reader: Pick<Snapshot, "read">,
@@ -85,14 +93,24 @@ export const SpaceSession = {
         },
         transaction?: Transaction,
     ): Promise<void> {
-        // leave one that is open
+        // renew one that is open
         const { space, credential, origin } = opened;
         const standing = await SpaceSession.find(reader, opened);
+        const renewal = await SpaceSession.renewal(reader, opened.user, credential);
         if (standing !== undefined) {
+            const calls = SpaceSession.renew(standing, renewal);
+            if (calls.length > 0) {
+                await objects.mutate(
+                    objects.as(spaceSession),
+                    { id: RequestId.create(objects.environment), calls },
+                    transaction === undefined ? {} : { transaction },
+                );
+            }
+
             return;
         }
 
-        // open it with the person's email address, until the browser session expires
+        // open it until the browser session expires
         const within = session.identifies(credential)
             ? { session: session.reference(opened.user, credential) }
             : { client: principal.client.reference(Scope.universe.id, credential) };
@@ -101,7 +119,7 @@ export const SpaceSession = {
             space: principal.space.reference(Scope.universe.id, space),
             ...within,
             ...(origin === undefined ? {} : { origin }),
-            ...(await SpaceSession.renewal(reader, opened.user, credential)),
+            ...renewal,
         });
         await objects.mutate(
             objects.as(spaceSession),
@@ -110,12 +128,24 @@ export const SpaceSession = {
         );
     },
 
-    /** Read what a session at a space follows: the person's email address and its expiry. */
+    /** Renew a session at a space that differs from what it follows. */
+    renew(row: SpaceSession, renewal: Renewal): Call[] {
+        const isCurrent =
+            row.email === renewal.email &&
+            row.expiresAt === renewal.expiresAt &&
+            canonicalize(row.assurance) === canonicalize(renewal.assurance);
+
+        return isCurrent
+            ? []
+            : [spaceSession.call("renew", { ...spaceSession.target(row), ...renewal })];
+    },
+
+    /** Read what a session at a space follows: the person's email address and their sign-in. */
     async renewal(
         reader: Pick<Snapshot, "read">,
         userId: Identifier<"user">,
         signIn: SignInCredential,
-    ): Promise<Pick<SpaceSession, "email" | "expiresAt">> {
+    ): Promise<Renewal> {
         const person = present(
             await reader.read(user.table).findFirst({ where: { id: userId } }),
             `the user '${userId}'`,
@@ -128,6 +158,7 @@ export const SpaceSession = {
 
         return {
             email: person.emailVerified ? person.email : null,
+            assurance: (current === undefined ? undefined : Session.assurance(current)) ?? null,
             expiresAt: current?.expiresAt ?? null,
         };
     },

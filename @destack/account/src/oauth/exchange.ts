@@ -2,6 +2,7 @@ import {
     AccessContext,
     accessGrant,
     type Authentication,
+    type AuthenticationAssurance,
     Caller,
     type Contact,
     Credential,
@@ -29,7 +30,7 @@ import { Scope, Subject } from "@destack/sync";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { account, type Account } from "../object/account.ts";
 import { agent } from "../object/agent.ts";
-import { session } from "../object/session.ts";
+import { Session, session } from "../object/session.ts";
 import { type Client, client } from "../object/client.ts";
 import { Revocation } from "../credential/revocation.ts";
 import { User, user } from "../object/user.ts";
@@ -234,16 +235,14 @@ class TokenExchange {
             const granted = await ConsentRequest.limit(chain, transaction.snapshot());
             const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
             const { credential } = this.asked;
-            const boundEnds =
+            const bound =
                 credential === undefined
-                    ? []
-                    : [
-                          await this.#lapse(
-                              transaction,
-                              credential,
-                              this.subject ?? verified.caller.subject,
-                          ).catch(TokenExchange.#refuse),
-                      ];
+                    ? undefined
+                    : await this.#bound(
+                          transaction,
+                          credential,
+                          this.subject ?? verified.caller.subject,
+                      ).catch(TokenExchange.#refuse);
 
             // refuse a token of a revoked device client
             const presented = verified.credential;
@@ -255,17 +254,23 @@ class TokenExchange {
             }
 
             // end the token with the session it was issued in
-            const issuedEnds =
+            const issued =
                 presented.kind === "session"
-                    ? [
-                          await this.#sessionLapse(
-                              transaction,
-                              session.identifier(presented.id),
-                              verified.caller.subject,
-                          ),
-                      ]
-                    : [];
-            const ending = [...boundEnds, ...issuedEnds];
+                    ? await this.#session(
+                          transaction,
+                          session.identifier(presented.id),
+                          verified.caller.subject,
+                      )
+                    : undefined;
+            const ending = [bound?.lapse, issued?.expiresAt].filter((time) => time !== undefined);
+
+            // act for a person with the assurance of their sign-in
+            const { assurance: own, ...unassured } = presented;
+            const assurance = Delegate.is(verified.caller.subject) ? bound?.assurance : own;
+            const acting = {
+                ...verified,
+                credential: { ...unassured, ...(assurance === undefined ? {} : { assurance }) },
+            };
 
             // read the person's verified contacts
             const delegator = granted[0]?.delegator;
@@ -279,7 +284,7 @@ class TokenExchange {
             // describe a delegated person
             if (granted.length > 0 && this.asked.partition === undefined) {
                 return {
-                    authentication: this.#delegation(verified, granted, contacts),
+                    authentication: this.#delegation(acting, granted, contacts),
                     ...lapsing,
                 };
             }
@@ -316,13 +321,13 @@ class TokenExchange {
             );
             if (granted.length > 0) {
                 return {
-                    authentication: await verification.delegation(verified, granted, contacts),
+                    authentication: await verification.delegation(acting, granted, contacts),
                     ...lapsing,
                 };
             } else if (this.subject !== undefined) {
                 return {
                     authentication: await verification.impersonation(
-                        verified,
+                        acting,
                         this.subject,
                         this.options.authorizer,
                     ),
@@ -426,6 +431,7 @@ class TokenExchange {
             credential: {
                 kind: credential.kind,
                 id: credential.id,
+                ...(credential.assurance === undefined ? {} : { assurance: credential.assurance }),
                 ...(credential.access === undefined ? {} : { access: credential.access }),
                 audience: this.audience,
                 verifiedAt: this.now,
@@ -485,7 +491,7 @@ class TokenExchange {
 
         // refuse a foreign or ended binding
         if (credential !== undefined) {
-            await this.#lapse(this.options.database, credential, parties.delegator).catch(
+            await this.#bound(this.options.database, credential, parties.delegator).catch(
                 TokenExchange.#refuse,
             );
         }
@@ -660,15 +666,21 @@ class TokenExchange {
         return chain;
     }
 
-    /** Read when a person's binding lapses. */
-    async #lapse(
+    /** Read when the credential a person acts within lapses, and the assurance of its sign-in. */
+    async #bound(
         transaction: DatabaseConnection,
         credential: PersonCredential,
         person: Subject,
-    ): Promise<number> {
+    ): Promise<{ readonly lapse: number; readonly assurance?: AuthenticationAssurance }> {
         // lapse with the person's session
         if (session.identifies(credential)) {
-            return this.#sessionLapse(transaction, session.identifier(credential), person);
+            const found = await this.#session(transaction, session.identifier(credential), person);
+            const assurance = Session.assurance(found);
+
+            return {
+                lapse: found.expiresAt,
+                ...(assurance === undefined ? {} : { assurance }),
+            };
         }
         // lapse with the person's session at a space
         else if (spaceSession.identifies(credential)) {
@@ -683,7 +695,10 @@ class TokenExchange {
                 );
             }
 
-            return expiresAt;
+            return {
+                lapse: expiresAt,
+                ...(found.assurance === null ? {} : { assurance: found.assurance }),
+            };
         }
         // refuse a client of a non-person
         else if (!principal.user.is(person)) {
@@ -699,16 +714,16 @@ class TokenExchange {
                 throw AccountError.of("CLIENT_DENIED", "client is forbidden: another person's");
             }
 
-            return Number.POSITIVE_INFINITY;
+            return { lapse: Number.POSITIVE_INFINITY };
         }
     }
 
-    /** Read when a person's session lapses. */
-    async #sessionLapse(
+    /** Read a person's live session. */
+    async #session(
         transaction: DatabaseConnection,
         sessionId: Identifier<"session">,
         person: Subject,
-    ): Promise<number> {
+    ): Promise<Session> {
         // require a live session
         const found = await Transaction.reading(transaction)
             .read(session.table)
@@ -726,7 +741,7 @@ class TokenExchange {
             );
         }
 
-        return found.expiresAt;
+        return found;
     }
 
     /** Read a live client. */
