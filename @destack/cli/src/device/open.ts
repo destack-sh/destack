@@ -11,7 +11,7 @@ import type { CommandContext } from "../command/context.ts";
 import { Application } from "@destack/desktop/workload";
 import { CliError } from "../error/index.ts";
 import { SpaceAddress } from "@destack/account/address";
-import { Address } from "@destack/object";
+import { Address, Flag } from "@destack/object";
 
 /** The refusal to open a window where no desktop is installed. */
 const UNOPENED = t`Could not open “${argument("target")}”`;
@@ -92,7 +92,7 @@ function locate(desktop: Application, target: string, context: CommandContext): 
 
         throw new SentenceError(
             { ...UNOPENED, values: { target } },
-            `destack open ${target} --browser`,
+            `destack open ${Flag.quote(target)} --browser`,
             error,
             "This computer does not have the Destack app.",
         );

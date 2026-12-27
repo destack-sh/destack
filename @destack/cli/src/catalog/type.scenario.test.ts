@@ -572,6 +572,24 @@ test("delete an attached file by its identifier", async () => {
     });
 });
 
+test("quote a title in the next command", async () => {
+    // edit a card of three words without a value
+    const terminal = await open(boardHome);
+    await create(terminal, "Plan the trip");
+    const edited = await line(terminal, ["card", "Plan the trip", "edit"], true);
+
+    expect(edited).toEqual({
+        code: 2,
+        output: "",
+        error: [
+            "  ✕  Nothing to change",
+            "     Give a value, such as --title.",
+            "  →  destack card 'Plan the trip' edit --help",
+            "",
+        ].join("\n"),
+    });
+});
+
 test("tell a person why a list shows nothing", async () => {
     // list cards of a home without any, by a filter, by an unknown field, and an answer's empty list
     const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });

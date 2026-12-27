@@ -10,7 +10,7 @@ import {
     Claim,
     customizable,
     type Field,
-    type Flag,
+    Flag,
     type FlagContext,
     type FlagObjects,
     InputSchema,
@@ -1511,7 +1511,7 @@ function canCommand(noun: DiscoveryType, id: string): Command {
             // read the permission, by its name or by a method that needs it
             const word = given["permission"] ?? "";
             if (word === "") {
-                const typed = `destack ${noun.name} ${id} can`;
+                const typed = `destack ${noun.name} ${Flag.quote(id)} can`;
                 const error = CliError.of(
                     "ARGUMENT_INVALID",
                     `command '${typed}' is invalid: missing 'permission'`,
@@ -1721,7 +1721,7 @@ async function failureOf(
     const isTrashed = ObjectError.is(new CommandFailure(error).cause, "TRASH_BLOCKED");
     const next =
         isTrashed && found !== undefined
-            ? `destack ${noun.name} ${ObjectAppearance.identifier(type, found.row)} ${RESTORE}`
+            ? `destack ${noun.name} ${Flag.quote(ObjectAppearance.identifier(type, found.row))} ${RESTORE}`
             : undefined;
 
     return new SentenceError(called.message(method, "failure", objects), next, error);
@@ -1802,9 +1802,11 @@ export async function runMethod(
         first !== undefined &&
         Object.keys(written).length === 0
     ) {
+        const words = [noun.name, ...(id === undefined ? [] : [Flag.quote(id)])].join(" ");
+        const verb = method === UPDATE ? EDIT : Casing.kebab(method);
         throw new SentenceError(
             UNCHANGED,
-            `destack ${noun.name} ${id} ${method === UPDATE ? EDIT : Casing.kebab(method)} --help`,
+            `destack ${words} ${verb} --help`,
             CliError.of("USAGE_INVALID", `command '${method}' is invalid: missing a value`),
             `Give a value, such as --${first}.`,
         );
