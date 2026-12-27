@@ -1,3 +1,4 @@
+import type { Message } from "@destack/locale";
 import { expect, refusal, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
 import { SignInPrompt } from "./login.ts";
@@ -91,15 +92,19 @@ test("read the email", async () => {
     });
 });
 
+/** Refuse a choice by keys, which a piped terminal has none of. */
+function choose(): Promise<never> {
+    return Promise.reject(new Error("terminal has no keys"));
+}
+
 /** Answer each question in turn with the next answer, recording it in asked. */
 function answering(asked: string[], ...answers: string[]) {
-    return {
-        ask: async (question: string) => {
-            asked.push(question);
+    const ask = async (question: Message | string) => {
+        asked.push(typeof question === "string" ? question : question.source);
 
-            return answers.shift() ?? "";
-        },
+        return answers.shift() ?? "";
     };
+    return { prompt: { ask, choose }, isInteractive: false };
 }
 
 /** List the universe's one region. */

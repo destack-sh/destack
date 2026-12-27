@@ -1,15 +1,18 @@
+import { argument, t } from "@destack/locale";
 import { currentLogin, currentSpace, type Login } from "@destack/account/native";
 import { Account, DisplayName, NAME_LENGTH, type Region, space } from "@destack/account/object";
 import type { SignUp } from "@destack/account/better-auth";
 import type { schema } from "@destack/schema";
-import type { SpaceAddress } from "@destack/account/address";
 
 import { type ComputerDevice, type SignInMethod } from "@destack/machine/device";
+import { MachineError } from "@destack/machine/error";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { Environment } from "@destack/environment";
 import { Prompt } from "../terminal/index.ts";
 import type { CommandContext } from "../command/context.ts";
+import { SentenceError } from "../command/failure.ts";
 import { CliError } from "../error/index.ts";
+import { SignInScreen } from "./screen.ts";
 import { ObjectWatch } from "../catalog/status.ts";
 import type { Terminal } from "../terminal/index.ts";
 
@@ -27,23 +30,36 @@ export type SignInPromptEnvironment = Pick<
     "process" | "timeZone" | "locale"
 >;
 
+/** The terminal a sign-in asks on. */
+interface SignInTerminal extends Pick<Terminal, "isInteractive"> {
+    /** The prompt that asks. */
+    readonly prompt: Pick<Prompt, "ask" | "choose">;
+}
+
+/** The refusal of a sign-in. */
+const DENIED = t`Could not sign in`;
+
 /** The questions a sign-in asks: the email, the mailed code and a new person's sign-up. */
 export class SignInPrompt {
     /** The command line's options. */
     readonly #options: CommandCall["options"];
     /** The lines a person types or a script pipes. */
-    readonly #prompt: Pick<Prompt, "ask">;
+    readonly #prompt: SignInTerminal["prompt"];
+    /** Whether a person answers with keys. */
+    readonly #isInteractive: boolean;
     /** The environment whose variables, time zone and locale the answers default to. */
     readonly #environment: SignInPromptEnvironment;
 
     /** Answer from a command line's options, else ask through a prompt, in an environment. */
     constructor(
         options: CommandCall["options"],
-        prompt: Pick<Prompt, "ask">,
+        { prompt, isInteractive }: SignInTerminal,
         environment: SignInPromptEnvironment,
     ) {
+        // set the options, the prompt and the environment
         this.#options = options;
         this.#prompt = prompt;
+        this.#isInteractive = isInteractive;
         this.#environment = environment;
     }
 
@@ -70,7 +86,7 @@ export class SignInPrompt {
         // ask for the region among the universe's, refusing another
         const offered = await regions();
         const listed = offered.map((region) => `${region.code} (${region.name})`).join(", ");
-        const regionId = this.#given("region") ?? (await this.#prompt.ask(`Region: ${listed}`));
+        const regionId = this.#given("region") ?? (await this.#region(offered, listed));
         if (!offered.some((region) => region.code === regionId)) {
             throw CliError.of(
                 "USAGE_INVALID",
@@ -93,6 +109,23 @@ export class SignInPrompt {
         return { name, handle, regionId, timeZone, locale };
     }
 
+    /** Ask for one of the regions, by its code where no person answers with keys. */
+    async #region(
+        regions: readonly Pick<Region, "code" | "name">[],
+        listed: string,
+    ): Promise<string> {
+        // offer each by its name and code
+        const choices = regions.map(({ code, name }) => ({
+            value: code,
+            title: name,
+            detail: code,
+        }));
+
+        return this.#isInteractive
+            ? await this.#prompt.choose({ title: "Region", choices })
+            : await this.#prompt.ask(`Region: ${listed}`);
+    }
+
     /** Read the mailed code. */
     code(): Promise<string> {
         return this.#prompt.ask("Code");
@@ -110,57 +143,84 @@ export class SignInPrompt {
 export const loginCommand: CommandBody = {
     isJson: true,
     options: {
-        browser: { type: "boolean", description: "Sign in through this computer's browser" },
+        browser: { type: "boolean", description: "Use the browser" },
         email: {
             type: "string",
-            description: "Sign in with a code mailed to this address",
-            argument: "email",
+            example: "you@example.com",
         },
         handle: {
             type: "string",
-            description: "The handle a new person signs up with, such as florian",
-            argument: "handle",
+            example: "florian",
         },
         region: {
             type: "string",
-            description: "The jurisdiction a new person's account stores data in, such as eu",
-            argument: "code",
+            example: "eu",
         },
         name: {
             type: "string",
-            description: "The name a new person signs up with",
-            argument: "name",
+            example: "Florian",
         },
     },
     async run({ options, isJson: json }, context) {
         // read who the terminal acts as, then sign in and enroll this machine
         const client = await context.device();
         const acting = await client.login();
-        const login = await signPersonIn(client, options, context);
+        const isHomeless = (await client.setting(currentSpace)) === null;
+        const { environment, terminal } = context;
+        const prompt = new SignInPrompt(options, terminal, environment);
+        const method = await signInMethod(client, options, prompt);
+        await using screen = SignInScreen.isShown(context, json)
+            ? new SignInScreen(context, acting === undefined || isHomeless)
+            : undefined;
+        const signingIn =
+            screen === undefined
+                ? signPersonIn(client, method, prompt, context)
+                : screen.signIn(client, method);
+        const login = await signingIn.catch((error: unknown) => {
+            // tell a person where a refusal leaves them
+            throw terminal.isTerminal && MachineError.is(error, "SIGN_IN_DENIED")
+                ? new SentenceError(DENIED, "destack login", error)
+                : error;
+        });
 
         // act as the person signed in
         await client.set(currentLogin, login.id);
 
         // switch to the person's home, unless the same person acted in a space before
         const isSamePerson = acting?.subject.id === login.subject.id;
-        let switched: SpaceAddress | undefined;
-        if (!isSamePerson || (await client.setting(currentSpace)) === null) {
-            const session = await client.session(login.id);
-            const account = (await session.personal(session.credential.userId)).id;
-            const home = Account.home(account);
-            await client.set(currentSpace, home);
+        let switched: string | undefined;
+        if (!isSamePerson || isHomeless) {
+            // open the home as the person
+            const open = async (isQuiet: boolean) => {
+                // act in the home
+                const session = await client.session(login.id);
+                const account = (await session.personal(session.credential.userId)).id;
+                const home = Account.home(account);
+                await client.set(currentSpace, home);
 
-            // wait until the home serves its installations
-            const spaces = await context.replica({ scope: account }, { type: space });
-            await new ObjectWatch(space, spaces, home, context).settle(false, json);
-            switched = (await client.locate(home)).address;
+                // wait until the home serves its installations
+                const spaces = await context.replica({ scope: account }, { type: space });
+                await new ObjectWatch(space, spaces, home, context).settle(false, isQuiet);
+
+                return (await client.locate(home)).address;
+            };
+            switched = await (screen === undefined ? open(json) : screen.open(() => open(true)));
         }
-        const { terminal } = context;
+
+        // welcome the person on the screen
+        if (screen !== undefined) {
+            await screen.welcome(login.name);
+
+            return;
+        }
+
+        // tell a program what changed
         const lines = [
-            terminal.event("Signed in", "done", `as '${login.name}'`),
-            ...(switched === undefined
-                ? []
-                : [terminal.event("Switched", "done", `to space '${switched}'`)]),
+            terminal.line(
+                "done",
+                { ...t`Signed in as “${argument("name")}”`, values: { name: login.name } },
+                switched,
+            ),
         ];
         await context.terminal.print(
             json ? JSON.stringify({ login, space: switched ?? null }) : lines.join("\n"),
@@ -179,7 +239,10 @@ export const logoutCommand: CommandBody = {
         await context.terminal.print(
             json
                 ? JSON.stringify({ id: row.id })
-                : context.terminal.event("Signed out", "done", `'${row.name}'`),
+                : context.terminal.line("done", {
+                      ...t`“${argument("name")}” signed out`,
+                      values: { name: row.name },
+                  }),
         );
     },
 };
@@ -200,33 +263,39 @@ export const whoamiCommand: CommandBody = {
     },
 };
 
-/** Sign a person in through the machine: in the browser, with a mailed code, or a device code. */
+/** Sign a person in through the machine, printing a line for each step. */
 async function signPersonIn(
     client: ComputerDevice,
-    options: CommandCall["options"],
-    context: CommandContext,
+    method: SignInMethod,
+    prompt: SignInPrompt,
+    { environment, terminal }: CommandContext,
 ): Promise<Login["row"]> {
-    // read how the person signs in
-    const { environment, terminal } = context;
-    const prompt = new SignInPrompt(options, context.terminal.prompt, environment);
-    const method = await signInMethod(client, options, prompt);
-
     // show each step the machine writes until it signs the person in
     return client.signIn(method, async (state, answer) => {
         // open the page in the browser
         if (state.kind === "open") {
-            await terminal.printDiagnostic(terminal.event("Opening", "running", state.url));
+            await terminal.printDiagnostic(
+                terminal.line("running", "Opening your browser", state.url),
+            );
             await environment.opener.openUrl(state.url);
         }
         // show the code to enter at the page
         else if (state.kind === "enter") {
-            await terminal.printDiagnostic(terminal.event("Code", "running", state.userCode));
-            await terminal.printDiagnostic(terminal.hint("next", `enter it at ${state.url}`));
+            await terminal.printDiagnostic(
+                terminal.line("running", `Enter ${state.userCode} at ${state.url}`),
+            );
+        }
+        // refuse the only code a program gives
+        else if (state.kind === "waiting" && state.refusal !== undefined) {
+            throw MachineError.of(
+                "SIGN_IN_DENIED",
+                `sign-in '${state.email}' is forbidden: code is '${state.refusal}'`,
+            );
         }
         // ask for the mailed code
         else if (state.kind === "waiting") {
             await terminal.printDiagnostic(
-                terminal.event("Sent", "done", `a code to '${state.email}'`),
+                terminal.line("done", `We sent a code to ${state.email}`),
             );
             await answer(await prompt.code());
         }
@@ -257,22 +326,20 @@ async function signInMethod(
 }
 
 /** Render a login with its issuer and state, and the space the terminal acts in. */
-function render(
-    login: Login["row"],
-    acted: string | null,
-    terminal: Pick<Terminal, "style" | "isTerminal">,
-): string {
-    // write each fact under its label, at the margin for a person
-    const margin = terminal.isTerminal ? "  " : "";
-    const facts = [
+function render(login: Login["row"], acted: string | null, terminal: Terminal): string {
+    // write the name and the space for a person
+    if (terminal.isTerminal) {
+        return terminal.values([
+            ["name", login.name],
+            ["space", acted ?? "None"],
+        ]);
+    }
+
+    return terminal.values([
         ["name", login.name],
         ["user", login.subject.id],
         ["issuer", login.issuer],
         ["session", login.status],
         ["space", acted ?? "-"],
-    ] as const;
-
-    return facts
-        .map(([label, value]) => `${margin}${terminal.style("dim", label.padEnd(7))}  ${value}`)
-        .join("\n");
+    ]);
 }
