@@ -28,21 +28,13 @@ test("classify token refusals", async () => {
     );
 
     expect(refusals).toEqual([
-        [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: assertion has no standing key",
-        ],
+        ["BAD_REQUEST", "GRANT_INVALID", "assertion has no standing key"],
         [
             "UNAUTHORIZED",
             "CLIENT_UNAUTHENTICATED",
             "the token endpoint refused the request: invalid_client",
         ],
-        [
-            "BAD_REQUEST",
-            "CONSENT_INVALID",
-            "the token endpoint refused the request: access_denied: machine is disabled",
-        ],
+        ["BAD_REQUEST", "CONSENT_INVALID", "machine is disabled"],
         [
             "INTERNAL_SERVER_ERROR",
             "ISSUER_BROKEN",

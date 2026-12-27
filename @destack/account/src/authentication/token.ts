@@ -162,12 +162,9 @@ export const TokenResponse = Object.assign(
                 );
             }
 
-            // refuse with the OAuth error, a consent with its permissions
+            // refuse with the endpoint's description, else its OAuth error, a consent with its permissions
             const { error, error_description: description } = oauth.data;
-            const message =
-                description === undefined
-                    ? `the token endpoint refused the request: ${error}`
-                    : `the token endpoint refused the request: ${error}: ${description}`;
+            const message = description ?? `the token endpoint refused the request: ${error}`;
 
             return reason === "CONSENT_REQUIRED"
                 ? OAuthError.of("CONSENT_REQUIRED", message, {

@@ -110,11 +110,7 @@ test("act under a person's grant", async () => {
             "SESSION_UNAUTHENTICATED",
             "authentication required: the person's grant or sign-in ended",
         ],
-        exchanged: [
-            "BAD_REQUEST",
-            "CLIENT_INVALID",
-            `the token endpoint refused the request: unauthorized_client: ${owner.id} has no grant to ${inbox.id}`,
-        ],
+        exchanged: ["BAD_REQUEST", "CLIENT_INVALID", `${owner.id} has no grant to ${inbox.id}`],
     });
 });
 
@@ -224,11 +220,7 @@ test("bind exchanged tokens to the client", async () => {
     });
     expect({ within, elsewhere, revoked: await refusal(exchange(owned)) }).toEqual({
         within: "exchanged",
-        elsewhere: [
-            "BAD_REQUEST",
-            "CLIENT_INVALID",
-            "the token endpoint refused the request: unauthorized_client: client is forbidden: another person's",
-        ],
+        elsewhere: ["BAD_REQUEST", "CLIENT_INVALID", "client is forbidden: another person's"],
         revoked: [
             "UNAUTHORIZED",
             "SESSION_UNAUTHENTICATED",
@@ -328,7 +320,7 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
     const consent = (delegate: typeof notes) => [
         "BAD_REQUEST",
         "CONSENT_REQUIRED",
-        `the token endpoint refused the request: consent_required: consent is required: '${owner.id}' has not granted '${delegate.id}' 'client.read'`,
+        `consent is required: '${owner.id}' has not granted '${delegate.id}' 'client.read'`,
     ];
     expect({ outside, unbound, forged, homeDelegate, homePerson, grants }).toEqual({
         outside: consent(inbox),
@@ -564,8 +556,7 @@ test("refuse a delegate to ask for its person", async () => {
         .where(eq(accessGrant.scope, owner.id));
 
     // expect each refused, and no grant beside its own
-    const message =
-        "the token endpoint refused the request: unauthorized_client: delegate is forbidden: a delegate can only act under its own grants";
+    const message = "delegate is forbidden: a delegate can only act under its own grants";
     expect({
         refused: [...new Set(refused)],
         elsewhere,
@@ -577,7 +568,7 @@ test("refuse a delegate to ask for its person", async () => {
         elsewhere: [
             "BAD_REQUEST",
             "REQUEST_INVALID",
-            "the token endpoint refused the request: invalid_request: request is invalid: the delegate belongs to another space than the partition",
+            "request is invalid: the delegate belongs to another space than the partition",
         ],
         delegates: [acting.id],
     });

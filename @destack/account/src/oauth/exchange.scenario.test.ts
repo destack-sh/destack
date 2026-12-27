@@ -58,7 +58,7 @@ test("refuse to exchange a limited token", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "CLIENT_INVALID",
-        "the token endpoint refused the request: unauthorized_client: acting on behalf is forbidden: the caller is limited to its permissions",
+        "acting on behalf is forbidden: the caller is limited to its permissions",
     ]);
 });
 

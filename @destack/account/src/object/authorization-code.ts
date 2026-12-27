@@ -75,7 +75,6 @@ export const authorizationCode = defineObject(
         }),
         /** Spend a code, refusing one spent before. */
         redeem: method.mutation({
-            title: t.context("action")`Redeem`,
             permission: "write",
             visibility: "package",
         }),

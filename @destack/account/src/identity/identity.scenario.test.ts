@@ -572,7 +572,7 @@ test("grant a space a token", async () => {
         [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            `the token endpoint refused the request: invalid_grant: grant is invalid: '${personal.spaceId}' acts in 'spaces' alone`,
+            `grant is invalid: '${personal.spaceId}' acts in 'spaces' alone`,
         ],
     ]);
 });
@@ -601,7 +601,7 @@ test("end a person's session once the issuer refuses their grant", async () => {
     );
 
     // expect the owner's session to end and the space's refusal to stay
-    const invalid = `the token endpoint refused the request: invalid_grant: authentication required: grant '${gone}' is revoked`;
+    const invalid = `authentication required: grant '${gone}' is revoked`;
     expect([await refusal(person), cause, space]).toEqual([
         [
             "UNAUTHORIZED",
@@ -644,7 +644,7 @@ test("disable and enable a machine", async () => {
         ["NOT_FOUND", "OBJECT_NOT_FOUND", `machine '${identity.machineId}' not found`],
         [
             "PRECONDITION_FAILED",
-            "OBJECT_BLOCKED",
+            "TRASH_BLOCKED",
             `cannot change machine '${identity.machineId}': in the trash, so call 'restore' first`,
         ],
     ]);

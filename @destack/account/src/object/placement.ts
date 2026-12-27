@@ -334,14 +334,12 @@ export const placement = defineObject(
 
         /** Serve a space at an epoch. */
         place: method.mutation({
-            title: t.context("action")`Place`,
             permission: "place",
             input: Serving,
         }),
 
         /** Mark a space as moving to a target machine, as the machine serving it at its epoch. */
         move: method.mutation({
-            title: t.context("action")`Move`,
             permission: "move",
             input: Serving.extend({
                 /** The machine the space moves to. */
@@ -353,7 +351,6 @@ export const placement = defineObject(
 
         /** Decide again where the universe places the space for its tenancy, as the store. */
         decide: method.mutation({
-            title: t.context("action")`Decide`,
             permission: "write",
             visibility: "package",
             input: schema.object({}),
@@ -361,7 +358,6 @@ export const placement = defineObject(
 
         /** Report whether the machine serves the space yet, at its epoch. */
         report: method.mutation({
-            title: t.context("action")`Report`,
             permission: "serve",
             input: Serving.extend({ status: schema.enum(PLACEMENT_STATUSES) }),
         }),
@@ -375,21 +371,18 @@ export const placement = defineObject(
 
         /** End a space's placement, as the machine serving it at its epoch. */
         withdraw: method.mutation({
-            title: t.context("action")`Withdraw`,
             permission: "move",
             input: Serving,
         }),
 
         /** Give a machine work in the space, as the machine serving it at its epoch. */
         assign: method.mutation({
-            title: t.context("action")`Assign`,
             permission: "move",
             input: Worker,
         }),
 
         /** Withdraw a machine's work in the space, as the machine serving it at its epoch. */
         unassign: method.mutation({
-            title: t.context("action")`Unassign`,
             permission: "move",
             input: Worker,
         }),

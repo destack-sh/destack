@@ -129,6 +129,8 @@ export const user = defineObject(
         }),
         accept: method.mutation({
             title: t.context("action")`Accept invitation`,
+            success: t.context("label")`Invitation accepted`,
+            failure: t`Could not accept the invitation`,
             icon: "check",
             permission: "open",
             input: schema.object({

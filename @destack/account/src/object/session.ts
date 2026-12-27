@@ -86,11 +86,15 @@ export const session = defineObject(
     (method) => ({
         revoke: method.mutation({
             title: t.context("action")`Revoke`,
+            success: t`${argument("objects")} revoked`,
+            failure: t`Could not revoke ${argument("objects")}`,
             icon: "ban",
             permission: "revoke",
         }),
         revokeOthers: method.mutation({
             title: t.context("action")`Revoke others`,
+            success: t`Other sessions revoked`,
+            failure: t`Could not revoke the other sessions`,
             icon: "ban",
             permission: "revoke",
         }),

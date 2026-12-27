@@ -99,6 +99,8 @@ export const domain = defineObject(
         create: method.create({ fields: ["name"] }),
         verify: method.mutation({
             title: t.context("action")`Verify`,
+            success: t`${argument("objects")} verified`,
+            failure: t`Could not verify ${argument("objects")}`,
             icon: "badge-check",
             permission: "verify",
             prepared: DomainChallenge,

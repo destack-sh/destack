@@ -92,6 +92,8 @@ export const key = defineObject(
         enroll: method.create({ visibility: "package" }),
         revoke: method.mutation({
             title: t.context("action")`Revoke`,
+            success: t`${argument("objects")} revoked`,
+            failure: t`Could not revoke ${argument("objects")}`,
             icon: "ban",
             permission: "revoke",
         }),

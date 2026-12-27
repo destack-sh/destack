@@ -568,7 +568,7 @@ test("refuse self-exchange", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "CLIENT_INVALID",
-        "the token endpoint refused the request: unauthorized_client: token request is forbidden: a machine must request its tokens with its assertion",
+        "token request is forbidden: a machine must request its tokens with its assertion",
     ]);
 });
 

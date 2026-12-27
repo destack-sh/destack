@@ -278,7 +278,6 @@ export const machine = defineObject(
         }),
         /** Rate a managed machine's spaces by other SKUs, as the universe declares them. */
         rate: method.mutation({
-            title: t.context("action")`Rate`,
             permission: "rate",
             visibility: "package",
             input: schema.object({
@@ -297,26 +296,33 @@ export const machine = defineObject(
         }),
         /** Record a self-hosted machine's tunnel at its derived name. */
         relay: method.mutation({
-            title: t.context("action")`Relay`,
             permission: "relay",
             input: EndpointRelay,
         }),
         enable: method.mutation({
             title: t.context("action")`Enable`,
+            success: t`${argument("objects")} enabled`,
+            failure: t`Could not enable ${argument("objects")}`,
             icon: "power",
             permission: "operate",
         }),
-        drain: method.mutation({ title: t.context("action")`Drain`, permission: "operate" }),
+        drain: method.mutation({
+            title: t.context("action")`Drain`,
+            success: t`${argument("objects")} drained`,
+            failure: t`Could not drain ${argument("objects")}`,
+            permission: "operate",
+        }),
         disable: method.mutation({
             title: t.context("action")`Disable`,
+            success: t`${argument("objects")} disabled`,
+            failure: t`Could not disable ${argument("objects")}`,
             icon: "power-off",
             permission: "operate",
         }),
         /** Record the machine leaving its home, as the home sees its last live link close. */
-        leave: method.mutation({ title: t.context("action")`Leave`, permission: "delete" }),
+        leave: method.mutation({ permission: "delete" }),
         /** Record what the machine runs now, replacing the last report. */
         report: method.mutation({
-            title: t.context("action")`Report`,
             permission: "rotate",
             input: schema.object({
                 /** The Destack version the machine runs. */
@@ -333,7 +339,6 @@ export const machine = defineObject(
         }),
         /** Host an account: let it place its spaces on the machine. */
         host: method.mutation({
-            title: t.context("action")`Host`,
             permission: "host",
             input: schema.object({
                 /** The account to host. */
@@ -346,6 +351,8 @@ export const machine = defineObject(
         }),
         rename: method.mutation({
             title: t.context("action")`Rename`,
+            success: t`${argument("objects")} renamed`,
+            failure: t`Could not rename ${argument("objects")}`,
             icon: "pencil",
             permission: "write",
             input: schema.object({

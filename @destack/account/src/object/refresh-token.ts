@@ -72,7 +72,6 @@ export const refreshToken = defineObject(
         }),
         /** Spend a token on its successor, refusing one spent before. */
         rotate: method.mutation({
-            title: t.context("action")`Rotate`,
             permission: "write",
             visibility: "package",
             input: schema.object({

@@ -237,11 +237,7 @@ test("refuse a revoked client's exchange", async () => {
         await refusal(fixture.issuer.exchange(token, accountPackage.id, {})),
         await refusal(identity.token(objectPackage.id, { partition: owner.home })),
     ]).toEqual([
-        [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: cannot use client: revoked",
-        ],
+        ["BAD_REQUEST", "GRANT_INVALID", "cannot use client: revoked"],
         [
             "UNAUTHORIZED",
             "SESSION_UNAUTHENTICATED",
@@ -282,7 +278,7 @@ test("exchange tokens as a user", async () => {
     const refused = [
         "BAD_REQUEST",
         "CLIENT_INVALID",
-        "the token endpoint refused the request: unauthorized_client: impersonation is forbidden: needs permission 'impersonate'",
+        "impersonation is forbidden: needs permission 'impersonate'",
     ];
     expect(await refusal(exchange(administrator))).toEqual(refused);
     administrator = await fixture.elevate(administrator);
@@ -375,7 +371,7 @@ test("exchange tokens as an agent", async () => {
         before: [
             "BAD_REQUEST",
             "CLIENT_INVALID",
-            "the token endpoint refused the request: unauthorized_client: impersonation is forbidden: needs permission 'impersonate'",
+            "impersonation is forbidden: needs permission 'impersonate'",
         ],
         after: [writer, [member.subject]],
     });

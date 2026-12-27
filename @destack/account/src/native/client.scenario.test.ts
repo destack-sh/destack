@@ -572,11 +572,7 @@ test("sign in by mailed code", async () => {
         rows: await logins.login.findMany(),
         clients: await nativeClients(accounts, owner),
     }).toEqual({
-        wrong: [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: code is invalid: wrong or spent",
-        ],
+        wrong: ["BAD_REQUEST", "GRANT_INVALID", "code is invalid: wrong or spent"],
         rows: [loginRow(signedIn, owner)],
         clients: [...before, { id: signedIn.client.id, isRevoked: false }],
     });
@@ -619,12 +615,12 @@ test("sign up by mailed code", async () => {
         refused: [
             "BAD_REQUEST",
             "REQUEST_INVALID",
-            `the token endpoint refused the request: invalid_request: email '${email}' is invalid: unknown, so sign up with a handle`,
+            `email '${email}' is invalid: unknown, so sign up with a handle`,
         ],
         taken: [
             "BAD_REQUEST",
             "REQUEST_INVALID",
-            "the token endpoint refused the request: invalid_request: handle 'bea' is invalid: taken, so choose another",
+            "handle 'bea' is invalid: taken, so choose another",
         ],
         personal: [{ scope: present(signedIn, "the login").subject.id, kind: "personal" }],
         // store the time zone's region with a bare locale

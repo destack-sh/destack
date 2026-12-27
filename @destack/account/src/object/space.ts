@@ -202,9 +202,24 @@ export const space = defineObject(
         traits: [
             controlled({
                 conditions: {
-                    [SCHEDULED_CONDITION]: PLACE_CONTROLLER,
-                    [ADMITTED_CONDITION]: LIMIT_CONTROLLER,
-                    [READY_CONDITION]: SERVE_CONTROLLER,
+                    [SCHEDULED_CONDITION]: {
+                        controller: PLACE_CONTROLLER,
+                        title: t.context("label")`Location`,
+                        reasons: {
+                            NoMachine: t`The account has no computer that can run it.`,
+                            NoSharedMachine: t`No shared computer can run it.`,
+                            Ambiguous: t`Choose the computer that runs it.`,
+                        },
+                    },
+                    [ADMITTED_CONDITION]: {
+                        controller: LIMIT_CONTROLLER,
+                        title: t.context("label")`Limits`,
+                    },
+                    [READY_CONDITION]: {
+                        controller: SERVE_CONTROLLER,
+                        title: t.context("label")`Start`,
+                        reasons: { Starting: t`Starting the space.` },
+                    },
                 },
                 finalizers: [LIMIT_CONTROLLER],
             }),
@@ -241,6 +256,8 @@ export const space = defineObject(
         /** Move a space to another address within its account. */
         rename: method.mutation({
             title: t.context("action")`Rename`,
+            success: t`${argument("objects")} renamed`,
+            failure: t`Could not rename ${argument("objects")}`,
             icon: "pencil",
             permission: "manage",
             input: schema.object({

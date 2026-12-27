@@ -302,7 +302,7 @@ test("register and revoke clients", async () => {
         exchanged: [
             "BAD_REQUEST",
             "REQUEST_INVALID",
-            "the token endpoint refused the request: invalid_request: authentication required: the person's session ended",
+            "authentication required: the person's session ended",
         ],
     });
 });

@@ -591,7 +591,7 @@ test("issue and revoke a token client", async () => {
         exchanged: [
             "BAD_REQUEST",
             "REQUEST_INVALID",
-            "the token endpoint refused the request: invalid_request: authentication required: the personal access token is invalid",
+            "authentication required: the personal access token is invalid",
         ],
         again: ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use client: revoked"],
     });
@@ -635,7 +635,7 @@ test("lapse personal access tokens", async () => {
     expect(await refusal(exchange())).toEqual([
         "BAD_REQUEST",
         "REQUEST_INVALID",
-        "the token endpoint refused the request: invalid_request: authentication required: the personal access token is invalid",
+        "authentication required: the personal access token is invalid",
     ]);
 });
 
@@ -683,16 +683,8 @@ test("exchange installation tokens", async () => {
         await refusal(exchange(spaceId, owner.subject)),
         await refusal(exchange(elsewhere.spaceId)),
     ]).toEqual([
-        [
-            "BAD_REQUEST",
-            "CLIENT_INVALID",
-            `the token endpoint refused the request: unauthorized_client: ${owner.id} has no grant to ${automation.id}`,
-        ],
-        [
-            "BAD_REQUEST",
-            "CLIENT_INVALID",
-            "the token endpoint refused the request: unauthorized_client: installation is forbidden: belongs to another account",
-        ],
+        ["BAD_REQUEST", "CLIENT_INVALID", `${owner.id} has no grant to ${automation.id}`],
+        ["BAD_REQUEST", "CLIENT_INVALID", "installation is forbidden: belongs to another account"],
     ]);
 });
 
@@ -778,7 +770,7 @@ test("refuse an expired refresh", async () => {
     expect(await refusal(person.tokens())).toEqual([
         "BAD_REQUEST",
         "GRANT_INVALID",
-        "the token endpoint refused the request: invalid_grant: refresh token is invalid: unknown or belongs to another client",
+        "refresh token is invalid: unknown or belongs to another client",
     ]);
 });
 
@@ -796,7 +788,7 @@ test("sign in again after a month", async () => {
         [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: refresh token is invalid: unknown or belongs to another client",
+            "refresh token is invalid: unknown or belongs to another client",
         ],
     ]);
 });

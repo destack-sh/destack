@@ -2,6 +2,11 @@
     "package": "package-01a0c80b-614c-76c1-90c6-f83bdcd72b32",
     "locale": "it",
     "messages": {
+        "105ksp587fnl0": {
+            "source": "{$objects} drained",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Svuotato: {$objects}"
+        },
         "10dmd0d9ntmbn": {
             "source": "Update Destack on this space’s computer first.",
             "locations": ["src/error/error.ts"],
@@ -11,18 +16,6 @@
             "source": "Commands use this space unless you choose another.",
             "locations": ["src/native/setting.ts"],
             "translation": "I comandi usano questo spazio, a meno che tu non ne scelga un altro."
-        },
-        "10z40kdp5e3im": {
-            "source": "Unsubscribe",
-            "context": "action",
-            "locations": ["src/object/client.ts"],
-            "translation": "Annulla iscrizione"
-        },
-        "112znb8pbxcgn": {
-            "source": "Host",
-            "context": "action",
-            "locations": ["src/object/machine.ts"],
-            "translation": "Ospitare"
         },
         "11dvcz007mirn": {
             "source": "Too many tries with this email. Wait a minute, then try again.",
@@ -61,6 +54,11 @@
             "locations": ["src/object/notarization.ts"],
             "translation": ".input {$count :number} .match $count one {{notarizzazione}} * {{notarizzazioni}}"
         },
+        "15jqou9z64nza": {
+            "source": "Other sessions revoked",
+            "locations": ["src/object/session.ts"],
+            "translation": "Altre sessioni revocate"
+        },
         "161r9r9f1cr1l": {
             "source": "Changes of this risk or higher wait for a manager's approval.",
             "locations": ["src/object/space.ts"],
@@ -72,11 +70,10 @@
             "locations": ["src/object/user.ts"],
             "translation": "Elenca inviti"
         },
-        "18mxyit9k6e4v": {
-            "source": "Rate",
-            "context": "action",
-            "locations": ["src/object/machine.ts"],
-            "translation": "Valutare"
+        "18koodcflp2go": {
+            "source": "Starting the space.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Avvio dello spazio in corso."
         },
         "18stsel9ybjng": {
             "source": [
@@ -99,12 +96,6 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Spazi"
         },
-        "1brlvskolz2j8": {
-            "source": "Assign",
-            "context": "action",
-            "locations": ["src/object/placement.ts"],
-            "translation": "Assegnare"
-        },
         "1ct5ulpag5omz": {
             "source": "Disable",
             "context": "action",
@@ -121,6 +112,11 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Account"
+        },
+        "1frc19byin7jk": {
+            "source": "The account has no computer that can run it.",
+            "locations": ["src/object/space.ts"],
+            "translation": "L'account non ha un computer che possa eseguirlo."
         },
         "1g3dwotwityuh": {
             "source": "Agents act with their own access. Share one to let people use it.",
@@ -189,6 +185,12 @@
             "locations": ["src/object/user.ts"],
             "translation": "Suggerisci handle"
         },
+        "1nrzw71r53we9": {
+            "source": "Invitation accepted",
+            "context": "label",
+            "locations": ["src/object/user.ts"],
+            "translation": "Invito accettato"
+        },
         "1pf4kj0ag9v0n": {
             "source": "Locate",
             "context": "action",
@@ -204,6 +206,11 @@
             ],
             "locations": ["src/object/identity.ts"],
             "translation": ".input {$count :number} .match $count one {{identità}} * {{identità}}"
+        },
+        "1t53s7btnoczr": {
+            "source": "Could not disable {$objects}",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Impossibile disattivare {$objects}"
         },
         "1uuycns67k2az": {
             "source": "Automatic",
@@ -221,12 +228,6 @@
             "locations": ["src/object/application.ts"],
             "translation": ".input {$count :number} .match $count one {{applicazione}} * {{applicazioni}}"
         },
-        "1vrepi06wola7": {
-            "source": "Withdraw",
-            "context": "action",
-            "locations": ["src/object/placement.ts"],
-            "translation": "Ritirare"
-        },
         "1w68pmftbiq22": {
             "source": "The sign-in timed out. Start again.",
             "locations": ["src/error/error.ts"],
@@ -241,6 +242,11 @@
             ],
             "locations": ["src/object/user-login.ts"],
             "translation": ".input {$count :number} .match $count one {{accesso utente}} * {{accessi utente}}"
+        },
+        "1xbbf0ekuyh7f": {
+            "source": "Could not rename {$objects}",
+            "locations": ["src/object/machine.ts", "src/object/space.ts"],
+            "translation": "Impossibile rinominare {$objects}"
         },
         "1zzq01v5rplqt": {
             "source": "email",
@@ -266,6 +272,11 @@
             "locations": ["src/object/domain.ts"],
             "translation": "Verificare"
         },
+        "25kb0crzmqmqz": {
+            "source": "Could not revoke {$objects}",
+            "locations": ["src/object/client.ts", "src/object/key.ts", "src/object/session.ts"],
+            "translation": "Impossibile revocare {$objects}"
+        },
         "26meldv510o22": {
             "source": [".input {$count :number}", ".match $count", "one {{agent}}", "* {{agents}}"],
             "locations": ["src/object/agent.ts"],
@@ -277,11 +288,10 @@
             "locations": ["src/object/identity.ts"],
             "translation": "Elenca chiavi"
         },
-        "27b29qknvy8i0": {
-            "source": "Leave",
-            "context": "action",
+        "2786fjowluj75": {
+            "source": "Could not drain {$objects}",
             "locations": ["src/object/machine.ts"],
-            "translation": "Lasciare"
+            "translation": "Impossibile svuotare {$objects}"
         },
         "27qf4xrr7qmci": {
             "source": "Type work instead of work--example.",
@@ -299,6 +309,11 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Ruoli"
+        },
+        "2akoj5bcfxi4p": {
+            "source": "{$objects} verified",
+            "locations": ["src/object/domain.ts"],
+            "translation": "Verificato: {$objects}"
         },
         "2aomy95fgq8d1": {
             "source": "Every change",
@@ -379,6 +394,12 @@
             "locations": ["src/object/user.ts"],
             "translation": "Accetta invito"
         },
+        "2m1lle0mdk8eo": {
+            "source": "Location",
+            "context": "label",
+            "locations": ["src/object/space.ts"],
+            "translation": "Posizione"
+        },
         "2meg64w6ug5uj": {
             "source": "Revoke",
             "context": "action",
@@ -426,27 +447,10 @@
             "locations": ["src/object/machine.ts", "src/object/space.ts"],
             "translation": "Rinomina"
         },
-        "2rdzhpiw070k": {
-            "source": "Place",
-            "context": "action",
-            "locations": ["src/object/placement.ts"],
-            "translation": "Collocare"
-        },
-        "2snxy3wakztk3": {
-            "source": "Report",
-            "context": "action",
-            "locations": [
-                "src/object/client.ts",
-                "src/object/machine.ts",
-                "src/object/placement.ts"
-            ],
-            "translation": "Segnalare"
-        },
-        "2sq82xy732opm": {
-            "source": "Relay",
-            "context": "action",
-            "locations": ["src/object/machine.ts"],
-            "translation": "Inoltrare"
+        "2sksyofcgweh5": {
+            "source": "Could not revoke the other sessions",
+            "locations": ["src/object/session.ts"],
+            "translation": "Impossibile revocare le altre sessioni"
         },
         "2t7ghnx74t4nq": {
             "source": [
@@ -500,6 +504,17 @@
             "locations": ["src/object/identity.ts"],
             "translation": ".input {$count :number} .match $count one {{operazione}} * {{operazioni}}"
         },
+        "2xmk5g8r3c048": {
+            "source": "Could not enable {$objects}",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Impossibile attivare {$objects}"
+        },
+        "2yierad4nggct": {
+            "source": "Start",
+            "context": "label",
+            "locations": ["src/object/space.ts"],
+            "translation": "Avvio"
+        },
         "2yy67otkkqbyj": {
             "source": "The handle is taken. Choose another.",
             "locations": ["src/error/error.ts"],
@@ -509,6 +524,11 @@
             "source": [".input {$count :number}", ".match $count", "one {{space}}", "* {{spaces}}"],
             "locations": ["src/object/space.ts"],
             "translation": ".input {$count :number} .match $count one {{spazio}} * {{spazi}}"
+        },
+        "30ef68ddg7k0x": {
+            "source": "{$objects} revoked",
+            "locations": ["src/object/client.ts", "src/object/key.ts", "src/object/session.ts"],
+            "translation": "Revocato: {$objects}"
         },
         "30qusvvmlp52a": {
             "source": "Check your name, handle and region.",
@@ -520,16 +540,20 @@
             "locations": ["src/object/user.ts"],
             "translation": "App ed email usano questa lingua."
         },
+        "32ezckmf587sw": {
+            "source": "No shared computer can run it.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Nessun computer condiviso può eseguirlo."
+        },
         "32v7d6e6zcc2y": {
             "source": "Wrong code. Try again.",
             "locations": ["src/error/error.ts"],
             "translation": "Codice errato. Riprova."
         },
-        "341ppbx4m7q11": {
-            "source": "Prove",
-            "context": "action",
-            "locations": ["src/object/client.ts"],
-            "translation": "Dimostrare"
+        "36hvpp5211wvm": {
+            "source": "Choose the computer that runs it.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Scegli il computer che lo esegue."
         },
         "36qwjx2ujiriz": {
             "source": "Too many tries. Send a new code.",
@@ -542,11 +566,10 @@
             "locations": ["src/object/space.ts"],
             "translation": "Modifiche agli accessi"
         },
-        "38u0l58mhsshd": {
-            "source": "Link",
-            "context": "action",
-            "locations": ["src/object/client.ts"],
-            "translation": "Collegare"
+        "38lbrnuz861ja": {
+            "source": "Could not verify {$objects}",
+            "locations": ["src/object/domain.ts"],
+            "translation": "Impossibile verificare {$objects}"
         },
         "39cylnoghm2es": {
             "source": [".input {$count :number}", ".match $count", "one {{user}}", "* {{users}}"],
@@ -611,6 +634,11 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Accesso"
         },
+        "3hf0i1aiz3zoa": {
+            "source": "{$objects} enabled",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Attivato: {$objects}"
+        },
         "3jh2o6pdzbbw8": {
             "source": "logo",
             "context": "label",
@@ -621,12 +649,6 @@
             "source": [".input {$count :number}", ".match $count", "one {{group}}", "* {{groups}}"],
             "locations": ["src/object/group.ts"],
             "translation": ".input {$count :number} .match $count one {{gruppo}} * {{gruppi}}"
-        },
-        "3kxppc2mz2v15": {
-            "source": "Decide",
-            "context": "action",
-            "locations": ["src/object/placement.ts"],
-            "translation": "Decidere"
         },
         "3m5ox0sosum6h": {
             "source": "language",
@@ -640,6 +662,16 @@
             "locations": ["src/object/user.ts"],
             "translation": "home"
         },
+        "3n3r2dqu870vj": {
+            "source": "Could not accept the invitation",
+            "locations": ["src/object/user.ts"],
+            "translation": "Impossibile accettare l'invito"
+        },
+        "3plhse2dlxxu9": {
+            "source": "{$objects} disabled",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Disattivato: {$objects}"
+        },
         "3qddj2tbxz4hy": {
             "source": [
                 ".input {$count :number}",
@@ -650,17 +682,17 @@
             "locations": ["src/object/machine.ts"],
             "translation": ".input {$count :number} .match $count one {{macchina}} * {{macchine}}"
         },
+        "3rdrnbyh2nu2e": {
+            "source": "Last changes",
+            "context": "title",
+            "locations": ["src/native/setting.ts"],
+            "translation": "Ultime modifiche"
+        },
         "3rwgvvditmquz": {
             "source": "Short names",
             "context": "title",
             "locations": ["src/setting/space.ts"],
             "translation": "Nomi brevi"
-        },
-        "3t99dpup2y5do": {
-            "source": "Move",
-            "context": "action",
-            "locations": ["src/object/placement.ts"],
-            "translation": "Spostare"
         },
         "3ukgbhuw4i8lb": {
             "source": "Nobody signed up with this email yet. Create your Destack first.",
@@ -692,12 +724,6 @@
             "source": "Too many wrong codes. Try again in a moment.",
             "locations": ["src/error/error.ts"],
             "translation": "Troppi codici errati. Riprova tra un momento."
-        },
-        "bs30312aqe7v": {
-            "source": "Unassign",
-            "context": "action",
-            "locations": ["src/object/placement.ts"],
-            "translation": "Rimuovi assegnazione"
         },
         "cffatx4el1c3": {
             "source": "We could not send the code. Try again in a few minutes.",
@@ -743,12 +769,6 @@
             "locations": ["src/object/space.ts"],
             "translation": "Modifiche che possono fallire"
         },
-        "igu55r4j8ywb": {
-            "source": "Subscribe",
-            "context": "action",
-            "locations": ["src/object/client.ts"],
-            "translation": "Iscriversi"
-        },
         "jrqumj4jguui": {
             "source": "Active account",
             "context": "title",
@@ -760,18 +780,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Questa richiesta non esiste più, o non hai accesso."
         },
-        "kzfdtdzqe26a": {
-            "source": "Rotate",
-            "context": "action",
-            "locations": ["src/object/refresh-token.ts"],
-            "translation": "Ruotare"
-        },
-        "lgv1vwhr4xn1": {
-            "source": "Redeem",
-            "context": "action",
-            "locations": ["src/object/authorization-code.ts"],
-            "translation": "Riscattare"
-        },
         "ltuq0u8qmfql": {
             "source": "This sign-in link is broken. Go back to the app and try again.",
             "locations": ["src/authentication/token.ts"],
@@ -781,6 +789,11 @@
             "source": "The code expired. Send a new one.",
             "locations": ["src/error/error.ts"],
             "translation": "Il codice è scaduto. Inviane uno nuovo."
+        },
+        "m9kpc2tx7q9d": {
+            "source": "{$objects} renamed",
+            "locations": ["src/object/machine.ts", "src/object/space.ts"],
+            "translation": "Rinominato: {$objects}"
         },
         "mglldt4r3t4a": {
             "source": [
@@ -865,6 +878,12 @@
             ],
             "locations": ["src/object/accreditation.ts"],
             "translation": ".input {$count :number} .match $count one {{accreditamento}} * {{accreditamenti}}"
+        },
+        "wnrrxbf892n7": {
+            "source": "Limits",
+            "context": "label",
+            "locations": ["src/object/space.ts"],
+            "translation": "Limiti"
         },
         "wqshmjznx2p": {
             "source": "Shared machines",
