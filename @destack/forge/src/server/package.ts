@@ -144,19 +144,18 @@ async function prepare(
         pending.push({ digest, image, given, key });
     }
 
-    // check each package concurrently with the ordered prefix of packages releasing before it
-    const checked = await Promise.all(
-        pending.map(async ({ digest, image, given }, index) => {
-            // resolve and lease the package's image, then check it against earlier releases
-            const resolved = given ?? (await store.putImage(BuildImage.at(image, digest)));
-            if (given === undefined) {
-                await store.lease(resolved, until);
-            }
-            const publishing = new Set(pending.slice(0, index).map((each) => each.key));
-
-            return check(context, store, distribution, resolved, publishing, released);
-        }),
-    );
+    // check each package one after another to bound declaration reads
+    const checked: Awaited<ReturnType<typeof check>>[] = [];
+    for (let index = 0; index < pending.length; index++) {
+        // resolve and lease the package's image, then check it against earlier releases
+        const { digest, image, given } = present(pending[index], "a pending package");
+        const resolved = given ?? (await store.putImage(BuildImage.at(image, digest)));
+        if (given === undefined) {
+            await store.lease(resolved, until);
+        }
+        const publishing = new Set(pending.slice(0, index).map((each) => each.key));
+        checked.push(await check(context, store, distribution, resolved, publishing, released));
+    }
 
     // copy up all checked images and their builds once
     const copies = new Map<
