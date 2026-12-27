@@ -301,7 +301,7 @@ export class TextSchema {
      * Flatten external blocks, such as pasted Markdown, into allowed spans.
      *
      * Each block becomes its node, with depth for nesting, then its text.
-     * A block with no text takes the text of its first paragraph.
+     * A block that has text but is empty takes the text of its first paragraph.
      * Blocks of unknown types become paragraphs, with their nested blocks after them.
      * Disallowed marks and inline nodes are dropped, and code has neither.
      * A field without blocks takes each block's text as a line.
@@ -332,7 +332,10 @@ export class TextSchema {
                 type?.content === "code" ? plainOf(block.spans) : this.#spans(block.spans);
             const [first, ...rest] = block.blocks;
             const isTaking =
-                spans.length === 0 && first?.type === "paragraph" && first.blocks.length === 0;
+                type?.content !== "none" &&
+                spans.length === 0 &&
+                first?.type === "paragraph" &&
+                first.blocks.length === 0;
 
             // write a known block, with its first paragraph's text if it has none
             if (type !== undefined && parsed?.success === true) {
