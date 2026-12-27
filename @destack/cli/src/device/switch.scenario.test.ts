@@ -94,7 +94,7 @@ test("switch and create spaces", async () => {
         return new Set(rows.map((row) => row.store));
     };
     const discoveries = [await discovered()];
-    await device.signOut(await device.signedIn(login.id));
+    await device.signOut(await device.row(login.id));
     discoveries.push(await discovered());
     const signedOut = [await line(["whoami", "--json"]), await line(["spaces"])];
 

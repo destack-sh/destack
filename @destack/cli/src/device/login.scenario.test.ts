@@ -1,3 +1,4 @@
+import accountPackage from "@destack/account/package";
 import { currentLogin, currentSpace } from "@destack/account/native";
 import { Account } from "@destack/account/object";
 import { OWNER_EMAIL } from "@destack/machine/computer/test";
@@ -189,6 +190,36 @@ test("sign in again after sign-out", async () => {
         signedIn: [0, `Sent  a code to '${OWNER_EMAIL}'\n`],
         login: again?.id,
         isNewLogin: true,
+    });
+});
+
+test("sign out after the login ended elsewhere", async () => {
+    // revoke the owner's client in the account, and wait for the end to arrive
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
+    const { device, login } = terminal;
+    await device.set(currentLogin, login.id);
+    await world.owner.client(accountPackage).client.revoke({
+        scope: world.owner.id,
+        id: schema.identifier("client").parse(login.client.id),
+    });
+    await world.simulation.until(async () => (await device.login()) === undefined);
+
+    // sign out twice
+    const signedOut = await terminal.run(["logout", "--json"]);
+    const remaining = await (await device.local()).login.findMany();
+    const again = await terminal.run(["logout"]);
+
+    // expect the login and its setting to go, and nobody left to sign out
+    expect({ signedOut, remaining, setting: await device.setting(currentLogin), again }).toEqual({
+        signedOut: { code: 0, output: `${JSON.stringify({ id: login.id })}\n`, error: "" },
+        remaining: [],
+        setting: null,
+        again: {
+            code: 4,
+            output: "",
+            error: "error  authentication required: sign in with destack login\n",
+        },
     });
 });
 

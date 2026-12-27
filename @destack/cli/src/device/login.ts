@@ -172,13 +172,14 @@ export const loginCommand: CommandBody = {
 export const logoutCommand: CommandBody = {
     isJson: true,
     async run({ isJson: json }, context) {
-        // revoke the session at its issuer and remove the login
-        const login = await context.signedIn();
-        await (await context.device()).signOut(login);
+        // sign out the person the terminal acts as, one whose login ended too
+        const device = await context.device();
+        const row = (await device.person()) ?? (await context.signedIn()).row;
+        await device.signOut(row);
         await context.terminal.print(
             json
-                ? JSON.stringify({ id: login.row.id })
-                : context.terminal.event("Signed out", "done", `'${login.row.name}'`),
+                ? JSON.stringify({ id: row.id })
+                : context.terminal.event("Signed out", "done", `'${row.name}'`),
         );
     },
 };
