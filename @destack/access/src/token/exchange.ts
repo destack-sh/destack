@@ -3,10 +3,18 @@ import { principal } from "../declare/index.ts";
 import { JsonValue, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 
-/** The credential a person acts within: the session they signed in with, or their client. */
-export const PersonCredential = schema.union([
+/** The credential a person signs in by: a browser's session or a computer's client. */
+export const SignInCredential = schema.union([
     schema.identifier("session"),
     schema.identifier("client"),
+]);
+/** The credential a person signs in by. */
+export type SignInCredential = schema.Infer<typeof SignInCredential>;
+
+/** The credential a person acts within: what they signed in by, or their session at a space. */
+export const PersonCredential = schema.union([
+    SignInCredential,
+    schema.identifier("space-session"),
 ]);
 /** The credential a person acts within. */
 export type PersonCredential = schema.Infer<typeof PersonCredential>;
@@ -15,7 +23,7 @@ export type PersonCredential = schema.Infer<typeof PersonCredential>;
 export const ExchangeSubject = Caller.schema.pick({ subject: true }).extend({
     /** The grants it acts under. */
     grants: schema.array(schema.identifier("grant")),
-    /** The person's session or client the token lives within, ending with it. */
+    /** The credential of the person the token lives within, ending with it. */
     credential: PersonCredential.exactOptional(),
 });
 /** Whom an exchanged token acts for. */
