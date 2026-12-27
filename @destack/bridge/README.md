@@ -194,20 +194,21 @@ Other fields belong to the space.
 #### source
 
 A `source` connects an address with an object, such as a calendar.
-Its records stay after `unfollow`, so a later `follow` creates no duplicates.
+Its records stay after `unfollow`, so a later `follow` or `add` of the same account creates no duplicates.
 
-| Method      | What it does                                          |
-| ----------- | ----------------------------------------------------- |
-| `provider`  | reads the title and icon of the installed bridge      |
-| `providers` | lists the installed bridges and the person's accounts |
-| `preview`   | reads an address without storing it                   |
-| `follow`    | starts or continues a source                          |
-| `refresh`   | synchronizes now                                      |
-| `poll`      | synchronizes within 30 seconds, for an open view      |
-| `prune`     | accepts the deletion of most records                  |
-| `connect`   | continues with the caller's access                    |
-| `suspend`   | pauses the source until `resume`                      |
-| `unfollow`  | stops the source and keeps the objects                |
+| Method      | What it does                                           |
+| ----------- | ------------------------------------------------------ |
+| `provider`  | reads the title and icon of the installed bridge       |
+| `providers` | lists the installed bridges and the person's accounts  |
+| `preview`   | reads an address without storing it                    |
+| `add`       | follows an address in its earlier object, or a new one |
+| `follow`    | starts or continues a source                           |
+| `refresh`   | synchronizes now                                       |
+| `poll`      | synchronizes within 30 seconds, for an open view       |
+| `prune`     | accepts the deletion of most records                   |
+| `connect`   | continues with the caller's access                     |
+| `suspend`   | pauses the source until `resume`                       |
+| `unfollow`  | stops the source and keeps the objects                 |
 
 An app uses the sources that it declares without any declared permission.
 `providers` and `preview` decide by their input.

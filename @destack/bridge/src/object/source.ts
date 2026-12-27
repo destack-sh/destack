@@ -225,6 +225,37 @@ export const source = defineObject(
             fields: ["definition", "collection", "address", "loan"],
             isPredicted: false,
         }),
+        /** Follow an address in its own object: the one that it filled before, else a new one. */
+        add: method.mutation({
+            permission: "preview",
+            target: "scope",
+            authorization: "server",
+            input: schema.object({
+                /** The app's source declaration. */
+                definition: DeclarationReference,
+                /** The bridge's collection. */
+                collection: DeclarationReference,
+                /** The address. */
+                address: schema.string().min(1),
+                /** The loan, absent for a public address. */
+                loan: ObjectReference.exactOptional(),
+                /** The values of a new object. */
+                values: schema.jsonObject(),
+            }),
+            output: schema.object({
+                /** The object. */
+                object: ObjectReference,
+            }),
+            prepared: schema.object({
+                /** The normalized address. */
+                address: schema.string().min(1),
+                /** The title of the account, or the host of a public address. */
+                title: schema.string().min(1),
+                /** The provider's identifier of the account, null for none. */
+                subject: schema.string().min(1).nullable(),
+            }),
+            isPredicted: false,
+        }),
         /** Synchronize now. */
         refresh: method.mutation({
             title: t.context("action")`Update now`,

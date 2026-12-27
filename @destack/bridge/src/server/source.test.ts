@@ -3217,6 +3217,71 @@ test("go on with an account that a person connects again", async () => {
     });
 });
 
+test("give an ended source back its object", async () => {
+    // add an account's items as an agenda, then stop following
+    const { running, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    const change = (title: string, version: number) =>
+        api.set("a", { key: "a", values: { title, notes: "" }, version, isLocked: false });
+    const { agenda: agendas, entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const add = async () => {
+        const { object } = await sources.add({
+            spaceId: scope,
+            definition: agendaSource.reference,
+            collection: { packageId: FILES.package.id, name: "item" },
+            address: "mine",
+            loan: lost.loan,
+            values: { name: "Mine" },
+        });
+        await settle();
+
+        return object.id;
+    };
+    const read = async () => ({
+        agendas: sortedTitles((await agendas.findMany({ scope })).map(({ name }) => name)),
+        entries: sortedTitles((await entries.findMany({ scope })).map(({ title }) => title)),
+    });
+    change("One", 1);
+    const first = await add();
+    const isKnown = (await add()) === first;
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    await agendas.update({ spaceId: scope, id: agenda.identifier(first), name: "Renamed" });
+    await sources.unfollow({ spaceId: scope, id });
+    await settle();
+
+    // add it again through a new loan, after a change at the provider
+    change("One there", 2);
+    lost.loan = NEW_LOAN;
+    await simulation.jump(simulation.clock.now() + HOUR);
+    const again = await add();
+    const back = await read();
+
+    // add another account's items at the same address, then the first again after its agenda is trashed
+    Object.assign(lost, { loan: OTHER_LOAN, account: "bob@example.org" });
+    const other = await add();
+    const both = await read();
+    Object.assign(lost, { loan: NEW_LOAN, account: "ada@example.org" });
+    await agendas.delete({ spaceId: scope, id: agenda.identifier(first) });
+    const after = await add();
+    expect({
+        isKnown,
+        isSame: again === first,
+        back,
+        both,
+        isApart: new Set([first, other, after]).size === 3,
+    }).toEqual({
+        isKnown: true,
+        isSame: true,
+        back: { agendas: ["Holidays", "Renamed"], entries: ["One there"] },
+        both: {
+            agendas: ["Holidays", "Mine", "Renamed"],
+            entries: ["One there", "One there"],
+        },
+        isApart: true,
+    });
+});
+
 test("keep an account source on an account", async () => {
     // follow an account and a public file
     const { running, connect, follow, ada, scope } = await open();

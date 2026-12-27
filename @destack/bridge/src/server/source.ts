@@ -1,16 +1,21 @@
 import { loan } from "@destack/connection/object";
 import { now, Table } from "@destack/db";
-import type { MethodCall, MethodCallOf, ObjectServer } from "@destack/object";
+import type { MethodCall, MethodCallOf, ObjectServer, ObjectType } from "@destack/object";
 import type { DeclarationReference } from "@destack/package/declare";
 import { canonicalize, present, schema } from "@destack/schema";
 import { installation } from "@destack/installation/object";
+import { ObjectReference } from "@destack/sync";
 import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
-import { type Source, source } from "../object/source.ts";
+import { type Source, source, SYNCED_CONDITION } from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
 import { SourceReconciliation } from "./reconciliation.ts";
+import { isTrashed, readRow } from "./row.ts";
+
+/** The identity of a created object. */
+const Created = schema.looseObject({ scope: schema.string(), id: schema.string() });
 
 /** Serve sources, and synchronize each due source. */
 export function sourceServer(environment: ProviderEnvironment): ObjectServer<typeof source> {
@@ -53,6 +58,65 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     }
 
                     return known;
+                },
+            },
+            add: {
+                authorize: async (call) => {
+                    const { definition } = call.input;
+                    await requireApp(call, definition);
+                    await call.requireCreation(await requireFilled(call, definition));
+                },
+                prepare: async (call) => {
+                    // read the host of a public address
+                    const { address, loan: lent } = call.input;
+                    if (lent === undefined) {
+                        const file = PublicFile.address(address);
+
+                        return { address: file, title: new URL(file).hostname, subject: null };
+                    }
+
+                    // read the account
+                    const { lent: account } = await leaseOf(call, lent, environment);
+
+                    return { address, ...account };
+                },
+                handle: async (call) => {
+                    // go on in the object that the same account filled before
+                    const { definition, collection, values, loan: lent } = call.input;
+                    const again = lent === undefined ? {} : { loan: lent };
+                    const known = await findFilled(call);
+                    if (known !== undefined) {
+                        const isFailing = known.conditions[SYNCED_CONDITION]?.status === "false";
+                        if (known.endedAt !== null || isFailing) {
+                            await call.mutate(call.caller, [
+                                source.call("connect", { ...source.target(known), ...again }),
+                            ]);
+                        }
+
+                        return { object: ObjectReference.parse(known.parent) };
+                    }
+
+                    // create an object, and follow the address in it
+                    const type = await requireFilled(call, definition);
+                    const [row] = await call.mutate(call.caller, [
+                        type.call("create", { ...type.in(call.scope), ...values }),
+                    ]);
+                    const created = Created.parse(row);
+                    const object = type.reference(created.scope, created.id);
+                    await call.mutate(call.caller, [
+                        source.call("follow", {
+                            ...source.in(call.scope),
+                            parent: object,
+                            definition,
+                            collection,
+                            address: call.prepared.address,
+                            ...(lent === undefined
+                                ? {}
+                                : { loan: loan.reference(lent.scope, lent.id) }),
+                        }),
+                    ]);
+
+                    return { object };
                 },
             },
             connect: async (call) => {
@@ -114,20 +178,7 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     }
 
                     // read with the caller's account
-                    const personId = call.caller.subject?.id;
-                    const { account } = await environment.lease(
-                        lent,
-                        {
-                            personId,
-                            allows: (app) => Provider.isFrom(call.caller, app),
-                            collection,
-                            known: null,
-                        },
-                        {
-                            query: (request) => call.query(call.self, request),
-                            read: (table) => call.read(table),
-                        },
-                    );
+                    const { account } = await leaseOf(call, lent, environment);
                     const provider = new Provider(environment, collection, address, account);
 
                     return await provider.preview(values);
@@ -184,15 +235,76 @@ async function requireTarget(
         return;
     }
 
-    // refuse a source without a type of its own app
+    // require the creation of the type
+    await call.requireCreation(await requireFilled(call, definition));
+}
+
+/** Read the type that an app's source fills, refusing one of another app. */
+async function requireFilled(
+    call: Pick<MethodCall, "declarations" | "requireType">,
+    definition: DeclarationReference,
+): Promise<ObjectType> {
+    // find the declaration
     const declared = await call.declarations(SOURCE_KIND, definition.packageId);
     const found = declared.find(({ name }) => name === definition.name);
     if (found?.description.object.packageId !== definition.packageId) {
         throw unavailable("Forbidden");
     }
 
-    // require the creation of the type
-    await call.requireCreation(call.requireType(found.description.object));
+    return call.requireType(found.description.object);
+}
+
+/** Lease an account that the caller lends. */
+async function leaseOf(
+    call: MethodCallOf<typeof source, "add" | "preview", unknown>,
+    lent: ObjectReference,
+    environment: ProviderEnvironment,
+) {
+    return await environment.lease(
+        lent,
+        {
+            personId: call.caller.subject?.id,
+            allows: (app) => Provider.isFrom(call.caller, app),
+            collection: call.input.collection,
+            known: null,
+        },
+        {
+            query: (request) => call.query(call.self, request),
+            read: (table) => call.read(table),
+        },
+    );
+}
+
+/** Find the source that read an address with the same account, where the caller may write. */
+async function findFilled(call: MethodCallOf<typeof source, "add">): Promise<Source | undefined> {
+    // list the sources of the address and the account, the active ones first
+    const { definition, collection, loan: lent } = call.input;
+    const { address, ...account } = call.prepared;
+    const scope = schema.identifier("space").parse(call.scope);
+    const sources = await call.read(source.table).findMany({ where: { scope, address } });
+    const asked = canonicalize([definition, collection]);
+    const alike = sources
+        .filter(
+            (each) =>
+                canonicalize([each.definition, each.collection]) === asked &&
+                (each.title === null
+                    ? each.loan?.id === lent?.id
+                    : Provider.isSame({ subject: each.subject, title: each.title }, account)),
+        )
+        .toSorted((one, other) => (other.endedAt ?? Infinity) - (one.endedAt ?? Infinity) || 0);
+
+    // take the first whose object the caller may change, outside the trash
+    for (const each of alike) {
+        const parent = ObjectReference.parse(each.parent);
+        const type = call.requireType(parent);
+        const row = await readRow(call.snapshot, type, parent.id);
+        const isHere = row !== undefined && !isTrashed(row);
+        if (isHere && (await call.check(type.permission("write"), parent)).isAllowed) {
+            return each;
+        }
+    }
+
+    return undefined;
 }
 
 /** Find an existing source for the same address and object. */
