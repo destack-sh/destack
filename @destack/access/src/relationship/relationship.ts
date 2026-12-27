@@ -13,7 +13,7 @@ import type { Authorization } from "../authorizer/authorization.ts";
 import { ObjectReference, type ObjectTypeReference, AccessName, Subject } from "@destack/sync";
 import type { Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
-import { LinkSecret } from "./link.ts";
+import { type LinkDigest, LinkSecret } from "./link.ts";
 import { Manager } from "../manager/manager.ts";
 import { accessRelationship, type RelationshipColumnMap, type RoleBinding } from "./table.ts";
 
@@ -68,8 +68,8 @@ export type RelationshipRequest = {
     readonly subject: Subject;
     /** Optional expiry in UTC epoch milliseconds. */
     readonly expiresAt?: number;
-    /** The share link's secret. */
-    readonly link?: LinkSecret;
+    /** The share link, whose secret its first relationship alone stores. */
+    readonly link?: LinkDigest;
 } & ({ readonly relation: string } | { readonly role: string });
 
 /** An object related to a subject by a declared relation or bound role: schema and rows. */
@@ -81,7 +81,7 @@ export const Relationship = {
     encode(
         relationship: Relationship,
         scope = relationship.object.scope,
-        link?: LinkSecret,
+        link?: LinkDigest,
     ): EncodedRelationship {
         return {
             id: schema.identifier("relationship").parse(relationship.id),

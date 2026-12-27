@@ -40,7 +40,7 @@ import { AccessContext, Caller, Credential } from "../context/context.ts";
 import { HIGHEST_ASSURANCE, type StepUp } from "../context/elevation.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import { Relationship } from "../relationship/relationship.ts";
-import type { LinkSecret } from "../relationship/link.ts";
+import type { LinkDigest } from "../relationship/link.ts";
 import type { Creation } from "./authorization.ts";
 import { accessRole, OWNER_ROLE, SHARE_ROLES } from "../role/table.ts";
 import { earliest, Access, type Related } from "./access.ts";
@@ -306,7 +306,7 @@ export class Authorizer {
             readonly object: ObjectReference;
             readonly subject?: Subject;
             readonly expiresAt?: number | null;
-            readonly link?: LinkSecret;
+            readonly link?: LinkDigest;
         } & ({ readonly relation: string } | { readonly role: string }),
         now: number,
     ): void {

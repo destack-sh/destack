@@ -7,6 +7,14 @@ import type { accessRelationship } from "./table.ts";
 /** The form of a link secret: 32 bytes as lowercase hexadecimal. */
 const SECRET = /^[0-9a-f]{64}$/u;
 
+/** A share link by its digest, with the secret where a relationship stores it. */
+export interface LinkDigest {
+    /** The digest a request's secret must match. */
+    readonly digest: Digest;
+    /** The secret, absent for a relationship under another one's link. */
+    readonly secret?: string;
+}
+
 /** An unguessable secret that allows its holder through a relationship, stored as a digest. */
 export class LinkSecret {
     /** The secret a request presents. */
