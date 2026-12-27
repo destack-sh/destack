@@ -199,6 +199,28 @@ test("report an object by the identifier people use", () => {
     ]).toEqual(["  ✓  “Ship” created   TICKET-2", "  ✓  “Ship” deleted", "  ✓  Ticket deleted"]);
 });
 
+test("show what an edit replaced", () => {
+    // leave out the editor, which the store writes
+    const terminal = TestCli.terminal(TerminalSize.VT100);
+    const frame = new Frame(terminal, CONTEXT, new Map(), RELATIONS, {});
+    const headline = defineObject({
+        name: "headline",
+        plural: "headlines",
+        title: t`${plural(argument("count"), { one: "headline", other: "headlines" })}`,
+        scope: space,
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        traits: [presentable({ title: "title" })],
+    });
+    const updatedBy = principal.user.reference("universe", "user-2");
+    const author = principal.user.reference("universe", "user-1");
+    const before = { id: "headline-1", title: "Ship", updatedBy: author };
+
+    expect([
+        frame.changes(headline, before, { ...before, title: "Launch", updatedBy }),
+        frame.changes(headline, before, { ...before, updatedBy }),
+    ]).toEqual(["     Title   Ship → Launch", ""]);
+});
+
 test("show what a method answers", () => {
     // draw an empty list, a list with a reference and an absent value, and one value
     const frame = new Frame(

@@ -461,11 +461,12 @@ export class Frame {
         );
     }
 
-    /** Draw each labeled value a change replaced, before and after, empty where none differ. */
+    /** Draw each labeled value a person changed, before and after, empty where none differ. */
     changes(type: ObjectType, before: JsonObject, after: JsonObject): string {
-        // take the fields and properties that differ as they read
+        // take the shown fields and the properties that differ as they read
         const { terminal } = this;
-        const names = [...Object.keys(type.fields), ...Object.keys(this.properties)];
+        const fields = Object.entries(type.fields).filter(([, field]) => field.isShown);
+        const names = [...fields.map(([name]) => name), ...Object.keys(this.properties)];
         const rows = names.flatMap((name) => {
             // compare the value as it reads
             const label = type.label(name) ?? this.properties[name]?.label;
