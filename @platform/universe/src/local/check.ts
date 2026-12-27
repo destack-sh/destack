@@ -17,7 +17,7 @@ const HELLO = fileURLToPath(new URL("../../tests/fixture/hello", import.meta.url
 /** What the app's server answers. */
 const GREETING = "hello from the server";
 
-/** The name the app is installed by. */
+/** The name of the package and of its installation. */
 const INSTALLATION = "hello";
 
 /** The paths of the app's views: one the browser renders, and one the build renders. */
@@ -288,15 +288,7 @@ class Person {
     /** Install the published app, and call its server. */
     async greet(): Promise<void> {
         // install it and wait until it serves
-        await this.run([
-            "installations",
-            "new",
-            "--package-id",
-            "hello",
-            "--name",
-            INSTALLATION,
-            "--wait",
-        ]);
+        await this.run(["install", `@${this.handle}/${INSTALLATION}`]);
 
         // make a greeting, and have the server say it
         const created = await this.run(["greetings", "new", "--json"]);
