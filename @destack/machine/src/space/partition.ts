@@ -2988,20 +2988,27 @@ export class SpacePartition {
         return this.#current().buckets;
     }
 
-    /** Hand a request to one of the space's packages as a verified caller. */
-    async call(packageId: PackageId, request: Request, voucher?: Voucher): Promise<Response> {
-        // track in-flight work so idle eviction never drops an active call
+    /** Run work of the space, keeping the space from eviction until it settles. */
+    async run<Value>(work: () => Promise<Value>): Promise<Value> {
         this.#inFlight += 1;
         try {
+            return await work();
+        } finally {
+            this.#inFlight -= 1;
+        }
+    }
+
+    /** Hand a request to one of the space's packages as a verified caller. */
+    async call(packageId: PackageId, request: Request, voucher?: Voucher): Promise<Response> {
+        return await this.run(async () => {
+            // find the package, then hand it the request
             const served = this.instance.packages.find((handle) => handle.id === packageId);
             if (served === undefined) {
                 throw MachineError.of("PACKAGE_NOT_FOUND", `package '${packageId}' not found`);
             }
 
             return await this.instance.fetch(served, request, voucher);
-        } finally {
-            this.#inFlight -= 1;
-        }
+        });
     }
 
     /** Hand the space store a socket's message or close its machine's host delivered. */
@@ -3032,8 +3039,7 @@ export class SpacePartition {
         }
 
         // serve anything else through the gateway once it serves, tracking in-flight work
-        this.#inFlight += 1;
-        try {
+        return await this.run(async () => {
             const start = this.#current();
             const gateway = await start.gateway.promise;
             if (start.role === "primary") {
@@ -3041,9 +3047,7 @@ export class SpacePartition {
             }
 
             return await gateway.serve(request, voucher);
-        } finally {
-            this.#inFlight -= 1;
-        }
+        });
     }
 
     /** Wait until the space is instantiated, refusing it as starting past the wait. */
