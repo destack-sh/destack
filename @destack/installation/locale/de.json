@@ -381,6 +381,11 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Updates"
         },
+        "35k1u4want4dg": {
+            "source": "Every space has a Home.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Jeder Space hat ein Home."
+        },
         "36ivjcil32ey6": {
             "source": "This version is not published yet.",
             "locations": ["src/object/installation.ts"],

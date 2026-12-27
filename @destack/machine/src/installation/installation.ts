@@ -34,7 +34,7 @@ import {
     SYNCED,
 } from "@destack/object";
 import type { PermissionPrompt } from "@destack/account/authentication";
-import { account, HOME_INSTALLATION, Space, space, user } from "@destack/account/object";
+import { account, Space, space, user } from "@destack/account/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { InstallationController } from "./controller.ts";
 import { Rollout } from "./rollout.ts";
@@ -116,7 +116,7 @@ export function installationServer(
                 }
 
                 // refuse uninstalling the space's Home or one another requires
-                refuseHome(call.target);
+                Installation.requireUninstallable(call.target);
                 await refuseDependents(call, call.target, options);
 
                 // remove it, which its space's plan follows by removing what only it required
@@ -324,16 +324,6 @@ async function stored(call: MethodCall & { readonly target: Installation }): Pro
     const read = await call.read(installation.table).findFirst({ where: { id: call.target.id } });
 
     return present(read, `the installation ${call.target.id}`);
-}
-
-/** Refuse uninstalling the space's Home, which only deleting the space removes. */
-function refuseHome(target: Installation): void {
-    if (target.name === HOME_INSTALLATION) {
-        throw InstallationError.of(
-            "HOME_BLOCKED",
-            `cannot uninstall '${target.name}': it is the space's Home, removed only with the space`,
-        );
-    }
 }
 
 /** Refuse uninstalling an installation another requires. */

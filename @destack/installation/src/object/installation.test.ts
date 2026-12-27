@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { Installation } from "./installation.ts";
@@ -133,6 +133,21 @@ test("guard revision bindings and blobs to controllers", () => {
     const controlled = Object.keys(guards).filter((name) => guards[name] === "control");
 
     expect(controlled.toSorted()).toEqual(["bindings", "declarations", "states"]);
+});
+
+test("refuse uninstalling the Home of a space", async () => {
+    // uninstall an app and the space's Home
+    expect([
+        await refusal(() => Installation.requireUninstallable({ name: "notes" })),
+        await refusal(() => Installation.requireUninstallable({ name: "home" })),
+    ]).toEqual([
+        "done",
+        [
+            "PRECONDITION_FAILED",
+            "HOME_BLOCKED",
+            "cannot uninstall 'home': it is the space's Home, removed only with the space",
+        ],
+    ]);
 });
 
 test("trust an app by its publisher", () => {

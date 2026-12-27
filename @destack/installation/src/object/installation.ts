@@ -815,6 +815,16 @@ export const Installation = {
         return publisher === owner || accredited.has(publisher) ? "trusted" : "untrusted";
     },
 
+    /** Refuse uninstalling the space's Home, which only deleting the space removes. */
+    requireUninstallable({ name }: Pick<Installation, "name">): void {
+        if (name === HOME_INSTALLATION) {
+            throw InstallationError.of(
+                "HOME_BLOCKED",
+                `cannot uninstall '${name}': it is the space's Home, removed only with the space`,
+            );
+        }
+    },
+
     /** Describe an installation's deploy waiting for a reason. */
     waiting(reason: WaitingReason, message: string): Report {
         return { decision: { status: "unknown", reason, message } };
