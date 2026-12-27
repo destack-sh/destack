@@ -11,7 +11,7 @@ export const call = defineObject(
         title: t`${plural(argument("count"), { one: "call", other: "calls" })}`,
         storage: {
             kind: "events",
-            flush: { maxAge: { minutes: 15 }, maxRows: 100_000 },
+            flush: { maxAge: { minutes: 15 }, maxRows: 2000 },
             retention: { days: 400 },
             delivery: "exactly-once",
             buffer: "log",
