@@ -415,7 +415,7 @@ fn settle(window: &WebviewWindow, event: PageLoadEvent) -> Result<(), Box<dyn Er
 
     #[cfg(target_os = "macos")]
     {
-        titlebar::tell(window)?;
+        titlebar::notify(window)?;
         if let Some(bounds) = bounds(window)? {
             bounds.send(window)?;
         }
@@ -497,7 +497,7 @@ fn observe(
         (WindowKind::View, WindowEvent::Moved(_) | WindowEvent::Resized(_)) => {
             #[cfg(target_os = "macos")]
             if matches!(event, WindowEvent::Resized(_))
-                && let Err(error) = titlebar::tell(window)
+                && let Err(error) = titlebar::notify(window)
             {
                 Event::failed("window.titlebar", error).report(app, input);
             }

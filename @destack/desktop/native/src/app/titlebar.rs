@@ -10,7 +10,7 @@ const BUTTONS: f64 = 72.0;
 /// The position of the window's buttons.
 pub const BUTTON_POSITION: LogicalPosition = LogicalPosition {
     x: 9.0,
-    y: 20.0,
+    y: 16.0,
 };
 
 /// Move the window by the free places of the page's top row, and zoom it by a double click.
@@ -32,15 +32,15 @@ const SCRIPT: &str = r#"(() => {
         !event.composedPath().some((each) => each instanceof Element && each.matches(CONTROLS));
 
     // tell the page the room of the buttons
-    const tell = () => {
+    const notify = () => {
         document.documentElement?.style.setProperty("--titlebar-area-x", `${area.x}px`);
         document.documentElement?.style.setProperty("--titlebar-area-height", `${area.height}px`);
     };
-    tell();
-    addEventListener("DOMContentLoaded", tell);
+    notify();
+    addEventListener("DOMContentLoaded", notify);
     addEventListener("destack:titlebar", ({ detail }) => {
         area = detail;
-        tell();
+        notify();
     });
 
     // take a press on the row before the page does, so nothing else drags or opens by it
@@ -89,7 +89,7 @@ pub fn script() -> String {
 }
 
 /// Tell the page the room of the window's buttons, none in full screen, which hides them.
-pub fn tell<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+pub fn notify<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
     let (x, height) = if window.is_fullscreen()? {
         (0.0, 0.0)
     } else {
