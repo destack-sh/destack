@@ -398,7 +398,7 @@ export class Log {
             readonly isAdvancing?: boolean;
         } = {},
     ): AsyncGenerator<ChangePage<Definition>>;
-    /** Show the database's logged columns as they were at a position, sharing the rows given. */
+    /** Show the database's logged columns at a position, reading rows through a cache. */
     at(position: LogPosition, images?: Log["images"], rows?: Cache<readonly Row[]>): Snapshot;
 }
 ```
