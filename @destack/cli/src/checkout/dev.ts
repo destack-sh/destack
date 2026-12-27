@@ -11,7 +11,7 @@ import { CommandOption, type CommandCall, type CommandBody } from "../command/co
 import type { CommandContext } from "../command/context.ts";
 
 import { SpaceAddress } from "@destack/account/address";
-import { Account } from "@destack/account/object";
+import * as accountObject from "@destack/account/object";
 import { LocalCheckout } from "./checkout.ts";
 import installationPackage from "@destack/installation/package";
 import { installation } from "@destack/installation/object";
@@ -329,7 +329,7 @@ async function publish(
         await context.engine(),
     );
     const account = await context.claimant(PackageName.split(read.package.name).handle);
-    const home = Account.home(account.id);
+    const home = accountObject.Account.home(account.id);
 
     // build the package once at its next release version
     const { client, home: forge, package: found } = await context.published(read.package.name);
@@ -342,8 +342,8 @@ async function publish(
     });
 
     // publish the build and the pinned builds the forge lacks
-    const consent = values["yes"] === true ? "approve" : "ask";
-    const stack = await context.package(installationPackage, await context.place(home), consent);
+    const approved = values["yes"] === true ? [accountObject.account.permission("publish")] : [];
+    const stack = await context.package(installationPackage, await context.place(home), approved);
     const channel = values["channel"];
     const published = await stack.build.publish({
         spaceId: built.space,

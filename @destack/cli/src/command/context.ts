@@ -14,8 +14,8 @@ import type { Setting } from "@destack/setting";
 import type { AccountReference, PlacementEndpoint } from "@destack/account/object";
 import type { ComputerDevice, DeviceLocation } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
-import type { StepUp } from "@destack/access";
-import { type Identifier, schema, Version } from "@destack/schema";
+import type { PermissionReference, StepUp } from "@destack/access";
+import { canonicalize, type Identifier, schema, Version } from "@destack/schema";
 
 import type { Discovery } from "../catalog/discovery.ts";
 import { CommandCache, type CommandPlace } from "./cache.ts";
@@ -468,7 +468,7 @@ export class CommandContext implements AsyncDisposable {
     async package<Handle extends Package>(
         handle: Handle,
         location: PlacementEndpoint,
-        consent: "ask" | "approve" = "ask",
+        approved: readonly PermissionReference[] = [],
     ) {
         // send as the person, answering at the terminal what a call asks of them
         const [{ ObjectCollection }, { PlacementEndpoint }] = await Promise.all([
@@ -477,7 +477,7 @@ export class CommandContext implements AsyncDisposable {
         ]);
         const client = await this.device();
         const session = await this.session();
-        const answered = this.consent(consent);
+        const answered = this.consent(approved);
 
         return ObjectCollection.http(
             handle,
@@ -503,10 +503,15 @@ export class CommandContext implements AsyncDisposable {
         return await device.open(await this.session(), location, objects, stack, this.consent());
     }
 
-    /** Answer what a call asks of the person: a grant at the terminal, a step-up in the browser. */
-    consent(grant: "ask" | "approve" = "ask"): Required<SessionConsent> {
+    /** Answer what a call asks beyond what the person approved, a step-up in the browser. */
+    consent(approved: readonly PermissionReference[] = []): Required<SessionConsent> {
+        const known = new Set(approved.map((each) => canonicalize(each)));
+
         return {
-            decide: async (request) => (grant === "approve" ? "approve" : this.#decide(request)),
+            decide: async (request) =>
+                request.permissions.every(({ entry }) => known.has(canonicalize(entry.permission)))
+                    ? "approve"
+                    : this.#decide(request),
             elevate: (stepUp) => this.#elevate(stepUp),
         };
     }
