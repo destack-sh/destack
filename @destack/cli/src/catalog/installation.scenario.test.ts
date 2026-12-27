@@ -85,13 +85,18 @@ test("install, update and place an app", async () => {
     const unanswered = "Waiting  installation 'notebooks': not yet 'deployed'\n";
     const output = installing.output.replace(unanswered, "");
 
+    // leave out the wait that a read before the space's look at the channel prints
+    const looking =
+        "Waiting  installation 'notebooks': looking up its release on channel 'latest'\n";
+    const update = followed.output.replace(looking, "");
+
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
         installing: [installing.code, output, installing.error],
         again: [again.code, again.error],
         renamed: [renamed.code, renamed.error],
         pinned: [pinned.code, pinned.output, pinned.error],
-        followed: [followed.code, followed.output, followed.error],
+        followed: [followed.code, update, followed.error],
         placements: { kept, top, below },
         missing: [missing.code, missing.error],
         source: installed?.source,
@@ -125,11 +130,7 @@ test("install, update and place an app", async () => {
         ],
         // pin the release, then follow the latest channel again
         pinned: [0, `Updated  installation 'notebooks' ${id}\n`, ""],
-        followed: [
-            0,
-            `Updated  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': looking up its release on channel 'latest'\n`,
-            "",
-        ],
+        followed: [0, `Updated  installation 'notebooks' ${id}\n`, ""],
         // place it below home as asked, then at the top, then below home again
         placements: { kept: "home", top: null, below: "home" },
         missing: [

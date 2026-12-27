@@ -1,5 +1,5 @@
 import { expect, refusal, test } from "@destack/test";
-import { PackageSpecifier } from "./installation.ts";
+import { PackageSpecifier } from "./specifier.ts";
 
 test("parse package and checkout arguments", async () => {
     expect({

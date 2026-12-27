@@ -5,8 +5,6 @@ export const CliError = defineErrorFamily({
     reasons: {
         // not found
 
-        INSTALLATION_NOT_FOUND: {},
-
         METHOD_NOT_FOUND: {},
 
         NOUN_NOT_FOUND: {},
@@ -15,17 +13,11 @@ export const CliError = defineErrorFamily({
 
         PACKAGE_NOT_FOUND: {},
 
-        RELEASE_NOT_FOUND: {},
-
         REPOSITORY_NOT_FOUND: {},
 
         BRANCH_NOT_FOUND: {},
 
         SETTING_NOT_FOUND: {},
-
-        // exists
-
-        INSTALLATION_NAME_EXISTS: {},
 
         // invalid
 

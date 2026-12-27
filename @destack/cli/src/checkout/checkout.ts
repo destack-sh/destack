@@ -2,7 +2,6 @@ import { readPackageJson } from "@destack/build/local";
 import { relative } from "node:path";
 import type { PackageJson } from "@destack/package";
 import { PackageName } from "@destack/package";
-import { InstallationTarget } from "../catalog/installation.ts";
 import { Claim, PackageDirectory } from "@destack/object";
 import { account } from "@destack/account/object";
 import { repository } from "@destack/registry/object";
@@ -10,7 +9,6 @@ import { GitAuthor } from "@destack/git";
 import type { Commit, Identifier } from "@destack/schema";
 import type { CommandContext } from "../command/context.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
-import installationPackage from "@destack/installation/package";
 import accountPackage from "@destack/account/package";
 
 /** The path of a repository at the universe's forge: `/@handle/name.git` below its origin. */
@@ -153,38 +151,6 @@ export class LocalCheckout {
         });
 
         return pushed.commit;
-    }
-
-    /** Build a pushed commit in the space, again when its last build failed. */
-    async build(commit: Commit, context: CommandContext): Promise<Identifier<"build">> {
-        // create the build in the space, which answers a live build of the same source
-        const space = await context.requireSpace();
-        const stack = await context.package(installationPackage, await context.place(space));
-        const created = await stack.build.create({
-            spaceId: space,
-            source: { kind: "commit", repository: this.repository, commit, directory: this.path },
-        });
-
-        return created.id;
-    }
-
-    /** Push the working tree, and describe the installation of its build. */
-    async target(context: CommandContext): Promise<InstallationTarget> {
-        // push the working tree and build its commit in the space
-        const commit = await this.push(context, "tree");
-        const built = await this.build(commit, context);
-
-        // install that build
-        const { id, name } = this.package;
-
-        return new InstallationTarget({
-            packageId: id,
-            source: { kind: "build", build: built },
-            fallback: PackageName.split(name).local,
-            output: { package: name, repository: this.name, commit, directory: this.path },
-            detail: `${name} from checkout '${this.path}' · updates on each push`,
-            isExplicit: true,
-        });
     }
 
     /** Read the repository a universe's remote points at, as `@handle/name`, absent elsewhere. */

@@ -18,7 +18,7 @@ import { installation } from "@destack/installation/object";
 import { ObjectWatch } from "../catalog/status.ts";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
-import { InstallationTarget, PackageSpecifier } from "../catalog/installation.ts";
+import { PackageSpecifier } from "../catalog/specifier.ts";
 import { Release } from "@destack/registry/object";
 
 /** The option selecting the outputs a build builds. */
@@ -159,14 +159,13 @@ export const devCommand: CommandBody = {
         }
         const { id, name } =
             installed ??
-            (await new InstallationTarget({
+            (await stack.installation.create({
+                scope: spaceId,
                 packageId: checkout.package.id,
                 source,
-                fallback: PackageName.split(checkout.package.name).local,
-                output: { package: checkout.package.name, directory: checkout.path },
-                detail: `${checkout.package.name} from checkout '${checkout.path}'`,
-                isExplicit: true,
-            }).install(spaceId, undefined, { kind: "none" }, "trusted", context));
+                name: PackageName.split(checkout.package.name).local,
+                trust: "trusted",
+            }));
 
         // open the app's warm scenario preview when the package declares browser scenarios
         const planned = await TestPlan.of(

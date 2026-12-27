@@ -5,7 +5,7 @@ import { LATEST_CHANNEL } from "@destack/object";
 import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
 import { CommandOption, type CommandBody } from "../command/command.ts";
-import { PackageSpecifier } from "../catalog/installation.ts";
+import { PackageSpecifier } from "../catalog/specifier.ts";
 import { CliError } from "../error/index.ts";
 
 /** The template a package is made from unless another is asked for. */
