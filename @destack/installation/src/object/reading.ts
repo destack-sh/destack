@@ -5,8 +5,8 @@ import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
-/** When readings flush into a segment: hourly, or at 100,000 readings. */
-const READING_FLUSH = { maxAge: { hours: 1 }, maxRows: 100_000 } as const;
+/** When readings flush into a segment: hourly, in 2,000 readings each. */
+const READING_FLUSH = { maxAge: { hours: 1 }, maxRows: 2000 } as const;
 
 /** How long a space keeps its readings: a yearly period plus Stripe's 35 days for late meters. */
 const READING_RETENTION = { days: 365 + 35 } as const;

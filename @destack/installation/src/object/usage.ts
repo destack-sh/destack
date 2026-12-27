@@ -5,8 +5,8 @@ import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
-/** When usage flushes into a segment: hourly, or at 100,000 uses. */
-const USAGE_FLUSH = { maxAge: { hours: 1 }, maxRows: 100_000 } as const;
+/** When usage flushes into a segment: hourly, in 2,000 uses each. */
+const USAGE_FLUSH = { maxAge: { hours: 1 }, maxRows: 2000 } as const;
 
 /** How long the payer's home stores usage: ten years, as long as the invoices billing it. */
 const USAGE_RETENTION = { days: 3650 } as const;
