@@ -7,6 +7,7 @@ import type { RenderRequest } from "@destack/view/declare";
 import { ACCESS_HEADER, type Voucher } from "@destack/object/server";
 import { ViewState } from "@destack/view/declare";
 import * as accountObject from "@destack/account/object";
+import { ConsentRequest } from "@destack/account/authentication";
 import { ROUTE_HEADER, SOCKET_HEADER, SOCKET_INSTANCE_HEADER } from "@destack/object/workload";
 import { OTLP_EXPORT_BYTES, OtlpExport, OtlpSignal } from "@destack/telemetry/otlp";
 import {
@@ -35,9 +36,11 @@ import {
     InstallationBindingSpec,
     InstallationKind,
     InstallationMount,
+    DURABLE_PUBLICATION,
     type Package,
     PackageMount,
     ScopePath,
+    Shape,
     RequestBody,
     SpaceMount,
     VERSION_HEADER,
@@ -55,7 +58,15 @@ import {
 } from "@destack/access/token";
 import { and, Bucket, eq } from "@destack/db";
 import { Stack } from "@destack/package/stack";
-import { Authentication, Caller, CALLER_HEADER, principal } from "@destack/access";
+import {
+    Authentication,
+    Caller,
+    CALLER_HEADER,
+    Contact,
+    Grant,
+    KEY_ASSURANCE,
+    principal,
+} from "@destack/access";
 import {
     BearerProtocol,
     copyRequest,
@@ -80,7 +91,7 @@ import {
     type Runtime,
     type WorkloadResource,
 } from "../runtime/runtime.ts";
-import { Subject } from "@destack/sync";
+import { ReplicaSet, Scope, Subject } from "@destack/sync";
 import { ORIGIN_MOUNT, Origin, SPACE_MOUNT, type ViewMount } from "./origin.ts";
 import { MachineError } from "../error/index.ts";
 import { Failure } from "@destack/error";
@@ -1604,15 +1615,96 @@ export class Gateway {
         return this.#tokens.exchange(acting, asked, target);
     }
 
-    /** Act for a subject under its grant to an installation, as the universe verifies them. */
+    /** Act for a subject under its grant, as the universe verifies them outside the space. */
     async act(
         acting: Subject,
         asked: ExchangeSubject,
         target: ExchangeTarget,
     ): Promise<Authentication> {
+        // authenticate a person in this space by the rows it follows
+        const person = await this.#person(acting, asked, target);
+        if (person !== undefined) {
+            return person;
+        }
+
+        // take anyone else as the universe verifies them
         const token = await this.exchange(acting, asked, target);
 
         return this.#tokens.verify(token, target);
+    }
+
+    /** Authenticate a person acting through an installation in this space, absent for any other. */
+    async #person(
+        acting: Subject,
+        asked: ExchangeSubject,
+        target: ExchangeTarget,
+    ): Promise<Authentication | undefined> {
+        // ask the universe about another space, another subject and stale rows
+        const { database, id, machine } = this.#space;
+        const { subject, credential } = asked;
+        const [grantId, ...further] = asked.grants;
+        if (
+            target.scope !== id ||
+            !principal.user.is(subject) ||
+            credential === undefined ||
+            !accountObject.spaceSession.identifies(credential) ||
+            grantId === undefined ||
+            further.length > 0 ||
+            !this.isFollowing()
+        ) {
+            return undefined;
+        }
+
+        // read their grant and their session at the space
+        const now = machine.clock.now();
+        const snapshot = database.snapshot();
+        const grant = await Grant.read(snapshot, grantId);
+        const session = await accountObject.SpaceSession.find(snapshot, {
+            user: accountObject.user.identifier(subject.id),
+            space: id,
+            credential,
+        });
+
+        // ask the universe about rows that ended or have yet to arrive
+        const expiresAt = Math.min(
+            now + TOKEN_LIFETIME_MILLISECONDS,
+            grant?.expiresAt ?? Number.POSITIVE_INFINITY,
+            session?.expiresAt ?? Number.POSITIVE_INFINITY,
+        );
+        if (grant === undefined || session === undefined || expiresAt <= now) {
+            return undefined;
+        }
+
+        // act as the person through the installation, within what the grant may give
+        Grant.require(grant, grantId, { delegator: subject, delegate: acting }, now);
+        const chain = await ConsentRequest.limit([grant], snapshot);
+
+        return {
+            caller: {
+                ...Grant.caller({ subject, actors: [acting] }, chain, now),
+                contacts: session.email === null ? [] : [Contact.email(session.email)],
+            },
+            credential: {
+                kind: "installation",
+                id: acting.id,
+                audience: target.audience,
+                scope: id,
+                verifiedAt: now,
+                expiresAt,
+                assurance: { level: KEY_ASSURANCE, authenticatedAt: now },
+                ...(target.access === undefined ? {} : { access: target.access }),
+            },
+        };
+    }
+
+    /** Report whether the space received the universe's rows within the lag of access rows. */
+    isFollowing(): boolean {
+        // read when the last page came
+        const { database } = this.#space;
+        const { lag } = this.#objects.authorizer.schema;
+        const name = Shape.replicaName(DURABLE_PUBLICATION);
+
+        return new ReplicaSet(database).isLive(name, Scope.universe.id, lag);
     }
 
     /** Vouch for a subject an installation acts for: anyone as a visitor, a person as exchanged. */

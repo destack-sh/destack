@@ -67,6 +67,7 @@ const SPACE_FOLLOWS = [
     accountObject.user,
     accountObject.group,
     accountObject.agent,
+    accountObject.spaceSession,
     grant,
 ];
 
@@ -540,13 +541,19 @@ function spaceShapes(
                 return subject === undefined ? undefined : principalShape(subject, placed, space);
             },
         }),
-        // follow the grants delegated to the space
+        // follow the grants delegated to the space and the sessions people have at it
         Shape.per(accountObject.placement, {
             parameters: async () => undefined,
             where: () => ({ space: { id: served }, machine: { id: space.machine.id } }),
             shape: async () => ({
                 scope: Scope.universe.id,
-                queries: [grant.query({ scope: EVERY_SCOPE, where: { delegateSpaceId: served } })],
+                queries: [
+                    grant.query({ scope: EVERY_SCOPE, where: { delegateSpaceId: served } }),
+                    accountObject.spaceSession.query({
+                        scope: EVERY_SCOPE,
+                        where: { space: { id: served }, revokedAt: { isNull: true } },
+                    }),
+                ],
             }),
         }),
         // follow the profile of each person who grants into the space

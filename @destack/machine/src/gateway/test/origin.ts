@@ -1,9 +1,11 @@
 import { BUILD_PARAMETER, PageHead } from "@destack/view/declare";
 import { Failure } from "@destack/error";
 import { describedBuild, testIdentity } from "@destack/object/test";
-import { type Crypto, WebSocketUpgrade } from "@destack/environment";
+import { type Crypto, type Environment, WebSocketUpgrade } from "@destack/environment";
+import { KeyPair, Proof, PROOF_HEADER, type ProofRequest } from "@destack/identity";
+import { TEST_UNIVERSE } from "@destack/universe/test";
 import accountPackage from "@destack/account/package";
-import { APPROVING, type TestPerson } from "@destack/account/test";
+import { APPROVING, TestBrowser, type TestPerson } from "@destack/account/test";
 import { space } from "@destack/account/object";
 import {
     type PermissionReference,
@@ -50,6 +52,9 @@ import * as scenarios from "../../scenario/home.ts";
 
 /** The address of a second person signing in on the owner's computer. */
 export const MEMBER_EMAIL = "member@example.test";
+
+/** How long a change at the universe takes to a computer: 2 s, far above one page. */
+export const ARRIVAL_MILLISECONDS = 2000;
 
 /** The installations of a space: the forge, the fixture Home and the services they require. */
 export const SPACE_INSTALLATIONS = [
@@ -801,7 +806,7 @@ export function header(response: Response, name: string): string {
 
 /** Register a browser client from a page's origin. */
 export function registerClient(
-    page: Awaited<ReturnType<typeof openPage>>,
+    page: Pick<Awaited<ReturnType<typeof openPage>>, "origin" | "fetch">,
     id: Identifier<"client">,
 ): Promise<Response> {
     return page.fetch(
@@ -810,6 +815,137 @@ export function registerClient(
             body: JSON.stringify({ id, name: "Firefox", platform: "macOS" }),
         }),
     );
+}
+
+/** Register a browser client with a key from a page's origin, and bind the page to it. */
+export async function bindClient(
+    page: Pick<Awaited<ReturnType<typeof openPage>>, "origin" | "fetch">,
+    environment: Environment,
+): Promise<Identifier<"client">> {
+    // register the client with a key
+    const client = Identifier.create("client", environment);
+    const { pair } = await KeyPair.generate(environment.crypto);
+    const prove = (request?: ProofRequest) =>
+        Proof.sign(
+            pair.privateKey,
+            pair.publicKey,
+            client,
+            environment.clock.now(),
+            environment,
+            request,
+        );
+    const registered = await registerClient(page, client);
+    const keyed = await page.fetch(
+        new Request(`${page.origin}${OriginPath.key}`, {
+            method: "POST",
+            body: JSON.stringify({ client, publicKey: pair.publicKey, proof: await prove() }),
+        }),
+    );
+
+    // bind the page by a proof of the request
+    const url = `${page.origin}${OriginPath.bind}`;
+    const proof = await prove({ method: "POST", url });
+    const bound = await page.fetch(
+        new Request(url, { method: "POST", headers: { [PROOF_HEADER]: proof } }),
+    );
+    expect([registered.status, keyed.status, bound.status]).toEqual([201, 200, 200]);
+
+    return client;
+}
+
+/** A person's browser at a space's Home, signed in through the issuer's pages. */
+export class TestVisit {
+    /** The browser, with its session at the issuer. */
+    readonly browser: TestBrowser;
+    /** The space's origin. */
+    readonly origin: string;
+    /** The space Home serves. */
+    readonly #served: Served;
+    /** The session cookie of the space's origin. */
+    #cookie = "";
+
+    /** Describe a browser at a space's origin. */
+    constructor(served: Served, browser: TestBrowser, origin: string) {
+        this.#served = served;
+        this.browser = browser;
+        this.origin = origin;
+    }
+
+    /** Open a space's Home in a new browser of a person. */
+    static async open(served: Served, email: string): Promise<TestVisit> {
+        // connect a new browser to the issuer
+        const { simulation } = served.computer.world;
+        const environment = simulation.environment("browser");
+        const browser = new TestBrowser(
+            TEST_UNIVERSE.issuer,
+            (request) => environment.network.fetch(request),
+            "en",
+            environment,
+            simulation,
+        );
+        const visit = new TestVisit(served, browser, await spaceOriginOf(served));
+        await visit.signIn(email);
+
+        return visit;
+    }
+
+    /** Sign in by a mailed code, then at the space. */
+    async signIn(email: string): Promise<void> {
+        // sign the browser in at the issuer
+        const { mail } = this.#served.computer.world.universe;
+        await this.browser.signIn(
+            email,
+            async () => present((await mail.codes()).at(-1), "the mailed code").otp,
+        );
+
+        // load Home, which signs the browser in at the space
+        const listener = this.#served.computer.computer;
+        const started = await listener.fetch(new Request(`${this.origin}/`, { headers: DOCUMENT }));
+        const granted = await this.browser.navigate(header(started, "location"));
+        const landed = await listener.fetch(
+            new Request(header(granted, "location"), {
+                headers: { cookie: firstCookie(started), ...DOCUMENT },
+            }),
+        );
+        this.#cookie = firstCookie(landed);
+    }
+
+    /** Send a request from the space's own origin with its cookie. */
+    readonly fetch = (request: Request): Promise<Response> => {
+        // attach the session cookie and same-origin header
+        const headers = new Headers(request.headers);
+        headers.set("cookie", this.#cookie);
+        headers.set("sec-fetch-site", "same-origin");
+
+        return this.#served.computer.computer.fetch(new Request(request, { headers }));
+    };
+
+    /** Load Home before and after an end, once the space received it. */
+    async end(end: () => PromiseLike<unknown>): Promise<[before: string, after: string]> {
+        // load it, end it and wait for the space
+        const before = await this.load();
+        await end();
+        await this.#served.computer.world.simulation.sleep(ARRIVAL_MILLISECONDS);
+
+        return [before, await this.load()];
+    }
+
+    /** Load Home again: "open" while signed in, else where the page goes or why it fails. */
+    async load(): Promise<string> {
+        // load it as a document
+        const answer = await this.fetch(new Request(`${this.origin}/`, { headers: DOCUMENT }));
+        await answer.body?.cancel();
+        const next = answer.headers.get("refresh")?.split("; url=")[1];
+
+        // read where it goes, else its refusal
+        if (next !== undefined) {
+            return new URL(next).pathname;
+        } else if (answer.status === 302) {
+            return new URL(header(answer, "location")).pathname;
+        } else {
+            return answer.ok ? "open" : `failed ${String(answer.status)}`;
+        }
+    }
 }
 
 /** Read the first cookie a response sets. */

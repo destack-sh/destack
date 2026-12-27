@@ -34,8 +34,11 @@ import type { SpacePartition } from "../space/partition.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { OTLP_EXPORT_BYTES, OtlpSignal } from "@destack/telemetry/otlp";
 import {
+    accessGrant,
     ANONYMOUS,
     Authentication,
+    Grant,
+    GrantPermission,
     PermissionReference,
     principal,
     StepUp,
@@ -151,7 +154,7 @@ export class Origin {
     /** The gateway routing a page's calls into the space, exchanging its person's tokens. */
     readonly #gateway: Pick<
         Gateway,
-        "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
+        "serve" | "record" | "exchange" | "act" | "isFollowing" | "render" | "refuse" | "primary"
     >;
     /** Origin cookie signing, visitor keying, bearer extraction and same-origin checks. */
     readonly #sessions: OriginSigner;
@@ -175,7 +178,14 @@ export class Origin {
         space: SpacePartition,
         gateway: Pick<
             Gateway,
-            "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
+            | "serve"
+            | "record"
+            | "exchange"
+            | "act"
+            | "isFollowing"
+            | "render"
+            | "refuse"
+            | "primary"
         >,
     ) {
         // bind the space, gateway, session handler and view asset server
@@ -405,7 +415,7 @@ export class Origin {
         session: Session,
         person: VisitorPerson,
         further: readonly PermissionReference[] = [],
-    ): Promise<Omit<OriginSession, "exp">> {
+    ): Promise<PersonGrant> {
         // open the view through the session
         const spaceId = this.#space.id;
         const { machine } = this.#space;
@@ -418,6 +428,19 @@ export class Origin {
             further,
         );
         const delegate = requested.delegate;
+        const claims = {
+            sub: schema.identifier("user").parse(person.subject.id),
+            credential: person.credential,
+            installation: found.id,
+            revision: found.current === null ? null : found.current.id,
+        };
+
+        // take a grant the space follows that gives everything the view asks
+        const standing = await this.#standing(person.subject, delegate);
+        const entries = requested.permissions.map(({ entry }) => entry);
+        if (standing !== undefined && GrantPermission.includes(standing.permissions, entries)) {
+            return { ...claims, grant: standing.id };
+        }
         const audience = PackageId.parse(found.packageId);
         const { credential } = session;
         let token: string;
@@ -442,14 +465,22 @@ export class Origin {
         });
         const [grant] = verified.caller.grants;
 
-        return {
-            sub: schema.identifier("user").parse(person.subject.id),
-            credential: person.credential,
-            grant: present(grant, "the person's grant to the installation"),
-            installation: found.id,
-            revision: found.current === null ? null : found.current.id,
-        };
+        return { ...claims, grant: present(grant, "the person's grant to the installation") };
     }
+
+    /** Read a person's grant to an installation as the space follows it, absent while stale. */
+    async #standing(person: Subject, delegate: Subject): Promise<Grant | undefined> {
+        const { database, machine } = this.#space;
+
+        return this.#gateway.isFollowing()
+            ? await Grant.find(
+                  database.snapshot(),
+                  { delegator: person, delegate },
+                  machine.clock.now(),
+              )
+            : undefined;
+    }
+
     /** Request a page's person's declared permission or a fresh sign-in, then return. */
     async #request(url: URL, page: Page): Promise<Response> {
         // read where to return, refusing another origin's address
@@ -1080,7 +1111,7 @@ export class Origin {
 
         // redeem the issuer's code at Home
         const page = await this.#page(request, url, found, mount);
-        let claims: Omit<OriginSession, "exp">;
+        let claims: PersonGrant;
         if (page.mount.kind === "space") {
             const { session, person } = await this.#redeem(url, code, attempt.verifier);
             const view = { space: await this.#address(), installation: found.name, path: "/" };
@@ -1226,18 +1257,51 @@ export class Origin {
     }
 
     /** Sign the origin's session for a person's grant. */
-    async #sign(claims: Omit<OriginSession, "exp">): Promise<string> {
-        // wait for the person's profile
+    async #sign(claims: PersonGrant): Promise<string> {
+        // wait for the person's profile, their grant and their session at the space
         await this.#profile(claims.sub);
+        const credential = await this.#arrived(claims);
 
         // sign the session
         const now = Math.floor(this.#space.machine.clock.now() / 1000);
 
         return await this.#sessions.sign(OriginSession, {
             ...claims,
+            credential,
             exp: now + SESSION_SECONDS,
         });
     }
+
+    /** Wait for a person's grant and their session at the space, within the request's deadline. */
+    async #arrived({
+        sub,
+        credential,
+        grant,
+    }: PersonGrant): Promise<accountObject.SpaceSession["id"]> {
+        // wait as long as the request may
+        const { database, id, machine } = this.#space;
+        const deadline = Deadline.request(
+            machine.environment.telemetry.context.active(),
+            machine.environment.clock,
+        );
+
+        // read both at each commit
+        const opened = { user: sub, space: id, credential };
+        const read = async () => {
+            const snapshot = database.snapshot();
+            const given = await Grant.read(snapshot, grant);
+
+            return given === undefined
+                ? undefined
+                : await accountObject.SpaceSession.find(snapshot, opened);
+        };
+        await database.log.waitUntil(async () => (await read()) !== undefined, deadline.signal, {
+            tables: [accessGrant, accountObject.spaceSession.table],
+        });
+
+        return present(await read(), "the person's session at the space").id;
+    }
+
     /** Read a person's profile once the space follows it, within the request's deadline. */
     async #profile(id: Identifier<"user">): Promise<accountObject.User> {
         // read the profile, waiting while it is still on its way
@@ -1256,11 +1320,7 @@ export class Origin {
     }
 
     /** Read the session of a universe token. */
-    async #granted(
-        request: Request,
-        token: string,
-        found: Installation,
-    ): Promise<Omit<OriginSession, "exp">> {
+    async #granted(request: Request, token: string, found: Installation): Promise<PersonGrant> {
         // require one grant
         const { caller, credential } = await this.#verify(request, token, found);
         const [grant, ...further] = caller.grants;
@@ -1450,21 +1510,18 @@ export class Origin {
 
         // serve a revoked session as a visitor
         const actor = principal.installation.reference(this.#space.id, found.id);
-        const audience = PackageId.parse(found.packageId);
+        const target = { audience: PackageId.parse(found.packageId), scope: this.#space.id };
         const isNavigation = ViewState.navigation(request) !== undefined;
-        if (
-            isNavigation &&
-            !(await Origin.#isSignedIn(this.#gateway.exchange(actor, person, { audience })))
-        ) {
+        if (isNavigation && !(await Origin.#isSignedIn(this.#gateway.act(actor, person, target)))) {
             return REVOKED_VISITOR;
         }
 
         return person;
     }
 
-    /** Report whether the universe exchanged the grant of a person. */
-    static async #isSignedIn(exchanged: Promise<string>): Promise<boolean> {
-        return await exchanged.then(
+    /** Report whether a person acts under their grant, as they do until they sign out. */
+    static async #isSignedIn(acted: Promise<unknown>): Promise<boolean> {
+        return await acted.then(
             () => true,
             (error: unknown) => {
                 if (Failure.of(error).reason === "SESSION_UNAUTHENTICATED") {
@@ -1669,13 +1726,24 @@ export class Origin {
         }
         const client = schema.identifier("client").parse(Proof.read(proof).subject);
 
-        // prove the key for this request, answering a removed or unknown client as gone (RFC 9110 15.5.11)
+        // read the person's session at the space
+        const cookie = new OriginCookie(SESSION_COOKIE, url).read(request);
+        const session = present(
+            await this.#sessions.read(
+                OriginSession,
+                present(cookie, "the origin's session cookie"),
+            ),
+            "the origin's session",
+        );
+
+        // prove the key and link the session, answering a removed or unknown client as gone (RFC 9110 15.5.11)
         try {
             await accounts.client.prove({
                 scope: userId,
                 id: client,
                 proof,
                 request: { method: request.method, url: url.href },
+                spaceSession: session.credential,
             });
         } catch (error) {
             if (OriginSigner.isGone(error)) {
@@ -1684,27 +1752,7 @@ export class Origin {
             throw error;
         }
 
-        // sign the origin's session again within the bound client, keeping its grant and expiry
-        const cookie = new OriginCookie(SESSION_COOKIE, url);
-        const session = present(
-            await this.#sessions.read(
-                OriginSession,
-                present(cookie.read(request), "the origin's session cookie"),
-            ),
-            "the origin's session",
-        );
-        const bound = await this.#sessions.sign(OriginSession, {
-            ...session,
-            credential: client,
-        });
-        const remaining = session.exp - Math.floor(this.#space.machine.clock.now() / 1000);
-
-        return Response.json(
-            { client },
-            {
-                headers: [["cache-control", "no-store"], ...cookie.write(bound, remaining)],
-            },
-        );
+        return Response.json({ client }, { headers: { "cache-control": "no-store" } });
     }
 
     /** Take a page's telemetry export as its installation's, under its served build if any. */
@@ -2482,20 +2530,23 @@ export class Origin {
         const actor = this.#actor(page);
         const credential: Credential = {
             authorize: async (request, audience, { partition }) => {
-                // exchange the token for the package and the space
+                // present the links the person opened the page by to the page's own space
+                if (partition === this.#space.id) {
+                    return copyRequest(request, {
+                        headers: OriginSigner.linked(request.headers, page.linkSecrets),
+                    });
+                }
+
+                // exchange the token for the package and another space
                 const scope =
                     partition === undefined
                         ? {}
                         : { scope: schema.identifier("space").parse(partition) };
-                const token = await this.#gateway.exchange(actor, person, { audience, ...scope });
-                const authorized = bearer(request, token);
 
-                // present the links the person opened the page by to the page's own space
-                return partition === this.#space.id
-                    ? copyRequest(authorized, {
-                          headers: OriginSigner.linked(authorized.headers, page.linkSecrets),
-                      })
-                    : authorized;
+                return bearer(
+                    request,
+                    await this.#gateway.exchange(actor, person, { audience, ...scope }),
+                );
             },
         };
 
@@ -2504,14 +2555,20 @@ export class Origin {
 
         return new Session(credential, {
             universe: universe.origin,
-            send: (sent) => this.#send(sent),
+            send: (sent) =>
+                this.#send(sent, (audience) =>
+                    this.#gateway.act(actor, person, { audience, scope: this.#space.id }),
+                ),
             bookmark: new Bookmark(),
             environment: machine.environment,
         });
     }
 
     /** Send a session's call, one to a package of the space in this process. */
-    #send(sent: Request): Promise<Response> {
+    #send(
+        sent: Request,
+        vouch?: (audience: PackageId) => Promise<Authentication>,
+    ): Promise<Response> {
         // take a call below the space's mount
         const { id, machine } = this.#space;
         const mount = SpaceMount.url(machine.origin, id);
@@ -2522,9 +2579,14 @@ export class Origin {
                 : PackageMount.of(copyRequest(sent, {}, new URL(below, machine.origin).href));
 
         // hand it to the package, and send any other
-        return mounted === undefined
-            ? machine.send(sent)
-            : this.#space.call(PackageId.parse(mounted.packageId), mounted.request);
+        if (mounted === undefined) {
+            return machine.send(sent);
+        }
+        const audience = PackageId.parse(mounted.packageId);
+
+        return vouch === undefined
+            ? this.#space.call(audience, mounted.request)
+            : this.#space.call(audience, mounted.request, () => vouch(audience));
     }
 
     /** The installation a page acts as for its person. */
@@ -2674,12 +2736,12 @@ const SignInAttempt = schema.object({
     exp: schema.number().int(),
 });
 
-/** A person's session at an installation's origin: their grant and their credential. */
+/** A person's session at an installation's origin: their grant and their session at the space. */
 const OriginSession = schema.object({
     /** The person (RFC 7519 sub). */
     sub: schema.identifier("user"),
-    /** The person's session or client that opened the page. */
-    credential: PersonCredential,
+    /** The person's session at the space. */
+    credential: schema.identifier("space-session"),
     /** The person's grant to the installation. */
     grant: schema.identifier("grant"),
     /** The installation whose origin sets the session. */
@@ -2692,10 +2754,18 @@ const OriginSession = schema.object({
 /** A person's session at an installation's origin. */
 type OriginSession = schema.Infer<typeof OriginSession>;
 
+/** A person's grant to an installation, within the credential they gave it with. */
+const PersonGrant = OriginSession.omit({ exp: true }).extend({
+    /** What the person signed in by, or their session at the space. */
+    credential: PersonCredential,
+});
+/** A person's grant to an installation, within the credential they gave it with. */
+type PersonGrant = schema.Infer<typeof PersonGrant>;
+
 /** Home's authorization code: the app's session, bound to its PKCE challenge. */
 const AuthorizationCode = schema.object({
     /** The app's session the code redeems for. */
-    session: OriginSession.omit({ exp: true }),
+    session: PersonGrant,
     /** The PKCE challenge the app's redemption proves (RFC 7636 4.6). */
     challenge: schema.string().min(43).max(128),
     /** The callback the code returns to (RFC 6749 4.1.3). */

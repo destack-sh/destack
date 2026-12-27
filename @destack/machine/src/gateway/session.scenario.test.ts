@@ -4,7 +4,7 @@ import accountPackage from "@destack/account/package";
 import { KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
 import * as accountObject from "@destack/account/object";
 import { user } from "@destack/account/object";
-import { ANONYMOUS } from "@destack/access";
+import { accessGrant, ANONYMOUS, type Authentication } from "@destack/access";
 import { SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { PackageMount, PART_BYTES, ObjectFilePart, CallError, ScopePath } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
@@ -13,7 +13,7 @@ import { RequestId } from "@destack/sync";
 import { Digest, Identifier, nth, present, schema } from "@destack/schema";
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import {
     BUILD_PARAMETER,
     CONTEXT_ELEMENT,
@@ -24,10 +24,13 @@ import {
     ViewContext,
 } from "@destack/view/declare";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
+import objectPackage from "@destack/object/package";
 import { OriginCookie } from "./cookie.ts";
+import { Gateway } from "./gateway.ts";
 import { SESSION_COOKIE } from "./origin.ts";
 import { TestViewBuild } from "./test/view.ts";
 import {
+    ARRIVAL_MILLISECONDS,
     BOARD,
     SPACE_INSTALLATIONS,
     notes,
@@ -51,11 +54,20 @@ import {
     notesLabel,
     launch,
     TestHome,
+    TestVisit,
+    bindClient,
 } from "./test/origin.ts";
 import { OWNER_EMAIL } from "../computer/test/index.ts";
 
 /** A sign-in's state in its cookie name. */
 const STATE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u;
+
+/** Describe a caller with what decides over its credential. */
+function described({ caller, credential }: Authentication) {
+    const { audience, scope, verifiedAt, expiresAt, assurance } = credential;
+
+    return { caller, audience, scope, verifiedAt, expiresAt, assurance };
+}
 
 test("reload pages on a new build", async () => {
     // install notes and load its page as a visitor, from the build it serves
@@ -176,14 +188,158 @@ test("count the requests to the universe of an app's page", async () => {
     await simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
     const later = await load();
 
-    // expect Home's and the app's tokens alone, and none again while they last
+    // expect the first opening to give the app its grant, and no request once the space follows it
     const token = "/oauth/oauth2/token";
-    const issued = [token, token, token, token, token];
+    const silent = { mounts: 1, requests: [] };
     expect({ first, used, later }).toEqual({
-        first: { mounts: 1, requests: issued },
-        used: { mounts: 1, requests: [] },
-        later: { mounts: 1, requests: issued },
+        first: { mounts: 1, requests: [token, token] },
+        used: silent,
+        later: silent,
     });
+});
+
+test("end a page with its browser's sign-in", async () => {
+    // open Home in a browser of its owner
+    const served = await openHome();
+    const { computer } = served;
+    const { owner } = computer.world;
+    const first = await TestVisit.open(served, OWNER_EMAIL);
+    const out = await first.end(() => first.browser.issuer.signOut());
+
+    // sign in again, then sign the others out from a browser that stays signed in
+    await first.signIn(OWNER_EMAIL);
+    const other = await TestVisit.open(served, OWNER_EMAIL);
+    const others = await first.end(async () => {
+        const sessions = await other.browser.objects.session.findMany({
+            scope: owner.id,
+            where: { revokedAt: { isNull: true } },
+            orderBy: { createdAt: "desc" },
+        });
+        await other.browser.objects.session.revokeOthers({
+            userId: owner.id,
+            id: nth(sessions, 0).id,
+        });
+    });
+
+    // sign out of a page bound to a client
+    await bindClient(other, computer.device.environment);
+    const bound = await other.end(() => other.browser.issuer.signOut());
+
+    const ended = ["open", "/oauth/oauth2/authorize"];
+    expect({ out, others, bound }).toEqual({ out: ended, others: ended, bound: ended });
+});
+
+test("end a page with its client, its grant and its person", async () => {
+    // open Home in browsers of its owner, one bound to a client, and of a visitor
+    const served = await openHome();
+    const { computer, spaceId } = served;
+    const { owner, universe, telemetry } = computer.world;
+    const { database } = await computer.machine.space(spaceId);
+    const account = owner.client(accountPackage);
+    const bound = await TestVisit.open(served, OWNER_EMAIL);
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    const guest = await universe.signIn("guest@example.test");
+    const guesting = await TestVisit.open(served, guest.email);
+
+    // revoke the client
+    const id = await bindClient(bound, computer.device.environment);
+    const client = await bound.end(() => account.client.revoke({ scope: owner.id, id }));
+
+    // revoke Home's grant
+    const where = { delegateSpaceId: spaceId, scope: owner.id };
+    const given = await database.snapshot().read(accessGrant).findFirst({ where });
+    const grant = await visit.end(() =>
+        owner
+            .client(objectPackage)
+            .grant.revoke({ scope: owner.id, id: present(given, "Home's grant").id }),
+    );
+
+    // suspend the person, whose sessions leave the space
+    const operator = await universe.elevate(await universe.operator());
+    const suspend = await guesting.end(() =>
+        operator.client(accountPackage).user.suspend({ id: guest.id }),
+    );
+    const left = await database
+        .snapshot()
+        .read(accountObject.spaceSession.table)
+        .findMany({
+            where: { scope: guest.id },
+        });
+    telemetry.take();
+
+    const ended = ["open", "/oauth/oauth2/authorize"];
+    expect({ client, grant, suspend, left }).toEqual({
+        client: ended,
+        grant: ended,
+        suspend: ended,
+        left: [],
+    });
+});
+
+test("ask the universe about a person once the space lost it", async () => {
+    // open Home, then cut its computer off
+    const served = await openHome();
+    const { computer } = served;
+    const { network } = computer.world.simulation;
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    network.isolate(computer.node);
+    const soon = await visit.load();
+    await computer.world.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
+    const late = await visit.load();
+
+    // connect it again
+    network.rejoin(computer.node);
+    await computer.world.simulation.sleep(ARRIVAL_MILLISECONDS);
+    const again = await visit.load();
+    computer.takeRefusals();
+    expect({ soon, late, again }).toEqual({ soon: "open", late: "failed 503", again: "open" });
+});
+
+test("refuse a page of a suspended account", async () => {
+    // open Home, then suspend the person whose account the space belongs to
+    const served = await openHome();
+    const { owner, universe, telemetry } = served.computer.world;
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    const operator = await universe.elevate(await universe.operator());
+    const suspended = await visit.end(() =>
+        operator.client(accountPackage).user.suspend({ id: owner.id }),
+    );
+    telemetry.take();
+    expect(suspended).toEqual(["open", "failed 404"]);
+});
+
+test("authenticate a person as the universe does", async () => {
+    // ask the universe too at each answer of the space
+    const served = await openHome();
+    const { verifier, clock } = served.computer.machine;
+    const answers: { readonly space: Authentication; readonly universe: Authentication }[] = [];
+    const act = vi.spyOn(Gateway.prototype, "act");
+    onTestFinished(() => act.mockRestore());
+    const original = present(act.getMockImplementation(), "the gateway's method");
+    act.mockImplementation(async function (this: Gateway, acting, asked, target) {
+        const space = await original.call(this, acting, asked, target);
+        const universe = await verifier.verify(await this.exchange(acting, asked, target), {
+            audience: target.audience,
+            ...(target.scope === undefined ? {} : { partition: target.scope }),
+            now: clock.now(),
+        });
+        answers.push({ space, universe });
+
+        return space;
+    });
+
+    // load the owner's Home
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    const loaded = await visit.load();
+
+    // expect the same callers with the same assurance for as long
+    expect({ loaded, space: answers.map(({ space }) => described(space)) }).toEqual({
+        loaded: "open",
+        space: answers.map(({ universe }) => described(universe)),
+    });
+    expect(answers.map(({ space }) => space.credential.kind)).toEqual(
+        answers.map(() => "installation"),
+    );
 });
 
 test("open an address signed in at its space's origin", async () => {
@@ -786,7 +942,7 @@ test("scope the start page and bind clients", async () => {
             }),
         );
     const bound = await bind(url);
-    const cookie = nth(header(bound, "set-cookie").split(";"), 0);
+    const cookie = nth(header(page.exchanged, "set-cookie").split(";"), 0);
     const location = new URL(header(page.exchanged, "location"), page.launched.url).href;
     const document = await home.computer.computer.fetch(
         new Request(location, { headers: { cookie } }),
