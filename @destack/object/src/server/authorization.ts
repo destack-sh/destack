@@ -320,7 +320,7 @@ export class Authorization extends access.Authorization {
         );
         const left = others.filter((entry) => !passed.has(entry.position));
         const under = left.filter((entry) => !ancestors.has(entry.scope));
-        if (object.storage === "durable" && object.propagated === undefined && under.length > 0) {
+        if (object.storage === "durable" && under.length > 0) {
             const scopes = [...new Set(under.map((entry) => entry.scope))];
             below = await this.descend(scope, scopes, snapshot);
         }

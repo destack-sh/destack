@@ -863,6 +863,14 @@ test("propagate account keys", async () => {
         used: ["Ada's"],
         selected: ["Ada's", "Bob's"],
     });
+
+    // list the same keys from the universe, the scope above their account
+    const above = await Follower.of(
+        store,
+        Scope.universe.id,
+        AccessContext.of(Caller.of(ada), world.clock.now()),
+    );
+    expect(names(await above.visible(key.table, rows, position))).toEqual(["Ada's", "Bob's"]);
 });
 
 /** Take pages until one satisfies a condition, with the stream open. */
