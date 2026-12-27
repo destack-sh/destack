@@ -12,6 +12,8 @@ import {
     TextTransaction,
     TextType,
     type TextEdit,
+    type TextSpan,
+    TextChange,
 } from "./index.ts";
 
 /** The schema the rope tests resolve marks and nodes with. */
@@ -355,5 +357,167 @@ test("move anchors with edits around them", () => {
     expect([edited.read().text(), anchors.map((anchor) => edited.offset(anchor))]).toEqual([
         "Go Shiit!",
         [0, 6, 8],
+    ]);
+});
+
+test("replace a text by its new spans with the fewest edits", () => {
+    // write a first text, then change one word, bold another, add a mention and keep the rest
+    const replaced = (from: TextRope, spans: TextSpan[], run: string) => {
+        const edits = from.replace(spans, SCHEMA, run);
+
+        return { edits, text: edits.reduce((text, change) => text.apply(change), from) };
+    };
+    const first = replaced(new TextRope(), [{ text: "plan the trip" }], "a");
+    const mention = { type: "mention", value: "ada" };
+    const second = replaced(
+        first.text,
+        [
+            { text: "plan the " },
+            { text: "long", marks: { bold: true } },
+            { text: " walk " },
+            { node: mention },
+        ],
+        "b",
+    );
+    const unchanged = second.text.replace(second.text.read().spans(SCHEMA), SCHEMA, "c");
+
+    expect([first.edits, second.edits, second.text.read().spans(SCHEMA), unchanged]).toEqual([
+        [{ insert: "plan the trip", run: "a", start: 0 }],
+        [
+            { delete: [{ run: "a", start: 9, text: 4 }] },
+            { insert: "long walk ", run: "b", start: 0, after: { run: "a", offset: 8 } },
+            { insert: mention, run: "b", start: 10, after: { run: "b", offset: 9 } },
+            {
+                mark: {
+                    id: "b.1",
+                    type: "bold",
+                    value: true,
+                    start: { element: { run: "b", offset: 0 }, side: "before" },
+                    end: { element: { run: "b", offset: 4 }, side: "before" },
+                    order: null,
+                },
+            },
+        ],
+        [
+            { text: "plan the " },
+            { text: "long", marks: { bold: true } },
+            { text: " walk " },
+            { node: mention },
+        ],
+        [],
+    ]);
+});
+
+/** Splice spans into a text. */
+function spliced(
+    from: TextRope,
+    find: TextSpan[] | undefined,
+    spans: TextSpan[],
+    run: string,
+): TextRope {
+    return from.splice(find, spans, SCHEMA, run).reduce((text, change) => text.apply(change), from);
+}
+
+test("splice spans in place of one passage, else at the end", () => {
+    // splice inside, across and after two paragraphs
+    const paragraph = { node: { type: "paragraph", value: null, depth: 0 } };
+    const start = spliced(
+        new TextRope(),
+        undefined,
+        [paragraph, { text: "plan the trip" }, paragraph, { text: "pack light" }],
+        "a",
+    );
+    const inside = spliced(
+        start,
+        [paragraph, { text: "the trip" }],
+        [paragraph, { text: "a ", marks: { bold: true } }, { text: "walk" }],
+        "b",
+    );
+    const across = spliced(
+        inside,
+        [paragraph, { text: "walk" }, paragraph, { text: "pack" }],
+        [paragraph, { text: "walk and pack" }],
+        "c",
+    );
+    const appended = spliced(across, undefined, [paragraph, { text: "rest" }], "d");
+
+    expect([inside, across, appended].map((text) => text.read().spans(SCHEMA))).toEqual([
+        [
+            paragraph,
+            { text: "plan " },
+            { text: "a ", marks: { bold: true } },
+            { text: "walk" },
+            paragraph,
+            { text: "pack light" },
+        ],
+        [
+            paragraph,
+            { text: "plan " },
+            { text: "a ", marks: { bold: true } },
+            { text: "walk and pack light" },
+        ],
+        [
+            paragraph,
+            { text: "plan " },
+            { text: "a ", marks: { bold: true } },
+            { text: "walk and pack light" },
+            paragraph,
+            { text: "rest" },
+        ],
+    ]);
+});
+
+test("splice a passage over a mention, removing it", () => {
+    // splice over a mention
+    const mention = { node: { type: "mention", value: "ada" } };
+    const text = spliced(
+        new TextRope(),
+        undefined,
+        [{ text: "ask " }, mention, { text: " now" }],
+        "a",
+    );
+    const later = spliced(
+        text,
+        [{ text: "ask " }, mention, { text: " now" }],
+        [{ text: "ask later" }],
+        "b",
+    );
+
+    expect(later.read().spans(SCHEMA)).toEqual([{ text: "ask later" }]);
+});
+
+test("refuse a passage found nowhere or more than once", () => {
+    // splice into a text that reads "go" twice
+    const text = new TextRope()
+        .replace([{ text: "go, go" }], SCHEMA, "a")
+        .reduce((sequence, change) => sequence.apply(change), new TextRope());
+
+    expect(() => text.splice([{ text: "stop" }], [{ text: "x" }], SCHEMA, "b")).toThrow(
+        "passage is invalid: not found",
+    );
+    expect(() => text.splice([{ text: "go" }], [{ text: "x" }], SCHEMA, "b")).toThrow(
+        "passage is invalid: found more than once",
+    );
+});
+
+test("refuse a mark the schema disallows", () => {
+    // replace a text with a mark type no schema declares
+    expect(() =>
+        new TextRope().replace([{ text: "x", marks: { glow: true } }], SCHEMA, "a"),
+    ).toThrow("mark glow is invalid: disallowed in the field");
+});
+
+test("keep surrogate pairs whole in a replacement", () => {
+    // change one emoji for another sharing its high surrogate, and its change between texts
+    const first = new TextRope().replace([{ text: "go 😀!" }], SCHEMA, "a");
+    const text = first.reduce((sequence, change) => sequence.apply(change), new TextRope());
+    const edits = text.replace([{ text: "go 😃!" }], SCHEMA, "b");
+
+    expect([edits, TextChange.between("go 😀!", "go 😃!")]).toEqual([
+        [
+            { delete: [{ run: "a", start: 3, text: 2 }] },
+            { insert: "😃", run: "b", start: 0, after: { run: "a", offset: 2 } },
+        ],
+        { from: 3, to: 5, insert: "😃" },
     ]);
 });

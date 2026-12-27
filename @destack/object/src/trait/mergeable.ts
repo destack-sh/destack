@@ -28,6 +28,7 @@ import type { ObjectStore } from "../server/store.ts";
 import { TextEdit } from "../sequence/edit.ts";
 import { TextNode } from "../sequence/element.ts";
 import type { TextSpan } from "../sequence/mark.ts";
+import { TextRope } from "../sequence/rope.ts";
 import type { TextSchema } from "../sequence/schema.ts";
 import { Chunk } from "../text/chunk.ts";
 import { textChunkTable, textNodeTable } from "../text/table.ts";
@@ -704,9 +705,10 @@ export class Merge {
             await this.#requireFields([name]);
             const run = await this.#call.deriveId("merge");
             const isReplaced = take.includes(name) || kept.spans(allowed).length === 0;
+            const rope = new TextRope([kept]);
             const edits = isReplaced
-                ? kept.replace(spans, allowed, run)
-                : kept.splice(undefined, startLine(spans, allowed), allowed, run);
+                ? rope.replace(spans, allowed, run)
+                : rope.splice(undefined, startLine(spans, allowed), allowed, run);
             changes.push({
                 packageId: object.package.id,
                 type: object.name,

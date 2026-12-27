@@ -323,11 +323,11 @@ export const Chunk = {
             parent: call.object.reference(call.scope, call.id),
             field,
         };
-        const current = joinChunks(await readChunks(call, parent));
+        const current = new TextRope([joinChunks(await readChunks(call, parent))]);
 
         // refuse to drop an embedded object, which a splice removes by its passage
         const kept = new Set(embedded(text).map((object) => ObjectReference.key(object)));
-        const dropped = embedded(current.spans(textSchema(call.object, field))).find(
+        const dropped = embedded(current.read().spans(textSchema(call.object, field))).find(
             (object) => !kept.has(ObjectReference.key(object)),
         );
         if (dropped !== undefined) {
@@ -356,7 +356,7 @@ export const Chunk = {
             parent: call.object.reference(call.scope, call.id),
             field,
         };
-        const current = joinChunks(await readChunks(call, parent));
+        const current = new TextRope([joinChunks(await readChunks(call, parent))]);
 
         // splice the spans in
         const edits = current.splice(find, text, textSchema(call.object, field), run);
@@ -430,7 +430,7 @@ export const Chunk = {
         field: string,
         spans: readonly TextSpan[],
     ): Promise<void> {
-        await writeSpans(context, id, field, spans, new TextSequence(), `${id}.${field}`, true);
+        await writeSpans(context, id, field, spans, new TextRope(), `${id}.${field}`, true);
     },
 
     /** Compose edits into the previous ones when they type or delete the next characters. */
@@ -536,7 +536,7 @@ async function writeSpans(
     id: string,
     field: string,
     spans: readonly TextSpan[],
-    current: TextSequence,
+    current: TextRope,
     run: string,
     isEmpty: boolean,
 ): Promise<TextEdit[]> {
