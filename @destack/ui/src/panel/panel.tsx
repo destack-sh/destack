@@ -83,7 +83,14 @@ const styles = style.create({
         padding: space[2],
         paddingInlineStart: `max(${space[2]}, ${bands.room})`,
     },
-    footer: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
+    footer: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[2],
+        padding: space[2],
+        // end on the line of a rail's last tile
+        paddingBlockEnd: space[3],
+    },
     content: {
         display: "flex",
         flex: 1,

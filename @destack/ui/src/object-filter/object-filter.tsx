@@ -10,6 +10,7 @@ import {
     ValueType,
 } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
+import { bar } from "../shell/bands.stylex.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, motion, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
@@ -87,26 +88,31 @@ const styles = style.create({
     bar: {
         // hide a bar whose parts show nothing
         display: { default: "flex", ":empty": "none" },
-        flexWrap: "wrap",
-        alignItems: "center",
-        columnGap: space[2],
+        // put the buttons at the end of the first line, below the conditions on a phone
+        flexWrap: { default: "nowrap", [media.maxSm]: "wrap" },
+        alignItems: "flex-start",
+        columnGap: space[1],
         rowGap: space[1],
         // take the height of every line of conditions, above a list that fills the rest
         flexShrink: 0,
-        minBlockSize: size[3],
-        paddingBlock: space[1],
-        // start a button's content on the rows' inset
-        paddingInline: `calc(${space.popupInset} + ${space.rowInset} - ${space.controlSm})`,
+        paddingBlock: space[2],
+        // start the conditions and end the buttons' texts on the header's lines
+        paddingInlineStart: bar.inset,
+        paddingInlineEnd: `calc(${bar.inset} - ${space.controlSm})`,
         borderBlockEndWidth: stroke.border,
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,
     },
     filter: {
         display: "flex",
+        // wrap before the buttons beside it
+        flexGrow: 1,
+        flexShrink: 1,
+        flexBasis: 0,
         flexWrap: "wrap",
         alignItems: "center",
         gap: space[2],
-        minWidth: 0,
+        minWidth: { default: 0, [media.maxSm]: "100%" },
     },
     item: {
         maxWidth: "100%",
@@ -312,7 +318,8 @@ export const ObjectFilterList = defineComponent({
         const ids = createMemo(() => set().items.map(({ id }) => id));
         const isVertical = (): boolean => properties.orientation === "vertical";
 
-        return (
+        // draw each condition as the direction asks
+        const conditions = () => (
             <For each={ids()}>
                 {(id, index) => {
                     let last = untrack(() => set().items.find((each) => each.id === id));
@@ -355,6 +362,17 @@ export const ObjectFilterList = defineComponent({
                     );
                 }}
             </For>
+        );
+
+        // wrap a row of conditions by itself, beside the buttons of its bar
+        return (
+            <Show when={!isVertical()} fallback={conditions()}>
+                <Show when={ids().length > 0}>
+                    <div data-slot="filter-list" {...style.attrs(styles.filter)}>
+                        {conditions()}
+                    </div>
+                </Show>
+            </Show>
         );
     },
 });
@@ -1157,8 +1175,8 @@ export function ObjectFilterMatch(properties: ButtonProperties): JSX.Element {
         }
 
         return isAll()
-            ? locale().render(t`Match all filters`)
-            : locale().render(t`Match any filter`);
+            ? locale().render(t.context("action")`Match all`)
+            : locale().render(t.context("action")`Match any`);
     };
 
     return (
