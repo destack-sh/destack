@@ -31,45 +31,39 @@ const MODULE_MEDIA_TYPE = "text/javascript";
 /** The status of a server unable to answer now, Service Unavailable (RFC 9110 15.6.4). */
 const SERVICE_UNAVAILABLE = 503;
 
-/** The most source bytes of parsed lists a cache keeps: 8 MiB, about 25 MB once parsed. */
-const KEPT_LIST_BYTES = 8 * 1024 * 1024;
+/** The most source bytes of kept values: 4 MiB, about 12 MB once parsed, a tenth of a Worker's. */
+const KEPT_LIST_BYTES = 4 * 1024 * 1024;
+
+/** A list's values as a cache keeps them. */
+interface KeptList {
+    /** The parse of the list, absent before its first read. */
+    value?: Promise<unknown>;
+    /** The values derived from the list, by release, then by deriver. */
+    readonly derived: Map<string, WeakMap<object, Promise<unknown>>>;
+    /** The source bytes of the parse and of each derived value, which are each about as large. */
+    bytes: number;
+}
 
 /** The parsed lists of builds by their file's digest, kept within a byte budget. */
 export class BuildListCache {
-    /** Each kept list's parse and source bytes, the least recently read first. */
-    readonly #lists = new Map<
-        Digest,
-        { readonly value: Promise<unknown>; readonly bytes: number }
-    >();
-    /** The source bytes of the kept lists. */
+    /** The kept lists, the least recently read first. */
+    readonly #lists = new Map<Digest, KeptList>();
+    /** The source bytes of the kept values. */
     #bytes = 0;
-    /** The values derived from each kept list, by its digest, then by release and deriver. */
-    readonly #derived = new Map<Digest, Map<string, WeakMap<object, Promise<unknown>>>>();
 
     /** Read a list's value, parsing it once per digest while kept. */
     read(file: PackageFile, parse: () => Promise<unknown>): Promise<unknown> {
-        // take a kept list, marking it the most recently read
-        const kept = this.#lists.get(file.digest);
-        if (kept !== undefined) {
-            this.#lists.delete(file.digest);
-            this.#lists.set(file.digest, kept);
-
-            return kept.value;
+        // take a kept value
+        const list = this.#keep(file.digest);
+        if (list.value !== undefined) {
+            return list.value;
         }
 
         // parse it once, frozen as every reader shares it, forgetting a failed parse
         const value = parse().then(freeze);
-        this.#lists.set(file.digest, { value, bytes: file.size });
-        this.#bytes += file.size;
-        value.catch(() => this.#forget(file.digest));
-
-        // forget the least recently read lists past the budget, keeping this one
-        for (const digest of this.#lists.keys()) {
-            if (this.#bytes <= KEPT_LIST_BYTES || digest === file.digest) {
-                break;
-            }
-            this.#forget(digest);
-        }
+        list.value = value;
+        this.#weigh(file, list);
+        value.catch(() => this.#forget(file.digest, list));
 
         return value;
     }
@@ -82,11 +76,9 @@ export class BuildListCache {
         derive: () => Promise<unknown>,
     ): Promise<unknown> {
         // take the value this deriver derived for the release
-        const byRelease =
-            this.#derived.get(file.digest) ?? new Map<string, WeakMap<object, Promise<unknown>>>();
-        this.#derived.set(file.digest, byRelease);
-        const byDeriver = byRelease.get(release) ?? new WeakMap<object, Promise<unknown>>();
-        byRelease.set(release, byDeriver);
+        const list = this.#keep(file.digest);
+        const byDeriver = list.derived.get(release) ?? new WeakMap<object, Promise<unknown>>();
+        list.derived.set(release, byDeriver);
         const kept = byDeriver.get(deriver);
         if (kept !== undefined) {
             return kept;
@@ -95,19 +87,47 @@ export class BuildListCache {
         // derive it once, forgetting a failed one
         const value = derive();
         byDeriver.set(deriver, value);
+        this.#weigh(file, list);
         value.catch(() => byDeriver.delete(deriver));
 
         return value;
     }
 
-    /** Forget a kept list and the values derived from it. */
-    #forget(digest: Digest): void {
-        const kept = this.#lists.get(digest);
-        if (kept !== undefined) {
-            this.#lists.delete(digest);
-            this.#bytes -= kept.bytes;
+    /** Take a list's kept values, none for a new one, marking it the most recently read. */
+    #keep(digest: Digest): KeptList {
+        // move it to the recent end
+        const list = this.#lists.get(digest) ?? { derived: new Map(), bytes: 0 };
+        this.#lists.delete(digest);
+        this.#lists.set(digest, list);
+
+        return list;
+    }
+
+    /** Count a list's new value, forgetting the least recently read lists past the budget. */
+    #weigh(file: PackageFile, list: KeptList): void {
+        // count it while its list is kept
+        if (this.#lists.get(file.digest) !== list) {
+            return;
         }
-        this.#derived.delete(digest);
+        list.bytes += file.size;
+        this.#bytes += file.size;
+
+        // forget the others, the least recently read first
+        for (const [digest, each] of this.#lists) {
+            if (this.#bytes <= KEPT_LIST_BYTES) {
+                break;
+            } else if (each !== list) {
+                this.#forget(digest, each);
+            }
+        }
+    }
+
+    /** Forget a list's values, unless the list was read again since. */
+    #forget(digest: Digest, list: KeptList): void {
+        if (this.#lists.get(digest) === list) {
+            this.#lists.delete(digest);
+            this.#bytes -= list.bytes;
+        }
     }
 }
 

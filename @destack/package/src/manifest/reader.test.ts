@@ -248,6 +248,45 @@ test("share frozen parsed lists", async () => {
     }).toEqual({ loads: 1, isShared: true, isFrozen: true });
 });
 
+test("forget the least recently read lists with their derived values", async () => {
+    // read and derive three lists of 1.5 MiB, a value and a derived one each
+    const lists = new BuildListCache();
+    const runs: string[] = [];
+    const deriver = {};
+    const take = async (name: string) => {
+        const file = {
+            path: `${name}.json`,
+            size: 1.5 * 1024 * 1024,
+            digest: Digest.parse(name.repeat(64)),
+            mediaType: "application/json",
+        };
+        const value = await lists.derive(file, "app@1", deriver, async () => {
+            runs.push(`derive ${name}`);
+
+            return await lists.read(file, async () => {
+                runs.push(`read ${name}`);
+
+                return [name];
+            });
+        });
+
+        return value;
+    };
+    const first = await take("a");
+    const again = await take("a");
+    const second = await take("b");
+
+    // forget the first list for the second, then read it anew
+    const third = await take("a");
+    expect({ first, isKept: first === again, second, third, runs }).toEqual({
+        first: ["a"],
+        isKept: true,
+        second: ["b"],
+        third: ["a"],
+        runs: ["derive a", "read a", "derive b", "read b", "derive a", "read a"],
+    });
+});
+
 test("read a directory build", async () => {
     // write a build with one file into a directory
     await using simulation = testSimulation();
