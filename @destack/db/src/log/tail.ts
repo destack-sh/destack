@@ -1,5 +1,11 @@
-/** The most entries a tail keeps, four full pages: a few MB at a few hundred bytes an entry. */
-const WINDOW_ENTRIES = 4000;
+/** The most entries a tail keeps. */
+const WINDOW_ENTRIES = 256;
+
+/** The most estimated bytes a tail keeps per database connection: 512 KiB. */
+const WINDOW_BYTES = 512 * 1024;
+
+/** The base estimated bytes of one log entry's metadata and object overhead. */
+const ENTRY_OVERHEAD_BYTES = 256;
 
 /** What a tail reads of a log entry: its sequence, transaction, table and scope. */
 export interface TailEntry {
@@ -11,6 +17,10 @@ export interface TailEntry {
     readonly table: string;
     /** The changed row's scope. */
     readonly scope: string;
+    /** The changed row after the write, when present. */
+    readonly row?: Readonly<Record<string, unknown>> | null;
+    /** The changed values before an update, when present. */
+    readonly previous?: Readonly<Record<string, unknown>> | null;
 }
 
 /** What one read of every table past a sequence returned. */
@@ -39,6 +49,10 @@ export interface TailPage<Entry extends TailEntry> {
 export class LogTail<Entry extends TailEntry> {
     /** The entries read, in sequence order, all after the window's start. */
     #entries: Entry[] = [];
+    /** The estimated byte size of each entry in `#entries`, in matching order. */
+    #sizes: number[] = [];
+    /** The total estimated bytes of `#entries`. */
+    #bytes = 0;
     /** The sequence the window starts after, absent before the first read. */
     #start: number | undefined;
     /** The latest sequence read: the last entry's, or the head past it. */
@@ -99,6 +113,11 @@ export class LogTail<Entry extends TailEntry> {
             this.#start ??= start;
             this.#isCaughtUp = isLast;
             this.#entries.push(...entries);
+            for (const entry of entries) {
+                const size = estimateEntryBytes(entry);
+                this.#sizes.push(size);
+                this.#bytes += size;
+            }
             this.#sequence = Math.max(this.#sequence, sequence);
             this.#logStart = logStart;
             this.#trim();
@@ -168,6 +187,8 @@ export class LogTail<Entry extends TailEntry> {
     reset(): void {
         // empty the window and its bounds
         this.#entries = [];
+        this.#sizes = [];
+        this.#bytes = 0;
         this.#start = undefined;
         this.#sequence = 0;
         this.#logStart = 0;
@@ -175,14 +196,58 @@ export class LogTail<Entry extends TailEntry> {
         this.#isCaughtUp = false;
     }
 
-    /** Drop the oldest entries past the window's bound, moving its start up. */
+    /** Drop the oldest entries past the window's count or byte bound, moving its start up. */
     #trim(): void {
+        // count how many oldest entries to drop to stay within both count and byte bounds
+        let drop = 0;
+        let remaining = this.#bytes;
+        while (
+            drop < this.#entries.length &&
+            (this.#entries.length - drop > WINDOW_ENTRIES || remaining > WINDOW_BYTES)
+        ) {
+            remaining -= this.#sizes[drop] ?? 0;
+            drop += 1;
+        }
+        if (drop === 0) {
+            return;
+        }
+
         // drop the excess, starting the window after the last dropped entry
-        const excess = this.#entries.length - WINDOW_ENTRIES;
-        const dropped = excess > 0 ? this.#entries.splice(0, excess) : [];
+        const dropped = this.#entries.splice(0, drop);
+        this.#sizes.splice(0, drop);
+        this.#bytes = remaining;
         const last = dropped.at(-1);
         if (last !== undefined) {
             this.#start = last.sequence;
         }
     }
+}
+
+/** Estimate the retained bytes of one log entry. */
+function estimateEntryBytes(entry: TailEntry): number {
+    // sum string and byte lengths across row and previous images
+    let bytes = ENTRY_OVERHEAD_BYTES;
+    if (entry.row !== undefined && entry.row !== null) {
+        bytes += estimateRecordBytes(entry.row);
+    }
+    if (entry.previous !== undefined && entry.previous !== null) {
+        bytes += estimateRecordBytes(entry.previous);
+    }
+
+    return bytes;
+}
+
+/** Estimate the retained bytes of one encoded row image. */
+function estimateRecordBytes(record: Readonly<Record<string, unknown>>): number {
+    // count UTF-16 string bytes and raw buffers
+    let bytes = 0;
+    for (const value of Object.values(record)) {
+        if (typeof value === "string") {
+            bytes += value.length * 2;
+        } else if (value instanceof Uint8Array) {
+            bytes += value.byteLength;
+        }
+    }
+
+    return bytes;
 }
