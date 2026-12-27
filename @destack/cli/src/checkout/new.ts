@@ -38,15 +38,23 @@ export const newCommand: CommandBody = {
             throw CliError.of("PACKAGE_NOT_FOUND", `package '${template.name}' not found`);
         }
 
-        // create the package's repository in its account, at its universe's address
+        // take the package's repository in its account, else create it, at its universe's address
         const device = await context.device();
         const forge = await context.registry(name);
-        const repository = await forge.client.repository.create({
-            spaceId: forge.home,
-            account: forge.account,
-            name: PackageName.split(name).local,
-            hosting: "platform",
+        const { local } = PackageName.split(name);
+        const [listed] = await forge.client.repository.findMany({
+            scope: forge.home,
+            where: { account: forge.account, name: local },
+            limit: 1,
         });
+        const repository =
+            listed ??
+            (await forge.client.repository.create({
+                spaceId: forge.home,
+                account: forge.account,
+                name: local,
+                hosting: "platform",
+            }));
         const session = await context.session();
         const { universe } = session;
         const remote = new URL(`/${name}.git`, universe).href;
