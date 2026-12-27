@@ -2848,12 +2848,13 @@ export class DeviceReplica<
 
     /** Read the store's sync: its connection and the changes it pushes. */
     #readSync(): ObjectSync {
-        const failing = this.#outbox.failing.value;
+        const { id, waiting, failing: pushing } = this.#outbox;
+        const failing = pushing.value;
 
         return {
             connection: this.#connections.connection.value,
             push: {
-                waiting: [...this.#outbox.waiting.value],
+                waiting: waiting.value === 0 ? {} : { [id]: waiting.value },
                 refusals: this.#outbox.refusals.value.map((refusal) => this.#title(refusal)),
                 failing: failing === null ? null : this.#title(failing),
             },
@@ -3963,8 +3964,7 @@ export class DeviceReplica<
     async #awaitParent(call: sync.Call): Promise<void> {
         // wait for nothing without a parent or a pending change
         const { data: parent } = ParentReference.safeParse(call.input["parent"]);
-        const { waiting } = this.#outbox;
-        if (parent === undefined || waiting.value.length === 0) {
+        if (parent === undefined || this.#outbox.waiting.value === 0) {
             return;
         }
 
@@ -3972,7 +3972,7 @@ export class DeviceReplica<
         const creations = await this.$prediction.creations(this.$database);
         const creating = creations.get(parent.id);
         if (creating !== undefined) {
-            await waiting.until((ids) => !ids.includes(creating.id), this.#closing.signal);
+            await this.#outbox.left(creating.id, this.#closing.signal);
         }
     }
 

@@ -179,8 +179,8 @@ const objectSync = schema.object({
     connection: connectionState,
     /** The changes the node pushes to their homes. */
     push: schema.object({
-        /** The changes waiting for their homes, by identifier. */
-        waiting: schema.array(schema.uuidv7()),
+        /** How many changes wait for their homes, by the outbox that pushes them. */
+        waiting: schema.record(schema.uuidv7(), schema.number().int().positive()),
         /** The changes their homes refused, until dismissed. */
         refusals: schema.array(ObjectRefusal),
         /** The change whose pushes keep failing, which the later ones wait for, null for none. */
@@ -195,8 +195,13 @@ export const ObjectSync = Object.assign(objectSync, {
     /** The sync before a remote's first answer, with nothing to push. */
     connecting: {
         connection: CONNECTING,
-        push: { waiting: [], refusals: [], failing: null },
+        push: { waiting: {}, refusals: [], failing: null },
     } satisfies ObjectSync,
+
+    /** Count the changes waiting in every outbox. */
+    waiting({ push }: { readonly push: Pick<ObjectSync["push"], "waiting"> }): number {
+        return Object.values(push.waiting).reduce((total, count) => total + count, 0);
+    },
 });
 
 /** The connections of the remotes a node uses, combined into one. */

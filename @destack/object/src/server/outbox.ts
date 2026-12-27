@@ -87,6 +87,8 @@ export interface OutboxOptions {
 export class Outbox {
     /** What the replicas show over their homes' rows: the queued mutations and the branch. */
     readonly prediction: dataflow.Prediction;
+    /** The outbox's identifier, by which its nodes count its waiting mutations once. */
+    readonly id: string;
     /** The store predicting and recording the mutations. */
     readonly #store: ObjectStore;
     /** How the store's owner tunes the outbox and reacts to outcomes. */
@@ -111,8 +113,10 @@ export class Outbox {
     readonly #parties = new Map<string, Party>();
     /** The results the home answered each executed mutation, until its waiters read them. */
     readonly #results = new Map<string, JsonValue>();
-    /** The mutations waiting for their homes by identifier, followed while the outbox pushes. */
-    readonly waiting = new Observable<readonly string[]>([]);
+    /** The mutations waiting for their homes. */
+    readonly #unsent = new Set<string>();
+    /** How many mutations wait for their homes, followed while the outbox pushes. */
+    readonly waiting = new Observable<number>(0);
     /** The mutations their homes refused, followed while the outbox pushes until dismissed. */
     readonly refusals = new Observable<readonly sync.Refusal[]>([]);
     /** The mutation whose pushes keep failing, null while none does. */
@@ -129,6 +133,7 @@ export class Outbox {
         if (!Number.isInteger(mutations) || mutations < 1 || mutations > PUSH_MUTATIONS) {
             throw new TypeError(`a push needs 1 to ${PUSH_MUTATIONS} mutations`);
         }
+        this.id = Uuid.v7(store.environment);
         this.#store = store;
         this.#options = options;
         this.#mutations = mutations;
@@ -403,17 +408,23 @@ export class Outbox {
     #onPrediction(event: dataflow.PredictionEvent): void {
         // append a newly queued mutation
         if (event.kind === "added") {
-            if (!this.waiting.value.includes(event.id)) {
-                this.#setWaiting([...this.waiting.value, event.id]);
+            if (!this.#unsent.has(event.id)) {
+                this.#unsent.add(event.id);
+                this.#count();
             }
         }
         // drop an acknowledged mutation from the waiting list
         else if (event.kind === "acknowledged") {
-            this.#setWaiting(this.waiting.value.filter((id) => id !== event.id));
+            if (this.#unsent.delete(event.id)) {
+                this.#count();
+            }
         }
         // drop settled mutations from waiting and resolve local waiters
         else if (event.kind === "settled") {
-            this.#setWaiting(this.waiting.value.filter((id) => !event.ids.includes(id)));
+            const left = event.ids.filter((id) => this.#unsent.delete(id));
+            if (left.length > 0) {
+                this.#count();
+            }
             for (const id of event.ids) {
                 if (this.#pushing.has(id)) {
                     this.#pushing.set(id, "settled");
@@ -432,31 +443,40 @@ export class Outbox {
         }
     }
 
-    /** Update the waiting signal and debug log only when its list changes. */
-    #setWaiting(next: readonly string[]): void {
-        // skip notifying when the waiting list is unchanged
-        const current = this.waiting.value;
-        if (next.length === current.length && next.every((id, index) => id === current[index])) {
-            return;
-        }
-        this.#instruments.log.debug("destack.outbox.counted", {
-            "destack.outbox.waiting": next.length,
-        });
-        this.waiting.set(next);
+    /** Wait until a mutation no longer waits for its home. */
+    async left(id: string, signal: AbortSignal): Promise<void> {
+        await this.waiting.until(() => !this.#unsent.has(id), signal);
+    }
+
+    /** Tell how many mutations wait, after each change of them. */
+    #count(): void {
+        const { size } = this.#unsent;
+        this.#instruments.log.debug("destack.outbox.counted", { "destack.outbox.waiting": size });
+        this.waiting.set(size);
     }
 
     /** Read persisted waiting and refused mutations into their signals. */
     async #refresh(): Promise<void> {
-        // read waiting and refused mutations once
+        // read the waiting mutations, telling of a change that another one replaced
         const { database } = this.#store;
         const { pending: waiting, rejected } = await this.prediction.inspect(database);
-        this.#setWaiting(waiting);
+        const isSameWaiting =
+            waiting.length === this.#unsent.size && waiting.every((id) => this.#unsent.has(id));
+        if (!isSameWaiting) {
+            this.#unsent.clear();
+            for (const id of waiting) {
+                this.#unsent.add(id);
+            }
+            this.#count();
+        }
+
+        // read the refused ones
         const refusals = rejected === 0 ? [] : await this.prediction.refused(database);
         const current = this.refusals.value;
-        const isSame =
+        const isSameRefused =
             refusals.length === current.length &&
             refusals.every((refusal, index) => refusal.id === current[index]?.id);
-        if (!isSame) {
+        if (!isSameRefused) {
             this.#instruments.log.debug("destack.outbox.listed", {
                 "destack.outbox.refusals": refusals.length,
             });
@@ -663,7 +683,7 @@ export class Outbox {
                 {
                     attributes: {
                         "destack.outbox.home": home,
-                        "destack.outbox.waiting": this.waiting.value.length,
+                        "destack.outbox.waiting": this.waiting.value,
                         "destack.mutation.id": leading.id,
                         ...Failure.attributes(failure),
                     },
@@ -707,11 +727,7 @@ export class Outbox {
         // register the waiter and check once if the mutation may have already ended before this call
         const outcome = await new Promise<dataflow.MutationState>((resolve, reject) => {
             this.#waiting.set(id, [...(this.#waiting.get(id) ?? []), { resolve, reject }]);
-            if (
-                !this.waiting.value.includes(id) &&
-                !this.#queuedAt.has(id) &&
-                !this.#pushing.has(id)
-            ) {
+            if (!this.#unsent.has(id) && !this.#queuedAt.has(id) && !this.#pushing.has(id)) {
                 void this.prediction
                     .outcomes(this.#store.database, [id])
                     .then((outcomes) => {

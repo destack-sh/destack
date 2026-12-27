@@ -30,6 +30,7 @@ import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { Duration, Identifier, present, schema, nth } from "@destack/schema";
 import { QUERY_TTL } from "../replica/shape.ts";
 import { DurableParameters } from "../replica/replica.ts";
+import { ObjectSync } from "../replica/remote.ts";
 import { definePackage } from "@destack/object";
 import { ObjectCollection, Subscription } from "@destack/object/client";
 import { Recording } from "@destack/test/scenario";
@@ -907,7 +908,8 @@ test("send changes to a home while another one fails, reporting that one once", 
 
     // go on failing for more than an hour
     await simulation.wait(world.clock.sleep(2 * 3_600_000, new AbortController().signal));
-    const { waiting, failing } = client.$sync.value.push;
+    const { value: sync } = client.$sync;
+    const { failing } = sync.push;
 
     // let it answer, and take what the world captured
     isAway = false;
@@ -919,7 +921,7 @@ test("send changes to a home while another one fails, reporting that one once", 
     expect({
         theme: await homeTheme(served.homeDatabase, id),
         answer,
-        waiting: waiting.length,
+        waiting: ObjectSync.waiting(sync),
         failing: failing?.error.message,
         reported: messages.filter((message) => message !== "the home is away"),
     }).toEqual({
@@ -2084,7 +2086,7 @@ test("show the device's connection and waiting changes in a tab", async () => {
     await tab.$ready;
     const seen = async (expected: readonly [string, number]) => {
         await expect
-            .poll(() => [tab.$sync.value.connection.status, tab.$sync.value.push.waiting.length])
+            .poll(() => [tab.$sync.value.connection.status, ObjectSync.waiting(tab.$sync.value)])
             .toEqual(expected);
     };
 
@@ -3632,7 +3634,7 @@ test("tell of a change whose pushes keep failing, until it passes or is dropped"
     await pass(2_000);
     const early = sync().failing;
     await pass(10_000);
-    expect([early, sync().failing?.error.code, sync().waiting.length]).toEqual([
+    expect([early, sync().failing?.error.code, ObjectSync.waiting(client.$sync.value)]).toEqual([
         null,
         "INTERNAL_SERVER_ERROR",
         2,
@@ -3642,12 +3644,13 @@ test("tell of a change whose pushes keep failing, until it passes or is dropped"
     const dropped = refusal(first);
     await simulation.wait(client.$dismiss(present(sync().failing, "the failing change").id));
     isBroken = false;
-    await client.$retry(present(sync().waiting[0], "the second change"));
+    const { pending } = await client.$prediction.inspect(client.$database);
+    await client.$retry(present(pending[0], "the second change"));
     await simulation.wait(second);
     expect([await dropped, await titles(database), sync()]).toEqual([
         ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "the home is broken"],
         ["Second"],
-        { waiting: [], refusals: [], failing: null },
+        { waiting: {}, refusals: [], failing: null },
     ]);
 
     // log each failed push, whose message the person does not read
@@ -3687,16 +3690,18 @@ test.for(UNDECIDED)(
         const created = client.note.create({ title: "First" });
         await created.predicted;
         await pass(10_000);
-        const { waiting, refusals } = client.$sync.value.push;
+        const { value: sync } = client.$sync;
+        const { refusals } = sync.push;
 
         // let the home answer
         isBefore = false;
-        await client.$retry(present(waiting[0], "the waiting change"));
+        const { pending } = await client.$prediction.inspect(client.$database);
+        await client.$retry(present(pending[0], "the waiting change"));
         await simulation.wait(created);
         worldTelemetry(environment).take();
 
         expect({
-            waiting: waiting.length,
+            waiting: ObjectSync.waiting(sync),
             refusals,
             stored: await titles(database),
             after: client.$sync.value.push,
@@ -3704,7 +3709,7 @@ test.for(UNDECIDED)(
             waiting: 1,
             refusals: [],
             stored: ["First"],
-            after: { waiting: [], refusals: [], failing: null },
+            after: { waiting: {}, refusals: [], failing: null },
         });
     },
 );
@@ -3756,7 +3761,7 @@ test("send a refused change again with the text it wrote", async () => {
         left: [],
         again: ["First"],
         stored: ["First"],
-        after: { waiting: [], refusals: [], failing: null },
+        after: { waiting: {}, refusals: [], failing: null },
     });
 });
 

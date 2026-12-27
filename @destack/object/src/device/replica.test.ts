@@ -94,7 +94,7 @@ import {
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { DeviceReplica } from "./index.ts";
 import { Observable } from "../client/observable.ts";
-import { ObjectConnectionState } from "../replica/remote.ts";
+import { ObjectConnectionState, ObjectSync } from "../replica/remote.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/index.ts";
 import { ChannelEnvelope, ChannelFrame, ObjectChannel } from "../replica/channel.ts";
@@ -1478,10 +1478,10 @@ test("push a change after its type became unsupported", async () => {
     // let the home answer
     answering.resolve();
     const state = async () => ({
-        waiting: nth(opened, 1).client.$sync.value.push.waiting,
+        waiting: ObjectSync.waiting(nth(opened, 1).client.$sync.value),
         home: (await connect(alice).notebook.findMany({ scope: spaceId })).map(({ name }) => name),
     });
-    await expect.poll(state).toEqual({ waiting: [], home: ["Travel"] });
+    await expect.poll(state).toEqual({ waiting: 0, home: ["Travel"] });
     expect({ queued: queued.length, shown }).toEqual({ queued: 1, shown: ["Travel"] });
 });
 
@@ -1702,14 +1702,14 @@ test("reopen a device with waiting and refused changes of another scope's type",
 
     // expect the waiting change at home, and the refused one listed with its title
     const state = async () => ({
-        waiting: client.$sync.value.push.waiting,
+        waiting: ObjectSync.waiting(client.$sync.value),
         refusals: client.$sync.value.push.refusals.map(({ title }) => title),
         home: (await home.select({ name: notebook.table.name }).from(notebook.table)).map(
             ({ name }) => name,
         ),
     });
     await expect.poll(state).toEqual({
-        waiting: [],
+        waiting: 0,
         refusals: [notebook.message("create", "failure", notebook.amount(1))],
         home: ["Travel"],
     });

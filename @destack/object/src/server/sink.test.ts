@@ -15,9 +15,11 @@ import { AccessContext, Caller, Grant, none, principal, relation } from "@destac
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
+import { Failure } from "@destack/error";
 import { present, schema } from "@destack/schema";
 import { defineObject, Shape, field, DURABLE_PUBLICATION } from "../index.ts";
 import { ObjectStore, type ObjectStoreOptions } from "./index.ts";
+import { Outbox } from "./outbox.ts";
 import { tablesOf } from "../stack/db.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -335,6 +337,30 @@ test("refuse to queue a push outside the caller's authority", async () => {
             `'write' on person '${adaId}' is forbidden: outside grant '${GRANT_ID}'`,
         ],
     ]);
+});
+
+test("wait for a change that another one replaces", async () => {
+    // queue a rename of ada, and wait until it leaves
+    const world = testSimulation().environment("test");
+    const { store, database } = await serveHome(world, { outbox: {} });
+    const outbox = present(store.outbox, "the store's outbox");
+    const rename = (name: string) => ({
+        id: RequestId.create(world),
+        calls: [person.call("update", { id: adaId, name })],
+    });
+    const [first, second] = [rename("Ada L."), rename("Ada M.")];
+    await outbox.queue(first, "first");
+    const left = outbox.left(first.id, new AbortController().signal);
+
+    // queue another one and refuse the first over the same storage
+    const other = new Outbox(store);
+    await other.queue(second, "second");
+    await other.prediction.reject(database, first.id, Failure.of(new Error("refused")));
+
+    // read both changes at once
+    await outbox.dismiss(first.id);
+    await left;
+    expect(outbox.waiting.value).toBe(1);
 });
 
 test("skip listing the requests for changes the last listing did not read", async () => {
