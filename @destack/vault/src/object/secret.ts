@@ -145,7 +145,6 @@ export const secret = defineObject(
         }),
         /** Write a generated first version of a secret without one. */
         generate: method.mutation({
-            title: t.context("action")`Generate`,
             permission: "provision",
             visibility: "installation",
             input: SecretGeneration.pick({ algorithm: true }),
@@ -153,6 +152,8 @@ export const secret = defineObject(
         /** Make a new version current, the previous one readable until its overlap ends. */
         rotate: method.mutation({
             title: t.context("action")`Rotate`,
+            success: t`${argument("objects")} rotated`,
+            failure: t`Could not rotate ${argument("objects")}`,
             icon: "refresh-cw",
             permission: "write",
             input: SecretRotation,
@@ -224,16 +225,22 @@ export const secretVersion = defineObject(
         /** Set when the version's reads end, as a rotation retires it. */
         expire: method.mutation({
             title: t.context("action")`Expire`,
+            success: t`Expiry of ${argument("objects")} changed`,
+            failure: t`Could not change the expiry of ${argument("objects")}`,
             permission: "rotate",
             input: schema.object({ expiresAt: schema.number().int() }),
         }),
         disable: method.mutation({
             title: t.context("action")`Disable`,
+            success: t`${argument("objects")} disabled`,
+            failure: t`Could not disable ${argument("objects")}`,
             icon: "power-off",
             permission: "write",
         }),
         enable: method.mutation({
             title: t.context("action")`Enable`,
+            success: t`${argument("objects")} enabled`,
+            failure: t`Could not enable ${argument("objects")}`,
             icon: "power",
             permission: "write",
         }),
@@ -243,11 +250,12 @@ export const secretVersion = defineObject(
             permission: "delete",
             question: t`Destroy ${argument("objects")}?`,
             description: t`Nothing can read its value again.`,
+            success: t`${argument("objects")} destroyed`,
+            failure: t`Could not destroy ${argument("objects")}`,
             isDestructive: true,
         }),
         /** Destroy a version's value as its secret's purge does. */
         erase: method.mutation({
-            title: t.context("action")`Erase`,
             permission: "erase",
             visibility: "package",
         }),

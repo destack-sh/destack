@@ -13,11 +13,21 @@
             "locations": ["src/object/secret.ts"],
             "translation": "De waarde kan daarna niet meer worden gelezen."
         },
+        "1bw8ihqbx0921": {
+            "source": "Could not destroy {$objects}",
+            "locations": ["src/object/secret.ts"],
+            "translation": "{$objects} kon niet worden vernietigd"
+        },
         "1ct5ulpag5omz": {
             "source": "Disable",
             "context": "action",
             "locations": ["src/object/secret.ts"],
             "translation": "Uitschakelen"
+        },
+        "1glx99xe4kl3w": {
+            "source": "Could not rotate {$objects}",
+            "locations": ["src/object/secret.ts"],
+            "translation": "{$objects} kon niet worden vernieuwd"
         },
         "1hqesvot3880q": {
             "source": [
@@ -34,6 +44,11 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Kluis"
+        },
+        "1t53s7btnoczr": {
+            "source": "Could not disable {$objects}",
+            "locations": ["src/object/secret.ts"],
+            "translation": "{$objects} kon niet worden uitgeschakeld"
         },
         "27znyait7bkc3": {
             "source": "Access",
@@ -63,17 +78,26 @@
             "locations": ["src/object/secret.ts"],
             "translation": "{$objects} vernietigen?"
         },
+        "2xmk5g8r3c048": {
+            "source": "Could not enable {$objects}",
+            "locations": ["src/object/secret.ts"],
+            "translation": "{$objects} kon niet worden ingeschakeld"
+        },
         "31am9ga9u31xm": {
             "source": "Expire",
             "context": "action",
             "locations": ["src/object/secret.ts"],
             "translation": "Laten verlopen"
         },
-        "35ghgh97hy7e5": {
-            "source": "Erase",
-            "context": "action",
+        "32by5hijdkx4g": {
+            "source": "{$objects} destroyed",
             "locations": ["src/object/secret.ts"],
-            "translation": "Wissen"
+            "translation": "{$objects} vernietigd"
+        },
+        "32xjkqv952inj": {
+            "source": "Expiry of {$objects} changed",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Vervaldatum van {$objects} gewijzigd"
         },
         "37n15f8zatrta": {
             "source": [
@@ -84,6 +108,16 @@
             ],
             "locations": ["src/object/secret.ts"],
             "translation": ".input {$count :number} .match $count one {{geheim}} * {{geheimen}}"
+        },
+        "3fvhksdfd39fo": {
+            "source": "Could not change the expiry of {$objects}",
+            "locations": ["src/object/secret.ts"],
+            "translation": "De vervaldatum van {$objects} kon niet worden gewijzigd"
+        },
+        "3hf0i1aiz3zoa": {
+            "source": "{$objects} enabled",
+            "locations": ["src/object/secret.ts"],
+            "translation": "{$objects} ingeschakeld"
         },
         "3iov19iqz1871": {
             "source": "Destroy",
@@ -96,11 +130,10 @@
             "locations": ["src/package.ts"],
             "translation": "Sla geheimen op als versleutelde versies en roteer ze zonder opnieuw te deployen."
         },
-        "48wsqp75hbye": {
-            "source": "Put",
-            "context": "action",
-            "locations": ["src/object/vault.ts"],
-            "translation": "Opslaan"
+        "3plhse2dlxxu9": {
+            "source": "{$objects} disabled",
+            "locations": ["src/object/secret.ts"],
+            "translation": "{$objects} uitgeschakeld"
         },
         "5h7hsb5yxi46": {
             "source": "Set up vaults for this space",
@@ -119,17 +152,10 @@
             "locations": ["src/object/vault.ts"],
             "translation": "Lezen"
         },
-        "u3wuxywryzd1": {
-            "source": "Remove",
-            "context": "action",
-            "locations": ["src/object/vault.ts"],
-            "translation": "Verwijderen"
-        },
-        "urt1p6i7uo4q": {
-            "source": "Generate",
-            "context": "action",
+        "rub46kkepx1y": {
+            "source": "{$objects} rotated",
             "locations": ["src/object/secret.ts"],
-            "translation": "Genereren"
+            "translation": "{$objects} vernieuwd"
         }
     }
 }

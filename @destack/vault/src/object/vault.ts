@@ -37,7 +37,6 @@ export const vault = defineObject(
         }),
         /** Put a value as the one live version of a secret of the vault, as its consumer. */
         put: method.mutation({
-            title: t.context("action")`Put`,
             permission: "write",
             visibility: "installation",
             input: schema.object({
@@ -51,7 +50,6 @@ export const vault = defineObject(
         }),
         /** Remove a secret of the vault with its versions, releasing them, if it exists. */
         remove: method.mutation({
-            title: t.context("action")`Remove`,
             permission: "write",
             visibility: "installation",
             input: schema.object({
