@@ -146,7 +146,7 @@ test("comment in threads", async () => {
     const edit = (text: string, run: string) => ({
         scope: scope.spaceId,
         id: reply.id,
-        field: "body",
+        field: "body" as const,
         edits: new TextSequence().change({ from: 0, to: 0, insert: text }, { run, offset: 0 }),
     });
     await fixture.call("bob", comment.call("edit", edit("Mostly ", "bob.edit")));
