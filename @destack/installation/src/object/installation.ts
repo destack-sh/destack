@@ -694,22 +694,22 @@ export type Installation = SelectRecord<typeof installation.table>;
 /** Which installations a read takes: the launchable ones, or those served now. */
 export type InstallationState = "launchable" | "served";
 
-/** Why a space does not serve an installation: a refusal, or waiting for its types. */
-export const ServingReason = schema.enum([
-    "Refused",
-    "WaitingForTypes",
-    "LoadFailed",
-    "StartFailed",
-]);
 /** Why a space does not serve an installation. */
-export type ServingReason = schema.Infer<typeof ServingReason>;
+export const InstallationRefusal = schema.object({
+    /** The cause: a refused, failed or waiting one. */
+    reason: schema.enum(["Refused", "WaitingForTypes", "LoadFailed", "StartFailed"]),
+    /** The cause in words. */
+    message: schema.string(),
+});
+/** Why a space does not serve an installation. */
+export type InstallationRefusal = schema.Infer<typeof InstallationRefusal>;
 
-/** What a space serves of an installation. */
-export interface Serving {
+/** What came of an installation as its space started it. */
+export interface InstallationOutcome {
     /** The revision it serves, null while it serves none. */
     readonly revisionId: Identifier<"installation-revision"> | null;
     /** Why it does not serve the revision it targets, null while it does. */
-    readonly refusal: { readonly reason: ServingReason; readonly message: string } | null;
+    readonly refusal: InstallationRefusal | null;
 }
 
 /** How an installation's package presents itself: title, icon, color, main view and places. */
@@ -977,12 +977,12 @@ export const Installation = {
     /** List the refusals a space's serving outcomes give its installations, at each change. */
     refusals(
         rows: readonly Installation[],
-        serving: ReadonlyMap<Identifier<"installation">, Serving>,
+        outcomes: ReadonlyMap<Identifier<"installation">, InstallationOutcome>,
     ): Map<Identifier<"installation">, Error> {
         return new Map(
             rows.flatMap((row) => {
                 // answer a refusal its row does not record yet
-                const outcome = serving.get(row.id);
+                const outcome = outcomes.get(row.id);
                 const refusal =
                     outcome === undefined ? undefined : Installation.refusal(row, outcome);
                 const report = Installation.served(outcome);
@@ -999,13 +999,13 @@ export const Installation = {
         store: Pick<ObjectStore, "database" | "mutate" | "principal" | "clock" | "environment">,
         spaceId: Identifier<"space">,
         rows: readonly Installation[],
-        serving: ReadonlyMap<Identifier<"installation">, Serving>,
+        outcomes: ReadonlyMap<Identifier<"installation">, InstallationOutcome>,
         signal: AbortSignal,
     ): Promise<readonly Installation[]> {
         // report each one's served revision, and why the space serves none of it
         const calls = rows.flatMap((row) => {
             // describe what the space serves of it, and skip one it records already
-            const outcome = serving.get(row.id);
+            const outcome = outcomes.get(row.id);
             const served = outcome?.revisionId ?? null;
             const report = Installation.served(outcome);
             const isRecorded =
@@ -1089,7 +1089,10 @@ export const Installation = {
     },
 
     /** Describe a serving outcome as the refusal it is, absent for a served or waiting one. */
-    refusal(installed: Pick<Installation, "desired">, { refusal }: Serving): Error | undefined {
+    refusal(
+        installed: Pick<Installation, "desired">,
+        { refusal }: InstallationOutcome,
+    ): Error | undefined {
         return refusal === null || refusal.reason === "WaitingForTypes"
             ? undefined
             : Installation.blocked(installed, refusal.message);
@@ -1283,7 +1286,7 @@ export const Installation = {
     },
 
     /** Decide the serve condition: served, waiting on types, or refused. */
-    served(outcome: Serving | undefined): Report {
+    served(outcome: InstallationOutcome | undefined): Report {
         // decide nothing for one the space has not loaded
         if (outcome === undefined) {
             return {};

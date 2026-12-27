@@ -12,8 +12,8 @@ import {
     Installation,
     type PackageRequirement,
     ObjectBindingKind,
-    type Serving,
-    type ServingReason,
+    type InstallationOutcome,
+    type InstallationRefusal,
     SPACE_PROVIDER,
     type SpaceProvider,
     StoreProvider,
@@ -243,7 +243,7 @@ interface InstallationRun {
           }
         | {
               readonly kind: "failed";
-              readonly reason: Extract<ServingReason, "LoadFailed" | "StartFailed">;
+              readonly reason: Extract<InstallationRefusal["reason"], "LoadFailed" | "StartFailed">;
               readonly error: unknown;
           };
 }
@@ -276,7 +276,10 @@ export interface SpacePartitionStart {
     refused:
         | {
               readonly keys: ReadonlySet<string>;
-              readonly refusals: ReadonlyMap<Identifier<"installation">, Serving["refusal"]>;
+              readonly refusals: ReadonlyMap<
+                  Identifier<"installation">,
+                  InstallationRefusal | null
+              >;
           }
         | undefined;
     /** The primary's installation rows, with or without a build. */
@@ -1656,7 +1659,7 @@ export class SpacePartition {
 
     /** List the installations a start serves, leaving out the refused ones. */
     static #started(
-        serving: ReadonlyMap<Identifier<"installation">, Serving>,
+        serving: ReadonlyMap<Identifier<"installation">, InstallationOutcome>,
     ): ReadonlySet<Identifier<"installation">> {
         return new Set(
             [...serving].flatMap(([id, { revisionId }]) => (revisionId === null ? [] : [id])),
@@ -1680,7 +1683,7 @@ export class SpacePartition {
     ): Promise<{
         readonly servers: readonly PackageSource[];
         readonly handlerClients: readonly HandlerClient[];
-        readonly serving: ReadonlyMap<Identifier<"installation">, Serving>;
+        readonly serving: ReadonlyMap<Identifier<"installation">, InstallationOutcome>;
     }> {
         // keep this start's runs from before, by installation, revision and image
         const { signal } = start.context;
@@ -1815,7 +1818,7 @@ export class SpacePartition {
         // collect the started servers and handler clients in installation order
         const { servers, handlerClients } = SpacePartition.#collect(started);
         const runs = new Map(earlier);
-        const serving = new Map<Identifier<"installation">, Serving>();
+        const serving = new Map<Identifier<"installation">, InstallationOutcome>();
         for (const { entry, key, connections, load, outcome } of started) {
             // close the connections of a failed run started again
             const { id: installationId } = entry.installation;
@@ -2064,7 +2067,7 @@ export class SpacePartition {
 
         // serve the set, again with the build from before in place of each refused one
         let applied: ReadonlySet<string> | undefined = this.#serving(start.installed);
-        let outcomes: Map<Identifier<"installation">, Serving>;
+        let outcomes: Map<Identifier<"installation">, InstallationOutcome>;
         let refused: readonly InstallationBuild[];
         do {
             // start the builds, the other installations' types waiting while new isolates start
@@ -2197,7 +2200,7 @@ export class SpacePartition {
     /** List the refused builds that have one served before. */
     static #replaceable(
         installed: readonly InstallationBuild[],
-        outcomes: ReadonlyMap<Identifier<"installation">, Serving>,
+        outcomes: ReadonlyMap<Identifier<"installation">, InstallationOutcome>,
     ): readonly InstallationBuild[] {
         return installed.filter(
             ({ installation: row, previous }) =>
@@ -2206,7 +2209,7 @@ export class SpacePartition {
     }
 
     /** Report whether a build started, served or refused by the store. */
-    static #hasStarted({ refusal }: Serving): boolean {
+    static #hasStarted({ refusal }: InstallationOutcome): boolean {
         return refusal?.reason !== "LoadFailed" && refusal?.reason !== "StartFailed";
     }
 
