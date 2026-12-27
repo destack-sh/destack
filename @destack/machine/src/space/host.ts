@@ -1,5 +1,6 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object/error";
+import { MachineError } from "../error/index.ts";
 import type { Health } from "@destack/object/server";
 import type { Identifier } from "@destack/schema";
 import type { SpaceStorage } from "./storage.ts";
@@ -225,7 +226,10 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
                         }
                     }
                 } catch (error) {
-                    this.#options.capture(error);
+                    // leave a space without a placement to its callers
+                    if (!MachineError.is(error, "SPACE_UNAVAILABLE")) {
+                        this.#options.capture(error);
+                    }
                 }
             }),
         );
