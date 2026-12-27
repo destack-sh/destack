@@ -45,7 +45,7 @@ import { inset } from "../position/inset.stylex.ts";
 /** The glyphs in each row of the picker's grids. */
 const COLUMNS = 10;
 
-/** The glyph each trigger size draws, one size below its tile. */
+/** The glyph each trigger size draws, one size below its button. */
 const TRIGGER_GLYPHS = { default: "sm", lg: "default", xl: "lg" } as const satisfies Record<
     string,
     GlyphSize
@@ -72,7 +72,7 @@ const styles = style.create({
         borderRadius: radius[3],
         color: color.mutedForeground,
         backgroundColor: {
-            default: color.muted,
+            default: "transparent",
             ":hover": {
                 default: null,
                 [media.hover]: color.hover,
@@ -135,15 +135,12 @@ const styles = style.create({
     tint: (fill: string) => ({
         color: fill,
     }),
-    tile: (fill: string) => ({
-        backgroundColor: fill,
-    }),
     fill: (fill: string) => ({
         backgroundColor: fill,
     }),
 });
 
-/** The tile of each trigger size, the control heights. */
+/** The size of each trigger. */
 const triggerSizes = style.create({
     default: { width: size[2], height: size[2] },
     lg: { width: size[3], height: size[3] },
@@ -198,13 +195,6 @@ class GlyphPickerState {
         return glyph !== undefined && "emoji" in glyph;
     }
 
-    /** Lay an icon's tile on its color's tint, the muted fill without a color or for an emoji. */
-    tile(): style.Styles {
-        return this.color === undefined || this.isEmoji
-            ? undefined
-            : styles.tile(swatches[this.color].tint);
-    }
-
     /** Tint an icon by its color, the text's color without one. */
     tint(): style.Styles {
         return this.color === undefined ? undefined : styles.tint(swatches[this.color].mark);
@@ -244,14 +234,14 @@ export function GlyphPicker(properties: GlyphPickerProperties): JSX.Element {
     );
 }
 
-/** Render the tile that shows the glyph in its color and opens the picker. */
+/** Render the button that shows the glyph in its color and opens the picker. */
 export function GlyphPickerTrigger(
     properties: ElementProperties & {
-        /** How large the tile draws, the default beside a form's other inputs. */
+        /** How large the button draws, the default beside a form's other inputs. */
         readonly size?: GlyphPickerTriggerSize | undefined;
     },
 ): JSX.Element {
-    // draw the glyph one size below its tile
+    // draw the glyph one size below its button
     const picker = useGlyphPicker();
     const locale = useLocale();
     const drawn = () => properties.size ?? "default";
@@ -261,7 +251,7 @@ export function GlyphPickerTrigger(
         <PopoverTrigger
             {...rest}
             aria-label={locale().render(t.context("action")`Change icon`)}
-            xstyle={[styles.trigger, triggerSizes[drawn()], picker.tile(), properties.xstyle]}
+            xstyle={[styles.trigger, triggerSizes[drawn()], properties.xstyle]}
         >
             <Show when={picker.glyph} fallback={<Icon icon="shapes" />}>
                 {(glyph) => (

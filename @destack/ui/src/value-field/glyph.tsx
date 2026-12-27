@@ -1,4 +1,8 @@
+import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
+import { media } from "@destack/style/media.stylex";
+import { swatches } from "@destack/theme/swatch";
+import { color } from "@destack/theme/tokens.stylex";
 import { Icon, PresentableField } from "@destack/object";
 import { SchemaReference } from "@destack/schema";
 import type { Upload } from "@destack/object/client";
@@ -22,6 +26,19 @@ import { Popover } from "../popover/index.ts";
 import { FormContext } from "../form/index.ts";
 import { FilesContext, type ObjectFiles } from "./file.tsx";
 import type { ValueInputProperties } from "./value-field.tsx";
+
+/** The styles of an icon's input. */
+const styles = style.create({
+    tile: {
+        backgroundColor: {
+            default: color.muted,
+            ":hover": { default: null, [media.hover]: color.hover },
+        },
+    },
+    tint: (fill: string) => ({
+        backgroundColor: fill,
+    }),
+});
 
 /** The properties of an icon's input, with the color of its icons where it offers one. */
 export interface GlyphInputProperties extends ValueInputProperties {
@@ -116,7 +133,14 @@ export function useGlyphInput(properties: GlyphInputProperties): GlyphInputState
 
 /** Render the input of an object's icon: an emoji, an icon, or an image a form sends. */
 export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
+    // tint the tile of an icon with a color
     const input = useGlyphInput(properties);
+    const tile = () => {
+        const glyph = input.glyph();
+        const hue = glyph !== undefined && "emoji" in glyph ? undefined : properties.color;
+
+        return hue === undefined ? styles.tile : styles.tint(swatches[hue].tint);
+    };
 
     return (
         <GlyphPicker
@@ -127,7 +151,7 @@ export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
             onImage={input.image}
         >
             <Popover>
-                <GlyphPickerTrigger size={properties.size} />
+                <GlyphPickerTrigger size={properties.size} xstyle={tile()} />
                 <GlyphPickerContent>
                     <GlyphPickerTabs />
                 </GlyphPickerContent>

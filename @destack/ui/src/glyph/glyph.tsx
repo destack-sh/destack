@@ -5,7 +5,7 @@ import * as style from "@destack/style";
 import { IconName } from "@destack/icon";
 import { canonicalize } from "@destack/schema";
 import { Icon } from "@destack/ui/icon";
-import { color, radius, size } from "@destack/theme/tokens.stylex";
+import { radius, size } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
 import {
     type ComponentProperties,
@@ -78,7 +78,6 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "center",
         lineHeight: 1,
-        color: color.foreground,
         userSelect: "none",
     },
     image: {

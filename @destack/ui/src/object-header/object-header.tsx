@@ -103,10 +103,6 @@ const styles = style.create({
     // set the icon bare on the page, as a document's, its glyph in the title's column
     icon: {
         marginInlineStart: `calc((${icon.xl} - ${size[3]}) / 2)`,
-        backgroundColor: {
-            default: "transparent",
-            ":hover": { default: null, [media.hover]: color.hover },
-        },
     },
     add: {
         color: color.mutedForeground,
