@@ -706,6 +706,25 @@ test("match the chain's rows exactly", async () => {
     });
 });
 
+test("explain the roles that give a permission through another one", async () => {
+    // explain deleting a node, which whoever may write it may do, to a visitor
+    const fixture = await openFixture();
+    onTestFinished(() => fixture.close());
+    const { database, authorizer } = fixture;
+    const visitor = AccessContext.of(Caller.anonymous(), NOW);
+    const { isAllowed, relations, roles } = await authorizer.explain(
+        database.snapshot(),
+        { ...node.permission("write"), name: "delete" },
+        node.reference("personal", "c"),
+        await authorizer.resolve(database.snapshot(), "personal", visitor),
+    );
+    expect({ isAllowed, relations, roles }).toEqual({
+        isAllowed: false,
+        relations: ["owner", "editor", "subtree-editor"],
+        roles: ["Owner", "Editor"],
+    });
+});
+
 test("explain grants", async () => {
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());

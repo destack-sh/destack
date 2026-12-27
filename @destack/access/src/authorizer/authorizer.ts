@@ -1310,8 +1310,9 @@ export class Authorizer {
         const check = new Check(this, snapshot, access);
         const { isAllowed, grants } = await check.explain(permission, found, mapping);
 
-        // read the names of the caller's roles and of those giving the permission
-        const giving = access.roles(permission).toSorted();
+        // read the names of the caller's roles and of those giving the permission or one it includes
+        const { permissions } = this.schema.graph.union(permission);
+        const giving = [...new Set(permissions.flatMap((each) => access.roles(each)))].toSorted();
         const own = grants.flatMap(({ kind, name }) => (kind === "role" ? [name] : []));
         const ids = new Set([...own, ...giving]);
         const rows = await snapshot.select(
