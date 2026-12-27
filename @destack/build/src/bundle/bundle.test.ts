@@ -140,7 +140,7 @@ async function stored(
                   ? { id: found(IDS, fixture.name), name: fixture.name, version: fixture.version }
                   : { name: fixture.name, version: fixture.version, integrity: "sha512-test" },
         outputs: { [runtime]: output },
-        requires: Object.fromEntries(fixture.imports.map((name) => [name, "^1.0.0"])),
+        requires: Object.fromEntries(fixture.imports.map((name) => [name, ">=1.0.0"])),
     });
 
     // store it from memory
@@ -286,9 +286,9 @@ test("digest the bundle's manifest beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleManifest), crypto)).toEqual({
-        format: "destack.build.bundle/4",
+        format: "destack.build.bundle/5",
         oldest: 4,
-        digest: "1846910a794405ad66daeb221ef0011f8e9be82bdcdfc818d91ebf04432c4626",
+        digest: "dfb101801504ff234e4c974003189c964e9454715c2c3d9f8245806e98aa7082",
     });
 });
 
@@ -958,7 +958,7 @@ test("refuse bundles of another link or format as unsupported", async () => {
         [
             "NOT_IMPLEMENTED",
             "BUNDLE_UNSUPPORTED",
-            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/4'`,
+            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/5'`,
         ],
     ]);
 });

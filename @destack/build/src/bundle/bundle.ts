@@ -1,4 +1,5 @@
-import { OriginPath, PackageModule, PackageRole } from "@destack/package";
+import { Catalog } from "@destack/locale";
+import { OriginPath, PackageId, PackageModule, PackageRole } from "@destack/package";
 import { MediaType } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
 import {
@@ -8,6 +9,7 @@ import {
     BuildManifest,
     type BuildReader,
     parseImports,
+    CATALOG_DIRECTORY,
 } from "@destack/package/manifest";
 import { canonicalize, Digest, type DigestCrypto, Format, present, schema } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
@@ -18,7 +20,7 @@ import type { BuildStore } from "../store/store.ts";
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 
 /** The format of a bundle's manifest, raised when its shape changes. */
-export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 4, oldest: 4 });
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 5, oldest: 4 });
 
 /**
  * Cloudflare's 64 MiB limit on a Worker's uncompressed code.
@@ -28,7 +30,7 @@ export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 4
 const WORKER_LIMIT = 67_108_864;
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 26;
+export const LINK_CACHE_KEY = 28;
 
 /** A pure re-export facade chunk with no top-level state, safe to inline into a host module. */
 const REEXPORT_FACADE =
@@ -100,6 +102,7 @@ export const BuildBundleManifest = schema.object({
             dynamicImports: schema.array(Digest),
             hostImports: schema.array(schema.string()).exactOptional(),
             dynamicHostImports: schema.array(schema.string()).exactOptional(),
+            packages: schema.array(PackageId).exactOptional(),
             assets: schema.array(schema.string()),
         }),
     ),
@@ -233,6 +236,7 @@ export class BuildBundle {
                     dynamicImports: each.dynamicImports.map(key),
                     hostImports: each.hostImports,
                     dynamicHostImports: each.dynamicHostImports,
+                    packages: each.packages,
                     assets: each.assets,
                 },
             ]),
@@ -352,6 +356,11 @@ export class BuildBundle {
     /** Read the path of an asset an origin publishes by name below its asset path. */
     static published(name: string): string {
         return `${PUBLISHED_DIRECTORY}/${name}`;
+    }
+
+    /** Read the bundle path of a package's catalog. */
+    static catalog({ package: packageId, locale }: Pick<Catalog, "package" | "locale">): string {
+        return `${CATALOG_DIRECTORY}/${packageId}/${locale}.json`;
     }
 
     /** Read the bundle path of the host module that re-exports a specifier. */
@@ -826,6 +835,27 @@ export class BuildBundle {
         return [...new Set([...chunks, ...exported.stylesheets, ...exported.assets, ...host])];
     }
 
+    /** List the catalogs of the packages whose code an export loads. */
+    catalogs(key: string): Pick<Catalog, "package" | "locale">[] {
+        // take the packages of the chunks it reaches
+        const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
+        const { chunks: reached } = this.#reach(exported.chunk, "all");
+        const packages = new Set(
+            [...reached].flatMap(([digest, bundle]) => bundle.chunks.get(digest)?.packages ?? []),
+        );
+
+        // list the catalogs the bundle and its host publish of them
+        return this.stack().flatMap((bundle) =>
+            [...bundle.assets.keys()].flatMap((path) => {
+                const { dependency, locale } = Catalog.at(path) ?? {};
+
+                return dependency === undefined || locale === undefined || !packages.has(dependency)
+                    ? []
+                    : [{ package: dependency, locale }];
+            }),
+        );
+    }
+
     /** Read an export's modules by file name: its chunks and the host modules it imports. */
     async modules(key: string): Promise<Map<string, string>> {
         // read the code of each chunk the export imports, from its bundle
@@ -1004,7 +1034,15 @@ export class BuildBundle {
 
     /** Key digested chunks by their digests. */
     static chunked(digested: ReadonlyMap<string, DigestedChunk>): BuildBundleContent["chunks"] {
-        return new Map([...digested.values()].map(({ digest, ...chunk }) => [digest, chunk]));
+        const chunks = new Map<Digest, ChunkContent>();
+        for (const { digest, ...chunk } of digested.values()) {
+            // join the packages of chunks with the same code
+            const known = chunks.get(digest)?.packages ?? [];
+            const packages = [...new Set([...known, ...(chunk.packages ?? [])])].toSorted();
+            chunks.set(digest, { ...chunk, packages });
+        }
+
+        return chunks;
     }
 
     /** Digest chunks and rewrite their imports. */
@@ -1012,6 +1050,7 @@ export class BuildBundle {
         files: readonly {
             readonly fileName: string;
             readonly code: string;
+            readonly packages: readonly PackageId[];
         }[],
         isHosted: (specifier: string) => boolean,
         crypto: DigestCrypto,
@@ -1143,6 +1182,7 @@ export class BuildBundle {
                 dynamicImports: imported("dynamic"),
                 hostImports: hosted("static"),
                 dynamicHostImports: hosted("dynamic"),
+                packages: each.file.packages,
                 assets: [...new Set(each.assets)].toSorted(),
             });
         }
@@ -1170,6 +1210,9 @@ export class BuildBundle {
                         ...(each.dynamicHostImports === undefined
                             ? {}
                             : { dynamicHostImports: [...each.dynamicHostImports] }),
+                        ...(each.packages === undefined || each.packages.length === 0
+                            ? {}
+                            : { packages: [...each.packages] }),
                         assets: [...each.assets],
                     },
                 ]),
@@ -1205,6 +1248,8 @@ export interface Chunk<Value extends string> {
     readonly hostImports?: readonly string[] | undefined;
     /** The host specifiers it imports dynamically, absent in legacy v2 manifests. */
     readonly dynamicHostImports?: readonly string[] | undefined;
+    /** The packages whose catalogs translate its messages, absent without one. */
+    readonly packages?: readonly PackageId[] | undefined;
     /** The bundle paths of the files its code loads by URL: copied files and published assets. */
     readonly assets: readonly string[];
 }

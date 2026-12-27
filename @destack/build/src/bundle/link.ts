@@ -1,7 +1,13 @@
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { type OutputChunk, type Plugin, rolldown } from "rolldown";
-import { DependencyName, PackageModule, SideEffects, OriginPath } from "@destack/package";
+import {
+    DependencyName,
+    type PackageId,
+    PackageModule,
+    SideEffects,
+    OriginPath,
+} from "@destack/package";
 import { isHostModule, isRuntimeModule } from "@destack/package/bun";
 import {
     BuildImage,
@@ -14,6 +20,8 @@ import {
     ViewDescription,
     type BuildReader,
 } from "@destack/package/manifest";
+import { Catalog } from "@destack/locale";
+import type { PackageFile } from "@destack/package/file";
 import { children } from "@destack/package/vite";
 import type { BundleMode } from "@destack/package/build";
 import { canonicalize, Digest, found, nth, Ordinal, present } from "@destack/schema";
@@ -416,6 +424,49 @@ class BuildLink {
         return directory === undefined ? undefined : path.slice(directory.length);
     }
 
+    /** List a build's own catalogs a browser link publishes, by bundle path. */
+    async #catalogs(build: Digest): Promise<Map<string, PackageFile>> {
+        // publish the catalogs of Destack packages to pages alone
+        const reader = await this.read(build);
+        if (this.runtime !== "browser" || !BuildManifest.isPackage(reader.manifest)) {
+            return new Map();
+        }
+
+        // take its own, and a root's of the unpublished dependencies it bundles
+        const { id } = reader.manifest.package;
+        const isRoot = this.members.some((member) => member.root === build);
+        const catalogs = (await reader.files()).flatMap((file) => {
+            // leave out other files
+            const at = Catalog.at(file.path);
+            if (at === undefined || (at.dependency !== undefined && !isRoot)) {
+                return [];
+            }
+
+            // write its path below its package
+            const { dependency = id, locale } = at;
+
+            return [[BuildBundle.catalog({ package: dependency, locale }), file] as const];
+        });
+
+        return new Map(catalogs);
+    }
+
+    /** List the packages whose catalogs translate the modules of a chunk. */
+    async #packages(chunk: OutputChunk, resolution: ModuleResolution): Promise<PackageId[]> {
+        // find the builds of its modules
+        const builds = new Set(
+            chunk.moduleIds.flatMap((id) => resolution.locate(BuildLink.#url(id))?.build ?? []),
+        );
+
+        // take the packages of the catalogs each publishes
+        const listed = await Promise.all([...builds].map((build) => this.#catalogs(build)));
+        const packages = listed.flatMap((catalogs) =>
+            [...catalogs.keys()].flatMap((path) => Catalog.at(path)?.dependency ?? []),
+        );
+
+        return [...new Set(packages)];
+    }
+
     /** Digest a build's code for a runtime. */
     static async #code(
         reader: BuildReader,
@@ -472,6 +523,13 @@ class BuildLink {
             .map(({ package: { name, version } }) => `${name}@${version}`)
             .toSorted((left, right) => Ordinal.compare(left, right));
 
+        // take the catalogs a browser link publishes
+        const builds = [...this.#ids.keys()].filter((build) => !this.#hostedBuilds.has(build));
+        const listed = await Promise.all(builds.map((build) => this.#catalogs(build)));
+        const catalogs = Object.fromEntries(
+            listed.flatMap((each) => [...each].map(([path, { digest }]) => [path, digest])),
+        );
+
         // digest it with how it links the engine
         return await Digest.json(
             {
@@ -481,6 +539,7 @@ class BuildLink {
                 linkage: this.linkage,
                 hosted: [...this.hosted].toSorted((left, right) => Ordinal.compare(left, right)),
                 read,
+                catalogs,
                 ...(this.linkage === "static" ? { versions } : {}),
             },
             this.store.environment.crypto,
@@ -637,12 +696,18 @@ class BuildLink {
             );
             const outputs = generated.output.filter((file) => file.type === "chunk");
 
+            // find the packages whose catalogs translate each chunk
+            const translated = await Promise.all(
+                outputs.map((chunk) => this.#packages(chunk, resolution)),
+            );
+
             // digest the chunks
             const digested = await scope.span("destack.build.link.address", {}, () =>
                 BuildBundle.address(
-                    outputs.map((chunk) => ({
+                    outputs.map((chunk, index) => ({
                         fileName: chunk.fileName,
                         code: chunk.code,
+                        packages: nth(translated, index),
                     })),
                     isExternal,
                     crypto,
@@ -717,7 +782,7 @@ class BuildLink {
         }
     }
 
-    /** Read the assets the link's builds publish by name, leaving the host's. */
+    /** Read the assets and catalogs the link's builds publish by name, leaving the host's. */
     async #published(): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
         // read each own build's published assets
         const published = new Map<
@@ -738,7 +803,11 @@ class BuildLink {
                     ? []
                     : [{ file, path: BuildBundle.published(file.path.slice(directory.length)) }];
             });
-            for (const { file, path } of assets) {
+            const catalogs = [...(await this.#catalogs(build))].map(([path, file]) => ({
+                file,
+                path,
+            }));
+            for (const { file, path } of [...assets, ...catalogs]) {
                 // take each asset once by its name, refusing two assets of one name
                 const known = published.get(path);
                 if (known !== undefined && known.digest !== file.digest) {
