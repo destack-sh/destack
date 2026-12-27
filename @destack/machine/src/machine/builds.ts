@@ -44,10 +44,10 @@ import { MachineError } from "../error/index.ts";
 import { findOwnerHome } from "./registry.ts";
 
 /** The declarations of images a machine keeps, the least recently used dropped first. */
-const DECLARED_IMAGES = 64;
+const DECLARED_IMAGES = 16;
 
 /** The dependency build resolutions kept per machine, least recently used dropped first. */
-const RESOLVED_DEPENDENCIES = 256;
+const RESOLVED_DEPENDENCIES = 64;
 
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
@@ -74,7 +74,7 @@ interface BuildImageObjects {
 
 /** Cached immutable metadata of one build image digest. */
 class BuildImageEntry {
-    /** The image's non-builtin object descriptions and root package, loaded once. */
+    /** The image's non-builtin object descriptions while being read, joining concurrent reads. */
     #objects: Promise<BuildImageObjects> | undefined;
     /** The image's required space settings, loaded once. */
     #requiredSettings: Promise<readonly Setting[]> | undefined;
@@ -82,20 +82,19 @@ class BuildImageEntry {
     #revision: Promise<BuildImageRevision> | undefined;
     /** The image's installable dependencies, resolved once. */
     #dependencies: Promise<PackageBuild[]> | undefined;
-    /** The image's opened root build reader, loaded once. */
+    /** The image's root build reader while opening, joining concurrent opens. */
     #root: Promise<BuildReader> | undefined;
-    /** The image's opened dependency build readers, loaded once. */
+    /** The image's dependency build readers while opening, joining concurrent opens. */
     #readers: Promise<readonly BuildReader[]> | undefined;
     /** The digest of the image linked to the machine's platform, computed once. */
     #link: Promise<Digest> | undefined;
     /** The image's import maps by runtime and base URL, computed once. */
     readonly #maps = new Map<string, Promise<ImportMap>>();
 
-    /** Load the image's non-builtin object descriptions and root package once. */
+    /** Load an image's non-builtin object descriptions, joining a read in flight. */
     objects(read: () => Promise<BuildImageObjects>): Promise<BuildImageObjects> {
-        this.#objects ??= read().catch((error: unknown) => {
+        this.#objects ??= read().finally(() => {
             this.#objects = undefined;
-            throw error;
         });
 
         return this.#objects;
@@ -130,21 +129,19 @@ class BuildImageEntry {
         return this.#dependencies;
     }
 
-    /** Open the image's root build reader once. */
+    /** Open the image's root build reader, joining an open in flight. */
     root(read: () => Promise<BuildReader>): Promise<BuildReader> {
-        this.#root ??= read().catch((error: unknown) => {
+        this.#root ??= read().finally(() => {
             this.#root = undefined;
-            throw error;
         });
 
         return this.#root;
     }
 
-    /** Open the image's dependency build readers once. */
+    /** Open the image's dependency build readers, joining an open in flight. */
     readers(read: () => Promise<readonly BuildReader[]>): Promise<readonly BuildReader[]> {
-        this.#readers ??= read().catch((error: unknown) => {
+        this.#readers ??= read().finally(() => {
             this.#readers = undefined;
-            throw error;
         });
 
         return this.#readers;
