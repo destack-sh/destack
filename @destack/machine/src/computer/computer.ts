@@ -417,8 +417,8 @@ export class Computer implements AsyncDisposable {
                     machineId,
                     state.device,
                     {
-                        verify: (request, audience, space) =>
-                            machine.verify(request, audience, space),
+                        verify: (request, audience, partition, resource) =>
+                            machine.verify(request, audience, partition, resource),
                         requirePeerActive: (caller, signal) =>
                             machine.requirePeerActive(caller, signal),
                         space: (id) => machine.space(id),

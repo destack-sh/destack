@@ -1,6 +1,11 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
-import { type ConsentRequest, GRANT_DETAIL, OAuthError } from "@destack/account/authentication";
+import {
+    type ConsentRequest,
+    GRANT_DETAIL,
+    OAuthError,
+    TokenResponse,
+} from "@destack/account/authentication";
 import { Issuer } from "@destack/account/client";
 import { ACCESS_TOKEN_TYPE } from "@destack/account/oauth";
 import { TestBrowser, type TestPerson } from "@destack/account/test";
@@ -13,7 +18,7 @@ import {
     principal,
     Role,
 } from "@destack/access";
-import { type PartitionId, TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
+import { type PartitionId, Pkce, TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { Failure } from "@destack/error";
 import {
     PackageMount,
@@ -37,6 +42,7 @@ import { eq } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { OriginPath, PackageId } from "@destack/package";
 import { Digest, Identifier, type JsonObject, nth, present, schema } from "@destack/schema";
+import { MCP_PROTECTED_RESOURCE_PATH } from "@destack/mcp/http";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
@@ -295,6 +301,82 @@ test("give a foreign Home a token of its own space alone", async () => {
         home: "CLIENT_INVALID",
         own: "done",
     });
+});
+
+/** The address a space's MCP endpoint takes tokens for (RFC 9728). */
+const ProtectedResource = schema.looseObject({ resource: schema.url() });
+
+test("take a token toward a space's MCP endpoint in that space alone", async () => {
+    // serve two spaces of the owner, and register a program as their client
+    const home = await openHome();
+    const opened = await openWork(home);
+    const { world } = opened.computer;
+    const { universe, owner } = world;
+    const environment = world.simulation.environment("browser");
+    const send = (request: Request) => environment.network.fetch(request);
+    const described = await opened.computer.computer.fetch(
+        new Request(`${await spaceOriginOf(opened)}${MCP_PROTECTED_RESOURCE_PATH}`),
+    );
+    const { resource } = ProtectedResource.parse(await described.json());
+    const clientId = Identifier.create("client", environment);
+    const redirectUri = "http://127.0.0.1:53682/callback";
+
+    // authorize it toward the space's endpoint as the owner
+    const { issuer: address } = TEST_UNIVERSE;
+    const verifier = Pkce.verifier(environment.random);
+    const query = new URLSearchParams({
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        scope: "offline_access",
+        resource,
+        code_challenge: await Pkce.challenge(verifier, environment.crypto),
+        code_challenge_method: "S256",
+    });
+    const callback = await universe.approve(
+        `${address}/oauth2/authorize?${query.toString()}`,
+        owner,
+    );
+    const code = present(new URL(callback).searchParams.get("code"), "the code");
+    const token = async (form: Record<string, string>) => {
+        const body = new URLSearchParams({ client_id: clientId, resource, ...form });
+        const answer = await send(new Request(`${address}/oauth2/token`, { method: "POST", body }));
+
+        return TokenResponse.parse(await answer.json());
+    };
+    const redeemed = await token({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+    });
+    const renewed = await token({
+        grant_type: "refresh_token",
+        refresh_token: present(redeemed.refresh_token, "the refresh token"),
+    });
+
+    // list the tools of the space with each token, and those of the owner's home
+    const list = async (endpoint: string, bearer: string) => {
+        const { computer } = endpoint === resource ? opened : home;
+        const answer = await computer.computer.fetch(
+            new Request(endpoint, {
+                method: "POST",
+                headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+                body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+            }),
+        );
+        await answer.body?.cancel();
+
+        return answer.status;
+    };
+    const other = `${await spaceOriginOf(home)}/mcp`;
+
+    // expect the space alone to take them
+    expect({
+        redeemed: await list(resource, redeemed.access_token),
+        renewed: await list(resource, renewed.access_token),
+        other: await list(other, redeemed.access_token),
+    }).toEqual({ redeemed: 200, renewed: 200, other: 401 });
 });
 
 /** Open a space's Home as a person in their browser, up to a page of it or of the universe. */
