@@ -636,8 +636,6 @@ export class ObjectStore {
         /** The jobs. */
         readonly set: ControllerSet;
     }[] = [];
-    /** Cached declarations of each content-addressed build, read once per digest. */
-    readonly #buildDeclarations = new Map<Digest, Promise<readonly graph.Declaration[]>>();
     /** Cached distinct object types each build declares actions on, computed once per digest. */
     readonly #buildActionTargets = new Map<Digest, Promise<ObjectTypeReference[]>>();
     /** The distinct declaration kinds each content-addressed build contains, cached by digest. */
@@ -1484,25 +1482,11 @@ export class ObjectStore {
         return builds;
     }
 
-    /** Read all declarations of one content-addressed build, cached per digest. */
-    #readBuildDeclarations(
-        build: Digest,
-        reader: BuildReader,
-    ): Promise<readonly graph.Declaration[]> {
-        let cached = this.#buildDeclarations.get(build);
-        if (cached === undefined) {
-            cached = reader.declarations();
-            this.#buildDeclarations.set(build, cached);
-        }
-
-        return cached;
-    }
-
     /** List the distinct object types a build declares actions on, cached per digest. */
     #actionTargets(build: Digest, reader: BuildReader): Promise<ObjectTypeReference[]> {
         let cached = this.#buildActionTargets.get(build);
         if (cached === undefined) {
-            cached = this.#readBuildDeclarations(build, reader).then((declarations) => {
+            cached = reader.declarations().then((declarations) => {
                 // extract distinct target object types from declared actions
                 const targets = new Map<string, ObjectTypeReference>();
                 for (const declared of ACTION_KIND.select(declarations)) {
@@ -1528,7 +1512,7 @@ export class ObjectStore {
     ): Promise<{ readonly kindPackageId: PackageId; readonly kind: string }[]> {
         let cached = this.#buildDeclarationKinds.get(build);
         if (cached === undefined) {
-            cached = this.#readBuildDeclarations(build, reader).then((declarations) => {
+            cached = reader.declarations().then((declarations) => {
                 // extract distinct declaration kind identities from the build's declarations
                 const kinds = new Map<
                     string,
@@ -1924,7 +1908,7 @@ export class ObjectStore {
         }
 
         // keep its declarations of the kind
-        const declarations = await this.#readBuildDeclarations(build, reader);
+        const declarations = await reader.declarations();
 
         return declarations.filter(
             (declared) =>
