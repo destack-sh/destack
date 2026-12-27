@@ -32,11 +32,12 @@ test("count statements and waits", async () => {
     );
     await database.select().from(note);
 
-    // count each signal's records over the work, leaving out the seconds, which vary
+    // count each signal's records over the work, leaving out seconds and bytes
     const grown: Record<string, number> = {};
     for (const [key, value] of Object.entries(await telemetry.counts())) {
         const growth = value - (before[key] ?? 0);
-        if (!key.includes(".seconds") && growth !== 0) {
+        const isCount = !key.includes(".seconds") && key !== "destack.cache.weight";
+        if (isCount && growth !== 0) {
             grown[key] = growth;
         }
     }
