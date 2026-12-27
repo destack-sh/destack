@@ -48,6 +48,7 @@ import {
     HandlerClient,
     InstallationBinding,
     InstallationMount,
+    OBJECT_KIND,
     ObjectDescription,
     type Package,
     PackageDescription,
@@ -210,7 +211,7 @@ export interface InstallationBuild {
     readonly revisionId: Identifier<"installation-revision">;
     /** The image the machine runs. */
     readonly image: Digest;
-    /** The declarations of the build the machine runs. */
+    /** The declarations of the build the machine runs, without its object types. */
     readonly declarations: graph.Declaration[];
     /** The build served before, which serves while this one is refused. */
     readonly previous: InstallationBuild | undefined;
@@ -2406,13 +2407,15 @@ export class SpacePartition {
                         return [[revision.id, { image, declarations: kept.declarations }] as const];
                     }
 
-                    // read its declarations, failing this installation alone
+                    // read its declarations without its object types, failing this installation alone
                     try {
                         const reader = await open(installed.packageId, image);
                         if (reader === undefined) {
                             return [];
                         }
-                        const declarations = await reader.declarations();
+                        const declarations = (await reader.declarations()).filter(
+                            (each) => !OBJECT_KIND.has(each),
+                        );
 
                         return [[revision.id, { image, declarations }] as const];
                     } catch (error) {
@@ -2581,9 +2584,12 @@ export class SpacePartition {
             const views =
                 load.kind === "host" ? this.#startViews(image, context, run.context) : undefined;
 
+            // read its object types too, which the store serves by its handlers
+            const reader = await this.root(row.packageId, image);
+
             return {
                 kind: "client",
-                client: this.#handlerClient(row, context, declarations),
+                client: this.#handlerClient(row, context, await reader.declarations()),
                 views,
             };
         }
