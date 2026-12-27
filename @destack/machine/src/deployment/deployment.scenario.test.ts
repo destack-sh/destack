@@ -1,5 +1,6 @@
 import installationPackage from "@destack/installation/package";
 import { installation } from "@destack/installation/object";
+import type { Runtime } from "../runtime/runtime.ts";
 import {
     defineObject,
     field,
@@ -19,6 +20,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { testIdentity } from "@destack/object/test";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, vi } from "@destack/test";
+import { MachineError } from "../error/index.ts";
 import type { DatabaseConnection } from "@destack/db/database";
 import { type Identifier, nth, present, schema } from "@destack/schema";
 import { principal, relation, through } from "@destack/access";
@@ -512,6 +514,60 @@ function serving(types: readonly Declaration[]): Declaration[] {
 
     return [...types, { ...served, description: { ...served.description, objects } }];
 }
+
+/** Install a release of a publisher, and read which accounts its runs are separated by. */
+async function openRelease() {
+    const { fixture, runtime } = await openSpace(TestRuntime);
+    const { crypto } = fixture.environment;
+    const released = await notesBuild([main], crypto, {}, ["main"], {}, "2027.1.0");
+    const id = await fixture.install(released);
+    const [subpath] = nth(Object.entries(await released.exports("bun")), 0);
+    const served: Runtime = runtime;
+    const partition = await fixture.space;
+    const run = async (account: string) =>
+        await partition.runExport(ids.package, { subpath, name: "list" }, [], {}, account);
+    const separated = async () => {
+        const running = vi.spyOn(served, "run").mockResolvedValue(null);
+        for (const account of ["ada", "ben"]) {
+            await run(account);
+        }
+        const accounts = running.mock.calls.map((called) => called[5]);
+        running.mockRestore();
+
+        return accounts;
+    };
+
+    return { fixture, id, served, run, separated };
+}
+
+test("share the isolate of a publisher's release alone", async () => {
+    // run the publisher's release, then a build of the space's own with its name and version
+    const { fixture, id, separated } = await openRelease();
+    const released = await separated();
+    const declared = [main, noteType({ body: field.string() })];
+    const { crypto } = fixture.environment;
+    const own = await notesBuild(declared, crypto, {}, ["main"], {}, "2027.1.0");
+    await submitRevision(fixture, id, own);
+    await fixture.approve(id);
+    await fixture.settle();
+    expect({ released, own: await separated() }).toEqual({
+        released: [null, null],
+        own: ["ada", "ben"],
+    });
+});
+
+test("leave the shared isolates of a package after one ended", async () => {
+    // end the isolate of one account, and run every account of the space apart after it
+    const { served, run, separated } = await openRelease();
+    const ended = MachineError.of("ISOLATE_UNAVAILABLE", "isolate is unavailable: ended");
+    const running = vi.spyOn(served, "run").mockRejectedValue(ended);
+    const [, reason] = await refusal(run("ada"));
+    running.mockRestore();
+    expect({ reason, after: await separated() }).toEqual({
+        reason: "ISOLATE_UNAVAILABLE",
+        after: ["ada", "ben"],
+    });
+});
 
 test("serve the earlier revision of a release the store refuses", async () => {
     // run the first release of notes

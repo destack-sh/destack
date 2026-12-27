@@ -326,6 +326,8 @@ export class SpacePartition {
     readonly builds: BuildStore;
     /** The images pulled into the machine's builds or pulling, by image. */
     readonly #pulled = new Map<Digest, Promise<BuildImage>>();
+    /** The packages whose runs share no isolate with other spaces, as a shared one ended. */
+    readonly #unshared = new Set<PackageId>();
     /** Number of active in-flight requests/calls on this partition. */
     #inFlight = 0;
     /** Whether the space serves every installation at its revision, and why not. */
@@ -1200,6 +1202,7 @@ export class SpacePartition {
         { subpath, name }: ExportReference,
         input: readonly JsonValue[],
         imports: Readonly<Record<string, RunImport>>,
+        account: string,
     ): Promise<JsonValue> {
         // find the package's build, refusing one the space does not run
         const snapshot = this.database.snapshot();
@@ -1212,13 +1215,31 @@ export class SpacePartition {
             );
         }
 
-        return await this.runBuildExport(
-            image,
-            await this.root(packageId, image),
-            { subpath, name },
-            input,
-            imports,
-        );
+        // share the isolate of a publisher's release, and separate the accounts in any other build
+        const isShared =
+            !this.#unshared.has(packageId) &&
+            (await this.machine.cache.isPublished(packageId, image));
+        const reader = await this.root(packageId, image);
+        try {
+            return await this.runBuildExport(
+                image,
+                reader,
+                { subpath, name },
+                input,
+                imports,
+                isShared ? null : account,
+            );
+        } catch (error) {
+            // leave the shared isolates of a package after one ended, as this space may be the cause
+            if (isShared && MachineError.is(error, "ISOLATE_UNAVAILABLE")) {
+                this.#unshared.add(packageId);
+                this.machine.scope.log.warn("destack.isolate.ended", {
+                    "destack.space.id": this.id,
+                    "destack.package.id": packageId,
+                });
+            }
+            throw error;
+        }
     }
 
     /** Run an export of an image's build once, on the machine's preferred runtime. */
@@ -1228,6 +1249,7 @@ export class SpacePartition {
         { subpath, name }: ExportReference,
         input: readonly JsonValue[],
         imports: Readonly<Record<string, RunImport>>,
+        account: string | null,
     ): Promise<JsonValue> {
         // find the module of the export on the runtime
         const [preferred] = this.machine.runtimes;
@@ -1237,7 +1259,7 @@ export class SpacePartition {
             `the ${runtime.name} export ${subpath} of ${reader.manifest.package.name}`,
         );
 
-        return await runtime.run(image, exported.path, name, input, imports);
+        return await runtime.run(image, exported.path, name, input, imports, account);
     }
 
     /** Resolve an installation's value of each space setting its build declares, by setting key. */

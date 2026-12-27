@@ -2,9 +2,16 @@ import { TelemetryScope } from "@destack/telemetry";
 import type { RunImport, WorkloadTelemetry } from "@destack/object/workload";
 import { abortable, Deadline, type Random, type Telemetry } from "@destack/environment";
 import { Authentication } from "@destack/access";
-import { Bearer } from "@destack/access/token";
-import { Digest, type Identifier, JsonValue, present } from "@destack/schema";
+import { Answer } from "@destack/object";
+import {
+    Digest,
+    type DigestCrypto,
+    type Identifier,
+    type JsonValue,
+    present,
+} from "@destack/schema";
 import { BuildBundle } from "@destack/build/bundle";
+import type { BuildStore } from "@destack/build/store";
 import { WorkloadPath } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import type { Deriver } from "@destack/identity";
@@ -13,20 +20,19 @@ import {
     InstanceSpec,
     InstanceRegistry,
     type Runtime,
-    SECRET_BYTES,
     WorkloadRequest,
 } from "../../runtime/runtime.ts";
 import {
     type DurableObjectInstanceStart,
     type DurableObjectNamespace,
     PartitionName,
+    type WorkerCode,
     type WorkerLoader,
 } from "./instance.ts";
 import { WORKERD_COMPATIBILITY_DATE, WORKERD_COMPATIBILITY_FLAGS } from "@destack/package/runtime";
 import { BuildManifest } from "@destack/package/manifest";
-import type { SpacePartition } from "../../space/partition.ts";
 import { MachineError } from "../../error/index.ts";
-import { ExportRun } from "../../runtime/run.ts";
+import { ExportRun, MAX_RESPONSE_BYTES } from "../../runtime/run.ts";
 
 /** The origin of the requests an instance's object serves, which its stub alone routes. */
 const INSTANCE_ORIGIN = "https://instance";
@@ -40,8 +46,16 @@ const RUN_MODULE = "destack-run.js";
 /** The most CPU time of one run: ten times the second that parsing its 64 MiB of answers takes. */
 const RUN_CPU_MILLISECONDS = 10_000;
 
-/** The origin that an isolate calls its host at. */
-const HOST_ORIGIN = "https://host";
+/** The most CPU time of a run beside other accounts' runs, which wait: twice that second. */
+const SHARED_CPU_MILLISECONDS = 2000;
+
+/**
+ * The isolates that take turns under one name.
+ *
+ * A failed load stays under its name in workerd, so the runs after a failure take the next one.
+ * Three isolates cost at most 0.6 cents a day, at 0.2 cents each, whatever their code does.
+ */
+const ISOLATE_COUNT = 3;
 
 /** An instance this runtime started, with its facet and secret. */
 interface Runner {
@@ -74,8 +88,6 @@ export class WorkerdRuntime implements Runtime {
     readonly #loader: WorkerLoader;
     /** The telemetry whose context has the caller's deadline. */
     readonly #telemetry: Telemetry;
-    /** The runs of exports now, by identifier. */
-    readonly #runs = new Map<string, ExportRun>();
     /** The space whose object serves the instances' egress and build files. */
     readonly #space: string;
     /** The space's egress, below which the instances call addresses. */
@@ -93,8 +105,12 @@ export class WorkerdRuntime implements Runtime {
     readonly #identity: (scope: string) => Promise<Pick<Deriver, "derive">>;
     /** The randomness the instances' secrets draw from. */
     readonly #random: Random;
+    /** The WebCrypto that digests the code of isolates. */
+    readonly #crypto: DigestCrypto;
     /** Read the space's builds, which map a build's imports and open its dependencies. */
-    readonly #host: () => Pick<SpacePartition, "machine" | "builds">;
+    readonly #host: ConstructorParameters<typeof WorkerdRuntime>[0]["host"];
+    /** The number of the isolate that the next run takes, by name. */
+    readonly #turns = new Map<string, number>();
     /** The instances starting and running. */
     readonly #registry: InstanceRegistry<Runner>;
     /** The runtime's spans, such as reading an instance's modules. */
@@ -127,10 +143,22 @@ export class WorkerdRuntime implements Runtime {
         readonly identity: (scope: string) => Promise<Pick<Deriver, "derive">>;
         /** The randomness the instances' secrets draw from. */
         readonly random: Random;
+        /** The WebCrypto that digests the code of isolates. */
+        readonly crypto: DigestCrypto;
         /** The telemetry the runtime's instances are counted on. */
         readonly telemetry: Telemetry;
         /** Read the space's builds, which map a build's imports and open its dependencies. */
-        readonly host: () => Pick<SpacePartition, "machine" | "builds">;
+        readonly host: () => {
+            /** The space's builds. */
+            readonly builds: Pick<BuildStore, "root">;
+            /** The machine, whose store has the bundles. */
+            readonly machine: {
+                /** The version of the engine. */
+                readonly destack: string;
+                /** The machine's builds. */
+                readonly cache: { readonly store: Pick<BuildStore, "bundle"> };
+            };
+        };
     }) {
         // set the objects and facets, the space, its egress, the workload telemetry and the spaces' identities
         this.#instances = options.instances;
@@ -143,6 +171,7 @@ export class WorkerdRuntime implements Runtime {
         this.#universe = options.universe;
         this.#identity = options.identity;
         this.#random = options.random;
+        this.#crypto = options.crypto;
         this.#telemetry = options.telemetry;
         this.#host = options.host;
         this.#registry = new InstanceRegistry(WORKERD_RUNTIME, options.telemetry);
@@ -242,121 +271,136 @@ export class WorkerdRuntime implements Runtime {
         return BuildBundle.specifier(BuildManifest.package(root).name, subpath);
     }
 
-    /** Run an export of an image's root module once, in an isolate of its own beside the space. */
+    /** Run an export of an image's root module once, in an isolate beside the space. */
     async run(
         image: Digest,
         path: string,
         name: string,
         input: readonly JsonValue[],
         imports: Readonly<Record<string, RunImport>>,
+        account: string | null,
     ): Promise<JsonValue> {
-        // find the module's export
+        // find the export of the bundle
         const root = await this.#host().builds.root(image);
         const exports = Object.entries(await root.exports(WORKERD_RUNTIME));
         const [subpath] = present(
             exports.find(([, exported]) => exported.path === path),
-            `the export of '${path}'`,
+            `export at '${path}' of '${image}'`,
         );
+        const key = WorkerdRuntime.#key(root.manifest, subpath);
 
-        // call it with its chunks
-        const bundle = await this.#bundle(image);
-        const modules = new Map<string, string>();
-        for await (const entry of bundle.modules(WorkerdRuntime.#key(root.manifest, subpath))) {
-            modules.set(entry.path, await TarballEntry.text(entry));
-        }
-        const main = present([...modules.keys()][0], `module '${path}'`);
-
-        return await this.runModule({ modules, main, path }, name, input, imports);
+        return await this.runBundle(await this.#bundle(image), key, name, input, imports, account);
     }
 
-    /** Run an export of a module once in an isolate of its own, with the imports it may call. */
-    async runModule(
-        program: {
-            /** The JavaScript of each module, by name. */
-            readonly modules: ReadonlyMap<string, string>;
-            /** The name of the module that exports it. */
-            readonly main: string;
-            /** The path of the export, for its failures. */
-            readonly path: string;
-        },
+    /** Run an export of a bundle once, with the imports it may call and no network. */
+    async runBundle(
+        bundle: Pick<BuildBundle, "exports" | "modules" | "stack">,
+        key: string,
         name: string,
         input: readonly JsonValue[],
         imports: Readonly<Record<string, RunImport>>,
+        account: string | null,
     ): Promise<JsonValue> {
-        // let a run with imports call the space's object, and any other nothing
-        const { modules, main, path } = program;
-        const isCalling = Object.keys(imports).length > 0;
-        const outbound = isCalling
-            ? this.#instances.get(
-                  this.#instances.idFromName(PartitionName.of({ space: this.#space })),
-              )
-            : null;
+        // take the isolate whose turn it is
+        const isolate = await this.#isolate(bundle, account);
+        const turn = this.#turns.get(isolate) ?? 0;
+        const loaded = this.#loader.get(`${isolate} ${turn}`, async () => {
+            // read the modules of every export, one after another
+            const modules: Record<string, { readonly js: string }> = {};
+            for (const each of bundle.exports.keys()) {
+                for await (const entry of bundle.modules(each)) {
+                    modules[entry.path] = { js: await TarballEntry.text(entry) };
+                }
+            }
 
-        // load the module with one that runs its export
-        const run = new ExportRun(this.#random.bytes(SECRET_BYTES).toHex(), name, imports);
-        const isolate = this.#loader.load({
-            compatibilityDate: WORKERD_COMPATIBILITY_DATE,
-            compatibilityFlags: WORKERD_COMPATIBILITY_FLAGS,
-            mainModule: RUN_MODULE,
-            modules: {
-                ...Object.fromEntries([...modules].map(([module, js]) => [module, { js }])),
-                [RUN_MODULE]: { js: WorkerdRuntime.#program(main) },
-            },
-            env: {},
-            globalOutbound: outbound,
-            limits: { cpuMs: RUN_CPU_MILLISECONDS },
+            return WorkerdRuntime.#worker(bundle, account, modules);
         });
 
-        // run the export, ending it at the deadline or a limit
-        this.#runs.set(run.id, run);
+        // run the export with its own way to its imports, ending it at the deadline or a limit
+        const run = new ExportRun(name, imports);
         const { context, clock } = this.#telemetry;
         const deadline = Deadline.request(context.active(), clock);
-        const ending = AbortSignal.any([deadline.signal, run.signal]);
         try {
-            const request = new Request("https://run", {
-                method: "POST",
-                body: run.encode({ name, input, run: run.id }),
-                signal: ending,
+            using running = loaded
+                .getEntrypoint()
+                .run(run.encode({ key, name, input }), async (sent) => {
+                    const call: unknown = JSON.parse(await WorkerdRuntime.#text(run, sent));
+                    const answer = await run.open(call);
+
+                    return answer instanceof Response ? answer : run.encode(answer);
+                });
+            const answering = running.catch((error: unknown) => {
+                // the export returns its own errors, so the isolate itself failed
+                throw MachineError.of(
+                    "ISOLATE_UNAVAILABLE",
+                    `isolate of '${key}' is unavailable: ended while '${name}' ran`,
+                    { cause: error },
+                );
             });
-            const called = isolate.getEntrypoint().fetch(request);
-            const answering = called.then(
-                async (answered) =>
-                    [answered.status, await WorkerdRuntime.#text(run, answered)] as const,
-            );
-            const [status, text] = await deadline.race(
+            const written = await deadline.race(
                 abortable(answering, run.signal),
                 `run of '${name}' exceeded its deadline`,
             );
-            if (status !== 200) {
+            const answer = Answer.parse(JSON.parse(await WorkerdRuntime.#text(run, written)));
+
+            // take only the message of an error, as its code could imitate an error of the machine
+            if ("error" in answer) {
                 throw MachineError.peer(
                     "RUNTIME",
-                    status,
-                    `could not run '${name}' of '${path}': ${status} '${text}'`,
+                    500,
+                    `could not run '${name}' of '${key}': ${answer.error.message}`,
                 );
             }
 
-            return JsonValue.of(JSON.parse(text));
+            return answer.result;
+        } catch (error) {
+            // take the next isolate after a failure
+            if (MachineError.is(error, "ISOLATE_UNAVAILABLE")) {
+                this.#turns.set(isolate, (turn + 1) % ISOLATE_COUNT);
+            }
+            throw error;
         } finally {
             await run.close();
-            this.#runs.delete(run.id);
         }
     }
 
-    /** Call an import for a run, refusing a call of no run here. */
-    async call(request: Request): Promise<Response> {
-        // find the run by its identifier before reading the call
-        const run = this.#runs.get(Bearer.require(request.headers));
-        if (run === undefined) {
-            throw MachineError.of("CALL_DENIED", "call is forbidden: no such run");
-        }
+    /**
+     * Name the isolate of an account's runs in the space, or of every space's runs without one.
+     *
+     * The name covers everything it is loaded with, so other code never answers for it.
+     */
+    async #isolate(
+        bundle: Pick<BuildBundle, "exports" | "stack">,
+        account: string | null,
+    ): Promise<string> {
+        // cover the chunks by the bundle and its host, and the host modules by their writer's version
+        const digests = bundle.stack().map(({ digest }) => digest);
+        const covered = [
+            WorkerdRuntime.#worker(bundle, account, {}),
+            digests,
+            this.#host().machine.destack,
+        ];
+        const encoded = new TextEncoder().encode(JSON.stringify(covered));
+        const digest = await Digest.of(encoded, this.#crypto);
 
-        // call it within the size of the exchange
-        const call: unknown = JSON.parse(await WorkerdRuntime.#text(run, request));
-        const outcome = await run.call(call);
+        return JSON.stringify(account === null ? [digest] : [digest, this.#space, account]);
+    }
 
-        return new Response(run.encode(outcome), {
-            headers: { "content-type": "application/json" },
-        });
+    /** Describe an isolate that runs a bundle's exports with its modules, without a network. */
+    static #worker(
+        bundle: Pick<BuildBundle, "exports">,
+        account: string | null,
+        modules: WorkerCode["modules"],
+    ): WorkerCode {
+        return {
+            compatibilityDate: WORKERD_COMPATIBILITY_DATE,
+            compatibilityFlags: WORKERD_COMPATIBILITY_FLAGS,
+            mainModule: RUN_MODULE,
+            modules: { ...modules, [RUN_MODULE]: { js: WorkerdRuntime.#program(bundle) } },
+            env: {},
+            globalOutbound: null,
+            limits: { cpuMs: account === null ? SHARED_CPU_MILLISECONDS : RUN_CPU_MILLISECONDS },
+        };
     }
 
     /** Forward a request at its path below an instance's installation to its facet or partition. */
@@ -506,33 +550,73 @@ export class WorkerdRuntime implements Runtime {
         WorkloadRequest.requireReady(JSON.parse(text));
     }
 
-    /** Read the whole body a run sends, within the size of its exchange. */
-    static async #text(run: ExportRun, { body }: Pick<Response, "body">): Promise<string> {
-        return body === null ? "" : (await Array.fromAsync(run.read(body))).join("");
+    /** Read the bytes a run sends as text, within the size of its exchange. */
+    static async #text(run: ExportRun, sent: unknown): Promise<string> {
+        // refuse anything else its code may send
+        if (!(sent instanceof Uint8Array)) {
+            throw MachineError.of("CALL_DENIED", "call is forbidden: a run sends bytes alone");
+        }
+
+        return (await Array.fromAsync(run.read([sent]))).join("");
     }
 
-    /** Write the module that runs an export, whose calls go to the space's object. */
-    static #program(main: string): string {
-        const address = JSON.stringify(`${HOST_ORIGIN}${WorkloadPath.import}`);
+    /** Write the module that runs an export, calling its imports through the function it gets. */
+    static #program({ exports }: Pick<BuildBundle, "exports">): string {
+        const loaders = [...exports].map(
+            ([key, { chunk }]) =>
+                `[${JSON.stringify(key)}, () => import(${JSON.stringify(`./${chunk}.js`)})]`,
+        );
 
-        return `import * as module from ${JSON.stringify(`./${main}`)};
-export default {
-    async fetch(request) {
-        const { name, input, run } = await request.json();
-        const call = async (called, given) => {
-            const body = JSON.stringify({ name: called, input: given });
-            const headers = { authorization: \`Bearer \${run}\` };
-            const response = await fetch(${address}, { method: "POST", headers, body });
-            const outcome = await response.json();
-            if (!response.ok || "error" in outcome) {
-                const { message, ...failure } = outcome.error ?? outcome;
+        return `import { WorkerEntrypoint } from "cloudflare:workers";
+const exports = new Map([${loaders.join(", ")}]);
+const read = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
+const write = (value) => new TextEncoder().encode(JSON.stringify(value));
+const receive = async (response) => {
+    const answered = { status: response.status, headers: Object.fromEntries(response.headers) };
+    const decoder = new TextDecoder();
+    let [body, size] = ["", 0];
+    for await (const chunk of response.body ?? []) {
+        size += chunk.byteLength;
+        if (size > ${MAX_RESPONSE_BYTES}) {
+            return { ...answered, body: "", isTooLarge: true };
+        }
+        body += decoder.decode(chunk, { stream: true });
+    }
+    return { ...answered, body: body + decoder.decode() };
+};
+export default class extends WorkerEntrypoint {
+    async run(run, send) {
+        const { key, name, input } = read(run);
+        try {
+            const result = (await (await this.load(key))[name](...input, this.caller(send))) ?? null;
+            return write({ result });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            return write({ error: { code: "INTERNAL_SERVER_ERROR", domain: key, message } });
+        }
+    }
+    caller(send) {
+        return async (called, given) => {
+            const answer = await send(write({ name: called, input: given }));
+            if (answer instanceof Response) {
+                return await receive(answer);
+            }
+            const outcome = read(answer);
+            if ("error" in outcome) {
+                const { message, ...failure } = outcome.error;
                 throw Object.assign(new Error(message), failure);
             }
             return outcome.result;
         };
-        return Response.json((await module[name](...input, call)) ?? null);
-    },
-};
+    }
+    async load(key) {
+        const load = exports.get(key);
+        if (load === undefined) {
+            throw new TypeError(\`export '\${key}' does not exist\`);
+        }
+        return await load();
+    }
+}
 `;
     }
 }

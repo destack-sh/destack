@@ -3,8 +3,8 @@ import { WorkerdEnvironment } from "@destack/environment/workerd";
 import { Failure } from "@destack/error";
 import { WorkloadPath } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
-import { schema } from "@destack/schema";
-import { CallError } from "@destack/object/error";
+import { BuildBundle } from "@destack/build/bundle";
+import { Digest, present, schema } from "@destack/schema";
 import { Egress } from "@destack/object";
 import type { RunImport } from "@destack/object/workload";
 import { AlarmClock } from "@destack/db/database";
@@ -48,6 +48,8 @@ export class Partition {
     readonly #alarms: AlarmClock;
     /** The facets the object hosts. */
     readonly #facets: FacetHost;
+    /** The names of the isolates that runs took. */
+    readonly #isolates = new Set<string>();
     /** The runtime that runs exports. */
     readonly #runtime: WorkerdRuntime;
 
@@ -66,7 +68,13 @@ export class Partition {
         this.#runtime = new WorkerdRuntime({
             instances: PARTITION,
             facet: (installation) => this.#facets.facet(installation),
-            loader: LOADER,
+            loader: {
+                get: (name, read) => {
+                    this.#isolates.add(name);
+
+                    return LOADER.get(name, read);
+                },
+            },
             space: bindings.SPACE,
             egress: Egress.path,
             workloadTelemetry: { delay: 5000 },
@@ -74,8 +82,12 @@ export class Partition {
             universe: absent,
             identity: absent,
             random: WorkerdEnvironment.system.random,
+            crypto: WorkerdEnvironment.system.crypto,
             telemetry: WorkerdEnvironment.system.telemetry,
-            host: absent,
+            host: () => ({
+                builds: { root: absent },
+                machine: { destack: "2027.1.0", cache: { store: { bundle: absent } } },
+            }),
         });
     }
 
@@ -108,14 +120,6 @@ export class Partition {
                 ? new Response(Tarball.stream(this.#modules()))
                 : Response.json({ message: "the instance secret is invalid" }, { status: 401 });
         }
-        // call an import for a run, and refuse a call of no such run
-        else if (url.pathname === WorkloadPath.import) {
-            return await this.#runtime
-                .call(request)
-                .catch((error: unknown) =>
-                    CallError.response(error, WorkerdEnvironment.system.telemetry),
-                );
-        }
         // run an export of the module in the body
         else if (url.pathname === "/run") {
             return Response.json(await this.#run(url, await request.text()));
@@ -130,6 +134,10 @@ export class Partition {
         else if (url.pathname.startsWith(Egress.path)) {
             return Response.json({ calls: [] });
         }
+        // list the names of the isolates
+        else if (url.pathname === "/isolates") {
+            return Response.json([...this.#isolates]);
+        }
         // refuse any other path
         else {
             return new Response(null, { status: 404 });
@@ -142,8 +150,36 @@ export class Partition {
         const { clock, telemetry } = WorkerdEnvironment.system;
         const settled: string[] = [];
         const name = url.searchParams.get("name") ?? "";
+        const { space } = PartitionName.read(this.#name);
         const calls: Readonly<Record<string, RunImport>> = {
             greet: async (input) => `Hello ${schema.string().parse(input["name"])}`,
+            ask: async () => {
+                settled.push("ask");
+
+                return space;
+            },
+            download: async (input) => {
+                // stream one MiB after another, noting where the reader stops
+                const count = schema.number().parse(input["count"]);
+                const chunk = new Uint8Array(1024 * 1024).fill(120);
+                let sent = 0;
+                const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+                    pull: (controller) => {
+                        sent += 1;
+                        if (sent > count) {
+                            controller.close();
+                        } else {
+                            controller.enqueue(chunk);
+                        }
+                    },
+                    cancel: () => void settled.push("left"),
+                });
+
+                // keep the headers of the encoded body, as a request answers with the decoded one
+                const headers = { "content-encoding": "gzip", "content-length": "20" };
+
+                return new Response(body, { headers });
+            },
             write: async (_input, signal) => {
                 // settle a little after the run ends
                 await waitAborted(signal);
@@ -159,19 +195,55 @@ export class Partition {
         const deadline = Deadline.after(Number(url.searchParams.get("within")), clock);
         const imports = name === "compute" ? {} : calls;
         const input = name === "converse" ? [["Ada", "Ben"]] : [];
+        const isShared = url.searchParams.has("shared");
+        const { crypto } = WorkerdEnvironment.system;
+        const digest = await Digest.of(new TextEncoder().encode(module), crypto);
+        // link the module with everything it exports, so its runs share one bundle
+        const names = [...module.matchAll(/^export (?:async )?function (\w+)/gmu)].map((match) =>
+            present(match[1], "the name of an export"),
+        );
+        const linked = await BuildBundle.of(
+            {
+                runtime: "workerd",
+                linkage: "static",
+                images: [digest],
+                chunks: new Map([
+                    [digest, { code: module, imports: [], dynamicImports: [], assets: [] }],
+                ]),
+                exports: new Map([["run", { chunk: digest, names, stylesheets: [], assets: [] }]]),
+                imports: new Map(),
+                assets: new Map(),
+            },
+            crypto,
+        );
+        const bundle = {
+            exports: linked.exports,
+            stack: () => linked.stack(),
+            modules: async function* (key: string) {
+                // note the read for a shared isolate, and fail like a store that is away
+                await Promise.resolve();
+                if (isShared) {
+                    settled.push("read");
+                }
+                if (url.searchParams.has("away")) {
+                    throw new Error("the store is away");
+                }
+
+                // read the module
+                yield* linked.modules(key);
+            },
+        };
         const outcome = await context.with(Deadline.set(context.active(), deadline), () =>
             this.#runtime
-                .runModule(
-                    { modules: new Map([["run.js", module]]), main: "run.js", path: "run.js" },
-                    name,
-                    input,
-                    imports,
-                )
+                .runBundle(bundle, "run", name, input, imports, isShared ? null : "ada")
                 .then(
                     (result) => ({ result }),
                     (error: unknown) => ({ failure: Failure.of(error).message }),
                 ),
         );
+
+        // give a run that ended some time to call again
+        await clock.sleep(Number(url.searchParams.get("after") ?? 0));
 
         return { ...outcome, settled };
     }

@@ -151,7 +151,7 @@ export async function runInProcess(
     }
 
     // run it with its imports
-    const run = new ExportRun(specifier, name, imports);
+    const run = new ExportRun(name, imports);
     const call = async (given: string, value: unknown) =>
         Answer.result(await run.call({ name: given, input: value }));
     try {

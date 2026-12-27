@@ -192,6 +192,8 @@ export interface BuildCacheOptions {
     readonly scope: TelemetryScope;
     /** The machine's directory replica. */
     readonly directory: Directory;
+    /** The handles of the accounts whose releases run in isolates that all spaces share. */
+    readonly publishers: readonly string[];
     /** The machine's clock. */
     readonly now: () => number;
     /** Import a compiled module export from an image into this process. */
@@ -443,6 +445,31 @@ export class BuildCache {
         }
 
         return resolving;
+    }
+
+    /** Report whether an image is a release that one of the machine's publishers published. */
+    async isPublished(packageId: PackageId, image: Digest): Promise<boolean> {
+        // require one of the publishers to own the package
+        const { directory, publishers } = this.#options;
+        const [owner, ...holders] = await Promise.all([
+            directory.owner(packageObject, packageId),
+            ...publishers.map((handle) => directory.holder(handle)),
+        ]);
+        const isOwned = holders.some((held) => held?.state === "active" && held.id === owner);
+        if (!isOwned) {
+            return false;
+        }
+
+        // compare the image with the one published at its version
+        const { version } = BuildManifest.package((await this.store.root(image)).manifest);
+        const published = await this.resolve(packageId, version).catch((error: unknown) => {
+            if (Failure.of(error).reason === "RELEASE_NOT_FOUND") {
+                return undefined;
+            }
+            throw error;
+        });
+
+        return published === image;
     }
 
     /** Resolve a release's image at its publisher's forge. */

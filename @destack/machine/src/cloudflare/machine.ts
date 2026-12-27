@@ -101,6 +101,8 @@ export interface MachineBindings extends PartitionBindings, CloudflareStorageBin
     readonly DESTACK_JURISDICTION: Jurisdiction;
     /** The domain of the installation origins the machine answers, such as destack.space. */
     readonly DESTACK_SPACE_DOMAIN: string;
+    /** The handles of the accounts whose releases share isolates between spaces, as JSON. */
+    readonly DESTACK_PUBLISHERS: string;
     /** The machine's own origin, whose paths address its spaces directly. */
     readonly DESTACK_ORIGIN: string;
     /** The binding of each managed machine, by the hosts of it and its relay, as JSON. */

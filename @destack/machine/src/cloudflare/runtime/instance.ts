@@ -70,16 +70,20 @@ export interface WorkerCode {
 export interface WorkerIsolate {
     /** Read a Durable Object class the code exports. */
     readonly getDurableObjectClass: (name: string) => unknown;
-    /** Read the code's default entrypoint. */
-    readonly getEntrypoint: () => { readonly fetch: (request: Request) => Promise<Response> };
+    /** Read the entrypoint of code that runs an export. */
+    readonly getEntrypoint: () => {
+        /** Run the export in the JSON it takes, answering its calls with JSON or a response. */
+        readonly run: (
+            run: Uint8Array,
+            call: (call: unknown) => Promise<Uint8Array | Response>,
+        ) => Promise<unknown> & Disposable;
+    };
 }
 
 /** The loader of code into isolates of its own. */
 export interface WorkerLoader {
     /** Load code under a name once, reusing its isolate while it lives. */
     readonly get: (name: string, code: () => Promise<WorkerCode>) => WorkerIsolate;
-    /** Load code into a new isolate, which goes once unused. */
-    readonly load: (code: WorkerCode) => WorkerIsolate;
 }
 
 /** The state of an instance's object. */

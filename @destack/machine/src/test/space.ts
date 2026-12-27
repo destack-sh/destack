@@ -1410,6 +1410,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 builds,
                 types: Machine.typeCache(simulation.environment(test.id).telemetry),
                 targets: ["bun", "browser"],
+                publishers: [FIXTURE_ACCOUNT.handle],
                 roles: changed.roles ?? ["host", "runner"],
                 isEnforcingEntitlements: changed.isEnforcingEntitlements ?? false,
                 isServingHostnames: options.isServingHostnames ?? true,

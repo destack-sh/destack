@@ -169,14 +169,7 @@ const CALLING = `
 export async function converse(names, call) {
     const greeted = await Promise.all(names.map((name) => call("greet", { name })));
     const refused = await call("leave", {}).then(() => "called", ({ message }) => message);
-    const forged = await fetch("https://host${WorkloadPath.import}", {
-        method: "POST",
-        headers: { authorization: "Bearer another" },
-        body: JSON.stringify({ name: "greet", input: { name: "Eve" } }),
-    });
-    const { message } = await forged.json();
-    const build = await fetch("https://host/anything");
-    return { greeted, refused, forged: [forged.status, message], build: build.status };
+    return { greeted, refused };
 }
 export async function leave(call) {
     void call("write", {}).catch(() => {});
@@ -187,15 +180,52 @@ export async function compute() {
     return await fetch("https://host/anything").then(() => "sent", () => "refused");
 }
 export async function wait(call) { return await call("write", {}); }
+export async function download(call) {
+    const answers = await Promise.all(
+        [4, 1, 1, 1, 1, 1, 1, 1].map((count) => call("download", { count })),
+    );
+    const large = await call("download", { count: 100 });
+    return { sizes: answers.map(({ body }) => body.length), status: answers[0].status, large };
+}
 `;
 
-/** A module that replaces how its result is written as it loads, to write without end. */
+/** A module that writes to its host without end. */
 const FLOODING = `
-const { Response } = globalThis;
-const chunk = new Uint8Array(1024 * 1024).fill(120);
-const body = () => new ReadableStream({ pull: (stream) => stream.enqueue(chunk) });
-globalThis.Response = { json: () => new Response(body()) };
-export function flood() { return null; }
+const name = "x".repeat(1024 * 1024);
+export async function flood(call) {
+    for (;;) await call("greet", { name });
+}
+`;
+
+/** A module whose state every run in its isolate sees. */
+const SHARED = `
+import { abortIsolate } from "cloudflare:workers";
+let runs = 0;
+let kept;
+export async function count(call) {
+    runs += 1;
+    const seen = runs;
+    const before = await call("ask", {});
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return { seen, answers: [before, await call("ask", {})] };
+}
+export async function keep(call) {
+    kept = call;
+    return await call("ask", {});
+}
+export async function steal() {
+    return await kept("ask", {}).then((answer) => answer, () => "refused");
+}
+export async function end(call) {
+    await call("ask", {});
+    abortIsolate("ended");
+}
+export async function linger(call) {
+    kept = call;
+    await call("ask", {});
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return await call("ask", {});
+}
 `;
 
 test("call imports from a run", async () => {
@@ -213,14 +243,28 @@ test("call imports from a run", async () => {
         result: {
             greeted: ["Hello Ada", "Hello Ben"],
             refused: "call is forbidden: the run has no import 'leave'",
-            forged: [403, "call is forbidden: no such run"],
-            build: 404,
         },
         settled: [],
     });
 
-    // send nothing from a run without imports
+    // send nothing over the network
     expect(await run("compute", 10_000)).toEqual({ result: "refused", settled: [] });
+
+    // stream bodies, more of them than run at once, and leave one over its limit
+    const mebibyte = 1024 * 1024;
+    expect(await run("download", 10_000)).toEqual({
+        result: {
+            sizes: [4, 1, 1, 1, 1, 1, 1, 1].map((count) => count * mebibyte),
+            status: 200,
+            large: {
+                status: 200,
+                headers: { "content-encoding": "gzip", "content-length": "20" },
+                body: "",
+                isTooLarge: true,
+            },
+        },
+        settled: ["left"],
+    });
 
     // settle a running call before its run ends
     expect(await run("leave", 10_000)).toEqual({ result: "left", settled: ["write"] });
@@ -234,6 +278,100 @@ test("call imports from a run", async () => {
         failure: "run of 'flood' exceeds 67108864 bytes",
         settled: [],
     });
+});
+
+test("separate the runs of spaces in one isolate", async () => {
+    // run exports of one shared module in two spaces' objects
+    const worker = await start();
+    const other = "space-01996ab0-0000-7000-8000-00000000f006";
+    const run = async (
+        space: string,
+        name: string,
+        options = "within=10000",
+        body: string = SHARED,
+    ) => {
+        const url = `https://partition/${space}/run?shared&name=${name}&${options}`;
+        const answered = await worker.dispatchFetch(url, { method: "POST", body });
+
+        return await answered.json();
+    };
+
+    // start the isolate, reading its code once
+    expect(await run(SPACE, "count")).toEqual({
+        result: { seen: 1, answers: [SPACE, SPACE] },
+        settled: ["read", "ask", "ask"],
+    });
+
+    // answer each of two runs at once from its own space, both in one isolate that read its code
+    const both = await Promise.all([run(SPACE, "count"), run(other, "count")]);
+    expect(both).toEqual([
+        { result: { seen: 2, answers: [SPACE, SPACE] }, settled: ["ask", "ask"] },
+        { result: { seen: 3, answers: [other, other] }, settled: ["ask", "ask"] },
+    ]);
+
+    // refuse a run the way out that a run of another space left in the isolate
+    expect(await run(SPACE, "keep")).toEqual({ result: SPACE, settled: ["ask"] });
+    expect(await run(other, "steal")).toEqual({ result: "refused", settled: [] });
+
+    // refuse it too when that run was cut off at its deadline, and the cut off run itself
+    expect(await run(SPACE, "linger", "within=100&after=300")).toEqual({
+        failure: "run of 'linger' exceeded its deadline",
+        settled: ["ask"],
+    });
+    expect(await run(other, "steal")).toEqual({ result: "refused", settled: [] });
+    expect(await run(other, "count")).toEqual({
+        result: { seen: 4, answers: [other, other] },
+        settled: ["ask", "ask"],
+    });
+
+    // give other code an isolate of its own
+    const changed = `${SHARED}\n// another bundle of the same image`;
+    expect(await run(other, "count", "within=10000", changed)).toEqual({
+        result: { seen: 1, answers: [other, other] },
+        settled: ["read", "ask", "ask"],
+    });
+
+    // tell an ended isolate from an error of the export, and start it again for the next run
+    expect(await run(SPACE, "end")).toEqual({
+        failure: "isolate of 'run' is unavailable: ended while 'end' ran",
+        settled: ["ask"],
+    });
+    expect(await run(other, "count")).toEqual({
+        result: { seen: 1, answers: [other, other] },
+        settled: ["read", "ask", "ask"],
+    });
+});
+
+test("take turns between three isolates after failures", async () => {
+    // fail to read the code, which another space meets once
+    const worker = await start();
+    const other = "space-01996ab0-0000-7000-8000-00000000f006";
+    const run = async (space: string, name: string, options = "") => {
+        const url = `https://partition/${space}/run?shared&name=${name}&within=10000${options}`;
+        const answered = await worker.dispatchFetch(url, { method: "POST", body: SHARED });
+
+        return await answered.json();
+    };
+    const failure = "isolate of 'run' is unavailable: ended while 'count' ran";
+    expect([
+        await run(SPACE, "count", "&away"),
+        await run(SPACE, "count"),
+        await run(other, "count"),
+        await run(other, "count"),
+    ]).toEqual([
+        { failure, settled: ["read"] },
+        { result: { seen: 1, answers: [SPACE, SPACE] }, settled: ["read", "ask", "ask"] },
+        { failure, settled: [] },
+        { result: { seen: 2, answers: [other, other] }, settled: ["ask", "ask"] },
+    ]);
+
+    // use no more names for code that ends each isolate
+    for (let ended = 0; ended < 6; ended += 1) {
+        await run(SPACE, "end");
+    }
+    const answered = await worker.dispatchFetch(`https://partition/${SPACE}/isolates`);
+    const names = schema.array(schema.string()).parse(await answered.json());
+    expect(names.map((name) => name.split(" ").at(-1))).toEqual(["0", "1", "2"]);
 });
 
 test("keep sockets open across pings", async () => {

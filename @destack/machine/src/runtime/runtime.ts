@@ -89,13 +89,18 @@ export interface Runtime {
         authentication: Authentication | undefined,
         partition?: string,
     ) => Promise<Response>;
-    /** Run an export of an image's root module once, with the imports it may call. */
+    /**
+     * Run an export of an image's root module once, with the imports it may call.
+     *
+     * Runs of one account in one space may share an isolate, and all runs without an account.
+     */
     readonly run: (
         image: Digest,
         path: string,
         name: string,
         input: readonly JsonValue[],
         imports: Readonly<Record<string, RunImport>>,
+        account: string | null,
     ) => Promise<JsonValue>;
     /** Hand an instance a webhook delivery or socket event from its machine. */
     readonly deliver: (

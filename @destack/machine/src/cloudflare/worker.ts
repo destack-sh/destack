@@ -273,10 +273,6 @@ export class PartitionObject {
 
                 return new Response(archive, { headers: { "content-type": "application/x-tar" } });
             }
-            // call an import for a run of an export in this object
-            else if (url.pathname === WorkloadPath.import) {
-                return await space.runtime.call(request);
-            }
             // serve a page of a database replica an installation's facet copies
             else if (url.pathname.startsWith(`${CloudflarePath.content}/`)) {
                 return await space.storage.content(request);
@@ -545,6 +541,7 @@ export class PartitionObject {
             identity: async () => requirePartition().identity(),
             universe: async () => (await requirePartition().machine.universe()).origin,
             random: cloud.environment.random,
+            crypto: cloud.environment.crypto,
             host: () => requirePartition(),
             telemetry: cloud.environment.telemetry,
         });
@@ -562,6 +559,9 @@ export class PartitionObject {
             builds: await host.builds(await cloud.releases()),
             types: cloud.types(),
             targets: CLOUD_RUNTIMES,
+            publishers: schema
+                .array(schema.string())
+                .parse(JSON.parse(bindings.DESTACK_PUBLISHERS)),
             roles: ["host"],
             isEnforcingEntitlements: true,
             // TODO #Incomplete: serve accounts' own hostnames once Cloudflare for SaaS provisions their certificates, after launch

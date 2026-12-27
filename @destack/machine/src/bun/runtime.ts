@@ -23,7 +23,6 @@ import {
     InstanceSpec,
     InstanceRegistry,
     type Runtime,
-    SECRET_BYTES,
     WorkloadRequest,
 } from "../runtime/runtime.ts";
 import { ExportRun } from "../runtime/run.ts";
@@ -382,8 +381,7 @@ export class BunRuntime implements Runtime {
         imports: Readonly<Record<string, RunImport>>,
     ): Promise<JsonValue> {
         // end the run with the export
-        const id = this.#environment.random.bytes(SECRET_BYTES).toHex();
-        const run = new ExportRun(id, name, imports);
+        const run = new ExportRun(name, imports);
         try {
             return await this.#runWithin(run, image, path, input);
         } finally {

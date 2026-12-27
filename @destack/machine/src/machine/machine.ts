@@ -158,6 +158,8 @@ export type MachineOptions = Pick<
     >;
     /** The releases the machine ships, whose manifests its registry answers before any forge's. */
     readonly distribution: Distribution;
+    /** The handles of the accounts whose releases run in isolates that all spaces share. */
+    readonly publishers: readonly string[];
     /** The Destack version the machine runs. */
     readonly destack: Version;
     /** Stay up until work after an answer settles, absent where the process outlives it. */
@@ -369,6 +371,7 @@ export class Machine {
             types: options.types,
             scope: this.scope,
             directory: this.directory,
+            publishers: options.publishers,
             now: () => this.clock.now(),
             importModule: (image, subpath) => this.import(image, subpath),
             session: () => this.session(),

@@ -446,6 +446,7 @@ export class Computer implements AsyncDisposable {
                     builds,
                     types: Machine.typeCache(options.environment.telemetry),
                     targets: COMPUTER_RUNTIMES,
+                    publishers: [],
                     roles: options.roles ?? ["host", "runner"],
                     isEnforcingEntitlements: false,
                     // serve accounts' hostnames on a managed machine, which their DNS points at

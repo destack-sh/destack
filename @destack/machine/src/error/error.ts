@@ -115,6 +115,7 @@ const machineError = defineErrorFamily({
         ENTITLEMENTS_UNAVAILABLE: {},
         INSTALLATION_UNAVAILABLE: {},
         INSTANCE_UNAVAILABLE: {},
+        ISOLATE_UNAVAILABLE: {},
         MACHINE_UNAVAILABLE: {},
         OBJECT_UNAVAILABLE: {},
         PARTITION_UNAVAILABLE: {},

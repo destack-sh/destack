@@ -2503,6 +2503,7 @@ export class InstallationController {
                 reference,
                 [entry(before, from), entry(after, owner.version)],
                 {},
+                after.kindPackageId,
             );
             compared.set(address, Plan.parse(plan));
         }
