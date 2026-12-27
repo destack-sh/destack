@@ -286,12 +286,15 @@ export class Manifest {
     /** Write the manifest's links into a directory. */
     async #link(directory: string, files: FileSystem): Promise<void> {
         for (const link of this.links) {
-            await files.mkdir(dirname(join(directory, link.path)), { recursive: true });
-            await files.symlink(link.target, join(directory, link.path));
+            // replace what an earlier checkout wrote there
+            const path = join(directory, link.path);
+            await files.mkdir(dirname(path), { recursive: true });
+            await files.remove(path, { force: true });
+            await files.symlink(link.target, path);
         }
     }
 
-    /** Check the manifest out into a directory: copy what the sources have, fetch the rest. */
+    /** Check the manifest out into a directory: keep and copy what is there, fetch the rest. */
     async checkout(
         directory: string,
         options: CheckoutOptions,
@@ -342,10 +345,15 @@ export class Manifest {
         options: CheckoutOptions,
         environment: Environment<"files">,
     ): Promise<void> {
-        // write the first copy with the file's size and digest, at its path in a source or by its name
+        // leave a file an earlier checkout wrote
         const { files } = environment;
         const path = join(directory, file.path);
         await files.mkdir(dirname(path), { recursive: true });
+        if (await Manifest.#isWritten(path, file, environment)) {
+            return;
+        }
+
+        // copy the file from the sources
         const copies = options.sources.map((source) => join(source, file.path));
         const elsewhere = named.get(basename(file.path));
         for (const copy of elsewhere === undefined ? copies : [...copies, elsewhere]) {
@@ -398,6 +406,30 @@ export class Manifest {
 
         // add the fetched bytes to the running spans' totals
         SpanPath.add(environment.telemetry.context.active(), { [FETCHED]: file.size });
+    }
+
+    /** Report whether an earlier checkout wrote a file whole, removing a part of it. */
+    static async #isWritten(
+        path: string,
+        file: ManifestFile,
+        { files, crypto }: Pick<Environment<"files">, "files" | "crypto">,
+    ): Promise<boolean> {
+        // read the file there, none in a new checkout
+        const status = await files.lstat(path).catch(FileSystemError.absent);
+        if (status === undefined) {
+            return false;
+        }
+
+        // compare its bytes
+        if (status.kind === "file" && status.size === file.size) {
+            await using opened = await files.open(path, { read: true });
+            if ((await Digest.of(opened.readable(), crypto)) === file.digest) {
+                return true;
+            }
+        }
+        await files.remove(path, { recursive: true });
+
+        return false;
     }
 
     /** Fetch bytes of the feed, failing once none arrive in a request's time. */

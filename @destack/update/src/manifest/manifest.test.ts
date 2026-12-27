@@ -1,4 +1,4 @@
-import { Digest } from "@destack/schema";
+import { Digest, nth } from "@destack/schema";
 import { type Clock, Pipe } from "@destack/environment";
 import { dirname, join } from "node:path";
 import { testSimulation } from "@destack/object/test";
@@ -82,6 +82,62 @@ test("copy a file that moved, without the feed", async () => {
     const sources = [join(directory, "before")];
     await after.checkout(join(directory, "after"), { blobs, sources }, environment);
     expect(await files.readTextFile(join(directory, "after", path))).toBe("module");
+});
+
+test("continue a checkout with the files that arrived", async () => {
+    // serve three blobs, the last only once the feed is back
+    const world = testSimulation();
+    const environment = world.environment("device");
+    const { compression, files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("destack-manifest-");
+    onTestFinished(() => files.remove(directory, { recursive: true, force: true }));
+    const texts = ["one", "two", "three"];
+    const digests = await Promise.all(texts.map((text) => Digest.of(text, crypto)));
+    const fetched: string[] = [];
+    let isBack = false;
+    const server = world.environment("feed").server.http({
+        hostname: "127.0.0.1",
+        fetch: (request) => {
+            const text = texts[digests.findIndex((digest) => request.url.endsWith(digest))] ?? "";
+            fetched.push(text);
+
+            return text === "three" && !isBack
+                ? new Response(null, { status: 503 })
+                : new Response(
+                      Pipe.through(new Blob([text]).stream(), compression.compress("gzip")),
+                  );
+        },
+    });
+    onTestFinished(() => server.stop(true));
+    const manifest = new Manifest(
+        texts.map((text, index) => ({
+            path: text,
+            digest: nth(digests, index),
+            size: text.length,
+            mode: 0o644,
+        })),
+        [{ path: "link", target: "one" }],
+    );
+
+    // fail with two files written, one of them then cut short, and check out again
+    const options = { blobs: new URL(server.url), sources: [] };
+    const failed = await refusal(manifest.checkout(directory, options, environment));
+    await files.writeTextFile(join(directory, "two"), "tw");
+    fetched.length = 0;
+    isBack = true;
+    await manifest.checkout(directory, options, environment);
+
+    // expect the missing and the broken file alone fetched again
+    const read = await Manifest.read(directory, environment);
+    expect({
+        failed: failed[1],
+        fetched: fetched.toSorted(),
+        isWhole: read.hasSameFiles(manifest),
+    }).toEqual({
+        failed: "REPOSITORY_UNAVAILABLE",
+        fetched: ["three", "two"],
+        isWhole: true,
+    });
 });
 
 /** The pieces a slow answer comes in. */

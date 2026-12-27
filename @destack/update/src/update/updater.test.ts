@@ -149,17 +149,6 @@ test("retry and verify downloads", async () => {
         new Error("cancelled download"),
     );
 
-    // cancel after bytes arrive and require the next attempt to download successfully
-    const interrupted = new AbortController();
-    await expect(
-        update.download({
-            signal: interrupted.signal,
-            onProgress: () => interrupted.abort(new Error("interrupted download")),
-        }),
-    ).rejects.toThrow(new Error("interrupted download"));
-    expect(await updater.current()).toBeUndefined();
-    expect(await updater.staged()).toBeUndefined();
-
     // refuse a blob whose bytes differ from the signed digest, then restore it
     const desktop = await environment.files.readTextFile(
         join(repository.source, "Destack/desktop"),
@@ -174,7 +163,18 @@ test("retry and verify downloads", async () => {
     const tampered = await refusal(update.download());
     await environment.files.writeFile(blob, original);
 
-    // retry successfully and compare the complete download progress
+    // cancel after bytes arrive and require the next attempt to download successfully
+    const interrupted = new AbortController();
+    await expect(
+        update.download({
+            signal: interrupted.signal,
+            onProgress: () => interrupted.abort(new Error("interrupted download")),
+        }),
+    ).rejects.toThrow(new Error("interrupted download"));
+    expect(await updater.current()).toBeUndefined();
+    expect(await updater.staged()).toBeUndefined();
+
+    // continue the interrupted download and compare the complete download progress
     const progress: { received: number; total: number }[] = [];
     const download = await update.download({
         onProgress: (value) => progress.push(value),

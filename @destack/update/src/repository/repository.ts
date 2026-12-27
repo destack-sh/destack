@@ -13,6 +13,9 @@ import { TelemetryScope } from "@destack/telemetry";
 /** The largest manifest the feed signs, in bytes: 16 MiB, far above a release's 2,000 files. */
 const MANIFEST_MAX_BYTES = 16 * 1024 ** 2;
 
+/** The prefix of a download's directory until it has every file, before its manifest's digest. */
+const PARTIAL_PREFIX = ".download-";
+
 /** An authenticated release, its manifest and its files checked out in the download cache. */
 export interface Download {
     /** Release described by signed target metadata. */
@@ -258,25 +261,32 @@ export class UpdateRepository {
         const isComplete =
             (await files.exists(directory)) && (await manifest.isAt(directory, this.environment));
 
-        // check the files out beside the cache, from the sources and the feed's blobs
+        // check the files out beside the cache, going on where a failed download of them stopped
         if (!isComplete) {
+            const partial = `${PARTIAL_PREFIX}${sha256}`;
+            await this.#removePartials(partial);
             await files.remove(directory, { recursive: true, force: true });
-            const staging = await files.makeTemporaryDirectory(".download-", {
-                directory: this.downloads,
-            });
-            try {
-                await manifest.checkout(
-                    staging,
-                    { blobs: this.blobs, sources, ...options },
-                    this.environment,
-                );
-                await files.rename(staging, directory);
-            } finally {
-                await files.remove(staging, { recursive: true, force: true });
-            }
+            const staging = join(this.downloads, partial);
+            await files.mkdir(staging, { recursive: true });
+            await manifest.checkout(
+                staging,
+                { blobs: this.blobs, sources, ...options },
+                this.environment,
+            );
+            await files.rename(staging, directory);
         }
 
         return { release, manifest, blobs: this.blobs, directory, sha256 };
+    }
+
+    /** Remove the parts of other releases' downloads. */
+    async #removePartials(kept: string): Promise<void> {
+        const { files } = this.environment;
+        for (const { name } of await files.readDirectory(this.downloads)) {
+            if (name.startsWith(PARTIAL_PREFIX) && name !== kept) {
+                await files.remove(join(this.downloads, name), { recursive: true });
+            }
+        }
     }
 
     /** Remove a download's checked-out files once a staged release has them. */
