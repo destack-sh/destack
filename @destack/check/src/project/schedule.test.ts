@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryBucket } from "@destack/bucket";
 import { SimulatedClock } from "@destack/environment/simulation";
@@ -196,5 +197,58 @@ test("shard a heavy unit package across multiple runners", async () => {
     }).toEqual({
         isSharded: true,
         files: unitFiles.toSorted(),
+    });
+});
+
+test("do not let light unsharded packages starve a heavy scenario package's shards", async () => {
+    // discover every @destack package in the workspace
+    const host = testHost();
+    const entries = await host.files.readDirectory(join(ROOT, "@destack"));
+    const packages: string[] = [];
+    for (const entry of entries) {
+        if (entry.kind !== "directory") {
+            continue;
+        }
+        const name = `@destack/${entry.name}`;
+        if (await host.files.exists(join(ROOT, name, "package.json"))) {
+            packages.push(name);
+        }
+    }
+
+    // record @destack/notification as heavy (8 shards worth) and all other packages as light
+    const store = emptyStore();
+    const { TestPlan } = await import("@destack/test/plan");
+    let notificationFiles: readonly string[] = [];
+    for (const name of packages) {
+        const project = await Project.open(join(ROOT, name), host, Toolchain.workspace());
+        const planned = await TestPlan.of(project.directory, host.files, "dom");
+        const scenarioFiles = project.files(planned, { tiers: ["scenario"] });
+        if (scenarioFiles.length === 0) {
+            continue;
+        }
+        // mark notification as heavy so it needs 8 shards
+        if (name === "@destack/notification") {
+            notificationFiles = scenarioFiles;
+            await store.record(name, new Map(scenarioFiles.map((file) => [file, 15_000])));
+        }
+        // mark all other scenario packages as light
+        else {
+            await store.record(name, new Map(scenarioFiles.map((file) => [file, 1_000])));
+        }
+    }
+
+    // schedule the workspace and count how many scenario runners @destack/notification receives
+    const schedule = await Schedule.of(ROOT, packages, store, host);
+    const notificationRunners = schedule.scenario.filter((runner) =>
+        runner.work.some((work) => work.package === "@destack/notification"),
+    );
+
+    // expect notification to keep its 8 shards instead of being starved by light unsharded packages
+    expect({
+        isEnoughFiles: notificationFiles.length > 8,
+        shards: notificationRunners.length,
+    }).toEqual({
+        isEnoughFiles: true,
+        shards: 8,
     });
 });

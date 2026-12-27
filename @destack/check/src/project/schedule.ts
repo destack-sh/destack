@@ -419,8 +419,39 @@ function splitTier(
             : 1,
     );
 
+    // count the runners needed by sharded packages plus the bin-packed unsharded packages
+    const neededRunners = () => {
+        // sum dedicated shards and pool unsharded package weights
+        let sharded = 0;
+        let unshardedCount = 0;
+        let unshardedWeight = 0;
+        for (let index = 0; index < counts.length; index++) {
+            const count = counts[index] ?? 1;
+            const item = weighted[index];
+            if (item === undefined) {
+                continue;
+            }
+
+            // reserve one runner per shard for sharded packages
+            if (count > 1) {
+                sharded += count;
+            }
+            // pool single-shard packages for bin-packing
+            else {
+                unshardedCount += 1;
+                unshardedWeight += item.entry.setup + item.total;
+            }
+        }
+        const unsharded =
+            unshardedCount === 0
+                ? 0
+                : runnerCount(unshardedWeight, unshardedCount, effectiveTarget, limit);
+
+        return sharded + unsharded;
+    };
+
     // trim ceil overshoot from the package whose per-shard weight stays smallest so shards do not double-stack
-    while (sum(counts) > limit) {
+    while (neededRunners() > limit) {
         // find the sharded package with the smallest resulting per-shard weight
         let best = -1;
         let bestWeight = Infinity;
