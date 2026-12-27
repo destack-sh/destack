@@ -1,5 +1,4 @@
 import objectPackage from "@destack/object/package";
-import accountPackage from "@destack/account/package";
 import { Entitlement } from "@destack/finance/object";
 import {
     installation,
@@ -436,7 +435,6 @@ export class SpaceStore {
             blobs: space.volume.blobs,
             binder,
             runtimes: space.machine.runtimes,
-            accounts: space.session(space.machine.credential).client(accountPackage),
             known: KNOWN_TYPES,
             issuer: space.keystore.issuer(space.database, space.principal.id),
             isEnforcingEntitlements: space.machine.isEnforcingEntitlements,

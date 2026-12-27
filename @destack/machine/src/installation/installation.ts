@@ -11,8 +11,6 @@ import {
     PLANNED_CONDITION,
     InstallationPresentation,
 } from "@destack/installation/object";
-import type accountPackage from "@destack/account/package";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { Plan } from "@destack/resource";
 import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { canonicalize, nth, present, schema } from "@destack/schema";
@@ -61,8 +59,6 @@ export interface InstallationOptions extends RevisionOptions {
     readonly known: readonly ObjectType[];
     /** The objects of the resource kinds the machine serves. */
     readonly resources: readonly ResourceType<typeof space>[];
-    /** The account package, reading the home a person opens views in. */
-    readonly accounts: Pick<ObjectClient<ObjectsOf<typeof accountPackage>>, "user">;
     /** The space's token issuer, signing the tokens installations are granted. */
     readonly issuer: TokenIssuer;
 }
@@ -397,17 +393,14 @@ async function requested(
     context: MethodCallOf<typeof installation, "open">,
     target: Installation,
     asked: PermissionSet,
-    options: Pick<InstallationOptions, "accounts" | "known">,
+    options: Pick<InstallationOptions, "known">,
 ) {
-    // read the opening person's home
+    // derive the opening person's home
     const opener = present(context.caller.subject, `the person opening ${target.name}`);
     if (!principal.user.is(opener)) {
         throw InstallationError.of("HOME_REQUIRED", `home of '${Subject.key(opener)}' is required`);
     }
-    const { home: homed } = await options.accounts.user.get({
-        scope: Scope.universe.id,
-        id: schema.identifier("user").parse(opener.id),
-    });
+    const home = Account.home(Account.personal(opener.id));
 
     // ask as Home in another account's space for the space, and for what every page reads
     const placed = await Space.read(context, target.scope);
@@ -416,7 +409,7 @@ async function requested(
     const set = isGuest ? { ...NORMAL_PERMISSIONS, space: asked.space ?? [] } : asked;
     const granted = PermissionSet.grant(set, {
         space: target.scope,
-        home: [opener.id, homed.id],
+        home: [opener.id, home],
         account: placed.scope,
         installation: target.id,
         package: target.packageId,
@@ -442,7 +435,7 @@ async function requested(
     // refuse a permission in a scope its type never reads through, except the wildcard and PRESENT
     const kinds = new Map<string, ObjectTypeReference>([
         [target.scope, principal.space.typeReference],
-        [homed.id, principal.space.typeReference],
+        [home, principal.space.typeReference],
         [opener.id, principal.user.typeReference],
         [placed.scope, account.typeReference],
     ]);
@@ -472,14 +465,14 @@ async function requested(
         }
     }
 
-    return { home: homed.id, permissions };
+    return { home, permissions };
 }
 
 /** Open a view the installation's served revision declares at a location, in the opener's home. */
 async function open(
     context: MethodCallOf<typeof installation, "open">,
     target: Installation,
-    options: Pick<InstallationOptions, "accounts" | "space" | "known">,
+    options: Pick<InstallationOptions, "space" | "known">,
 ): Promise<ResultOf<typeof installation, "open">> {
     // refuse an installation without a revision yet
     const { path } = context.input;
