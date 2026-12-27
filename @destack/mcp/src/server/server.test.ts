@@ -572,10 +572,11 @@ test("write and find tags and custom properties by name, and undo a change", asy
             { object: "property", method: "create", input: cost },
         ],
     });
-    const { request, results } = schema
+    const { request, results, messages } = schema
         .object({
             request: schema.string(),
             results: schema.array(schema.looseObject({ id: schema.string() })),
+            messages: schema.array(schema.string()),
         })
         .parse(
             await callTool(server, "call", {
@@ -594,6 +595,7 @@ test("write and find tags and custom properties by name, and undo a change", asy
                 ],
             }),
         );
+    expect(messages).toEqual(["“Ship” created", "“Rest” created"]);
     const find = async (where: string | JsonObject) =>
         schema
             .looseObject({ items: schema.array(schema.jsonObject()) })
@@ -654,7 +656,7 @@ test("refuse a word that finds nothing or several objects", async () => {
         "NOT_FOUND: board 'Home' not found",
         `BAD_REQUEST: board 'Launch' is invalid: '${boards.join("', '")}' have this title`,
         "NOT_FOUND: person '@bob' not found",
-        "BAD_REQUEST: option 'priority' is invalid: takes '0 (No priority)', '1 (Urgent)'",
+        "BAD_REQUEST: option 'priority' is invalid: takes 'no-priority', 'urgent'",
     ];
     expect(refused).toEqual(
         texts.map((text) => ({ isError: true, content: [{ type: "text", text }] })),

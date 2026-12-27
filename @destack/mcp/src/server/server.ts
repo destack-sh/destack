@@ -14,7 +14,7 @@ import {
     type McpToolResult,
     SUPPORTED_PROTOCOL_VERSIONS,
 } from "../protocol/protocol.ts";
-import type { McpBackend } from "./backend.ts";
+import type { McpBackend, McpChangeResult } from "./backend.ts";
 
 /** Default identity advertised during MCP initialization. */
 const DEFAULT_IDENTITY: McpIdentity = { name: "destack", version: "0.1.0" };
@@ -490,9 +490,8 @@ export class McpServer {
             // run a method that removes an object for good
             else if (name === "destroy") {
                 const parsed = parseInput(CallInput, toolInput);
-                const { request, results } = await this.#backend.destroy(parsed);
 
-                return okResult({ request, result: results[0] ?? null });
+                return oneResult(await this.#backend.destroy(parsed));
             }
             // run a mutating object method
             else if (name === "call") {
@@ -500,19 +499,19 @@ export class McpServer {
 
                 // answer several calls by a list
                 if ("calls" in parsed) {
-                    const { request, results } = await this.#backend.call(parsed);
+                    const { request, results, messages } = await this.#backend.call(parsed);
 
-                    return okResult({ request, results: [...results] });
+                    return okResult({ request, results: [...results], messages: [...messages] });
                 }
 
                 // answer one call by its result
                 const { space, ...call } = parsed;
-                const { request, results } = await this.#backend.call({
+                const answer = await this.#backend.call({
                     ...(space === undefined ? {} : { space }),
                     calls: [call],
                 });
 
-                return okResult({ request, result: results[0] ?? null });
+                return oneResult(answer);
             }
             // refuse unknown tool names
             else {
@@ -575,6 +574,11 @@ function errorResponse(id: JsonRpcId | null, code: number, message: string): Jso
 /** Write a JSON object result as one compact text, the content every MCP client reads. */
 function okResult(payload: JsonObject): McpToolResult {
     return { content: [{ type: "text", text: JSON.stringify(payload) }] };
+}
+
+/** Answer one call by its result and what it did. */
+function oneResult({ request, results, messages }: McpChangeResult): McpToolResult {
+    return okResult({ request, result: results[0] ?? null, message: messages[0] ?? null });
 }
 
 /** Serialize an MCP tool definition to plain JSON. */

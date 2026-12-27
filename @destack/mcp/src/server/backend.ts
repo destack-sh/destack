@@ -39,7 +39,10 @@ import { McpError } from "../error/error.ts";
 import type { McpResourceContent } from "../protocol/protocol.ts";
 
 /** The language programs read: the source, whose words the code and the docs use. */
-const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+const SOURCE = Localization.of(SOURCE_LOCALE, [], {
+    timeZone: "UTC",
+    bidiIsolation: "none",
+});
 
 /** The most objects of one title an ambiguous title lists. */
 const TITLE_MATCHES = 10;
@@ -156,7 +159,7 @@ export interface McpCallInput {
 }
 
 /** Input for `McpBackend.call`: the calls of one change. */
-export interface McpCallsInput {
+export interface McpChangeInput {
     /** The space of every call, the default when absent. */
     readonly space?: string;
     /** The calls, in order. */
@@ -164,11 +167,13 @@ export interface McpCallsInput {
 }
 
 /** The answer of `McpBackend.call` and `McpBackend.destroy`. */
-export interface McpCallsResult {
+export interface McpChangeResult {
     /** The change's identifier, which the first object's `undo` takes back. */
     readonly request: string;
     /** The result of each call. */
     readonly results: readonly JsonValue[];
+    /** What each call did, as people read it. */
+    readonly messages: readonly string[];
 }
 
 /** The backend an `McpServer` delegates tool and resource operations to. */
@@ -188,9 +193,9 @@ export interface McpBackend {
     /** Run a read-only object query method. */
     readonly query: (input: McpCallInput) => Promise<JsonValue>;
     /** Run mutating object methods as one change, all or none. */
-    readonly call: (input: McpCallsInput) => Promise<McpCallsResult>;
+    readonly call: (input: McpChangeInput) => Promise<McpChangeResult>;
     /** Run one method that removes an object for good. */
-    readonly destroy: (input: McpCallInput) => Promise<McpCallsResult>;
+    readonly destroy: (input: McpCallInput) => Promise<McpChangeResult>;
     /** Read a `destack://<space>/<package>/<object>/<id>` resource. */
     readonly readResource: (uri: string) => Promise<McpResourceContent>;
 }
@@ -448,12 +453,12 @@ export class SpaceMcpBackend implements McpBackend {
     }
 
     /** Invoke mutating object methods as one change, all or none. */
-    async call(input: McpCallsInput): Promise<McpCallsResult> {
+    async call(input: McpChangeInput): Promise<McpChangeResult> {
         return await this.#change(input, "call");
     }
 
     /** Invoke one method that removes an object for good. */
-    async destroy({ space, ...call }: McpCallInput): Promise<McpCallsResult> {
+    async destroy({ space, ...call }: McpCallInput): Promise<McpChangeResult> {
         return await this.#change(
             { ...(space === undefined ? {} : { space }), calls: [call] },
             "destroy",
@@ -462,9 +467,9 @@ export class SpaceMcpBackend implements McpBackend {
 
     /** Run the calls of one tool as one change. */
     async #change(
-        { space, calls: inputs }: McpCallsInput,
+        { space, calls: inputs }: McpChangeInput,
         tool: MethodTool,
-    ): Promise<McpCallsResult> {
+    ): Promise<McpChangeResult> {
         // refuse another space
         this.#requireSpace(space);
 
@@ -507,8 +512,9 @@ export class SpaceMcpBackend implements McpBackend {
             return this.#answer(write, schema.json().parse(result));
         });
         const results = await Promise.all(answers);
+        const messages = writes.map((write, index) => sentence(write, results[index] ?? null));
 
-        return { request, results };
+        return { request, results, messages };
     }
 
     /** Read a `destack://<space>/<package>/<object>/<id>` resource as its stored JSON. */
@@ -1089,4 +1095,12 @@ function refusalAt(error: unknown, index: number | undefined): unknown {
     const message = `calls[${index}]: ${failure.message}`;
 
     return Failure.error({ ...failure, message }, { cause: error });
+}
+
+/** Say what a write did, by the title of the object it answers. */
+function sentence({ type, calls }: McpWrite, result: JsonValue): string {
+    const title = HEADING.safeParse(result).data?.title;
+    const objects = title === undefined ? type.amount(1) : type.titled(title);
+
+    return SOURCE.render(type.message(nth(calls, 0).method, "success", objects));
 }
