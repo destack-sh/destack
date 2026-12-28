@@ -48,7 +48,7 @@ import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore, settingReplica } from "@destack/setting/test";
 import { openOfflineReplica } from "@destack/object/test";
 import { changed, frame, render } from "../test/dom.ts";
-import type { SyncState } from "./sync.ts";
+import { refusedChange, RETRY, type SyncState } from "./sync.ts";
 import { type Environment, TaskGroup, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry, type ActionResult } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
@@ -281,13 +281,17 @@ test("retry a refused change at once, or once the person returns from confirming
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
     const id = "019f7480-0000-7000-8000-000000000001";
+    const data = {
+        permission: { packageId: card.package.id, type: card.name, name: "write" },
+        scope: SPACE_ID,
+        objectId: null,
+        grant: "grant-01996ab0-0000-7000-8000-000000000001",
+    };
     const denied = ObjectError.of("GRANT_DENIED", "'create' on card is forbidden: outside grant", {
-        data: {
-            permission: { packageId: card.package.id, type: card.name, name: "write" },
-            scope: SPACE_ID,
-            objectId: null,
-            grant: "grant-01996ab0-0000-7000-8000-000000000001",
-        },
+        data,
+    });
+    const other = ObjectError.of("GRANT_DENIED", "'create' on card is forbidden: outside grant", {
+        data: { ...data, objectId: "card-2" },
     });
     client.$sync.set({
         ...client.$sync.value,
@@ -302,7 +306,7 @@ test("retry a refused change at once, or once the person returns from confirming
     const retried: string[] = [];
     vi.spyOn(client, "$retry").mockImplementation(async (change) => void retried.push(change));
     const answers = [false, true];
-    const asked: string[] = [];
+    const asked: (readonly [string, string | undefined])[] = [];
     const open = () => {
         // open the page anew in the same tab
         let sync: SyncState | undefined;
@@ -318,10 +322,14 @@ test("retry a refused change at once, or once the person returns from confirming
                     <MountRoot
                         mount={{
                             ...mount,
-                            consent: ({ reason }) => {
-                                asked.push(reason);
+                            consent: ({ reason }, change) => {
+                                asked.push([reason, change]);
+                                const isLeaving = answers.shift() ?? false;
+                                if (isLeaving && change !== undefined) {
+                                    tab.storage.session.setItem(RETRY, change);
+                                }
 
-                                return answers.shift() ?? false;
+                                return isLeaving;
                             },
                         }}
                     >
@@ -352,8 +360,19 @@ test("retry a refused change at once, or once the person returns from confirming
     const third = open();
     await expect.poll(() => third.sync.sync().push.refusals.length).toBe(1);
 
-    expect({ asked, staying, retried }).toEqual({
-        asked: ["GRANT_DENIED", "GRANT_DENIED"],
+    // find the change by its refusal, as an action that a home refused does
+    const clients = new Map<string, ObjectReplica>([[SPACE_ID, client]]);
+    const found = [
+        refusedChange(clients, Failure.of(denied)),
+        refusedChange(clients, Failure.of(other)),
+    ];
+
+    expect({ asked, staying, retried, found }).toEqual({
+        found: [id, undefined],
+        asked: [
+            ["GRANT_DENIED", id],
+            ["GRANT_DENIED", id],
+        ],
         staying: [id],
         retried: [id, id],
     });

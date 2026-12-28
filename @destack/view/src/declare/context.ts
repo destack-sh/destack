@@ -157,6 +157,8 @@ const viewContext = schema.object({
     root: schema.string().regex(/^(?:\/[^\s?#/]+)*$/u),
     /** The person using the view, or an anonymous visitor. */
     user: Subject,
+    /** The person's session at the space, absent for a visitor and where the host has none. */
+    session: schema.identifier("space-session").exactOptional(),
     /** The person's home space, absent where the host opens none for the view. */
     home: schema.identifier("space").exactOptional(),
     /** The language and region the page renders in: the person's own, else the visitor's. */

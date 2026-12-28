@@ -1,10 +1,11 @@
 import { OriginPath } from "@destack/package";
 import type { BrowserEnvironment } from "@destack/environment/browser";
+import { RETRY } from "../scope/sync.ts";
 import { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
 
-/** The browser a page reaches its person through: its network and navigation. */
-type AuthorizeEnvironment = Pick<BrowserEnvironment, "network" | "navigation">;
+/** The browser a page reaches its person through: its network, navigation and storage. */
+type AuthorizeEnvironment = Pick<BrowserEnvironment, "network" | "navigation" | "storage">;
 
 /** A page's calls to its origin, and the requests that lift their refusals. */
 export class PageAuthorization {
@@ -36,9 +37,9 @@ export class PageAuthorization {
     }
 
     /** Request what lifts a refusal on the page itself, answering whether the page left. */
-    request(refusal: Failure): boolean {
+    request(refusal: Failure, change?: string): boolean {
         // leave a refusal the person does not lift
-        const { navigation } = this.#environment;
+        const { navigation, storage } = this.#environment;
         const current = new URL(navigation.currentEntry.url);
         const back = `${current.pathname}${current.search}`;
         const here = PageAuthorization.url(refusal, this.root, back);
@@ -49,6 +50,11 @@ export class PageAuthorization {
         // leave a refusal outside the person's gesture, as leaving the page would surprise them
         if (!navigator.userActivation.isActive) {
             return false;
+        }
+
+        // remember the refused change, which the page sends again once the person returns
+        if (change !== undefined) {
+            storage.session.setItem(RETRY, change);
         }
 
         // request it on the page

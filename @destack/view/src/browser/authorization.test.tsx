@@ -4,6 +4,7 @@ import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Failure } from "@destack/error";
 import type { JsonValue } from "@destack/schema";
 import { PageAuthorization } from "./authorization.ts";
+import { RETRY } from "../scope/sync.ts";
 
 /** The page's origin, which serves the request. */
 const ROOT = "https://notes--home--ada.destack.space";
@@ -70,14 +71,15 @@ test("request a refusal on the page in the person's gesture alone", async () => 
 
     // leave the refusal outside a gesture, then request it on the page within one
     activate(false);
-    authorization.request(refusal);
-    const outside = tab.navigation.currentEntry.url;
+    const read = () => [tab.navigation.currentEntry.url, tab.storage.session.getItem(RETRY)];
+    authorization.request(refusal, "change-1");
+    const outside = read();
     activate(true);
-    authorization.request(refusal);
+    authorization.request(refusal, "change-1");
 
-    // stay on the page, then go to the request, which returns to the note
-    expect([outside, tab.navigation.currentEntry.url]).toEqual([
-        `${ROOT}/editor?note=1`,
-        `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&installation=tasks`,
+    // stay on the page, then go to the request, which returns to the note and its change
+    expect([outside, read()]).toEqual([
+        [`${ROOT}/editor?note=1`, null],
+        [`${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&installation=tasks`, "change-1"],
     ]);
 });

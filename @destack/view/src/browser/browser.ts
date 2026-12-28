@@ -29,6 +29,7 @@ import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
 import { DeviceRequest, DeviceRole } from "./request.ts";
 import { mountPackages } from "../page/view.ts";
+import { refusedChange } from "../scope/sync.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
 import { ActionRegistry } from "../page/action.ts";
@@ -150,7 +151,8 @@ class BrowserMount {
             describe: async () => await (await scopes).describe(),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
-            consent: (refusal) => authorization.request(refusal),
+            consent: (refusal, change) =>
+                authorization.request(refusal, change ?? refusedChange(clients(), refusal)),
             connect,
             signal,
             host,

@@ -43,7 +43,7 @@ export interface ViewMount {
     /** Address a path below the page's origin with the page's credential. */
     readonly origin: (path: string) => Endpoint;
     /** Ask the page's person to lift a refusal on the page itself, answering whether it left. */
-    readonly consent: (refusal: Failure) => boolean;
+    readonly consent: (refusal: Failure, change?: string) => boolean;
     /** Connect to a scope at the store below a path of the page's origin, as the page. */
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */

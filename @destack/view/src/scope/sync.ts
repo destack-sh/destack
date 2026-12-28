@@ -1,6 +1,7 @@
 import { ObjectConnectionState, type ObjectRefusal, type ObjectSync } from "@destack/object";
 import { canonicalize } from "@destack/schema";
-import { Observable } from "@destack/object/client";
+import { Observable, type ObjectReplica } from "@destack/object/client";
+import type { Failure } from "@destack/error";
 import { useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useFrames } from "../frame/frame.ts";
@@ -9,7 +10,7 @@ import { createEffect } from "../solid/effect.ts";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
 
 /** The key of the change to retry once the person returns, in the tab's session storage. */
-const RETRY = "destack.sync.retry";
+export const RETRY = "destack.sync.retry";
 
 /** The sync of the view's replicas and frames. */
 export interface SyncState {
@@ -129,15 +130,26 @@ export function useSync(): SyncState {
                 return;
             }
 
-            // remember it where the person leaves the page to confirm it, else retry it at once
+            // leave the page where the person lifts its refusal, else retry it at once
             const refusal = replica.$sync.value.push.refusals.find((each) => each.id === id);
-            storage.session.setItem(RETRY, id);
-            if (refusal === undefined || !mount().consent(refusal.error)) {
-                storage.session.removeItem(RETRY);
+            if (refusal === undefined || !mount().consent(refusal.error, id)) {
                 await replica.$retry(id);
             }
         },
     };
+}
+
+/** Find the last change that homes refused for a reason, absent for a refused read. */
+export function refusedChange(
+    clients: ReadonlyMap<string, ObjectReplica>,
+    refusal: Failure,
+): string | undefined {
+    const { reason, data = null } = refusal;
+    const key = canonicalize([reason, data]);
+
+    return [...clients.values()]
+        .flatMap((replica) => replica.$sync.value.push.refusals)
+        .findLast(({ error }) => canonicalize([error.reason, error.data ?? null]) === key)?.id;
 }
 
 /** Report whether a sync lists a change as refused or failing. */
