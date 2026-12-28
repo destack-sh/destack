@@ -101,11 +101,11 @@ export class TextEditorState {
         },
         lineContent: TextContent = "text",
     ) {
-        // track the edges and the toggles
-        const [edges, setEdges] = createSignal<TextRange>(
-            { anchor: { edge: "start" }, head: { edge: "start" }, kind: "text" },
-            { ownedWrite: true },
-        );
+        // track each placed selection, and the toggles
+        const [placed, setPlaced] = createSignal<unknown>(undefined, {
+            ownedWrite: true,
+            equals: false,
+        });
         const [content, setContent] = createSignal<HTMLElement | undefined>(undefined, {
             ownedWrite: true,
         });
@@ -115,7 +115,6 @@ export class TextEditorState {
         this.setContent = (element) => void setContent(element);
         this.opened = opened;
         this.#setOpened = (next) => void setOpened(next);
-        this.edges = edges;
         this.#opened = new Set();
         this.#menus = new Set();
         this.#bubble = undefined;
@@ -160,11 +159,11 @@ export class TextEditorState {
         });
 
         // show each new selection, and focus the text when undo or redo restores one
-        this.state.listen((next, change) => {
+        this.state.listen((change) => {
             if (change === "edit") {
                 setChanged(undefined);
             } else {
-                setEdges(next);
+                setPlaced(undefined);
             }
             if (change === "restore") {
                 this.focus();
@@ -176,11 +175,27 @@ export class TextEditorState {
         this.lines = createMemo(() => this.state.read(this.rope()).lines);
         this.blocks = createMemo(() => this.state.nest(this.lines()));
 
-        // derive the selection's offsets from its anchors
+        // derive the selection's edges, which the text moves too
+        this.edges = createMemo(
+            () => {
+                this.rope();
+                placed();
+
+                return this.state.edges;
+            },
+            {
+                equals: (left, right) =>
+                    left.anchor === right.anchor &&
+                    left.head === right.head &&
+                    left.kind === right.kind,
+            },
+        );
+
+        // derive the selection's offsets from its edges
         this.selection = createMemo(
             () => {
                 this.rope();
-                edges();
+                this.edges();
 
                 return this.state.selected();
             },
