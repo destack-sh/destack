@@ -7,6 +7,7 @@ import {
     ObjectDescription,
     ObjectTypePool,
     PACKAGE_KIND,
+    WEBHOOK_KIND,
 } from "@destack/object";
 import { NOTIFICATION_KIND, NotificationType } from "@destack/notification/declare";
 import { graph, type Kind, PackageVersion } from "@destack/package";
@@ -16,7 +17,6 @@ import { GitStorageKind } from "@destack/git";
 import { MailKind } from "@destack/email/declare";
 import { SECRET_KIND } from "@destack/installation/declare";
 import { VaultKind } from "@destack/vault/declare";
-import { WEBHOOK_KIND } from "@destack/workflow";
 import { schema } from "@destack/schema";
 import { SETTING_GROUP_KIND, SETTING_KIND } from "@destack/setting";
 import { METER_KIND } from "@destack/telemetry/meter";
@@ -55,6 +55,7 @@ const UNREAD_KINDS: ReadonlySet<string> = new Set([
     "feature",
     "method",
     "sku",
+    "webhook",
     "workflow",
     "workload",
 ]);

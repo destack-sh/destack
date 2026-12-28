@@ -442,12 +442,8 @@ async function open(
 
     // describe what they grant the installation on install, and what its pages' calls request
     const placed = await Space.read(context, target.scope);
-    const request = new PermissionRequest(
-        target,
-        await PackageDescription.of(reader),
-        user.identifier(opener.id),
-        placed,
-    );
+    const described = await PackageDescription.of(reader);
+    const request = new PermissionRequest(target, described, user.identifier(opener.id), placed);
     const asked = [
         request.install(),
         ...context.input.requested.map((permission) => request.permission(permission)),
@@ -463,6 +459,8 @@ async function open(
         view: name,
         package: reader.manifest.package.name,
         ...(target.title === null ? {} : { title: Message.parse(target.title) }),
+        ...(typeof described?.icon === "string" ? { icon: described.icon } : {}),
+        ...(described === undefined ? {} : { color: described.color }),
         description: mounted,
         path,
         home: request.home,

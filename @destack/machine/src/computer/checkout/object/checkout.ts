@@ -70,6 +70,7 @@ export const checkout = defineObject(
         /** List the Destack packages of the workspace at or below the directory. */
         members: method.query({
             title: t.context("action")`List members`,
+            isHidden: true,
             permission: "read",
             output: schema.array(schema.string().min(1)),
             prepared: schema.array(schema.string().min(1)),
@@ -77,6 +78,7 @@ export const checkout = defineObject(
         /** Push the working tree to the checkout's reference, or HEAD to its branch. */
         push: method.mutation({
             title: t.context("action")`Push`,
+            isHidden: true,
             success: t`${argument("objects")} pushed`,
             failure: t`Could not push ${argument("objects")}`,
             permission: "push",

@@ -1,0 +1,4 @@
+{
+    "extends": "@destack/package/typescript.json",
+    "include": ["src", "tests", "*.config.ts"]
+}

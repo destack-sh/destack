@@ -84,6 +84,7 @@ export const computer = defineObject(
         /** Locate a space by its identifier or address in this machine's directory replica. */
         locate: method.query({
             title: t.context("action")`Locate`,
+            isHidden: true,
             permission: "read",
             input: schema.object({
                 /** The space's identifier or address. */
@@ -97,6 +98,7 @@ export const computer = defineObject(
         /** Read a signed-in person's space of a role on the machine. */
         space: method.query({
             title: t.context("action")`Space`,
+            isHidden: true,
             permission: "read",
             input: schema.object({
                 /** The signed-in person whose space it is. */

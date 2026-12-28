@@ -1,0 +1,20 @@
+{
+    "name": "@example/feeds",
+    "type": "module",
+    "exports": {
+        "./declare": "./src/index.ts",
+        "./package": "./src/package.ts"
+    },
+    "dependencies": {
+        "@destack/bridge": "workspace:*",
+        "@destack/locale": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/schema": "workspace:*"
+    },
+    "devDependencies": {
+        "@destack/package": "workspace:*"
+    },
+    "publishConfig": {
+        "access": "public"
+    }
+}

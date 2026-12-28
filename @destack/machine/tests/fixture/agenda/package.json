@@ -1,0 +1,19 @@
+{
+    "name": "@example/agenda",
+    "type": "module",
+    "exports": {
+        "./object": "./src/index.ts",
+        "./package": "./src/package.ts"
+    },
+    "dependencies": {
+        "@destack/access": "workspace:*",
+        "@destack/account": "workspace:*",
+        "@destack/bridge": "workspace:*",
+        "@destack/locale": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/schema": "workspace:*"
+    },
+    "devDependencies": {
+        "@destack/package": "workspace:*"
+    }
+}

@@ -62,6 +62,7 @@ import {
     Identified,
     Titled,
     notesBuild,
+    notesPackage,
     tasksBuild,
     articles,
     article,
@@ -160,6 +161,7 @@ test("ask for consent at Home", async () => {
                 : entry.permission.name,
         ),
         returned: new URL(header(returned, "location"), frame.origin).pathname,
+        tile: [merged.icon, merged.color],
         consented,
     }).toEqual({
         frame: [200, "home"],
@@ -167,6 +169,7 @@ test("ask for consent at Home", async () => {
         authorizing: [302, "/oauth/oauth2/authorize"],
         permissions: ["write", "write"],
         returned: "/editor",
+        tile: [notesPackage.icon, notesPackage.color],
         consented: [{ app: merged.packageId }],
     });
 });
