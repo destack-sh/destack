@@ -7,6 +7,7 @@ import type { TextSpan } from "./mark.ts";
 import { CHUNK_CHARACTERS } from "./rope.ts";
 import { PLAIN_TEXT, type TextContent, TextSchema } from "./schema.ts";
 import { LocalTextBuffer } from "./buffer.ts";
+import { TextRope } from "./rope.ts";
 import { TextState } from "./state.ts";
 import type { TextBuffer } from "./buffer.ts";
 import { Call } from "@destack/sync";
@@ -1262,5 +1263,42 @@ test("send the change of another text with an edit", () => {
     }).toEqual({
         texts: [["Hello "], ["world!"]],
         sent: [["rename", "write"], ["write"]],
+    });
+});
+
+test("put the caret after the last letter a refused edit leaves", () => {
+    // read a text that drops its latest edits, as a store that refuses them
+    const local = new LocalTextBuffer(TextSchema.of(...RICH_TEXT));
+    let kept: TextRope | undefined;
+    const state = new TextState({
+        schema: local.schema,
+        end: local.end,
+        read: () => kept ?? local.read(),
+        watch: (signal) => local.watch(signal),
+        edit: (build, send) => local.edit(build, send),
+        send: (calls) => local.send(calls),
+        replace: (value) => local.replace(value),
+    });
+
+    // keep two letters and select over two more
+    state.write("ab");
+    const first = local.read();
+    state.write("cd");
+    const { anchor, head } = state.selected();
+    state.select(anchor - 3, head);
+    const typed = state.selected();
+
+    // drop the last two letters, then every letter
+    kept = first;
+    const refused = { selection: state.selected(), head: state.edges.head };
+    kept = new TextRope();
+
+    expect({ typed, refused, emptied: state.selected() }).toEqual({
+        typed: { anchor: first.length - 1, head: first.length + 2, kind: "text" },
+        refused: {
+            selection: { anchor: first.length - 1, head: first.length, kind: "text" },
+            head: first.anchor(first.length),
+        },
+        emptied: { anchor: 0, head: 0, kind: "text" },
     });
 });

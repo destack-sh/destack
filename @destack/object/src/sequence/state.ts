@@ -178,11 +178,13 @@ export class TextState {
     /** Run an edit whose undo restores a selection. */
     readonly #select: (selection: UndoSelection, edit: () => Submission<void>) => Submission<void>;
     /** The listeners told of each change. */
-    readonly #listeners = new Set<(edges: TextRange, change: TextStateChange) => void>();
+    readonly #listeners = new Set<(change: TextStateChange) => void>();
     /** The block and mark types people may add. */
     #offered: ReadonlySet<string> = new Set();
     /** The selection's edges as anchors, which move with their characters. */
     #edges: TextRange;
+    /** The text the edges were anchored in, which has their elements. */
+    #anchored: TextRope;
     /** The last rope read. */
     #reading: Reading;
     /** The chunks read, so an edit reads only the chunks it changed. */
@@ -217,25 +219,38 @@ export class TextState {
         this.#text = text;
         this.#select = select;
         this.#edges = { anchor: { edge: "start" }, head: { edge: "start" }, kind: "text" };
+        this.#anchored = text.read();
         this.#reading = new Reading(undefined, [], [], new Map());
         this.#transaction = undefined;
         this.#stored = new Map();
     }
 
-    /** The selection's edges as anchors. */
+    /** The selection's edges as anchors in the text as it is, also after a refused edit. */
     get edges(): TextRange {
-        return this.#edges;
+        // follow each edge from the text it was anchored in
+        const { anchor, head, kind } = this.#edges;
+        const rope = this.#rope();
+
+        return {
+            anchor: rope.follow(anchor, this.#anchored),
+            head: rope.follow(head, this.#anchored),
+            kind,
+        };
     }
 
-    /** Restore the selection's edges and clear the stored marks. */
-    restore(edges: TextRange): void {
+    /** Restore the selection's edges, anchored in a text, and clear the stored marks. */
+    restore(edges: TextRange, anchored = this.#rope()): void {
+        // take the edges with their text
         this.#edges = edges;
+        this.#anchored = anchored;
+
+        // forget the marks of the last place
         this.#stored = new Map();
         this.#notify("restore");
     }
 
-    /** Tell a listener of each change with the selection, until it stops. */
-    listen(listener: (edges: TextRange, change: TextStateChange) => void): () => void {
+    /** Tell a listener of each change, until it stops. */
+    listen(listener: (change: TextStateChange) => void): () => void {
         this.#listeners.add(listener);
 
         return () => void this.#listeners.delete(listener);
@@ -324,7 +339,7 @@ export class TextState {
 
     /** Read the selection. */
     selected(): TextRange<number> {
-        const { anchor, head, kind } = this.#edges;
+        const { anchor, head, kind } = this.edges;
 
         return { anchor: this.offset(anchor), head: this.offset(head), kind };
     }
@@ -382,6 +397,7 @@ export class TextState {
             head: rope.anchor(selection.head),
             kind,
         };
+        this.#anchored = rope;
         this.#notify("select");
     }
 
@@ -497,7 +513,7 @@ export class TextState {
         };
 
         // edit the text under the edges as they are
-        const selection = this.#undoSelection(this.#edges);
+        const selection = this.#undoSelection();
         const submission = this.#select(selection, () => this.#text.edit(run, send));
         this.#notify("edit");
 
@@ -507,7 +523,7 @@ export class TextState {
     /** Insert spans at an anchor's current offset, with the selection unchanged. */
     insertAt(anchor: TextAnchor, spans: readonly TextSpan[]): void {
         // insert at the anchor's offset, then put the person's selection back
-        const edges = this.#edges;
+        const { edges } = this;
         this.edit(() => {
             this.select(this.offset(anchor));
             this.insert(spans);
@@ -524,7 +540,7 @@ export class TextState {
         }
 
         // erase the line and its nested blocks
-        const edges = this.#edges;
+        const { edges } = this;
         this.edit(() => {
             const start = this.start(nth(this.current(), index));
             this.#change({
@@ -1314,15 +1330,18 @@ export class TextState {
     /** Notify the listeners of a change. */
     #notify(change: TextStateChange): void {
         for (const listener of this.#listeners) {
-            listener(this.#edges, change);
+            listener(change);
         }
     }
 
-    /** Build the undo selection of some edges, which restores them here. */
-    #undoSelection(edges: TextRange): UndoSelection {
+    /** Build the undo selection of the edges as they are, which restores them here. */
+    #undoSelection(): UndoSelection {
+        const { edges } = this;
+        const anchored = this.#rope();
+
         return {
-            restore: () => this.restore(edges),
-            read: () => this.#undoSelection(this.#edges),
+            restore: () => this.restore(edges, anchored),
+            read: () => this.#undoSelection(),
         };
     }
 

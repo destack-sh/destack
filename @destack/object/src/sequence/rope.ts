@@ -336,6 +336,24 @@ export class TextRope {
         return before + within;
     }
 
+    /** Anchor another version's edge here, after the nearest element before it both have. */
+    follow(anchor: TextAnchor, version: TextRope): TextAnchor {
+        // reuse an edge of the whole text, or one beside an element this text has
+        if ("edge" in anchor || this.has(anchor.element)) {
+            return anchor;
+        }
+
+        // walk back over the elements this text lacks
+        for (let offset = version.offset(anchor); offset > 0; offset--) {
+            const before = version.anchor(offset);
+            if ("element" in before && this.has(before.element)) {
+                return before;
+            }
+        }
+
+        return { edge: "start" };
+    }
+
     /** Find the element at a visible offset, absent past the end. */
     element(offset: number): TextElement | undefined {
         const located = this.#locate(offset);
