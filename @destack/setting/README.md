@@ -26,8 +26,6 @@ import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 export const list = defineSettingGroup({
     name: "list",
     title: t`List`,
-    icon: "layout-list",
-    color: "purple",
 });
 export const pageSize = defineSetting({
     name: "pageSize",
@@ -71,8 +69,6 @@ import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 export const storage = defineSettingGroup({
     name: "storage",
     title: t`Storage`,
-    icon: "database",
-    color: "gray",
 });
 export const region = defineSetting({
     name: "region",
@@ -134,8 +130,8 @@ export class Setting<
 
 ### Groups
 
-`defineSettingGroup` declares a heading with an icon, and each setting points at its group.
-A setting and its group come from the same package, and builds list each group as a `setting-group` declaration.
+`defineSettingGroup` declares a heading, and each setting points at its group.
+The groups of an app stand on the page of the app, and a group of the engine picks a `SettingPage`.
 
 ```ts
 import { t } from "@destack/locale";
@@ -145,8 +141,6 @@ import { defineSettingGroup } from "@destack/setting/declare";
 export const editor = defineSettingGroup({
     name: "editor",
     title: t`Editor`,
-    icon: "text-cursor",
-    color: "blue",
 });
 ```
 
@@ -161,8 +155,6 @@ export function rolesOf(space: ObjectType) {
     return defineSettingGroup({
         name: "roles",
         title: t.context("title")`Roles`,
-        icon: "shield",
-        color: "orange",
         of: space,
         objects: role,
     });

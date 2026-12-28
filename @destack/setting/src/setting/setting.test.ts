@@ -836,10 +836,7 @@ test("refuse a group of another package", () => {
         id: PackageId.parse("package-019f5530-8000-7000-8000-000000000009"),
         name: "@bob/other",
     };
-    const foreign = defineSettingGroup(
-        { name: "editor", title: t`Editor`, icon: "text-cursor", color: "gray" },
-        { package: other },
-    );
+    const foreign = defineSettingGroup({ name: "editor", title: t`Editor` }, { package: other });
     expect(() =>
         defineSetting({ ...editor.definition, group: foreign }, { package: notes }),
     ).toThrow(
@@ -866,7 +863,7 @@ test("refuse a description past one line", () => {
 
 test("describe setting groups", () => {
     // list a setting under its group by name, and describe the group as a build lists it
-    const described = JSON.stringify(describeSettingGroup(editorGroup));
+    const described = JSON.stringify(describeSettingGroup(editorGroup, "app"));
     expect({
         group: describeSetting(editor).group,
         described: SettingGroupDescription.parse(JSON.parse(described)),
@@ -876,8 +873,20 @@ test("describe setting groups", () => {
             package: notes,
             name: "editor",
             title: editorGroup.definition.title,
-            icon: "text-cursor",
-            color: "gray",
         },
     });
+});
+
+test("refuse an engine's page to an app's group", () => {
+    // put a group of the engine and of an app on the display page
+    const group = defineSettingGroup(
+        { name: "look", title: t`Look`, page: "display" },
+        { package: notes },
+    );
+    expect(describeSettingGroup(group, "library").page).toBe("display");
+    expect(() => describeSettingGroup(group, "app")).toThrow(
+        new TypeError(
+            "setting group 'look' is invalid: a group of an app stands on the app's page, not on 'display'",
+        ),
+    );
 });

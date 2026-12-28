@@ -15,8 +15,6 @@ export const editorGroup = defineSettingGroup(
     {
         name: "editor",
         title: t`Editor`,
-        icon: "text-cursor",
-        color: "gray",
     },
     { package: notes },
 );
@@ -26,8 +24,6 @@ export const historyGroup = defineSettingGroup(
     {
         name: "history",
         title: t`History`,
-        icon: "scroll-text",
-        color: "gray",
     },
     { package: notes },
 );

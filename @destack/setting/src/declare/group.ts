@@ -16,7 +16,7 @@ export function defineSettingGroup<const Of extends ObjectType>(
     const owner = PackageVersion.parse(
         ModuleMetadata.require(module, "defineSettingGroup").package,
     );
-    const { name, title, icon, color } = options;
+    const { name, title, keywords, page } = options;
     const content = contentOf(options);
 
     return new SettingGroup(
@@ -24,8 +24,8 @@ export function defineSettingGroup<const Of extends ObjectType>(
         SettingGroupDefinition.parse({
             name,
             title,
-            icon,
-            color,
+            ...(keywords === undefined ? {} : { keywords }),
+            ...(page === undefined ? {} : { page }),
             ...(content === undefined ? {} : { content }),
         }),
     );

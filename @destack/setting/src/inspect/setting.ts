@@ -1,6 +1,7 @@
 import { type JsonObject, type JsonValue, Edition, SchemaReference } from "@destack/schema";
 import { Address, Plan, type Comparator } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
+import { PackageRole } from "@destack/package";
 import { SettingDescription } from "../setting/setting.ts";
 import type { Setting } from "../setting/setting.ts";
 import type { SettingGroup, SettingGroupDescription } from "../setting/group.ts";
@@ -49,7 +50,18 @@ export function settingVocabulary(setting: Setting): Record<string, JsonValue> {
     return { [setting.name]: { scope: setting.definition.scope } };
 }
 
-/** Describe a setting group by its definition and package. */
-export function describeSettingGroup(group: SettingGroup): SettingGroupDescription {
+/** Describe a setting group by its definition and package, refusing a page for an app's group. */
+export function describeSettingGroup(
+    group: SettingGroup,
+    role: PackageRole,
+): SettingGroupDescription {
+    // leave the engine's pages to the engine
+    const { name, page } = group.definition;
+    if (page !== undefined && PackageRole.isInstallable(role)) {
+        throw new TypeError(
+            `setting group '${name}' is invalid: a group of an app stands on the app's page, not on '${page}'`,
+        );
+    }
+
     return { ...group.definition, package: group.package };
 }

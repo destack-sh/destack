@@ -1,9 +1,7 @@
-import { IconName } from "@destack/icon";
 import { Message } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import { DeclarationName, defineKind, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { Hue } from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
 
 /** What a group shows beside its settings: a type's objects, or fields of what it is about. */
@@ -28,16 +26,30 @@ export const SettingGroupContent = schema.discriminatedUnion("kind", [
 /** What a group shows beside its settings: a type's objects, or fields of what it is about. */
 export type SettingGroupContent = schema.Infer<typeof SettingGroupContent>;
 
-/** A group of settings as declared: its name, heading, icon and content. */
+/** A page of the settings with groups of the engine. */
+export const SettingPage = schema.enum([
+    "profile",
+    "display",
+    "notifications",
+    "keyboard",
+    "agents",
+    "space",
+    "roles",
+    "groups",
+]);
+/** A page of the settings with groups of the engine. */
+export type SettingPage = schema.Infer<typeof SettingPage>;
+
+/** A group of settings as declared: its name, heading, page and content. */
 export const SettingGroupDefinition = schema.object({
     /** The package-local name. */
     name: DeclarationName,
     /** The heading settings views show. */
     title: Message,
-    /** The icon beside its heading. */
-    icon: IconName,
-    /** The hue of the icon's plate. */
-    color: Hue,
+    /** The other words a search finds it by. */
+    keywords: Message.exactOptional(),
+    /** The page it stands on, absent for the page of its app. */
+    page: SettingPage.exactOptional(),
     /** What it shows beside its settings, absent for settings alone. */
     content: SettingGroupContent.exactOptional(),
 });
@@ -69,7 +81,7 @@ export type SettingGroupOptions<Of extends ObjectType = ObjectType> = Omit<
     );
 
 /** A setting group as manifests describe it. */
-export const SettingGroupDescription = SettingGroupDefinition.extend({
+export const SettingGroupDescription = SettingGroupDefinition.strip().extend({
     /** The declaring package. */
     package: PackageVersion,
 });
@@ -86,7 +98,7 @@ export const SETTING_GROUP_KIND = defineKind({
 export class SettingGroup {
     /** The declaring package. */
     readonly package: PackageVersion;
-    /** The name, heading, icon and content. */
+    /** The name, heading, page and content. */
     readonly definition: SettingGroupDefinition;
 
     /** Declare a group of a package's settings. */
