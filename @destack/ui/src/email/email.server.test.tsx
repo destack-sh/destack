@@ -2,7 +2,7 @@ import { Letterhead } from "@destack/email/letterhead";
 import { Localization } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { EXAMPLE_SPACE, Greeting } from "./email.example.tsx";
-import { Email } from "./email.tsx";
+import { Email, EmailTitle } from "./email.tsx";
 
 /** The language of the person who reads the emails. */
 const LOCALIZATION = Localization.of("en", [], { timeZone: "UTC", bidiIsolation: "none" });
@@ -30,6 +30,21 @@ test("put the parts on the letterhead of their sender", () => {
     const written = Email.write(() => <Greeting name={'<b style="x">'} />, LOCALIZATION);
 
     expect(() => new Letterhead(EXAMPLE_SPACE).wrap(written)).not.toThrow();
+});
+
+test("leave out a part whose condition is not met", () => {
+    // write a title above a part with nothing to show
+    const written = Email.write(
+        () => (
+            <Email subject="Hello">
+                <EmailTitle>Hello</EmailTitle>
+                {undefined}
+            </Email>
+        ),
+        LOCALIZATION,
+    );
+
+    expect(written.text).toBe("Hello");
 });
 
 test("refuse a component with no email or two", () => {

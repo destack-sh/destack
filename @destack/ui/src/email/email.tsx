@@ -146,9 +146,14 @@ Email.show = (
     return <div ref={fill} innerHTML={html} />;
 };
 
-/** Read a text a part wrote, refusing an element. */
+/** Read a text a part wrote, empty for a part that renders nothing, refusing an element. */
 function textOf(written: ResolvedElement): string {
-    if (typeof written !== "string" && typeof written !== "number") {
+    // write nothing for a condition that is not met
+    if (written === undefined || written === null || typeof written === "boolean") {
+        return "";
+    }
+    // refuse anything but a text
+    else if (typeof written !== "string" && typeof written !== "number") {
         throw new TypeError("the text of an email is written by its parts, not by elements");
     }
 
