@@ -760,13 +760,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const owner = await universe.signIn(OWNER_EMAIL);
         const machine = await universe.machine(undefined, { storage: databases.machine });
 
-        // retain the builds the world ships while its directory exists
+        // lease the builds the world ships
         const { images } = shared;
         await using store = await testStore(simulation.environment(UNIVERSE_NODE));
-        await store.rootDirectory(
-            directory,
-            new Set([images.home, ...images.bootstrap, ...images.builtins]),
-        );
+        await store.use([images.home, ...images.bootstrap, ...images.builtins]);
 
         // host each space over its fixture world database, its files below its own directory
         const spaces = new Map<Identifier<"space">, TestSpace>();

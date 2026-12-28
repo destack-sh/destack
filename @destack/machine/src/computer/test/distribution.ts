@@ -1,3 +1,4 @@
+import { BunFileSystem } from "@destack/environment/bun";
 import { TelemetryScope } from "@destack/telemetry";
 import { fixtureGraph } from "@destack/build/test";
 import { Account, account } from "@destack/account/object";
@@ -68,6 +69,9 @@ const TREES_DIRECTORY = "trees";
 
 /** The link to a run's layer in the image stores whose worlds use it. */
 const LAYER_LINK = "layer";
+
+/** The prefix of a run's directory of deleted state, which a later run removes. */
+const TRASH_PREFIX = "destack-machine-trash-";
 
 /** The variable the run's setup writes templates with: its images' digests by name. */
 export const BUILDS_VARIABLE = "DESTACK_MACHINE_BUILDS";
@@ -254,11 +258,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             );
 
             // keep the builds while a cached world uses them
-            await TestDistribution.#root({ built, scenario, layer });
+            await TestDistribution.#link({ built, scenario, layer });
 
             // move the computers' state directories into one trash, removed with the run
             const { files } = host;
-            const trash = await files.makeTemporaryDirectory("destack-machine-trash-");
+            BunFileSystem.prune(TRASH_PREFIX);
+            const trash = await files.makeTemporaryDirectory(BunFileSystem.owned(TRASH_PREFIX));
             project.provide("trash", trash);
 
             // build the scenarios' images outside the tests' timeouts, except for an override's files
@@ -283,20 +288,20 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return Object.assign(run, { fixtures });
     }
 
-    /** Root a distribution's builds by the image stores of the run, until each is evicted. */
-    static async #root({ built, scenario, layer }: DistributionBuild): Promise<void> {
+    /** Link a distribution's layer from the image stores of the run and lease its images. */
+    static async #link({ built, scenario, layer }: DistributionBuild): Promise<void> {
         // read the images and the stores
         await using store = await testStore();
         const images = new Set([...Object.values(built), ...Object.values(scenario)]);
         const own = await testImageStore();
         const shared = await testImageStore("@destack/machine");
 
-        // link the layer from each store and root the images by the link
+        // link the layer from each store
         for (const directory of new Set([own.directory, shared.directory])) {
             const path = join(directory, LAYER_LINK);
             await store.link(layer, path);
-            await store.rootDirectory(path, images);
         }
+        await store.use([...images]);
     }
 
     /** Select scenarios referenced by explicitly filtered test files. */
