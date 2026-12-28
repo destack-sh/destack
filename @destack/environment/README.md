@@ -5,10 +5,10 @@ Take every effect through one environment: time, randomness and the network, rea
 ## Overview
 
 `@destack/environment` is every effect in one object, like Deno's APIs with FoundationDB's seeded simulation.
-You write code against an `Environment`, and the same code runs on Bun, workerd, browsers and in simulations.
+You write code against an `Environment`, and the same code runs on Bun, browsers and in simulations.
 
 1. **Effects**: write code against an `Environment`, listing the host effects it needs in its type.
-2. **Targets**: run it on `BunEnvironment`, `WorkerdEnvironment` or `BrowserEnvironment`.
+2. **Targets**: run it on `BunEnvironment` or `BrowserEnvironment`.
 3. **Simulations**: test it in a seeded `Simulation`, with faults as `SimulationStep`s.
 
 For example, this is how you write code against an environment, then run it on Bun and in a simulation.
@@ -81,10 +81,10 @@ Code asks for host effects, from `files` on, in its type, such as `Environment<"
 Each target's `system` is the environment of the process it runs in.
 
 ```ts
-import { WorkerdEnvironment } from "@destack/environment/workerd";
+import { BunEnvironment } from "@destack/environment/bun";
 
-// log from a worker through its environment
-WorkerdEnvironment.print("started");
+// read the host's environment on Bun
+const { clock } = BunEnvironment.system;
 ```
 
 The browser build runs `@destack/environment/baseline` first, which installs the web APIs a target browser lacks.
@@ -92,7 +92,6 @@ The browser build runs `@destack/environment/baseline` first, which installs the
 | Target               | Entry                          | Host effects                    |
 | -------------------- | ------------------------------ | ------------------------------- |
 | `BunEnvironment`     | `@destack/environment/bun`     | every one                       |
-| `WorkerdEnvironment` | `@destack/environment/workerd` | none                            |
 | `BrowserEnvironment` | `@destack/environment/browser` | `workers` and the browser's own |
 
 ### Simulations

@@ -3,7 +3,7 @@
     "id": "package-01a1442f-d717-726d-bffc-6c30b3641051",
     "role": "builtin",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
+    "runtimes": ["browser", "bun"],
     "exports": {
         "./bun": {
             "runtimes": ["bun"],
@@ -14,7 +14,7 @@
             "internal": true
         },
         "./simulation/step": {
-            "runtimes": ["browser", "bun", "workerd"],
+            "runtimes": ["browser", "bun"],
             "internal": true
         },
         "./simulation/bun": {
@@ -22,22 +22,18 @@
             "internal": true
         },
         "./browser": {
-            "runtimes": ["browser", "bun", "workerd"],
+            "runtimes": ["browser", "bun"],
             "internal": true
         },
         "./browser/simulation": {
             "runtimes": ["bun"],
-            "internal": true
-        },
-        "./workerd": {
-            "runtimes": ["workerd"],
             "internal": true
         }
     },
     "check": {
         "expect": [
             {
-                "files": ["src/workerd/environment.ts", "src/telemetry/line.ts"],
+                "files": ["src/telemetry/line.ts"],
                 "rules": ["eslint/no-console"],
                 "reason": "a runtime's console is its own log, where the line exporter writes log records"
             }

@@ -1,7 +1,7 @@
 import type { Clock } from "./clock.ts";
 import { abortTrace } from "./trace.ts";
 
-/** The runtime's `setImmediate` on Bun, Node and workerd, absent in browsers. */
+/** The runtime's `setImmediate` on Bun and Node, absent in browsers. */
 const SET_IMMEDIATE = loadSetImmediate();
 
 /** The longest a machine that slept past a time goes on waiting for it, in milliseconds. */

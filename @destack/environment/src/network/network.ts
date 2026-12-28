@@ -1,4 +1,3 @@
-import { UpgradeSocket } from "./upgrade.ts";
 import { waitAborted } from "../clock/wait.ts";
 import { NetworkError } from "./error.ts";
 import type { WebSocketClosure } from "./websocket.ts";
@@ -173,7 +172,6 @@ export class SystemSocket implements ClientSocket {
 export const Network: {
     readonly system: Network;
     readonly browser: Network;
-    readonly workerd: Network;
     readonly requirePublic: (
         network: Pick<Network, "resolve">,
         hostname: string,
@@ -303,32 +301,6 @@ export const Network: {
             return navigator.onLine;
         },
     },
-
-    /** The web's network on workerd, whose fetch reads bodies as stored and opens upgrades. */
-    workerd: {
-        origin: undefined,
-        fetch: async (request, options) => {
-            // send every other request as the web's network does
-            const { decompress, ...rest } = options ?? {};
-            if (decompress !== false) {
-                return Network.system.fetch(request, rest);
-            }
-
-            // hold the request to the web's limits, then read its response's body as stored
-            const stored: WorkerdFetchOptions = { encodeResponseBody: "manual" };
-            refuseUnsendable(request, rest);
-
-            return fetch(request, stored);
-        },
-        connect: (address, options) => Network.system.connect(address, options),
-        websocket: (url, protocols) => Network.system.websocket(url, protocols),
-        forward: (upgrade, url) => new UpgradeSocket(url, upgrade, (request) => fetch(request)),
-        resolve: (hostname) => Network.system.resolve(hostname),
-        online: (signal) => Network.system.online(signal),
-        get isOnline() {
-            return Network.system.isOnline;
-        },
-    },
 };
 
 /** Refuse a request the web's fetch cannot send as its options ask. */
@@ -341,7 +313,7 @@ function refuseUnsendable(request: Request, options: FetchOptions | undefined): 
         );
     }
 
-    // refuse a private host by its name, as a worker's fetch reaches the public internet alone
+    // refuse a private host by its name
     const { hostname } = new URL(request.url);
     if (options?.isPublicOnly === true && !HostAddress.isPublic(hostname)) {
         throw NetworkError.of(
@@ -349,10 +321,4 @@ function refuseUnsendable(request: Request, options: FetchOptions | undefined): 
             `host '${hostname}' is forbidden: outside the public network`,
         );
     }
-}
-
-/** The options of workerd's fetch beside the web's. */
-interface WorkerdFetchOptions extends RequestInit {
-    /** Whether workerd decodes a response's body by its content encoding, or reads it as stored. */
-    readonly encodeResponseBody?: "automatic" | "manual";
 }
