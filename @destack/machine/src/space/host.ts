@@ -65,6 +65,8 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
     readonly #active = new Map<Identifier<"space">, Promise<Partition>>();
     /** Open partitions and those opening, before they start, by space identifier. */
     readonly #opened = new Map<Identifier<"space">, Promise<Partition>>();
+    /** Partitions that close, by space identifier. */
+    readonly #closing = new Map<Identifier<"space">, Promise<void>>();
     /** Last touch timestamp per active space for idle eviction. */
     readonly #touched = new Map<Identifier<"space">, number>();
     /** Callbacks awaiting a space's activation, by space identifier. */
@@ -181,6 +183,27 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
         return starting;
     }
 
+    /** Close a partition once, and forget it once it closed. */
+    #close(space: Identifier<"space">, partition: Partition): Promise<void> {
+        // join a close under way
+        const known = this.#closing.get(space);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // answer calls with the closing partition until its database is free
+        const closing = partition.close().finally(() => {
+            // forget it
+            this.#active.delete(space);
+            this.#opened.delete(space);
+            this.#touched.delete(space);
+            this.#closing.delete(space);
+        });
+        this.#closing.set(space, closing);
+
+        return closing;
+    }
+
     /** Sync hosted partitions against the machine's current placements. */
     async sync(rows: readonly HostedPlacement[], isFirstUp: boolean): Promise<void> {
         // prune retained builds for removed volumes on first transition to up
@@ -267,11 +290,8 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
             return false;
         }
 
-        // forget and close the idle partition
-        this.#active.delete(space);
-        this.#opened.delete(space);
-        this.#touched.delete(space);
-        await partition.close();
+        // close the idle partition
+        await this.#close(space, partition);
 
         return true;
     }
@@ -315,13 +335,7 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
         const closed = await Promise.allSettled(
             started.flatMap((result) =>
                 result.status === "fulfilled"
-                    ? [
-                          result.value.partition.close().finally(() => {
-                              this.#active.delete(result.value.id);
-                              this.#opened.delete(result.value.id);
-                              this.#touched.delete(result.value.id);
-                          }),
-                      ]
+                    ? [this.#close(result.value.id, result.value.partition)]
                     : [],
             ),
         );

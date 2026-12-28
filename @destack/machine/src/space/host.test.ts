@@ -179,3 +179,55 @@ test("waitActive resolves once an asleep space activates or its caller aborts", 
     await waiting;
     expect(isAwake).toBe(true);
 });
+
+test("open an evicted space after it closed", async () => {
+    // set up a host whose partitions close once the test lets them
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const space = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    let running = 0;
+    let most = 0;
+    const closed = Promise.withResolvers<void>();
+    const host = new SpacePartitionHost<HostedPartition>({
+        machineId,
+        health,
+        storage: fakeStorage([]).storage,
+        policy: { kind: "on-demand", idleMilliseconds: 500 },
+        open: async (id) => {
+            running += 1;
+            most = Math.max(most, running);
+
+            return {
+                id,
+                start: async () => {},
+                restartIfRoleChanged: async () => "primary",
+                close: async () => {
+                    await closed.promise;
+                    running -= 1;
+                },
+                destroy: async () => {},
+            };
+        },
+        prune: async () => {},
+        capture: (error) => {
+            throw error;
+        },
+        now: () => 0,
+    });
+
+    // evict it twice, and call it before and after it closed
+    const first = await host.activate(space);
+    const evicting = [host.evict(space), host.evict(space)];
+    const during = await host.activate(space);
+    closed.resolve();
+    const evicted = await Promise.all(evicting);
+    const second = await host.activate(space);
+    expect({ evicted, isFirst: during === first, isNew: second !== first, most }).toEqual({
+        evicted: [true, true],
+        isFirst: true,
+        isNew: true,
+        most: 1,
+    });
+});
