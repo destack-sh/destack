@@ -102,6 +102,14 @@
                 }
             ]
         },
+        "defineWebhook": {
+            "describes": [
+                {
+                    "kind": "webhook",
+                    "function": "./inspect#describeWebhook"
+                }
+            ]
+        },
         "defineHandler": {
             "describes": [{ "kind": "handler", "function": "./inspect#describeHandler" }]
         },
@@ -132,6 +140,9 @@
             "module": 1
         },
         "defineWorkload": {
+            "module": 1
+        },
+        "defineWebhook": {
             "module": 1
         },
         "defineHandler": { "module": 2 },

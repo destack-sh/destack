@@ -7,3 +7,4 @@ export * from "./workload.ts";
 export * from "./action.ts";
 export * from "./handler.ts";
 export * from "./sandbox.ts";
+export * from "./webhook.ts";

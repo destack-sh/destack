@@ -98,7 +98,7 @@ test("offer only what nothing manages, field by field", () => {
             list: true,
             part: true,
             moves: [true, true],
-            offered: [["note.setTitle"], ["note.setTitle"]],
+            offered: [[], []],
         },
         ...[1, 2].map(() => ({
             title: true,
@@ -108,10 +108,7 @@ test("offer only what nothing manages, field by field", () => {
             list: true,
             part: true,
             moves: [true, true],
-            offered: [
-                ["note.delete", "note.setTitle"],
-                ["note.delete", "note.setTitle"],
-            ],
+            offered: [["note.delete"], ["note.delete"]],
         })),
     ]);
 });

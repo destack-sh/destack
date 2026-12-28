@@ -1,7 +1,7 @@
 import { argument, plural, t } from "@destack/locale";
 import { schema, JsonValue, PlainTime, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { defineObject, field, nested, TextList } from "../index.ts";
+import { defineObject, definePlaceKey, field, nested, TextList } from "../index.ts";
 import { Scope } from "@destack/sync";
 import { RICH_TEXT, TextType } from "../sequence/rich.ts";
 import { ActionInput } from "./input.ts";
@@ -303,6 +303,11 @@ test("take null where an input clears a value", () => {
         ActionInput.ofSchema("note", { anyOf: [{ type: "string" }, { type: "null" }] }, "optional"),
         ActionInput.ofSchema("count", { type: ["integer", "null"] }, "optional"),
         ActionInput.ofSchema("count", { type: "integer" }, "optional"),
+        ActionInput.of("path", schema.string().nullable()),
+        ActionInput.of(
+            "path",
+            definePlaceKey({ name: "path", schema: schema.string().nullable() }),
+        ),
     ];
     const back = inputs.map((input) => input && ActionInput.from(input.describe()));
 
@@ -320,6 +325,20 @@ test("take null where an input clears a value", () => {
             ["text", true, true],
             ["number", true, true],
             ["number", false, false],
+            ["text", true, true],
+            ["text", true, true],
         ]),
     );
+});
+
+test("ask for a nullable value until null is given", () => {
+    // take null where the input is nullable
+    const path = ActionInput.of("path", schema.string().nullable());
+    const size = ActionInput.of("size", schema.string().default("md"));
+    const filled = [undefined, null, "a"].map((value) => [path.filled(value), size.filled(value)]);
+    expect(filled).toEqual([
+        [undefined, "md"],
+        [null, "md"],
+        ["a", "a"],
+    ]);
 });

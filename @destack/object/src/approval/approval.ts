@@ -142,6 +142,7 @@ export const approval = defineObject(
         comment: method.update({ permission: "decide", fields: ["comment"] }),
         review: method.query({
             title: t.context("action")`Review`,
+            isHidden: true,
             permission: "read",
             output: ApprovalReview,
         }),

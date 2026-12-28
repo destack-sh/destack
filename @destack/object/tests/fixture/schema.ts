@@ -128,9 +128,10 @@ export const task = defineObject(
     (method) => ({
         create: method.create({ fields: ["title"] }),
         update: method.update({ fields: ["title", "estimate", "current"] }),
-        archive: method.mutation({ title: t`Archive`, permission: "write" }),
+        archive: method.mutation({ title: t`Archive`, isHidden: true, permission: "write" }),
         export: method.mutation({
             title: t`Export`,
+            isHidden: true,
             permission: "write",
             prepared: schema.string(),
         }),

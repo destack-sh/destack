@@ -404,6 +404,7 @@ export class ActionInput {
                 type: inner.type,
                 placeKey,
                 default: inner.default,
+                isNullable: inner.isNullable,
             });
         } else if ("actionInput" in definition) {
             return definition.actionInput(name);
@@ -412,7 +413,11 @@ export class ActionInput {
         // read an optional or defaulted schema as what it wraps
         const outer = SCHEMA.parse(definition);
         const presence = PRESENCES[outer.type] ?? "required";
-        const inner = presence === "required" ? outer : SCHEMA.parse(outer.def.innerType);
+        const given = presence === "required" ? outer : SCHEMA.parse(outer.def.innerType);
+
+        // read a schema that also takes null as the one it wraps
+        const isNullable = given.type === "nullable";
+        const inner = isNullable ? SCHEMA.parse(given.def.innerType) : given;
         const type: ActionType =
             inner.type === "enum"
                 ? {
@@ -439,6 +444,7 @@ export class ActionInput {
             presence,
             type,
             default: defaultValue === undefined ? undefined : JsonValue.of(defaultValue),
+            isNullable,
         });
     }
 
@@ -480,9 +486,11 @@ export class ActionInput {
         );
     }
 
-    /** Fill an absent value with the input's default, where the input declares one. */
+    /** Fill an absent value, or a null the input refuses, with the default. */
     filled(value: JsonValue | undefined): JsonValue | undefined {
-        return value ?? (this.presence === "default" ? this.default : undefined);
+        const isGiven = value !== undefined && (value !== null || this.isNullable);
+
+        return isGiven ? value : this.presence === "default" ? this.default : undefined;
     }
 
     /** List the inputs of some a person still gives: those needed, and those they may give. */

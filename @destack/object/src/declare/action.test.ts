@@ -811,9 +811,9 @@ test("offer available actions", () => {
         started: names([started]),
         both: names([todo, started]),
     }).toEqual({
-        todo: ["ticket.escalate", "ticket.delete", "ticket.start", "ticket.setTitle"],
-        started: ["ticket.delete", "ticket.finish", "ticket.setTitle"],
-        both: ["ticket.delete", "ticket.setTitle"],
+        todo: ["ticket.escalate", "ticket.delete", "ticket.start"],
+        started: ["ticket.delete", "ticket.finish"],
+        both: ["ticket.delete"],
     });
 });
 
@@ -853,7 +853,7 @@ const issue = defineObject(
             status: field
                 .enum(["todo", "doing", "done"])
                 .default("todo")
-                .labeled(t`status`),
+                .labeled(t`status`, "contrast"),
             assignee: field
                 .subject(principal.user)
                 .optional()
@@ -1291,7 +1291,7 @@ const team = defineObject(
             status: field
                 .enum(["open", "closed"])
                 .default("open")
-                .labeled(t`status`),
+                .labeled(t`status`, "contrast"),
         },
         access: { permissions: { create: none(), write: none() } },
     },
@@ -1320,8 +1320,8 @@ test("offer field setters", () => {
             ["id", "object", "required"],
             ["status", "choice", "required"],
         ],
-        // show a choice's icon, as the field has none of its own
-        icon: "circle-chevron-down",
+        // show the field's icon
+        icon: "contrast",
         method: "edit",
     });
 });
@@ -1386,7 +1386,7 @@ test("offer the setters of plain values alone", () => {
                 size: field
                     .enum(["small", "large"])
                     .default("small")
-                    .labeled(t`size`),
+                    .labeled(t`size`, "box"),
                 doors: field
                     .json(schema.array(schema.string()))
                     .default([])
@@ -1559,13 +1559,7 @@ test("offer input setters", () => {
     const named = ["status", "project", "assignee"].map((input) => issue.setter(input).name);
 
     expect([offered, named]).toEqual([
-        [
-            "issue.setTitle",
-            "issue.setStatus",
-            "issue.setAssignee",
-            "issue.setProject",
-            "issue.setDueAt",
-        ],
+        ["issue.setStatus", "issue.setAssignee", "issue.setProject", "issue.setDueAt"],
         ["issue.setStatus", "issue.setProject", "issue.setAssignee"],
     ]);
     expect(() => draft.setter("title")).toThrow("object 'draft' has no setter for 'title'");
@@ -1591,7 +1585,7 @@ test("offer no setter that a menu cannot ask for", () => {
         (method) => ({ update: method.update({ permission: "write" }) }),
     );
     const offered = shop.actions([{ id: "shop-1" }], [], PERSON).map(({ name }) => name);
-    expect([offered, shop.setter("hours").name]).toEqual([["shop.setTitle"], "shop.setHours"]);
+    expect([offered, shop.setter("hours").name]).toEqual([[], "shop.setHours"]);
 });
 
 test("read variables by name", async () => {
@@ -1758,12 +1752,12 @@ test("offer by object state", () => {
         managed: names({ managerInstallationId: "installation-1" }),
         detached: names({ managerInstallationId: "installation-1", detachedAt: 1 }),
     }).toEqual({
-        used: ["page.delete", "page.archive", "page.setTitle"],
+        used: ["page.delete", "page.archive"],
         archived: ["page.delete", "page.unarchive"],
         deleted: ["page.restore", "page.purge"],
         // leave out what its manager decides
         managed: ["page.archive", "page.detach"],
-        detached: ["page.delete", "page.archive", "page.attach", "page.setTitle"],
+        detached: ["page.delete", "page.archive", "page.attach"],
     });
 });
 
@@ -1797,8 +1791,8 @@ test("leave out what setters cover", () => {
         .actions([{ id: "step-1", title: "Plan", state: "todo" }], [], PERSON)
         .map(({ name }) => name);
 
-    // expect only the setters, which offer the states the move enters and the title the edit writes
-    expect(names).toEqual(["step.setTitle", "step.setState"]);
+    // expect only the setter of the state
+    expect(names).toEqual(["step.setState"]);
 });
 
 test("title a transition by the state it enters", () => {
@@ -1897,8 +1891,8 @@ test("offer preset actions", () => {
 
     // expect both beside the setters, which leave the edit nothing to add
     expect([names([close]), names([rename])]).toEqual([
-        ["team.close", "team.setName", "team.setStatus"],
-        ["team.rename", "team.setName", "team.setStatus"],
+        ["team.close", "team.setStatus"],
+        ["team.rename", "team.setStatus"],
     ]);
 });
 

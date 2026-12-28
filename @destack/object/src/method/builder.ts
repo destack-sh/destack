@@ -294,7 +294,10 @@ export interface CustomDefinition<
     Prepared extends schema.Schema,
     Visibility extends MethodVisibility = "client",
     Target extends MethodTarget = "object",
-> extends Pick<Method, "icon" | "question" | "description" | "success" | "failure" | "event"> {
+> extends Pick<
+    Method,
+    "icon" | "isHidden" | "question" | "description" | "success" | "failure" | "event"
+> {
     /** The action as people read it, absent for a method people do not run. */
     readonly title?: Message;
     /** The permission the caller needs on the target. */

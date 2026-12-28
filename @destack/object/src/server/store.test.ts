@@ -40,7 +40,7 @@ import { users, userContext } from "../../tests/fixture/user.ts";
 import { createRouterClient } from "@destack/object/server";
 import { defineDatabase, TABLE, type Table } from "@destack/db";
 import { Failure } from "@destack/error";
-import { principal, relation, Role, through } from "@destack/access";
+import { AccessContext, principal, relation, Role, through } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
@@ -53,7 +53,7 @@ import {
     defineMount,
 } from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
-import { testCallKey, testServerContext, testKeys } from "@destack/object/test";
+import { subjectContext, testCallKey, testServerContext, testKeys } from "@destack/object/test";
 import { MemoryBuild } from "@destack/package/manifest";
 import {
     defineServer,
@@ -73,6 +73,7 @@ import { ResourceContext } from "@destack/resource/context";
 import { ObjectCollection } from "@destack/object/client";
 import type { ServerContext } from "@destack/object/workload";
 import { TestRemote } from "../test/publisher.ts";
+import type { ObjectRemote, Signer } from "../replica/remote.ts";
 import { type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { testBuiltin, testLocal } from "../test/server.ts";
@@ -2111,6 +2112,12 @@ const OBJECTS = { page: privatePage, task, bookmark };
 /** A row with a title, or none. */
 const TITLED = schema.looseObject({ title: schema.string().nullable() });
 
+/** The titles of a page's rows. */
+const PAGES = schema.looseObject({ items: schema.array(TITLED) });
+
+/** A space that asks another. */
+const OTHER_SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000a5");
+
 /** The space's database. */
 const bookmarksDatabase = defineDatabase({
     name: "main",
@@ -2170,6 +2177,152 @@ test("include several reference types", async () => {
     ]);
 });
 
+test("query another home as the caller alone", async () => {
+    // create a page of alice and one of bob at the home
+    const world = testSimulation().environment("test");
+    const { store: home, connect } = await serveBookmarks(world);
+    await connect(users.alice).page.create({ spaceId, title: "Plan" });
+    await connect(users.bob).page.create({ spaceId, title: "Secret" });
+
+    // ask from another space
+    const signers: Signer[] = [];
+    const other = await askStore(world, async (scope, call, signer) => {
+        const asked = present(signer, "the signer of a forwarded call");
+        signers.push(asked);
+
+        return await home.asRemote(asked).call(scope, call);
+    });
+    const listed = privatePage.call("list", { spaceId });
+    const options = { home: { scope: spaceId, object: privatePage } };
+    const titles = async (caller: AccessContext) =>
+        PAGES.parse(await other.query(caller, listed, undefined, options)).items.map(
+            ({ title }) => title,
+        );
+    const alice = userContext(users.alice, undefined, { environment: world }).access();
+    const self = subjectContext(spacePrincipal(OTHER_SPACE), undefined, {
+        environment: world,
+    }).access();
+
+    // read what each caller reads at the home
+    expect({
+        alice: await titles(alice),
+        self: await titles(self),
+        signers: signers.map(({ subject }) => subject),
+    }).toEqual({
+        alice: ["Plan"],
+        self: [],
+        signers: [
+            principal.user.reference(Scope.universe.id, users.alice),
+            spacePrincipal(OTHER_SPACE),
+        ],
+    });
+
+    // refuse a caller without the permission
+    const limited = AccessContext.of(
+        { ...alice, permissions: [{ permission: privatePage.permission("read") }] },
+        world.clock.now(),
+    );
+    await expect(other.query(limited, listed, undefined, options)).rejects.toMatchObject({
+        reason: "DELEGATE_DENIED",
+    });
+    expect(signers.length).toBe(2);
+});
+
+test("list every scope of a served call within the caller's access", async () => {
+    // create a page of alice and one of bob
+    const world = testSimulation().environment("test");
+    const { connect, connection } = await serveBookmarks(world);
+    await connect(users.alice).page.create({ spaceId, title: "Plan" });
+    await connect(users.bob).page.create({ spaceId, title: "Secret" });
+
+    // list every scope as each person and as one without a page
+    const call = privatePage.call("list", { spaceId: EVERY_SCOPE });
+    const titles = async (user: Identifier<"user">) =>
+        PAGES.parse(await connection(user).call(spaceId, call)).items.map(({ title }) => title);
+    expect([await titles(users.alice), await titles(users.bob), await titles(users.carol)]).toEqual(
+        [["Plan"], ["Secret"], []],
+    );
+
+    // refuse the wildcard at a foreign scope
+    await expect(connection(users.alice).call(OTHER_SPACE, call)).rejects.toMatchObject({
+        reason: "SCOPE_INVALID",
+    });
+});
+
+test("refuse asking another home in a call that writes", async () => {
+    // ask as a page is created
+    const world = testSimulation().environment("test");
+    const home = { scope: spaceId, object: privatePage };
+    const asking = privatePage.implement({
+        methods: {
+            create: async (call, next) => {
+                await call.queryRemote(privatePage.call("list", { spaceId }), home);
+
+                return await next(call);
+            },
+        },
+    });
+    const calls: string[] = [];
+    const other = await askStore(
+        world,
+        async (scope) => {
+            calls.push(scope);
+
+            return await Promise.resolve({ items: [] });
+        },
+        [asking],
+    );
+    const caller = userContext(users.alice, undefined, { environment: world }).access();
+    const input = { spaceId: OTHER_SPACE, title: "Plan" };
+
+    // refuse it before anything leaves
+    await expect(
+        other.mutate(caller, {
+            id: RequestId.create(world),
+            calls: [privatePage.call("create", input)],
+        }),
+    ).rejects.toThrow("'page.create' cannot ask another home while it writes");
+    expect(calls).toEqual([]);
+});
+
+/** Open a store of another space. */
+async function askStore(
+    world: Environment,
+    call: ObjectRemote["call"],
+    types: readonly ObjectType[] = [],
+): Promise<ObjectStore> {
+    // store the other space's objects
+    const storage = await TestDatabase.create(bookmarksDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, OTHER_SPACE);
+
+    // reach every other home through the test
+    const remote = TestRemote.of(
+        {
+            request: async () => {},
+            stream: () => {
+                throw new TypeError("the fixture streams no replicas");
+            },
+        },
+        { call },
+    );
+
+    return await ObjectStore.memory(space.reference(Scope.universe.id, OTHER_SPACE), {
+        servers: [testLocal(defineServer(bookmarksPackage, { types }))],
+        chain: async () => undefined,
+        environment: world,
+        origin: { package: PackageVersion.of(bookmarksPackage) },
+        principal: spacePrincipal(OTHER_SPACE),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        publisher: () => remote,
+        remote,
+    });
+}
+
 /** Serve the space to its users. */
 async function serveBookmarks(world: Environment) {
     // store the space's objects
@@ -2181,22 +2334,21 @@ async function serveBookmarks(world: Environment) {
     await openSpace(storage.database, world, spaceId);
 
     // authenticate each request as the user its bearer credential identifies
-    const served = TestObjectStore.serve(
-        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(defineServer(bookmarksPackage, {}))],
-            chain: async () => undefined,
-            environment: world,
-            origin: { package: PackageVersion.of(bookmarksPackage) },
-            principal: spacePrincipal(spaceId),
-            callKey: testCallKey,
-            events: await testEvents(storage.database, world),
-        }),
-    );
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        servers: [testLocal(defineServer(bookmarksPackage, {}))],
+        chain: async () => undefined,
+        environment: world,
+        origin: { package: PackageVersion.of(bookmarksPackage) },
+        principal: spacePrincipal(spaceId),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+    });
+    const served = TestObjectStore.serve(store);
     onTestFinished(() => served[Symbol.asyncDispose]());
     const connection = (name: Identifier<"user">) => served.as(name).connect(bookmarksPackage);
     const connect = (name: Identifier<"user">) => served.as(name).client(bookmarksPackage);
 
-    return { connect, connection };
+    return { store, connect, connection };
 }
 
 /** Open a user's device client of the space. */

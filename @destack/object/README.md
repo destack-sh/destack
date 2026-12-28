@@ -17,6 +17,7 @@ You declare each object type once, and every server, device and agent calls the 
 8. **Clients**: read and write objects with a `DeviceReplica`, live and offline.
 9. **Actions**: declare actions with `defineAction`, and people run them from menus and keys.
 10. **Packages**: ship your object types together with `definePackage`.
+11. **Webhooks**: take the deliveries of other services with `defineWebhook`.
 
 For example, this is how you declare projects and tasks, and then create, finish and list tasks.
 
@@ -786,6 +787,8 @@ export class MethodCall {
     readonly idempotencyKey?: string;
     /** The time of the call in UTC epoch milliseconds: its caller's. */
     get now(): number;
+    /** Read through a method at another home as this store itself, before the call writes. */
+    async queryRemote<Result>(call: sync.Call<Result>, home: QueryHome): Promise<Result>;
     /** Read through a method in this call's transaction as a caller. */
     async query<Result>(caller: AccessContext, call: sync.Call<Result>): Promise<Result>;
     /** Run calls in this call's transaction as a caller, returning each result in order. */
@@ -1093,6 +1096,19 @@ export const archive = defineAction({
 
 Only `name`, `title` and `icon` are required; menus, the palette and the command line read the rest.
 
+A menu also lists what a type's own methods and fields offer:
+
+| What a type declares                                    | A menu shows it                                       |
+| ------------------------------------------------------- | ----------------------------------------------------- |
+| a built-in method, such as `delete`                     | with its `title` and `icon`, else those of its kind   |
+| a `mutation` or `query` with a `title`                  | with the `icon` it needs, unless it is `isHidden`     |
+| a state, person, object, date, time or duration field   | as a pick of the value                                |
+| a `boolean` field                                       | as a pick of the value                                |
+| an `enum` field, or a `boolean` one with titled choices | as a pick of the value, with an icon in its `labeled` |
+| a text, number or JSON field                            | never: a person edits it in place                     |
+
+Each action is one value of this type:
+
 ```ts excerpt src/declare/action.ts
 /** An action as its package defines it: an operation calling a method, or one a view handles. */
 export interface ActionDefinition<
@@ -1283,6 +1299,40 @@ A runner that does not read the format of a start replies with a `WorkloadRefusa
 | `socket`  | host   | hands a hibernated socket's message or close to its instance |
 | `build`   | runner | reads a file of the build through the host                   |
 | `egress`  | runner | calls an address through the host as the installation        |
+
+### Webhooks
+
+`defineWebhook(definition)` declares a mount at `/webhooks/<name>` that other services deliver to, and `WebhookServer` verifies each delivery before your code takes it.
+
+```ts
+import { defineWebhook, StandardSignature, type WebhookReceive } from "@destack/object";
+import { WebhookServer } from "@destack/object/server";
+import type { ServerContext } from "@destack/object/workload";
+import type { ResourceHandle, Secret } from "@destack/resource";
+
+declare const secret: ResourceHandle<Secret>;
+declare const context: ServerContext;
+declare const receive: WebhookReceive;
+
+// declare the webhook, one URL per account
+const payments = defineWebhook({
+    name: "payments",
+    template: "/{account}",
+    signature: new StandardSignature(),
+    secret,
+});
+
+// serve it for an installation
+const server = new WebhookServer(payments, receive, context);
+```
+
+The signature scheme says how a sender proves itself.
+Without a `secret`, `WebhookServer.secret(path)` derives one for each path, which you give to the sender.
+
+| Scheme              | What the sender sends                        | What gives the identifier of a delivery |
+| ------------------- | -------------------------------------------- | --------------------------------------- |
+| `StandardSignature` | an HMAC of the identifier, time and body     | the `webhook-id` header                 |
+| `TokenSignature`    | the secret itself, for senders without HMACs | the headers of `id`                     |
 
 ## Examples
 

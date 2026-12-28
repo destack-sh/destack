@@ -122,6 +122,14 @@ const ATTACHED = schema.array(schema.looseObject({ id: schema.string() }));
 /** The phases of a template's children that a copy includes. */
 const TEMPLATE_PHASES: readonly ObjectPhase[] = ["template"];
 
+/** The home of a scope that a query asks. */
+export interface QueryHome {
+    /** The scope. */
+    readonly scope: string;
+    /** The type of the query. */
+    readonly object: ObjectType;
+}
+
 /** An object that a call creates, before it is stored. */
 interface NewObject {
     /** The object's row. */
@@ -478,6 +486,19 @@ export class MethodCall<
         ]);
 
         return written;
+    }
+
+    /** Read through a method at another home as this store itself, before the call writes. */
+    async queryRemote<Result>(call: sync.Call<Result>, home: QueryHome): Promise<Result> {
+        // refuse a call that writes
+        const { store, transaction } = this.execution;
+        if (!transaction.isReading) {
+            throw new TypeError(
+                `'${this.object.name}.${this.name}' cannot ask another home while it writes`,
+            );
+        }
+
+        return await store.query(this.self, call, this.#site(), { home });
     }
 
     /** Read through a method in this call's transaction as a caller. */

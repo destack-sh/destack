@@ -32,7 +32,7 @@ export {
     type ReadSchema,
     type RowSchema,
 } from "./procedure.ts";
-export { DEFAULT_PAGE_LIMIT, ListPage } from "./page.ts";
+export { DEFAULT_PAGE_LIMIT, ListPage, MAX_PAGE_LIMIT } from "./page.ts";
 export { CallSite } from "./site.ts";
 export { type MessageKind, type MethodMessage } from "./message.ts";
 export { Step } from "./step.ts";

@@ -146,7 +146,13 @@ import {
     type ObjectTypeRequest,
 } from "../replica/replica.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
-import { MethodCall, RowRevision, type ResultsOf, type Run } from "../method/call.ts";
+import {
+    MethodCall,
+    type QueryHome,
+    RowRevision,
+    type ResultsOf,
+    type Run,
+} from "../method/call.ts";
 import { CallSite } from "../method/site.ts";
 import { Limits } from "../method/limits.ts";
 import { StoredStep } from "../method/step.ts";
@@ -384,6 +390,8 @@ export interface AuthorizeHereOptions extends Omit<AuthorizeOptions, "within"> {
 export interface QueryOptions {
     /** The running mutation to read within, seeing its writes, if any. */
     readonly transaction?: Transaction;
+    /** The home to ask outside a transaction, if any. */
+    readonly home?: QueryHome;
 }
 
 /** How a mutation runs beyond its caller. */
@@ -2775,12 +2783,7 @@ export class ObjectStore {
                     input: called,
                 } = this.#resolve(input.call, false, CallSite.of(context.access(input.scope)));
                 this.requireProtocolType(context, object.typeReference);
-                if (object.readScope(name, called) !== input.scope) {
-                    throw ObjectError.of(
-                        "SCOPE_INVALID",
-                        `scope '${input.scope}' is invalid: '${object.name}.${name}' reads another scope`,
-                    );
-                }
+                this.#requireReadScope(object, name, called, input.scope);
 
                 return await this.#answer(object, name, called, context);
             }),
@@ -2792,12 +2795,7 @@ export class ObjectStore {
                     input: called,
                 } = this.#resolve(input.call, false, CallSite.of(context.access(input.scope)));
                 this.requireProtocolType(context, object.typeReference);
-                if (object.readScope(name, called) !== input.scope) {
-                    throw ObjectError.of(
-                        "SCOPE_INVALID",
-                        `scope '${input.scope}' is invalid: '${object.name}.${name}' reads another scope`,
-                    );
-                }
+                this.#requireReadScope(object, name, called, input.scope);
 
                 return await this.#watch(object, name, called, context);
             }),
@@ -2977,6 +2975,17 @@ export class ObjectStore {
         return this.scope;
     }
 
+    /** Require a call to read a requested scope, the store's own for a list of every scope. */
+    #requireReadScope(object: ObjectType, name: string, input: JsonObject, scope: string): void {
+        const requested = scope === EVERY_SCOPE ? this.scope : scope;
+        if (this.#readScope(object, name, input) !== requested) {
+            throw ObjectError.of(
+                "SCOPE_INVALID",
+                `scope '${scope}' is invalid: '${object.name}.${name}' reads another scope`,
+            );
+        }
+    }
+
     /** Read the scope of a call the store knows, none for a type or a method it lacks. */
     #readCallScope(call: sync.Call): string | undefined {
         const object = this.typeOf(call);
@@ -3037,7 +3046,9 @@ export class ObjectStore {
         options: QueryOptions = {},
     ): Promise<Result> {
         // read untyped in a span, then type the answer
-        const callable = this.#callable(call, false, this.replicas);
+        const { home } = options;
+        const callable =
+            home === undefined ? this.#callable(call, false, this.replicas) : [home.object];
         const attributes = {
             "destack.object.type": call.type.type,
             "destack.object.method": call.method,
@@ -3089,6 +3100,20 @@ export class ObjectStore {
         site: CallSite,
         options: QueryOptions,
     ): Promise<unknown> {
+        // ask the given home, unless this store is it
+        const { home: given } = options;
+        if (given !== undefined && given.scope !== this.scope) {
+            const remote = (await this.#home(given.scope)) ?? this.subscriber?.remote;
+            if (remote === undefined) {
+                throw ObjectError.of(
+                    "HOME_HANDLER_REQUIRED",
+                    `home of '${given.scope}' for '${sync.Call.label(call)}' is required`,
+                );
+            }
+
+            return remote.call(given.scope, call, Signer.of(caller));
+        }
+
         // ask a query of an outside type at its home
         const found = this.typeOf(call);
         const at = this.#readCallScope(call);

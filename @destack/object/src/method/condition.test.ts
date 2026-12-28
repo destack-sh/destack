@@ -50,6 +50,7 @@ const crate = defineObject(
         list: method.list(),
         ship: method.mutation({
             title: t.context("action")`Ship`,
+            icon: "send",
             permission: "write",
             where: { closedCount: { gt: 0 }, isShipped: false },
         }),

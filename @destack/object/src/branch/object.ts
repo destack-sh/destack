@@ -60,6 +60,7 @@ export const branch = defineObject(
         /** Append calls to an open branch as the caller's, and put their rows over the branch's. */
         push: method.mutation({
             title: t.context("action")`Push`,
+            isHidden: true,
             success: t`Changes added to ${argument("objects")}`,
             failure: t`Could not add the changes to ${argument("objects")}`,
             permission: "push",
@@ -94,6 +95,7 @@ export const branch = defineObject(
         /** Drop some of an open branch's calls without running them, keeping the rest. */
         drop: method.mutation({
             title: t.context("action")`Drop`,
+            isHidden: true,
             success: t`Some changes of ${argument("objects")} dropped`,
             failure: t`Could not drop the changes of ${argument("objects")}`,
             permission: "push",

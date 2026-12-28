@@ -80,6 +80,7 @@ export const Suspendable = {
         return method
             .mutation({
                 title,
+                icon: kind === "suspend" ? "circle-pause" : "circle-play",
                 permission: options.by,
                 inverse,
                 isPredicted: false,

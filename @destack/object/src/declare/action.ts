@@ -268,6 +268,13 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         return { ...choice, title: period ?? choice.title };
     }
 
+    /** Read a creation's input that titles its object, none for an empty title. */
+    titleValues(title: string): JsonObject {
+        const field = present(this.call?.title, "the creation's title input");
+
+        return title === "" ? {} : { [field]: title };
+    }
+
     /** Read a message of the action over the objects some values give it, or their one title. */
     message(which: MethodMessage, values: JsonObject, title: string | Message | null): Message {
         // title it by its own title

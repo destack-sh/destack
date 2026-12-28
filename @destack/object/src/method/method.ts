@@ -224,6 +224,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly title?: Message;
     /** The icon of the method's action, its kind's by default. */
     readonly icon?: IconName;
+    /** Whether menus leave it out. */
+    readonly isHidden?: true;
     /** The question before it runs over `objects`, its kind's by default. */
     readonly question?: Message;
     /** The text below its question, "You cannot undo this." by default. */

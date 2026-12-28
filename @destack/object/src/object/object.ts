@@ -464,6 +464,17 @@ const METHOD_TITLES: Readonly<Partial<Record<MethodKind, Message>>> = {
 /** The methods of objects a declaration manages, and whether it lets go of them first. */
 const MANAGED_METHODS: Readonly<Record<string, boolean>> = { attach: true, detach: false };
 
+/** The kinds of values a person sets by one pick. */
+const PICKED_KINDS: ReadonlySet<string> = new Set([
+    "boolean",
+    "choice",
+    "date",
+    "duration",
+    "object",
+    "person",
+    "time",
+]);
+
 /** The kinds of the methods that change a text field. */
 const TEXT_KINDS: ReadonlySet<string> = new Set(["edit", "replace", "splice"]);
 
@@ -3561,8 +3572,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         declared: readonly Action[],
         context: ActionContext,
     ): Action[] {
-        // take the declared calls on the type's objects applying to every row
-        const own = declared.filter(
+        // take the declared calls applying to every row
+        const setters = this.setters();
+        const known = declared.filter((action) => !setters.includes(action));
+        const own = known.filter(
             (action) =>
                 action.call !== undefined &&
                 this.same(action.call.object) &&
@@ -3570,11 +3583,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 rows.every((row) => action.applies(row, context)),
         );
 
-        // derive an action per titled method clients run on an object, left out by the declared ones
-        const named = new Set(declared.map((action) => action.name));
+        // derive an action per titled method
+        const named = new Set(known.map((action) => action.name));
         const isCovered = (method: string) =>
             named.has(Action.nameOf(this, method)) ||
-            declared.some(
+            known.some(
                 ({ call }) =>
                     call?.isWhole === true && this.same(call.object) && call.method === method,
             );
@@ -3587,21 +3600,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 this.#isSetterCovered(name, updates) ||
                 !this.#isClientMethod(name) ||
                 title === undefined ||
+                this.method(name).isHidden === true ||
                 !rows.every((row) => this.#runsOn(name, row, context.moment.now))
                 ? []
                 : [this.#action(name, title)];
         });
 
-        // derive an action setting each input people set, left out by the declared ones
-        const setters = this.derived.setters();
-        const set = [...setters].flatMap(([input, action]) => {
-            // take each setter no declared action replaces, and whose value a menu asks for
+        // derive an action setting each picked input
+        const set = [...this.derived.setters()].flatMap(([input, action]) => {
+            // take each setter a menu offers
             const method = updates.get(input);
             const kind = this.setterInput(input, rows)?.type.kind;
+            const field = this.fields[input];
+            const hasIcon =
+                kind !== "choice" || field?.icon !== undefined || field?.machine !== undefined;
             const isOffered =
                 !named.has(action.name) &&
                 kind !== undefined &&
-                kind !== "json" &&
+                PICKED_KINDS.has(kind) &&
+                hasIcon &&
                 (method === undefined ||
                     rows.every((row) => this.#runsOn(method, row, context.moment.now)));
 
@@ -3856,7 +3873,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             {
                 name,
                 title: { ...title, values: { field: present(field.label, `property '${key}'`) } },
-                icon: field.icon ?? ValueType.icon(field.valueType),
+                icon: iconOf(field),
             },
             ActionCall.property(this, method, key, field),
         );
@@ -4160,7 +4177,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             {
                 name,
                 title: { ...title, values: { field: label } },
-                icon: field.icon ?? ValueType.icon(field.valueType),
+                icon: iconOf(field),
             },
             ActionCall.field(this, method, input),
         );
@@ -4227,7 +4244,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             {
                 name: Action.nameOf(this, `set${Casing.pascal(name)}`),
                 title: { ...title, values: { field: label } },
-                icon: field.icon ?? ValueType.icon(field.valueType),
+                icon: iconOf(field),
             },
             call,
         );
@@ -4389,8 +4406,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return undefined;
         }
 
-        // title a custom method by its declaration, and the built-in ones by their kind
-        return method.kind === "custom" ? method.title : METHOD_TITLES[method.kind];
+        // title a method by its declaration or kind
+        const kindTitle = METHOD_TITLES[method.kind];
+        const isTitled = method.kind === "custom" || kindTitle !== undefined;
+
+        return isTitled ? (method.title ?? kindTitle) : undefined;
     }
 
     /** Read a transition's states by title, or by stored name, absent for another method. */
@@ -7969,6 +7989,13 @@ function propertyNames(fields: Readonly<Record<string, FieldRevision>>): string[
     return keys
         .filter((key) => canonicalize(before[key] ?? null) !== canonicalize(after[key] ?? null))
         .map((key) => `${PROPERTIES_FIELD}.${key}`);
+}
+
+/** Read the icon of the action setting a field. */
+function iconOf(field: Field): IconName | undefined {
+    return (
+        field.icon ?? (field.machine === undefined ? ValueType.icon(field.valueType) : "contrast")
+    );
 }
 
 /** Read a field's change, or a property's change out of the properties field. */
