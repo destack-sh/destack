@@ -135,7 +135,7 @@
         "2c6u9hk4a9khp": {
             "source": "Query, follow and alert on the telemetry and analytics of spaces, group their failures into issues, and measure what they use.",
             "locations": ["src/package.ts"],
-            "translation": "Bevraag, volg en waarschuw op de telemetrie en analyses van spaces, groepeer hun fouten in issues en meet wat ze gebruiken."
+            "translation": "Bevraag, volg en waarschuw op de telemetrie en analyses van ruimtes, groepeer hun fouten in issues en meet wat ze gebruiken."
         },
         "2d3qgjyj05u19": {
             "source": "{$p0}{$p1}",
@@ -146,7 +146,7 @@
         "2dcgdc6tzz3fh": {
             "source": "Group issues and raise alerts in this space",
             "locations": ["src/package.ts"],
-            "translation": "Problemen groeperen en alerts geven in deze space"
+            "translation": "Problemen groeperen en alerts geven in deze ruimte"
         },
         "2dm6z9e0st0r0": {
             "source": "assignee",
