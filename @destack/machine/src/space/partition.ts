@@ -49,7 +49,7 @@ import {
     InstallationBinding,
     InstallationMount,
     OBJECT_KIND,
-    ObjectDescription,
+    AccessPresentation,
     type Package,
     PackageDescription,
     PackageMount,
@@ -1780,14 +1780,12 @@ export class SpacePartition {
 
     /** Describe a permission for a person to grant. */
     #prompt(type: ObjectType, name: string, objectId: string | undefined): PermissionPrompt {
-        return {
-            entry: {
-                permission: type.permission(name),
-                ...(objectId === undefined ? {} : { objectId }),
-            },
-            within: type.within,
-            description: ObjectDescription.describe(ObjectDescription.of(type), name),
+        const entry = {
+            permission: type.permission(name),
+            ...(objectId === undefined ? {} : { objectId }),
         };
+
+        return { entry, within: type.within, access: AccessPresentation.of(entry, () => type) };
     }
 
     /** Describe the grant the space asks a person for. */
@@ -2060,13 +2058,10 @@ export class SpacePartition {
         binder: Binder,
         reconciliation: Reconciliation,
     ): Promise<void> {
-        // read the account and approval threshold from the space's row once
+        // read the account from the space's row once
         const start = this.#current();
         const [row] = await this.database
-            .select({
-                account: accountObject.space.table.scope,
-                approval: accountObject.space.table.approval,
-            })
+            .select({ account: accountObject.space.table.scope })
             .from(accountObject.space.table)
             .where(eq(accountObject.space.table.id, this.id));
         const partitions = row === undefined ? start.partitions : this.partitions(row.account);
@@ -2107,13 +2102,14 @@ export class SpacePartition {
                 }
             }
 
-            // specify every changed resource of the space in one batch, then provision them directly
-            await binder.specify(store, this.id, {
-                ...(row === undefined ? {} : { approval: row.approval }),
-                installed: state.rows,
-                revisions: state.revisions,
-            });
-            await store.provision(this.id, reconciliation);
+            // specify every changed resource in one batch once the space is here, then provision them
+            if (row !== undefined) {
+                await binder.specify(store, this.id, {
+                    installed: state.rows,
+                    revisions: state.revisions,
+                });
+                await store.provision(this.id, reconciliation);
+            }
 
             // deploy every ready installation before updating the object store
             const deployed = await InstallationController.deploy(
@@ -2142,8 +2138,14 @@ export class SpacePartition {
                     ? { start, key: await this.#serveStateKey() }
                     : undefined;
 
-            // provision any resources declared during deploy, then continue only if the binder stayed
-            await store.provision(this.id, reconciliation);
+            // specify and provision any resources declared during deploy, then continue only if the binder stayed
+            if (row !== undefined) {
+                await binder.specify(store, this.id, {
+                    installed: deployed.rows,
+                    revisions: state.revisions,
+                });
+                await store.provision(this.id, reconciliation);
+            }
             if (this.#own !== own) {
                 break;
             }

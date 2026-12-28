@@ -311,7 +311,7 @@ export class InstallationController {
                 ...sameSpace,
             },
             // space row, placement, settings and account entitlements
-            { table: space.table, fields: ["scope", "approval"], where: { id: served.id } },
+            { table: space.table, fields: ["scope"], where: { id: served.id } },
             {
                 table: placement.table,
                 fields: ["machineId", "targetId", "status", "epoch"],
@@ -2272,7 +2272,7 @@ export class InstallationController {
         const { crypto } = call.environment;
         const build = await this.#options.space.root(target.packageId, image);
         const plan = await this.#planUpgrade(applied, build, image, crypto);
-        const waiting = await Rollout.waiting(call, target, plan, crypto);
+        const waiting = await Rollout.waiting(target, plan, crypto);
         if (waiting === undefined) {
             return undefined;
         }

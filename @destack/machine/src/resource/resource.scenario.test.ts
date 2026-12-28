@@ -73,7 +73,7 @@ test("provision a space's databases", async () => {
             0,
         );
 
-    // provision it as a file at its first generation, which the space's approval threshold leaves
+    // provision it as a file at its first generation
     await fixture.simulation.idle();
     const provisioned = await stored();
 

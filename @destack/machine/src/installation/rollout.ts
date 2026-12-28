@@ -16,6 +16,7 @@ import {
     type Report,
     Provisioned,
     type ResourceType,
+    AccessPresentation,
     StepDescription,
 } from "@destack/object";
 import { argument, t } from "@destack/locale";
@@ -25,7 +26,7 @@ import { AccessContext, Caller, Grant, type GrantPermission, principal } from "@
 import { type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
 import type { FamilyError } from "@destack/error";
-import { canonicalize, Digest, present } from "@destack/schema";
+import { canonicalize, Digest } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
 import type { SpacePartition } from "../space/partition.ts";
 
@@ -255,11 +256,11 @@ export class Rollout {
     async describe(
         call: MethodCall,
         partition: Pick<SpacePartition, "running" | "machine">,
-    ): Promise<Required<Pick<InstallationPlan, "requests" | "deletions">>> {
-        // describe each release's requests, whose steps lie below the release's address
+    ): Promise<Required<Pick<InstallationPlan, "access" | "deletions">>> {
+        // describe the access each release asks for, whose steps lie below the release's address
         const find = (reference: ObjectTypeReference) => call.type(reference);
-        const requests = this.#steps("privileged").map(({ kind, step }) =>
-            StepDescription.request(
+        const access = this.#steps("privileged").map(({ kind, step }) =>
+            StepDescription.access(
                 kind === "resource"
                     ? step
                     : { ...step, target: Address.below(step.target, RELEASE_DEPTH) },
@@ -273,7 +274,7 @@ export class Rollout {
         const deletions = destructive.flatMap(({ step }) => StepDescription.deletions(step, types));
 
         return {
-            requests: StepDescription.distinct(requests),
+            access: AccessPresentation.merge(access),
             deletions: StepDescription.distinct(deletions),
         };
     }
@@ -460,24 +461,12 @@ export class Rollout {
 
     /** Describe an installation's own plan waiting for approval. */
     static async waiting(
-        snapshot: Pick<Snapshot, "read">,
         target: Installation,
         plan: Plan,
         crypto: Pick<Crypto, "digest">,
     ): Promise<Report | undefined> {
-        // pass a plan below the space's threshold, already approved, or resuming an approved plan
-        const scoped = present(
-            await snapshot
-                .read(space.table)
-                .findFirst({ where: { id: Installation.space(target) } }),
-            `space ${target.scope}`,
-        );
-        const digest = await Plan.digest(plan, crypto);
-        if (
-            !Plan.isAtLeast(plan, scoped.approval) ||
-            target.approvedPlan === digest ||
-            (await Rollout.#isResumed(target, plan, crypto))
-        ) {
+        // pass a plan that needs no approval, already approved, or resuming an approved plan
+        if (!Plan.needsApproval(plan) || (await Plan.isApproved(plan, target, crypto))) {
             return undefined;
         }
 
@@ -489,23 +478,5 @@ export class Rollout {
             decision: { status: "unknown", reason: AWAITING_APPROVAL, message },
             fields: { plan },
         };
-    }
-
-    /** Decide whether a plan resumes an approved plan of the installation, each step approved. */
-    static async #isResumed(
-        target: Installation,
-        plan: Plan,
-        crypto: Pick<Crypto, "digest">,
-    ): Promise<boolean> {
-        // require the stored plan to be the approved one
-        const { plan: kept, approvedPlan } = target;
-        if (kept === null || approvedPlan !== (await Plan.digest(kept, crypto))) {
-            return false;
-        }
-
-        // require each step among the approved ones
-        const approved = new Set(kept.steps.map((step) => canonicalize(step)));
-
-        return plan.steps.every((step) => approved.has(canonicalize(step)));
     }
 }

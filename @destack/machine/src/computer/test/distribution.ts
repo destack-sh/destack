@@ -22,18 +22,26 @@ import { Scope } from "@destack/sync";
 import { BuildLayer } from "@destack/package/manifest";
 import { testStore } from "@destack/build/test";
 import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
-import { InstallationMount, PackageMount } from "@destack/object";
+import { InstallationMount, PACKAGE_KIND, PackageDescription, PackageMount } from "@destack/object";
 import {
+    graph,
     DistributionManifest,
     DistributionPlatform,
     type PackageId,
     PackageName,
     PackageRelease,
     PackageRole,
+    type Sandbox,
 } from "@destack/package";
-import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
+import {
+    type BuildFileCache,
+    BuildReader,
+    BuildImage,
+    BuildManifest,
+} from "@destack/package/manifest";
 import registryPackage from "@destack/registry/package";
 import { canonicalize, Digest, found, present, schema, Version } from "@destack/schema";
+import { PackageFile } from "@destack/package/file";
 import { inject, onTestFinished, type TestProject } from "@destack/test";
 import { Driver, testImageStore } from "@destack/test/scenario";
 import type { Scenario } from "@destack/scenario";
@@ -726,11 +734,29 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return span(`destack.test.setup.${name}`, {}, work, { level: "info" });
     }
 
+    /** Make a fixture's image at a version that asks for the camera, as an update to approve. */
+    static async asking(fixture: string, version: string): Promise<Digest> {
+        await using store = await testStore();
+
+        return await TestDistribution.release(store, TestDistribution.imageOf(fixture), version, {
+            camera: {},
+        });
+    }
+
     /** Make another image of a build at another version, with the builds it runs with. */
-    static async release(store: LocalBuildStore, image: Digest, version: string): Promise<Digest> {
+    static async release(
+        store: LocalBuildStore,
+        image: Digest,
+        version: string,
+        sandbox?: Sandbox,
+    ): Promise<Digest> {
         // stamp the root build's manifest with the version, keeping its files
         const previous = await store.image(image);
-        const root = await store.contents(previous.root);
+        const contents = await store.contents(previous.root);
+        const root =
+            sandbox === undefined
+                ? contents
+                : await TestDistribution.#ask(contents, sandbox, store.fileCache);
         const reader = root.rewrite(
             (manifest) => ({
                 ...manifest,
@@ -742,6 +768,46 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
         // make an image of it in the root's place
         return await store.putImage(BuildImage.reroot(previous, released));
+    }
+
+    /** Add a capability with sandbox abilities to the package a build declares. */
+    static async #ask(
+        build: BuildReader,
+        sandbox: Sandbox,
+        fileCache: BuildFileCache,
+    ): Promise<BuildReader> {
+        // declare the capability beside the package's own
+        const { declarations: listed } = build.manifest.lists;
+        const stored = schema
+            .array(graph.Declaration)
+            .parse(JSON.parse(new TextDecoder().decode(await build.load(listed.path))));
+        const declarations = stored.map((each) => {
+            if (!PACKAGE_KIND.has(each)) {
+                return each;
+            }
+            const description = PackageDescription.parse(each.description);
+            const asked = { reason: description.title, on: "install", sandbox } as const;
+            const capabilities = { ...description.capabilities, asked };
+
+            return { ...each, description: { ...description, capabilities } };
+        });
+
+        // list the declarations in place of the build's
+        const bytes = new TextEncoder().encode(canonicalize(declarations));
+        const { crypto } = testHost();
+        const file = await PackageFile.describe(listed.path, listed.mediaType, bytes, crypto);
+        const { manifest } = build;
+        const lists = { ...manifest.lists, declarations: file };
+
+        return new BuildReader(
+            BuildManifest.write({ ...manifest, lists }),
+            async (path, signal) =>
+                path === listed.path
+                    ? new Blob([bytes]).stream()
+                    : await build.stream(path, signal),
+            crypto,
+            fileCache,
+        );
     }
 
     /** Open a fixture package's build in the run's store for a lifetime, the test's by default. */

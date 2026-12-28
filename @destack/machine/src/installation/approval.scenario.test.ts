@@ -1,15 +1,12 @@
-import accountPackage from "@destack/account/package";
 import { APPROVAL_REQUEST_PATH, type ApprovalRequestReview } from "@destack/account/authentication";
 import installationPackage from "@destack/installation/package";
 import { type Message, SOURCE_LOCALIZATION } from "@destack/locale";
 import { approval } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
-import { BuildManifest } from "@destack/package/manifest";
-import { type Identifier, present } from "@destack/schema";
+import { type Identifier, present, Version } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import {
     FIXTURE_RELEASE,
-    NEXT_RELEASE,
     OWNER_EMAIL,
     TestComputer,
     TestDistribution,
@@ -17,7 +14,12 @@ import {
 import * as scenarios from "../scenario/home.ts";
 import { HOME, TestWorld } from "../test/world.ts";
 
-/** Install apps on a laptop behind the relay, with a plan waiting for its owner in a browser. */
+/** The release of the apps that asks for the camera. */
+const NEXT = Version.next(FIXTURE_RELEASE);
+/** The release after it, which replaces a waiting update. */
+const LATER = Version.next(NEXT);
+
+/** Update apps on a laptop behind the relay, with a plan waiting for its owner in a browser. */
 async function openWaiting() {
     // serve a space on the owner's laptop, which the universe reaches through the relay
     const world = await TestWorld.open(scenarios.home);
@@ -31,27 +33,22 @@ async function openWaiting() {
         { relay },
     );
 
-    // let every plan of the space wait for the owner
+    // install apps and publish an update that asks for the camera
     const session = await computer.device.session(login.id);
-    await session
-        .client(accountPackage)
-        .space.update({ accountId: world.owner.account, id: space, approval: "safe" });
-
-    // install apps
     const stacks = ObjectCollection.http(
         installationPackage,
         session.endpoint(installationPackage.id, await computer.device.host({ space })),
         computer.environment,
     );
-    const build = await TestDistribution.fixture(NEXT_RELEASE.fixture);
-    await home.publish(TestDistribution.imageOf(NEXT_RELEASE.fixture));
-    const { id } = await stacks.installation.create({
+    const build = await TestDistribution.fixture("apps");
+    await home.publish(TestDistribution.imageOf("apps"));
+    const { id } = await computer.install(login.id, space, build, "apps");
+    await stacks.installation.update({
         scope: space,
-        packageId: BuildManifest.package(build.manifest).id,
-        name: "apps",
+        id,
         source: { kind: "channel", channel: "latest" },
-        trust: "untrusted",
     });
+    await home.publish(await TestDistribution.asking("apps", NEXT));
 
     // read the approvals in the space's own database
     const { database } = await computer.machine.space(space);
@@ -72,7 +69,7 @@ async function openWaiting() {
     const browser = universe.browser();
     await browser.signIn(OWNER_EMAIL, () => universe.code());
 
-    return { world, home, computer, space, id, stacks, read, wait, browser };
+    return { world, home, computer, space, read, wait, browser };
 }
 
 /** Write a page's text in the source language. */
@@ -82,7 +79,7 @@ function write(text: Message | string): string {
 
 /** Write what a page shows of an approval as text. */
 function shown(asked: ApprovalRequestReview) {
-    const { review, requests, deletions, steps, location, version, current } = asked;
+    const { review, deletions, location } = asked;
 
     return {
         state: review.state,
@@ -91,46 +88,35 @@ function shown(asked: ApprovalRequestReview) {
         title: write(review.title),
         object: review.object.title,
         requester: review.requester.title,
-        permissions: review.permissions.map(({ description }) => write(description)),
-        requests: requests.map(write),
-        deletions: deletions.map(write),
-        steps: steps.length,
+        access: review.access.map(({ title, actions }) => [write(title), ...actions]),
+        deletions,
         location,
-        versions: [current, version],
     };
 }
 
 test("approve a computer's plan on the universe's page", async () => {
     // read the approval as the page does, coming from the space's Home
-    const { world, computer, space, id, stacks, read, wait, browser } = await openWaiting();
+    const { world, computer, space, read, wait, browser } = await openWaiting();
     const home = `https://laptop--${world.owner.handle}.destack.space/notifications`;
     const asked = { space, id: await wait(), return: home };
     const page = browser.issuer.approval(asked);
     const review = await page.review();
-    const planned = present(await stacks.installation.plan({ scope: space, id }), "the plan");
     expect({
         machine: computer.machine.origin,
-        steps: review.steps,
         icon: review.review.object.icon,
         shown: shown(review),
     }).toEqual({
         machine: `https://${computer.machine.id}.destack.computer`,
-        steps: planned.plan.steps
-            .filter(({ risk }) => risk !== "privileged" && risk !== "destructive")
-            .map((step) => `${step.target}: ${step.detail}`),
         icon: { icon: "layout-grid" },
         shown: {
             state: "requested",
             isDecider: true,
             isAct: true,
-            title: `Update \u2068Apps\u2069 to \u2068${FIXTURE_RELEASE}\u2069`,
+            title: `Update \u2068Apps\u2069 to \u2068${NEXT}\u2069`,
             object: "Apps",
             requester: "Apps",
-            permissions: [],
-            requests: [],
+            access: [["Your camera", "use"]],
             deletions: [],
-            steps: planned.plan.steps.length,
-            versions: [undefined, FIXTURE_RELEASE],
             location: home,
         },
     });
@@ -175,7 +161,7 @@ test("refuse another site, person and plan", async () => {
     const { location } = await browser.issuer.approval(elsewhere).review();
 
     // refuse the question of a version a newer one replaced
-    await home.publish(TestDistribution.imageOf(NEXT_RELEASE.name));
+    await home.publish(await TestDistribution.asking("apps", LATER));
     const next = { space, id: await wait(asked.id) };
     const replaced = browser.issuer.approval(asked);
     const old = shown(await replaced.review());
@@ -201,7 +187,6 @@ test("refuse another site, person and plan", async () => {
         isAct: true,
         object: "Apps",
         requester: "Apps",
-        requests: [],
         deletions: [],
         location: own,
     };
@@ -232,10 +217,8 @@ test("refuse another site, person and plan", async () => {
         old: {
             ...texts,
             state: "withdrawn",
-            permissions: ["Update itself"],
-            title: `Update \u2068Apps\u2069 to \u2068${FIXTURE_RELEASE}\u2069`,
-            steps: 0,
-            versions: [undefined, undefined],
+            access: [["installations", "apply"]],
+            title: `Update \u2068Apps\u2069 to \u2068${NEXT}\u2069`,
         },
         late: [
             "PRECONDITION_FAILED",
@@ -245,10 +228,8 @@ test("refuse another site, person and plan", async () => {
         current: {
             ...texts,
             state: "requested",
-            permissions: [],
-            title: `Update \u2068Apps\u2069 to \u2068${NEXT_RELEASE.version}\u2069`,
-            steps: 20,
-            versions: [undefined, NEXT_RELEASE.version],
+            access: [["Your camera", "use"]],
+            title: `Update \u2068Apps\u2069 to \u2068${LATER}\u2069`,
         },
         states: ["withdrawn", "requested"],
     });

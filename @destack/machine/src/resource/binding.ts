@@ -11,7 +11,7 @@ import {
     type InstallationRevision,
     type ResourceRequirement,
 } from "@destack/installation/object";
-import { Space, space } from "@destack/account/object";
+import { space } from "@destack/account/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import { ReleaseTypes, SpaceStorage } from "../space/storage.ts";
 import {
@@ -28,7 +28,7 @@ import {
     type ResourceType,
 } from "@destack/object";
 import { AccessContext, accessRelationship, Caller, Manager, principal } from "@destack/access";
-import { and, type Condition, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
+import { type Condition, type Row, Table, TABLE, DatabaseState } from "@destack/db";
 import {
     type Controller,
     type DatabaseConnection,
@@ -1173,14 +1173,13 @@ export class Binder {
         return Caller.onBehalfOf(declarer, context.self.subject);
     }
 
-    /** Write desired states and approval threshold for every changed resource in a space. */
+    /** Write the desired states of every changed resource in a space. */
     async specify(
         store: ObjectStore,
         scope: Identifier<"space">,
-        known?: {
-            readonly approval?: (typeof space.table.$inferSelect)["approval"];
-            readonly installed?: readonly Installation[];
-            readonly revisions?: ReadonlyMap<string, InstallationRevision>;
+        known: {
+            readonly installed: readonly Installation[];
+            readonly revisions: ReadonlyMap<string, InstallationRevision>;
         },
     ): Promise<void> {
         // skip when no table specify reads has changed since the last pass for this scope
@@ -1204,19 +1203,6 @@ export class Binder {
             return;
         }
 
-        // read the primary space's approval threshold, leaving non-primary spaces untouched
-        let approval = known?.approval;
-        if (approval === undefined) {
-            const [served] = await connection
-                .select({ approval: space.table.approval })
-                .from(space.table)
-                .where(and(eq(space.table.id, scope), Space.primary.where()));
-            if (served === undefined) {
-                return;
-            }
-            approval = served.approval;
-        }
-
         // read the space's installations, live deployments and their revisions once for all resources
         const snapshot = connection.snapshot();
         const spaceConsumers = await readSpaceConsumers(snapshot, scope, known);
@@ -1232,7 +1218,7 @@ export class Binder {
             const calls = [];
             for (const row of rows) {
                 const current = specified.filter((state) => state.resource.id === row.id);
-                const input = Binder.#specification(spaceConsumers, object, row, current, approval);
+                const input = Binder.#specification(spaceConsumers, object, row, current);
                 if (input !== undefined) {
                     calls.push(object.call("specify", input));
                 }
@@ -1317,7 +1303,6 @@ export class Binder {
         object: ResourceType<typeof space>,
         row: Resource,
         current: readonly ResourceState[],
-        approval: NonNullable<Resource["approval"]>,
     ) {
         // read the states its consumers require by digest
         const isMain = object === database && row.name === MAIN_DATABASE;
@@ -1328,14 +1313,13 @@ export class Binder {
             ...desired.draining.map((state) => ({ state, phase: "draining" as const })),
         ];
 
-        // compare them with the current states and threshold
+        // compare them with the current states
         const wanted = new Set(states.map((each) => Binder.#stateKey(each)));
         const isChanged =
             wanted.size !== current.length ||
-            current.some((each) => !wanted.has(Binder.#stateKey(each))) ||
-            approval !== row.approval;
+            current.some((each) => !wanted.has(Binder.#stateKey(each)));
 
-        return isChanged ? { id: row.id, states, approval } : undefined;
+        return isChanged ? { id: row.id, states } : undefined;
     }
 
     /** Stop the draining deployments whose revision binds a resource. */

@@ -1,6 +1,6 @@
 import { installation } from "@destack/installation/object";
 import { SpaceProjector } from "../space/placement.ts";
-import { approval, grant, grantRequest, field, type StepText } from "@destack/object";
+import { approval, grant, grantRequest, field } from "@destack/object";
 import { eq, Expression, sql, Table } from "@destack/db";
 import { PackageVersion, PackageId, type Sandbox } from "@destack/package";
 import { job } from "@destack/workflow";
@@ -36,7 +36,7 @@ import {
     fixtureSource,
     causeOf,
 } from "../test/index.ts";
-import { SOURCE_LOCALIZATION, t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 
 import {
     applicationRows,
@@ -126,9 +126,7 @@ test("wait for approval on a lossy type change", async () => {
     await fixture.simulation.idle();
     const manager = fixture.as(fixture.owner.subject).client(installationPackage);
     const planned = await manager.installation.plan({ scope: ids.space, id: ids.notes });
-    expect(planned?.deletions?.map((each) => write(each))).toEqual([
-        "Convert the field “size” of all notes, which can lose values",
-    ]);
+    expect(planned?.deletions).toEqual([{ ...NOTES, field: "size", isPartial: true }]);
     const stored = nth(await database.select().from(object.database.table), 0);
 
     // expect main waiting on the change
@@ -1003,13 +1001,13 @@ const EXTENDED = noteType(
     { version: "2026.10.0" },
 );
 
-/** Write a text of a plan in the source language, without the marks around its values. */
-function write(text: StepText): string {
-    return (typeof text === "string" ? text : SOURCE_LOCALIZATION.render(text)).replaceAll(
-        /[\u2068\u2069]/gu,
-        "",
-    );
-}
+/** The notes a plan is about, as an approver reads them. */
+const NOTES = {
+    title: {
+        ...t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        values: { count: 2 },
+    },
+};
 
 /** Update notes to a release that also asks to read the space, and read what runs around it. */
 async function updateNotes(update: Declaration, workloads: readonly string[] = ["main"]) {
@@ -1091,12 +1089,19 @@ test("keep a release until its update is approved", async () => {
     expect({
         current: planned?.current,
         version: planned?.version,
-        requests: planned?.requests?.map((each) => write(each)),
-        deletions: planned?.deletions?.map((each) => write(each)),
+        access: planned?.access,
+        deletions: planned?.deletions,
     }).toEqual({
         current: "2026.9.0",
         version: undefined,
-        requests: ["See spaces"],
+        access: [
+            {
+                title: { ...space.title, values: { count: 2 } },
+                actions: ["read"],
+                asks: [],
+                limits: [],
+            },
+        ],
         deletions: [],
     });
     expect({

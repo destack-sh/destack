@@ -31,7 +31,7 @@ import {
     comment,
     draft,
     EVERY_SCOPE,
-    ObjectDescription,
+    AccessPresentation,
     type ObjectType,
     ShareLink,
     relationship,
@@ -614,7 +614,7 @@ test("ask a guest for what an installation requests, whatever it says of itself"
     // request a permission in the guest's home, their account and everywhere
     const { user } = accountObject;
     const permission = user.permission("write");
-    const description = ObjectDescription.describe(ObjectDescription.of(user), "write");
+    const access = AccessPresentation.of({ permission }, () => user);
     const entries = {
         everywhere: { permission },
         home: { permission, scope: person.home },
@@ -644,7 +644,7 @@ test("ask a guest for what an installation requests, whatever it says of itself"
                         package: setting.package.name,
                         packageId: setting.package.id,
                         space: opened.address,
-                        permissions: [{ entry, within, description }],
+                        permissions: [{ entry, within, access }],
                     },
                 });
                 outcomes.push([name, within, installation, (await refusal(request))[1]]);
@@ -684,14 +684,14 @@ test("refuse what a space's server asks for beside the space", async () => {
         entry: GrantPermission,
         asker: PartitionId = home.spaceId,
     ) => {
-        const description = { package: accountPackage.id, id: "ask", source: "Ask", values: {} };
+        const access = { title: "Ask", actions: [], asks: [], limits: [] };
         const request: ConsentRequest = {
             type: GRANT_DETAIL,
             delegate: principal.space.reference(Scope.universe.id, spaceId),
             package: "@example/notes",
             packageId: accountPackage.id,
             space: "@example",
-            permissions: [{ entry, within: "home", description }],
+            permissions: [{ entry, within: "home", access }],
         };
         const refused = OAuthError.of("CONSENT_REQUIRED", "consent is required", {
             data: { authorization_details: [request] },

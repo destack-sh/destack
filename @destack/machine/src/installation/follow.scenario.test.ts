@@ -1,4 +1,3 @@
-import accountPackage from "@destack/account/package";
 import { InstallationFollow } from "@destack/installation/client";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
@@ -7,10 +6,10 @@ import { placement } from "@destack/account/object";
 import { eq } from "@destack/db";
 import { ObjectCollection } from "@destack/object/client";
 import { BuildManifest } from "@destack/package/manifest";
-import { type Identifier, present } from "@destack/schema";
+import { type Identifier, present, Version } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import type { Login } from "@destack/account/native";
-import { TestComputer, TestDistribution } from "@destack/machine/computer/test";
+import { FIXTURE_RELEASE, TestComputer, TestDistribution } from "@destack/machine/computer/test";
 import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
 
@@ -46,7 +45,7 @@ async function openFollow(
 }
 
 test("follow an installation until served, refusing a waiting plan", async () => {
-    // let every plan of the owner's space wait for approval
+    // install the journal in the owner's space
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
     const {
@@ -54,12 +53,7 @@ test("follow an installation until served, refusing a waiting plan", async () =>
         login,
         space: spaceId,
     } = await TestComputer.serve(world, world.owner.account, "journal");
-    const { session, stacks, objects, follow } = await openFollow(computer, login, spaceId);
-    await session
-        .client(accountPackage)
-        .space.update({ accountId: world.owner.account, id: spaceId, approval: "safe" });
-
-    // install the journal, with a plan that waits for the owner
+    const { stacks, objects, follow } = await openFollow(computer, login, spaceId);
     const build = await TestDistribution.fixture("journal");
     await home.publish(TestDistribution.imageOf("journal"));
     const created = await stacks.installation.create({
@@ -69,6 +63,16 @@ test("follow an installation until served, refusing a waiting plan", async () =>
         source: { kind: "channel", channel: "latest" },
         trust: "untrusted",
     });
+    await world.simulation.wait(
+        follow(created.id).served(computer.clock.timeout(INSTALL_MILLISECONDS)),
+    );
+
+    // publish an update that asks for the camera, whose plan waits for the owner
+    const next = Version.next(FIXTURE_RELEASE);
+    await home.publish(await TestDistribution.asking("journal", next));
+    const find = () => stacks.installation.plan({ scope: spaceId, id: created.id });
+    const { database } = await computer.machine.space(spaceId);
+    await computer.waitUntil(database, async () => (await find()) !== null);
     const waiting = await refusal(
         world.simulation.wait(
             follow(created.id).served(computer.clock.timeout(INSTALL_MILLISECONDS)),

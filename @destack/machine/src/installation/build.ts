@@ -5,7 +5,7 @@ import {
     Limits,
     type MethodCallOf,
     type NextOf,
-    ObjectDescription,
+    AccessPresentation,
     type ObjectServer,
     type ResultOf,
 } from "@destack/object";
@@ -319,7 +319,10 @@ async function publishRequest(
     );
 
     // ask for the publish on the account by its identifier, as the account's type describes it
-    const description = ObjectDescription.describe(ObjectDescription.of(account), "publish");
+    const entry = {
+        permission: account.permission("publish"),
+        objectId: context.input.account.id,
+    };
 
     return {
         type: GRANT_DETAIL,
@@ -329,12 +332,9 @@ async function publishRequest(
         space: SpaceAddress.of({ space: placed.name, handle: owner.handle }),
         permissions: [
             {
-                entry: {
-                    permission: account.permission("publish"),
-                    objectId: context.input.account.id,
-                },
+                entry,
                 within: "account",
-                description,
+                access: AccessPresentation.of(entry, () => account),
             },
         ],
     };
