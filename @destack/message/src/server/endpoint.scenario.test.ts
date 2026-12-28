@@ -111,12 +111,7 @@ test("refuse and rotate webhook endpoints", async () => {
                 }),
                 to: { channel: "webhook" },
                 source: endpoint.reference(fixture.space.id, id),
-                ciphertext: await fixture.seal({
-                    channel: "webhook",
-                    type: "x",
-                    format: "event",
-                    data: {},
-                }),
+                content: { channel: "webhook", type: "x", format: "event", data: {} },
             }),
     );
 

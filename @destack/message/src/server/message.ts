@@ -62,7 +62,8 @@ export function messageServer(options: MessageOptions): ObjectServer<typeof mess
         methods: {
             create: async (call, next) => {
                 // refuse a message on a channel no provider here serves
-                const { to, ciphertext } = call.input;
+                const { content, ...input } = call.input;
+                const { to } = input;
                 if (to.channel !== "desktop" && options.providers[to.channel] === undefined) {
                     throw MessageError.of(
                         "CHANNEL_UNSUPPORTED",
@@ -95,19 +96,20 @@ export function messageServer(options: MessageOptions): ObjectServer<typeof mess
                 if (to.channel === "desktop") {
                     return next(
                         call.with({
-                            input: { ...call.input, status: "sent", settledAt: call.now },
+                            input: { ...input, status: "sent", settledAt: call.now },
                         }),
                     );
                 }
                 // refuse a provider's message without its content
-                else if (ciphertext === undefined) {
-                    throw MessageError.of(
-                        "CONTENT_REQUIRED",
-                        `encrypted ${to.channel} content is required`,
-                    );
+                else if (content === undefined) {
+                    throw MessageError.of("CONTENT_REQUIRED", `${to.channel} content is required`);
                 }
 
-                return next();
+                // seal the content before anything is stored
+                const key = await MessageKey.derive(options.keys, call.environment);
+                const ciphertext = await key.seal(content, call.scope);
+
+                return next(call.with({ input: { ...input, ciphertext } }));
             },
             serverKey: async () => {
                 // refuse pushes on a machine without a push provider
@@ -121,9 +123,6 @@ export function messageServer(options: MessageOptions): ObjectServer<typeof mess
 
                 return { key: await push.applicationServerKey() };
             },
-            contentKey: async (context) => ({
-                key: (await MessageKey.derive(options.keys, context.environment)).key,
-            }),
         },
         controllers: [
             // send pending messages, and each refused one again once its next try is due

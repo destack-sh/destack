@@ -260,7 +260,7 @@ test("show desktop messages and sign pushes", async () => {
         ],
         shown: { status: "delivered", ciphertext: null },
         pushes: [
-            ["BAD_REQUEST", "CONTENT_REQUIRED", "encrypted push content is required"],
+            ["BAD_REQUEST", "CONTENT_REQUIRED", "push content is required"],
             [
                 "NOT_FOUND",
                 "RECIPIENT_GONE_NOT_FOUND",

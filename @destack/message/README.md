@@ -4,18 +4,16 @@ Send messages on a channel, email, push, webhook or a desktop.
 
 ## Overview
 
-`@destack/message` is outbound messaging, like Standard Webhooks and Web Push with content encrypted to the scope.
+`@destack/message` is outbound messaging, like Standard Webhooks and Web Push.
 You send messages by email, push, webhook and to desktops, and each retries until it is sent or fails.
 
-1. **Channels**: address a `message` to a `Destination`, with its `Content` encrypted to the scope's `MessageKey`.
+1. **Channels**: address a `message` to a `Destination`, with its `Content`, encrypted until it is sent.
 2. **Webhooks**: subscribe an `endpoint` to a scope's events, signed as Standard Webhooks.
 3. **Sending**: send each message with a `MessageProvider`, recording each `attempt` and its `Outcome`.
 
-For example, this is how you encrypt an email's content, then send it.
+For example, this is how you email a person.
 
 ```ts
-import { BunEnvironment } from "@destack/environment/bun";
-import { MessageKey } from "@destack/message/client";
 import type messagePackage from "@destack/message/package";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
@@ -27,22 +25,15 @@ export async function emailResolved(
     issue: ObjectReference,
     person: Identifier<"user">,
 ) {
-    // encrypt the content for the scope
-    const scope = issue.scope;
-    const { key } = await client.message.contentKey({ scope });
-    const content = {
-        channel: "email",
-        subject: "Issue resolved",
-        text: "Issue 42 is resolved.",
-    } as const;
-    const ciphertext = await MessageKey.of(key, BunEnvironment.system).seal(content, scope);
-
-    // send it
     await client.message.create({
-        scope,
+        scope: issue.scope,
         to: { channel: "email", user: person },
         source: issue,
-        ciphertext,
+        content: {
+            channel: "email",
+            subject: "Issue resolved",
+            text: "Issue 42 is resolved.",
+        },
     });
 }
 ```
@@ -55,8 +46,6 @@ Each channel has its destination and its content.
 An email goes to the address of the person whose home the scope is, read as it sends, and a push to one of their browsers.
 
 ```ts
-import { BunEnvironment } from "@destack/environment/bun";
-import { MessageKey } from "@destack/message/client";
 import type messagePackage from "@destack/message/package";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
@@ -68,24 +57,17 @@ export async function pushComment(
     issue: ObjectReference,
     browser: { readonly client: Identifier<"client">; readonly user: Identifier<"user"> },
 ) {
-    // encrypt the payload for the scope
-    const scope = issue.scope;
-    const { key } = await client.message.contentKey({ scope });
-    const content = {
-        channel: "push",
-        data: { issue: issue.id, text: "New comment" },
-        urgency: "normal",
-        ttl: 3600,
-        topic: `issue-${issue.id.slice(-8)}`,
-    } as const;
-    const ciphertext = await MessageKey.of(key, BunEnvironment.system).seal(content, scope);
-
-    // send it to the browser
     await client.message.create({
-        scope,
+        scope: issue.scope,
         to: { channel: "push", ...browser },
         source: issue,
-        ciphertext,
+        content: {
+            channel: "push",
+            data: { issue: issue.id, text: "New comment" },
+            urgency: "normal",
+            ttl: 3600,
+            topic: `issue-${issue.id.slice(-8)}`,
+        },
     });
 }
 ```

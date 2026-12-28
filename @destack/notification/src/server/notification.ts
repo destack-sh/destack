@@ -16,7 +16,7 @@ import { InboxEntry } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
-import { compose, createMessage, readMessageKey } from "./message.ts";
+import { compose, createMessage } from "./message.ts";
 import type { NotificationServer } from "./server.ts";
 
 /** Serve a home's notifications: deliver each occurrence to the destinations due. */
@@ -154,15 +154,14 @@ async function deliver(
         .filter((to) => !row.delivered.includes(Destination.key(to)))
         .map((to) => ({ to, decision: routing.decide(to) }));
 
-    // send what goes out now, sealed to the home's key
+    // send what goes out now
     const sends = decided.filter(({ decision }) => decision.action === "send");
-    const key = sends.length === 0 ? undefined : await readMessageKey(context);
     const push = { notification: row.id, notice: entry.notice };
     const source = notification.reference(context.scope, row.id);
     const { title, body } = entry.notice;
     for (const { to } of sends) {
         const content = compose(server, to, { title, body }, push, context.scope);
-        await createMessage(context, present(key, "the home's message key"), to, content, source);
+        await createMessage(context, to, content, source);
     }
 
     // join the one summary the summarized destinations wait for, as one schedule decides them

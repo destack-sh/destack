@@ -34,7 +34,6 @@ import {
     type Endpoint,
     message,
     messageAttempt,
-    MessageKey,
     SENT_CONDITION,
 } from "../object/index.ts";
 import messagePackage from "../package.ts";
@@ -303,15 +302,7 @@ export class TestMessage {
         await this.space.role("member", permissions, [person.subject]);
     }
 
-    /** Seal a message's content to the space's message key, as a producer does. */
-    async seal(content: Content): Promise<string> {
-        const client = this.owner.client(messagePackage);
-        const { key } = await client.message.contentKey({ scope: this.space.id });
-
-        return MessageKey.of(key, this.environment).seal(content, this.space.id);
-    }
-
-    /** Send a message to a destination as a caller, the owner by default, sealing any content. */
+    /** Send a message to a destination as a caller, the owner by default. */
     async send(
         to: Destination,
         content?: Content,
@@ -322,7 +313,7 @@ export class TestMessage {
             ...message.target({ scope: this.space.id, id }),
             to,
             source: space.reference(this.space.account, this.space.id),
-            ...(content === undefined ? {} : { ciphertext: await this.seal(content) }),
+            ...(content === undefined ? {} : { content }),
         });
 
         return id;

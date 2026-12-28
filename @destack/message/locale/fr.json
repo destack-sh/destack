@@ -2,11 +2,6 @@
     "package": "package-01a10cd5-8ec8-7544-8686-f6c4b64d2d17",
     "locale": "fr",
     "messages": {
-        "1xp29q3l7fvld": {
-            "source": "Read content key",
-            "locations": ["src/object/message.ts"],
-            "translation": "Lire la clé de contenu"
-        },
         "26ak3pp26snir": {
             "source": "Messages",
             "context": "title",

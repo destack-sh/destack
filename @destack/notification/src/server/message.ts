@@ -1,4 +1,4 @@
-import { type Content, MessageKey, message } from "@destack/message/object";
+import { type Content, message } from "@destack/message/object";
 import { type MethodCall, TITLE_LINE } from "@destack/object";
 import { Duration, type Identifier } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -26,31 +26,19 @@ export interface Push {
     readonly notice: Notice;
 }
 
-/** Read the key the home's message content is sealed to. */
-export async function readMessageKey(context: MethodCall): Promise<MessageKey> {
-    const sealing = message.call("contentKey", message.in(context.scope));
-
-    return MessageKey.of((await context.query(context.self, sealing)).key, context.environment);
-}
-
-/** Send a home's message for a notification, its content sealed to the home's message key. */
+/** Send a home's message for a notification. */
 export async function createMessage(
     context: MethodCall,
-    key: MessageKey,
     to: RecipientDestination,
     content: Content | undefined,
     source: ObjectReference,
 ): Promise<Identifier<"message">> {
-    // seal the content, showing a desktop message without content
-    const ciphertext = content === undefined ? undefined : await key.seal(content, context.scope);
-
-    // create the message for its notification
     const [created] = await context.mutate(context.self, [
         message.call("create", {
             ...message.in(context.scope),
             to,
             source: Subject.object(source),
-            ...(ciphertext === undefined ? {} : { ciphertext }),
+            ...(content === undefined ? {} : { content }),
         }),
     ]);
 

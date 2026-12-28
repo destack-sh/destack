@@ -16,7 +16,7 @@ export function serveMessages(options: MessageOptions): ServerDefinition<typeof 
         handlers: [messageHandler],
         objects: {
             message: messageServer(options),
-            endpoint: endpointServer(options.keys),
+            endpoint: endpointServer(),
         },
         types: tasks.types,
     };

@@ -3,13 +3,7 @@ import { space } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { SimulationImage } from "@destack/environment/simulation";
 import { OWNER_EMAIL, TestPackage, TestSpace, VAULT } from "@destack/machine/test";
-import {
-    type Content,
-    type Destination,
-    endpoint,
-    message,
-    MessageKey,
-} from "@destack/message/object";
+import { type Content, type Destination, endpoint, message } from "@destack/message/object";
 import messagePackage from "@destack/message/package";
 import { HOOKS_ORIGIN, PUSH_ORIGIN, subscribeBrowser, TestReceiver } from "@destack/message/test";
 import { comment, layout, type ObjectType, reaction, relationship } from "@destack/object";
@@ -198,8 +192,6 @@ async function fill(stored: TestSpace): Promise<void> {
     TestReceiver.listen(stored.simulation, HOOKS_ORIGIN);
     TestReceiver.listen(stored.simulation, PUSH_ORIGIN);
     const messages = caller.client(messagePackage).message;
-    const { key } = await messages.contentKey({ scope });
-    const sealing = MessageKey.of(key, stored.environment);
     for (const [to, content] of Object.values(sent)) {
         await messages.create({
             ...message.target({ scope, id: message.generateId(stored.environment) }),
@@ -208,7 +200,7 @@ async function fill(stored: TestSpace): Promise<void> {
                 to.channel === "webhook"
                     ? endpoint.reference(scope, hook)
                     : space.reference(stored.account, scope),
-            ...(content === undefined ? {} : { ciphertext: await sealing.seal(content, scope) }),
+            ...(content === undefined ? {} : { content }),
         });
     }
 }

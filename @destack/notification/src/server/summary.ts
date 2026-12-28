@@ -8,7 +8,7 @@ import { Inbox } from "../notification/inbox.ts";
 import { Notice, notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
-import { compose, createMessage, readMessageKey } from "./message.ts";
+import { compose, createMessage } from "./message.ts";
 import type { NotificationServer } from "./server.ts";
 
 /** Serve a home's scheduled summaries: send each once due. */
@@ -71,7 +71,6 @@ async function send(
         to,
         decisions: routings.map((routing) => routing.decide(to)),
     }));
-    const key = await readMessageKey(context);
     for (const { to, decisions } of decided) {
         // send the entries the destination takes, for the latest of them
         const included = entries.filter((_entry, index) => nth(decisions, index).action === "send");
@@ -83,7 +82,7 @@ async function send(
             };
             const composed = compose(server, to, content, undefined, context.scope);
             const source = notification.reference(context.scope, latest.notification.id);
-            await createMessage(context, key, to, composed, source);
+            await createMessage(context, to, composed, source);
         }
     }
 

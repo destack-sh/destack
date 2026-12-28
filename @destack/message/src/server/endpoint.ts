@@ -1,4 +1,3 @@
-import type { Deriver } from "@destack/identity";
 import { ObjectReference, RequestId, Subject } from "@destack/sync";
 import { Caller } from "@destack/access";
 import { and, desc, eq, inArray, ne } from "@destack/db";
@@ -28,7 +27,6 @@ import {
     endpoint,
     type Message,
     message,
-    MessageKey,
     SENT_CONDITION,
 } from "../object/index.ts";
 
@@ -42,9 +40,7 @@ const PAGE_CALLS = 100;
 const RECORD_TYPE = "call";
 
 /** Serve endpoints: a controller delivers each enabled endpoint's calls as webhook messages. */
-export function endpointServer(
-    keys: Pick<Deriver, "derivePrivateKey">,
-): ObjectServer<typeof endpoint> {
+export function endpointServer(): ObjectServer<typeof endpoint> {
     return {
         methods: {
             create: async (mutation, next) => {
@@ -112,7 +108,7 @@ export function endpointServer(
                 reconcile: async (reconciliation) => {
                     // deliver the endpoint's calls page by page until a page comes back short
                     const row = nth(reconciliation.rows, 0);
-                    while (await deliver(reconciliation, row, keys)) {
+                    while (await deliver(reconciliation, row)) {
                         reconciliation.signal.throwIfAborted();
                     }
 
@@ -128,7 +124,6 @@ export function endpointServer(
 async function deliver(
     reconciliation: ObjectReconciliation<typeof endpoint>,
     row: Endpoint,
-    keys: Pick<Deriver, "derivePrivateKey">,
 ): Promise<boolean> {
     // read the succeeded calls of the endpoint's scope past where its delivery continues
     const { database, now } = reconciliation;
@@ -147,14 +142,7 @@ async function deliver(
         "the delivering installation",
     );
     const calls = items.filter((item) => isSubscribed(row, item, deliverer));
-    const key = await MessageKey.derive(keys, reconciliation.store.environment);
-    const described = await describeMessages(
-        row,
-        calls,
-        key,
-        reconciliation.now,
-        reconciliation.store.environment.crypto,
-    );
+    const described = await describeMessages(row, calls, reconciliation.store.environment.crypto);
 
     // create the messages a repeated page has yet to create
     const existing = await reconciliation.database
@@ -225,10 +213,8 @@ function isSubscribed(row: Endpoint, ended: CallEvent, deliverer: Subject): bool
 async function describeMessages(
     row: Endpoint,
     calls: readonly CallEvent[],
-    key: MessageKey,
-    now: number,
     crypto: DigestCrypto,
-): Promise<Awaited<ReturnType<typeof describeMessage>>[]> {
+): Promise<ReturnType<typeof describeMessage>[]> {
     // send nothing for a page without subscribed calls
     const [first] = calls;
     const last = calls.at(-1);
@@ -242,7 +228,7 @@ async function describeMessages(
             calls.map(async (ended) => {
                 const { execution } = ended;
 
-                return describeMessage(row, key, now, {
+                return describeMessage(row, {
                     requestId: await RequestId.derive(
                         Math.max(row.updatedAt, execution.finishedAt ?? execution.startedAt),
                         `${row.id} ${row.generation} ${execution.id}`,
@@ -261,7 +247,7 @@ async function describeMessages(
 
     // send the calls as one batch
     return [
-        await describeMessage(row, key, now, {
+        describeMessage(row, {
             requestId: await RequestId.derive(
                 Math.max(row.updatedAt, first.execution.finishedAt ?? first.execution.startedAt),
                 `${row.id} ${row.generation} ${first.execution.id} ${last.execution.id}`,
@@ -284,11 +270,9 @@ function record(ended: CallEvent) {
     return { scope: execution.context.scope, target: execution.target, details: execution.details };
 }
 
-/** Describe one message to an endpoint, sealed to the installation's message key. */
-async function describeMessage(
+/** Describe one message to an endpoint. */
+function describeMessage(
     row: Endpoint,
-    key: MessageKey,
-    now: number,
     sent: {
         readonly requestId: string;
         readonly content: WebhookContent;
@@ -300,7 +284,7 @@ async function describeMessage(
         id: Identifier.derive("message", sent.requestId),
         input: {
             to: { channel: "webhook" as const },
-            ciphertext: await key.seal(sent.content, row.scope),
+            content: sent.content,
             source: endpoint.reference(row.scope, row.id),
         },
     };

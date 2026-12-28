@@ -67,7 +67,7 @@ export const Content = schema.discriminatedUnion("channel", [
 /** What a message says on its channel. */
 export type Content = schema.Infer<typeof Content>;
 
-/** The installation's message key, whose public half producers seal message content to. */
+/** The installation's message key, which seals each message's content until it is sent. */
 export class MessageKey {
     /** The key pair, its private half derived only where the installation serves. */
     readonly #recipient: identity.Recipient;
@@ -83,16 +83,6 @@ export class MessageKey {
         environment: Pick<Environment, "crypto" | "random">,
     ): Promise<MessageKey> {
         return new MessageKey(await identity.Recipient.derive(root, MESSAGE_LABEL, environment));
-    }
-
-    /** Identify a message key by its public half, as a producer sealing to it does. */
-    static of(key: string, environment: Pick<Environment, "crypto" | "random">): MessageKey {
-        return new MessageKey(identity.Recipient.of(key, environment));
-    }
-
-    /** The public half producers seal to. */
-    get key(): string {
-        return this.#recipient.key;
     }
 
     /** Seal a message's content to the key, as a compact JWE bound to the message's scope. */
@@ -214,7 +204,11 @@ export const message = defineObject(
     (method) => ({
         /** Send a message through its channel's provider, or show a desktop one at once. */
         create: method.create({
-            fields: ["to", "source", "ciphertext"],
+            fields: ["to", "source"],
+            input: schema.object({
+                /** What it says, absent for a desktop. */
+                content: schema.sensitive(Content).exactOptional(),
+            }),
             isPredicted: false,
         }),
         /** Read the VAPID key a scope's pushes are signed with, which browsers subscribe with. */
@@ -224,16 +218,6 @@ export const message = defineObject(
             target: "scope",
             output: schema.object({
                 /** The key, an uncompressed P-256 point in base64url (RFC 8292 3.2). */
-                key: schema.string(),
-            }),
-        }),
-        /** Read the public key producers seal a scope's message content to. */
-        contentKey: method.query({
-            title: t`Read content key`,
-            permission: "read",
-            target: "scope",
-            output: schema.object({
-                /** The key, the public half of the message installation's content key. */
                 key: schema.string(),
             }),
         }),
