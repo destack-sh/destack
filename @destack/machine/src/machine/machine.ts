@@ -387,6 +387,8 @@ export class Machine {
             },
             open: (space) => SpacePartition.open(this, space),
             prune: (stored) => this.cache.prune(stored),
+            unplaced: (spaces) =>
+                this.scope.log.warn("destack.space.unplaced", { "destack.space.ids": [...spaces] }),
             capture: (error) => this.#capture(error),
             now: () => this.clock.now(),
         });

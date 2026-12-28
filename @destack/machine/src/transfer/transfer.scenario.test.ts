@@ -259,6 +259,32 @@ test("move a space and back", async () => {
         signer: ids.space,
     });
 
+    // place it on its source at the epoch before, as older accounts do, and correct them
+    const rewrite = async (machineId: string, epoch: number) => {
+        await universe.commit(async (transaction) => {
+            const { table } = accountObject.placement;
+            const read = transaction.view().read(table);
+            const before = present(
+                await read.findFirst({ where: { space: { id: ids.space } } }),
+                "the placement",
+            );
+            await transaction.write({
+                table,
+                before,
+                after: {
+                    ...before,
+                    machine: principal.machine.reference(Scope.universe.id, machineId),
+                    epoch,
+                },
+            });
+        });
+        await target.simulation.idle();
+    };
+    await rewrite(sourceMachine.machine.id, 1);
+    const isRetained = (await target.machine.storage.list()).includes(ids.space);
+    await rewrite(targetId, 2);
+    expect(isRetained).toBe(true);
+
     // move the space back to its source and to the target again, each having destroyed its copy once the space left it
     const sourceId = sourceMachine.machine.id;
     await moveSpace(target, sourceMachine, sourceId);

@@ -44,13 +44,15 @@ export interface SpacePartitionHostOptions<Partition extends HostedPartition> {
     /** The machine's health gate. */
     readonly health: Health;
     /** The machine's space storage. */
-    readonly storage: Pick<SpaceStorage, "list" | "delete">;
+    readonly storage: Pick<SpaceStorage, "list">;
     /** Activation policy: eager (always-on) or on-demand (scale-to-zero). */
     readonly policy: ActivationPolicy;
     /** Open a partition on demand, which the host then starts. */
     readonly open: (space: Identifier<"space">) => Promise<Partition>;
     /** Prune retained builds for spaces no longer stored on this machine. */
     readonly prune: (stored: readonly Identifier<"space">[]) => Promise<void>;
+    /** Report the stored spaces that have no placement and stay. */
+    readonly unplaced: (spaces: readonly Identifier<"space">[]) => void;
     /** Report background lifecycle errors. */
     readonly capture: (error: unknown) => void;
     /** Read current epoch milliseconds. */
@@ -234,13 +236,26 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
                 ),
             );
 
-            // delete stored volumes no longer placed on or moving to this machine
+            // open the stored spaces without a placement here, which leave when they moved or were deleted
+            const unplaced: Identifier<"space">[] = [];
             for (const id of stored) {
                 if (!placedIds.has(id) && !this.#active.has(id)) {
-                    await this.#options.storage
-                        .delete(id)
-                        .catch((error: unknown) => this.#options.capture(error));
+                    await this.activate(id).catch((error: unknown) => {
+                        const isUnplaced =
+                            error instanceof Error &&
+                            MachineError.is(error.cause, "SPACE_UNAVAILABLE");
+                        if (isUnplaced) {
+                            unplaced.push(id);
+                        } else {
+                            this.#options.capture(error);
+                        }
+                    });
                 }
+            }
+
+            // report the others, whose files stay
+            if (unplaced.length > 0) {
+                this.#options.unplaced(unplaced);
             }
         }
 

@@ -340,6 +340,28 @@ export class SpaceTransfer {
         return isDeparted && !isReturning;
     }
 
+    /** Report whether a machine received a space at an epoch or a later one. */
+    static async isNewer(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+        machine: Identifier<"machine">,
+        epoch: number,
+    ): Promise<boolean> {
+        const received = await database
+            .snapshot()
+            .read(transfer.table)
+            .findFirst({
+                where: {
+                    scope: spaceId,
+                    target: { id: machine },
+                    outcome: "succeeded",
+                    sourceEpoch: { gte: epoch },
+                },
+            });
+
+        return received !== undefined;
+    }
+
     /** The space as its source serves it. */
     readonly placement: Placement;
     /** The machine receiving the space. */

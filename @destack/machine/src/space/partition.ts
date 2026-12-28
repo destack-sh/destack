@@ -1469,18 +1469,19 @@ export class SpacePartition {
             return "primary";
         } else if (placed?.target?.id === this.machine.id && !isStale) {
             return "standby";
-        } else if (placed !== undefined) {
-            return "leaving";
         }
 
-        // refuse a space without a placement here, and leave once its row is deleted or removed
-        const snapshot = this.database.snapshot();
-        const [row] = await snapshot
-            .read(accountObject.space.table)
-            .findMany({ where: { id: this.id } });
-        const [served] = await Scope.read(snapshot, [this.id]);
-        const isUnplaced = row === undefined ? served === undefined : row.deletedAt === null;
-        if (isUnplaced) {
+        // leave once it moved to a later epoch or was deleted, and refuse it without a placement
+        const isGone =
+            placed === undefined
+                ? await this.#isDeleted()
+                : !(await SpaceTransfer.isNewer(
+                      this.database,
+                      this.id,
+                      this.machine.id,
+                      placed.epoch,
+                  ));
+        if (!isGone) {
             throw MachineError.of(
                 "SPACE_UNAVAILABLE",
                 `'${this.id}' is unavailable: not placed yet`,
@@ -1491,6 +1492,23 @@ export class SpacePartition {
         }
 
         return "leaving";
+    }
+
+    /** Report whether its row says it is deleted, or is gone with every installation. */
+    async #isDeleted(): Promise<boolean> {
+        // read its row, which the universe removes once the machine uninstalled everything
+        const snapshot = this.database.snapshot();
+        const row = await snapshot
+            .read(accountObject.space.table)
+            .findFirst({ where: { id: this.id } });
+        const installed = await snapshot
+            .read(installation.table)
+            .findFirst({ where: { scope: this.id } });
+        const [served] = await Scope.read(snapshot, [this.id]);
+
+        return row === undefined
+            ? served !== undefined && installed === undefined
+            : row.deletedAt !== null;
     }
 
     /** Destroy a leaving space here: its resources, events, blobs, builds, keys and volume. */

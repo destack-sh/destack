@@ -2,6 +2,7 @@ import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import { eq } from "@destack/db";
+import { testSignal } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
 import { installation, database } from "@destack/installation/object";
@@ -68,6 +69,92 @@ test("finish removing a deleted space", async () => {
         homed: [],
         isStored: false,
     });
+});
+
+/** Remove a space's placement and row at the universe, as accounts without it have it. */
+async function forget(fixture: TestSpace): Promise<void> {
+    await fixture.universe.storage.database.commit(async (transaction) => {
+        const { placement, space } = accountObject;
+        const view = transaction.view();
+        const placed = await view.read(placement.table).findFirst({
+            where: { space: { id: ids.space } },
+        });
+        const row = await view.read(space.table).findFirst({ where: { id: ids.space } });
+        if (placed !== undefined) {
+            await transaction.write({ table: placement.table, before: placed, after: null });
+        }
+        if (row !== undefined) {
+            await transaction.write({ table: space.table, before: row, after: null });
+        }
+    });
+}
+
+/** Read what a stopped machine has of the space on its disk. */
+async function onDisk(fixture: TestSpace) {
+    // list the stored spaces, as opening one creates it
+    await fixture.stop();
+    const { storage } = fixture.machine;
+    if (!(await storage.list()).includes(ids.space)) {
+        return "nothing";
+    }
+    const volume = await storage.open(ids.space);
+    const installed = await volume.database.select().from(installation.table);
+    await volume.close();
+
+    return installed.map(({ name }) => name).toSorted();
+}
+
+/** Open a served space with an application. */
+async function openInstalled(): Promise<TestSpace> {
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.install(await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto));
+    await fixture.simulation.idle();
+
+    return fixture;
+}
+
+test("retain an open space that the accounts lost", async () => {
+    const fixture = await openInstalled();
+    await forget(fixture);
+    await fixture.simulation.idle();
+    const placed = await accountObject.Placement.find(fixture.machine.directory.snapshot, [
+        ids.space,
+    ]);
+
+    expect({ placed, disk: await onDisk(fixture) }).toEqual({
+        placed: [],
+        disk: ["home", "notes"],
+    });
+});
+
+test("retain a closed space that the accounts lost", async () => {
+    // lose the accounts while the machine is stopped, then start it
+    const fixture = await openInstalled();
+    await fixture.stop();
+    await forget(fixture);
+    await fixture.start({});
+    await fixture.simulation.idle();
+
+    expect(await onDisk(fixture)).toEqual(["home", "notes"]);
+});
+
+test("destroy a deleted space at the next start", async () => {
+    // delete the space, and stop the machine once it uninstalled everything
+    const fixture = await openInstalled();
+    const owner = await fixture.universe.elevate(fixture.owner);
+    await owner.client(accountPackage).space.delete({ accountId: ids.account, id: ids.space });
+    const { database: spaceDatabase } = fixture;
+    await spaceDatabase.log.waitUntil(
+        async () => (await spaceDatabase.select().from(installation.table)).length === 0,
+        testSignal(),
+    );
+    await fixture.stop();
+    await forget(fixture);
+    await fixture.start({});
+    await fixture.simulation.idle();
+
+    expect(await onDisk(fixture)).toBe("nothing");
 });
 
 /** The Home the space installs at its creation, an empty app. */

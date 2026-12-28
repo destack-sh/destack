@@ -2,6 +2,7 @@ import { Health } from "@destack/object/server";
 import { Identifier, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { MachineError } from "../error/index.ts";
 import { type HostedPartition, type HostedPlacement, SpacePartitionHost } from "./host.ts";
 
 /** Build a placement entry for host activation tests. */
@@ -15,17 +16,9 @@ function placementRow(
     };
 }
 
-/** Build a fake space storage recording list and delete calls. */
-function fakeStorage(stored: Identifier<"space">[]) {
-    const deleted: Identifier<"space">[] = [];
-    const storage = {
-        list: async () => [...stored],
-        delete: async (id: Identifier<"space">) => {
-            deleted.push(id);
-        },
-    };
-
-    return { storage, deleted };
+/** Build a fake space storage that lists some spaces. */
+function fakeStorage(stored: readonly Identifier<"space">[]) {
+    return { storage: { list: async () => [...stored] } };
 }
 
 test("on-demand policy activates only incoming transfers and explicit requests, and evicts idle partitions", async () => {
@@ -42,7 +35,10 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
     const closed: Identifier<"space">[] = [];
     let now = 1_000;
     let isBusy = false;
-    const { storage, deleted } = fakeStorage([placedSpace, staleSpace]);
+    const lostSpace = Identifier.create("space", environment);
+    const { storage } = fakeStorage([placedSpace, staleSpace, lostSpace]);
+    const destroyed: Identifier<"space">[] = [];
+    const unplaced: Identifier<"space">[] = [];
 
     const host = new SpacePartitionHost<HostedPartition>({
         machineId,
@@ -50,34 +46,50 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
         storage,
         policy: { kind: "on-demand", idleMilliseconds: 500 },
         open: async (id) => {
+            // refuse the space that no placement gives
+            if (id === lostSpace) {
+                throw MachineError.of(
+                    "SPACE_UNAVAILABLE",
+                    `'${id}' is unavailable: not placed yet`,
+                );
+            }
+
             return {
                 id,
                 start: async () => {
                     started.push(id);
                 },
-                restartIfRoleChanged: async () => "primary",
+                restartIfRoleChanged: async () => (id === staleSpace ? "leaving" : "primary"),
                 isIdle: () => !isBusy,
                 close: async () => {
                     closed.push(id);
                 },
-                destroy: async () => {},
+                destroy: async () => {
+                    destroyed.push(id);
+                },
             };
         },
         prune: async () => {},
+        unplaced: (spaces) => {
+            unplaced.push(...spaces);
+        },
         capture: (error) => {
             throw error;
         },
         now: () => now,
     });
 
-    // sync should not boot steady-state placedSpace, should boot incomingSpace, and should delete staleSpace
+    // start the incoming space, destroy the one that left, and leave the one without a placement
     await host.sync([placementRow(placedSpace), placementRow(incomingSpace, machineId)], true);
-    expect(started).toEqual([incomingSpace]);
-    expect(deleted).toEqual([staleSpace]);
+    expect({ started, destroyed, unplaced }).toEqual({
+        started: [incomingSpace, staleSpace],
+        destroyed: [staleSpace],
+        unplaced: [lostSpace],
+    });
 
     // explicit activate boots placedSpace on demand
     await host.activate(placedSpace);
-    expect(started).toEqual([incomingSpace, placedSpace]);
+    expect(started).toEqual([incomingSpace, staleSpace, placedSpace]);
 
     // busy partitions are not evicted even past the idle window
     isBusy = true;
@@ -121,6 +133,7 @@ test("eager policy activates all stored and placed spaces on sync and never idle
             };
         },
         prune: async () => {},
+        unplaced: () => {},
         capture: (error) => {
             throw error;
         },
@@ -155,6 +168,7 @@ test("waitActive resolves once an asleep space activates or its caller aborts", 
             destroy: async () => {},
         }),
         prune: async () => {},
+        unplaced: () => {},
         capture: (error) => {
             throw error;
         },
@@ -211,6 +225,7 @@ test("open an evicted space after it closed", async () => {
             };
         },
         prune: async () => {},
+        unplaced: () => {},
         capture: (error) => {
             throw error;
         },
