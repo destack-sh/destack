@@ -843,21 +843,6 @@ export class LocalUniverse {
         this.scope.log.info("platform.universe.restarted", { "file.path": this.distribution });
     }
 
-    /** Build for release in a release universe, else in development for its machines. */
-    async #options(version: string): Promise<PlatformBuildOptions> {
-        // build a release universe for release
-        const { releaseVersion } = await import("@platform/distribution");
-        if (Version.isRelease(releaseVersion(this.environment))) {
-            return { version, mode: "release" };
-        }
-
-        // build in development for the platform its managed machines run on
-        const platform =
-            this.runtime === "workerd" ? "workerd" : DistributionPlatform.of(this.environment.host);
-
-        return { version, mode: "development", platform };
-    }
-
     /** Read the version all the distribution's releases share. */
     async #version(): Promise<string> {
         const { releases } = await BunDistribution.read(this.distribution, this.environment.files);
@@ -1606,7 +1591,7 @@ export class LocalUniverse {
         mail: LocalTransport,
         existing?: PlatformBuild,
     ): Promise<AsyncDisposableStack> {
-        // reuse the build serve() already built, else build the checkout at the distribution's version
+        // reuse the given build, else build the checkout at the versions of the distribution
         const { deployment, environment } = this;
         await using owned = new AsyncDisposableStack();
         let build: PlatformBuild;
@@ -1615,11 +1600,10 @@ export class LocalUniverse {
         } else {
             const { PlatformBuild } = await import("@platform/distribution");
             build = owned.use(
-                await PlatformBuild.build(
-                    CHECKOUT,
-                    environment,
-                    await this.#options(await this.#version()),
-                ),
+                await PlatformBuild.build(CHECKOUT, environment, {
+                    ...this.#buildOptions(await this.#version()),
+                    latest: await this.#shipped(),
+                }),
             );
         }
 
