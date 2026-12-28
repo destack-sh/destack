@@ -207,7 +207,7 @@ export function PeekPanel(
             <Show when={!peek.isNarrow()} fallback={panel()}>
                 {/* Splitter */}
                 <ResizableHandle
-                    aria-label={locale().render(t.context("label")`Resize the peek`)}
+                    aria-label={locale().render(t.context("label")`Resize the side panel`)}
                 />
 
                 {/* Panel */}

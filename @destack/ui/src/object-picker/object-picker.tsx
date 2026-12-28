@@ -212,7 +212,7 @@ export function ObjectPickerCreate(properties: {
         typed() === ""
             ? locale().render(present(properties.type.creation(), "the type's creation").title)
             : locale().render(
-                  t.context("action")`Create ${argument("type")} '${argument("title")}'`,
+                  t.context("action")`Create ${argument("type")} “${argument("title")}”`,
                   {
                       type: locale().render(properties.type.declared.title, { count: 1 }),
                       title: typed(),

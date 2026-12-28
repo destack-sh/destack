@@ -146,8 +146,8 @@ export function SyncStatus(): JSX.Element {
             change,
             locale().render(
                 ViewState.of(change.error) === "not-found"
-                    ? t`This was deleted. Your change is kept on this device.`
-                    : t`Could not save this yet. Your change is kept on this device.`,
+                    ? t`This was deleted. This device keeps your change.`
+                    : t`Could not save this yet. This device keeps your change.`,
             ),
             { isDiscardable: !Failure.isTransient(change.error) },
         );

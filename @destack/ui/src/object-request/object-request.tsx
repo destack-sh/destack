@@ -142,9 +142,7 @@ export function ObjectViewOnly(properties: ObjectViewOnlyProperties): JSX.Elemen
                 <Stack space="3">
                     <PopoverDescription>
                         {locale().render(
-                            properties.isCommenter
-                                ? t`You have comment access.`
-                                : t`You have view access.`,
+                            properties.isCommenter ? t`You can comment.` : t`You can view.`,
                         )}
                     </PopoverDescription>
                     {/* Open at once, before the person's own request is read */}

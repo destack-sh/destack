@@ -815,7 +815,7 @@ export function ComboboxChipRemove(
 
 /** Render an option that creates one from the typed text while no item has that text. */
 export function ComboboxCreate(properties: {
-    /** The option's text for the typed text, `Create '…'` by default. */
+    /** The option's text for the typed text, `Create “…”` by default. */
     readonly children?: (text: string) => JSX.Element;
 }): JSX.Element {
     // offer the option while the typed text matches no item
@@ -833,7 +833,7 @@ export function ComboboxCreate(properties: {
                 onSelect={(created) => combobox.properties.onCreate?.(created)}
             >
                 {properties.children?.(typed()) ??
-                    locale().render(t.context("action")`Create '${argument("title")}'`, {
+                    locale().render(t.context("action")`Create “${argument("title")}”`, {
                         title: typed(),
                     })}
             </ListBoxItem>

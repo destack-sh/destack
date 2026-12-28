@@ -81,7 +81,7 @@ export const statusFailing = defineScenario({
                             rows: [
                                 {
                                     text: "Could not rename page",
-                                    detail: "Could not save this yet. Your change is kept on this device.",
+                                    detail: "Could not save this yet. This device keeps your change.",
                                     actions: [
                                         { title: "Try again", action: retryChange.reference },
                                         {

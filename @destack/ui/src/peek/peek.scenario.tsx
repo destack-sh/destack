@@ -174,7 +174,7 @@ export const peekResize = defineScenario({
     from: peekTracker,
     parameters: {},
     when: [
-        { focus: { role: "separator", name: "Resize the peek" } },
+        { focus: { role: "separator", name: "Resize the side panel" } },
         {
             press: "Home",
         },

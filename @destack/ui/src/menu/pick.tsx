@@ -257,7 +257,7 @@ function MenuChoiceOffer(properties: {
     const label = () =>
         typed() === ""
             ? create?.title
-            : locale().render(t.context("action")`Create '${argument("title")}'`, {
+            : locale().render(t.context("action")`Create “${argument("title")}”`, {
                   title: typed(),
               });
 

@@ -23,6 +23,12 @@
             "locations": ["src/file-item/file-item.tsx"],
             "translation": "Die Grösse seiner Zeile oder Karte."
         },
+        "2l0a4tjqlqhqd": {
+            "source": "Resize the side panel",
+            "context": "label",
+            "locations": ["src/peek/peek.tsx"],
+            "translation": "Grösse der Seitenansicht ändern"
+        },
         "2nczhctu41hwb": {
             "source": "Close",
             "context": "action",
@@ -50,12 +56,6 @@
             "source": "Larger than {$p0}",
             "locations": ["src/file-item/limits.ts"],
             "translation": "Grösser als {$p0}"
-        },
-        "2uysc3c9qtgjf": {
-            "source": "Resize the peek",
-            "context": "label",
-            "locations": ["src/peek/peek.tsx"],
-            "translation": "Vorschau in der Grösse ändern"
         },
         "2vip52dpu8w0n": {
             "source": "Not last",

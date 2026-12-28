@@ -179,12 +179,6 @@
             "locations": ["src/value-field/size.tsx"],
             "translation": "Altezza"
         },
-        "12havzzkmc8mr": {
-            "source": "Create '{$title}'",
-            "context": "action",
-            "locations": ["src/combobox/combobox.tsx", "src/menu/pick.tsx"],
-            "translation": "Crea «{$title}»"
-        },
         "12jvxtrp9yhqe": {
             "source": "You requested access.",
             "locations": ["src/object-request/object-request.tsx"],
@@ -1821,6 +1815,11 @@
             "locations": ["src/reaction/reaction.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} altra persona}} * {{{$p0} altri}}"
         },
+        "1p0zldgecnt85": {
+            "source": "You can view.",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Puoi visualizzare."
+        },
         "1p2erhdi2nkmy": {
             "source": "A state a person must leave before working on, such as the trash.",
             "locations": ["src/banner/banner.tsx"],
@@ -3133,6 +3132,12 @@
             "locations": ["src/action/action.ts", "src/canvas/action.ts", "src/diff/actions.ts"],
             "translation": "Modifica"
         },
+        "2848cpfmu0nbk": {
+            "source": "Create {$type} “{$title}”",
+            "context": "action",
+            "locations": ["src/object-picker/object-picker.tsx"],
+            "translation": "Crea {$type} «{$title}»"
+        },
         "284raqsdp5cuy": {
             "source": "Shows the values, which a person cannot change.",
             "locations": ["src/slider/slider.tsx"],
@@ -3530,12 +3535,6 @@
             "context": "action",
             "locations": ["src/player/actions.ts"],
             "translation": "Sottotitoli"
-        },
-        "2d080jzr1c1a5": {
-            "source": "Create {$type} '{$title}'",
-            "context": "action",
-            "locations": ["src/object-picker/object-picker.tsx"],
-            "translation": "Crea {$type} «{$title}»"
         },
         "2d11uwb4ywzeq": {
             "source": "required",
@@ -4071,11 +4070,6 @@
             "locations": ["src/tag-field/tag-field.tsx"],
             "translation": "Rimuovi tutto"
         },
-        "2kctwfa4nkq5s": {
-            "source": "Could not save this yet. Your change is kept on this device.",
-            "locations": ["src/status/sync.tsx"],
-            "translation": "Non è stato ancora possibile salvare. La tua modifica resta su questo dispositivo."
-        },
         "2kdqoxsivhznq": {
             "source": "Before {$p0}",
             "locations": ["src/tree/drop.ts"],
@@ -4138,6 +4132,12 @@
             "context": "action",
             "locations": ["src/canvas/action.ts"],
             "translation": "Copia come immagine"
+        },
+        "2l0a4tjqlqhqd": {
+            "source": "Resize the side panel",
+            "context": "label",
+            "locations": ["src/peek/peek.tsx"],
+            "translation": "Ridimensiona il pannello laterale"
         },
         "2l4j0nk6rvfin": {
             "source": "Add cover",
@@ -4262,6 +4262,12 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Disegna"
+        },
+        "2mon0db14a1ee": {
+            "source": "Create “{$title}”",
+            "context": "action",
+            "locations": ["src/combobox/combobox.tsx", "src/menu/pick.tsx"],
+            "translation": "Crea «{$title}»"
         },
         "2mrupd410pjq9": {
             "source": "Enter a number",
@@ -4546,6 +4552,11 @@
             "source": "The edge they stand over.",
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "Il bordo sopra cui stanno."
+        },
+        "2q30jojaflfmk": {
+            "source": "This was deleted. This device keeps your change.",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Questo è stato eliminato. Questo dispositivo conserva la tua modifica."
         },
         "2q5uuyuf49v5z": {
             "source": "Whether the conditions sit beside each other, or below with how they combine before each.",
@@ -4871,12 +4882,6 @@
             "locations": ["src/command/command.tsx"],
             "translation": "Quanto si allarga la finestra di dialogo."
         },
-        "2uysc3c9qtgjf": {
-            "source": "Resize the peek",
-            "context": "label",
-            "locations": ["src/peek/peek.tsx"],
-            "translation": "Ridimensiona l’anteprima"
-        },
         "2uzruub8xt41j": {
             "source": "Open",
             "context": "title",
@@ -4985,11 +4990,6 @@
             "context": "label",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Sfalsamento"
-        },
-        "2we9l8nkgygnp": {
-            "source": "You have comment access.",
-            "locations": ["src/object-request/object-request.tsx"],
-            "translation": "Hai accesso per commentare."
         },
         "2wl0cn5m1tgch": {
             "source": "Jump to first message",
@@ -5674,6 +5674,11 @@
             "locations": ["src/password-field/password-field.tsx"],
             "translation": "Mostra password"
         },
+        "36q2wguv6pn95": {
+            "source": "You can comment.",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Puoi commentare."
+        },
         "36r2rw386rxsn": {
             "source": "Bottom",
             "context": "option",
@@ -5808,6 +5813,11 @@
             "context": "action",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Diapositiva precedente"
+        },
+        "383p3u5jhhj7v": {
+            "source": "Could not save this yet. This device keeps your change.",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Non è stato ancora possibile salvare. Questo dispositivo conserva la tua modifica."
         },
         "389a9yhch8eqm": {
             "source": "Viewing",
@@ -7137,11 +7147,6 @@
                 "src/view-state/view-state.tsx"
             ],
             "translation": "Riprova"
-        },
-        "3oycjwegzfjc1": {
-            "source": "You have view access.",
-            "locations": ["src/object-request/object-request.tsx"],
-            "translation": "Hai accesso in lettura."
         },
         "3p3bo73kg0a8l": {
             "source": "Volume down",
@@ -9162,11 +9167,6 @@
             "context": "option",
             "locations": ["src/canvas/action.ts", "src/value-field/value-field.scenario.tsx"],
             "translation": "Freccia"
-        },
-        "o24m0fonsxft": {
-            "source": "This was deleted. Your change is kept on this device.",
-            "locations": ["src/status/sync.tsx"],
-            "translation": "Questo è stato eliminato. La tua modifica resta su questo dispositivo."
         },
         "o41u1elonqz8": {
             "source": "12-hour",
