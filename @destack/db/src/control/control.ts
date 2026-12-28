@@ -1244,7 +1244,7 @@ export class ControlLoop {
             const retables = this.#retables.signal;
             const tables = this.#watched;
             if (tables.length === 0) {
-                await waitAborted(AbortSignal.any([signal, retables]));
+                await waitAborted(signal, retables);
                 isListing = false;
                 continue;
             }
