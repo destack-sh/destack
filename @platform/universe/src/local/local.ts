@@ -131,6 +131,9 @@ const WORKERD_DIRECTORY = "workerd";
 /** The directory of the clones of the checkouts' HEADs a fresh universe publishes. */
 const RELEASES_DIRECTORY = "releases";
 
+/** How many times a local universe attempts to publish one package checkout. */
+const PACKAGE_PUBLISH_ATTEMPTS = 2;
+
 /** The state directories kept in a seeded snapshot, leaving out throwaway app clones. */
 const SNAPSHOT_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY] as const;
 
@@ -529,7 +532,7 @@ export class LocalUniverse {
                 await building.disposeAsync();
 
                 // publish the packages against the serving platform
-                await this.#phase("packages publish", () => this.#publishPackages());
+                await this.#phase("packages publish", () => this.#publishPackages(signal));
                 shipped = await this.manifest();
             }
 
@@ -614,7 +617,7 @@ export class LocalUniverse {
     }
 
     /** Publish the packages from their checkouts' HEADs against the serving platform. */
-    async #publishPackages(): Promise<void> {
+    async #publishPackages(signal: AbortSignal): Promise<void> {
         // read the main universe's package checkouts
         const main = LocalUniverse.#main(this.environment);
         const packages = await LocalUniverse.packages(this.environment);
@@ -626,7 +629,7 @@ export class LocalUniverse {
             universe: this.home.universe,
         });
 
-        // publish each package's HEAD against the serving platform
+        // publish each package's HEAD, retrying once before reporting a failure
         await Promise.all(
             packages.map(async ({ name, commit }) => {
                 // skip a new package before its first commit
@@ -636,10 +639,26 @@ export class LocalUniverse {
                     return;
                 }
 
-                // publish the commit from a clone
+                // publish from a clone without taking down the serving universe
                 const head = await this.#clone(name, main.checkout(`/${name}.git`));
-                await this.cli(["publish", head, "--yes"], device);
-                this.print("packages", `published ${name}`);
+                for (let attempt = 1; attempt <= PACKAGE_PUBLISH_ATTEMPTS; attempt += 1) {
+                    if (signal.aborted) {
+                        return;
+                    }
+                    try {
+                        await this.cli(["publish", head, "--yes"], device);
+                        this.print("packages", `published ${name}`);
+
+                        return;
+                    } catch (error: unknown) {
+                        const message = error instanceof Error ? error.message : String(error);
+                        if (attempt < PACKAGE_PUBLISH_ATTEMPTS) {
+                            this.print("packages", `retrying ${name}: ${message}`);
+                        } else {
+                            this.print("packages", `failed ${name}: ${message}`);
+                        }
+                    }
+                }
             }),
         );
     }
