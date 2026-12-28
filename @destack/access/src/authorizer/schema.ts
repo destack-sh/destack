@@ -1020,17 +1020,29 @@ export class AccessSchema {
         return [...this.#policies.values()];
     }
 
-    /** Digest the rule of each type, by the digest of the type. */
+    /** Digest the rule of each type with what other types contribute, by the digest of the type. */
     rules(crypto: DigestCrypto): Promise<Readonly<Record<string, string>>> {
         const digest = async (value: unknown) =>
             (await Digest.json(value, crypto)).slice(0, RULE_DIGEST_LENGTH);
         this.#rules ??= Promise.all(
-            [...this.#policies].map(
-                async ([key, { definition }]): Promise<readonly [string, string]> => [
+            [...this.#policies].map(async ([key, policy]): Promise<readonly [string, string]> => {
+                // resolve the permissions and relations
+                const { definition, typeReference } = policy;
+                const { packageId, type } = typeReference;
+                const permissions = Object.keys(definition.permissions).map((name) => [
+                    name,
+                    this.expression({ packageId, type, name }),
+                ]);
+                const relations = Object.keys(definition.relations).map((name) => [
+                    name,
+                    this.relation(policy, name),
+                ]);
+
+                return [
                     await digest(key),
-                    await digest([DECISION_FORMAT.tag, definition]),
-                ],
-            ),
+                    await digest([DECISION_FORMAT.tag, definition, permissions, relations]),
+                ];
+            }),
         ).then((rules) => Object.fromEntries<string>(rules));
 
         return this.#rules;
