@@ -811,8 +811,8 @@ test("offer available actions", () => {
         started: names([started]),
         both: names([todo, started]),
     }).toEqual({
-        todo: ["ticket.escalate", "ticket.delete", "ticket.start"],
-        started: ["ticket.delete", "ticket.finish"],
+        todo: ["ticket.escalate", "ticket.delete", "ticket.start", "ticket.setTitle"],
+        started: ["ticket.delete", "ticket.finish", "ticket.setTitle"],
         both: ["ticket.delete"],
     });
 });
@@ -1326,6 +1326,34 @@ test("offer field setters", () => {
     });
 });
 
+test("rename one object by its title", () => {
+    // title a club by one of two text fields
+    const club = defineObject(
+        {
+            name: "club",
+            plural: "clubs",
+            title: t`${plural(argument("count"), { one: "club", other: "clubs" })}`,
+            scope: device,
+            fields: {
+                title: field.string().labeled(t`title`),
+                motto: field.string().labeled(t`motto`),
+            },
+            access: { permissions: { create: none(), write: none() } },
+            traits: [presentable({ title: "title" })],
+        },
+        (method) => ({ edit: method.update() }),
+    );
+
+    // offer it for one club alone
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+    const offered = (rows: readonly JsonObject[]) =>
+        club.actions(rows, [], PERSON).map(({ name, title }) => [name, localization.render(title)]);
+    expect([offered([{ id: "club-1" }]), offered([{ id: "club-1" }, { id: "club-2" }])]).toEqual([
+        [["club.setTitle", "Rename"]],
+        [],
+    ]);
+});
+
 test("offer no setter for a hidden field", () => {
     // declare a guest with a hidden field
     const guest = defineObject(
@@ -1559,7 +1587,13 @@ test("offer input setters", () => {
     const named = ["status", "project", "assignee"].map((input) => issue.setter(input).name);
 
     expect([offered, named]).toEqual([
-        ["issue.setStatus", "issue.setAssignee", "issue.setProject", "issue.setDueAt"],
+        [
+            "issue.setTitle",
+            "issue.setStatus",
+            "issue.setAssignee",
+            "issue.setProject",
+            "issue.setDueAt",
+        ],
         ["issue.setStatus", "issue.setProject", "issue.setAssignee"],
     ]);
     expect(() => draft.setter("title")).toThrow("object 'draft' has no setter for 'title'");
@@ -1585,11 +1619,11 @@ test("offer no setter that a menu cannot ask for", () => {
         (method) => ({ update: method.update({ permission: "write" }) }),
     );
     const offered = shop.actions([{ id: "shop-1" }], [], PERSON).map(({ name }) => name);
-    expect([offered, shop.setter("hours").name]).toEqual([[], "shop.setHours"]);
+    expect([offered, shop.setter("hours").name]).toEqual([["shop.setTitle"], "shop.setHours"]);
 });
 
 test("offer the same setters on a composed type", () => {
-    // attach relationships to a shop, as a store does, which copies the type
+    // copy a shop by attaching relationships
     const shop = defineObject(
         {
             name: "shop",
@@ -1598,25 +1632,27 @@ test("offer the same setters on a composed type", () => {
             scope: [principal.space],
             fields: {
                 title: field.string().labeled(t`title`),
+                motto: field.string().labeled(t`motto`),
                 status: field.enum(["open", "closed"]).labeled(t`status`, "contrast"),
             },
             traits: [shareable({ access: "private" })],
         },
-        (method) => ({ update: method.update({ fields: ["title", "status"] }) }),
+        (method) => ({ update: method.update({ fields: ["title", "motto", "status"] }) }),
     );
     const [composed] = ObjectType.compose([shop, relationship]);
 
-    // offer its actions while the view declares the setters of the first copy
+    // declare the setters of the first copy
     const offered = (declared: readonly Action[]) =>
         present(composed, "the composed shop")
             .actions([{ id: "shop-1" }], declared, PERSON)
             .map(({ name }) => name)
             .filter((name) => name.startsWith("shop.set"));
+    const setters = ["shop.setTitle", "shop.setStatus"];
     expect({
         isCopy: composed !== shop,
         alone: offered([]),
         declared: offered(shop.setters()),
-    }).toEqual({ isCopy: true, alone: ["shop.setStatus"], declared: ["shop.setStatus"] });
+    }).toEqual({ isCopy: true, alone: setters, declared: setters });
 });
 
 test("read variables by name", async () => {
@@ -1783,12 +1819,12 @@ test("offer by object state", () => {
         managed: names({ managerInstallationId: "installation-1" }),
         detached: names({ managerInstallationId: "installation-1", detachedAt: 1 }),
     }).toEqual({
-        used: ["page.delete", "page.archive"],
+        used: ["page.delete", "page.archive", "page.setTitle"],
         archived: ["page.delete", "page.unarchive"],
         deleted: ["page.restore", "page.purge"],
         // leave out what its manager decides
         managed: ["page.archive", "page.detach"],
-        detached: ["page.delete", "page.archive", "page.attach"],
+        detached: ["page.delete", "page.archive", "page.attach", "page.setTitle"],
     });
 });
 
@@ -1822,8 +1858,8 @@ test("leave out what setters cover", () => {
         .actions([{ id: "step-1", title: "Plan", state: "todo" }], [], PERSON)
         .map(({ name }) => name);
 
-    // expect only the setter of the state
-    expect(names).toEqual(["step.setState"]);
+    // expect only the setters
+    expect(names).toEqual(["step.setTitle", "step.setState"]);
 });
 
 test("title a transition by the state it enters", () => {
@@ -1922,8 +1958,8 @@ test("offer preset actions", () => {
 
     // expect both beside the setters, which leave the edit nothing to add
     expect([names([close]), names([rename])]).toEqual([
-        ["team.close", "team.setStatus"],
-        ["team.rename", "team.setStatus"],
+        ["team.close", "team.setName", "team.setStatus"],
+        ["team.rename", "team.setName", "team.setStatus"],
     ]);
 });
 

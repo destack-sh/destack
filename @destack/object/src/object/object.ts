@@ -2166,6 +2166,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             : undefined;
     }
 
+    /** The text field of the title, absent for attachments. */
+    get #titleInput(): string | undefined {
+        const { title } = this.presentation;
+        const isText = title !== undefined && this.fields[title]?.valueType.kind === "text";
+
+        return isText && !this.isAttachment ? title : undefined;
+    }
+
+    /** The setter of the title, absent without one. */
+    get rename(): Action | undefined {
+        const title = this.#titleInput;
+
+        return title === undefined ? undefined : this.derived.setters().get(title);
+    }
+
     /** Read the object whose title a row shows, none for a row with a title of its own. */
     titleReference(row: JsonObject): ObjectReference | undefined {
         // refer to it by the title field, else by the reference standing in for a missing title
@@ -3564,7 +3579,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         declared: readonly Action[],
         context: ActionContext,
     ): Action[] {
-        // take the declared calls applying to every row, its setters by key as a view has another copy
+        // take the declared calls applying to every row, without setters
         const setters = new Set(
             this.setters().map(({ reference }) => DeclarationReference.key(reference)),
         );
@@ -3602,15 +3617,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 : [this.#action(name, title)];
         });
 
-        // derive an action setting each picked input
+        // derive the setters of picked inputs and of the title
         const set = [...this.settersOn(rows, context)].flatMap(([input, action]) => {
             // take each setter a menu offers
             const kind = this.setterInput(input, rows)?.type.kind;
             const field = this.fields[input];
             const hasIcon =
                 kind !== "choice" || field?.icon !== undefined || field?.machine !== undefined;
-            const isOffered =
-                !named.has(action.name) && kind !== undefined && PICKED_KINDS.has(kind) && hasIcon;
+            const isPicked = kind !== undefined && PICKED_KINDS.has(kind) && hasIcon;
+            const isRename = kind !== undefined && action === this.rename && rows.length <= 1;
+            const isOffered = !named.has(action.name) && (isPicked || isRename);
 
             return isOffered ? [action] : [];
         });
@@ -4183,13 +4199,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const field = present(this.#fieldOf(input), `the field of input '${input}'`);
         const name = Action.nameOf(this, `set${Casing.pascal(field.relation ?? input)}`);
         const label = present(field.label, `the label of field '${input}'`);
-        const title = t.context("action")`Change ${argument("field")}`;
+        const change = t.context("action")`Change ${argument("field")}`;
+        const title =
+            input === this.#titleInput
+                ? t.context("action")`Rename`
+                : { ...change, values: { field: label } };
 
         return new Action(
             this.package,
             {
                 name,
-                title: { ...title, values: { field: label } },
+                title,
                 icon: iconOf(field),
             },
             ActionCall.field(this, method, input),

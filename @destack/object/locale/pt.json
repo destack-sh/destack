@@ -1406,6 +1406,12 @@
             "locations": ["src/text/object.ts"],
             "translation": ".input {$count :number} .match $count one {{nó de texto}} * {{nós de texto}}"
         },
+        "2qogb3d19lowr": {
+            "source": "Rename",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "Mudar o nome"
+        },
         "2r64cqq75a4vu": {
             "source": "Create {$objects}?",
             "locations": ["src/method/message.ts"],
