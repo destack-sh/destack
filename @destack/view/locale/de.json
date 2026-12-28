@@ -583,7 +583,8 @@
         "vajst1s7gfi7": {
             "source": "Open in peek",
             "context": "action",
-            "locations": ["src/frame/shell.tsx"]
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "In Vorschau öffnen"
         },
         "vd0wf6ynxjdd": {
             "source": "General",
