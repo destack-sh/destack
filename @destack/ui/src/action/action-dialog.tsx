@@ -79,6 +79,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuMedia,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { ChoiceIcon, ObjectIcon } from "../choice-icon/index.ts";
@@ -1730,7 +1731,9 @@ function ActionMore(properties: {
                     <For each={properties.inputs} keyed={(input) => input.name}>
                         {(input) => (
                             <DropdownMenuItem onSelect={() => properties.onPick(input())}>
-                                <Icon icon={input().icon ?? ValueType.icon(input().type)} />
+                                <DropdownMenuMedia>
+                                    <Icon icon={input().icon ?? ValueType.icon(input().type)} />
+                                </DropdownMenuMedia>
                                 {input().title(locale())}
                             </DropdownMenuItem>
                         )}

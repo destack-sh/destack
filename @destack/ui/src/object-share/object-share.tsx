@@ -68,6 +68,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuMedia,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuSeparator,
@@ -889,13 +890,17 @@ function ObjectShareLink(properties: {
                                     }}
                                 >
                                     <DropdownMenuRadioItem value="people">
-                                        <Icon icon="lock" />
+                                        <DropdownMenuMedia>
+                                            <Icon icon="lock" />
+                                        </DropdownMenuMedia>
                                         {locale().render(
                                             t.context("option")`Only people with access`,
                                         )}
                                     </DropdownMenuRadioItem>
                                     <DropdownMenuRadioItem value="link">
-                                        <Icon icon="globe" />
+                                        <DropdownMenuMedia>
+                                            <Icon icon="globe" />
+                                        </DropdownMenuMedia>
                                         {locale().render(t.context("option")`Anyone with the link`)}
                                     </DropdownMenuRadioItem>
                                 </DropdownMenuRadioGroup>
@@ -1051,7 +1056,9 @@ function RoleMenu(properties: {
                         <For each={properties.roles}>
                             {(each) => (
                                 <DropdownMenuRadioItem value={each}>
-                                    <Icon icon={iconOf(each)} />
+                                    <DropdownMenuMedia>
+                                        <Icon icon={iconOf(each)} />
+                                    </DropdownMenuMedia>
                                     {properties.titleOf(each)}
                                 </DropdownMenuRadioItem>
                             )}

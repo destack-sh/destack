@@ -96,6 +96,7 @@ import { Button } from "../button/index.ts";
 import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuMedia,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuSeparator,
@@ -2545,7 +2546,9 @@ function OutlineMenu(properties: {
                     <For each={CanvasOutline.options}>
                         {(outline) => (
                             <DropdownMenuRadioItem value={outline}>
-                                <Icon icon={OUTLINES[outline].icon} />
+                                <DropdownMenuMedia>
+                                    <Icon icon={OUTLINES[outline].icon} />
+                                </DropdownMenuMedia>
                                 {locale().render(OUTLINES[outline].title)}
                             </DropdownMenuRadioItem>
                         )}

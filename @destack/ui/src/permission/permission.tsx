@@ -18,6 +18,7 @@ import { Button } from "../button/index.ts";
 import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuMedia,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
@@ -321,7 +322,9 @@ function LevelMenu(properties: {
                         <For each={choices()}>
                             {(each) => (
                                 <DropdownMenuRadioItem value={each}>
-                                    <Icon icon={LEVEL_ICONS[each]} />
+                                    <DropdownMenuMedia>
+                                        <Icon icon={LEVEL_ICONS[each]} />
+                                    </DropdownMenuMedia>
                                     {locale().render(LEVEL_TITLES[each])}
                                 </DropdownMenuRadioItem>
                             )}
