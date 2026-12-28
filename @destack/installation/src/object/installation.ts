@@ -421,7 +421,7 @@ export const installation = defineObject(
                 .local()
                 .optional()
                 .labeled(t.context("label")`current`),
-            /** The installed package's title for launchers and sidebars. */
+            /** The installed package's title, the creator's until its build presents one. */
             title: field
                 .message()
                 .optional()
@@ -586,6 +586,9 @@ export const installation = defineObject(
                 "kind",
                 "trust",
                 "parent",
+                "title",
+                "icon",
+                "color",
             ],
         }),
         update: method.update({
