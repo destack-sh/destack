@@ -57,6 +57,7 @@ export const button = style.create({
         paddingInline: 0,
         [edge.outset]: "0px",
         verticalAlign: "baseline",
+        justifyContent: "flex-start",
     },
 });
 
