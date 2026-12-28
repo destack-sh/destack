@@ -15,7 +15,7 @@
         "10ihzquh8agtx": {
             "source": "Commands use this space unless you choose another.",
             "locations": ["src/native/setting.ts"],
-            "translation": "Opdrachten gebruiken deze space, tenzij je een andere kiest."
+            "translation": "Opdrachten gebruiken deze ruimte, tenzij je een andere kiest."
         },
         "11dvcz007mirn": {
             "source": "Too many tries with this email. Wait a minute, then try again.",
@@ -749,7 +749,7 @@
                 "* {{space sessions}}"
             ],
             "locations": ["src/object/space-session.ts"],
-            "translation": ".input {$count :number} .match $count one {{sessie in een space}} * {{sessies in spaces}}"
+            "translation": ".input {$count :number} .match $count one {{sessie in een ruimte}} * {{sessies in ruimtes}}"
         },
         "hfv86uk4cm5n": {
             "source": "Check handle",

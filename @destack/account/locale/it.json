@@ -270,7 +270,7 @@
             "source": "Verify",
             "context": "action",
             "locations": ["src/object/domain.ts"],
-            "translation": "Verificare"
+            "translation": "Verifica"
         },
         "25kb0crzmqmqz": {
             "source": "Could not revoke {$objects}",

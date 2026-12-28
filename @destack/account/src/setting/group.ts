@@ -11,28 +11,25 @@ import { user } from "../object/user.ts";
 export const profileGroup = defineSettingGroup({
     name: "profile",
     title: t.context("title")`Profile`,
-    icon: "circle-user",
-    color: "blue",
+    page: "profile",
     of: user,
     fields: ["locale", "timeZone"],
 });
 
-/** The space's picture and title, when its changes wait for approval, and where it runs. */
+/** The space's picture and title, and when its changes wait for approval. */
 export const spaceGroup = defineSettingGroup({
     name: "space",
     title: t.context("title")`General`,
-    icon: "settings",
-    color: "gray",
+    page: "space",
     of: space,
-    fields: ["approval", "tenancy"],
+    fields: ["approval"],
 });
 
 /** The roles of a space. */
 export const rolesGroup = defineSettingGroup({
     name: "roles",
     title: t.context("title")`Roles`,
-    icon: "shield",
-    color: "orange",
+    page: "space",
     of: space,
     objects: role,
 });
@@ -41,8 +38,7 @@ export const rolesGroup = defineSettingGroup({
 export const groupsGroup = defineSettingGroup({
     name: "groups",
     title: t.context("title")`Groups`,
-    icon: "users",
-    color: "green",
+    page: "groups",
     of: account,
     objects: group,
 });
@@ -51,8 +47,7 @@ export const groupsGroup = defineSettingGroup({
 export const agentsGroup = defineSettingGroup({
     name: "agents",
     title: t.context("title")`Agents`,
-    icon: "bot",
-    color: "purple",
+    page: "agents",
     of: account,
     objects: agent,
 });
@@ -61,14 +56,10 @@ export const agentsGroup = defineSettingGroup({
 export const signInGroup = defineSettingGroup({
     name: "signIn",
     title: t.context("title")`Sign-in`,
-    icon: "key-round",
-    color: "green",
 });
 
 /** The space name settings. */
 export const spacesGroup = defineSettingGroup({
     name: "spaces",
     title: t.context("title")`Spaces`,
-    icon: "at-sign",
-    color: "orange",
 });

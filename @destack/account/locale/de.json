@@ -626,7 +626,7 @@
         "3fikma2g0y5ij": {
             "source": "Where the space's apps and data run.",
             "locations": ["src/object/space.ts"],
-            "translation": "Wo die Apps und Daten des Bereichs laufen."
+            "translation": "Wo die Apps und Daten des Space laufen."
         },
         "3g32ioo57sa02": {
             "source": "Sign-in",
@@ -855,7 +855,7 @@
             "source": "Manage everything in the account: members, spaces, apps and billing",
             "context": "option",
             "locations": ["src/object/account.ts"],
-            "translation": "Alles im Konto verwalten: Mitglieder, Bereiche, Apps und Abrechnung"
+            "translation": "Alles im Konto verwalten: Mitglieder, Spaces, Apps und Abrechnung"
         },
         "v2w60ogtlb6b": {
             "source": "role",
