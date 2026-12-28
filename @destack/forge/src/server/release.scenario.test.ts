@@ -495,15 +495,18 @@ test("refuse older versions", async () => {
     ]);
 });
 
-test("publish without terms", async () => {
-    // publish a release of a build declaring no terms
+test("publish without terms and types", async () => {
+    // publish a release of a build that declares neither
     const forge = await TestForge.open();
     const published = await forge.publish((await fixtureBuild("answer")).reader);
     const owner = forge.client(forge.owner);
 
-    // fix no terms in the package's vocabulary
-    const read = await owner.package.get({ scope: forge.space, id: published.packageId });
-    expect(read.vocabulary).toEqual({});
+    // leave the terms and provided types of the package open
+    const { vocabulary, provides } = await owner.package.get({
+        scope: forge.space,
+        id: published.packageId,
+    });
+    expect({ vocabulary, provides }).toEqual({ vocabulary: {}, provides: [] });
 });
 
 test("administer releases", async () => {

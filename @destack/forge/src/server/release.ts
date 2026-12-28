@@ -6,7 +6,7 @@ import {
     type ResultOf,
 } from "@destack/object";
 import { Vocabulary } from "@destack/resource";
-import { Version } from "@destack/schema";
+import { canonicalize, Version } from "@destack/schema";
 import { ForgeError } from "../error/index.ts";
 import { Forge } from "./forge.ts";
 import { type Candidate, channel, packageObject, release } from "@destack/registry/object";
@@ -137,7 +137,7 @@ async function requireNextVersion(
         );
     }
 }
-/** Advance the package's vocabulary, role and look to a release. */
+/** Advance the package's vocabulary, provided declarations, role and look to a release. */
 async function advance(
     context: MethodCallOf<typeof release, "create">,
     packed: Candidate,
@@ -152,11 +152,19 @@ async function advance(
     // plan the declarations, refusing a plan that breaks the terms
     Vocabulary.plan(owner.vocabulary, packed.declarations);
 
-    // advance the vocabulary to the release
+    // collect what its declarations provide, each once
+    const provides = new Map(
+        packed.declarations
+            .flatMap((declaration) => declaration.provides ?? [])
+            .map((each) => [canonicalize(each), each]),
+    );
+
+    // advance the package to the release
     await context.mutate(context.caller, [
         packageObject.call("advance", {
             id: parentId,
             vocabulary: Vocabulary.advance(owner.vocabulary, packed.declarations, packed.version),
+            provides: [...provides.values()],
             role: packed.role,
             title: packed.presentation?.title ?? null,
             description: packed.presentation?.description ?? null,
