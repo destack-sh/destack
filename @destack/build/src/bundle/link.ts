@@ -144,7 +144,7 @@ export class BuildLinker {
                     images
                         .map((image, index) => ({ image, root: nth(roots, index) }))
                         .filter(({ root }) => BuildBundle.isInstallable(root, runtime))
-                        .map(({ image, root }) => this.#linkApp(runtime, image, root, host)),
+                        .map(({ image }) => this.#linkApp(runtime, image, host)),
                 );
 
                 return [host, ...apps];
@@ -173,26 +173,21 @@ export class BuildLinker {
                     platforms.environment.crypto,
                 );
 
-                return await this.#linkApp(runtime, image, root, platform);
+                return await this.#linkApp(runtime, image, platform);
             }),
         );
     }
 
-    /** Link an app's image and bind it to its host, refusing a worker over the limit with it. */
+    /** Link an app's image and bind it to its host. */
     async #linkApp(
         runtime: BuildBundleRuntime,
         image: Digest,
-        root: BuildManifest,
         host: BuildBundle,
     ): Promise<BuildBundle> {
         // bind the image's link
         const linked = await this.link(runtime, [image], "dynamic");
-        const bound = linked.bind(host);
 
-        // measure its workers with the host's modules
-        await bound.requireSize([root]);
-
-        return bound;
+        return linked.bind(host);
     }
 }
 
@@ -607,19 +602,14 @@ class BuildLink {
                     : [],
             ),
         );
-        const bundle = await this.#bundle(
+
+        // bundle the entries into chunks
+        return await this.#bundle(
             resolution,
             entries,
             installed,
             BuildLink.#reading(resolution, store),
         );
-
-        // refuse a worker over the limit, a dynamic link's once bound to its host
-        if (linkage === "static") {
-            await bundle.requireSize(roots);
-        }
-
-        return bundle;
     }
 
     /** Bundle the entries. */

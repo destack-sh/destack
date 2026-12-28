@@ -1,6 +1,6 @@
 import { BuildOrigin } from "../store/origin.ts";
-import { TarballEntry } from "@destack/package/archive";
 import type { Crypto } from "@destack/environment";
+import type { Runtime } from "@destack/package/runtime";
 import { PackageId, PackageModule } from "@destack/package";
 import {
     BuildImage,
@@ -20,12 +20,7 @@ import { LocalBuildStore } from "../store/local.ts";
 import { BuildObject } from "../store/object.ts";
 import { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
-import {
-    BuildBundle,
-    BUNDLE_FORMAT,
-    BuildBundleManifest,
-    type BuildBundleRuntime,
-} from "./bundle.ts";
+import { BuildBundle, BUNDLE_FORMAT, BuildBundleManifest } from "./bundle.ts";
 import { BuildLinker } from "./link.ts";
 
 /** The app the tests link over a platform. */
@@ -90,7 +85,7 @@ async function stored(
     fixture: Fixture,
     role: "app" | "library",
     crypto: Crypto,
-    runtime: BuildBundleRuntime = "browser",
+    runtime: Runtime = "browser",
     views: PackageOutput["views"] = {},
 ): Promise<Digest> {
     // write the modules, then the manifest with one output
@@ -102,19 +97,10 @@ async function stored(
     for (const [path, code] of Object.entries(fixture.modules)) {
         await writer.write(path, new TextEncoder().encode(code));
     }
-    const workload = {
-        kind: "call" as const,
-        entrypoint: ".",
-        packages: [],
-        resources: [],
-        secrets: [],
-        compute: {},
-        sandbox: {},
-    };
     const output: PackageOutput = {
         runtime,
         emit: true,
-        workloads: runtime === "workerd" ? { main: workload } : {},
+        workloads: {},
         views,
         directory: runtime,
         exports: Object.fromEntries(
@@ -289,8 +275,8 @@ test("digest the bundle's manifest beside its format", async () => {
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleManifest), crypto)).toEqual({
         format: "destack.build.bundle/5",
-        oldest: 4,
-        digest: "dfb101801504ff234e4c974003189c964e9454715c2c3d9f8245806e98aa7082",
+        oldest: 5,
+        digest: "1777589322df4bfd2ee1aa2b4ed9d3e61e5beb7bf97613f75b16b076b1c2eb51",
     });
 });
 
@@ -1060,23 +1046,10 @@ test("ship a bundle in each machine's layer", async () => {
     expect({
         computer: await read("computer"),
         application: await read("application"),
-        cloud: await read("cloud"),
     }).toEqual({
         computer: expected,
         application: expected,
-        cloud: expected,
     });
-
-    // leave a worker's bundle, which an application lists and does not run, to the toolchain
-    const worker = await new BuildLinker(distributor, "release").link("workerd", [image], "static");
-    const shipped = join(directory, "worker");
-    await distributor.writeLayer([image], [worker.digest], shipped, "application");
-    const layer = await BuildLayer.open(shipped, environment);
-    const external = new Set(layer.external().map((file) => file.digest));
-    expect({
-        bundles: layer.bundles.map((bundle) => bundle.digest),
-        missing: worker.files().filter((file) => !external.has(file.digest)),
-    }).toEqual({ bundles: [worker.digest], missing: [] });
 });
 
 test("link a layer for the runtimes asked alone", async () => {
@@ -1106,16 +1079,16 @@ test("link a release app for the layer's runtimes alone", async () => {
     const digests = bundles.map((bundle) => bundle.digest);
     await distributor.writeLayer([image], digests, shipped, "computer");
 
-    // link a release app with a worker over it
+    // link a release app with a Bun output over it
     const fixture = {
         name: APP.name,
         version: APP.version,
-        modules: { "workerd/index.js": "export const answer = 42;\n" },
-        exports: { ".": "workerd/index.js" },
+        modules: { "bun/index.js": "export const answer = 42;\n" },
+        exports: { ".": "bun/index.js" },
         imports: [],
         stylesheets: [],
     };
-    const build = await stored(distributor, fixture, "app", crypto, "workerd");
+    const build = await stored(distributor, fixture, "app", crypto, "bun");
     const release = await distributor.putImage(BuildImage.of(build, { [build]: {} }));
     await using fresh = await TestBuildStore.create(environment);
     const layered = new BuildStore({
@@ -1270,103 +1243,25 @@ test("leave a stylesheet off a page importing an empty module", async () => {
     expect(head.stylesheets).toEqual([]);
 });
 
-test("link a worker and refuse one over the limit", async () => {
-    // link a small and a 10 MB worker
-    await using simulation = testSimulation();
-    const { crypto } = simulation.environment("test");
-    await using store = await TestBuildStore.create(simulation.environment("test"));
-    const worker = async (code: string) => {
-        const fixture = {
-            name: "@example/worker",
-            version: "2026.12.0",
-            modules: { "workerd/index.js": code },
-            exports: { ".": "workerd/index.js" },
-            imports: [],
-            stylesheets: [],
-        };
-        const build = await stored(store, fixture, "library", crypto, "workerd");
-
-        return await store.putImage(BuildImage.of(build, { [build]: {} }));
-    };
-    const small = await new BuildLinker(store, "release").link(
-        "workerd",
-        [await worker("export const answer = 42;\n")],
-        "static",
-    );
-    const modules = await codeOf(small, "@example/worker");
-    const large = new BuildLinker(store, "release").link(
-        "workerd",
-        [await worker(`export const text = "${"x".repeat(67_108_864)}";\n`)],
-        "static",
-    );
-
-    // read the small worker's chunk, and refuse the large one
-    const { chunk } = present(small.exports.get("@example/worker"), "the worker's export");
-    expect(Object.fromEntries(modules)).toEqual({
-        [`${chunk}.js`]: await small.code(chunk),
-    });
-    await expect(large).rejects.toMatchObject({
-        message:
-            "workload '@example/worker' is invalid: its code of '67108893' bytes exceeds '67108864'",
-    });
-});
-
-/** Read the code of an export's modules by file name. */
+/** Read the code of an export's reachable chunks by file name. */
 async function codeOf(bundle: BuildBundle, key: string): Promise<Map<string, string>> {
+    const exported = present(bundle.exports.get(key), `export '${key}' of '${bundle.digest}'`);
+    const seen = new Set<Digest>();
+    const queue: Digest[] = [exported.chunk];
     const modules = new Map<string, string>();
-    for await (const entry of bundle.modules(key)) {
-        modules.set(entry.path, await TarballEntry.text(entry));
+    while (queue.length > 0) {
+        const digest = queue.shift();
+        if (digest === undefined || seen.has(digest)) {
+            continue;
+        }
+        seen.add(digest);
+        const chunk = present(bundle.chunks.get(digest), `chunk '${digest}'`);
+        modules.set(`${digest}.js`, await bundle.code(digest));
+        queue.push(...chunk.imports);
     }
 
     return modules;
 }
-
-/** Describe a package of one workerd module. */
-function workerFixture(name: string, code: string, imports: readonly string[]): Fixture {
-    return {
-        name,
-        version: "2026.12.0",
-        modules: { "workerd/index.js": code },
-        exports: { ".": "workerd/index.js" },
-        imports,
-        stylesheets: [],
-    };
-}
-
-test("link an app's worker over its layer's platform", async () => {
-    // ship a library for workerd in a layer
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = join(await files.makeTemporaryDirectory("test-bundle-worker-"), "layer");
-    await using store = await LocalBuildStore.temporary(environment);
-    const code = "export const answer = 42;\n";
-    const library = workerFixture("@example/worker", code, []);
-    const worker = await stored(store, library, "library", crypto, "workerd");
-    const image = await store.putImage(BuildImage.of(worker, { [worker]: {} }));
-    const linker = new BuildLinker(store, "release");
-    const host = await linker.link("workerd", [image], "static");
-    await store.writeLayer([image], [host.digest], directory, "computer");
-
-    // link an app whose workload imports it
-    const importing =
-        'import { answer } from "@example/worker";\nexport const doubled = 2 * answer;\n';
-    const importer = workerFixture(APP.name, importing, ["@example/worker"]);
-    const build = await stored(store, importer, "app", crypto, "workerd");
-    const root = await store.putImage(
-        BuildImage.of(build, { [build]: { "@example/worker": worker }, [worker]: {} }),
-    );
-    await using fresh = await TestBuildStore.create(environment);
-    const layer = await BuildLayer.open(directory, environment);
-    const layered = new BuildStore({ blobs: fresh.blobs, environment, layer });
-    const [linked] = await linker.app(root, layered);
-
-    // expect the app's bundle over the library's
-    expect(linked?.stack().map(({ digest, images }) => ({ digest, images }))).toEqual([
-        { digest: linked?.digest, images: [root] },
-        { digest: host.digest, images: [image] },
-    ]);
-});
 
 test("keep app device workers out of the views shared chunk", async () => {
     // link an app with a device worker and two views sharing an object schema and a view helper

@@ -10,7 +10,7 @@ import { DependencyName } from "@destack/package";
 import { type BuildMode, runtimeConditions } from "@destack/package/build";
 import { HostModuleResolver, isHostModule } from "@destack/package/bun";
 import { present, schema } from "@destack/schema";
-import { type Runtime, WORKERD_SCHEME } from "@destack/package/runtime";
+import type { Runtime } from "@destack/package/runtime";
 import { BuildError } from "../error/index.ts";
 
 /** The JavaScript module files a conversion turns into ESM, by extension. */
@@ -378,10 +378,7 @@ export class NpmConversion {
                     return null;
                 }
                 const isRequire = options.kind === "require-call";
-                const resolution =
-                    runtime === "workerd" && WORKERD_SCHEME.test(specifier)
-                        ? "external"
-                        : await hosts.classify(specifier, importer);
+                const resolution = await hosts.classify(specifier, importer);
                 const imported = DependencyName.of(specifier);
                 // leave a runtime module, and empty one a `browser` field replaces
                 if (resolution === "external" || resolution === "empty") {
@@ -712,7 +709,7 @@ export class NpmConversion {
             cwd: root,
             // read no tsconfig a package publishes, whose extends name absent development packages
             tsconfig: false,
-            // shim requires with Node's module on workerd, which has it, and inline them for the browser
+            // shim requires with Node's module on Bun, and inline them for the browser
             platform: this.runtime === "browser" ? "browser" : "node",
             // run its reads of the mode in the conversion's mode
             transform: { define: { [MODE_READ]: JSON.stringify(this.mode) } },

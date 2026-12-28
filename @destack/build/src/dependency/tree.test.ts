@@ -236,7 +236,7 @@ test("read authored and emitted export runtimes", async () => {
             name: "@example/notes",
             exports: {
                 ".": { bun: "./index.js" },
-                "./workload/view": { bun: "./view.js", workerd: "./view.worker.js" },
+                "./workload/view": { bun: "./view.js" },
             },
         }),
     );

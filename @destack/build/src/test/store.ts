@@ -1,8 +1,8 @@
 import { join } from "node:path";
-import { LocalBlobStorage } from "@destack/bucket/bun";
+import { LocalBlobStorage } from "@destack/bucket/file";
 import { BlobStore } from "@destack/db/database";
 import { type BlobStorage, MemoryBlobStorage } from "@destack/resource";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import type { SqliteDatabase } from "@destack/db/sqlite";
 import type { Environment } from "@destack/environment";
 import { testHost } from "@destack/test/host";

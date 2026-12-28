@@ -1,5 +1,4 @@
 import { Catalog } from "@destack/locale";
-import { TarballEntry } from "@destack/package/archive";
 import { OriginPath, PackageId, PackageModule, PackageRole } from "@destack/package";
 import { MediaType } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
@@ -22,14 +21,7 @@ import type { BuildStore } from "../store/store.ts";
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 
 /** The format of a bundle's manifest, raised when its shape changes. */
-export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 5, oldest: 4 });
-
-/**
- * Cloudflare's 64 MiB limit on a Worker's uncompressed code.
- *
- * Source: https://developers.cloudflare.com/workers/platform/limits/#worker-size.
- */
-const WORKER_LIMIT = 67_108_864;
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 5, oldest: 5 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
 export const LINK_CACHE_KEY = 33;
@@ -39,7 +31,7 @@ const REEXPORT_FACADE =
     /^(?:export\s*(?:\*|\{[^}]*\})\s*from\s*["']\.\/[0-9a-f]{64}\.js["'];?\s*)+$/u;
 
 /** The runtimes whose code links into bundles. */
-export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
+export const BUNDLE_RUNTIMES = ["browser"] as const;
 
 /** The directory of a bundle's assets that origins publish by name below their asset path. */
 const PUBLISHED_DIRECTORY = "published";
@@ -881,73 +873,6 @@ export class BuildBundle {
                     : [{ package: dependency, locale, digest }];
             }),
         );
-    }
-
-    /** Read an export's modules one after another: its own chunk first, then what it imports. */
-    async *modules(key: string): AsyncIterable<TarballEntry> {
-        // read the code of each chunk the export imports, from its bundle
-        const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
-        const { chunks: reached, host: reachedHost } = this.#reach(exported.chunk, "all");
-        for (const [digest, bundle] of reached) {
-            const { code } = present(bundle.chunks.get(digest), `chunk '${digest}'`);
-            yield TarballEntry.of(`${digest}.js`, await bundle.#blob(code));
-        }
-
-        // write each host module beside them
-        const encoder = new TextEncoder();
-        for (const specifier of reachedHost) {
-            const path = BuildBundle.hostModule(specifier);
-            const code = await this.#host().#hostModule(path, specifier);
-            yield TarballEntry.of(path, encoder.encode(code));
-        }
-    }
-
-    /** Refuse a workload larger than a Worker may be, counting the host modules it imports. */
-    async requireSize(roots: readonly BuildManifest[]): Promise<void> {
-        // list the exports the roots' workloads run
-        const keys = roots.flatMap((root) =>
-            BuildManifest.outputs(root, this.runtime).flatMap((output) =>
-                Object.values(output.workloads).map((workload) =>
-                    BuildBundle.specifier(BuildManifest.package(root).name, workload.entrypoint),
-                ),
-            ),
-        );
-
-        // measure each workload's closure, reading each shared chunk and host module once
-        const encoder = new TextEncoder();
-        const chunkSizes = new Map<Digest, number>();
-        const hostSizes = new Map<string, number>();
-        for (const key of new Set(keys)) {
-            const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
-            const { chunks: reached, host: reachedHost } = this.#reach(exported.chunk, "all");
-            let bytes = 0;
-            for (const [digest, bundle] of reached) {
-                const { code } = present(bundle.chunks.get(digest), `chunk '${digest}'`);
-                let size = chunkSizes.get(code);
-                if (size === undefined) {
-                    size = (await bundle.#blob(code)).byteLength;
-                    chunkSizes.set(code, size);
-                }
-                bytes += size;
-            }
-            for (const specifier of reachedHost) {
-                let size = hostSizes.get(specifier);
-                if (size === undefined) {
-                    const path = BuildBundle.hostModule(specifier);
-                    size = encoder.encode(
-                        await this.#host().#hostModule(path, specifier),
-                    ).byteLength;
-                    hostSizes.set(specifier, size);
-                }
-                bytes += size;
-            }
-            if (bytes > WORKER_LIMIT) {
-                throw BuildError.of(
-                    "LINK_INVALID",
-                    `workload '${key}' is invalid: its code of '${String(bytes)}' bytes exceeds '${String(WORKER_LIMIT)}'`,
-                );
-            }
-        }
     }
 
     /** List the bundle and its host, once each. */

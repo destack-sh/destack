@@ -618,7 +618,7 @@ test("pull an image once for each runtime", async () => {
             }
         },
     };
-    const pull = async (runtime: "bun" | "workerd") => {
+    const pull = async (runtime: "bun" | "browser") => {
         reads = 0;
         entries = 0;
         await store.pull(source, root, [runtime], BuildOrigin.machine);
@@ -630,156 +630,14 @@ test("pull an image once for each runtime", async () => {
     expect({
         first: await pull("bun"),
         again: await pull("bun"),
-        other: await pull("workerd"),
-        last: await pull("workerd"),
+        other: await pull("browser"),
+        last: await pull("browser"),
     }).toEqual({
         first: [1, true],
         again: [1, false],
         other: [1, true],
         last: [1, false],
     });
-});
-
-test("pull partial layers whole", async () => {
-    // layer a release with a Bun output for the cloud, in a store whose own blobs have none of it
-    const simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = await files.makeTemporaryDirectory("test-stores-");
-    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
-    await using distributor = await LocalBuildStore.temporary(environment);
-    const build = await written(
-        "export const answer = 42;",
-        crypto,
-        ANSWER,
-        {},
-        {
-            "docs/notes.txt": "kept",
-        },
-    );
-    const release = await distributor.put(build);
-    const image = await imageAlone(distributor, release);
-    const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], [], distribution, "cloud");
-    const fetch = async (input: string) => {
-        const file = join(distribution, new URL(input).pathname);
-
-        return (await files.exists(file))
-            ? new Response(await files.readFile(file))
-            : new Response(null, { status: 404 });
-    };
-    await using layered = await LocalBuildStore.of({
-        blobs: store.blobs,
-        directory: join(directory, "layered"),
-        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
-        environment,
-        layer: await BuildLayer.assets({ fetch }, environment),
-    });
-
-    // pull the image for workerd, which the layer lists without the build's files, then for all runtimes
-    const root = { kind: "image" as const, digest: image };
-    const read = async () => {
-        const reader = await layered.contents(release);
-
-        return reader.load("docs/notes.txt").then(
-            (bytes) => new TextDecoder().decode(bytes),
-            (error: unknown) => (error instanceof Error ? error.message : String(error)),
-        );
-    };
-    await layered.pull(distributor, root, ["workerd"], BuildOrigin.machine);
-    const shipped = await read();
-    await layered.pull(distributor, root, "all", BuildOrigin.machine);
-    const notes = await (await distributor.contents(release)).file("docs/notes.txt");
-    expect([shipped, await read()]).toEqual([
-        `file 'docs/notes.txt' of build '${release}' of '@example/answer' not found: blob '${notes.digest}' is missing`,
-        "kept",
-    ]);
-});
-
-test("ship a cloud layer's served files alone", async () => {
-    // write a release with a static site, a module, an asset and a public file in its browser output
-    const simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = await files.makeTemporaryDirectory("test-stores-");
-    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
-    const contents: Record<string, string> = {
-        "browser/view-site.js": "export {};\n",
-        "browser/view/site/index.html": "<h1>Site</h1>",
-        "browser/asset/site.css": "h1 { color: red; }",
-        "browser/asset/type.woff2": "type",
-        "browser/public/robots.txt": "allow",
-    };
-    const bytes = new Map<string, Uint8Array<ArrayBuffer>>();
-    const writer = new BuildWriter(
-        { write: async (path, file) => void bytes.set(path, file) },
-        crypto,
-    );
-    for (const [path, text] of Object.entries({ ...contents, "package.json": "{}" })) {
-        await writer.write(path, new TextEncoder().encode(text));
-    }
-    const site = {
-        entrypoint: "browser/view-site.js",
-        stylesheets: ["browser/asset/site.css"],
-        sandbox: {},
-        routes: [],
-        panels: [],
-        actions: [],
-        opens: [],
-        categories: [],
-        audience: "person" as const,
-        packages: [],
-        render: { mode: "static" as const },
-    };
-    const manifestBytes = await writer.finish({
-        destack: "2026.11.0",
-        singletons: [],
-        role: "app",
-        sideEffects: true,
-        package: PackageVersion.parse({ ...ANSWER, version: "2026.9.0" }),
-        outputs: {
-            browser: {
-                runtime: "browser",
-                emit: true,
-                workloads: {},
-                views: { site },
-                directory: "browser",
-                exports: {},
-                peers: {},
-            },
-        },
-        requires: {},
-    });
-    const reader = new BuildReader(
-        manifestBytes,
-        async (path) => new Blob([found(bytes, path)]).stream(),
-        crypto,
-        new BuildFileCache(),
-    );
-    const release = await store.put(reader);
-    const distribution = join(directory, "distribution");
-    await store.writeLayer([await imageAlone(store, release)], [], distribution, "cloud");
-
-    // read each file back from the layer alone
-    const layer = await BuildLayer.open(distribution, environment);
-    const layered = await present(layer.build(release), "the layered release");
-    const read = await Promise.all(
-        Object.keys(contents).map((path) =>
-            layered.load(path).then(
-                (loaded) => new TextDecoder().decode(loaded),
-                (error: unknown) => (error instanceof Error ? error.message : String(error)),
-            ),
-        ),
-    );
-
-    // ship the page and the public file, and drop the module and the published files
-    expect(read).toEqual([
-        "output file 'browser/view-site.js' not found: layer of machine 'cloud' drops it",
-        "<h1>Site</h1>",
-        "output file 'browser/asset/site.css' not found: layer of machine 'cloud' drops it",
-        "output file 'browser/asset/type.woff2' not found: layer of machine 'cloud' drops it",
-        "allow",
-    ]);
 });
 
 test("rewrite a layer's missing blobs alone", async () => {
@@ -881,110 +739,6 @@ test("keep a build's manifest bytes through stores, pools and layers", async () 
         digest,
         manifest: oldest,
     });
-});
-
-test("read cloud layers by digest", async () => {
-    // write a cloud layer of a release whose build has a Bun output
-    const simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = await files.makeTemporaryDirectory("test-stores-");
-    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
-    const release = await store.put(await written("export const answer = 42;", crypto));
-    const image = await imageAlone(store, release);
-    const distribution = join(directory, "distribution");
-    await store.writeLayer([image], [], distribution, "cloud");
-
-    // open it through assets answering the layer's files by path, as a Worker's binding does
-    const fetch = async (input: string) => {
-        const file = join(distribution, new URL(input).pathname);
-
-        return (await files.exists(file))
-            ? new Response(await files.readFile(file))
-            : new Response(null, { status: 404 });
-    };
-    const layer = await BuildLayer.assets({ fetch }, environment);
-    const read = await present(layer.build(release), "the layered release").then((reader) =>
-        reader.digest(),
-    );
-
-    // read the release by its digest: its manifest and its lists each a file, as it has no browser output
-    const shipped = (await store.contents(release)).lists();
-    const names = async (below: string) =>
-        (await files.readDirectory(join(distribution, below)))
-            .map((entry) => entry.name)
-            .toSorted();
-    const sizes = await Promise.all(
-        shipped.map(async (file) => (await layer.read(file.digest))?.byteLength),
-    );
-    // list every file the release distributes from the layer's table, opening no build
-    const listed = await (await store.contents(release)).references();
-    const distributed = [...new Map(listed.map(({ digest, size }) => [digest, { digest, size }]))]
-        .map(([, file]) => file)
-        .toSorted((left, right) => (left.digest < right.digest ? -1 : 1));
-    expect({
-        releases: layer.releases,
-        read,
-        files: await names(LAYER_BLOBS),
-        sizes,
-        references: layer.references(release),
-        outside: layer.references(image),
-    }).toEqual({
-        releases: [image],
-        read: release,
-        files: [release, ...new Set(shipped.map((file) => file.digest))].toSorted(),
-        sizes: shipped.map((file) => file.size),
-        references: distributed,
-        outside: undefined,
-    });
-});
-
-test("read each file of a cloud layer once to map an image", async () => {
-    // ship a library in a cloud layer, and store an app requiring it
-    const simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = await files.makeTemporaryDirectory("test-stores-");
-    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
-    const library = await store.put(
-        await written("export const answer = 42;", crypto, { ...LIBRARY, role: "library" }),
-    );
-    const app = await store.put(
-        await written("export const answer = 43;", crypto, ANSWER, { [LIBRARY.name]: "2026.9.0" }),
-    );
-    const distribution = join(directory, "distribution");
-    await store.writeLayer([await imageAlone(store, library)], [], distribution, "cloud");
-    const image = BuildImage.of(app, { [app]: { [LIBRARY.name]: library }, [library]: {} });
-
-    // open the layer through assets listing the blobs they answer
-    const fetched: string[] = [];
-    const fetch = async (input: string) => {
-        const { pathname } = new URL(input);
-        if (pathname.startsWith(`/${LAYER_BLOBS}/`)) {
-            fetched.push(basename(pathname));
-        }
-
-        return new Response(await testHost().files.readFile(join(distribution, pathname)));
-    };
-    const path = join(directory, "layered");
-    await using layered = await LocalBuildStore.of({
-        blobs: store.blobs,
-        directory: path,
-        trees: LocalBuildStore.ownedTrees(path),
-        environment,
-        layer: await BuildLayer.assets({ fetch }, environment),
-    });
-
-    // link the image and map its modules twice
-    for (let round = 0; round < 2; round += 1) {
-        const hosted = await layered.host(image);
-        await BuildImage.imports(hosted, "bun", "/", (digest) => layered.contents(digest));
-    }
-
-    // expect the library's manifest and the list of its exports, each read once
-    const { manifest } = await store.contents(library);
-    const exported = present(manifest.lists.exports["bun"], "the list of exports");
-    expect(fetched).toEqual([library, exported.digest]);
 });
 
 test("link closures only", async () => {

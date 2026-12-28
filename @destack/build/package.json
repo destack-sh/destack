@@ -83,7 +83,6 @@
         }
     },
     "devDependencies": {
-        "@cloudflare/workers-types": "5.20260917.1",
         "@destack/bucket": "workspace:*",
         "@destack/check": "workspace:*",
         "@destack/environment": "workspace:*",

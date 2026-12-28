@@ -26,15 +26,15 @@
             "internal": true
         },
         "./bundle": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./store": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./table": {
-            "runtimes": ["bun", "workerd", "browser"],
+            "runtimes": ["bun", "browser"],
             "internal": true
         },
         "./main": {

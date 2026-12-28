@@ -959,7 +959,7 @@ export class CompilerWorker implements AsyncDisposable {
 
     /** Pick the output whose program reads the whole source, by the runtime declarations run on. */
     static #primary(planned: ReadonlyMap<string, ModuleOptions>): string {
-        // prefer Bun, where declarations evaluate, then workerd, then the browser
+        // prefer Bun, where declarations evaluate, then the browser
         const outputs = [...planned].toSorted(
             ([, left], [, right]) =>
                 PRIMARY_RUNTIMES.indexOf(left.runtime) - PRIMARY_RUNTIMES.indexOf(right.runtime),

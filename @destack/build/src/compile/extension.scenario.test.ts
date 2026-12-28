@@ -523,7 +523,7 @@ test("compile outputs separately", async () => {
         },
         {
             id: "package-01a10b00-0000-7000-8000-000000000011",
-            runtimes: ["bun", "workerd"],
+            runtimes: ["browser", "bun"],
             exports: { "./build": { runtimes: ["bun"] } },
             build: "./build#thingExtension",
             declarations: {
@@ -552,7 +552,7 @@ test("compile outputs separately", async () => {
         },
         {
             id: "package-01a10b00-0000-7000-8000-000000000012",
-            runtimes: ["bun", "workerd"],
+            runtimes: ["browser", "bun"],
             exports: { "./server": { runtimes: ["bun"] } },
         },
         {
@@ -578,7 +578,7 @@ test("compile outputs separately", async () => {
     ).build({
         outputs: {
             bun: { kind: "module", runtime: "bun" },
-            workerd: { kind: "module", runtime: "workerd" },
+            browser: { kind: "module", runtime: "browser" },
         },
     });
 
@@ -587,8 +587,8 @@ test("compile outputs separately", async () => {
         Object.keys((await build.output(output)).exports)
             .filter((name) => name.startsWith("./thing/"))
             .toSorted();
-    expect({ bun: await things("bun"), workerd: await things("workerd") }).toEqual({
+    expect({ bun: await things("bun"), browser: await things("browser") }).toEqual({
         bun: ["./thing/greeting", "./thing/secret"],
-        workerd: ["./thing/greeting"],
+        browser: ["./thing/greeting"],
     });
 });

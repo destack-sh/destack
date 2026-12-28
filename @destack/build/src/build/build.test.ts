@@ -40,14 +40,14 @@ test("read one module per runtime", async () => {
                 id,
                 role: "library",
                 language: "typescript",
-                runtimes: ["browser", "bun", "workerd"],
+                runtimes: ["browser", "bun"],
             }),
             await read(exports, {
                 id,
                 role: "library",
                 language: "typescript",
                 runtimes: ["browser"],
-                exports: { "./server": { runtimes: ["workerd"] } },
+                exports: { "./server": { runtimes: ["bun"] } },
             }),
             await read(
                 { ...exports, "./test": "./src/test.ts" },
@@ -68,11 +68,10 @@ test("read one module per runtime", async () => {
             {
                 browser: { kind: "module", runtime: "browser" },
                 bun: { kind: "module", runtime: "bun" },
-                workerd: { kind: "module", runtime: "workerd" },
             },
             {
                 browser: { kind: "module", runtime: "browser" },
-                workerd: { kind: "module", runtime: "workerd" },
+                bun: { kind: "module", runtime: "bun" },
             },
             { browser: { kind: "module", runtime: "browser" } },
             "export './test' is invalid: test kit without a runtime",

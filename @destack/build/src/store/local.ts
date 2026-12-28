@@ -1,8 +1,8 @@
 import { BLOB_TABLES, blobTable, DATABASE_FORMAT, defineDatabase, inArray, sql } from "@destack/db";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { LocalBlobStorage } from "@destack/bucket/bun";
+import { LocalBlobStorage } from "@destack/bucket/file";
 import { BlobStore } from "@destack/db/database";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import { type PackageFile, PackagePath } from "@destack/package/file";
 import { BuildBundle } from "../bundle/bundle.ts";
@@ -17,9 +17,7 @@ import { BuildError } from "../error/index.ts";
 import {
     BuildHost,
     BuildReader,
-    ImportMap,
     BuildImage,
-    LOADED_RUNTIMES,
     MANIFEST_PATH,
     BuildLayer,
     type BuildLayerBundle,
@@ -33,12 +31,6 @@ import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.
 import { Digest, found, Identifier, JsonValue, present, schema, Uuid } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { Runtime } from "@destack/package/runtime";
-
-/** The URL prefix a layer names its builds' modules below. */
-const LAYER_BASE = "/";
-
-/** The most bytes of a Worker's static asset, as Cloudflare's Workers limits state: 25 MiB. */
-const MAXIMUM_ASSET_BYTES = 25 * 1024 * 1024;
 
 /** The directory below a store's directory with its blobs, by digest. */
 const FILES_DIRECTORY = "files";
@@ -753,27 +745,8 @@ export class LocalBuildStore
             objects.filter((object) => object.kind === "file").map((object) => object.digest),
         );
 
-        // read the modules each image's root reaches on the runtimes loading modules by import, for a cloud layer
-        const isWhole = machine === "computer";
-        const reached = new Set<string>();
-        for (const image of machine === "cloud" ? images.values() : []) {
-            for (const runtime of runtimes.filter((each) => LOADED_RUNTIMES.has(each))) {
-                const map = await BuildImage.imports(image, runtime, LAYER_BASE, contents);
-                const root = await contents(image.root);
-                const modules = await ImportMap.modules(
-                    map,
-                    LAYER_BASE,
-                    runtime,
-                    await root.entries(runtime),
-                    contents,
-                );
-                for (const name of modules.keys()) {
-                    reached.add(name);
-                }
-            }
-        }
-
         // take each build's stored manifest bytes, and list the runnable files it wants by digest and size
+        const isWhole = machine === "computer";
         const sizes: BuildLayerIndex["builds"] = {};
         const manifests = new Map<Digest, Uint8Array<ArrayBuffer>>();
         const needed = new Map<Digest, number>();
@@ -787,17 +760,14 @@ export class LocalBuildStore
             // take the build's files, whole for a computer, else without what the machine's layer drops
             const distributed = await reader.references();
             listed.set(digest, distributed);
-            const unreached =
-                machine === "cloud" ? await reader.unused(distributed, reached) : new Set<Digest>();
             const outputs = Object.values(reader.manifest.outputs);
             const isShipped = (path: string) => {
                 const output = outputs.find((each) => path.startsWith(`${each.directory}/`));
 
-                return output === undefined || BuildLayer.ships(machine, output, path);
+                return output === undefined || BuildLayer.ships(machine, output);
             };
             const added = distributed
                 .filter((file) => isWhole || wanted.has(file.digest))
-                .filter((file) => !unreached.has(file.digest))
                 .filter((file) => isShipped(file.path) && !BuildLayer.isNative(file.path));
             for (const file of added) {
                 needed.set(file.digest, file.size);
@@ -829,16 +799,6 @@ export class LocalBuildStore
         }
         for (const [digest, size] of await this.sizes([...elsewhere])) {
             external.set(digest, size);
-        }
-
-        // refuse a file over an asset's limit
-        for (const [digest, size] of needed) {
-            if (machine === "cloud" && size > MAXIMUM_ASSET_BYTES) {
-                throw BuildError.of(
-                    "ASSET_INVALID",
-                    `asset '${digest}' is invalid: its '${String(size)}' bytes exceed a Worker asset's '${String(MAXIMUM_ASSET_BYTES)}'`,
-                );
-            }
         }
 
         // write each missing manifest under this write's partial name, then move it into place

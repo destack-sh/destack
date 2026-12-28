@@ -26,7 +26,7 @@ async function install(
     return directory;
 }
 
-test("convert CommonJS for workerd", async () => {
+test("convert CommonJS for Bun", async () => {
     // arm a timer the world would jump to were the bundler's work untracked
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -48,7 +48,7 @@ test("convert CommonJS for workerd", async () => {
         "answer",
         [],
         [],
-        "workerd",
+        "bun",
         "production",
         environment,
     ).convert(await install(files, environment), files);

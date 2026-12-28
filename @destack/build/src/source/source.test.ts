@@ -26,7 +26,7 @@ async function writePackage(overrides: readonly string[], files: FileSystem): Pr
             role: "library",
             language: "typescript",
             runtimes: ["bun"],
-            exports: Object.fromEntries(overrides.map((name) => [name, { runtimes: ["workerd"] }])),
+            exports: Object.fromEntries(overrides.map((name) => [name, { runtimes: ["browser"] }])),
         }),
     );
 
@@ -47,7 +47,7 @@ test("override exports per runtime", async () => {
         "DEFINITION_INVALID",
         "export settings './gone' are invalid: destack.json sets an export missing from package.json",
     ]);
-    expect(read.definition.exports).toEqual({ "./server": { runtimes: ["workerd"] } });
+    expect(read.definition.exports).toEqual({ "./server": { runtimes: ["browser"] } });
 });
 
 test("read a source package at its engine's version", async () => {

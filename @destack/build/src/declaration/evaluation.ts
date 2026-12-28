@@ -34,7 +34,7 @@ import { BuildError, bundleFailureOf } from "../error/index.ts";
 import { stringifyDescription } from "../build/serialization.ts";
 import { type PluginOption, runtimeConditions } from "@destack/package/build";
 import { isHostModule } from "@destack/package/bun";
-import { HOST_RUNTIME, WORKERD_SCHEME } from "@destack/package/runtime";
+import { HOST_RUNTIME } from "@destack/package/runtime";
 import { selectExport } from "../source/source.ts";
 import { loadExtensions, type LoadedExtension, transformPlugins } from "../compile/extension.ts";
 import { assetPlugin } from "../compile/asset.ts";
@@ -45,8 +45,6 @@ import { BuildWatch } from "../compile/watch.ts";
 const INSTALLED_MODULE = /\.[cm]?js$/u;
 /** A stylesheet, which declarations evaluate without. */
 const STYLESHEET = /\.css(?:\?.*)?$/u;
-/** The prefix of the module standing in for a workerd module, which the host lacks. */
-const UNAVAILABLE_PREFIX = "\0destack-unavailable:";
 /** The identifier of the generated entry. */
 const ENTRY = "\0destack-declarations";
 
@@ -906,13 +904,11 @@ function entryPlugin(source: string): Plugin {
     return {
         name: "destack-declarations",
         resolveId(specifier, _importer, options) {
-            // resolve the generated entry, the recorder, and a workerd module as one failing once touched
+            // resolve the generated entry and the recorder
             if (specifier === ENTRY) {
                 return ENTRY;
             } else if (specifier === DECLARED_MODULE) {
                 return RECORDER;
-            } else if (WORKERD_SCHEME.test(specifier)) {
-                return `${UNAVAILABLE_PREFIX}${specifier}`;
             }
             // leave lazily imported modules unloaded
             else if (options.kind === "dynamic-import") {
@@ -924,15 +920,11 @@ function entryPlugin(source: string): Plugin {
             }
         },
         load: (id) => {
-            // load the entry, the recorder, a stand-in for a workerd module, and a stylesheet as nothing
+            // load the entry, the recorder, and a stylesheet as nothing
             if (id === ENTRY) {
                 return source;
             } else if (id === RECORDER) {
                 return RECORDER_SOURCE;
-            } else if (id.startsWith(UNAVAILABLE_PREFIX)) {
-                const code = unavailableModule(id.slice(UNAVAILABLE_PREFIX.length));
-
-                return { code, moduleType: "js" };
             } else if (STYLESHEET.test(id)) {
                 return { code: "export {};\n", moduleType: "js" };
             }
@@ -964,18 +956,6 @@ function entryPlugin(source: string): Plugin {
             },
         },
     };
-}
-
-/** Write the CommonJS module standing in for a runtime module the host lacks, failing once read. */
-function unavailableModule(specifier: string): string {
-    const message = JSON.stringify(`${specifier} is unavailable while declarations evaluate`);
-
-    return [
-        `const fail = () => { throw new Error(${message}); };`,
-        'const failing = { get: (_target, key) => (key === "__esModule" ? undefined : fail()), ownKeys: () => [] };',
-        "module.exports = new Proxy({}, { ...failing, getPrototypeOf: () => new Proxy({}, failing) });",
-        "",
-    ].join("\n");
 }
 
 /** Transform modules as Vite's server environment does, as the host runs what it evaluates. */

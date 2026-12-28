@@ -1,4 +1,4 @@
-import { LISTED_MODULE_RUNTIMES, type Runtime } from "@destack/package/runtime";
+import type { Runtime } from "@destack/package/runtime";
 import type { BuildDescription } from "@destack/package/manifest";
 import { BuildError } from "../error/index.ts";
 
@@ -15,17 +15,6 @@ export function checkInputs(build: BuildDescription, runtime: Runtime): void {
             throw BuildError.of(
                 "RUNTIME_MODULE_INVALID",
                 `module '${input.package ?? "source"}/${input.path}' is invalid: not supported on '${runtime}'`,
-            );
-        }
-        // refuse computed imports on a runtime loading only the modules its deployment lists
-        else if (
-            input.unresolvedImports !== undefined &&
-            input.unresolvedImports.length > 0 &&
-            LISTED_MODULE_RUNTIMES.has(runtime)
-        ) {
-            throw BuildError.of(
-                "DEPENDENCY_INVALID",
-                `runtime import set of '${input.path}' is invalid: unresolved`,
             );
         }
     }

@@ -3,9 +3,9 @@ import { testSimulation } from "../test/world.ts";
 import type { Crypto, Environment, FileSystem } from "@destack/environment";
 import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
-import { LocalBlobStorage } from "@destack/bucket/bun";
+import { LocalBlobStorage } from "@destack/bucket/file";
 import { BlobStore } from "@destack/db/database";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { graph, PackageId } from "@destack/package";
 import { PackageFile } from "@destack/package/file";
 import {
