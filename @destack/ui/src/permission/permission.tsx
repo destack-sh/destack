@@ -30,13 +30,10 @@ import {
     ItemButton,
     ItemContent,
     ItemDescription,
-    ItemGroup,
     ItemMedia,
     ItemTitle,
 } from "../item/index.ts";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Switch } from "../switch/index.ts";
-import { tableControl } from "../table/index.ts";
 import { AppAccess, type Level } from "./access.ts";
 
 /** What each level lets people do. */
@@ -79,18 +76,16 @@ const styles = style.create({
     nested: (depth: number) => ({
         paddingInlineStart: `calc(${space[4]} + ${String(depth)} * (${size[1]} + ${space[2]}))`,
     }),
-    // line the rows up with the popup's own inset
-    popup: { marginInline: `calc(-1 * ${space[4]})`, marginBlock: `calc(-1 * ${space[2]})` },
     // set icons in the width of the avatars of other rows
     media: { width: size[1] },
-    // set a fixed level where the menu of another starts and ends
-    fixed: {
+    level: {
         display: "flex",
         alignItems: "center",
         gap: space[2],
-        paddingInline: space.controlSm,
         color: color.mutedForeground,
     },
+    // set a fixed level where the menu of another starts and ends
+    inset: { paddingInline: space.controlSm },
     quiet: { color: color.mutedForeground },
 });
 
@@ -167,49 +162,14 @@ export function PermissionList(properties: PermissionListProperties): JSX.Elemen
     );
 }
 
-/** Render what a role gives in one line, a level for each app, opening the list to change it. */
-export function PermissionButton(properties: PermissionListProperties): JSX.Element {
-    // write one level the role has everywhere, else that of each app it reaches
-    const locale = useLocale();
-    const levels = () =>
-        properties.apps.map(({ title, types, packageId }) => ({
-            title,
-            level: new AppAccess(types, packageId, properties.value).level(),
-        }));
-    const everywhere = () =>
-        new AppAccess(
-            properties.apps.flatMap(({ types }) => types),
-            null,
-            properties.value,
-        ).level();
-    const line = () =>
-        levels()
-            .filter(({ level }) => level !== "none")
-            .map(({ title, level }) => `${title}: ${locale().render(LEVEL_TITLES[level])}`)
-            .join(" · ");
+/** Render the level a role gives everywhere, custom where the apps differ. */
+export function PermissionLevel(
+    properties: Pick<PermissionListProperties, "apps" | "value">,
+): JSX.Element {
+    const types = () => properties.apps.flatMap((app) => app.types);
+    const level = () => new AppAccess(types(), null, properties.value).level();
 
-    return (
-        <Popover>
-            <PopoverTrigger
-                render={(attributes) => (
-                    <Button
-                        {...attributes}
-                        variant="ghost"
-                        size="sm"
-                        xstyle={[tableControl.cell, everywhere() === "none" && styles.quiet]}
-                    />
-                )}
-            >
-                <Icon icon={LEVEL_ICONS[everywhere()]} />
-                {everywhere() === "custom" ? line() : locale().render(LEVEL_TITLES[everywhere()])}
-            </PopoverTrigger>
-            <PopoverContent align="start" width="wide">
-                <ItemGroup xstyle={styles.popup}>
-                    <PermissionList {...properties} />
-                </ItemGroup>
-            </PopoverContent>
-        </Popover>
-    );
+    return <LevelText level={level()} />;
 }
 
 /** Render the level of an app or a type, opening to the rows inside it. */
@@ -264,6 +224,18 @@ function PermissionRow(properties: {
     );
 }
 
+/** Render the icon and the title of a level. */
+function LevelText(properties: { readonly level: Level | "none" | "custom" }): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <span {...style.attrs(text.sm, styles.level)}>
+            <Icon icon={LEVEL_ICONS[properties.level]} />
+            {locale().render(LEVEL_TITLES[properties.level])}
+        </span>
+    );
+}
+
 /** Render the level of an app or a type, as a menu where it can change. */
 function LevelMenu(properties: {
     /** What the app or the type is called. */
@@ -291,9 +263,8 @@ function LevelMenu(properties: {
         <Show
             when={properties.onValueChange !== undefined}
             fallback={
-                <span {...style.attrs(text.sm, styles.fixed)}>
-                    <Icon icon={LEVEL_ICONS[level()]} />
-                    {title()}
+                <span {...style.attrs(styles.inset)}>
+                    <LevelText level={level()} />
                 </span>
             }
         >

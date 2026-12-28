@@ -3,7 +3,7 @@ import { defineScenario } from "@destack/scenario";
 import { ItemGroup } from "../item/index.ts";
 import { term } from "../test/term.ts";
 import { article } from "../test/wiki.ts";
-import { type PermissionApp, PermissionButton, PermissionList } from "./permission.tsx";
+import { type PermissionApp, PermissionLevel, PermissionList } from "./permission.tsx";
 
 /** The wiki with its two types. */
 const APPS: readonly PermissionApp[] = [
@@ -33,9 +33,9 @@ export const permissionEditor = defineScenario({
     ),
 });
 
-/** The access of an editor in one line. */
-export const permissionLine = defineScenario({
-    of: PermissionButton,
-    name: "line",
-    render: () => <PermissionButton apps={APPS} value={EDITOR} />,
+/** The level of an editor. */
+export const permissionLevel = defineScenario({
+    of: PermissionLevel,
+    name: "level",
+    render: () => <PermissionLevel apps={APPS} value={EDITOR} />,
 });
