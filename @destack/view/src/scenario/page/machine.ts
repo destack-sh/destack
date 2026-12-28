@@ -107,7 +107,7 @@ export class MemoryMachine {
                     resources: new ResourceContext(),
                     health: new Health(`memory:${home.scope}`, this.#environment.telemetry),
                     drainTimeout: DRAIN_MILLISECONDS,
-                    hibernation: sockets.hibernation,
+                    sockets: sockets.sockets,
                     authorizeMachine: async () => {},
                     authenticate: async () => this.#authenticate(handler.package.id),
                 }),

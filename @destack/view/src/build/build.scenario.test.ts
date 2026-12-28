@@ -256,7 +256,6 @@ test("derive no view workload for an app", async () => {
     expect(workloads).toEqual({
         browser: [[], []],
         bun: [[], []],
-        workerd: [[], []],
     });
 });
 

@@ -6,5 +6,5 @@
     "template": {
         "files": ["src", "package.json", "destack.json", "tsconfig.json", ".gitignore"]
     },
-    "runtimes": ["browser", "bun", "workerd"]
+    "runtimes": ["browser", "bun"]
 }

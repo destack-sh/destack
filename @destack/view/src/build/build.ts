@@ -88,11 +88,9 @@ export type StaticRender = Extract<DeclaredRender, { readonly mode: "static" }>;
 /** Compile Solid components wherever modules compile, and each view's entries and pages. */
 export const viewExtension: BuildExtension = {
     transform(context) {
-        // strip runtime-foreign view modules, wrap islands, and compile Solid components
+        // strip server-only static view modules on browser, wrap islands, and compile Solid components
         return [
-            ...(context.runtime === "browser" || context.runtime === "workerd"
-                ? [stripPlugin(context.runtime)]
-                : []),
+            ...(context.runtime === "browser" ? [stripPlugin()] : []),
             islandPlugin(context.directory),
             ...viewPlugins(context.server, context.mode),
             imagePlugin(context.mode, context.environment, context.cache),
@@ -674,8 +672,7 @@ function workloadModule(
     compilation: ViewPackage,
     declared: string,
 ): string {
-    // host the workload on the output's runtime, its views listed by local name
-    const runtime = compilation.runtime === "bun" ? "bun" : "workerd";
+    // host the workload on Bun, its views listed by local name
     const listed = views.map((_, index) => `view${index}`).join(", ");
 
     return WorkloadModule.write(
@@ -690,7 +687,6 @@ function workloadModule(
         ],
         "workload",
         [],
-        runtime,
     );
 }
 
