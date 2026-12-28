@@ -1,7 +1,7 @@
-import { checkout } from "./checkout/index.ts";
-import { Git } from "./checkout/server/index.ts";
+import { checkout } from "../computer/checkout/index.ts";
+import { Git } from "../computer/checkout/server/index.ts";
 import { eq, type SelectRecord } from "@destack/db";
-import { type LocalGitEnvironment, GitLease } from "@destack/git/local";
+import { type GitEnvironment, GitLease } from "@destack/git/host";
 import { join } from "node:path";
 import {
     type CompilerPool,
@@ -28,11 +28,10 @@ import {
 } from "@destack/installation/object";
 import { MethodCall } from "@destack/object";
 import type { CommitSource } from "../installation/build.ts";
-import type { JobContext } from "../machine/runner.ts";
-import { WorkingTree } from "./checkout/index.ts";
-import type { Machine } from "../machine/index.ts";
+import type { JobContext } from "./runner.ts";
+import { WorkingTree } from "../computer/checkout/index.ts";
+import type { Machine } from "./machine.ts";
 import { MachineError } from "../error/index.ts";
-import type { BunSpaceStorage } from "../bun/storage.ts";
 
 /** A build's row as the run's actor reads it. */
 type BuildRow = SelectRecord<typeof build.table>;
@@ -50,28 +49,20 @@ export class Builder {
     readonly #compilers: CompilerPool;
     /** Host builtin images pulled on demand, cached per package name. */
     readonly #images = new Map<string, Promise<BuildImage>>();
-    /** The spaces' storage with the repository trees. */
-    readonly #spaces: BunSpaceStorage;
     /** The host the working trees are checked out on. */
-    readonly #environment: LocalGitEnvironment;
+    readonly #environment: GitEnvironment;
     /** The end of the last build in each working tree. */
     readonly #trees = new Map<string, Promise<void>>();
 
     /** Build on a machine with warm compilers and its spaces' repository trees. */
-    constructor(
-        machine: Machine,
-        compilers: CompilerPool,
-        spaces: BunSpaceStorage,
-        environment: LocalGitEnvironment,
-    ) {
-        // set the machine, its universe's registry, its compilers, the spaces' storage and the host
+    constructor(machine: Machine, compilers: CompilerPool, environment: GitEnvironment) {
+        // set the machine, its universe's registry, its compilers and the host
         this.#machine = machine;
         this.registry = new WorkspaceRegistry(
             () => machine.npm(),
             (request) => machine.send(request),
         );
         this.#compilers = compilers;
-        this.#spaces = spaces;
         this.#environment = environment;
     }
 
@@ -311,7 +302,7 @@ export class Builder {
     ): Promise<SourceDirectory> {
         // keep the tree in the space's folder
         const environment = this.#environment;
-        const tree = join(this.#spaces.directory(spaceId), "repositories", source.repository);
+        const tree = join(this.#machine.spaceDirectory(spaceId), "repositories", source.repository);
 
         return await this.#switch(tree, source, isFrozen, signal, async () => {
             // fetch the commit, switch the tree to it and install

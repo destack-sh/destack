@@ -13,7 +13,7 @@ import {
 } from "@destack/installation/object";
 import { space } from "@destack/account/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
-import { ReleaseTypes, SpaceStorage } from "../space/storage.ts";
+import { ReleaseTypes, type SpaceDatabase } from "../space/database.ts";
 import {
     type BindingKind,
     type BindingSelection,
@@ -109,17 +109,17 @@ export class Binder {
             readonly hasPlanned: boolean;
         }
     >();
-    /** The storage of the spaces. */
-    readonly #storage: SpaceStorage;
+    /** The schema of the spaces. */
+    readonly #schema: SpaceDatabase;
 
-    /** Index the kinds a machine serves over the storage of its spaces. */
+    /** Index the kinds a machine serves over the schema of its spaces. */
     constructor(
         resources: readonly ResourceBindingKind[],
         objects: readonly ObjectBindingKind[],
-        storage: SpaceStorage,
+        spaceSchema: SpaceDatabase,
     ) {
         // index the kinds by resource kind and declaration kind
-        this.#storage = storage;
+        this.#schema = spaceSchema;
         this.#kinds = [...resources, ...objects];
         this.#resources = new Map(
             resources.map((each) => [Kind.key(each.kind.packageId, each.kind.name), each]),
@@ -150,10 +150,7 @@ export class Binder {
                     const states = await ResourceState.read(context, database, target);
                     const applied = await Promise.all(
                         ResourceState.applied(states).map(async (digest) =>
-                            SpaceStorage.describe(
-                                this.#storage,
-                                await blobs.readJson(digest, ReleaseTypes),
-                            ),
+                            this.#schema.describe(await blobs.readJson(digest, ReleaseTypes)),
                         ),
                     );
 
@@ -1276,7 +1273,7 @@ export class Binder {
 
         // declare them once main is synced
         if (Provisioned.isSynced(main)) {
-            store.database.state.declare(this.#storage.replicated);
+            store.database.state.declare(this.#schema.replicated);
         }
 
         return main;
@@ -1291,7 +1288,7 @@ export class Binder {
     ): void {
         // plan and apply on the committing connection, so the tables commit with the rows
         call.execution.transaction.record(async (committing) => {
-            const desired = SpaceStorage.tables(this.#storage, states, committing);
+            const desired = this.#schema.tables(states, committing);
             const plan = await DatabaseHandle.plan(committing, desired, manager, [packageId]);
             await committing.apply(plan, manager, call.scope);
         }, `purge:${manager}:${packageId}`);

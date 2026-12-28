@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { DatabaseKind } from "@destack/db";
 import { databaseProvider } from "@destack/db/database";
-import * as sqlite from "@destack/db/bun";
+import * as sqlite from "@destack/db/sqlite/host";
 import * as object from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -12,7 +12,7 @@ test("resolve database references", async () => {
     // index a local SQLite provider below a root, and a provider whose references are remote addresses
     const root = pathToFileURL("/machine/databases/");
     const local = databaseProvider(
-        new sqlite.BunSqliteDatabaseHost(root, testHost()),
+        new sqlite.SqliteDatabaseHost(root, testHost()),
         object.database,
     );
     const remote = { kind: DatabaseKind, code: "postgres", object: object.database };

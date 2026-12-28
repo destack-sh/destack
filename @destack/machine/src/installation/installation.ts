@@ -47,8 +47,8 @@ import { PermissionRequest } from "./request.ts";
 export interface InstallationOptions extends RevisionOptions {
     /** The kinds of objects bindings target. */
     readonly binder: Binder;
-    /** The server runtimes the machine runs, in preference order. */
-    readonly runtimes: readonly Runtime[];
+    /** The server runtime the machine runs. */
+    readonly runtime: Runtime;
     /** Whether the machine checks capabilities' features against their accounts' entitlements. */
     readonly isEnforcingEntitlements: boolean;
     /** The space's database, with the replicas of its account's entitlements. */

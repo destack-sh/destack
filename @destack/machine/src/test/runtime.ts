@@ -1,7 +1,7 @@
 import type { Authentication } from "@destack/access";
 import type { Scheduler } from "@destack/environment";
 import type { BuildReader } from "@destack/package/manifest";
-import type { ServerRuntime } from "@destack/package/runtime";
+import * as packageRuntime from "@destack/package/runtime";
 import { type Digest, JsonValue, present } from "@destack/schema";
 import type { InstanceExit, InstanceSpec, Runtime } from "../runtime/index.ts";
 import { ExportRun } from "../runtime/run.ts";
@@ -15,7 +15,7 @@ type TestServe = (instanceId: string, request: Request, partition?: string) => P
 /** A runtime recording the instances it starts and stops, and the calls forwarded to them. */
 export class TestRuntime implements Runtime {
     /** The server runtime. */
-    readonly name: ServerRuntime;
+    readonly name: packageRuntime.Runtime;
     /** The runs started, in order. */
     readonly started: InstanceSpec[] = [];
     /** The instances stopped, in order. */
@@ -38,7 +38,7 @@ export class TestRuntime implements Runtime {
         /** The builds whose image's root module a call imports. */
         readonly builds: Pick<BuildStore, "root">;
         /** The server runtime, bun by default. */
-        readonly name?: ServerRuntime;
+        readonly name?: packageRuntime.Runtime;
         /** The instances an earlier process of its machine left running, none by default. */
         readonly earlier?: readonly string[];
         /** Answer a forwarded call as the instance, naming the instance by default. */

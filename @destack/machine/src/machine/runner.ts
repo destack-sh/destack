@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { assignment, placement } from "@destack/account/object";
-import type { LocalGitEnvironment } from "@destack/git/local";
+import type { GitEnvironment } from "@destack/git/host";
 import type { Select } from "@destack/db";
 import { type Controller, Reconciliation } from "@destack/db/database";
 import { Failure } from "@destack/error";
@@ -15,7 +15,7 @@ import { job } from "@destack/workflow";
 import workflowPackage from "@destack/workflow/package";
 import type { Machine } from "./machine.ts";
 import { MachineError } from "../error/index.ts";
-import type { Builder } from "../computer/build.ts";
+import type { Builder } from "./builder.ts";
 
 /** What a placed job handler runs with on this machine. */
 export interface JobContext {
@@ -28,7 +28,7 @@ export interface JobContext {
     /** A new directory the handler works in, removed after it. */
     readonly directory: string;
     /** The host the handler works on. */
-    readonly environment: LocalGitEnvironment & Pick<Machine["environment"], "scheduler">;
+    readonly environment: GitEnvironment & Pick<Machine["environment"], "scheduler">;
     /** Make one call as the job's actor, through the job's space. */
     readonly call: (call: sync.Call) => Promise<JsonValue>;
     /** Refuse the job's work for a subject who does not operate the machine. */

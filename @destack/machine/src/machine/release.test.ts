@@ -24,7 +24,7 @@ import { THEME_KIND } from "@destack/theme/declare";
 import { VIEW_KIND } from "@destack/view/declare";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { ENGINE_TYPES } from "../space/storage.ts";
+import { ENGINE_TYPES } from "../space/database.ts";
 
 /** The directory of the declarations of each release people still run, a line per package. */
 const RELEASES = new URL("../../tests/fixture/release/", import.meta.url);

@@ -3,7 +3,7 @@ import { Identifier, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { MachineError } from "../error/index.ts";
-import { type HostedPartition, type HostedPlacement, SpacePartitionHost } from "./host.ts";
+import { type HostedPartition, type HostedPlacement, SpaceHost } from "./host.ts";
 
 /** Build a placement entry for host activation tests. */
 function placementRow(
@@ -40,10 +40,10 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
     const destroyed: Identifier<"space">[] = [];
     const unplaced: Identifier<"space">[] = [];
 
-    const host = new SpacePartitionHost<HostedPartition>({
+    const host = new SpaceHost<HostedPartition>({
         machineId,
         health,
-        storage,
+        list: storage.list,
         policy: { kind: "on-demand", idleMilliseconds: 500 },
         open: async (id) => {
             // refuse the space that no placement gives
@@ -115,10 +115,10 @@ test("eager policy activates all stored and placed spaces on sync and never idle
 
     const started: Identifier<"space">[] = [];
     const { storage } = fakeStorage([spaceA]);
-    const host = new SpacePartitionHost<HostedPartition>({
+    const host = new SpaceHost<HostedPartition>({
         machineId,
         health,
-        storage,
+        list: storage.list,
         policy: { kind: "eager" },
         open: async (id) => {
             return {
@@ -154,10 +154,10 @@ test("waitActive resolves once an asleep space activates or its caller aborts", 
     const health = new Health(machineId, environment.telemetry);
     health.set("up", "enabled");
     const { storage } = fakeStorage([]);
-    const host = new SpacePartitionHost<HostedPartition>({
+    const host = new SpaceHost<HostedPartition>({
         machineId,
         health,
-        storage,
+        list: storage.list,
         policy: { kind: "on-demand", idleMilliseconds: 500 },
         open: async (id) => ({
             id,
@@ -204,10 +204,10 @@ test("open an evicted space after it closed", async () => {
     let running = 0;
     let most = 0;
     const closed = Promise.withResolvers<void>();
-    const host = new SpacePartitionHost<HostedPartition>({
+    const host = new SpaceHost<HostedPartition>({
         machineId,
         health,
-        storage: fakeStorage([]).storage,
+        list: fakeStorage([]).storage.list,
         policy: { kind: "on-demand", idleMilliseconds: 500 },
         open: async (id) => {
             running += 1;

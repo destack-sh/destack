@@ -26,7 +26,7 @@ import {
 } from "@destack/object/server";
 import { testEvents, serversOf, testCallKey } from "@destack/object/test";
 import type { EventStore } from "@destack/event/store";
-import { LocalBucket } from "@destack/bucket/bun";
+import { LocalBucket } from "@destack/bucket/file";
 import installationPackage from "@destack/installation/package";
 import {
     type BucketReference,

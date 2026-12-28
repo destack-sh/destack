@@ -1,7 +1,7 @@
 import { AccessContext } from "@destack/access";
 import { MCP_PACKAGE_ID, McpServer, SpaceMcpBackend } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
-import type { ServerRuntime } from "@destack/package/runtime";
+import * as packageRuntime from "@destack/package/runtime";
 import { installation, type Endpoint, Instance, Installation } from "@destack/installation/object";
 import type { RenderRequest } from "@destack/view/declare";
 import { ACCESS_HEADER, type Voucher } from "@destack/object/server";
@@ -183,8 +183,8 @@ export class Gateway {
     readonly #originServer: Origin;
     /** The space the gateway serves. */
     readonly #space: SpacePartition;
-    /** The runtimes running the space's instances, by server runtime. */
-    readonly #runtimes: ReadonlyMap<string, Runtime>;
+    /** The runtime running the space's instances. */
+    readonly #runtime: Runtime;
     /** How the space acts for its installations' subjects under their grants. */
     readonly #tokens: TokenExchange;
     /** The stack resolver of each installation's served build, read at its first exception. */
@@ -193,11 +193,11 @@ export class Gateway {
         { readonly manifest: Digest; readonly stack: Promise<Stack | undefined> }
     >();
 
-    /** Serve a space's installations through its machine's runtimes. */
+    /** Serve a space's installations through its machine's runtime. */
     constructor(space: SpacePartition) {
-        // set the space and the runtimes by name
+        // set the space and its runtime
         this.#space = space;
-        this.#runtimes = new Map(space.machine.runtimes.map((runtime) => [runtime.name, runtime]));
+        this.#runtime = space.machine.runtime;
         this.#tokens = Gateway.#exchange(space);
 
         // serve the installations' origins through the gateway
@@ -670,15 +670,15 @@ export class Gateway {
 
     /** Answer an instance's request about its space's live sockets. */
     async #sockets(request: Request): Promise<Response> {
-        const { hibernation } = this.#space.machine;
-        if (hibernation === undefined) {
+        const { sockets } = this.#space.machine;
+        if (sockets === undefined) {
             throw MachineError.of(
                 "SOCKETS_UNSUPPORTED",
                 "a socket on this machine is not supported",
             );
         }
 
-        return hibernation.answer(this.#instance(request).instanceId, request);
+        return sockets.answer(this.#instance(request).instanceId, request);
     }
 
     /** Verify a request's signed token toward the space's stack, absent for an instance secret. */
@@ -847,7 +847,7 @@ export class Gateway {
         await this.#limit(serving.scope);
 
         // forward the caller
-        const runtime = this.#runtime(serving.runtime);
+        const runtime = this.#requireRuntime(serving.runtime);
         const selected = PartitionRequest.header(request);
 
         // forward a large body or one of unknown length once, to the partition the call selects
@@ -914,7 +914,7 @@ export class Gateway {
         headers.set(SOCKET_INSTANCE_HEADER, instanceId);
         const accepted = new Response(answer.body, { status: answer.status, headers });
         if (caller.voucher !== undefined) {
-            const host = present(this.#space.machine.hibernation, "the machine's sockets");
+            const host = this.#space.machine.sockets;
             host.vouch(accepted, request.url, caller.voucher);
         }
 
@@ -951,7 +951,7 @@ export class Gateway {
         const newest = await this.#newest(installationId, (endpoint) => endpoint.kind === "call");
 
         return this.#forward(
-            this.#runtime(newest.runtime),
+            this.#requireRuntime(newest.runtime),
             newest.instanceId,
             path,
             request,
@@ -976,7 +976,7 @@ export class Gateway {
             headers: { "content-type": "application/json" },
             body: JSON.stringify(request),
         });
-        const answered = await this.#runtime(newest.runtime).deliver(
+        const answered = await this.#requireRuntime(newest.runtime).deliver(
             newest.instanceId,
             WorkloadPath.handler,
             sent,
@@ -1008,7 +1008,7 @@ export class Gateway {
         const newest = await this.#newest(installationId, (endpoint) => endpoint.kind === "view");
 
         // send the render and pass its page back
-        return await this.#runtime(newest.runtime).deliver(
+        return await this.#requireRuntime(newest.runtime).deliver(
             newest.instanceId,
             WorkloadPath.view,
             sent,
@@ -1575,7 +1575,7 @@ export class Gateway {
 
             // forward a socket, signing each of its calls as its subject
             if (WebSocketUpgrade.of(sent) !== undefined) {
-                const bridge = present(machine.bridge, "the machine's socket bridge");
+                const bridge = machine.bridge;
 
                 return bridge.forward(sent, (frame) =>
                     CallFrame.rewrite(frame, sent.url, async (headers, call) => {
@@ -1930,11 +1930,7 @@ export class Gateway {
             authorization === null
                 ? BearerProtocol.read(request.headers)
                 : Bearer.token(authorization);
-        const runtimes = [...this.#runtimes.values()];
-        const spec =
-            secret === undefined
-                ? undefined
-                : runtimes.map((runtime) => runtime.identify(secret)).find(Boolean);
+        const spec = secret === undefined ? undefined : this.#runtime.identify(secret);
         if (spec === undefined) {
             throw MachineError.of(
                 "INSTANCE_SECRET_UNAUTHENTICATED",
@@ -1946,15 +1942,14 @@ export class Gateway {
     }
 
     /** Find the runtime of a server runtime, refusing one the machine does not run. */
-    #runtime(name: ServerRuntime): Runtime {
-        const runtime = this.#runtimes.get(name);
-        if (runtime === undefined) {
+    #requireRuntime(name: packageRuntime.Runtime): Runtime {
+        if (this.#runtime.name !== name) {
             throw MachineError.of(
                 "RUNTIME_UNSUPPORTED",
                 `runtime '${name}' on this machine is not supported`,
             );
         }
 
-        return runtime;
+        return this.#runtime;
     }
 }

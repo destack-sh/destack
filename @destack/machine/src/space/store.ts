@@ -42,7 +42,7 @@ import workflowPackage from "@destack/workflow/package";
 import { jobServer } from "@destack/workflow/server";
 import { restoreServer, snapshotServer } from "../resource/snapshot.ts";
 import { Binder, ResourceBindingKind } from "../resource/binding.ts";
-import { deploymentServer, instanceServer } from "../deployment/deployment.ts";
+import { deploymentServer, instanceServer } from "../installation/deployment.ts";
 import { type InstallationOptions, installationServer } from "../installation/installation.ts";
 import { InstallationController } from "../installation/controller.ts";
 import { channel, packageObject, release } from "@destack/registry/object";
@@ -56,7 +56,7 @@ import { compileServer } from "../installation/compile.ts";
 import type { SpacePartition, SpacePartitionStart } from "./partition.ts";
 import { handlerMount } from "../installation/handler.ts";
 import type { SocketRegistry } from "./socket.ts";
-import { routeServer } from "../access/route.ts";
+import { routeServer } from "../installation/route.ts";
 
 /** The universe's types a space follows: its row, its machine, its principals and their grants. */
 const SPACE_FOLLOWS = [
@@ -103,12 +103,12 @@ export class SpaceStore {
             directory: start.directory,
             callKey: () => space.callKey(),
             environment: space.machine.environment,
-            events: space.volume.events,
-            ephemeral: space.volume.sockets.storage,
+            events: space.events,
+            ephemeral: space.machine.socketRegistry.storage,
             // keep a socket of each principal's stream, recording a machine leaving with its last one
             connect: (subject) =>
                 linkSocket(
-                    space.volume.sockets,
+                    space.machine.socketRegistry,
                     schema.identifier("space").parse(space.principal.id),
                     subject,
                     () => store,
@@ -133,7 +133,7 @@ export class SpaceStore {
             },
             origin: { package: installationPackage, machineId: space.machine.id },
             configuration: {
-                runtimes: space.machine.runtimes.map((runtime) => runtime.name),
+                runtimes: [space.machine.runtime.name],
                 builtins: Object.fromEntries(
                     [...space.machine.distribution.builtins].map(([packageId, builtin]) => [
                         packageId,
@@ -221,7 +221,7 @@ export class SpaceStore {
         const binder = new Binder(
             providers.objects().map((type) => ResourceBindingKind.of(providers.kind(type), type)),
             bindingKinds,
-            space.machine.storage,
+            space.machine.schema,
         );
         const transfers = this.#transfers(providers);
 
@@ -272,9 +272,7 @@ export class SpaceStore {
                 this.#start.buckets,
                 bucket.implement(bucketServer(this.#start.buckets)),
             ),
-            ...this.#space.volume.providers.filter(
-                (each): each is SpaceProvider => !("connect" in each),
-            ),
+            ...this.#space.providers.filter((each): each is SpaceProvider => !("connect" in each)),
         ];
     }
 
@@ -326,9 +324,9 @@ export class SpaceStore {
                     remote: start.remote,
                     providers,
                     keystore: space.keystore,
-                    runtimes: space.machine.runtimes,
-                    blobs: space.volume.blobs,
-                    storage: space.machine.storage,
+                    runtime: space.machine.runtime,
+                    blobs: space.blobs,
+                    schema: space.machine.schema,
                 }),
                 push: pushMount(space.builds),
                 handler: handlerMount,
@@ -344,7 +342,7 @@ export class SpaceStore {
         const start = this.#start;
         const isPrimary = start.role === "primary";
         const isStandby = start.role === "standby";
-        const providers = space.volume.providers.filter(
+        const providers = space.providers.filter(
             (each): each is SpaceProvider => !("connect" in each),
         );
 
@@ -366,7 +364,7 @@ export class SpaceStore {
             projections: isPrimary
                 ? [
                       SpaceTransfer.projection(transfers, store),
-                      projector.placement(store, space.machine.storage.main),
+                      projector.placement(store, space.machine.schema.main),
                       projector.assignment(start.remote),
                       projector.collaborators(store, start.remote),
                       projector.guests(store),
@@ -378,13 +376,13 @@ export class SpaceStore {
 
     /** Serve a primary's own stack objects, such as its installations and deployments. */
     #objects(providers: ProviderIndex, binder: Binder, transfers: TransferOptions) {
-        // run the space's deployments and this machine's instances of them on its runtimes
+        // run the space's deployments and this machine's instances of them on its runtime
         const space = this.#space;
         const deploying = {
             providers,
             bindingKinds: binder.objects(),
             machine: space.machine.id,
-            runtimes: new Map(space.machine.runtimes.map((runtime) => [runtime.name, runtime])),
+            runtime: space.machine.runtime,
             space,
             trusted: space.machine.distribution.images,
         };
@@ -433,9 +431,9 @@ export class SpaceStore {
         return {
             resources: providers.objects(),
             space,
-            blobs: space.volume.blobs,
+            blobs: space.blobs,
             binder,
-            runtimes: space.machine.runtimes,
+            runtime: space.machine.runtime,
             known: KNOWN_TYPES,
             issuer: space.keystore.issuer(space.database, space.principal.id),
             isEnforcingEntitlements: space.machine.isEnforcingEntitlements,
@@ -453,11 +451,11 @@ export class SpaceStore {
             remote: this.#start.remote,
             source: (source, spaceId) => space.machine.handoff.bind(space.machine)(source, spaceId),
             providers,
-            blobs: space.volume.blobs,
-            storage: space.machine.storage,
+            blobs: space.blobs,
+            schema: space.machine.schema,
             builds: space.builds,
             keystore: space.keystore,
-            runtimes: space.machine.runtimes,
+            runtime: space.machine.runtime,
             flush: async () => {
                 const store = await space.store();
                 await store.events.flush();

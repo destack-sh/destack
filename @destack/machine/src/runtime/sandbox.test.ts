@@ -5,8 +5,8 @@ import { channelFiles } from "@destack/db/channel/socket";
 import { PackageId, Sandbox } from "@destack/package";
 import { ResourceId } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
-import type { InstanceSpec } from "../runtime/runtime.ts";
-import { type BunWorkloadSandboxOptions, BunWorkloadSandbox } from "./sandbox.ts";
+import type { InstanceSpec } from "./runtime.ts";
+import { type WorkloadSandboxOptions, WorkloadSandbox } from "./sandbox.ts";
 
 /** The image of the instance's build, which the test never reads. */
 const IMAGE = Digest.parse("1".repeat(64));
@@ -80,7 +80,7 @@ const spec: InstanceSpec = {
 };
 
 /** What the machine gives the workload's sandbox. */
-const host: BunWorkloadSandboxOptions = {
+const host: WorkloadSandboxOptions = {
     executable: "/usr/local/bin/bun",
     directories: {
         build: "/workers/instance-1",
@@ -97,7 +97,7 @@ const host: BunWorkloadSandboxOptions = {
 
 test("confine a workload", () => {
     const channels = channelFiles("/spaces/space-1/main.db#log", "/run/user/501");
-    expect(new BunWorkloadSandbox(host).options(spec)).toEqual({
+    expect(new WorkloadSandbox(host).options(spec)).toEqual({
         executable: "/usr/local/bin/bun",
         arguments: ["--no-env-file", "/workers/instance-1/bun/workload.js"],
         directory: "/workers/instance-1",
@@ -138,19 +138,19 @@ test("open granted capabilities", async () => {
         { path: "/Users/person/Notes", access: "read" as const },
         { path: "/Users/person/Exports", access: "write" as const },
     ];
-    const options = new BunWorkloadSandbox({
+    const options = new WorkloadSandbox({
         ...host,
         environment: { ...host.environment, BUN_BE_BUN: "0" },
     }).options({ ...spec, sandbox, directories });
     const { files: _files, ...withoutFiles } = sandbox;
-    const withheld = new BunWorkloadSandbox(host).options({
+    const withheld = new WorkloadSandbox(host).options({
         ...spec,
         sandbox: withoutFiles,
         directories,
     });
 
     // ignore the capabilities browsers enforce
-    const browser = new BunWorkloadSandbox(host).options({
+    const browser = new WorkloadSandbox(host).options({
         ...spec,
         sandbox: { camera: {}, "clipboard-read": {} },
     });
@@ -159,7 +159,7 @@ test("open granted capabilities", async () => {
     const lacking = { ...sandbox, run: { commands: ["git", "hg"] } };
     const refused = await refusal(
         Promise.try(() =>
-            new BunWorkloadSandbox(host).options({ ...spec, sandbox: lacking, directories }),
+            new WorkloadSandbox(host).options({ ...spec, sandbox: lacking, directories }),
         ),
     );
 
@@ -201,7 +201,7 @@ test("open granted capabilities", async () => {
             ],
             options.write.slice(0, -1),
         ],
-        browser: new BunWorkloadSandbox(host).options(spec),
+        browser: new WorkloadSandbox(host).options(spec),
         refused: [
             "INTERNAL_SERVER_ERROR",
             "COMMAND_BROKEN",
@@ -215,11 +215,9 @@ test("refuse any-host sandboxes", async () => {
         network: { connect: ["*"] },
     });
 
-    expect(await refusal(() => new BunWorkloadSandbox(host).options({ ...spec, sandbox }))).toEqual(
-        [
-            "BAD_REQUEST",
-            "ABILITY_INVALID",
-            "connect ability is invalid: connecting to any host is not enforced by this machine's sandbox, which allows listed hosts only",
-        ],
-    );
+    expect(await refusal(() => new WorkloadSandbox(host).options({ ...spec, sandbox }))).toEqual([
+        "BAD_REQUEST",
+        "ABILITY_INVALID",
+        "connect ability is invalid: connecting to any host is not enforced by this machine's sandbox, which allows listed hosts only",
+    ]);
 });

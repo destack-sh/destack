@@ -29,7 +29,7 @@ test("serve referenced blobs only", async () => {
     });
 
     // write a blob a snapshot of the space reads, and a stray no row references once its write's lease ends
-    const { blobs } = (await fixture.space).volume;
+    const { blobs } = await fixture.space;
     const write = (text: string) =>
         blobs.write(
             (async function* () {
@@ -66,7 +66,7 @@ test("serve referenced blobs only", async () => {
         return new TextDecoder().decode(Buffer.concat(chunks));
     };
     await fixture.simulation.jump(
-        fixture.simulation.clock.now() + (await fixture.space).volume.blobs.leaseMilliseconds + 1,
+        fixture.simulation.clock.now() + (await fixture.space).blobs.leaseMilliseconds + 1,
     );
     const listed = await fixture.handoff(fixture.as(target.id)).blobs(ids.space);
     const states = await fixture.database

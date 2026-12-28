@@ -14,7 +14,7 @@ import { Account } from "@destack/account/object";
 import type { Directory, Session } from "@destack/account/client";
 import { InstallationError } from "@destack/installation/error";
 import { KNOWN_TYPES } from "@destack/installation/stack";
-import { ENGINE_TYPES } from "../space/storage.ts";
+import { ENGINE_TYPES } from "../space/database.ts";
 import type { BuildKey } from "@destack/installation/object";
 import {
     type Fetch,

@@ -181,15 +181,15 @@ test("stop instances at the fence", async () => {
     // fence the moving space on the machine running it
     const moving = { space: ids.space, scope: ids.account, machine: space.machine.id, epoch: 1 };
     const transfer = await SpaceTransfer.of(
-        (await space.space).volume,
+        await space.space,
         moving,
         UNKNOWN_MACHINE,
-        space.machine.storage,
+        space.machine.schema,
     );
     await transfer.fence(
         {
             providers: new ProviderIndex(space.machine.id, []),
-            runtimes: [runtime],
+            runtime,
             flush: async () => (await (await space.space).store()).events.flush(),
         },
         space.machine.clock.now(),
@@ -340,10 +340,10 @@ test("move again after a cancel", async () => {
 
     // let the target machine destroy the cancelled move's copy once the space no longer moves there
     await target.simulation.until(
-        async () => (await target.machine.storage.list()).length === 0,
+        async () => (await target.machine.listSpaces()).length === 0,
         ABANDON_MILLISECONDS,
     );
-    const abandoned = await target.machine.storage.list();
+    const abandoned = await target.machine.listSpaces();
 
     // move the space afresh to the same target as the owner, and read the installation as the target serves it placed there
     await owner.transfer.create({
@@ -386,7 +386,7 @@ test("collect snapshot blobs", async () => {
     // serve the fixture's space on the machine that stores the snapshots of it
     const fixture = await TestSpace.open({});
     const { database } = fixture;
-    const { blobs } = (await fixture.space).volume;
+    const { blobs } = await fixture.space;
     const start = fixture.machine.clock.now();
 
     // put a blob a taken snapshot references, and a stray blob none references

@@ -1,7 +1,7 @@
 import { installation } from "@destack/installation/object";
 import { testIdentity } from "@destack/object/test";
 import { type ResourceDeclaration } from "@destack/resource";
-import { BunWorkload } from "@destack/object/bun";
+import { ProcessWorkload } from "@destack/object/workload";
 import { MemoryBuild } from "@destack/package/manifest";
 import { eq, TABLE } from "@destack/db";
 import * as accountObject from "@destack/account/object";
@@ -141,8 +141,11 @@ export function visitorBuild(echoRelease: BuildReader, crypto: Crypto): Promise<
 /** Run the echo scenarios' workloads in the test's own process, on a node's clock and network. */
 export function workloads(environment: Environment): ReadonlyMap<string, WorkloadRunnerOptions> {
     return new Map([
-        [echo.id, new BunWorkload(echoWorkload, {}).runner(environment)],
-        [visitor.id, new BunWorkload(visitorWorkload, { peer: peerBinding }).runner(environment)],
+        [echo.id, new ProcessWorkload(echoWorkload, {}).runner(environment)],
+        [
+            visitor.id,
+            new ProcessWorkload(visitorWorkload, { peer: peerBinding }).runner(environment),
+        ],
     ]);
 }
 

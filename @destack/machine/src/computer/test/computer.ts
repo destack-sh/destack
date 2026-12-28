@@ -399,9 +399,7 @@ export class TestComputer implements AsyncDisposable {
             shutdown: () => {},
         });
         stack.defer(() => computer[Symbol.asyncDispose]());
-        listening = present(computer.machine.hibernation, "the computer's sockets").listen(
-            (request) => computer.fetch(request),
-        );
+        listening = computer.machine.sockets.listen((request) => computer.fetch(request));
 
         // publish where local clients call the computer, like its process
         const published: LoopbackEndpoint = {

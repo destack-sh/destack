@@ -10,7 +10,7 @@ import {
 import { Failure } from "@destack/error";
 import { CallError } from "@destack/object";
 import {
-    type HibernationHost,
+    type SocketHost,
     SOCKET_HEADER,
     SOCKET_INSTANCE_HEADER,
     SocketAcceptance,
@@ -27,12 +27,12 @@ export class SocketBridge {
     /** How each bridge signs its client's text frames, by bridge, absent for unsigned frames. */
     readonly #signing = new Map<string, (frame: string) => Promise<string>>();
     /** The host keeping the clients' sockets. */
-    readonly #host: Pick<HibernationHost, "answer">;
+    readonly #host: Pick<SocketHost, "answer">;
     /** The network the sockets open through, and the randomness naming the bridges. */
     readonly #environment: Environment;
 
     /** Bridge sockets kept at a host, opening the other ends through an environment's network. */
-    constructor(host: Pick<HibernationHost, "answer">, environment: Environment) {
+    constructor(host: Pick<SocketHost, "answer">, environment: Environment) {
         this.#host = host;
         this.#environment = environment;
     }

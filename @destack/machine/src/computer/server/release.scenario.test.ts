@@ -5,6 +5,7 @@ import { AccessContext, Caller } from "@destack/access";
 import * as accountObject from "@destack/account/object";
 import { present, schema } from "@destack/schema";
 import { tag } from "@destack/object";
+import { RUNTIMES } from "@destack/package/runtime";
 import { expect, refusal, test } from "@destack/test";
 import { OWNER_EMAIL, TestComputer, TestDistribution } from "../test/index.ts";
 import boardPackage from "../../../tests/fixture/board/src/package.ts";
@@ -228,12 +229,12 @@ test("serve a pinned release after a platform update drops its image, pulling it
     const updated = await computer.restart({ bundle: world.distribution });
     await updated.ready(space);
 
-    // serve the board from the image the updated computer pulled from the forge for its targets
-    const { builds, targets } = updated.machine;
+    // serve the board from the image the updated computer pulled from the forge
+    const { builds } = updated.machine;
     const { instance } = await updated.machine.space(space);
     expect({
         isLayered: builds.layer.image(image) !== undefined,
-        isLoadable: await builds.isLoadable({ kind: "image", digest: image }, targets),
+        isLoadable: await builds.isLoadable({ kind: "image", digest: image }, RUNTIMES),
         isServed: instance.packages.some((each) => each.id === boardPackage.id),
     }).toEqual({ isLayered: false, isLoadable: true, isServed: true });
 });
@@ -266,8 +267,8 @@ test("open a release in its forge's space while another space pulls it", async (
 
     // open the image in the forge's space meanwhile, which waits for the pull it answers itself
     const opening = forge.root(boardPackage.id, image);
-    const { targets, builds } = updated.machine;
-    const isEarly = await builds.isLoadable({ kind: "image", digest: image }, targets);
+    const { builds } = updated.machine;
+    const isEarly = await builds.isLoadable({ kind: "image", digest: image }, RUNTIMES);
     paused.resume();
     const [opened, pulled] = await world.simulation.wait(Promise.all([opening, pulling]));
 

@@ -813,7 +813,7 @@ export function connectPage(
     scope: string,
     options: PageConnection = {},
 ) {
-    const host = present(computer.machine.hibernation, "the computer's sockets");
+    const host = computer.machine.sockets;
 
     return ObjectConnection.open({
         scope,

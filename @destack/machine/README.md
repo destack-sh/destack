@@ -5,7 +5,7 @@ Run a machine: serve the spaces placed on it with their modules (buckets, vaults
 ## Overview
 
 `@destack/machine` is the host of Destack's spaces, like a kubelet that also stores their data and routes their calls.
-You run one machine on each computer, server or Cloudflare account, and the machine serves the spaces placed on it.
+You run one machine on each computer or server, and the machine serves the spaces placed on it.
 
 1. **Machines**: serve the spaces placed on a host with a `Machine`.
 2. **Spaces**: run the installations of a placed `SpacePartition`, with every call through its `Gateway`.
@@ -32,8 +32,7 @@ export async function serve(machine: Machine, spaceId: Identifier<"space">, requ
 
 ### Machines
 
-Every host runs one `Machine`: a person's computer, a server, or Cloudflare.
-On Cloudflare, a `PartitionObject` runs each partition.
+Every host runs one `Machine`: a person's computer or a server.
 
 ```ts
 import type { Machine } from "@destack/machine";
@@ -222,11 +221,10 @@ A `Machine` also stores the data of its spaces and routes their calls, so one ma
 
 | Kubernetes                 | `@destack/machine` | Difference                                        |
 | -------------------------- | ------------------ | ------------------------------------------------- |
-| node                       | `Machine`          | also a person's computer, or Cloudflare           |
+| node                       | `Machine`          | also a person's computer                          |
 | pod                        | `SpacePartition`   | every installation of a space, in one process     |
 | binding of a pod to a node | `assignment`       |                                                   |
 | node registration          | `Machine.enroll`   | under an account, with a new key                  |
 | `kubectl drain`            | `Machine.drain`    | closes the spaces instead of moving them          |
 | readiness probe            | `/readyz`          | ready once every installation serves its revision |
-| persistent volume          | `SpaceStorage`     |                                                   |
 | Service and ingress        | `Gateway`          | routes by the `Destack-Version` header            |

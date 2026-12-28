@@ -3,7 +3,6 @@ import { ObjectError } from "@destack/object/error";
 import { MachineError } from "../error/index.ts";
 import type { Health } from "@destack/object/server";
 import type { Identifier } from "@destack/schema";
-import type { SpaceStorage } from "./storage.ts";
 
 /** Minimal placement fields a partition host reads during sync. */
 export interface HostedPlacement {
@@ -13,12 +12,12 @@ export interface HostedPlacement {
     readonly target?: { readonly id: Identifier<"machine"> } | null;
 }
 
-/** How a SpacePartitionHost activates and retains partitions. */
+/** How a SpaceHost activates and retains partitions. */
 export type ActivationPolicy =
     | { readonly kind: "eager" }
     | { readonly kind: "on-demand"; readonly idleMilliseconds: number };
 
-/** Default idle window before an on-demand Bun partition is evicted. */
+/** Default idle window before an on-demand partition is evicted. */
 export const DEFAULT_IDLE_MILLISECONDS = 300_000;
 
 /** Minimal lifecycle contract of an active hosted space partition. */
@@ -37,14 +36,14 @@ export interface HostedPartition {
     readonly destroy: () => Promise<void>;
 }
 
-/** Options for constructing a SpacePartitionHost. */
-export interface SpacePartitionHostOptions<Partition extends HostedPartition> {
+/** Options for constructing a SpaceHost. */
+export interface SpaceHostOptions<Partition extends HostedPartition> {
     /** The hosting machine identifier. */
     readonly machineId: Identifier<"machine">;
     /** The machine's health gate. */
     readonly health: Health;
-    /** The machine's space storage. */
-    readonly storage: Pick<SpaceStorage, "list">;
+    /** List the spaces whose databases the machine keeps. */
+    readonly list: () => Promise<readonly Identifier<"space">[]>;
     /** Activation policy: eager (always-on) or on-demand (scale-to-zero). */
     readonly policy: ActivationPolicy;
     /** Open a partition on demand, which the host then starts. */
@@ -59,8 +58,8 @@ export interface SpacePartitionHostOptions<Partition extends HostedPartition> {
     readonly now: () => number;
 }
 
-/** Manages active space partitions on a Bun machine with composable activation. */
-export class SpacePartitionHost<Partition extends HostedPartition> {
+/** Manages active space partitions on a machine with composable activation. */
+export class SpaceHost<Partition extends HostedPartition> {
     /** The activation policy. */
     readonly policy: ActivationPolicy;
     /** Active or starting partitions by space identifier. */
@@ -74,10 +73,10 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
     /** Callbacks awaiting a space's activation, by space identifier. */
     readonly #waiters = new Map<Identifier<"space">, Set<() => void>>();
     /** Host options. */
-    readonly #options: SpacePartitionHostOptions<Partition>;
+    readonly #options: SpaceHostOptions<Partition>;
 
     /** Create a partition host with the given activation policy. */
-    constructor(options: SpacePartitionHostOptions<Partition>) {
+    constructor(options: SpaceHostOptions<Partition>) {
         this.#options = options;
         this.policy = options.policy;
     }
@@ -211,7 +210,7 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
         // prune retained builds for removed volumes on first transition to up
         const stored: Identifier<"space">[] = [];
         if (isFirstUp) {
-            stored.push(...(await this.#options.storage.list()));
+            stored.push(...(await this.#options.list()));
             await this.#options.prune(stored);
         }
 

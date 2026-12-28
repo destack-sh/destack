@@ -13,7 +13,7 @@ import { MAIN_DATABASE } from "@destack/installation/declare";
 import { JWS_ALGORITHMS, Jwks, Jwt } from "@destack/identity";
 import { join } from "node:path";
 import { ObjectDescription } from "@destack/object";
-import { ReleaseTypes, SpaceStorage, SpaceTransfer } from "../index.ts";
+import { ReleaseTypes, SpaceTransfer } from "../index.ts";
 import { note } from "../test/schema.ts";
 import { fixtureBuild, ids, insertState, TestSpace } from "../test/index.ts";
 import * as object from "@destack/installation/object";
@@ -199,10 +199,10 @@ test("move a space and back", async () => {
     );
     expect(refused).toEqual([]);
 
-    // let the source machine destroy the space it left: its volume, database files and blobs
+    // let the source machine destroy the space it left: its database files and blobs
     await sourceMachine.simulation.idle();
     const removed = {
-        isVolumeKept: (await sourceMachine.machine.storage.list()).includes(ids.space),
+        isVolumeKept: (await sourceMachine.machine.listSpaces()).includes(ids.space),
         databases: await world.files.exists(join(sourceDatabases, ids.space)),
         blobs: await world.files.exists(join(sourceMachine.files, "blobs", ids.space)),
     };
@@ -281,7 +281,7 @@ test("move a space and back", async () => {
         await target.simulation.idle();
     };
     await rewrite(sourceMachine.machine.id, 1);
-    const isRetained = (await target.machine.storage.list()).includes(ids.space);
+    const isRetained = (await target.machine.listSpaces()).includes(ids.space);
     await rewrite(targetId, 2);
     expect(isRetained).toBe(true);
 
@@ -389,8 +389,13 @@ test("move a space's tables", async () => {
     await using fixture = await TestSpace.open();
     const { database } = fixture;
     const moving = { space: ids.space, scope: ids.account, machine: fixture.machine.id, epoch: 1 };
-    const { storage } = fixture.machine;
-    const steps = await SpaceTransfer.of(await fixture.store(), moving, UNKNOWN_MACHINE, storage);
+    const { schema: spaceSchema } = fixture.machine;
+    const steps = await SpaceTransfer.of(
+        await fixture.store(),
+        moving,
+        UNKNOWN_MACHINE,
+        spaceSchema,
+    );
 
     // move the transfer table first and each other scoped table once
     const first = steps.space.tables.map((table) => table[TABLE].sqlName);
@@ -457,7 +462,7 @@ test("move a space's tables", async () => {
         protocols: [],
         types: [ObjectDescription.of(note)],
     });
-    const digest = await (await fixture.space).volume.blobs.writeJson(notes);
+    const digest = await (await fixture.space).blobs.writeJson(notes);
     const main = and(
         eq(object.database.table.scope, ids.space),
         eq(object.database.table.name, MAIN_DATABASE),
@@ -477,27 +482,21 @@ test("move a space's tables", async () => {
     await insertState(database, provisioned, digest, "applied", fixture.simulation.clock.now());
 
     // plan the move with the notes and the space's tables
-    const states = (await SpaceTransfer.main((await fixture.space).volume, ids.space))?.states;
+    const states = (await SpaceTransfer.main(await fixture.space, ids.space))?.states;
     const moved = names(
-        await SpaceTransfer.of(
-            (await fixture.space).volume,
-            moving,
-            UNKNOWN_MACHINE,
-            storage,
-            states,
-        ),
+        await SpaceTransfer.of(await fixture.space, moving, UNKNOWN_MACHINE, spaceSchema, states),
     );
     const own = names(
-        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE, storage, []),
+        await SpaceTransfer.of(await fixture.space, moving, UNKNOWN_MACHINE, spaceSchema, []),
     );
 
     // plan the move with a package implementing a protocol whose tables the space replicates
     const implementing = { ...notes, protocols: [accountPackage.id] };
-    const replicas = SpaceStorage.describe(storage, implementing).tables.sqlite.filter(
-        (state) => state.isReplicated,
-    );
+    const replicas = spaceSchema
+        .describe(implementing)
+        .tables.sqlite.filter((state) => state.isReplicated);
     const replicated = names(
-        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE, storage, [
+        await SpaceTransfer.of(await fixture.space, moving, UNKNOWN_MACHINE, spaceSchema, [
             implementing,
         ]),
     );
@@ -510,9 +509,9 @@ test("move a space's tables", async () => {
                 .set({ status: "pending" })
                 .where(eq(object.databaseState.table.state, digest)),
     );
-    const waiting = (await SpaceTransfer.main((await fixture.space).volume, ids.space))?.states;
+    const waiting = (await SpaceTransfer.main(await fixture.space, ids.space))?.states;
     const pending = names(
-        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE, storage),
+        await SpaceTransfer.of(await fixture.space, moving, UNKNOWN_MACHINE, spaceSchema),
     );
 
     // expect the space's tables before the notes

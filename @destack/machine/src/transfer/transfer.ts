@@ -1,4 +1,4 @@
-import { ReleaseTypes, SpaceStorage } from "../space/storage.ts";
+import { ReleaseTypes, type SpaceDatabase } from "../space/database.ts";
 import { abortable, waitAborted } from "@destack/environment";
 import {
     and,
@@ -42,7 +42,7 @@ import { RequestId, type Call, Scope, Subject } from "@destack/sync";
 import { Replica } from "@destack/sync/dataflow";
 import { placement, Placement, type space } from "@destack/account/object";
 import { TransferReplica } from "./replica.ts";
-import { stopInstances } from "../deployment/deployment.ts";
+import { stopInstances } from "../installation/deployment.ts";
 import {
     machineBound,
     type HandoffOptions,
@@ -94,14 +94,14 @@ export interface TransferOptions {
     readonly providers: ProviderIndex;
     /** The space's blobs, which snapshots and restores write into. */
     readonly blobs: BlobStore;
-    /** The storage of the spaces. */
-    readonly storage: SpaceStorage;
+    /** The schema of the spaces. */
+    readonly schema: SpaceDatabase;
     /** The space's builds, reading through to its machine's builds. */
     readonly builds: BuildStore;
     /** The keystore of the machine's spaces. */
     readonly keystore: IdentityKeystore;
-    /** The runtimes running the spaces' instances. */
-    readonly runtimes: readonly Runtime[];
+    /** The runtime running the spaces' instances. */
+    readonly runtime: Runtime;
     /** Flush the space's events still in its log into segments, which a move takes alone. */
     readonly flush: () => Promise<void>;
 }
@@ -224,7 +224,7 @@ export function transferServer(options: TransferOptions): ObjectServer<typeof tr
                         { database: context.database, blobs: options.blobs },
                         prepared,
                         record.target.id,
-                        options.storage,
+                        options.schema,
                     );
                     await cancelled.lift(options.providers);
                 },
@@ -381,13 +381,13 @@ export class SpaceTransfer {
         space: TransferSpace,
         placed: Placement,
         target: Identifier<"machine">,
-        storage: SpaceStorage,
+        spaceSchema: SpaceDatabase,
         states?: readonly ReleaseTypes[],
     ): Promise<SpaceTransfer> {
         // move the tables the states have of their own, leaving the ones they only replicate
         const main = states ?? (await SpaceTransfer.main(space, placed.space))?.states ?? [];
-        const described = main.map((each) => SpaceStorage.describe(storage, each));
-        const declared = SpaceStorage.tables(storage, described, space.database);
+        const described = main.map((each) => spaceSchema.describe(each));
+        const declared = spaceSchema.tables(described, space.database);
         const moved = SpaceTransfer.owned(space.database, declared);
 
         return new SpaceTransfer({
@@ -425,12 +425,12 @@ export class SpaceTransfer {
         database: DatabaseConnection,
         space: Identifier<"space">,
         id: ResourceId,
-        storage: SpaceStorage,
+        spaceSchema: SpaceDatabase,
         states: readonly ReleaseTypes[],
     ): Promise<void> {
         // describe the tables, then migrate and declare them
-        const described = states.map((each) => SpaceStorage.describe(storage, each));
-        const declared = SpaceStorage.tables(storage, described, database);
+        const described = states.map((each) => spaceSchema.describe(each));
+        const declared = spaceSchema.tables(described, database);
         const plan = await DatabaseHandle.plan(database, declared, id);
         await database.apply(plan, id, space);
         database.state.declare(DatabaseHandle.tables(declared));
@@ -449,7 +449,7 @@ export class SpaceTransfer {
 
     /** Plan the steps of a transfer while its source still serves its space. */
     static plan(
-        options: Pick<HandoffOptions, "database" | "blobs" | "storage">,
+        options: Pick<HandoffOptions, "database" | "blobs" | "schema">,
         record: Transfer,
     ): Promise<SpaceTransfer> {
         // plan the transfer in its span
@@ -472,7 +472,7 @@ export class SpaceTransfer {
                           ),
                       );
 
-            return SpaceTransfer.of(options, located, record.target.id, options.storage, states);
+            return SpaceTransfer.of(options, located, record.target.id, options.schema, states);
         });
     }
 
@@ -547,7 +547,7 @@ export class SpaceTransfer {
 
     /** Fence the space against writes unless fenced already, then its resources. */
     fence(
-        options: Pick<TransferOptions, "providers" | "runtimes" | "flush">,
+        options: Pick<TransferOptions, "providers" | "runtime" | "flush">,
         now: number,
     ): Promise<Fence> {
         // fence the space in its span
@@ -1142,9 +1142,9 @@ export class SpaceTransfer {
         });
     }
 
-    /** Stop the space's instances on this machine's runtimes, whatever their records say. */
-    async #stop(options: Pick<HandoffOptions, "runtimes">): Promise<void> {
-        await stopInstances(this.space.database, this.spaceId, options.runtimes);
+    /** Stop the space's instances on this machine's runtime, whatever their records say. */
+    async #stop(options: Pick<HandoffOptions, "runtime">): Promise<void> {
+        await stopInstances(this.space.database, this.spaceId, options.runtime);
     }
 
     /** Match the spaces a machine took over and fenced toward itself. */
@@ -1157,7 +1157,7 @@ export class SpaceTransfer {
         space: TransferSpace,
         spaceId: Identifier<"space">,
         machine: Identifier<"machine">,
-        storage: SpaceStorage,
+        spaceSchema: SpaceDatabase,
     ): Promise<SpaceTransfer | undefined> {
         // read the latest move here of the space fenced toward this machine
         const condition = SpaceTransfer.fenced(machine);
@@ -1190,7 +1190,7 @@ export class SpaceTransfer {
             epoch: latest.epoch,
         };
 
-        return SpaceTransfer.of(space, served, machine, storage);
+        return SpaceTransfer.of(space, served, machine, spaceSchema);
     }
 
     /** Receive one space moving to this machine. */
@@ -1202,7 +1202,7 @@ export class SpaceTransfer {
     ): Promise<void> {
         // find whether this machine replicates the space still or an earlier attempt took it over at this epoch
         const { database } = store;
-        const move = await SpaceTransfer.of(store, moving, options.machine, options.storage);
+        const move = await SpaceTransfer.of(store, moving, options.machine, options.schema);
         const [replicated] = await database
             .select({ id: Scope.table.scope })
             .from(Scope.table)
@@ -1218,7 +1218,7 @@ export class SpaceTransfer {
                 store,
                 move.spaceId,
                 options.machine,
-                options.storage,
+                options.schema,
             );
             if (earlier === undefined) {
                 throw new TypeError(
@@ -1243,7 +1243,7 @@ export class SpaceTransfer {
                     database,
                     move.spaceId,
                     main.id,
-                    options.storage,
+                    options.schema,
                     states,
                 );
             }
@@ -1251,7 +1251,7 @@ export class SpaceTransfer {
                 store,
                 moving,
                 options.machine,
-                options.storage,
+                options.schema,
                 states,
             );
 
@@ -1324,7 +1324,7 @@ export class SpaceTransfer {
                     .where(eq(placement.table.spaceId, spaceId));
                 const move =
                     row?.machine === machine
-                        ? await SpaceTransfer.latest(store, spaceId, machine, options.storage)
+                        ? await SpaceTransfer.latest(store, spaceId, machine, options.schema)
                         : undefined;
                 await move?.place(options, database, store.environment);
             },

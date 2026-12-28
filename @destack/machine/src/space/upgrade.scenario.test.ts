@@ -281,17 +281,17 @@ test("open a space whose app keeps earlier copies of the engine's types", async 
     // add the types an earlier engine wrote beside the app's own to its state
     const { fixture, build, server, id } = await openBoard();
     await using _ = fixture;
-    const { volume } = await fixture.space;
+    const { blobs } = await fixture.space;
     const { database } = fixture;
     const main = await Database.main(database.snapshot(), fixture.id);
     const digests = ResourceState.applied(await Database.states(database.snapshot(), main));
     const copied: string[] = [];
     for (const digest of digests) {
-        const state = await volume.blobs.readJson(digest, ReleaseTypes);
+        const state = await blobs.readJson(digest, ReleaseTypes);
         if (state.packageId === BOARD.id) {
             const earlier = [source, connection, loan].map(earlierType);
             const types = [...state.types, ...earlier];
-            const written = await volume.blobs.writeJson(ReleaseTypes.parse({ ...state, types }));
+            const written = await blobs.writeJson(ReleaseTypes.parse({ ...state, types }));
             const { table } = databaseState;
             await database.transaction(async (transaction) => {
                 await transaction

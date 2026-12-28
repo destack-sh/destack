@@ -67,12 +67,11 @@ async function openJotter(serve?: ConstructorParameters<typeof TestRuntime>[0]["
     // run the space's instances on one test runtime
     let recording: TestRuntime | undefined;
     const space = await TestSpace.open({
-        runtimes: (machine) => [
+        runtime: (machine) =>
             (recording ??= new TestRuntime({
                 ...machine,
                 ...(serve === undefined ? {} : { serve }),
             })),
-        ],
     });
     const runtime = present(recording, "the space's runtime");
     const gateway = async () => await (await space.space).gateway();
@@ -635,7 +634,7 @@ test("lease a connection's key", async () => {
     const upstream: [string, string | null, string | null, string | null][] = [];
     let runtime: TestRuntime | undefined;
     const space = await TestSpace.open({
-        runtimes: (machine) => [(runtime ??= new TestRuntime(machine))],
+        runtime: (machine) => (runtime ??= new TestRuntime(machine)),
     });
     space.simulation.network.server("github").http({
         hostname: "api.github.test",

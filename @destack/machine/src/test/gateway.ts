@@ -1,4 +1,3 @@
-import { present } from "@destack/schema";
 import type { Listener } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import type { Machine } from "../machine/machine.ts";
@@ -35,7 +34,7 @@ export class TestGateway {
 
         // listen at the machine's origin on its node, handing each request to the machine and keeping its sockets
         const origin = new URL(machine.origin);
-        const host = present(machine.hibernation, "the machine's sockets");
+        const host = machine.sockets;
         const listener = this.#simulation.network.server(machine.id).http({
             hostname: origin.hostname,
             port: Number(origin.port || (origin.protocol === "https:" ? HTTPS_PORT : HTTP_PORT)),

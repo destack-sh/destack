@@ -1,6 +1,6 @@
 import type { Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
-import type { ServerRuntime } from "@destack/package/runtime";
+import * as packageRuntime from "@destack/package/runtime";
 import { TelemetryScope, type UpDownCounter } from "@destack/telemetry";
 import type { Random } from "@destack/environment";
 import { type Authentication, CALLER_HEADER, Caller } from "@destack/access";
@@ -33,14 +33,6 @@ import { MachineError } from "../error/index.ts";
 /** The bytes of an instance's or a call's secret: 256 bits, beyond guessing. */
 export const SECRET_BYTES = 32;
 
-/** What each runtime grants its workloads. */
-export const RUNTIME_SUPPORT: Readonly<
-    Record<ServerRuntime, { readonly hasFilesystem: boolean; readonly hasCertificates: boolean }>
-> = {
-    bun: { hasFilesystem: true, hasCertificates: true },
-    workerd: { hasFilesystem: false, hasCertificates: false },
-};
-
 /** How an instance's workload ended unasked: its exit code, its signal, or a failure. */
 export type InstanceExit =
     | { readonly code: number }
@@ -69,7 +61,7 @@ export const InstanceExit = {
 /** The instances a machine runs on one server runtime. */
 export interface Runtime {
     /** The runtime, such as bun, or the machine's process. */
-    readonly name: ServerRuntime;
+    readonly name: packageRuntime.Runtime;
     /** Start an instance's workload unless it serves, and resolve once it serves. */
     readonly start: (spec: InstanceSpec) => Promise<void>;
 

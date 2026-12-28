@@ -11,7 +11,7 @@ import {
 } from "@destack/object";
 import { BucketKind } from "@destack/bucket/declare";
 import { DatabaseKind, eq, isNotNull, sql, Table } from "@destack/db";
-import { ReleaseTypes } from "../space/storage.ts";
+import { ReleaseTypes } from "../space/database.ts";
 import { SpaceStore } from "../space/store.ts";
 import { SpacePartition } from "../space/partition.ts";
 import { Sandbox, type DirectoryGrant, PackageVersion } from "@destack/package";
@@ -142,7 +142,7 @@ test("retain an uninstalled app's tables", async () => {
         present(revision, "the deployed revision").states["main"],
         "main's state",
     );
-    const bound = await (await fixture.space).volume.blobs.readJson(required, ReleaseTypes);
+    const bound = await (await fixture.space).blobs.readJson(required, ReleaseTypes);
     expect({
         main: [applied.name, applied.ownerId, causeOf(object.database, applied).reason],
         types: bound.types.map((type) => type.name),
@@ -421,7 +421,7 @@ test("serve again after a restart", async () => {
         scheduler: fixture.environment.scheduler,
         builds: await fixture.builds(),
     });
-    await fixture.restart({ runtimes: () => [after] });
+    await fixture.restart({ runtime: () => after });
     await fixture.simulation.idle();
     const restarted = await readInstalled(database, notes.id);
     const recorded = await instances(fixture);
@@ -457,7 +457,7 @@ test("open a space while an app's start never ends", async () => {
         scheduler: fixture.environment.scheduler,
         builds: await fixture.builds(),
     });
-    await fixture.restart({ runtimes: () => [stalled] });
+    await fixture.restart({ runtime: () => stalled });
 
     // answer the owner's calls while the start of notes still runs
     const listed = await installations(fixture).findMany({ scope: ids.space });
@@ -924,23 +924,6 @@ test("replace a running deployment", async () => {
     });
 });
 
-test("redeploy on runtime change", async () => {
-    // deploy notes on a machine running workerd
-    const { fixture } = await openSpace(TestRuntime, { runtimes: ["workerd"] });
-    await installNotes(fixture);
-    await fixture.simulation.idle();
-
-    // serve it on a bun machine a millisecond later to replace and retire the workerd deployment
-    await fixture.simulation.sleep(1);
-    await fixture.restart({ runtimes: (machine) => [new TestRuntime(machine)] });
-    await fixture.simulation.idle();
-    const deployed = await deployments(fixture);
-    expect(deployed.map((entry) => [entry.output, entry.runtime, entry.status])).toEqual([
-        ["worker", "workerd", "retired"],
-        ["server", "bun", "active"],
-    ]);
-});
-
 test("redeploy on binding change", async () => {
     // deploy notes with the bucket it owns for its files
     const { fixture } = await openSpace(TestRuntime);
@@ -987,7 +970,7 @@ test("redeploy on binding change", async () => {
 
 test("refuse a build without outputs", async () => {
     // install notes with its workload only in a bun output
-    const { fixture } = await openSpace(TestRuntime, { runtimes: ["workerd"] });
+    const { fixture } = await openSpace(TestRuntime, { runtime: "browser" });
     const { database } = fixture;
     const notes = await installNotes(
         fixture,
@@ -995,8 +978,8 @@ test("refuse a build without outputs", async () => {
         await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto),
     );
 
-    // refuse deploying it on a workerd machine
-    const message = "workloads main have no output on workerd";
+    // refuse deploying it on a machine without that output's runtime
+    const message = "workloads main have no output on browser";
     await fixture.simulation.idle();
     const refused = single(fixture.takeRefusals());
     const installed = await readInstalled(database, notes.id);
@@ -1334,27 +1317,6 @@ test("run workloads with their capabilities", async () => {
     });
 });
 
-test("fail files on workerd", async () => {
-    // deploy notes requiring files on a machine running workerd only
-    const { fixture } = await openSpace(TestRuntime, { runtimes: ["workerd"] });
-    const files = Sandbox.parse({ files: { access: "read" } });
-    await installNotes(
-        fixture,
-        ids.notes,
-        await notesBuild([main, requesting({}, files)], fixture.environment.crypto),
-    );
-    await fixture.simulation.idle();
-
-    // record the refusal on the instance
-    await fixture.simulation.idle();
-    const [recorded] = await instances(fixture);
-    expect([recorded?.status, recorded?.reason, recorded?.message]).toEqual([
-        "failed",
-        "StartFailed",
-        "filesystem ability is invalid: missing filesystem in the 'workerd' runtime",
-    ]);
-});
-
 test("bind once addressed", async () => {
     // install notes calling the tasks installation besides its main database bound to a provisioned database
     const { fixture, runtime } = await openSpace(TestRuntime);
@@ -1490,12 +1452,6 @@ test("start the handler of a first install with its first request, an update's a
         const outputs = fixtureOutputs({
             server: {
                 runtime: "bun",
-                emit: true,
-                workloads: { handler: handlerWorkload },
-                views: {},
-            },
-            worker: {
-                runtime: "workerd",
                 emit: true,
                 workloads: { handler: handlerWorkload },
                 views: {},

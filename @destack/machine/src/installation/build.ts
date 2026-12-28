@@ -10,6 +10,7 @@ import {
     type ResultOf,
 } from "@destack/object";
 import { ObjectError } from "@destack/object/error";
+import { RUNTIMES } from "@destack/package/runtime";
 import { account, Space, AccountReference } from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
 import { GRANT_DETAIL, type ConsentRequest } from "@destack/account/authentication";
@@ -143,10 +144,9 @@ export function buildServer(options: BuildOptions): ObjectServer<typeof build> {
                     // record a release the space already holds
                     if (source.kind === "release") {
                         const { image } = source;
-                        const { targets } = options.space.machine;
                         const store = await options.space.builds.storeOf(
                             { kind: "image", digest: image },
-                            targets,
+                            RUNTIMES,
                         );
                         // refuse a release the space does not hold yet
                         if (store === undefined) {

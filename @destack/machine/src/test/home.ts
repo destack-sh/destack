@@ -6,7 +6,7 @@ import forgePackage from "@destack/forge/package";
 import forgeServer from "@destack/forge/server";
 import type { ObjectType } from "@destack/object";
 import { claim, space } from "@destack/account/object";
-import { LocalGitStorage, localGitProvider } from "@destack/git/local";
+import { GitStorage, gitProvider } from "@destack/git/host";
 import { testBuild } from "@destack/object/test";
 import { gitStorage } from "@destack/installation/object";
 import { testHost } from "@destack/test/host";
@@ -52,7 +52,7 @@ export const FORGE_HOME_OPTIONS = {
     // replicate the connections the forge follows as its installation, beside its names and callers
     follows: FORGE_FOLLOWS,
     resources: (directory: string, environment: Environment<"files" | "process" | "host">) => ({
-        providers: [localGitProvider(directory, gitStorage, environment)],
-        connectors: [LocalGitStorage.connector(directory, environment)],
+        providers: [gitProvider(directory, gitStorage, environment)],
+        connectors: [GitStorage.connector(directory, environment)],
     }),
 } satisfies TestSpaceOptions;

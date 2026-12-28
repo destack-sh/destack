@@ -31,7 +31,7 @@ import { Space, space } from "@destack/account/object";
 import { ResourceId } from "@destack/resource";
 import { and, eq, isNull, now, or, Condition, type Relation, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { PackageError, type PackageId, type Kind, type Provisioning } from "@destack/package";
+import { type PackageId, type Kind, type Provisioning } from "@destack/package";
 import {
     type Digest,
     nth,
@@ -47,7 +47,6 @@ import { Failure } from "@destack/error";
 import {
     InstanceExit,
     type InstanceSpec,
-    RUNTIME_SUPPORT,
     type Runtime,
     type WorkloadInstallation,
     type WorkloadResource,
@@ -84,12 +83,12 @@ const RESTART = RetryPolicy.of({ maximumInterval: 60_000 });
 /** How long an instance runs before its restarts reset: ten minutes, as Kubernetes waits. */
 const STABLE_MILLISECONDS = 600_000;
 
-/** What a machine runs deployments with: its identity, its runtimes and its builds. */
+/** What a machine runs deployments with: its identity, its runtime and its builds. */
 export interface DeploymentOptions {
     /** The machine serving the spaces. */
     readonly machine: Identifier<"machine">;
-    /** The runtimes running the instances, by server runtime. */
-    readonly runtimes: ReadonlyMap<string, Runtime>;
+    /** The runtime running the instances. */
+    readonly runtime: Runtime;
     /** The space whose builds are read, through to its machine's builds and forges. */
     readonly space: RevisionOptions["space"];
     /** The providers of the machine's resource kinds, with the object each kind's resources are. */
@@ -269,11 +268,11 @@ export function instanceServer(options: DeploymentOptions): ObjectServer<typeof 
     };
 }
 
-/** Stop a space's instances on the runtimes running them, the given installations' last. */
+/** Stop a space's instances on the runtime running them, the given installations' last. */
 export async function stopInstances(
     database: DatabaseConnection,
     spaceId: Identifier<"space">,
-    runtimes: readonly Runtime[],
+    runtime: Runtime,
     last: ReadonlySet<Identifier<"installation">> = new Set(),
 ): Promise<void> {
     // read the space's instances with their runtimes, whatever their records say
@@ -292,8 +291,9 @@ export async function stopInstances(
     const second = instances.filter((running) => last.has(running.installationId));
     for (const running of [...first, ...second]) {
         // stop it, aborting a start in progress, which leaves one not running as it is
-        const runtime = runtimes.find((entry) => entry.name === running.runtime);
-        await runtime?.stop(running.id);
+        if (runtime.name === running.runtime) {
+            await runtime.stop(running.id);
+        }
     }
 }
 
@@ -352,7 +352,7 @@ class DeploymentReconciler {
     /** Run the instance of an active deployment, and stop the instances of one no longer active. */
     async reconcile(): Promise<void> {
         // leave an active deployment on a runtime this machine lacks
-        const isRunnable = this.#options.runtimes.has(this.#current.runtime);
+        const isRunnable = this.#options.runtime.name === this.#current.runtime;
         if (this.#current.status === "active" && !isRunnable) {
             return;
         }
@@ -554,7 +554,7 @@ class InstanceReconciler {
     ): Promise<InstanceReconciler | undefined> {
         // read the deployment, leaving one inactive or on a runtime this machine lacks
         const current = await readServed(id, reconciliation.database, options);
-        const isRunnable = current?.status === "active" && options.runtimes.has(current.runtime);
+        const isRunnable = current?.status === "active" && options.runtime.name === current.runtime;
 
         return current === undefined || !isRunnable
             ? undefined
@@ -659,7 +659,7 @@ class InstanceReconciler {
         // describe the start, recording a start it refuses
         let spec: InstanceSpec;
         try {
-            spec = await this.#spec(recorded, installed, built.image, bindings, resources, running);
+            spec = await this.#spec(recorded, installed, built.image, bindings, resources);
         } catch (error) {
             const { message } = Failure.of(error);
             await this.#recordFailure(recorded, restarts, message, "StartFailed");
@@ -754,13 +754,9 @@ class InstanceReconciler {
         image: Digest,
         bindings: readonly Binding[],
         resources: readonly BoundResource[],
-        running: Runtime,
     ): Promise<InstanceSpec> {
-        // refuse what the runtime cannot grant
-        const current = this.#current;
-        this.#refuseUnsupported(running);
-
         // start the workload as its installation, by its name, with its bindings
+        const current = this.#current;
         const reader = await this.#options.space.root(installed.packageId, image);
 
         return {
@@ -802,20 +798,6 @@ class InstanceReconciler {
         return description.resources.some(
             (used) => used.packageId === resource.packageId && used.name === resource.name,
         );
-    }
-
-    /** Refuse files on a runtime without a filesystem. */
-    #refuseUnsupported(running: Runtime): void {
-        // refuse files on a runtime without a filesystem to grant
-        const current = this.#current;
-        const granted = RUNTIME_SUPPORT[running.name];
-        if (current.description.sandbox.files !== undefined && !granted.hasFilesystem) {
-            throw PackageError.of(
-                "ABILITY_INVALID",
-                `filesystem ability is invalid: missing filesystem in the '${current.runtime}' runtime`,
-                { data: { ability: "files" } },
-            );
-        }
     }
 
     /** Read the bound resources of each kind the providers serve, by the bindings' targets. */
@@ -1086,15 +1068,14 @@ async function readServed(
 
 /** Find the runtime a deployment runs on, refusing one this machine does not run. */
 function runtimeOf(current: Deployment, options: DeploymentOptions): Runtime {
-    const running = options.runtimes.get(current.runtime);
-    if (running === undefined) {
+    if (options.runtime.name !== current.runtime) {
         throw InstallationError.of(
             "INSTALLATION_BLOCKED",
             `cannot start the installation: missing '${current.runtime}' runtime`,
         );
     }
 
-    return running;
+    return options.runtime;
 }
 
 /** Read the revisions a space's available deployments run. */

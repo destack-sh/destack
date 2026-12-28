@@ -5,7 +5,7 @@ import { ObjectConnection, type TextDocument, ObjectCollection } from "@destack/
 import { DeviceReplica } from "@destack/object/device";
 import { PlacementEndpoint, space } from "@destack/account/object";
 import type { DatabaseConnection } from "@destack/db/database";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { TaskGroup, type Environment } from "@destack/environment";
 import { ObjectType, PackageMount, relationship, role, SpaceMount } from "@destack/object";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";

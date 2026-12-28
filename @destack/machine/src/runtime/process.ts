@@ -17,17 +17,17 @@ import {
     type WorkloadTelemetry,
     type RunImport,
 } from "@destack/object/workload";
-import type { BunWorkload } from "@destack/object/bun";
+import type { ProcessWorkload } from "@destack/object/workload";
 import {
     type InstanceExit,
     InstanceSpec,
     InstanceRegistry,
     type Runtime,
     WorkloadRequest,
-} from "../runtime/runtime.ts";
-import { ExportRun } from "../runtime/run.ts";
+} from "./runtime.ts";
+import { ExportRun } from "./run.ts";
 import { Failure } from "@destack/error";
-import { type BunInstanceLayout, BunWorkloadSandbox } from "./sandbox.ts";
+import { type InstanceLayout, WorkloadSandbox } from "./sandbox.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 
@@ -104,10 +104,10 @@ const RunLine = schema.union([
 ]);
 
 /** The workload a Bun build's entry exports, which a runtime starts in this process. */
-type HostedWorkload = Pick<BunWorkload, "start">;
+type HostedWorkload = Pick<ProcessWorkload, "start">;
 
 /** How a runtime isolates its runners: in sandboxed processes, or in this process. */
-export type BunIsolation = "sandbox" | "host";
+export type Isolation = "sandbox" | "host";
 
 /** A runner of one instance. */
 interface Runner {
@@ -122,7 +122,7 @@ interface Runner {
 }
 
 /** Run instances on Bun on this machine, each sandboxed or in this process. */
-export class BunRuntime implements Runtime {
+export class ProcessRuntime implements Runtime {
     /** The server runtime. */
     readonly name = BUN_RUNTIME;
     /** The directory of each instance's files. */
@@ -155,7 +155,7 @@ export class BunRuntime implements Runtime {
     /** The host the runners run on: its files, processes and clock. */
     readonly #environment: Environment<"files" | "process" | "host">;
     /** How the runners are isolated. */
-    readonly #isolation: BunIsolation;
+    readonly #isolation: Isolation;
 
     /** The runtime's spans and durations. */
     readonly #scope: TelemetryScope;
@@ -189,7 +189,7 @@ export class BunRuntime implements Runtime {
         /** The host the runners run on: its files, processes and clock. */
         readonly environment: Environment<"files" | "process" | "host">;
         /** How the runners are isolated. */
-        readonly isolation: BunIsolation;
+        readonly isolation: Isolation;
         /** Shared immutable module cache reused across runtimes when given. */
         readonly modules?: Map<string, Promise<unknown>>;
     }) {
@@ -229,7 +229,7 @@ export class BunRuntime implements Runtime {
                 }
 
                 // import a builtin's export as this process's own instance in one real operation, never a second copy
-                const shared = BunRuntime.#shared(build.manifest.package.name, specifier);
+                const shared = ProcessRuntime.#shared(build.manifest.package.name, specifier);
                 if (this.#program.shares(shared)) {
                     return await this.#environment.scheduler.run(() =>
                         this.#program.module(shared),
@@ -407,13 +407,13 @@ export class BunRuntime implements Runtime {
         const shared =
             exported === undefined
                 ? undefined
-                : BunRuntime.#shared(build.manifest.package.name, exported[0]);
+                : ProcessRuntime.#shared(build.manifest.package.name, exported[0]);
         if (shared !== undefined && this.#program.shares(shared)) {
             const module = await this.#environment.scheduler.run(() =>
                 this.#program.module(shared),
             );
 
-            return await BunRuntime.#apply(module, shared, name, input, run);
+            return await ProcessRuntime.#apply(module, shared, name, input, run);
         }
 
         // find the module in the image's tree
@@ -442,7 +442,7 @@ export class BunRuntime implements Runtime {
 
     /** Call an export in a sandboxed process confined to the build, its closure and no network. */
     async #runSandboxed(
-        layout: Pick<BunInstanceLayout, "build" | "roots">,
+        layout: Pick<InstanceLayout, "build" | "roots">,
         module: string,
         name: string,
         input: readonly JsonValue[],
@@ -484,7 +484,7 @@ export class BunRuntime implements Runtime {
         try {
             const [{ result, failures }, errors, exit] = await deadline.race(
                 Promise.all([
-                    BunRuntime.#converse(sandbox.stdout, run, write),
+                    ProcessRuntime.#converse(sandbox.stdout, run, write),
                     RequestBody.text(new Response(sandbox.stderr), "a sandboxed run's errors"),
                     sandbox.exited,
                 ]),
@@ -496,7 +496,7 @@ export class BunRuntime implements Runtime {
             if (exit.code !== 0 || result === undefined) {
                 this.#scope.log.warn("destack.run.failed", {
                     "destack.run.export": name,
-                    "code.stacktrace": BunRuntime.#frames(errors, layout.build),
+                    "code.stacktrace": ProcessRuntime.#frames(errors, layout.build),
                 });
                 throw MachineError.of(
                     "RUNTIME_UNREACHABLE",
@@ -536,7 +536,7 @@ export class BunRuntime implements Runtime {
             line.push(first);
             for (const next of lines) {
                 // take the result, else run the call beside those still open
-                const said = BunRuntime.#lineOf(line.join(""), run);
+                const said = ProcessRuntime.#lineOf(line.join(""), run);
                 line = [next];
                 if ("result" in said) {
                     ({ result } = said);
@@ -576,7 +576,7 @@ export class BunRuntime implements Runtime {
         // import the module as an operation, then call the export
         const imported: unknown = await this.#environment.scheduler.run(() => import(module));
 
-        return await BunRuntime.#apply(imported, module, name, input, run);
+        return await ProcessRuntime.#apply(imported, module, name, input, run);
     }
 
     /** Call an imported module's export, refusing a module without the function. */
@@ -638,14 +638,14 @@ export class BunRuntime implements Runtime {
     /** Start a runner in a sandboxed process confined to its build, resources and egress. */
     async #sandboxed(
         spec: InstanceSpec,
-        directories: BunInstanceLayout,
+        directories: InstanceLayout,
         start: WorkloadStart,
         signal: AbortSignal,
     ): Promise<Runner> {
         // confine the runner to its build, its installation's directories, its resources and the egress
         const { files, process } = this.#environment;
         const runtime = await files.realPath(await files.runtimeDirectory());
-        const options = new BunWorkloadSandbox({
+        const options = new WorkloadSandbox({
             executable: process.executable,
             directories,
             runner: await InstanceSpec.path(spec),
@@ -684,7 +684,7 @@ export class BunRuntime implements Runtime {
     /** Start a runner in this process from its build's entry, on the runtime's environment. */
     async #hosted(
         spec: InstanceSpec,
-        directories: Pick<BunInstanceLayout, "build">,
+        directories: Pick<InstanceLayout, "build">,
         start: WorkloadStart,
         signal: AbortSignal,
     ): Promise<Runner> {
@@ -699,7 +699,7 @@ export class BunRuntime implements Runtime {
 
             return imported;
         });
-        const hosted = BunRuntime.#workload(module, entry);
+        const hosted = ProcessRuntime.#workload(module, entry);
         const runner = await hosted.start(
             this.#environment,
             this.#program,
@@ -745,7 +745,7 @@ export class BunRuntime implements Runtime {
             typeof module === "object" && module !== null && WORKLOAD_EXPORT in module
                 ? module[WORKLOAD_EXPORT]
                 : undefined;
-        if (!BunRuntime.#isWorkload(exported)) {
+        if (!ProcessRuntime.#isWorkload(exported)) {
             throw MachineError.of(
                 "RUNNER_BROKEN",
                 `workload runner '${entry}' must export a workload`,
@@ -780,13 +780,13 @@ export class BunRuntime implements Runtime {
         const input = sandbox.stdin.getWriter();
         await input.write(new TextEncoder().encode(`${JSON.stringify(start)}\n`));
         input.releaseLock();
-        await BunRuntime.#serving(sandbox, this.#environment, signal);
+        await ProcessRuntime.#serving(sandbox, this.#environment, signal);
 
         return sandbox;
     }
 
     /** Find an instance's build, and create its installation's data and cache directories. */
-    async #directories(spec: InstanceSpec): Promise<Omit<BunInstanceLayout, "roots">> {
+    async #directories(spec: InstanceSpec): Promise<Omit<InstanceLayout, "roots">> {
         // find the build and the installation's directories
         const build = await this.#build(spec.image);
         const { files } = this.#environment;
@@ -950,7 +950,7 @@ export class BunRuntime implements Runtime {
     ): Promise<void> {
         try {
             // wait for the ready line until a stop aborts the start
-            const ready = BunRuntime.#ready(sandbox.stdout, environment);
+            const ready = ProcessRuntime.#ready(sandbox.stdout, environment);
             ready.catch(() => undefined);
             await abortable(ready, signal);
         } catch (error) {
@@ -1006,7 +1006,9 @@ export class BunRuntime implements Runtime {
             .catch(() => undefined);
         try {
             const first = await Promise.race([
-                environment.scheduler.run(() => BunRuntime.#firstLine(stdout), { isLong: true }),
+                environment.scheduler.run(() => ProcessRuntime.#firstLine(stdout), {
+                    isLong: true,
+                }),
                 deadline,
             ]);
             if (first === undefined) {

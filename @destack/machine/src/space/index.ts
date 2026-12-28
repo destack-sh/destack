@@ -1,6 +1,5 @@
 export * from "./route.ts";
 export * from "./database.ts";
-export * from "./storage.ts";
 export * from "./host.ts";
 export * from "./network.ts";
 export * from "./partition.ts";

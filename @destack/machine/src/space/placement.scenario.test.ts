@@ -32,7 +32,7 @@ test("delete a space", async () => {
     await fixture.simulation.idle();
 
     // remove the space's volume here, and its placement and row at the universe, the account's home left
-    const stored = await fixture.machine.storage.list();
+    const stored = await fixture.machine.listSpaces();
     const placed = await accountObject.Placement.find(fixture.machine.directory.snapshot, [
         ids.space,
     ]);
@@ -63,7 +63,7 @@ test("finish removing a deleted space", async () => {
         .select({ id: accountObject.space.table.id })
         .from(accountObject.space.table)
         .where(eq(accountObject.space.table.id, ids.space));
-    const stored = await fixture.machine.storage.list();
+    const stored = await fixture.machine.listSpaces();
 
     expect({ homed, isStored: stored.includes(ids.space) }).toEqual({
         homed: [],
@@ -93,13 +93,16 @@ async function forget(fixture: TestSpace): Promise<void> {
 async function onDisk(fixture: TestSpace) {
     // list the stored spaces, as opening one creates it
     await fixture.stop();
-    const { storage } = fixture.machine;
-    if (!(await storage.list()).includes(ids.space)) {
+    const { machine } = fixture;
+    if (!(await machine.listSpaces()).includes(ids.space)) {
         return "nothing";
     }
-    const volume = await storage.open(ids.space);
-    const installed = await volume.database.select().from(installation.table);
-    await volume.close();
+    const connection = await machine.databases.connect(
+        machine.databases.reference(ids.space, ids.space),
+        machine.schema.main,
+    );
+    const installed = await connection.select().from(installation.table);
+    await connection.close();
 
     return installed.map(({ name }) => name).toSorted();
 }

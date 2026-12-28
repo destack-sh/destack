@@ -11,12 +11,12 @@ import { assignment, placement } from "@destack/account/object";
 import installationPackage from "@destack/installation/package";
 import { RequestId } from "@destack/sync";
 import { Installation, installation } from "@destack/installation/object";
-import type { Builder } from "../../build.ts";
+import type { Builder } from "../../../machine/builder.ts";
 import { type AccessContext, principal } from "@destack/access";
 import type { CommandHost } from "../../process/command.ts";
 import { join } from "node:path";
 import { GitReference } from "@destack/git";
-import { GitLease } from "@destack/git/local";
+import { GitLease } from "@destack/git/host";
 import type { Lease } from "@destack/resource";
 import { canonicalize, Commit, Digest, Identifier, present, schema } from "@destack/schema";
 import {
@@ -619,9 +619,7 @@ export class CheckoutServer {
             const protocols = upgrade.protocols.filter((protocol) => !BearerProtocol.is(protocol));
             const opened = WebSocketUpgrade.to(`ws+unix://${server.socket}:${path}`, protocols);
 
-            return await present(machine.bridge, "the computer's socket bridge").forward(
-                opened.request,
-            );
+            return await machine.bridge.forward(opened.request);
         }
 
         // forward the rest of the path over the server's socket

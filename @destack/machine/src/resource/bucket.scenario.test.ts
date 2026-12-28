@@ -19,7 +19,7 @@ test("connect a workload to its bucket", async () => {
     // install jotter with its files bucket, and read the bucket its instance binds
     let runtime: TestRuntime | undefined;
     const space = await TestSpace.open({
-        runtimes: (machine) => [(runtime ??= new TestRuntime(machine))],
+        runtime: (machine) => (runtime ??= new TestRuntime(machine)),
     });
     await space.install(
         await TestRelease.of(JOTTER, space.environment.crypto, { resources: [FILES] }),

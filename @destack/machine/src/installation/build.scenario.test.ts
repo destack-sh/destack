@@ -236,14 +236,14 @@ async function buildServer() {
 }
 
 test("run builds on the runner", async () => {
-    // create the fixture commit's build twice, then once more for its Workers output alone
+    // create the fixture commit's build twice, then once more for its browser output alone
     const { fixture, owner, machine, create } = await buildServer();
     const created = await create();
     const again = await create();
-    const workers = await owner.build.create({
+    const browser = await owner.build.create({
         spaceId: ids.space,
         source: fixtureSource(),
-        outputs: ["workerd"],
+        outputs: ["browser"],
     });
     const target = { spaceId: ids.space, id: created.id };
     const step = await fixture.compileStep(created.id);
@@ -274,8 +274,8 @@ test("run builds on the runner", async () => {
     const stored = await space.image(image);
     const readBack = await space.contents(stored.root);
 
-    // end the Workers build's compile as its owner, then complete it as the runner with an image never pushed
-    const ended = workers;
+    // end the browser build's compile as its owner, then complete it as the runner with an image never pushed
+    const ended = browser;
     const endedStep = await fixture.compileStep(ended.id);
     const ownerEnd = await refusal(
         fixture.endCompile(fixture.as(fixture.owner.id), ended.id, {
@@ -292,7 +292,7 @@ test("run builds on the runner", async () => {
     const failing = await owner.build.create({
         spaceId: ids.space,
         source: fixtureSource(),
-        outputs: ["bun", "workerd"],
+        outputs: ["bun", "browser"],
     });
     const failure = Failure.http("UNPROCESSABLE_CONTENT", "the inspection failed");
     const failed = await fixture.endCompile(machine, failing.id, { method: "fail", failure });
@@ -304,7 +304,7 @@ test("run builds on the runner", async () => {
     );
 
     expect({
-        reused: [again.id === created.id, workers.id === created.id],
+        reused: [again.id === created.id, browser.id === created.id],
         created: created.state,
         runner: step.runner,
         uploaded: [...uploaded].toSorted(),

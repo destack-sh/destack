@@ -1,4 +1,4 @@
-import { ReleaseTypes, type SpaceStorage } from "../space/storage.ts";
+import { ReleaseTypes, type SpaceDatabase } from "../space/database.ts";
 import {
     type Environment,
     Pipe,
@@ -235,12 +235,12 @@ export interface HandoffOptions {
     readonly remote: ObjectRemote;
     /** The providers that store the spaces' resources. */
     readonly providers: ProviderIndex;
-    /** The storage of the spaces. */
-    readonly storage: SpaceStorage;
+    /** The schema of the spaces. */
+    readonly schema: SpaceDatabase;
     /** The keystore of the spaces, wrapping their keys under the machine's keyring. */
     readonly keystore: IdentityKeystore;
-    /** The runtimes running the spaces' instances. */
-    readonly runtimes: readonly Runtime[];
+    /** The runtime running the spaces' instances. */
+    readonly runtime: Runtime;
     /** The space's blobs, which a moving space's target reads its snapshots' blobs from. */
     readonly blobs: BlobStore;
 }

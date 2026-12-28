@@ -30,7 +30,7 @@ import {
     currentLogin,
 } from "@destack/account/native";
 import * as native from "@destack/account/native";
-import { connectBunSqlite, openBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite, openBunSqlite } from "@destack/db/sqlite/host";
 import type { SqliteDatabase } from "@destack/db/sqlite";
 import type { EventStore } from "@destack/event/store";
 import type { Keychain } from "@destack/identity";

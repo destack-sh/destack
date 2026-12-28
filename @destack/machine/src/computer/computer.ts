@@ -27,12 +27,11 @@ import { client, MachineRole } from "@destack/account/object";
 import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
 import { type Server, type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
-import { LocalBlobStorage } from "@destack/bucket/bun";
+import { LocalBlobStorage } from "@destack/bucket/file";
 import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
 import { BuildLayer } from "@destack/package/manifest";
-import { COMPUTER_RUNTIMES } from "@destack/package/runtime";
 import { AesColumnCipher, BlobStore, type Snapshot } from "@destack/db/database";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import type { SqliteDatabase } from "@destack/db/sqlite";
 import type { EventKind } from "@destack/event";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
@@ -50,17 +49,21 @@ import {
     DistributionPlatform,
     OriginPath,
 } from "@destack/package";
-import { serveProcess } from "@destack/object/bun";
-import { type Hibernation, HibernationHost, WorkloadInstance } from "@destack/object/workload";
+import { serveProcess, type Sockets, SocketHost, WorkloadInstance } from "@destack/object/workload";
 import { deviceSetting } from "@destack/setting/object";
 import { discovery } from "@destack/object/client";
-import { type BunIsolation, BunRuntime } from "../bun/index.ts";
+import { type Isolation, ProcessRuntime } from "../runtime/process.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { SeverityNumber, TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import type { DistributionHost } from "@destack/update/server";
-import { DRAIN_TIMEOUT_MILLISECONDS, Machine, type MachineOptions } from "../machine/index.ts";
+import {
+    DRAIN_TIMEOUT_MILLISECONDS,
+    Machine,
+    MachineAlarm,
+    type MachineOptions,
+} from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
 import { ComputerDevice } from "./device/device.ts";
 import { MachineError } from "../error/index.ts";
@@ -74,10 +77,9 @@ import {
 import { Browser } from "./browser.ts";
 import { ScenarioPool } from "./scenarios.ts";
 import { ComputerServer } from "./server/index.ts";
-import { BunSpaceStorage } from "../bun/storage.ts";
 import { computer, type MachineEnrollment } from "./device/object/index.ts";
 import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./process/index.ts";
-import { Builder } from "./build.ts";
+import { Builder } from "../machine/builder.ts";
 import { type JobHandler, MachineRunner } from "../machine/runner.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
 import { Environment, HostAddress, Once, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
@@ -175,7 +177,7 @@ export interface ComputerOptions {
         readonly startedAt: number;
     };
     /** How the machine isolates its instances: in sandboxed processes, or in this process. */
-    readonly isolation: BunIsolation;
+    readonly isolation: Isolation;
     /** Run the machine's instances, calling out through an egress and reading its builds. */
     readonly runtime?: (
         egress: (scope: Identifier<"space">) => string,
@@ -210,8 +212,8 @@ export class Computer implements AsyncDisposable {
         ...tablesOf({
             packages: [objectPackage, { objects: { checkout }, tables: [] }],
             follows: [],
-            // index the machine's build store beside its objects
-            tables: LOCAL_BUILD_STORE_TABLES,
+            // index the machine's build store and space alarms beside its objects
+            tables: [...LOCAL_BUILD_STORE_TABLES, MachineAlarm.table],
         }),
         // replicate the directory, people's clients, placed jobs and installations selecting checkouts
         replicated: [client.table, job.table, installation.table, ...Machine.replicated],
@@ -236,7 +238,7 @@ export class Computer implements AsyncDisposable {
     /** The runtime of the spaces' instances. */
     readonly runtime: Runtime & { readonly close: () => Promise<void> };
     /** The open WebSockets of this machine's instances. */
-    readonly hibernation: HibernationHost;
+    readonly sockets: SocketHost;
     /** The store of the device's partition: the computer's record and local objects. */
     readonly objects: ObjectStore;
     /** The device partition's workload, serving its services and its controllers. */
@@ -278,7 +280,7 @@ export class Computer implements AsyncDisposable {
         this.scenarios = fields.scenarios;
         this.packages = fields.packages;
         this.runtime = fields.runtime;
-        this.hibernation = fields.hibernation;
+        this.sockets = fields.sockets;
         this.objects = fields.objects;
         this.instance = fields.instance;
         this.#services = fields.services;
@@ -380,26 +382,6 @@ export class Computer implements AsyncDisposable {
                 );
                 const compilers = await CompilerPool.open(builds, options.toolchain);
                 stack.defer(() => compilers[Symbol.asyncDispose]());
-                const spaces = stack.use(
-                    await BunSpaceStorage.open({
-                        machine: machineId,
-                        directory: join(options.directory, "spaces"),
-                        endpoint: origin,
-                        keyring,
-                        databases: options.databases ?? "files",
-                        ...(options.templates === undefined
-                            ? {}
-                            : { templates: options.templates }),
-                        // print the spaces' mail, as a computer sends none
-                        mail: mailConnector(
-                            "print",
-                            new PrintTransport((text) =>
-                                options.environment.process.stdout.write(text),
-                            ),
-                        ),
-                        environment: options.environment,
-                    }),
-                );
 
                 // run the spaces' instances, their WebSockets open through the runtime, and load trusted servers through the Bun processes' builds
                 const { runtime, processes } = Computer.#startRuntime(
@@ -426,95 +408,116 @@ export class Computer implements AsyncDisposable {
                     options.environment,
                 );
 
-                // serve the spaces while enrolled
-                const machine: Machine = new Machine({
-                    id: machineId,
-                    environment: options.environment,
-                    identity,
-                    keyring,
-                    database,
-                    enrollment: (view) =>
-                        Computer.#enrollment(view ?? state.device.database.snapshot(), machineId),
-                    partition: () => routed.partition(),
-                    describe: async () =>
-                        Computer.#describe(
-                            options,
-                            state.device,
-                            await Computer.#enrollment(state.device.database.snapshot(), machineId),
+                // open and serve the spaces while enrolled
+                const machine: Machine = stack.use(
+                    await Machine.open({
+                        id: machineId,
+                        environment: options.environment,
+                        identity,
+                        keyring,
+                        database,
+                        data: join(options.directory, "spaces"),
+                        databases: options.databases ?? "files",
+                        ...(options.templates === undefined
+                            ? {}
+                            : { templates: options.templates }),
+                        // print the spaces' mail, as a computer sends none
+                        mail: mailConnector(
+                            "print",
+                            new PrintTransport((text) =>
+                                options.environment.process.stdout.write(text),
+                            ),
                         ),
-                    storage: spaces,
-                    builds,
-                    types: Machine.typeCache(options.environment.telemetry),
-                    targets: COMPUTER_RUNTIMES,
-                    publishers: [],
-                    roles: options.roles ?? ["host", "runner"],
-                    isEnforcingEntitlements: false,
-                    // serve accounts' hostnames on a managed machine, which their DNS points at
-                    isServingHostnames: options.enrollment?.kind === "managed",
-                    // keep the memory of its spaces and its region's relay in this process
-                    memory: () => ({
-                        open: (tables) =>
-                            connectBunSqlite(":memory:", tables, {
-                                environment: options.environment,
-                                ...(options.templates === undefined
-                                    ? {}
-                                    : { images: options.templates }),
-                            }),
-                    }),
-                    domain: LOOPBACK_DOMAIN,
-                    runtimes: [runtime],
-                    instances: async (instanceId, path, request) => {
-                        // hand a partition's socket event to its servers, and an installation's to its runtime
-                        const partition = partitions.get(instanceId);
-                        const delivered = new Request(`http://instance${path}`, request);
-                        if (partition === undefined) {
-                            return runtime.deliver(
-                                schema.identifier("instance").parse(instanceId),
-                                path,
-                                delivered,
-                            );
-                        }
-                        await partition.hibernation.receive(delivered, partition.instance.sockets);
+                        enrollment: (view) =>
+                            Computer.#enrollment(
+                                view ?? state.device.database.snapshot(),
+                                machineId,
+                            ),
+                        partition: () => routed.partition(),
+                        describe: async () =>
+                            Computer.#describe(
+                                options,
+                                state.device,
+                                await Computer.#enrollment(
+                                    state.device.database.snapshot(),
+                                    machineId,
+                                ),
+                            ),
+                        builds,
+                        types: Machine.typeCache(options.environment.telemetry),
+                        publishers: [],
+                        roles: options.roles ?? ["host", "runner"],
+                        isEnforcingEntitlements: false,
+                        // serve accounts' hostnames on a managed machine, which their DNS points at
+                        isServingHostnames: options.enrollment?.kind === "managed",
+                        // keep the memory of its spaces and its region's relay in this process
+                        memory: () => ({
+                            open: (tables) =>
+                                connectBunSqlite(":memory:", tables, {
+                                    environment: options.environment,
+                                    ...(options.templates === undefined
+                                        ? {}
+                                        : { images: options.templates }),
+                                }),
+                        }),
+                        domain: LOOPBACK_DOMAIN,
+                        runtime,
+                        instances: async (instanceId, path, request) => {
+                            // hand a partition's socket event to its servers, and an installation's to its runtime
+                            const partition = partitions.get(instanceId);
+                            const delivered = new Request(`http://instance${path}`, request);
+                            if (partition === undefined) {
+                                return runtime.deliver(
+                                    schema.identifier("instance").parse(instanceId),
+                                    path,
+                                    delivered,
+                                );
+                            }
+                            await partition.sockets.receive(delivered, partition.instance.sockets);
 
-                        return new Response(null, { status: 204 });
-                    },
-                    alarm: undefined,
-                    import: (image, subpath) => processes.import(image, subpath),
-                    distribution: releases,
-                    endpoint,
-                    destack: shipped.package.version,
-                    ...(options.relay === undefined
-                        ? {}
-                        : {
-                              tunnel: {
-                                  ...(options.relay.kind === "url"
-                                      ? { url: options.relay.url }
-                                      : {}),
-                                  fetch: async (request: Request) =>
-                                      (await started.promise).relay(request),
-                                  changed: (status: TunnelStatus) => {
-                                      recorded = recorded
-                                          .then(async () => {
-                                              const { objects } = await started.promise;
-                                              await ComputerServer.link(objects, machineId, status);
-                                          })
-                                          .catch((error: unknown) =>
-                                              Computer.capture(
-                                                  options.environment.telemetry,
-                                                  "computer.failed",
-                                                  error,
-                                              ),
-                                          );
+                            return new Response(null, { status: 204 });
+                        },
+                        import: (image, subpath) => processes.import(image, subpath),
+                        distribution: releases,
+                        endpoint,
+                        destack: shipped.package.version,
+                        ...(options.relay === undefined
+                            ? {}
+                            : {
+                                  tunnel: {
+                                      ...(options.relay.kind === "url"
+                                          ? { url: options.relay.url }
+                                          : {}),
+                                      fetch: async (request: Request) =>
+                                          (await started.promise).relay(request),
+                                      changed: (status: TunnelStatus) => {
+                                          recorded = recorded
+                                              .then(async () => {
+                                                  const { objects } = await started.promise;
+                                                  await ComputerServer.link(
+                                                      objects,
+                                                      machineId,
+                                                      status,
+                                                  );
+                                              })
+                                              .catch((error: unknown) =>
+                                                  Computer.capture(
+                                                      options.environment.telemetry,
+                                                      "computer.failed",
+                                                      error,
+                                                  ),
+                                              );
+                                      },
                                   },
-                              },
-                          }),
-                    authenticate: (request, audience, partition, resource) =>
-                        authenticator.authenticate(request, audience, partition, resource),
-                    authorizeSpace: (served) => authenticator.authorizeSpace(served),
-                });
+                              }),
+                        authenticate: (request, audience, partition, resource) =>
+                            authenticator.authenticate(request, audience, partition, resource),
+                        authorizeSpace: (served) => authenticator.authorizeSpace(served),
+                    }),
+                );
 
                 // build on this machine, in its spaces' repository trees
-                const builder = new Builder(machine, compilers, spaces, options.environment);
+                const builder = new Builder(machine, compilers, options.environment);
 
                 // run placed jobs (including build compiles) when this machine serves the runner role
                 const jobs: Readonly<Record<string, JobHandler>> = machine.isRunner
@@ -604,7 +607,7 @@ export class Computer implements AsyncDisposable {
                         scenarios,
                         packages: builds,
                         runtime,
-                        hibernation: present(machine.hibernation, "the machine's sockets"),
+                        sockets: machine.sockets,
                         ...(options.command === undefined ? {} : { command: options.command }),
                     },
                     stack.move(),
@@ -812,7 +815,7 @@ export class Computer implements AsyncDisposable {
         machine: () => Machine,
     ): {
         readonly runtime: Runtime & { readonly close: () => Promise<void> };
-        readonly processes: BunRuntime;
+        readonly processes: ProcessRuntime;
     } {
         // run each space's instances calling out through the egress of its space on this machine
         const identity = async (scope: Identifier<"space">) =>
@@ -848,8 +851,8 @@ export class Computer implements AsyncDisposable {
         egress: (scope: Identifier<"space">) => string,
         identity: (scope: Identifier<"space">) => Promise<Deriver>,
         machine: () => Machine,
-    ): BunRuntime {
-        return new BunRuntime({
+    ): ProcessRuntime {
+        return new ProcessRuntime({
             program,
             environment: options.environment,
             isolation: options.isolation,
@@ -954,7 +957,7 @@ export class Computer implements AsyncDisposable {
         stack.defer(async () => {
             // release its sockets at the machine's host, their clients resuming, then close it
             partitions.delete(device.id);
-            machine.hibernation?.release(device.id);
+            machine.sockets.release(device.id);
             await instance.close();
         });
 
@@ -977,7 +980,7 @@ export class Computer implements AsyncDisposable {
                     partitioned = undefined;
                     machineStarted = undefined;
                     partitions.delete(machine.id);
-                    machine.hibernation?.release(machine.id);
+                    machine.sockets.release(machine.id);
                     await started.instance.close();
                 },
             };
@@ -1061,12 +1064,12 @@ export class Computer implements AsyncDisposable {
         // keep the partition's sockets at the machine's host under the partition, sending through it in this process
         const { machine, device } = server;
         const id = workload === deviceWorkload ? device.id : machine.id;
-        const hibernation = present(machine.hibernation, "the machine's sockets").instance(id);
+        const sockets = machine.sockets.instance(id);
 
         // start it
         const instance = await WorkloadInstance.start(workload, {
             environment: options.environment,
-            hibernation,
+            sockets,
             resources: new ResourceContext().bind(computerServer, server),
             callKey: () => Computer.#callKey(machine),
             serverOptions: (handle) => ({
@@ -1081,7 +1084,7 @@ export class Computer implements AsyncDisposable {
             }),
         });
 
-        return { instance, hibernation };
+        return { instance, sockets };
     }
 
     /** Find the services of the partition a request addresses, each partition's in its store. */
@@ -1341,7 +1344,7 @@ export class Computer implements AsyncDisposable {
                     hostname: "127.0.0.1",
                     port,
                     fetch: (request) => started.fetch(request),
-                    hibernation: started.hibernation,
+                    sockets: started.sockets,
                     idleTimeout: Computer.idleTimeout,
                 },
             ],
@@ -1645,5 +1648,5 @@ interface ComputerPartition {
     /** The partition's running workload. */
     readonly instance: WorkloadInstance;
     /** The partition's side of the sockets the machine's host keeps for it. */
-    readonly hibernation: Hibernation;
+    readonly sockets: Sockets;
 }

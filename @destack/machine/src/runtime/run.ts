@@ -7,8 +7,8 @@ import { MachineError } from "../error/index.ts";
 /** The most calls of one run: two for each of the 500 entries of a page. */
 const MAX_CALLS = 1000;
 
-/** The calls running at once: the connections one Cloudflare Worker waits for at once. */
-const MAX_RUNNING = 6;
+/** The calls running at once: the eight public files of 8 MiB that a run may exchange. */
+const MAX_RUNNING = 8;
 
 /** The most bytes one run and its host exchange: eight public files of 8 MiB. */
 const MAX_BYTES = 64 * 1024 * 1024;

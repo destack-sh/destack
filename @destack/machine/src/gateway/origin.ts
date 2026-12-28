@@ -520,14 +520,11 @@ export class Origin {
     #record(opening: Promise<unknown>): void {
         // report a failure other than its refusal
         const { machine } = this.#space;
-        const recorded = opening.catch((error: unknown) => {
+        void opening.catch((error: unknown) => {
             if (!Failure.isRefusal(error)) {
                 machine.scope.captureException(error);
             }
         });
-
-        // stay up until it is recorded
-        machine.waitUntil?.(recorded);
     }
 
     /** Request a page's person's declared permission or a fresh sign-in, then return. */
@@ -1987,7 +1984,7 @@ export class Origin {
                 opened.request,
             );
 
-            return await present(machine.bridge, "the machine's socket bridge").forward(authorized);
+            return await machine.bridge.forward(authorized);
         }
 
         // forward the request as this machine, without the browser's credentials

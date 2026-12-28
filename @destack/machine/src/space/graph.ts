@@ -1,12 +1,12 @@
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { TABLE } from "@destack/db";
 import type { DatabaseConnection, DatabaseEnvironment } from "@destack/db/database";
 import type { ObjectType } from "@destack/object";
 import type { ExternalStorage } from "@destack/object/server";
-import { LocalBlobStorage } from "@destack/bucket/bun";
+import { LocalBlobStorage } from "@destack/bucket/file";
 import type { PackageFile } from "@destack/package/file";
 import { Digest, present } from "@destack/schema";
 import type { BuildStore } from "@destack/build/store";
@@ -23,7 +23,7 @@ const GRAPH_PATH = "graph.sqlite";
 const SQLITE_MEDIA_TYPE = "application/vnd.sqlite3";
 
 /** The graph of each build as external objects, its index a file the store caches per manifest. */
-export class BunGraphStorage implements ExternalStorage, AsyncDisposable {
+export class GraphIndex implements ExternalStorage, AsyncDisposable {
     /** The graph's object types. */
     readonly objects: readonly ObjectType[] = [module, declaration, symbol, catalog];
     /** The database with the builds. */

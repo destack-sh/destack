@@ -25,7 +25,7 @@ import { IdentityKeystore } from "@destack/account/identity";
 import { LocalKeyring } from "@destack/identity";
 import { account, Placement } from "@destack/account/object";
 import { TestAccount, TestDirectory } from "@destack/account/test";
-import { spaceDatabase } from "../test/index.ts";
+import { spaceDatabase, TestRuntime } from "../test/index.ts";
 import type { EventStore } from "@destack/event/store";
 import { defineObject, field, shareable } from "@destack/object";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -217,7 +217,14 @@ test("hand a database over", async () => {
                 schema.identifier("machine").parse("machine-01996ab0-0000-7000-8000-0000000000aa"),
                 [],
             ),
-            runtimes: [],
+            runtime: new TestRuntime({
+                scheduler: world.scheduler,
+                builds: {
+                    root: () => {
+                        throw new Error("root load is unsupported during fence");
+                    },
+                },
+            }),
             flush: async () => {},
         },
         clock.now(),

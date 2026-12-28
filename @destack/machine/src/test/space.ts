@@ -6,7 +6,7 @@ import {
     type StoreProvider,
     type SpaceProvider,
 } from "@destack/installation/object";
-import { SpaceStorage } from "../space/storage.ts";
+import { SpaceDatabase } from "../space/database.ts";
 import * as accountObject from "@destack/account/object";
 import { FORGE_INSTALLATION } from "@destack/forge/package";
 import { pathToFileURL } from "node:url";
@@ -22,13 +22,14 @@ import { TestTelemetry } from "@destack/telemetry/test";
 import { Refusal } from "./refusal.ts";
 import type { Connector, Plan } from "@destack/resource";
 import { join } from "node:path";
-import { LocalBucketHost } from "@destack/bucket/bun";
+import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import { and, defineDatabase, eq, hashName, type Table, TABLE } from "@destack/db";
 import {
     type ControllerSet,
     ControlLoop,
     type DatabaseConnection,
     databaseProvider,
+    Tracker,
 } from "@destack/db/database";
 import {
     type BuildReader,
@@ -66,6 +67,7 @@ import accountPackage from "@destack/account/package";
 import { Session } from "@destack/account/client";
 import {
     AWAITING_APPROVAL,
+    call,
     ObjectType,
     type Package,
     PackageMount,
@@ -74,7 +76,7 @@ import {
     SpaceMount,
 } from "@destack/object";
 import { ObjectStore, type PackageServer } from "@destack/object/server";
-import { BunSqliteDatabaseHost, connectBunSqlite } from "@destack/db/bun";
+import { SqliteDatabaseHost, connectBunSqlite } from "@destack/db/sqlite/host";
 import {
     Distribution,
     graph,
@@ -101,6 +103,7 @@ import {
 import { TransferHandoff } from "../transfer/handoff.ts";
 import * as object from "@destack/installation/object";
 import { SocketRegistry, type InstallationBuild } from "../index.ts";
+import { MachineAlarm } from "../machine/alarm.ts";
 import { Machine } from "../machine/machine.ts";
 import { SpacePartition } from "../space/partition.ts";
 import { Universe } from "@destack/universe";
@@ -124,12 +127,11 @@ import { job } from "@destack/workflow";
 import { FORGE, FORGE_HOME_OPTIONS, VAULT } from "./home.ts";
 import * as registryObject from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
-import { TestSpaceStorage } from "./storage.ts";
 import { TestGateway } from "./gateway.ts";
 import { TestRuntime } from "./runtime.ts";
 import type { Runtime } from "../runtime/index.ts";
 import { insertBuildScope, insertRelease } from "./install.ts";
-import { BunGraphStorage } from "../bun/graph.ts";
+import { GraphIndex } from "../space/graph.ts";
 import { BuildLinker } from "@destack/build";
 import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
@@ -150,7 +152,81 @@ import { testHost } from "@destack/test/host";
 const DESTACK_VERSION = import.meta.destack.package.version;
 
 /** The main database of a space a test machine serves without other modules. */
-export const spaceDatabase = SpaceStorage.main();
+export const spaceDatabase = SpaceDatabase.main();
+
+/** Keep a test space database open across space close cycles until the test finishes. */
+async function keepOpen(): Promise<void> {}
+
+/** An in-memory test database cluster wrapping pre-created or on-demand TestDatabases. */
+class TestDatabaseCluster extends SqliteDatabaseHost {
+    /** The database of each space the cluster stores. */
+    readonly #databases = new Map<Identifier<"space">, TestDatabase>();
+    /** Create a new space's database on demand. */
+    readonly #create: (space: Identifier<"space">) => Promise<TestDatabase>;
+
+    /** Store test space databases below a root URL, delegating non-space operations to SQLite. */
+    constructor(
+        root: URL,
+        environment: Environment<"files" | "server">,
+        databases: ReadonlyMap<Identifier<"space">, TestDatabase>,
+        create: (space: Identifier<"space">) => Promise<TestDatabase>,
+    ) {
+        // delegate cluster provisioning and file resolution to SqliteDatabaseHost
+        super(root, environment);
+        this.#create = create;
+        for (const [space, database] of databases) {
+            this.#databases.set(space, database);
+        }
+    }
+
+    /** Read the database of a space the cluster stores, refusing one it stores not. */
+    database(space: Identifier<"space">): TestDatabase {
+        const database = this.#databases.get(space);
+        if (database === undefined) {
+            throw new TypeError(`the test machine stores no database of '${space}'`);
+        }
+
+        return database;
+    }
+
+    /** Skip creating a file for an in-memory test space database. */
+    override async create(_reference: string): Promise<void> {}
+
+    /** Connect to a test space's database, creating it on demand and keeping it open. */
+    override async connect(
+        reference: string,
+    ): Promise<DatabaseConnection & AsyncDisposable & { readonly close: () => Promise<void> }> {
+        // resolve the space identifier from the reference
+        const space = schema.identifier("space").parse(reference.split("/")[0]);
+        const test = this.#databases.get(space) ?? (await this.#create(space));
+        this.#databases.set(space, test);
+
+        // keep the test database open until the test finishes or drops it
+        return Object.assign(test.database, {
+            close: keepOpen,
+            [Symbol.asyncDispose]: keepOpen,
+        });
+    }
+
+    /** Report zero bytes for in-memory test databases. */
+    override async bytes(): Promise<number> {
+        return 0;
+    }
+
+    /** Close and forget a space's test database. */
+    override async drop(reference: string): Promise<void> {
+        // look up, remove and close the space's database
+        const space = schema.identifier("space").parse(reference.split("/")[0]);
+        const test = this.#databases.get(space);
+        this.#databases.delete(space);
+        await test?.close();
+    }
+
+    /** List the spaces whose databases the cluster currently keeps. */
+    override async scopes(prefix: string): Promise<string[]> {
+        return [...this.#databases.keys()].filter((scope) => scope.startsWith(prefix));
+    }
+}
 
 /** Run a cleanup once a test or a fixture world's write ends. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
@@ -353,12 +429,6 @@ const WORLD_SEED = 1;
 /** The default start moment of a fixture world: 2026-10-01T00:00:00Z. */
 const WORLD_START = Date.UTC(2026, 9, 1);
 
-/** The S3 credentials of the fixture's buckets. */
-const BUCKET_CREDENTIALS = {
-    accessKeyId: "AKIDSTACK",
-    secretAccessKey: "fixture-secret-access-key",
-};
-
 /** The email the fixture space's owner signs up with. */
 export const OWNER_EMAIL = "owner@example.test";
 
@@ -431,7 +501,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     readonly starts: Map<
         Identifier<"machine">,
         (
-            changes: Pick<TestSpaceOptions, "roles" | "isEnforcingEntitlements" | "runtimes">,
+            changes: Pick<TestSpaceOptions, "roles" | "isEnforcingEntitlements" | "runtime">,
         ) => Promise<Machine>
     >;
     /** The failures the world captured, refused at disposal when untaken. */
@@ -443,7 +513,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     /** The images of the builds the world ships beside the platform, in the run's store. */
     readonly images: SpaceWorld<null>["images"];
     /** The index of the builds, opened once. */
-    #index: Promise<BunGraphStorage> | undefined;
+    #index: Promise<GraphIndex> | undefined;
     /** The store of the start the space served at its last serve. */
     #store: ObjectStore | undefined;
     /** Run a cleanup once the test or the fixture world's write ends. */
@@ -469,7 +539,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         readonly starts: Map<
             Identifier<"machine">,
             (
-                changes: Pick<TestSpaceOptions, "roles" | "isEnforcingEntitlements" | "runtimes">,
+                changes: Pick<TestSpaceOptions, "roles" | "isEnforcingEntitlements" | "runtime">,
             ) => Promise<Machine>
         >;
         readonly telemetry: TestTelemetry;
@@ -512,9 +582,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return this.machine.space(this.id);
     }
 
-    /** The space's database: its volume's on its machine now. */
+    /** The space's database on its machine now. */
     get database(): DatabaseConnection {
-        return TestSpace.#volumes(this.machine).database(this.id).database;
+        return TestSpace.#cluster(this.machine).database(this.id).database;
     }
 
     /** The served scope: the space. */
@@ -524,22 +594,22 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** The directory of the machine's files: databases, blobs, buckets and builds. */
     get files(): string {
-        return TestSpace.#volumes(this.machine).directory;
+        return this.machine.data;
     }
 
     /** The directory below which the machine stores its own resources, such as Git storage. */
     get resources(): string {
-        return join(TestSpace.#volumes(this.machine).directory, RESOURCES);
+        return join(this.machine.data, RESOURCES);
     }
 
-    /** Read a test machine's volumes, shared by every machine of a test world. */
-    static #volumes(machine: Machine): TestSpaceStorage {
-        const { storage } = machine;
-        if (!(storage instanceof TestSpaceStorage)) {
-            throw new TypeError(`the machine '${machine.id}' stores no test volumes`);
+    /** Read a test machine's database cluster. */
+    static #cluster(machine: Machine): TestDatabaseCluster {
+        const { databases } = machine;
+        if (!(databases instanceof TestDatabaseCluster)) {
+            throw new TypeError(`the machine '${machine.id}' stores no test databases`);
         }
 
-        return storage;
+        return databases;
     }
 
     /** Open a space made at the universe, the fixture's account and space by default, hosted. */
@@ -651,8 +721,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         options: TestSpaceOptions,
         world: SpaceWorldWrite<World>,
     ): SpaceFixture<World> {
-        // leave out the runtimes: they start its machine and leave its world as it is
-        const { runtimes, ...shaping } = options;
+        // leave out the runtime: it starts its machine and leaves its world as it is
+        const { runtime, ...shaping } = options;
 
         // read the spaces' tables and its world's start
         const database = TestSpace.database(shaping);
@@ -1101,14 +1171,14 @@ export class TestSpace implements AsyncDisposable, TestScope {
     static database(options: TestSpaceOptions): ReturnType<typeof defineDatabase> {
         const { packages = [], follows = [], tables = [] } = options;
 
-        return SpaceStorage.main({ packages, follows, tables });
+        return SpaceDatabase.main({ packages, follows, tables });
     }
 
     /** Define the tables a space's database has before its installations deploy. */
     static #base(options: TestSpaceOptions): ReturnType<typeof defineDatabase> {
         const { follows = [], tables = [] } = options;
 
-        return SpaceStorage.main({ packages: [], follows, tables });
+        return SpaceDatabase.main({ packages: [], follows, tables });
     }
 
     /** Run a cleanup once the test ends. */
@@ -1244,13 +1314,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const databases = join(directory, "databases");
         await files.mkdir(main, { recursive: true });
         await files.mkdir(databases, { recursive: true });
-        const buckets = new LocalBucketHost({
-            directory: join(directory, "buckets"),
-            endpoint: new URL("http://s3.localhost"),
-            region: "local",
-            environment,
-            credentials: async () => BUCKET_CREDENTIALS,
-        });
         // ship the system releases and the servers' builtin builds in the machine's layer
         await using store = await testStore(environment);
         const read = (image: Digest) => store.root(image);
@@ -1262,7 +1325,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const { layer } = await TestSpace.#distribution(shipping, environment);
         const builds = await TestBuildStore.open(join(directory, "builds"), environment, layer);
         defer(async () => {
-            await buckets[Symbol.asyncDispose]();
             await builds[Symbol.asyncDispose]();
             if (lifetime.directory === undefined) {
                 await files.remove(directory, { recursive: true });
@@ -1277,16 +1339,23 @@ export class TestSpace implements AsyncDisposable, TestScope {
             }
         });
 
-        // open the volumes over the main database, with the machine's resources' providers
+        // open the spaces' cluster, socket registry and resource providers
         const storage = simulation.environment(test.id);
         const { dialect } = universe.storage.database;
         const local = withForge.resources?.(join(directory, RESOURCES), environment);
-        const spaces = new TestSpaceStorage({
+        const spaceSchema = new SpaceDatabase({
             main: TestSpace.#base(options),
-            replicated: SpaceStorage.replicas({ follows: withForge.follows ?? [] }),
-            databases: lifetime.databases ?? new Map(),
-            create:
-                lifetime.create ??
+            replicated: SpaceDatabase.replicas({ follows: withForge.follows ?? [] }),
+            kinds: [call.eventKind()],
+            ephemeral: (withForge.packages ?? [])
+                .flatMap((handle): unknown[] => Object.values(handle.objects))
+                .filter((type): type is ObjectType => type instanceof ObjectType),
+        });
+        const cluster = new TestDatabaseCluster(
+            pathToFileURL(`${main}/`),
+            environment,
+            lifetime.databases ?? new Map(),
+            lifetime.create ??
                 (async (space) => {
                     // create a new space's database in its scope, closed with the others once the machine stops
                     const database = await TestDatabase.create(TestSpace.#base(options), {
@@ -1299,21 +1368,25 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
                     return database;
                 }),
-            objects: TestSpaceStorage.objects(withForge.packages ?? []),
+        );
+        const socketRegistry = await SocketRegistry.open({
+            scope: test.id,
+            objects: spaceSchema.ephemeral,
             environment: storage,
-            files: { directory, buckets },
-            // store each space's databases as SQLite files
-            providers: [
-                ...(withForge.providers ?? []),
-                ...(local?.providers ?? []),
-                databaseProvider(
-                    new BunSqliteDatabaseHost(pathToFileURL(`${databases}/`), environment),
-                    object.database,
-                ),
-            ],
-            references: new BunSqliteDatabaseHost(pathToFileURL(`${main}/`), environment),
-            connectors: [...(withForge.connectors ?? []), ...(local?.connectors ?? [])],
+            tracker: new Tracker(storage, undefined),
+            memory: (tables) => connectBunSqlite(":memory:", tables, { environment: storage }),
         });
+        defer(() => socketRegistry[Symbol.asyncDispose]());
+        defer(() => cluster[Symbol.asyncDispose]());
+        const providers = [
+            ...(withForge.providers ?? []),
+            ...(local?.providers ?? []),
+            databaseProvider(
+                new SqliteDatabaseHost(pathToFileURL(`${databases}/`), environment),
+                object.database,
+            ),
+        ];
+        const connectors = [...(withForge.connectors ?? []), ...(local?.connectors ?? [])];
 
         // store the system releases the machine ships and links: the empty Home and the bootstrap packages
         await imageBuild(builds, system.home, []);
@@ -1341,12 +1414,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const start = async (
             changes: Pick<
                 TestSpaceOptions,
-                | "roles"
-                | "isEnforcingEntitlements"
-                | "runtimes"
-                | "servers"
-                | "builtins"
-                | "destack"
+                "roles" | "isEnforcingEntitlements" | "runtime" | "servers" | "builtins" | "destack"
             >,
         ): Promise<Machine> => {
             // run the changed servers in place of the earlier ones
@@ -1372,10 +1440,15 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 new Set(builtins.keys()),
             );
 
-            // build the machine over the options as changed, its first runtime keeping its instances' sockets
-            const runtimes = changed.runtimes?.({ scheduler: simulation.scheduler, builds }) ?? [
-                new TestRuntime({ scheduler: simulation.scheduler, builds }),
-            ];
+            // ensure the test machine's database has the machine_alarm table
+            await test.database.migrate([...TestMachine.database.tables, MachineAlarm.table], {
+                scope: "test",
+            });
+
+            // build the machine over the options as changed, its runtime keeping its instances' sockets
+            const runtime =
+                changed.runtime?.({ scheduler: simulation.scheduler, builds }) ??
+                new TestRuntime({ scheduler: simulation.scheduler, builds });
             const machine: Machine = new Machine({
                 id: test.id,
                 environment: simulation.environment(test.id),
@@ -1403,23 +1476,26 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
                     return { osVersion: null, update: null, host };
                 },
-                storage: spaces,
+                schema: spaceSchema,
+                databases: cluster,
+                data: directory,
+                providers,
+                connectors,
+                socketRegistry,
                 builds,
                 types: Machine.typeCache(simulation.environment(test.id).telemetry),
-                targets: ["bun", "browser"],
                 publishers: [FIXTURE_ACCOUNT.handle],
                 roles: changed.roles ?? ["host", "runner"],
                 isEnforcingEntitlements: changed.isEnforcingEntitlements ?? false,
                 isServingHostnames: options.isServingHostnames ?? true,
                 domain: "localhost",
-                runtimes,
+                runtime,
                 instances: (instanceId, path, request) =>
-                    nth(runtimes, 0).deliver(
+                    runtime.deliver(
                         schema.identifier("instance").parse(instanceId),
                         path,
                         new Request(`http://instance${path}`, request),
                     ),
-                alarm: undefined,
                 // keep the memory of its spaces in this process
                 memory: () => ({
                     open: (tables) =>
@@ -1871,13 +1947,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
             files,
             outputs: fixtureOutputs({
                 server: { runtime: "bun", emit: true, workloads: {}, views: {}, exports: inspect },
-                worker: {
-                    runtime: "workerd",
-                    emit: true,
-                    workloads: {},
-                    views: {},
-                    exports: inspect,
-                },
             }),
         });
 
@@ -2020,7 +2089,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async start(
         changes: Pick<
             TestSpaceOptions,
-            "roles" | "isEnforcingEntitlements" | "runtimes" | "servers" | "builtins" | "destack"
+            "roles" | "isEnforcingEntitlements" | "runtime" | "servers" | "builtins" | "destack"
         >,
     ): Promise<void> {
         await this.stop();
@@ -2122,9 +2191,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await this.simulation.idle();
     }
 
-    /** The machine's buckets. */
-    async buckets(): Promise<LocalBucketHost> {
-        return TestSpace.#volumes(this.machine).buckets;
+    /** The space's buckets. */
+    async buckets(): Promise<CatalogueBucketHost> {
+        return (await this.space).buckets;
     }
 
     /** The space's own builds, reading through to the machine's. */
@@ -2133,9 +2202,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
     }
 
     /** Index the space's builds, each index attached to its build, until the test ends. */
-    index(): Promise<BunGraphStorage> {
+    index(): Promise<GraphIndex> {
         this.#index ??= (async () => {
-            const index = new BunGraphStorage(
+            const index = new GraphIndex(
                 this.database,
                 await this.builds(),
                 this.environment.files,
@@ -2280,7 +2349,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<object.InstallationRevisionSpec> {
         // read the options a submission describes with
         const space = await this.space;
-        const options = { space, blobs: space.volume.blobs };
+        const options = { space, blobs: space.blobs };
 
         // make an image of the build alone in the space's store
         const { image } = await this.#image(reader, []);
@@ -2373,14 +2442,14 @@ export class TestSpace implements AsyncDisposable, TestScope {
         );
 
         // record the release and declarations a revision of it plans its upgrade from
-        const declarations = await space.volume.blobs.writeJson(await reader.declarations());
+        const declarations = await space.blobs.writeJson(await reader.declarations());
 
         return { ...inserted, recorded: { release: version, declarations } };
     }
 
     /** The space's socket registry, shared by its starts. */
     async sockets(): Promise<SocketRegistry> {
-        return (await this.space).volume.sockets;
+        return this.machine.socketRegistry;
     }
 
     /** Call the space through its machine as a subject, or as the principal an identifier names. */
@@ -2469,7 +2538,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         protocols: readonly string[],
         sign: (upgrade: Request) => Promise<Request>,
     ): MemoryWebSocket {
-        const host = present(this.machine.hibernation, "the machine's sockets");
+        const host = this.machine.sockets;
 
         return host.open(
             async (upgrade) => this.simulation.wait(this.server(handle).fetch(await sign(upgrade))),
@@ -2732,8 +2801,8 @@ export type TestSpaceWorld = Pick<
     | "images"
 >;
 
-/** The options shaping a fixture's world: all but the runtimes, used only by its machine. */
-export type SpaceFixtureOptions = Omit<TestSpaceOptions, "runtimes">;
+/** The options shaping a fixture's world: all but the runtime, used only by its machine. */
+export type SpaceFixtureOptions = Omit<TestSpaceOptions, "runtime">;
 
 /** How a test opens a space and the machine hosting it. */
 export interface TestSpaceOptions {
@@ -2745,11 +2814,11 @@ export interface TestSpaceOptions {
     readonly isServingHostnames?: boolean;
     /** The version of Destack the hosting machine runs, this source's by default. */
     readonly destack?: string;
-    /** The runtimes the machine runs workloads on, given its scheduler and builds. */
-    readonly runtimes?: (machine: {
+    /** The runtime the machine runs workloads on, given its scheduler and builds. */
+    readonly runtime?: (machine: {
         readonly scheduler: Scheduler;
         readonly builds: Pick<BuildStore, "root">;
-    }) => readonly Runtime[];
+    }) => Runtime;
     /** The packages the space serves beside the stack's, with tables in its database. */
     readonly packages?: readonly Pick<Package, "objects" | "tables" | "protocols">[];
     /** The types the space follows beside its own, with replicas in its database. */

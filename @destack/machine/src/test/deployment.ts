@@ -27,7 +27,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { Identifier, nth, present, schema } from "@destack/schema";
 import { type GrantDeclaration } from "@destack/access";
 import { space, HOME_INSTALLATION } from "@destack/account/object";
-import type { ServerRuntime } from "@destack/package/runtime";
+import * as packageRuntime from "@destack/package/runtime";
 import { BuildReader, BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/installation/object";
 import type { InstanceExit, InstanceSpec } from "../runtime/index.ts";
@@ -212,7 +212,7 @@ export function requesting(grants: GrantDeclaration, sandbox: Sandbox = {}): Dec
     };
 }
 
-/** Write the notes build: its workloads in bun and workerd outputs, asking for a sandbox. */
+/** Write the notes build: its workloads in a Bun output, asking for a sandbox. */
 export async function notesBuild(
     declared: readonly Declaration[],
     crypto: Crypto,
@@ -249,7 +249,7 @@ export async function notesBuild(
         description: entry.description,
     }));
     // bundle a minimal server export for the dependency build
-    const outputs = fixtureOutputs({ server: output("bun"), worker: output("workerd") });
+    const outputs = fixtureOutputs({ server: output("bun") });
     const built = await MemoryBuild.of({ ...notesPackage, version }, listed, crypto, {
         outputs,
         requires,
@@ -392,24 +392,23 @@ export async function submitRevision(
     return present(revision, `the revision of build ${built.build}`);
 }
 
-/** Open the space on a machine running some runtimes, the first one of the test's kind. */
+/** Open the space on a machine running a runtime of the test's kind. */
 export async function openSpace<Runtime extends TestRuntime>(
     kind: new (options: ConstructorParameters<typeof TestRuntime>[0]) => Runtime,
     options: SpaceFixtureOptions & {
-        /** The runtimes the machine runs, bun alone by default. */
-        readonly runtimes?: readonly ServerRuntime[];
+        /** The runtime the machine runs, bun by default. */
+        readonly runtime?: packageRuntime.Runtime;
     } = {},
 ) {
-    // run the first runtime as the test's, made once over the machine's scheduler and builds
-    const { runtimes = ["bun"], ...shaping } = options;
-    const [first = "bun", ...others] = runtimes;
+    // run the runtime as the test's, made once over the machine's scheduler and builds
+    const { runtime: name = "bun", ...shaping } = options;
     let runtime: Runtime | undefined;
     const fixture = await TestSpace.open({
         ...shaping,
-        runtimes: (machine) => {
-            runtime ??= new kind({ ...machine, name: first });
+        runtime: (machine) => {
+            runtime ??= new kind({ ...machine, name });
 
-            return [runtime, ...others.map((name) => new TestRuntime({ ...machine, name }))];
+            return runtime;
         },
     });
     const store = await fixture.store();

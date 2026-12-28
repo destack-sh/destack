@@ -1,64 +1,55 @@
 import { pathToFileURL } from "node:url";
-import { BunSqliteDatabaseHost } from "@destack/db/bun";
+import { SqliteDatabaseHost } from "@destack/db/sqlite/host";
 import type { DatabaseCluster } from "@destack/db/database";
 import { PostgresDatabaseHost } from "@destack/db/postgres";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
-import { LocalKeyring, MemoryKeychain } from "@destack/identity";
-import { mailConnector } from "@destack/email/transport";
-import { PrintTransport } from "@destack/email/print";
 import { Identifier } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { BunSpaceStorage } from "./storage.ts";
+import { SpaceDatabase } from "./database.ts";
 
 /** The spaces' databases as SQLite files below a directory, or as schemas of the test cluster. */
 const BACKENDS = {
     sqlite: {
-        databases: () => "files" as const,
         cluster: (directory: string, environment: Environment<"files" | "server">) =>
-            new BunSqliteDatabaseHost(pathToFileURL(`${directory}/`), environment),
+            new SqliteDatabaseHost(pathToFileURL(`${directory}/`), environment),
     },
     postgresql: {
-        databases: () => new URL(TestDatabase.address()),
         cluster: (_directory: string, environment: Environment<"files" | "server">) =>
             new PostgresDatabaseHost(new URL(TestDatabase.address()), environment),
     },
 };
 
 test("keep a space's own database, listing it and reopening it at its log until deleted", async () => {
-    // open the spaces' storage on the run's database
+    // open the database cluster on the run's database backend
     const provider = TestDatabase.target();
     const backend = BACKENDS[provider];
     const environment = testHost();
     const directory = await environment.files.makeTemporaryDirectory("storage-");
-    const keyring = await LocalKeyring.open(new MemoryKeychain(), "keys/storage", environment);
-    await using storage = await BunSpaceStorage.open({
-        machine: Identifier.create("machine", environment),
-        directory,
-        endpoint: "http://127.0.0.1:1",
-        keyring,
-        environment,
-        mail: mailConnector("print", new PrintTransport(() => undefined)),
-        databases: backend.databases(),
-    });
+    const spaceSchema = SpaceDatabase.declare();
 
-    // open a space's volume, migrating its own database, then open it again
+    await using cluster: DatabaseCluster = backend.cluster(directory, environment);
+
+    // create and migrate a space's own database, then reopen it
     const space = Identifier.create("space", environment);
-    const volume = await storage.open(space);
-    const position = await volume.database.log.position();
-    await volume.close();
-    const reopened = await storage.open(space);
-    const reopenedAt = await reopened.database.log.position();
+    const reference = cluster.reference(space, space);
+    await cluster.create(reference);
+    const first = await cluster.connect(reference, spaceSchema.main);
+    await first.migrate(spaceSchema.main.tables, { scope: space });
+    await first.declareApplied(spaceSchema.replicated);
+    const position = await first.log.position();
+    await first.close();
+
+    const reopened = await cluster.connect(reference, spaceSchema.main);
+    const reopenedAt = await reopened.log.position();
     await reopened.close();
 
-    // list the space, then delete it with its own database
-    await using cluster: DatabaseCluster = backend.cluster(directory, environment);
-    const own = cluster.reference(space, space);
-    const listed = await storage.list();
-    const isStored = (await cluster.bytes(own)) > 0;
-    await storage.delete(space);
-    const remaining = await cluster.bytes(own).then(
+    // list the space, then drop its database
+    const listed = await cluster.scopes("space-");
+    const isStored = (await cluster.bytes(reference)) > 0;
+    await cluster.drop(reference);
+    const remaining = await cluster.bytes(reference).then(
         () => "kept",
         () => "dropped",
     );
@@ -67,7 +58,7 @@ test("keep a space's own database, listing it and reopening it at its log until 
         listed: listed.includes(space),
         isSameLog: reopenedAt.log === position.log,
         isStored,
-        deleted: (await storage.list()).includes(space),
+        deleted: (await cluster.scopes("space-")).includes(space),
         remaining,
     }).toEqual({
         provider,

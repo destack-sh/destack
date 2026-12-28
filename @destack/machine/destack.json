@@ -3,15 +3,8 @@
     "id": "package-01a116b8-8e99-75cd-af21-8d13095952ef",
     "role": "builtin",
     "language": "typescript",
-    "runtimes": ["bun", "workerd"],
+    "runtimes": ["bun"],
     "entrypoints": [
-        "src/cloudflare/worker.ts",
-        "src/cloudflare/tail.ts",
-        "src/cloudflare/test/layer.ts",
-        "src/cloudflare/test/machine.ts",
-        "src/cloudflare/test/scenario.ts",
-        "src/cloudflare/runtime/test/partition.ts",
-        "src/cloudflare/graph.ts",
         "src/computer/process/test/ready.ts",
         "src/computer/process/test/slow.ts",
         "src/computer/process/test/stuck.ts",
@@ -22,28 +15,12 @@
             "runtimes": ["bun"],
             "internal": true
         },
-        "./bun": {
-            "runtimes": ["bun"],
-            "internal": true
-        },
         "./home": {
             "runtimes": ["bun"],
             "internal": true
         },
         "./checkout": {
             "runtimes": ["bun"],
-            "internal": true
-        },
-        "./cloudflare": {
-            "runtimes": ["workerd"],
-            "internal": true
-        },
-        "./cloudflare/tail": {
-            "runtimes": ["workerd"],
-            "internal": true
-        },
-        "./cloudflare/worker": {
-            "runtimes": ["workerd"],
             "internal": true
         },
         "./computer": {
@@ -71,16 +48,7 @@
     "test": {
         "databases": ["sqlite"],
         "overrides": [
-            { "files": ["src/bun/storage.test.ts"], "databases": ["sqlite", "postgresql"] }
-        ]
-    },
-    "check": {
-        "expect": [
-            {
-                "files": ["src/cloudflare/runtime/instance.ts"],
-                "rules": ["destack/prevent-abbreviations"],
-                "reason": "env is the Worker Loader's name for a loaded worker's bindings, which its code object keeps"
-            }
+            { "files": ["src/space/storage.test.ts"], "databases": ["sqlite", "postgresql"] }
         ]
     }
 }

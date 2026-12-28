@@ -4,7 +4,7 @@ import { Scope } from "@destack/sync";
 import { pathToFileURL } from "node:url";
 import { eq, Table } from "@destack/db";
 import { databaseProvider } from "@destack/db/database";
-import * as sqlite from "@destack/db/bun";
+import * as sqlite from "@destack/db/sqlite/host";
 import { Identifier, nth, schema, present } from "@destack/schema";
 import { causeOf, ids, TestSpace, fixtureBuild, imageOf } from "../test/index.ts";
 import { principal } from "@destack/access";
@@ -28,7 +28,7 @@ function providers(directory: string, environment: Environment<"files" | "server
     const root = pathToFileURL(`${directory}/`);
 
     return [
-        databaseProvider(new sqlite.BunSqliteDatabaseHost(root, environment), object.database),
+        databaseProvider(new sqlite.SqliteDatabaseHost(root, environment), object.database),
     ] as const;
 }
 

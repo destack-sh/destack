@@ -425,7 +425,7 @@ test("send desktop telemetry", async () => {
     expect([exported.status, await exported.text()]).toEqual([200, "{}"]);
 
     // read the desktop's records back from the home's events, beside its own installations' logs
-    const { events } = (await machine.space(home)).volume;
+    const { events } = await machine.space(home);
     const logged = await events.query(log.eventKind(), { scopes: [home] }, { limit: 10 });
     const desktop = logged.events.flatMap((found) => {
         const data = LogData.parse(found.data);

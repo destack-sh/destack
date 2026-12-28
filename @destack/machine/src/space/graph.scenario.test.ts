@@ -11,7 +11,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { Digest, found, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { BunGraphStorage } from "./graph.ts";
+import { GraphIndex } from "./graph.ts";
 import { build, declaration, module, symbol } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { spaceTables } from "@destack/installation/stack";
@@ -171,7 +171,7 @@ test("refuse an unrecorded build's graph", async () => {
         isMigrated: true,
     });
     onTestFinished(() => storage.close());
-    await using graphs = new BunGraphStorage(
+    await using graphs = new GraphIndex(
         storage.database,
         {
             storeOf: refuse,

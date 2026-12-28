@@ -21,7 +21,7 @@ import {
 import { TelemetryScope } from "@destack/telemetry";
 import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
-import type * as packageRuntime from "@destack/package/runtime";
+import * as packageRuntime from "@destack/package/runtime";
 import { and, eq, isNotNull, TABLE, type TableState } from "@destack/db";
 import { Failure } from "@destack/error";
 import { SpaceStore } from "./store.ts";
@@ -69,14 +69,21 @@ import {
 } from "@destack/access";
 import { Exchange, type ExchangeSubject } from "@destack/access/token";
 import { type Identity, IdentityKeystore, type IdentityRegistry } from "@destack/account/identity";
-import { SpaceAddress, type UniverseOrigin } from "@destack/account/address";
+import {
+    LOOPBACK_DOMAIN,
+    S3Origin,
+    SpaceAddress,
+    type UniverseOrigin,
+} from "@destack/account/address";
 import accountPackage from "@destack/account/package";
 import {
+    BlobStore,
     type Controller,
     type ControllerSet,
     type Cursor,
     type DatabaseConnection,
     DatabaseHandle,
+    databaseProvider,
     type Reconciliation,
     type Snapshot,
 } from "@destack/db/database";
@@ -89,7 +96,7 @@ import { Deadline, WebSocketUpgrade, Telemetry } from "@destack/environment";
 import type { Deriver } from "@destack/identity";
 import {
     defineWorkload,
-    type Hibernation,
+    type Sockets,
     InstallationRoot,
     PackageContext,
     type ExportReference,
@@ -156,19 +163,24 @@ import { S3Credentials, type S3Server } from "@destack/bucket/s3";
 import { PartitionRemote } from "./remote.ts";
 import { BuildBundle } from "@destack/build/bundle";
 import { type BuildPull, BuildOrigin, BuildStore } from "@destack/build/store";
-import { ReleaseTypes, SpaceStorage, type SpaceVolume } from "./storage.ts";
+import { join } from "node:path";
+import { LocalBlobStorage, LocalBucketHost } from "@destack/bucket/file";
+import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
+import { GraphIndex } from "./graph.ts";
+import { ReleaseTypes, SpaceDatabase, SpaceDatabaseHost } from "./database.ts";
+import { Traffic } from "../gateway/traffic.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
 import { ProviderIndex } from "../resource/resource.ts";
 import { SpaceTransfer } from "../transfer/transfer.ts";
-import { stopInstances } from "../deployment/deployment.ts";
+import { stopInstances } from "../installation/deployment.ts";
 import { InstallationController } from "../installation/controller.ts";
 import type { Binder } from "../resource/binding.ts";
 import type { SpaceRole } from "./placement.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { Gateway } from "../gateway/index.ts";
 import { DRAIN_TIMEOUT_MILLISECONDS, type Machine } from "../machine/index.ts";
-import { foldUsage, type Measurement, MeterReader } from "../meter/index.ts";
+import { foldUsage, Measurement, MeterReader } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
 import {
     GRANT_DETAIL,
@@ -310,20 +322,40 @@ interface ServerRead {
     readonly isProviding: boolean;
 }
 
-/** A space a machine hosts: its identity, storage, placement, installations and workload. */
+/** The memory an instance's run time counts in GB-seconds at: 128 MB. */
+const INSTANCE_GIGABYTES = 0.125;
+
+/** The region a machine's S3 requests are signed for. */
+const S3_REGION = "local";
+
+/** A space a machine hosts: its database, blobs, events, placement and workload. */
 export class SpacePartition {
     /** The space. */
     readonly id: Identifier<"space">;
     /** The machine hosting the space. */
     readonly machine: Machine;
-    /** The space's volume on its machine: its database, events, blobs, buckets and sockets. */
-    readonly volume: SpaceVolume;
+    /** The space's database: its SQLite file, or its schema in a cluster. */
+    readonly database: DatabaseConnection & { readonly close: () => Promise<void> };
+    /** The space's blobs, in a directory of its own. */
+    readonly blobs: BlobStore<LocalBlobStorage>;
+    /** The space's events, their segments in its blobs. */
+    readonly events: EventStore;
+    /** The providers of the space's resources: databases, Git and mail. */
+    readonly providers: readonly (SpaceProvider | StoreProvider)[];
+    /** The connectors of the space's Git storages and its mail. */
+    readonly connectors: readonly Connector[];
     /** The keystore of the space's keys under the machine's keyring. */
     readonly keystore: IdentityKeystore;
     /** The universe the space's machine enrolled at. */
     readonly universe: UniverseOrigin;
     /** The space's own builds, over the machine's bundled layer and builds. */
     readonly builds: BuildStore;
+    /** What the space opened, closed once the space stops. */
+    readonly #lifetime: AsyncDisposableStack;
+    /** The space's buckets, once served. */
+    #buckets: LocalBucketHost | undefined;
+    /** The graph views of the space's builds, once read. */
+    #graphs: GraphIndex | undefined;
     /** The images pulled into the machine's builds or pulling, by image. */
     readonly #pulled = new Map<Digest, Promise<BuildImage>>();
     /** The packages whose runs share no isolate with other spaces, as a shared one ended. */
@@ -355,8 +387,8 @@ export class SpacePartition {
     readonly #gateway: Gateway;
     /** The space's running workload, once started. */
     #instance: WorkloadInstance | undefined;
-    /** The space store's side of its machine's sockets, absent where the runtime keeps them. */
-    #hibernation: Hibernation | undefined;
+    /** The space store's side of its machine's sockets. */
+    readonly #sockets: Sockets;
     /** The workload's current start. */
     #start: SpacePartitionStart | undefined;
     /** Why the start keeps the tables of installations whose new release cannot change them. */
@@ -372,20 +404,37 @@ export class SpacePartition {
           }
         | undefined;
 
-    /** Host a space over its volume on a machine, its keys under the machine's keyring. */
+    /** Host a space over its opened database, blobs and events on a machine. */
     constructor(
-        fields: Pick<SpacePartition, "id" | "machine" | "volume" | "universe"> & {
+        fields: Pick<
+            SpacePartition,
+            | "id"
+            | "machine"
+            | "database"
+            | "blobs"
+            | "events"
+            | "providers"
+            | "connectors"
+            | "universe"
+        > & {
+            /** What the space opened, closed once the space stops. */
+            readonly lifetime: AsyncDisposableStack;
             /** The universe's registry of identities, which the space's keystore publishes to. */
             readonly identities: IdentityRegistry;
         },
     ) {
-        // set the space, its machine and storage, and its keys under the machine's keyring
+        // set the space, its machine and stores, and its keys under the machine's keyring
         this.id = fields.id;
         this.machine = fields.machine;
-        this.volume = fields.volume;
+        this.database = fields.database;
+        this.blobs = fields.blobs;
+        this.events = fields.events;
+        this.providers = fields.providers;
+        this.connectors = fields.connectors;
         this.universe = fields.universe;
+        this.#lifetime = fields.lifetime;
         this.builds = new BuildStore({
-            blobs: fields.volume.blobs,
+            blobs: fields.blobs,
             environment: fields.machine.environment,
             layer: fields.machine.builds.layer,
             sources: [fields.machine.builds],
@@ -398,32 +447,70 @@ export class SpacePartition {
             fields.machine.environment,
         );
         this.health = new Health(fields.id, fields.machine.environment.telemetry);
+        this.#sockets = fields.machine.sockets.instance(fields.id);
         this.#gateway = new Gateway(this);
         this.#prepared.promise.catch(() => undefined);
     }
 
-    /** The space's database. */
-    get database(): DatabaseConnection {
-        return this.volume.database;
-    }
-
-    /** Open a space on its machine: its volume, its keys and the gateway that serves its pages. */
+    /** Open a space on its machine: its database, blobs, events, keys and gateway. */
     static open(machine: Machine, id: Identifier<"space">): Promise<SpacePartition> {
         // open the space in a span of its own, linked to the pass that asked for it
-        const { telemetry } = machine.environment;
+        const { environment, keyring, databases, schema: spaceSchema } = machine;
 
-        return Telemetry.detach(telemetry, (links) =>
+        return Telemetry.detach(environment.telemetry, (links) =>
             machine.scope.span(
                 "destack.space.open",
                 { "destack.space.id": id },
                 async () => {
-                    // open the space's volume
-                    const volume = await machine.storage.open(id);
+                    // open and migrate the space's database, closed last
+                    const lifetime = new AsyncDisposableStack();
                     try {
+                        const reference = databases.reference(id, id);
+                        await databases.create(reference);
+                        const database = await databases.connect(reference, spaceSchema.main);
+                        lifetime.defer(() => database.close());
+                        await database.migrate(spaceSchema.main.tables, { scope: id });
+                        await database.declareApplied(spaceSchema.replicated);
+
+                        // open its blobs in a directory of its own, and its events over them
+                        const blobStorage = await LocalBlobStorage.open(
+                            machine.spaceBlobsDirectory(id),
+                            environment,
+                            { synchronous: "full" },
+                        );
+                        const blobs = new BlobStore({
+                            storage: blobStorage,
+                            database,
+                            environment,
+                        });
+                        const events = new EventStore({
+                            environment,
+                            blobs,
+                            kinds: spaceSchema.kinds,
+                            personal: new DatabasePersonalKeyring(database, keyring, environment),
+                        });
+                        const providers: readonly (SpaceProvider | StoreProvider)[] = [
+                            ...machine.providers,
+                            databaseProvider(
+                                new SpaceDatabaseHost(
+                                    database,
+                                    reference,
+                                    databases.resolve,
+                                    spaceSchema,
+                                ),
+                                stackObject.database,
+                            ),
+                        ];
+
                         const space = new SpacePartition({
                             id,
                             machine,
-                            volume,
+                            database,
+                            blobs,
+                            events,
+                            providers,
+                            connectors: machine.connectors,
+                            lifetime,
                             universe: await machine.universe(),
                             identities: await machine.identities(),
                         });
@@ -433,9 +520,9 @@ export class SpacePartition {
 
                         return space;
                     }
-                    // close the space's volume when it does not open, as a close does
+                    // close what the open opened when it fails
                     catch (error) {
-                        await volume.close();
+                        await lifetime.disposeAsync();
                         throw error;
                     }
                 },
@@ -455,21 +542,14 @@ export class SpacePartition {
                 { "destack.space.id": id },
                 async () => {
                     try {
-                        // keep the space store's sockets at the machine's host, sending through it in this process
-                        this.#hibernation = machine.hibernation?.instance(id);
-
                         // start the machine workload serving the space
                         this.#instance = await WorkloadInstance.start(spaceWorkload, {
                             environment,
-                            ...(this.#hibernation === undefined
-                                ? {}
-                                : { hibernation: this.#hibernation }),
+                            sockets: this.#sockets,
                             resources: new ResourceContext().bind(machineSpace, this),
                             callKey: () => this.callKey(),
-                            ...(machine.alarm === undefined ? {} : { alarm: machine.alarm }),
-                            ...(machine.memory === undefined
-                                ? {}
-                                : { ephemeral: machine.memory(id) }),
+                            alarm: machine.alarm.alarm(id),
+                            ephemeral: machine.memory(id),
                             serverOptions: (handle) => ({
                                 environment,
                                 authenticate: (request) =>
@@ -477,15 +557,16 @@ export class SpacePartition {
                                 authorizeMachine: (call) => machine.authorizeSpace(call),
                                 drainTimeout: DRAIN_TIMEOUT_MILLISECONDS,
                                 instance: id,
+                                schemas: machine.schemas,
                             }),
                         });
                     }
-                    // mark the space down, refuse the requests it runs with why, and close the volume
+                    // mark the space down, refuse the requests it runs with why, and close its resources
                     catch (error) {
                         this.health.set("down", `it cannot start: ${Failure.of(error).message}`);
                         this.refusal = this.health.refusal();
                         this.#prepared.reject(this.refusal);
-                        await this.volume.close();
+                        await this.#lifetime.disposeAsync();
                         throw error;
                     }
                 },
@@ -503,9 +584,9 @@ export class SpacePartition {
             { "destack.space.id": this.id },
             async () => {
                 // key the space, and serve its buckets over S3 with credentials its root secret derives
-                const { volume, machine } = this;
+                const { machine } = this;
                 await this.key();
-                const buckets = volume.buckets(async (scope) => {
+                const buckets = this.#openBuckets(async (scope) => {
                     const root =
                         scope === this.id
                             ? await this.keystore.deriver(this.database, scope)
@@ -550,7 +631,7 @@ export class SpacePartition {
                         claim: accountObject.claim,
                         home: RemoteStore.of(remote, Scope.universe.id, Caller.of(this.principal)),
                     },
-                    external: volume.graphs(this.builds),
+                    external: this.#openGraphs(),
                     controllers: [
                         (store, binder) => this.reconcile(store, binder),
                         () => this.builds.cache.controller(),
@@ -598,7 +679,7 @@ export class SpacePartition {
     /** Set the main database up for this engine and new releases, answering the ones it refuses. */
     async #migrate(): Promise<ReadonlyMap<Identifier<"installation">, unknown>> {
         // read the main database, none before the space's instantiation
-        const { database, volume } = this;
+        const { database } = this;
         const snapshot = database.snapshot();
         const main = await Database.mainMaybe(snapshot, this.id);
         if (main === undefined || main.reference === null) {
@@ -634,7 +715,7 @@ export class SpacePartition {
         });
 
         // read what each new release replaces of the states
-        const options = { space: this, blobs: volume.blobs };
+        const options = { space: this, blobs: this.blobs };
         const changes = await Promise.all(
             changed.map(async ({ installationId, revision, image }) => {
                 // describe the image's states
@@ -704,27 +785,24 @@ export class SpacePartition {
         }[],
     ): Promise<readonly Digest[]> {
         // take the new states in place of the deployed releases' states
-        const { database, volume } = this;
+        const { database } = this;
         const replaced = new Set(changes.flatMap((change) => change.replaced ?? []));
         const added = changes.flatMap((change) => change.added ?? []);
         const active = new Set([...states.filter((each) => !replaced.has(each)), ...added]);
         const digests = [...active].toSorted();
 
         // describe the tables of the new states once
-        const { environment, storage } = this.machine;
+        const { environment, schema: spaceSchema } = this.machine;
         let declared: Promise<(readonly TableState[])[]> | undefined;
         const declare = () =>
             (declared ??= Promise.all(
                 digests.map(async (digest) =>
-                    SpaceStorage.describe(
-                        storage,
-                        await volume.blobs.readJson(digest, ReleaseTypes),
-                    ),
+                    spaceSchema.describe(await this.blobs.readJson(digest, ReleaseTypes)),
                 ),
-            ).then((described) => SpaceStorage.tables(storage, described, database)));
+            ).then((described) => spaceSchema.tables(described, database)));
 
         // skip a database with the stamp of the new states
-        const stamp = await SpaceStorage.stamp(digests, declare, environment);
+        const stamp = await SpaceDatabase.stamp(digests, declare, environment);
         if (await database.isStamped(main.id, stamp)) {
             return digests;
         }
@@ -877,7 +955,7 @@ export class SpacePartition {
         // read the package's definition once, serving it as a static one
         const { implementation: server } = served;
         const context = served.kind === "installation" ? served.server : undefined;
-        const definition = server.definition(PackageContext.of(context, this.volume.blobs));
+        const definition = server.definition(PackageContext.of(context, this.blobs));
         const resolved: PackageServer = { ...server, definition: () => definition };
 
         // list the package's types, the handled ones in place, whose resources the stack provisions
@@ -896,9 +974,47 @@ export class SpacePartition {
         };
     }
 
+    /** Open the space's buckets once at its own S3 origin. */
+    #openBuckets(
+        credentials: (scope: string) => Promise<S3Credentials | undefined>,
+    ): LocalBucketHost {
+        // answer S3 at the listener's port below the space's own host name
+        const endpoint = new URL(this.machine.endpoint);
+        endpoint.hostname = S3Origin.format(this.id, LOOPBACK_DOMAIN);
+        this.#buckets ??= this.#lifetime.use(
+            new LocalBucketHost({
+                directory: join(this.machine.data, "buckets"),
+                endpoint,
+                region: S3_REGION,
+                credentials,
+                environment: this.machine.environment,
+            }),
+        );
+
+        return this.#buckets;
+    }
+
+    /** Open the graphs of the space's builds once, each attached to its build. */
+    #openGraphs(): GraphIndex {
+        this.#graphs ??= this.#lifetime.use(
+            new GraphIndex(this.database, this.builds, this.machine.environment.files),
+        );
+
+        return this.#graphs;
+    }
+
     /** Read what the space used over an interval, with the traffic the machine counted for it. */
     async measure(from: number, to: number): Promise<Measurement[]> {
-        return this.volume.measure(this.buckets, from, to, this.machine.traffic);
+        const { database, buckets, machine } = this;
+
+        return [
+            ...(await Measurement.instances(database, from, to, INSTANCE_GIGABYTES)),
+            ...(await Measurement.databases(database, (reference) =>
+                machine.databases.bytes(reference),
+            )),
+            ...(await Measurement.buckets(database, (bucketId) => buckets.bytes({ bucketId }))),
+            ...Traffic.measurements(machine.traffic.take()),
+        ];
     }
 
     /** Read the current start with its store, once it serves. */
@@ -1252,8 +1368,7 @@ export class SpacePartition {
         account: string | null,
     ): Promise<JsonValue> {
         // find the module of the export on the runtime
-        const [preferred] = this.machine.runtimes;
-        const runtime = present(preferred, "a server runtime of the machine");
+        const { runtime } = this.machine;
         const exported = present(
             (await reader.exports(runtime.name))[subpath],
             `the ${runtime.name} export ${subpath} of ${reader.manifest.package.name}`,
@@ -1309,7 +1424,7 @@ export class SpacePartition {
     /** Pull a published image from its forge, or copy one that the space built. */
     async #pull(packageId: PackageId, image: Digest, has: BuildPull["has"]): Promise<BuildImage> {
         // find the store that has it
-        const { builds, cache, targets } = this.machine;
+        const { builds, cache } = this.machine;
         const root = { kind: "image", digest: image } as const;
         const store = await this.#storeOf(image);
 
@@ -1319,7 +1434,7 @@ export class SpacePartition {
         }
         // copy an image that the space built
         else if (store === this.builds) {
-            await builds.pull(this.builds, root, targets, BuildOrigin.machine, has);
+            await builds.pull(this.builds, root, packageRuntime.RUNTIMES, BuildOrigin.machine, has);
         }
 
         return await builds.image(image);
@@ -1328,9 +1443,9 @@ export class SpacePartition {
     /** Find the store to load an image from: the machine's, else the space's for its own builds. */
     async #storeOf(image: Digest): Promise<BuildStore | undefined> {
         // prefer the machine's store
-        const { builds, targets } = this.machine;
+        const { builds } = this.machine;
         const root = { kind: "image", digest: image } as const;
-        if (await builds.isLoadable(root, targets)) {
+        if (await builds.isLoadable(root, packageRuntime.RUNTIMES)) {
             return builds;
         }
 
@@ -1348,7 +1463,7 @@ export class SpacePartition {
                 },
             });
 
-        return built !== undefined && (await this.builds.isLoadable(root, targets))
+        return built !== undefined && (await this.builds.isLoadable(root, packageRuntime.RUNTIMES))
             ? this.builds
             : undefined;
     }
@@ -1423,7 +1538,7 @@ export class SpacePartition {
 
     /** Report whether this partition has no active calls or open sockets and can be evicted. */
     isIdle(): boolean {
-        return this.#inFlight === 0 && !this.volume.sockets.hasOpen(this.id);
+        return this.#inFlight === 0 && !this.machine.socketRegistry.hasOpen(this.id);
     }
 
     /** Report a build the space cannot serve, once per failure. */
@@ -1555,14 +1670,14 @@ export class SpacePartition {
                 await SpaceTransfer.forgetRestores(this.database, providers, this.id, undefined);
 
                 // clear its blobs and builds, and forget its keys
-                await this.volume.blobs.clear();
+                await this.blobs.clear();
                 await this.builds.clear();
                 await this.keystore.forget(this.database, this.id);
 
-                // close and delete the volume
-                await this.volume.close();
+                // close and delete the space's database and blobs
+                await this.#lifetime.disposeAsync();
                 this.health.set("stopped", "the space closed");
-                await this.machine.storage.delete(this.id);
+                await this.machine.deleteSpace(this.id);
             },
         );
     }
@@ -2643,7 +2758,7 @@ export class SpacePartition {
         // read another package's bundles for the machine's targets, then run its handlers in its isolate
         else {
             await Promise.all(
-                BuildBundle.runtimes(this.machine.targets).map((runtime) =>
+                BuildBundle.runtimes(packageRuntime.RUNTIMES).map((runtime) =>
                     this.machine.cache.store.bundle(image, runtime),
                 ),
             );
@@ -2794,7 +2909,7 @@ export class SpacePartition {
         const bindable = ObjectBindingKind.of(trusted).find((each) =>
             each.kind.is(declaration.kind.name, declaration.kind.packageId),
         );
-        const provider = [...this.volume.providers, ...StoreProvider.of(trusted)].find((each) =>
+        const provider = [...this.providers, ...StoreProvider.of(trusted)].find((each) =>
             each.kind.is(declaration.kind.name, declaration.kind.packageId),
         );
 
@@ -2826,7 +2941,7 @@ export class SpacePartition {
         }
         // connect another resource where its provider placed it, through the connector of that provider
         else if (provider !== undefined) {
-            return this.#connect(row, declaration, provider, target, this.volume.connectors);
+            return this.#connect(row, declaration, provider, target, this.connectors);
         }
         // refuse a kind nothing here opens
         else {
@@ -2907,7 +3022,7 @@ export class SpacePartition {
     ): Promise<EgressCaller> {
         // take the served revision's bindings to targets here, and the resources they target
         const local = bindings.filter((each) => each.targetSpaceId === null);
-        const provided = this.volume.providers.filter(
+        const provided = this.providers.filter(
             (each): each is SpaceProvider => !("connect" in each),
         );
         const resources = await Promise.all(
@@ -3035,7 +3150,7 @@ export class SpacePartition {
     ): Promise<ServerContext> {
         // connect to the space's stack store in process as the installation, through the machine's sockets
         const { machine } = this;
-        const host = present(machine.hibernation, "the machine's sockets");
+        const host = machine.sockets;
         const { id } = row;
         const scope = Installation.space(row);
         const signer = principal.installation.reference(scope, id);
@@ -3223,12 +3338,11 @@ export class SpacePartition {
     async receive(request: Request): Promise<void> {
         // wait for a ready store, except for a close, which only ends a connection, a draining store's too
         await this.start();
-        const hibernation = present(this.#hibernation, "the space store's sockets");
         if (request.method !== "DELETE") {
             await this.instance.ready();
         }
 
-        return hibernation.receive(request, this.instance.sockets);
+        return this.#sockets.receive(request, this.instance.sockets);
     }
 
     /** Serve a request to the space: its health's probes, else through its gateway. */
@@ -3303,7 +3417,7 @@ export class SpacePartition {
             async () => {
                 try {
                     // release the store's sockets first, their clients resuming elsewhere
-                    this.machine.hibernation?.release(this.id);
+                    this.machine.sockets.release(this.id);
 
                     // stop the store's controllers, then the instances they ran, telemetry receivers last
                     const { scope } = this.machine;
@@ -3317,7 +3431,7 @@ export class SpacePartition {
                         stopInstances(
                             this.database,
                             this.id,
-                            this.machine.runtimes,
+                            this.machine.runtime,
                             new Set(receivers.map((each) => each.installationId)),
                         ),
                     );
@@ -3327,7 +3441,10 @@ export class SpacePartition {
                         this.#instance?.close(),
                     );
                 } finally {
-                    await this.volume.close();
+                    await this.#lifetime.disposeAsync();
+                    if (this.machine.health.status === "up") {
+                        this.machine.alarm.evicted(this.id);
+                    }
                     this.health.set("stopped", "the space closed");
                 }
             },
@@ -3353,9 +3470,11 @@ export class SpacePartition {
         // read what the space ran, then leave out the images the machine deleted since
         const since = this.machine.clock.now() - PAGE_MILLISECONDS;
         const images = await InstallationRevision.since(this.database, this.id, since);
-        const { builds, targets } = this.machine;
+        const { builds } = this.machine;
         const stores = await Promise.all(
-            images.map(({ image }) => builds.storeOf({ kind: "image", digest: image }, targets)),
+            images.map(({ image }) =>
+                builds.storeOf({ kind: "image", digest: image }, packageRuntime.RUNTIMES),
+            ),
         );
 
         return images.filter((_, position) => stores[position] !== undefined);
@@ -3648,7 +3767,7 @@ export class SpacePartition {
         if (serving !== undefined && role !== serving.role) {
             // release the space's sockets once it stops serving here as primary, its clients resuming at its primary
             if (serving.role === "primary") {
-                this.machine.hibernation?.release(this.id);
+                this.machine.sockets.release(this.id);
             }
             await this.#restart(serving, "its role changed");
         }

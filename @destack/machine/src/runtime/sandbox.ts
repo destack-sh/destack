@@ -3,16 +3,16 @@ import { BucketKind } from "@destack/bucket";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PackageError, type DirectoryGrant } from "@destack/package";
-import { bunSqliteChannels } from "@destack/db/bun";
+import { bunSqliteChannels } from "@destack/db/sqlite/host";
 import { channelFiles } from "@destack/db/channel/socket";
 import type { SandboxOptions } from "@destack/sandbox";
-import type { InstanceSpec, WorkloadResource } from "../runtime/runtime.ts";
+import type { InstanceSpec, WorkloadResource } from "./runtime.ts";
 
 /** The journal files SQLite writes beside a database file. */
 const SQLITE_SIBLINGS = ["-wal", "-shm", "-journal"];
 
 /** The directories an instance runs in: its build, its dependency trees, its data and its cache. */
-export interface BunInstanceLayout {
+export interface InstanceLayout {
     /** The instance's directory with its build's files. */
     readonly build: string;
     /** The roots of the build's closure in the store's trees, which its dependencies link into. */
@@ -24,11 +24,11 @@ export interface BunInstanceLayout {
 }
 
 /** What a machine gives one workload's sandbox. */
-export interface BunWorkloadSandboxOptions {
+export interface WorkloadSandboxOptions {
     /** The Bun executable. */
     readonly executable: string;
     /** The instance's directories. */
-    readonly directories: BunInstanceLayout;
+    readonly directories: InstanceLayout;
     /** The runner's file below the build directory. */
     readonly runner: string;
     /** The machine's runtime directory, where processes sharing a file meet. */
@@ -42,12 +42,12 @@ export interface BunWorkloadSandboxOptions {
 }
 
 /** The sandbox a machine runs a workload's Bun process in. */
-export class BunWorkloadSandbox {
+export class WorkloadSandbox {
     /** What the machine gives the workload's sandbox. */
-    readonly machine: BunWorkloadSandboxOptions;
+    readonly machine: WorkloadSandboxOptions;
 
     /** Create the sandbox of what a machine gives a workload. */
-    constructor(machine: BunWorkloadSandboxOptions) {
+    constructor(machine: WorkloadSandboxOptions) {
         this.machine = machine;
     }
 
@@ -89,14 +89,14 @@ export class BunWorkloadSandbox {
             read: [
                 machine.directories.build,
                 ...machine.directories.roots,
-                ...BunWorkloadSandbox.#granted(directories, "read"),
+                ...WorkloadSandbox.#granted(directories, "read"),
                 ...commands,
             ],
             write: [
                 machine.directories.data,
                 machine.directories.cache,
                 ...resources.flatMap((resource) => resource.files),
-                ...BunWorkloadSandbox.#granted(directories, "write"),
+                ...WorkloadSandbox.#granted(directories, "write"),
             ],
             network: [new URL(machine.egress).host, ...connect],
             sockets: resources.flatMap((resource) => resource.sockets),

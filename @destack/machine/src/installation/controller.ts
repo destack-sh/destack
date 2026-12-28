@@ -54,7 +54,7 @@ import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { Condition, DatabaseKind, TABLE } from "@destack/db";
-import { ENGINE_TYPES, ReleaseTypes } from "../space/storage.ts";
+import { ENGINE_TYPES, ReleaseTypes } from "../space/database.ts";
 import type { Reconciliation, Snapshot, Watch } from "@destack/db/database";
 import { type ObjectStore } from "@destack/object/server";
 import { grantRequest, ResourceState } from "@destack/object";
@@ -74,7 +74,7 @@ import {
     type DependencyRelease,
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { ServerRuntime } from "@destack/package/runtime";
+import { HOST_RUNTIME } from "@destack/package/runtime";
 import { Address, Plan, ResourceDescription, Upgrade, Vocabulary } from "@destack/resource";
 import {
     canonicalize,
@@ -134,7 +134,7 @@ interface BuildWorkload {
     /** The package-local workload name. */
     readonly name: string;
     /** The output's runtime, or the machine's process for a server the store runs. */
-    readonly runtime: ServerRuntime;
+    readonly runtime: typeof HOST_RUNTIME;
     /** The workload's description, with the sandbox it runs with. */
     readonly description: (typeof deployment.table.$inferSelect)["description"];
     /** The directories its `fs` capability runs with, none without the capability. */
@@ -2006,8 +2006,7 @@ export class InstallationController {
     ): Promise<Refusal | undefined> {
         // refuse a build with an unrunnable workload
         if (stranded.length > 0) {
-            const runtimes = this.#options.runtimes.map((runtime) => runtime.name).join(", ");
-            const message = `workloads ${stranded.join(", ")} have no output on ${runtimes}`;
+            const message = `workloads ${stranded.join(", ")} have no output on ${this.#options.runtime.name}`;
 
             return InstallationError.of("RELEASE_UNSUPPORTED", message);
         }
@@ -2566,12 +2565,12 @@ export class InstallationController {
             HOST_SANDBOX.filter((name) => unlocked[name] !== undefined),
         );
         const offered = Object.entries(build.manifest.outputs).flatMap(([output, described]) =>
-            described.runtime !== "browser" && described.emit
-                ? Object.entries(described.workloads).map(([name, workload]) => {
+            described.runtime === HOST_RUNTIME && described.emit
+                ? Object.entries(described.workloads).map(([name, workload]): BuildWorkload => {
                       return {
                           output,
                           name,
-                          runtime: ServerRuntime.parse(described.runtime),
+                          runtime: HOST_RUNTIME,
                           description: { ...workload, sandbox },
                           directories: sandbox.files === undefined ? [] : target.directories,
                       };
@@ -2579,20 +2578,17 @@ export class InstallationController {
                 : [],
         );
 
-        // pick each workload's output by the machine's runtime preference
-        const runtimes: readonly string[] = this.#options.runtimes.map((runtime) => runtime.name);
+        // pick each workload's output for the machine's runtime
+        const runtime = this.#options.runtime.name;
         const workloads: BuildWorkload[] = [];
         const stranded: string[] = [];
         for (const [name, outputs] of Map.groupBy(offered, (entry) => entry.name)) {
-            const rank = (entry: (typeof offered)[number]) => runtimes.indexOf(entry.runtime);
-            const [picked] = outputs
-                .filter((entry) => rank(entry) >= 0)
-                .toSorted((left, right) => rank(left) - rank(right));
-            // strand a workload without an output on the machine's runtimes
+            const picked = outputs.find((entry) => entry.runtime === runtime);
+            // strand a workload without an output on the machine's runtime
             if (picked === undefined) {
                 stranded.push(name);
             }
-            // pick the output of the most preferred runtime
+            // pick the output of the machine's runtime
             else {
                 workloads.push(picked);
             }

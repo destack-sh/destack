@@ -159,7 +159,7 @@ test("serve another origin by bearer", async () => {
     );
 
     // write and list notes over a socket from the other origin, under the bearer
-    const sockets = present(computer.computer.machine.hibernation, "the computer's sockets");
+    const sockets = computer.computer.machine.sockets;
     const send = (request: Request) => {
         const headers = new Headers(request.headers);
         headers.set("origin", host);
@@ -261,11 +261,11 @@ test("call a space another object of the machine serves", async () => {
             await machine.connection(installationPackage, second.spaceId),
         ),
     });
-    const forward = vi.spyOn(present(machine.bridge, "the machine's bridge"), "forward");
+    const forward = vi.spyOn(machine.bridge, "forward");
     const own = await read();
 
-    // read them again once another object serves the second space, as on Workers
-    vi.spyOn(machine.storage, "isLocal").mockImplementation((space) => space === home.spaceId);
+    // read them again once another machine serves the second space
+    vi.spyOn(machine, "isLocal").mockImplementation((placed) => placed.space === home.spaceId);
     const other = await read();
 
     // expect the same rows, the page's socket forwarded to the machine's origin the second time alone

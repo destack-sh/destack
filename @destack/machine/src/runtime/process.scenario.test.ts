@@ -14,7 +14,7 @@ import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { PackageMount } from "@destack/object";
 import { type RunImport, WORKLOAD_FORMAT } from "@destack/object/workload";
 import { Scope } from "@destack/sync";
-import { BunRuntime } from "./runtime.ts";
+import { ProcessRuntime } from "./process.ts";
 import type { InstanceSpec } from "../runtime/runtime.ts";
 import { testKeys, testSimulation } from "@destack/object/test";
 import { testStore } from "@destack/build/test";
@@ -92,7 +92,7 @@ test("run an instance as a process", async () => {
     onTestFinished(() => world.files.remove(directory, { recursive: true }));
     const packages = await testStore(world);
     onTestFinished(() => packages[Symbol.asyncDispose]());
-    const runtime = new BunRuntime({
+    const runtime = new ProcessRuntime({
         isolation: "sandbox",
         program: Program.of({}, world.process.loader),
         environment: world,
@@ -430,7 +430,7 @@ async function openRuns() {
     const image = await packages.putImage(
         BuildImage.of(app, { [app]: { "@example/kit": kit }, [kit]: {} }),
     );
-    const runtime = new BunRuntime({
+    const runtime = new ProcessRuntime({
         isolation: "sandbox",
         program: Program.of({}, world.process.loader),
         environment: world,
@@ -501,8 +501,8 @@ test("call imports from a run, refusing one it does not have", async () => {
     });
 });
 
-test("run six calls of a run at once", async () => {
-    // hold the calls until six run, and note how many run as each starts
+test("run eight calls of a run at once", async () => {
+    // hold the calls until eight run, and note how many run as each starts
     const { run } = await openRuns();
     const full = Promise.withResolvers<void>();
     const counts: number[] = [];
@@ -510,7 +510,7 @@ test("run six calls of a run at once", async () => {
     const count = async () => {
         running += 1;
         counts.push(running);
-        if (running === 6) {
+        if (running === 8) {
             full.resolve();
         }
         await full.promise;
@@ -519,7 +519,7 @@ test("run six calls of a run at once", async () => {
         return null;
     };
     await run("crowd", [], { count });
-    expect([counts.length, Math.max(...counts)]).toEqual([40, 6]);
+    expect([counts.length, Math.max(...counts)]).toEqual([40, 8]);
 });
 
 test("end a run that calls or writes without end, or writes over its calls", async () => {
@@ -619,7 +619,7 @@ test("deny undeclared hosts", async () => {
     onTestFinished(() => denied.stop(true));
     const packages = await testStore(world);
     onTestFinished(() => packages[Symbol.asyncDispose]());
-    const runtime = new BunRuntime({
+    const runtime = new ProcessRuntime({
         isolation: "sandbox",
         program: Program.of({}, world.process.loader),
         environment: world,
@@ -757,7 +757,7 @@ test("call a shared package's export", async () => {
     const packages = await testStore(world);
     onTestFinished(() => packages[Symbol.asyncDispose]());
     const own = { marker: "own", describe: () => "own" };
-    const runtime = new BunRuntime({
+    const runtime = new ProcessRuntime({
         isolation: "sandbox",
         program: Program.of(
             {
@@ -918,7 +918,7 @@ test("share the modules that a placed builtin imports", async () => {
     const shared = { marker: "own" };
     await using runtime = new AsyncDisposableStack();
     const loading = runtime.adopt(
-        new BunRuntime({
+        new ProcessRuntime({
             isolation: "sandbox",
             program: Program.of(
                 { "@example/shared/server": async () => ({ shared }) },
@@ -991,7 +991,7 @@ test("load native addons on hosts only", async () => {
     const image = await packages.putImage(BuildImage.of(await packages.put(build)));
 
     // call it sandboxed, then import it as a host installation does, on one sandboxed runtime
-    const runtime = new BunRuntime({
+    const runtime = new ProcessRuntime({
         isolation: "sandbox",
         program: Program.of({}, world.process.loader),
         environment: world,

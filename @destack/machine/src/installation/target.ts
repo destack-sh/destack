@@ -16,7 +16,7 @@ import {
 } from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
 import type { SpacePartition } from "../space/partition.ts";
-import type { ReleaseTypes } from "../space/storage.ts";
+import type { ReleaseTypes } from "../space/database.ts";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
 import {
