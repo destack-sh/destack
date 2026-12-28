@@ -38,6 +38,7 @@ import {
     type FileEvent,
     type FileHandle,
     type FileStatus,
+    type FileSyncTarget,
     type FileKind,
     type FileLock,
     type FileLockMode,
@@ -68,8 +69,12 @@ const CLONE_NOFOLLOW = 0x0001;
 /** The library of macOS holding clonefile, which clones a directory in one call. */
 const DARWIN_LIBRARY = "/usr/lib/libSystem.B.dylib";
 
-/** The functions of macOS's library a clone calls: clonefile, and errno's location. */
+/** The command of fcntl that empties the disk's cache, by macOS's fcntl.h. */
+const F_FULLFSYNC = 51;
+
+/** The functions of macOS's library that Bun lacks: clonefile, fcntl, and errno's location. */
 const DARWIN_SYMBOLS = {
+    fcntl: { args: ["i32", "i32"], returns: "i32" },
     clonefile: { args: ["ptr", "ptr", "u32"], returns: "i32" },
     __error: { args: [], returns: "ptr" },
 } as const satisfies Record<string, ffi.FFIFunction>;
@@ -79,7 +84,7 @@ const load: (specifier: "bun:ffi") => typeof ffi = createRequire(import.meta.url
 
 /** The files of the machine Bun runs on, through Node's file system API. */
 export class BunFileSystem implements FileSystem {
-    /** The macOS library a clone calls, bound on the first clone. */
+    /** The macOS library with the functions Bun lacks, bound on the first use. */
     #darwin: ffi.Library<typeof DARWIN_SYMBOLS> | undefined;
 
     /** Name temporary directories under a prefix after this process, which owns them. */
@@ -333,6 +338,21 @@ export class BunFileSystem implements FileSystem {
         return getSystemErrorName(-read.i32(location, 0));
     }
 
+    /** Empty the disk's cache on macOS, whose fsync leaves files in it. */
+    #syncDevice(descriptor: number): void {
+        // leave the other systems, whose fsync does it
+        if (process.platform !== "darwin") {
+            return;
+        }
+
+        // refuse a failure, as the caller relies on it
+        const { dlopen } = load("bun:ffi");
+        this.#darwin ??= dlopen(DARWIN_LIBRARY, DARWIN_SYMBOLS);
+        if (this.#darwin.symbols.fcntl(descriptor, F_FULLFSYNC) !== 0) {
+            throw FileSystemError.of("FILE_SYSTEM_BROKEN", "the disk did not empty its cache");
+        }
+    }
+
     /** Read a missing path as free, rethrowing every other failure. */
     static #missing(error: unknown): false {
         if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") {
@@ -355,6 +375,12 @@ export class BunFileSystem implements FileSystem {
     /** Create a hard link at a path to a file. */
     link(target: string, path: string): Promise<void> {
         return BunFileSystem.#run(`link ${path} to ${target}`, () => link(target, path));
+    }
+
+    /** Flush a file's contents or a directory's entries, to the disk by default. */
+    async sync(path: string, target?: FileSyncTarget): Promise<void> {
+        await using file = await this.open(path, { read: true });
+        await file.sync(target);
     }
 
     /** Change a path's permission bits. */
@@ -435,7 +461,12 @@ export class BunFileSystem implements FileSystem {
                 return cursor;
             },
             stat: async () => BunFileSystem.#status(await file.stat()),
-            sync: () => file.sync(),
+            sync: async (target = "disk") => {
+                await file.sync();
+                if (target === "device") {
+                    this.#syncDevice(file.fd);
+                }
+            },
             truncate: (length) => file.truncate(length),
             close: () => file.close(),
             [Symbol.asyncDispose]: () => file.close(),

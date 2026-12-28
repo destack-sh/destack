@@ -113,6 +113,10 @@ export class InstrumentedFileSystem implements FileSystem {
     readonly link: FileSystem["link"] = (target, path) =>
         this.#total("write", () => this.source.link(target, path));
 
+    /** Flush a file's contents or a directory's entries. */
+    readonly sync: FileSystem["sync"] = (path, target) =>
+        this.#total("write", () => this.source.sync(path, target));
+
     /** Change a path's mode. */
     readonly chmod: FileSystem["chmod"] = (path, mode) =>
         this.#total("write", () => this.source.chmod(path, mode));

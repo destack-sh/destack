@@ -479,6 +479,11 @@ export class MemoryFileSystem implements FileSystem {
         this.#add(found, node);
     }
 
+    /** Refuse a missing path, as memory has no disk to flush to. */
+    async sync(path: string): Promise<void> {
+        this.#existing(path, true, `sync ${path}`);
+    }
+
     /** Change a path's permission bits. */
     async chmod(path: string, mode: number): Promise<void> {
         // refuse a link, and set the bits of anything else

@@ -209,8 +209,8 @@ test("read and write at the cursor", async () => {
     const counted = await reader.read(buffer);
     const tail = await new Response(reader.readable()).text();
     const end = await reader.read(buffer);
-    await using entries = await files.open(directory, { read: true });
-    await entries.sync();
+    await reader.sync();
+    await files.sync(directory);
 
     expect({
         whole: await files.readTextFile(path),

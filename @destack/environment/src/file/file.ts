@@ -114,6 +114,9 @@ export interface WatchOptions {
     readonly signal?: AbortSignal;
 }
 
+/** How far a sync writes: to the disk, or on to its device through the disk's cache. */
+export type FileSyncTarget = "disk" | "device";
+
 /** An open file, read and written as web streams at its cursor, as Deno's `FsFile` has it. */
 export interface FileHandle extends AsyncDisposable {
     /** The file's bytes from its cursor on, moving the cursor. */
@@ -126,8 +129,13 @@ export interface FileHandle extends AsyncDisposable {
     readonly seek: (offset: number) => Promise<number>;
     /** Read the file's status. */
     readonly stat: () => Promise<FileStatus>;
-    /** Flush the file's contents and status to the disk. */
-    readonly sync: () => Promise<void>;
+    /**
+     * Flush the file's contents and status to the disk.
+     *
+     * On macOS that leaves them in the disk's own cache, which a power cut empties.
+     * A sync to the device empties the cache first, with all that was synced before.
+     */
+    readonly sync: (target?: FileSyncTarget) => Promise<void>;
     /** Cut or extend the file to a length, empty by default. */
     readonly truncate: (length?: number) => Promise<void>;
     /** Close the file. */
@@ -201,6 +209,8 @@ export interface FileSystem {
     readonly readLink: (path: string) => Promise<string>;
     /** Create a hard link at a path to a file. */
     readonly link: (target: string, path: string) => Promise<void>;
+    /** Flush a file's contents or a directory's entries, to the disk by default. */
+    readonly sync: (path: string, target?: FileSyncTarget) => Promise<void>;
     /** Change a path's permission bits. */
     readonly chmod: (path: string, mode: number) => Promise<void>;
     /** Open a file. */

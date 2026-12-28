@@ -7,6 +7,7 @@ import type {
     FileEvent,
     FileHandle,
     FileStatus,
+    FileSyncTarget,
     FileLock,
     FileLockMode,
     FileSystem,
@@ -216,6 +217,11 @@ export class SimulatedFileSystem implements FileSystem {
         return this.#write(resolved, () => this.#host.link(this.#resolve(target), resolved));
     }
 
+    /** Flush a file's contents or a directory's entries. */
+    sync(path: string, target?: FileSyncTarget): Promise<void> {
+        return this.#run(() => this.#host.sync(this.#resolve(path), target));
+    }
+
     /** Change a path's permission bits. */
     chmod(path: string, mode: number): Promise<void> {
         return this.#run(() => this.#host.chmod(this.#resolve(path), mode));
@@ -264,7 +270,7 @@ export class SimulatedFileSystem implements FileSystem {
             read: (buffer) => this.#run(() => opened.read(buffer)),
             seek: (offset) => opened.seek(offset),
             stat: () => this.#run(() => opened.stat()),
-            sync: () => this.#run(() => opened.sync()),
+            sync: (target) => this.#run(() => opened.sync(target)),
             truncate: async (length) => {
                 await this.#run(() => opened.truncate(length));
                 modified();
