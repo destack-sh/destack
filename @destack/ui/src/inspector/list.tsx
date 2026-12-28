@@ -36,7 +36,8 @@ import {
 import { Facet, FacetQuickFilter, FacetQuickLabel, FacetTag } from "../facet/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { FrameHeader } from "../frame/index.ts";
-import { HeaderTitle } from "../header/index.ts";
+import { HeaderIcon, HeaderTitle } from "../header/index.ts";
+import { Icon } from "../icon/index.ts";
 import { contentOr } from "../render/index.ts";
 import { ItemGroup } from "../item/index.ts";
 import { ObjectFilter, useObjectFilter } from "../object-filter/index.ts";
@@ -230,16 +231,17 @@ function InspectorListRoot(properties: {
     );
 }
 
-/** Render the header of a list: how many objects its filter leaves. */
+/** Render the header of a list: its layout's icon and title. */
 export function InspectorListHeader(): JSX.Element {
     const locale = useLocale();
-    const { object, count } = useInspectorList();
+    const { object, layout } = useInspectorList();
 
     return (
         <FrameHeader>
-            <Boundary ungranted="ask" fallback={() => null}>
-                <HeaderTitle>{locale().render(object.amount(count()))}</HeaderTitle>
-            </Boundary>
+            <HeaderIcon>
+                <Icon icon={layout().icon ?? object.declared.icon ?? "layers"} />
+            </HeaderIcon>
+            <HeaderTitle>{locale().render(layout().title)}</HeaderTitle>
         </FrameHeader>
     );
 }
