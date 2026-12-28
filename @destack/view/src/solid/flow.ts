@@ -1,14 +1,4 @@
-export {
-    Errored,
-    For,
-    Hydration,
-    Match,
-    NoHydration,
-    Repeat,
-    Reveal,
-    Show,
-    Switch,
-} from "solid-js";
+export { For, Hydration, Match, NoHydration, Repeat, Reveal, Show, Switch } from "solid-js";
 export type {
     AnyMatchProps,
     KeyedMatchProps,
@@ -16,3 +6,4 @@ export type {
     RevealOrder,
     RevealProps,
 } from "solid-js";
+export * from "./errored.ts";

@@ -3,6 +3,7 @@ import * as solid from "solid-js";
 import { useEnvironment } from "../page/context.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { createComponent, dynamic, type JSX } from "./component.ts";
+import { FailureContext } from "./errored.ts";
 
 /** The wait before a loading state shows in milliseconds, as the styles' `loading.delay`. */
 export const LOADING_DELAY = 300;
@@ -107,17 +108,34 @@ class LoadingWait {
         this.end = () => ended.resolve(true);
 
         // end after the delay
+        const isFailed = solid.useContext(FailureContext);
         this.isOver = solid.createMemo(async () => {
             // mark the page as loading
             const mark = document.createElement("span");
             mark.hidden = true;
             mark.ariaBusy = "true";
             mark.dataset["slot"] = LOADING_SLOT;
-            document.body.append(mark);
+            const unwatch = solid.runWithOwner(null, () =>
+                solid.createRoot((dispose) => {
+                    solid.createMemo(() => {
+                        // remove the mark behind a failure
+                        if (isFailed()) {
+                            mark.remove();
+                        }
+                        // show it otherwise
+                        else {
+                            document.body.append(mark);
+                        }
+                    });
+
+                    return dispose;
+                }),
+            );
 
             // stop with the fallback
             const stopping = new AbortController();
             solid.onCleanup(() => {
+                unwatch();
                 mark.remove();
                 stopping.abort();
             });
