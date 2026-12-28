@@ -280,7 +280,10 @@ export class LocalBuildStore
         });
         const file = join(directory, DATABASE_FILE);
         const isNew = !(await environment.files.exists(file));
-        const database = await connectBunSqlite(file, LocalBuildStore.database, { environment });
+        const database = await connectBunSqlite(file, LocalBuildStore.database, {
+            synchronous: "normal",
+            environment,
+        });
         disposables.defer(() => database.close());
 
         // migrate it in the log's scope, or in a new store id for a new store
@@ -1342,6 +1345,7 @@ export class LocalBuildStore
             const databaseFile = join(location, DATABASE_FILE);
             if (!(await files.exists(databaseFile))) {
                 const database = await connectBunSqlite(databaseFile, LocalBuildStore.database, {
+                    synchronous: "normal",
                     environment,
                 });
                 let isMigrated = false;

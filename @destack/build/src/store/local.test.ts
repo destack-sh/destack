@@ -12,6 +12,7 @@ import {
     MANIFEST_FORMAT,
     MANIFEST_PATH,
 } from "@destack/package/manifest";
+import { sql } from "@destack/db";
 import { canonicalize, Digest, found, present } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
@@ -1672,4 +1673,15 @@ test("open a new store concurrently without conflicting scopes", async () => {
     } finally {
         await environment.files.remove(directory, { recursive: true, force: true });
     }
+});
+
+test("sync the database at checkpoints alone", async () => {
+    // open a store, as its builds can be made again
+    await using simulation = testSimulation();
+    const environment = simulation.environment("host");
+    const directory = await environment.files.makeTemporaryDirectory("synchronous-");
+    await using store = await LocalBuildStore.open(directory, environment);
+
+    // expect 1, SQLite's number for NORMAL
+    expect(await store.blobs.database.all(sql`PRAGMA synchronous`)).toEqual([{ synchronous: 1 }]);
 });
