@@ -117,7 +117,7 @@ export function PageWaiting(): JSX.Element {
                 </EmptyMedia>
                 <EmptyTitle xstyle={text.title}>{locale().render(described.title)}</EmptyTitle>
                 <EmptyDescription>
-                    {locale().render(isLong() ? t`Waiting for Destack…` : described.description)}
+                    {isLong() ? locale().render(t`Waiting for Destack…`) : "\u00a0"}
                 </EmptyDescription>
             </EmptyHeader>
         </Empty>
@@ -148,12 +148,17 @@ function Errored(
             return locale().render(t`Ask the owner for access.`);
         }
 
-        // describe any other failure by its own words, else by its state
+        // read any other failure's own words
         const declared = actions.describe(properties.failure, []);
 
-        return declared.description === null
-            ? locale().render(described().description)
-            : locale().render(declared.description, declared.arguments);
+        // describe it by its own words, else by its state
+        const own = described().description;
+
+        return declared.description !== null
+            ? locale().render(declared.description, declared.arguments)
+            : own === null
+              ? undefined
+              : locale().render(own);
     };
 
     // retry a passing failure once the wait it asks for passes
@@ -241,7 +246,9 @@ function Errored(
                 <EmptyTitle xstyle={isPage() && text.title}>
                     {locale().render(described().title)}
                 </EmptyTitle>
-                <EmptyDescription>{description()}</EmptyDescription>
+                <Show when={description()}>
+                    {(words) => <EmptyDescription>{words()}</EmptyDescription>}
+                </Show>
             </EmptyHeader>
 
             {/* Way out */}

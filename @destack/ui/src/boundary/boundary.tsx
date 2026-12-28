@@ -73,7 +73,7 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
 
             {/* Description */}
             <TooltipContent>
-                {title()}. {locale().render(described().description)}
+                {title()}. {locale().render(described().description ?? described().title)}
             </TooltipContent>
         </Tooltip>
     );

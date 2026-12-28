@@ -193,7 +193,13 @@ export function SyncStatus(): JSX.Element {
                 text,
                 icon: "triangle-exclamation-point",
                 tone: "warning",
-                rows: [{ text, detail: locale().render(description), actions: [] }],
+                rows: [
+                    {
+                        text,
+                        ...(description === null ? {} : { detail: locale().render(description) }),
+                        actions: [],
+                    },
+                ],
             };
         }
         // offline, with changes waiting to sync

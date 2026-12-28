@@ -57,7 +57,7 @@ test("draw each state's text and way out", () => {
         ["Sign inSign in to see this page.Sign in", "alert", null],
         ["You are signed outSign in to continue.Sign in", "alert", null],
         ["New versionReload the page to get it.Reload", "alert", null],
-        ["StartingThe app opens in a moment.", "status", "true"],
+        ["Starting", "status", "true"],
         ["Not available right nowTry again in a moment.Try again", "alert", null],
         ["Page not foundDeleted, or no longer shared with you.Go to start", "alert", null],
     ]);
