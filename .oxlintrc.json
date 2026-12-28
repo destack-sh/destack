@@ -632,9 +632,11 @@
                     "directory": "@destack/build/tests/fixture/member-library/source",
                     "name": "@example/build-member-library"
                 },
+                { "directory": "@destack/machine/tests/fixture/agenda", "name": "@example/agenda" },
                 { "directory": "@destack/machine/tests/fixture/apps", "name": "@example/apps" },
                 { "directory": "@destack/machine/tests/fixture/binder", "name": "@example/binder" },
                 { "directory": "@destack/machine/tests/fixture/board", "name": "@example/board" },
+                { "directory": "@destack/machine/tests/fixture/feeds", "name": "@example/feeds" },
                 {
                     "directory": "@destack/machine/tests/fixture/journal",
                     "name": "@example/journal"
@@ -802,12 +804,14 @@
                 "@platform/pricing": "library",
                 "@platform/site": "app",
                 "@platform/universe": "library",
+                "@example/agenda": "app",
                 "@example/build-library": "library",
                 "@example/build-member-application": "library",
                 "@example/build-member-library": "library",
                 "@example/apps": "app",
                 "@example/binder": "app",
                 "@example/board": "app",
+                "@example/feeds": "bridge",
                 "@example/journal": "app",
                 "@example/mention": "app",
                 "@example/regional": "app",
