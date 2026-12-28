@@ -482,17 +482,24 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.mail, environment.files);
 
-        // ship the checkout's build unless the last one is served again, and publish it once it serves
+        // lock the last distribution's layer to serve it again
+        const layer = join(this.distribution, DISTRIBUTION_LAYER);
+        let lock = isRestored ? await BuildLayer.lock(layer, environment.files) : undefined;
+
+        // ship the checkout's build without it, and publish it once it serves
         await using building = new AsyncDisposableStack();
         let build: PlatformBuild | undefined;
         let latest: ReadonlyMap<string, PackageRelease> = new Map();
-        if (!isRestored) {
+        if (lock === undefined) {
             latest = await this.#shipped();
             build = building.use(
                 await this.#phase("build distribution", () => this.#build(latest)),
             );
             await this.#linkDistribution(build);
+            lock = await BuildLayer.lock(layer, environment.files);
         }
+        const locked = present(lock, "the layer of the distribution");
+        stack.defer(() => locked.close());
 
         // watch the distribution before starting
         const watching = new AbortController();
