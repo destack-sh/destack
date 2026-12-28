@@ -1,4 +1,5 @@
 import { Digest, schema } from "@destack/schema";
+import { DeclarationReference } from "../declare/declaration.ts";
 import { SourceLocation } from "../source/location.ts";
 import { DependencySymbol } from "../code/reference.ts";
 import { DeclarationName, PackageVersion } from "./package.ts";
@@ -44,6 +45,15 @@ export const DeclarationDescription = schema.object({
     vocabulary: schema.record(schema.string(), Digest).exactOptional(),
     /** The symbols its kind derives with their relationships, if any. */
     symbols: schema.array(MemberSymbol).exactOptional(),
+    /** The types it provides to other packages, such as a collection's record type. */
+    provides: schema
+        .array(
+            DeclarationReference.extend({
+                /** Whether it needs no account, absent where it needs one. */
+                isPublic: schema.literal(true).exactOptional(),
+            }),
+        )
+        .exactOptional(),
 });
 /** A declaration described by its domain inspector. */
 export type DeclarationDescription = schema.Infer<typeof DeclarationDescription>;

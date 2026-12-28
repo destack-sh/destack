@@ -14,20 +14,11 @@
                 },
                 "role": {
                     "type": "string",
-                    "enum": [
-                        "builtin",
-                        "library",
-                        "app",
-                        "bridge",
-                        "host"
-                    ]
+                    "enum": ["builtin", "library", "app", "bridge", "host"]
                 },
                 "language": {
                     "type": "string",
-                    "enum": [
-                        "typescript",
-                        "typescript++"
-                    ]
+                    "enum": ["typescript", "typescript++"]
                 },
                 "template": {
                     "type": "object",
@@ -49,9 +40,7 @@
                             }
                         }
                     },
-                    "required": [
-                        "files"
-                    ],
+                    "required": ["files"],
                     "additionalProperties": false
                 },
                 "runtimes": {
@@ -59,11 +48,7 @@
                     "type": "array",
                     "items": {
                         "type": "string",
-                        "enum": [
-                            "browser",
-                            "bun",
-                            "workerd"
-                        ]
+                        "enum": ["browser", "bun", "workerd"]
                     }
                 },
                 "entrypoints": {
@@ -103,9 +88,7 @@
                                     }
                                 }
                             },
-                            "required": [
-                                "connect"
-                            ],
+                            "required": ["connect"],
                             "additionalProperties": false
                         },
                         "server": {
@@ -118,15 +101,10 @@
                             "properties": {
                                 "access": {
                                     "type": "string",
-                                    "enum": [
-                                        "read",
-                                        "write"
-                                    ]
+                                    "enum": ["read", "write"]
                                 }
                             },
-                            "required": [
-                                "access"
-                            ],
+                            "required": ["access"],
                             "additionalProperties": false
                         },
                         "env": {
@@ -141,9 +119,7 @@
                                     }
                                 }
                             },
-                            "required": [
-                                "names"
-                            ],
+                            "required": ["names"],
                             "additionalProperties": false
                         },
                         "run": {
@@ -158,9 +134,7 @@
                                     }
                                 }
                             },
-                            "required": [
-                                "commands"
-                            ],
+                            "required": ["commands"],
                             "additionalProperties": false
                         },
                         "camera": {
@@ -282,12 +256,13 @@
                                                 "symbols": {
                                                     "type": "string",
                                                     "pattern": "^\\.(?:\\/[a-z][a-z0-9-]*)*#[A-Za-z][A-Za-z0-9]*$"
+                                                },
+                                                "provides": {
+                                                    "type": "string",
+                                                    "pattern": "^\\.(?:\\/[a-z][a-z0-9-]*)*#[A-Za-z][A-Za-z0-9]*$"
                                                 }
                                             },
-                                            "required": [
-                                                "function",
-                                                "kind"
-                                            ],
+                                            "required": ["function", "kind"],
                                             "additionalProperties": false
                                         },
                                         {
@@ -309,11 +284,7 @@
                                                             "minLength": 1
                                                         }
                                                     },
-                                                    "required": [
-                                                        "kind",
-                                                        "member",
-                                                        "package"
-                                                    ],
+                                                    "required": ["kind", "member", "package"],
                                                     "additionalProperties": false
                                                 },
                                                 {
@@ -339,17 +310,17 @@
                                                             "type": "string",
                                                             "pattern": "^\\.(?:\\/[a-z][a-z0-9-]*)*#[A-Za-z][A-Za-z0-9]*$"
                                                         },
+                                                        "provides": {
+                                                            "type": "string",
+                                                            "pattern": "^\\.(?:\\/[a-z][a-z0-9-]*)*#[A-Za-z][A-Za-z0-9]*$"
+                                                        },
                                                         "package": {
                                                             "type": "string",
                                                             "maxLength": 214,
                                                             "pattern": "^(?:@[a-z0-9][a-z0-9._-]*\\/)?[a-z0-9][a-z0-9._-]*$"
                                                         }
                                                     },
-                                                    "required": [
-                                                        "function",
-                                                        "kind",
-                                                        "package"
-                                                    ],
+                                                    "required": ["function", "kind", "package"],
                                                     "additionalProperties": false
                                                 }
                                             ]
@@ -358,9 +329,7 @@
                                 }
                             }
                         },
-                        "required": [
-                            "describes"
-                        ],
+                        "required": ["describes"],
                         "additionalProperties": false
                     }
                 },
@@ -388,12 +357,13 @@
                             "symbols": {
                                 "type": "string",
                                 "pattern": "^\\.(?:\\/[a-z][a-z0-9-]*)*#[A-Za-z][A-Za-z0-9]*$"
+                            },
+                            "provides": {
+                                "type": "string",
+                                "pattern": "^\\.(?:\\/[a-z][a-z0-9-]*)*#[A-Za-z][A-Za-z0-9]*$"
                             }
                         },
-                        "required": [
-                            "function",
-                            "kind"
-                        ],
+                        "required": ["function", "kind"],
                         "additionalProperties": false
                     }
                 },
@@ -412,9 +382,7 @@
                                 "maximum": 9007199254740991
                             }
                         },
-                        "required": [
-                            "module"
-                        ],
+                        "required": ["module"],
                         "additionalProperties": false
                     }
                 },
@@ -469,18 +437,12 @@
                                         "minLength": 1
                                     }
                                 },
-                                "required": [
-                                    "files",
-                                    "reason",
-                                    "rules"
-                                ],
+                                "required": ["files", "reason", "rules"],
                                 "additionalProperties": false
                             }
                         }
                     },
-                    "required": [
-                        "expect"
-                    ],
+                    "required": ["expect"],
                     "additionalProperties": false
                 },
                 "test": {
@@ -491,10 +453,7 @@
                             "type": "array",
                             "items": {
                                 "type": "string",
-                                "enum": [
-                                    "sqlite",
-                                    "postgresql"
-                                ]
+                                "enum": ["sqlite", "postgresql"]
                             }
                         },
                         "overrides": {
@@ -514,24 +473,16 @@
                                         "type": "array",
                                         "items": {
                                             "type": "string",
-                                            "enum": [
-                                                "sqlite",
-                                                "postgresql"
-                                            ]
+                                            "enum": ["sqlite", "postgresql"]
                                         }
                                     }
                                 },
-                                "required": [
-                                    "databases",
-                                    "files"
-                                ],
+                                "required": ["databases", "files"],
                                 "additionalProperties": false
                             }
                         }
                     },
-                    "required": [
-                        "databases"
-                    ],
+                    "required": ["databases"],
                     "additionalProperties": false
                 },
                 "workspace": {
@@ -567,18 +518,12 @@
                                                 "minLength": 1
                                             }
                                         },
-                                        "required": [
-                                            "files",
-                                            "reason",
-                                            "rules"
-                                        ],
+                                        "required": ["files", "reason", "rules"],
                                         "additionalProperties": false
                                     }
                                 }
                             },
-                            "required": [
-                                "expect"
-                            ],
+                            "required": ["expect"],
                             "additionalProperties": false
                         }
                     },
@@ -597,11 +542,7 @@
                                 "type": "array",
                                 "items": {
                                     "type": "string",
-                                    "enum": [
-                                        "browser",
-                                        "bun",
-                                        "workerd"
-                                    ]
+                                    "enum": ["browser", "bun", "workerd"]
                                 }
                             },
                             "internal": {
@@ -612,12 +553,7 @@
                     }
                 }
             },
-            "required": [
-                "$schema",
-                "id",
-                "language",
-                "role"
-            ],
+            "required": ["$schema", "id", "language", "role"],
             "additionalProperties": false
         },
         {
@@ -660,28 +596,19 @@
                                                 "minLength": 1
                                             }
                                         },
-                                        "required": [
-                                            "files",
-                                            "reason",
-                                            "rules"
-                                        ],
+                                        "required": ["files", "reason", "rules"],
                                         "additionalProperties": false
                                     }
                                 }
                             },
-                            "required": [
-                                "expect"
-                            ],
+                            "required": ["expect"],
                             "additionalProperties": false
                         }
                     },
                     "additionalProperties": false
                 }
             },
-            "required": [
-                "$schema",
-                "workspace"
-            ],
+            "required": ["$schema", "workspace"],
             "additionalProperties": false
         }
     ]

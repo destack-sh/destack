@@ -20,6 +20,8 @@ export const DeclarationKindDefinition = schema.object({
     vocabulary: FunctionReference.exactOptional(),
     /** The function listing the symbols a declaration derives with their relationships. */
     symbols: FunctionReference.exactOptional(),
+    /** The function listing the declarations it provides to other packages, such as its record. */
+    provides: FunctionReference.exactOptional(),
 });
 /** The definition of a kind of declaration the package owns. */
 export type DeclarationKindDefinition = schema.Infer<typeof DeclarationKindDefinition>;

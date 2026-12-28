@@ -1,4 +1,5 @@
 import { Digest, schema } from "@destack/schema";
+import { DeclarationDescription } from "../definition/declaration.ts";
 import { DeclarationName, PackageId } from "../definition/package.ts";
 import { Moniker } from "./moniker.ts";
 
@@ -21,6 +22,8 @@ export const Declaration = Object.assign(
         provisioned: schema.literal(true).exactOptional(),
         /** The declaration's terms, such as `object/note/relation/editor`, with digests. */
         vocabulary: schema.record(schema.string(), Digest).exactOptional(),
+        /** The types it provides to other packages, such as a collection's record type. */
+        provides: DeclarationDescription.shape.provides,
     }),
     { at, member, isMember },
 );
