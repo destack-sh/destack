@@ -39,7 +39,7 @@ import {
     BuildManifest,
 } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
-import { Digest, found, schema, Uuid, Version } from "@destack/schema";
+import { Digest, found, present, schema, Uuid, Version } from "@destack/schema";
 import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
 import type { MethodInput } from "@destack/object";
@@ -395,23 +395,36 @@ export class PlatformBuild implements AsyncDisposable {
                     }),
                 );
 
-                // publish one package per call, as the server packs its files
+                // publish consecutive same-handle packages together in dependency order
                 const forgeOf = new Map(pushed.map((each) => [each.handle, each]));
                 const unreleased = names.filter((name) =>
                     found(forgeOf, PackageName.split(name).handle).unreleased.has(name),
                 );
-                for (const name of unreleased) {
-                    const { handle } = PackageName.split(name);
+                for (let index = 0; index < unreleased.length;) {
+                    // group consecutive packages belonging to one handle
+                    const first = present(unreleased[index], "an unreleased package");
+                    const { handle } = PackageName.split(first);
+                    const batch: string[] = [];
+                    while (index < unreleased.length) {
+                        const name = present(unreleased[index], "an unreleased package");
+                        if (PackageName.split(name).handle !== handle) {
+                            break;
+                        }
+                        batch.push(name);
+                        index += 1;
+                    }
                     const { registry, home, owner } = found(forgeOf, handle).located;
                     await registry.package.publish({
                         spaceId: home,
                         account: owner,
-                        images: [found(this.images, name)],
+                        images: batch.map((name) => found(this.images, name)),
                         ...options,
                     });
-                    PlatformBuild.#log(environment, "platform.package.published", handle, {
-                        "platform.package.name": name,
-                    });
+                    for (const name of batch) {
+                        PlatformBuild.#log(environment, "platform.package.published", handle, {
+                            "platform.package.name": name,
+                        });
+                    }
                 }
                 const isPublished = unreleased.length > 0;
                 span.setAttribute("platform.release.unchanged", !isPublished);
