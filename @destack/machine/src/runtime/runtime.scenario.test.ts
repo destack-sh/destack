@@ -89,6 +89,14 @@ test("stamp instance telemetry", async () => {
     const image = present(built?.image, "the board's build image");
     const { root } = await computer.machine.builds.image(image);
 
+    // start the board with its first request
+    const { runtimes } = computer.machine;
+    const runtime = present(
+        runtimes.find((each) => each.isRunning(instance)),
+        "the board's runtime",
+    );
+    await runtime.fetch(instance, "/", new Request("https://board.test/"), undefined);
+
     // read the started records the board's runner exported to its machine
     const { events } = (await computer.machine.space(space)).volume;
     const started = async () =>

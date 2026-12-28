@@ -256,10 +256,10 @@ test("open a release in its forge's space while another space pulls it", async (
     const team = await updated.machine.space(teamId);
     const forge = await updated.machine.space(world.owner.home);
 
-    // pause the team space's pull as it lists the attachments
+    // pause the team space's pull as it reads the image
     const { network } = world.simulation;
     const paused = network.pause(updated.node, updated.node, (target) =>
-        target.includes(`${image}/attachments`),
+        target.includes(`${image}/read`),
     );
     const pulling = team.root(boardPackage.id, image);
     await world.simulation.wait(paused.waiting);
@@ -271,7 +271,7 @@ test("open a release in its forge's space while another space pulls it", async (
     paused.resume();
     const [opened, pulled] = await world.simulation.wait(Promise.all([opening, pulling]));
 
-    // expect no image before its attachments, then both spaces to open it
+    // expect no image before the read answers, then both spaces to open it
     expect(isEarly).toBe(false);
     expect([opened, pulled].map((reader) => reader.manifest.package.name)).toEqual([
         boardPackage.name,
