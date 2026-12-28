@@ -233,7 +233,7 @@ export class Gateway {
                 const key = canonicalize({ acting, asked, target, assurance });
 
                 return await exchanged.token(key, clock.now(), () =>
-                    space.identityOf(acting).exchange(target.audience, {
+                    space.identityOf(acting).refresh(target.audience, {
                         subject: asked.subject,
                         ...(target.scope === undefined ? {} : { partition: target.scope }),
                         ...(asked.grants.length === 0 ? {} : { grants: asked.grants }),
