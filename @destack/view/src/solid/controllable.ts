@@ -1,4 +1,4 @@
-import { type Accessor, action, createOptimistic, createSignal, untrack } from "solid-js";
+import { type Accessor, createSignal, untrack } from "solid-js";
 
 /** A value its keeper keeps unless its owner controls it by passing it. */
 export interface ControllableValue<Value> {
@@ -16,39 +16,41 @@ export interface ControllableValue<Value> {
 export function createControllableSignal<Value>(
     controllable: ControllableValue<Value>,
 ): [Accessor<Value>, (value: Value) => void] {
-    // keep the holder's own value, and show the owner's with a change awaiting its write
+    // store the own value and the pending change
     const [own, setOwn] = createSignal<{ readonly value: Value }>({
         value: controllable.defaultValue,
     });
-    const [shown, setShown] = createOptimistic(() => controllable.value(), { lazy: true });
-    const [writes, setWrites] = createSignal(0, { ownedWrite: true });
-
-    // show a change until the owner's write of it settles
-    const show = action(function* (value: Value, written: Promise<unknown>) {
-        setShown(() => value);
-        yield written;
+    const [change, setChange] = createSignal<{ readonly value: Value } | undefined>(undefined, {
+        ownedWrite: true,
     });
 
     return [
         () => {
-            // read the owner's value, through the change shown while a write is pending
+            // read the holder's own value while uncontrolled
             if (!controllable.isControlled()) {
                 return own().value;
             }
 
-            return writes() > 0 ? shown() : controllable.value();
+            // read the pending change or the owner's value
+            const current = change();
+
+            return current === undefined ? controllable.value() : current.value;
         },
         (value) => {
             // keep the change while uncontrolled and tell the owner either way
             setOwn({ value });
             const written = controllable.onChange?.(value);
 
-            // show a controlled change until a write the owner gives settles
-            if (isPromiseLike(written) && untrack(controllable.isControlled)) {
-                setWrites((count) => count + 1);
-                show(value, Promise.resolve(written))
+            // show the change until its write settles
+            const isPending = isPromiseLike(written) && untrack(controllable.isControlled);
+            const next = isPending ? { value } : undefined;
+            setChange(next);
+            if (isPending) {
+                Promise.resolve(written)
                     .catch(reportError)
-                    .finally(() => setWrites((count) => count - 1));
+                    .finally(() =>
+                        setChange((current) => (current === next ? undefined : current)),
+                    );
             }
         },
     ];
