@@ -17,6 +17,10 @@ interface CatalogEntry {
     readonly url: string;
     /** The package of catalogs without a package in their path. */
     readonly owner: PackageId;
+    /** The build these catalogs belong to. */
+    readonly build: Digest;
+    /** The catalog paths registered by this entry. */
+    readonly paths: readonly string[];
     /** The language. */
     readonly locale: LocaleTag;
     /** The catalogs, null while they load and none after a failure. */
@@ -58,26 +62,40 @@ export class CatalogCache {
         );
     }
 
-    /** Register catalogs of an owner package's build, served below a root. */
+    /** Register catalogs of an owner's build and drop earlier builds. */
     register(
         sets: readonly (Omit<CatalogSet, "digest"> & Partial<CatalogSet>)[],
         owner: PackageId,
         build: Digest,
         root: string,
     ): void {
-        // leave out sets whose catalogs are all known
-        const added = this.missing(sets, build);
-        if (added.length === 0) {
-            return;
+        // drop earlier builds of the same owner
+        let isChanged = false;
+        for (const [key, entry] of this.#known) {
+            if (entry.owner === owner && entry.build !== build) {
+                this.#known.delete(key);
+                for (const path of entry.paths) {
+                    const isUsed = [...this.#known.values()].some(
+                        (other) => other.build === entry.build && other.paths.includes(path),
+                    );
+                    if (!isUsed) {
+                        this.#paths.delete(`${entry.build} ${path}`);
+                    }
+                }
+                isChanged = true;
+            }
         }
 
-        // record the others and notify reactive readers
+        // leave out sets whose catalogs are all known
+        const added = this.missing(sets, build);
         for (const each of added) {
             const url = CatalogSet.url(root, each);
             const [catalogs, set] = createSignal<readonly Catalog[] | null>(null);
             this.#known.set(`${owner} ${url}`, {
                 url,
                 owner,
+                build,
+                paths: each.paths,
                 locale: each.locale,
                 catalogs,
                 set: (next) => void set(next),
@@ -86,8 +104,11 @@ export class CatalogCache {
             for (const path of each.paths) {
                 this.#paths.add(`${build} ${path}`);
             }
+            isChanged = true;
         }
-        this.#setEntries([...this.#known.values()]);
+        if (isChanged) {
+            this.#setEntries([...this.#known.values()]);
+        }
     }
 
     /** Start fetching an address early while the view's code loads. */
