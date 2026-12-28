@@ -627,6 +627,11 @@
                 "* {{{$count} Änderungen}}"
             ]
         },
+        "kpmx1ii359ff": {
+            "source": "{$notification} · {$count} more",
+            "locations": ["src/server/summary.ts"],
+            "translation": "{$notification} · {$count} weitere"
+        },
         "lr8lu4757qcg": {
             "source": "Spaces shared with you",
             "context": "title",

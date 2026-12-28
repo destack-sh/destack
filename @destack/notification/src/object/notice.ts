@@ -210,20 +210,3 @@ export const notice = defineObject(
 
 /** A notice as its table stores it. */
 export type Notice = SelectRecord<typeof notice.table>;
-
-/** The notices a person is notified of. */
-export const Notice = {
-    /** Summarize notices, one line per declaration and thread: its latest summary line. */
-    summarize(occurrences: readonly Notice[]): readonly string[] {
-        const groups = new Map<string, Notice>();
-        for (const occurrence of occurrences) {
-            const group = `${occurrence.packageId} ${occurrence.name} ${occurrence.thread}`;
-            const known = groups.get(group);
-            if (known === undefined || known.occurredAt <= occurrence.occurredAt) {
-                groups.set(group, occurrence);
-            }
-        }
-
-        return [...groups.values()].map((latest) => latest.summary);
-    },
-};

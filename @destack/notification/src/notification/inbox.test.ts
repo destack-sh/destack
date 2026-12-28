@@ -40,7 +40,7 @@ function entryOf(given: Partial<Notice>): InboxEntry {
 }
 
 /** Read a notification with its notice, whose fields a test gives. */
-function inboxRow(given: Partial<Notice>): InboxRow {
+function inboxRow(given: Partial<Notice>, digit = "1"): InboxRow {
     const common = { scope: SPACE, createdAt: 0, updatedAt: 0, revision: 1, labels: {} };
     const told = rowOf(notice.table, {
         ...common,
@@ -68,7 +68,7 @@ function inboxRow(given: Partial<Notice>): InboxRow {
     });
     const noted = rowOf(notification.table, {
         ...common,
-        id: "notification-01a2a3e4-0000-7000-8000-000000000006",
+        id: `notification-01a2a3e4-0000-7000-8000-00000000010${digit}`,
         plannedAt: 0,
         delivered: [],
         notice: notice.reference(SPACE, told.id),
@@ -101,29 +101,41 @@ test("wait for the person on a state with a request or an action", () => {
     expect(entries.map((entry) => entry.isActionable)).toEqual([true, true, false, false, false]);
 });
 
-test("group by the object, what waits for the person first", () => {
-    // tell a page of its comments and reaction, a task of its assignment and state
+test("list a line by object, and one for each that waits for the person", () => {
+    // tell a page of its comments and reaction, a task of its assignment and two states
     const page = { packageId: PACKAGE, type: "page", scope: SPACE, id: "page-1" };
     const event = { revisionId: REVISION };
+    const waiting = { name: "overdue", actions: [DONE] };
     const rows = [
         inboxRow({ ...event, name: "comment", host: page, occurredAt: 1 }),
         inboxRow({ ...event, name: "reaction", host: page, occurredAt: 5, interruption: "silent" }),
         inboxRow({ ...event, name: "mention", host: page, occurredAt: 3 }),
         inboxRow({ ...event, name: "assigned", occurredAt: 4 }),
-        inboxRow({ name: "overdue", occurredAt: 2, actions: [DONE] }),
+        inboxRow({ ...waiting, occurredAt: 2 }),
+        inboxRow({ ...waiting, name: "review", occurredAt: 1 }, "2"),
     ];
-    const groups = new Inbox(rows, [], 0).groups();
+    const inbox = new Inbox(rows, [], 0);
 
-    // expect the latest object first, and in each the strongest, then the latest
-    expect(
-        groups.map((group) => [
-            group.host.id,
-            group.entries.map((entry) => entry.notice.name),
-            group.occurredAt,
-            group.isActionable,
-        ]),
-    ).toEqual([
-        ["page-1", ["mention", "comment", "reaction"], 5, false],
-        ["task-1", ["overdue", "assigned"], 4, true],
-    ]);
+    // expect the latest line first, and in each the strongest, then the latest
+    expect({
+        lines: inbox
+            .groups()
+            .map((line) => [
+                line.host.id,
+                line.entries.map((entry) => entry.notice.name),
+                line.occurredAt,
+                line.isActionable,
+            ]),
+        unread: inbox.unread(),
+        silent: inbox.unread({ levels: ["silent"] }),
+    }).toEqual({
+        lines: [
+            ["page-1", ["mention", "comment", "reaction"], 5, false],
+            ["task-1", ["assigned"], 4, false],
+            ["task-1", ["overdue"], 2, true],
+            ["task-1", ["review"], 1, true],
+        ],
+        unread: 4,
+        silent: 1,
+    });
 });

@@ -26,7 +26,7 @@ import {
     INTERRUPTION_LEVELS,
     type InterruptionLevel,
     type Change,
-    Notice,
+    type Notice,
     notice,
     NotificationName,
 } from "../object/notice.ts";

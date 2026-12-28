@@ -1,7 +1,12 @@
 import { type MethodCall, type Receipt, receipt } from "@destack/object";
 import { present } from "@destack/schema";
 import { ObjectReference, type Subject } from "@destack/sync";
-import { INTERRUPTION_LEVELS, type InterruptionLevel, Notice, notice } from "../object/notice.ts";
+import {
+    INTERRUPTION_LEVELS,
+    type InterruptionLevel,
+    type Notice,
+    notice,
+} from "../object/notice.ts";
 import type { Notification } from "../object/notification.ts";
 
 /** A notification as an inbox reads it, with its notice included. */
@@ -75,7 +80,7 @@ export class InboxEntry {
     }
 }
 
-/** The notifications about one object, such as those on a page and its comments. */
+/** One line of an inbox: the notifications about one object, or one that waits for the person. */
 export class InboxGroup {
     /** The notifications, the strongest first. */
     readonly entries: readonly InboxEntry[];
@@ -83,6 +88,23 @@ export class InboxGroup {
     /** Order the notifications about an object by their strength. */
     constructor(entries: readonly InboxEntry[]) {
         this.entries = entries.toSorted((one, other) => InboxGroup.#compare(one, other));
+    }
+
+    /** List notifications as lines: each that waits for the person alone, the rest by object. */
+    static list(entries: readonly InboxEntry[]): readonly InboxGroup[] {
+        const byKey = Map.groupBy(entries, (entry) => InboxGroup.#key(entry));
+
+        return [...byKey.values()].map((each) => new InboxGroup(each));
+    }
+
+    /** Read what a notification shares with the others on its line. */
+    static #key({ isActionable, notification, notice: { host } }: InboxEntry): string {
+        return isActionable ? notification.id : ObjectReference.key(host);
+    }
+
+    /** What tells it from the other lines. */
+    get key(): string {
+        return InboxGroup.#key(this.first);
     }
 
     /** The strongest notification. */
@@ -105,21 +127,19 @@ export class InboxGroup {
         return this.entries.some((entry) => entry.isUnread);
     }
 
-    /** Whether one of them waits for the person. */
+    /** Whether it waits for the person. */
     get isActionable(): boolean {
-        return this.entries.some((entry) => entry.isActionable);
+        return this.first.isActionable;
     }
 
-    /** Compare by what waits for the person, how strongly it interrupts, and the latest. */
+    /** Compare by how strongly each interrupts, then the latest. */
     static #compare(one: InboxEntry, other: InboxEntry): number {
         const levels = [one, other].map(({ notice: { interruption } }) =>
             INTERRUPTION_LEVELS.indexOf(interruption),
         );
 
         return (
-            Number(other.isActionable) - Number(one.isActionable) ||
-            (levels[1] ?? 0) - (levels[0] ?? 0) ||
-            other.notice.occurredAt - one.notice.occurredAt
+            (levels[1] ?? 0) - (levels[0] ?? 0) || other.notice.occurredAt - one.notice.occurredAt
         );
     }
 }
@@ -180,16 +200,12 @@ export class Inbox {
         return this.entries.filter((entry) => !entry.isArchived && !entry.isSnoozed);
     }
 
-    /** List the active entries by the object they are about, the latest first. */
+    /** List the active entries as lines, the latest first. */
     groups(): readonly InboxGroup[] {
-        const byHost = Map.groupBy(this.active(), ({ notice: { host } }) =>
-            ObjectReference.key(host),
-        );
-
-        return [...byHost.values()].map((entries) => new InboxGroup(entries));
+        return InboxGroup.list(this.active());
     }
 
-    /** Count the unread entries, of one space, app or set of levels, or not muted, where given. */
+    /** Count the unread lines, of one space, app or set of levels, or not muted, where given. */
     unread(
         filter: {
             readonly space?: string;
@@ -198,7 +214,7 @@ export class Inbox {
             readonly isMuted?: (occurrence: Notice) => boolean;
         } = {},
     ): number {
-        return this.active().filter(
+        const unread = this.active().filter(
             (entry) =>
                 entry.isUnread &&
                 (filter.space === undefined || entry.notice.scope === filter.space) &&
@@ -206,6 +222,8 @@ export class Inbox {
                 (filter.levels === undefined ||
                     filter.levels.includes(entry.notice.interruption)) &&
                 filter.isMuted?.(entry.notice) !== true,
-        ).length;
+        );
+
+        return InboxGroup.list(unread).length;
     }
 }

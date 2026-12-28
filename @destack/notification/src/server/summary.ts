@@ -1,11 +1,11 @@
 import { now } from "@destack/db";
-import { t } from "@destack/locale";
+import { argument, type Localization, t } from "@destack/locale";
 import type { MethodCallOf, ObjectServer, ResultOf } from "@destack/object";
 import { nth, TimeZone } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import type { NotificationContent } from "../notification/content.ts";
-import { Inbox } from "../notification/inbox.ts";
-import { Notice, notice } from "../object/notice.ts";
+import { Inbox, InboxGroup } from "../notification/inbox.ts";
+import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
 import { compose, createMessage } from "./message.ts";
@@ -78,7 +78,9 @@ async function send(
         if (latest !== undefined) {
             const content: NotificationContent = {
                 title: locale.render(t.context("title")`Scheduled summary`),
-                body: Notice.summarize(included.map((entry) => entry.notice)).join("\n"),
+                body: InboxGroup.list(included)
+                    .map((line) => describe(line, locale))
+                    .join("\n"),
             };
             const composed = compose(server, to, content, undefined, context.scope);
             const source = notification.reference(context.scope, latest.notification.id);
@@ -113,6 +115,19 @@ async function send(
     await context.mutate(context.self, [...next, release(context.scope, at)]);
 
     return context.update({ sentAt: context.now });
+}
+
+/** Describe a line of the inbox: its strongest notification, and how many more it has. */
+function describe({ first, entries }: InboxGroup, locale: Localization): string {
+    const { title } = first.notice;
+    const more = entries.length - 1;
+
+    return more === 0
+        ? title
+        : locale.render(t`${argument("notification")} · ${argument("count")} more`, {
+              notification: title,
+              count: more,
+          });
 }
 
 /** Release the notifications still waiting for a summary at a time. */
