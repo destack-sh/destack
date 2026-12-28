@@ -10,7 +10,6 @@ import {
     type UniverseLink,
     UniverseOrigin,
 } from "@destack/account/address";
-import { UniverseMail } from "../email/mail.ts";
 import { ApprovalRequestEndpoint } from "./approval.ts";
 import { UniverseMcpBackend } from "./mcp.ts";
 import { Directory, Issuer, Session } from "@destack/account/client";
@@ -27,8 +26,8 @@ import {
     AccountAuthentication,
     BetterAuthAuthenticator,
     type BetterAuthAuthenticatorOptions,
+    type SignInCode,
 } from "@destack/account/better-auth";
-import type { MailTransport } from "@destack/email/transport";
 import { IdentityKeystore, IdentityRegistry } from "@destack/account/identity";
 import { OAuthError } from "@destack/account/authentication";
 import { PAGE_LOAD_HEADERS } from "@destack/account/oauth";
@@ -157,8 +156,8 @@ export interface UniverseOptions {
     readonly keyring: Keyring;
     /** The key the journals fingerprint sensitive inputs under. */
     readonly callKey: CallKey;
-    /** The transport mailing sign-in codes. */
-    readonly mail: MailTransport;
+    /** Mail a sign-in code. */
+    readonly mailCode: (code: SignInCode) => Promise<void>;
     /** The applications at the providers people sign in through, none where the host has none. */
     readonly providers: BetterAuthAuthenticatorOptions["providers"];
     /** The storage of the universe's blobs, which its rows and call events reference. */
@@ -479,22 +478,6 @@ export class Universe implements AsyncDisposable {
                 .where(eq(universeRow.scope, Scope.universe.id));
         }
 
-        // mail as Destack, in the texts of the release the universe runs
-        const mail = new UniverseMail({
-            transport: options.mail,
-            origin,
-            release: async () => {
-                const { distribution } = options;
-                const shipped = present(
-                    PackageRelease.newest(distribution, universePackage.id),
-                    "the universe's release",
-                );
-
-                return await releases.open(universePackage.id, shipped.package.version);
-            },
-            environment: options.environment,
-        });
-
         // sign in with the universe's identity
         const keystore = await IdentityKeystore.universe(
             keyring,
@@ -517,7 +500,7 @@ export class Universe implements AsyncDisposable {
                 providers: options.providers,
                 objects: store,
                 events,
-                mailCode: (code) => mail.signIn(code),
+                mailCode: options.mailCode,
             }),
         );
 

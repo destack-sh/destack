@@ -4,9 +4,8 @@ import { LocalBlobStorage } from "@destack/bucket/bun";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectPostgres } from "@destack/db/postgres";
 import { LocalKeyring } from "@destack/identity";
-import type { MailTransport } from "@destack/email/transport";
 import type { UniverseOrigin } from "@destack/account/address";
-import type { ProviderClients } from "@destack/account/better-auth";
+import type { ProviderClients, SignInCode } from "@destack/account/better-auth";
 import { CallKey } from "@destack/object";
 import type { HostListening } from "@destack/object/workload";
 import type { PackageRelease } from "@destack/package";
@@ -25,8 +24,8 @@ export interface BunUniverseOptions {
     readonly database: string;
     /** The universe's root keys, as `LocalKeyring.generate` writes them. */
     readonly rootKey: string;
-    /** The transport mailing sign-in codes. */
-    readonly mail: MailTransport;
+    /** Mail a sign-in code. */
+    readonly mailCode: (code: SignInCode) => Promise<void>;
     /** The applications at the sign-in providers whose secrets the operator's environment holds. */
     readonly providers: ProviderClients;
     /** The directory of the universe's blobs. */
@@ -86,7 +85,7 @@ export class BunUniverse implements AsyncDisposable {
             database,
             keyring,
             callKey: () => key,
-            mail: options.mail,
+            mailCode: options.mailCode,
             providers: options.providers,
             blobs,
             ipAddress: { disableIpTracking: true },

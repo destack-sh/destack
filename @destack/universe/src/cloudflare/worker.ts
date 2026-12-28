@@ -129,7 +129,14 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
             database,
             keyring,
             callKey: () => key,
-            mail,
+            mailCode: async ({ address, code, link }) =>
+                await mail.send({
+                    to: address,
+                    subject: "Sign in",
+                    text: `${code}\n${link.href}`,
+                    key: code,
+                    date: environment.clock.now(),
+                }),
             providers: ProviderClients.parse(JSON.parse(bindings.DESTACK_PROVIDERS)),
             blobs: new BucketBlobStorage(files, BLOBS_PREFIX, environment, { kind: "file" }),
             ipAddress: { ipAddressHeaders: [CONNECTING_IP_HEADER] },

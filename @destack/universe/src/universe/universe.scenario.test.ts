@@ -3,7 +3,6 @@ import { accessInvitation, INVITATION_LIFETIME_MILLISECONDS } from "@destack/acc
 import { Identifier, schema, present } from "@destack/schema";
 import { principal } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { Catalog, t } from "@destack/locale";
 import { Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -22,7 +21,6 @@ import { Failure } from "@destack/error";
 import { FailurePage } from "@destack/view/static/failure";
 import { ViewError } from "@destack/view/error";
 import accountPackage from "@destack/account/package";
-import universePackage from "../package.ts";
 import { TestBrowser } from "@destack/account/test";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
@@ -156,60 +154,6 @@ async function browserSignIn(started: TestUniverse, email: string) {
 function ids(rows: readonly { readonly id: string }[]): string[] {
     return rows.map((row) => row.id).toSorted();
 }
-
-test("mail the sign-in code in the language of the browser", async () => {
-    // ship the universe with the title of the email in German
-    const catalog: Catalog = {
-        package: universePackage.id,
-        locale: "de",
-        messages: { [t.context("title")`Sign in to Destack`.id]: "Bei Destack anmelden" },
-    };
-    const files = new Map([
-        [
-            Catalog.path(catalog, universePackage.id),
-            new TextEncoder().encode(JSON.stringify(catalog)),
-        ],
-    ]);
-    await using started = await TestUniverse.open({ builtins: { files } });
-
-    // ask for a code in a browser that prefers German, for an address nobody signed up with
-    const { issuer, origin } = TEST_UNIVERSE;
-    const sent = await started.universe.fetch(
-        new Request(`${issuer}/email-otp/send-verification-otp`, {
-            method: "POST",
-            headers: {
-                "accept-language": "de-CH,de;q=0.9,en;q=0.5",
-                "content-type": "application/json",
-                origin,
-            },
-            body: JSON.stringify({ email: "nora@example.com", type: "sign-in" }),
-        }),
-    );
-    await sent.body?.cancel();
-    const { otp } = present((await started.mail.codes()).at(-1), "the browser's code");
-
-    expect((await started.mail.mails()).at(-1)).toEqual({
-        email: "nora@example.com",
-        lines: [
-            "",
-            "Destack",
-            "",
-            "Bei Destack anmelden",
-            "",
-            otp,
-            "",
-            `Sign in on this device (${origin}/sign-up?email=nora%40example.com&code=${otp})`,
-            "",
-            "The code works for 5 minutes.",
-            "",
-            "Not you? Ignore this email.",
-            "",
-            "--",
-            `${origin}/`,
-            "",
-        ],
-    });
-});
 
 test("revoke a grant from a universe page", async () => {
     // sign ada up and in at the universe's pages

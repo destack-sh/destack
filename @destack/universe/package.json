@@ -37,7 +37,6 @@
         "@destack/setting": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
-        "@destack/ui": "workspace:*",
         "@destack/view": "workspace:*",
         "reflect-metadata": "0.2.2"
     },

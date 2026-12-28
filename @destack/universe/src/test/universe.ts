@@ -1,5 +1,3 @@
-// compile the views of the emails a test's universe sends
-import "@destack/view/bun/preload";
 import { PackageId } from "@destack/package";
 import { LocalBuildStore } from "@destack/build";
 import { testHost } from "@destack/test/host";
@@ -374,7 +372,14 @@ export class TestUniverse implements AsyncDisposable {
                 database: storage.database,
                 keyring,
                 callKey: () => key,
-                mail,
+                mailCode: async ({ address, code, link }) =>
+                    await mail.send({
+                        to: address,
+                        subject: "Sign in",
+                        text: `${code}\n${link.href}`,
+                        key: code,
+                        date: environment.clock.now(),
+                    }),
                 providers: {},
                 blobs: new MemoryBlobStorage(environment.crypto),
                 ipAddress: { disableIpTracking: true },
