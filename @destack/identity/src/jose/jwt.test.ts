@@ -145,7 +145,7 @@ test("check claims at check time", async () => {
         tolerated: claims,
         expired: [
             "UNAUTHORIZED",
-            "TOKEN_UNAUTHENTICATED",
+            "EXPIRED_TOKEN_UNAUTHENTICATED",
             "authentication required: token expired",
         ],
         issuer: [
@@ -557,7 +557,7 @@ test("refuse stale or untyped tokens", async () => {
     }).toEqual({
         old: [
             "UNAUTHORIZED",
-            "TOKEN_UNAUTHENTICATED",
+            "EXPIRED_TOKEN_UNAUTHENTICATED",
             "authentication required: the token is older than its longest age",
         ],
         future: [

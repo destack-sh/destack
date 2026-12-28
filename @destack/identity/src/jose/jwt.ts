@@ -110,7 +110,7 @@ export const Jwt = {
         // refuse an expired token and one not valid yet
         if (claims.exp !== undefined && claims.exp <= now - tolerance) {
             throw IdentityError.of(
-                "TOKEN_UNAUTHENTICATED",
+                "EXPIRED_TOKEN_UNAUTHENTICATED",
                 "authentication required: token expired",
             );
         } else if (claims.nbf !== undefined && claims.nbf > now + tolerance) {
@@ -129,7 +129,7 @@ export const Jwt = {
                 );
             } else if (now - claims.iat > options.maxTokenAge + tolerance) {
                 throw IdentityError.of(
-                    "TOKEN_UNAUTHENTICATED",
+                    "EXPIRED_TOKEN_UNAUTHENTICATED",
                     "authentication required: the token is older than its longest age",
                 );
             } else if (claims.iat > now + tolerance) {

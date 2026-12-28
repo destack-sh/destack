@@ -14,6 +14,7 @@ export const IdentityError = defineErrorFamily({
         ALGORITHM_UNAUTHENTICATED: {},
         AUDIENCE_UNAUTHENTICATED: {},
         CLAIM_UNAUTHENTICATED: {},
+        EXPIRED_TOKEN_UNAUTHENTICATED: {},
         ISSUER_UNAUTHENTICATED: {},
         KEY_UNAUTHENTICATED: {},
         SIGNATURE_UNAUTHENTICATED: {},
