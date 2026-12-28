@@ -5,8 +5,8 @@ import { COMMON } from "../sheet/common.ts";
 import { FILES, type IconSheetFile } from "../sheet/files.ts";
 import type { IconName, IconReference } from "../name/name.ts";
 
-/** The groups of each split sheet, which make files of 5 to 9 KB, compressed. */
-const GROUP_COUNTS = { core: 64, fill: 64, logo: 256 } as const;
+/** The groups of each split sheet: files of 5 to 9 KB, compressed, and of 9 to 14 KB for flags. */
+const GROUP_COUNTS = { core: 64, fill: 64, logo: 256, flag: 4 } as const;
 
 /** The names of a sheet's groups, `000` to `255`. */
 const GROUPS: readonly string[] = Array.from({ length: GROUP_COUNTS.logo }, (_, index) =>
@@ -60,9 +60,9 @@ export class IconLibrary {
             return "app";
         }
 
-        // pick a logo's or a rare icon's group by its name
+        // pick the group of a logo, a flag or a rare icon by its name
         const groups = GROUPS.slice(0, GROUP_COUNTS[sheet]);
-        const isCommon = sheet !== "logo" && COMMON_NAMES.has(id);
+        const isCommon = (sheet === "core" || sheet === "fill") && COMMON_NAMES.has(id);
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the generator writes a file for each group
         return `${sheet}/${isCommon ? "common" : pick(groups, id)}` as IconSheetFile;

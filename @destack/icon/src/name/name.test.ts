@@ -5,7 +5,7 @@ import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
 import { toJsonSchema } from "@destack/schema";
 import { IconLibrary } from "../library/library.ts";
-import { CatalogIconName, IconName } from "./name.ts";
+import { CatalogIconName, FlagName, IconName } from "./name.ts";
 
 /** A package declaring its own icons. */
 const TASKS = PackageVersion.parse({
@@ -20,19 +20,19 @@ test("validate names and locate their symbols", () => {
     const filled = IconDrawing.locate("fill/bell");
 
     expect({
-        accepted: ["book-open", "fill/bell", "app/tasks", "logo/github"].map(
+        accepted: ["book-open", "fill/bell", "app/tasks", "logo/github", "flag/gb-eng"].map(
             (name) => IconName.safeParse(name).success,
         ),
         declared: IconName.safeParse({ package: TASKS, name: "priority-high" }).success,
-        refused: ["Bell", "fill/", "brand/bell", "bell--ring", "fill/logo/github"].map(
+        refused: ["Bell", "fill/", "brand/bell", "bell--ring", "fill/logo/github", "flag/CH"].map(
             (name) => IconName.safeParse(name).success,
         ),
         first: ICON_NAMES[0],
         located: [core, filled],
     }).toEqual({
-        accepted: [true, true, true, true],
+        accepted: [true, true, true, true, true],
         declared: true,
-        refused: [false, false, false, false, false],
+        refused: [false, false, false, false, false, false],
         first: "a-arrow-down",
         located: [
             { sheet: "core", id: "bell" },
@@ -88,6 +88,7 @@ test("describe names by their shape, apart from the catalog", () => {
                         additionalProperties: false,
                     },
                     { type: "string", pattern: "^logo\\/[a-z0-9]+(?:-[a-z0-9]+)*$" },
+                    { type: "string", pattern: "^flag\\/[a-z]{2}(?:-[a-z]{3})?$" },
                 ],
                 title: "Icon",
             },
@@ -96,7 +97,7 @@ test("describe names by their shape, apart from the catalog", () => {
 });
 
 test("find the filled version of catalog icons", () => {
-    // core and app icons with a fill, an icon without one, a filled name, a brand, its logo, a package's own
+    // core and app icons with a fill, an icon without one, a filled name, a brand, its logo, a flag, a package's own
     const names: readonly IconName[] = [
         "bell",
         "app/tasks",
@@ -104,6 +105,7 @@ test("find the filled version of catalog icons", () => {
         "fill/bell",
         "brand-github",
         "logo/github",
+        "flag/ch",
         { package: TASKS, name: "priority-high" },
     ];
 
@@ -115,22 +117,43 @@ test("find the filled version of catalog icons", () => {
         undefined,
         undefined,
         undefined,
+        undefined,
     ]);
 });
 
 test("write catalog names as words", () => {
-    // a core icon, a filled one, an app's, and a logo
-    const names = ["alarm-clock", "fill/bell-ring", "fill/app/tasks", "logo/github"] as const;
+    // a core icon, a filled one, an app's, a logo, a flag, and a nation's
+    const names = [
+        "alarm-clock",
+        "fill/bell-ring",
+        "fill/app/tasks",
+        "logo/github",
+        "flag/ch",
+        "flag/gb-wls",
+    ] as const;
     expect(names.map((name) => CatalogIconName.words(name))).toEqual([
         "alarm clock",
         "bell ring",
         "tasks",
         "github",
+        "Switzerland",
+        "Wales",
     ]);
 
     // refuse a package's own icon
     const own = CatalogIconName.safeParse({ package: TASKS, name: "priority-high" });
     expect(own.success).toBe(false);
+});
+
+test("find the flag of a code", () => {
+    // a country, a union, a territory with another's flag, a nation, and a region without one
+    expect(["CH", "eu", "RE", "GB-SCT", "ap"].map((code) => FlagName.of(code))).toEqual([
+        "flag/ch",
+        "flag/eu",
+        "flag/re",
+        "flag/gb-sct",
+        "globe",
+    ]);
 });
 
 test("draw an icon by its other names", async () => {

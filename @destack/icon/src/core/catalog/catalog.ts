@@ -5436,6 +5436,11 @@ export const CATEGORIES = [
             "brand-zoom",
         ],
     },
+    {
+        key: "flags",
+        title: "Flags",
+        icons: [],
+    },
 ] as const satisfies readonly IconCategory[];
 
 /** The key of a category of core icons. */

@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { IconDrawing, IconSheetName } from "./icon.ts";
 import { ALIASES } from "../core/catalog/alias.ts";
+import { FLAG_ALIASES } from "../flag/catalog/alias.ts";
+import { FLAGS } from "../flag/rule/flag.ts";
 import type { IconSheetFile } from "../sheet/files.ts";
 import { IconLibrary } from "../library/library.ts";
 import { RULES, type Rule } from "../core/rule/rule.ts";
@@ -14,8 +16,18 @@ const SOURCE = fileURLToPath(new URL("../", import.meta.url));
 /** The prefix of our own drawing of a brand, which has no filled version. */
 const BRAND_PREFIX = "brand-";
 
-/** The icon tiers: the interface icons and the app icons. */
-export type IconTierName = "core" | "app";
+/** The tiers with source files: the interface icons and the app icons. */
+export type IconSourceTierName = "core" | "app";
+
+/** The icon tiers: those with source files, and the flags. */
+export type IconTierName = IconSourceTierName | "flag";
+
+/** The other names of each tier's icons, each with the icon it draws. */
+const TIER_ALIASES: Readonly<Record<IconTierName, Readonly<Record<string, string>>>> = {
+    core: ALIASES,
+    app: {},
+    flag: FLAG_ALIASES,
+};
 
 /** A tier's icons drawn from its sources: outlines, a core icon's fill, an app icon's colour. */
 export class IconTier {
@@ -43,7 +55,7 @@ export class IconTier {
     }
 
     /** Read a tier's sources, vendored logos and rules, and draw each icon. */
-    static async read(name: IconTierName, files: FileSystem): Promise<IconTier> {
+    static async read(name: IconSourceTierName, files: FileSystem): Promise<IconTier> {
         // read each source's body in name order
         const drawings = join(SOURCE, name, "drawing");
         const entries = await files.readDirectory(drawings);
@@ -122,55 +134,75 @@ export class IconTier {
         return new IconTier(name, outlines, fills, logos);
     }
 
-    /** Write the module listing the tier's names, filled and app icons by their sheet's prefix. */
+    /** Draw each flag from its rule. */
+    static flags(): IconTier {
+        const outlines = new Map([...FLAGS].map(([code, flag]) => [code, flag.draw()] as const));
+
+        return new IconTier("flag", outlines, new Map(), new Map());
+    }
+
+    /** Write the module listing the tier's names, all but core outlines by their sheet's prefix. */
     names(): string {
         // take the names, the filled ones by their sheet's prefix
         const outlines = [...this.outlines.keys()];
         const fills = [...this.fills.keys()].map((name) => `fill/${name}`);
 
-        // list the core outlines and fills, or the app icons
-        return this.name === "core"
-            ? [
-                  nameList("ICON_NAMES", "Every core icon's name", outlines),
-                  nameList("FILL_ICON_NAMES", "Every filled core icon's name", fills),
-                  nameList(
-                      "LOGO_NAMES",
-                      "Every logo's name",
-                      [...this.logos.keys()].map((name) => `logo/${name}`),
-                  ),
-              ].join("\n")
-            : [
-                  nameList(
-                      "APP_ICON_NAMES",
-                      "Every app icon's name",
-                      outlines.map((name) => `app/${name}`),
-                  ),
-                  nameList(
-                      "FILL_APP_ICON_NAMES",
-                      "Every filled app icon's name",
-                      [...this.fills.keys()].map((name) => `fill/app/${name}`),
-                  ),
-              ].join("\n");
+        // list the core outlines, fills and logos
+        if (this.name === "core") {
+            return [
+                nameList("ICON_NAMES", "Every core icon's name", outlines),
+                nameList("FILL_ICON_NAMES", "Every filled core icon's name", fills),
+                nameList(
+                    "LOGO_NAMES",
+                    "Every logo's name",
+                    [...this.logos.keys()].map((name) => `logo/${name}`),
+                ),
+            ].join("\n");
+        }
+        // list the app icons and their fills
+        else if (this.name === "app") {
+            return [
+                nameList(
+                    "APP_ICON_NAMES",
+                    "Every app icon's name",
+                    outlines.map((name) => `app/${name}`),
+                ),
+                nameList(
+                    "FILL_APP_ICON_NAMES",
+                    "Every filled app icon's name",
+                    [...this.fills.keys()].map((name) => `fill/app/${name}`),
+                ),
+            ].join("\n");
+        }
+        // list the flags, those that draw another one too
+        else {
+            const codes = [...this.#named(this.outlines).keys()].toSorted();
+
+            return nameList(
+                "FLAG_NAMES",
+                "Every flag's name",
+                codes.map((code) => `flag/${code}`),
+            );
+        }
     }
 
-    /** Name each drawing, a core one by its other names too. */
+    /** Name each drawing, by its other names too. */
     #named(drawings: ReadonlyMap<string, IconDrawing>): ReadonlyMap<string, IconDrawing> {
         // draw an icon again under each other name
-        const others = Object.entries(this.name === "core" ? ALIASES : {}).flatMap(
-            ([alias, name]) => {
-                const drawing = drawings.get(name);
+        const others = Object.entries(TIER_ALIASES[this.name]).flatMap(([alias, name]) => {
+            const drawing = drawings.get(name);
 
-                return drawing === undefined ? [] : [[alias, drawing] as const];
-            },
-        );
+            return drawing === undefined ? [] : [[alias, drawing] as const];
+        });
 
         return new Map([...drawings, ...others]);
     }
 
-    /** Split the core and app tiers' drawings by sheet file, app fills by their app name. */
+    /** Split the tiers' drawings by sheet file, app fills by their app name. */
     static files(
         core: IconTier,
         app: IconTier,
+        flag: IconTier,
     ): ReadonlyMap<IconSheetFile, ReadonlyMap<string, IconDrawing>> {
         // file each app fill beside the core fills, under its app name
         const sheets: Record<IconSheetName, readonly (readonly [string, IconDrawing])[]> = {
@@ -181,6 +213,7 @@ export class IconTier {
             ],
             app: [...app.outlines],
             logo: [...core.logos],
+            flag: [...flag.#named(flag.outlines)],
         };
 
         // collect each file's drawings in name order

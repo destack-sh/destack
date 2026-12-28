@@ -11,8 +11,8 @@ const SOURCE_END = "</svg>\n";
 /** The opening of each shape element, which takes the non-scaling stroke. */
 const SHAPE = /<(?:path|circle|ellipse|rect|line|polyline|polygon)\b/gu;
 
-/** A sheet of named icons: core icons, filled versions, or app icons. */
-export const IconSheetName = schema.enum(["core", "fill", "app", "logo"]);
+/** A sheet of named icons: core icons, filled versions, app icons, logos or flags. */
+export const IconSheetName = schema.enum(["core", "fill", "app", "logo", "flag"]);
 /** A sheet of named icons. */
 export type IconSheetName = schema.Infer<typeof IconSheetName>;
 
@@ -52,6 +52,15 @@ export const IconDrawing = Object.assign(DRAWING, {
             .replaceAll(/ data-fill="[^"]*"/gu, "");
 
         return { body: drawn };
+    },
+
+    /** Draw a flag, its shapes cut to a frame, the start of an SVG element, under a faint edge. */
+    flag(frame: string, body: string): IconDrawing {
+        const edge = `${frame} stroke="currentColor" stroke-width="1.5" stroke-opacity=".2" vector-effect="non-scaling-stroke"/>`;
+
+        return {
+            body: `<clipPath id="flag">${frame}/></clipPath><g clip-path="url(#flag)" stroke="none">${body}${edge}</g>`,
+        };
     },
 
     /** Locate a named icon: its sheet, by its name's prefix, and its id there. */

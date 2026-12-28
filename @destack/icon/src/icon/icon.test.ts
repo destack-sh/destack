@@ -8,7 +8,7 @@ import { Figure } from "../path/path.ts";
 import { IconDrawing } from "./icon.ts";
 import { IconLibrary } from "../library/library.ts";
 import { FILES } from "../sheet/files.ts";
-import { IconTier, type IconTierName } from "./tier.ts";
+import { type IconSourceTierName, IconTier } from "./tier.ts";
 
 /** The package's source directory, holding one directory per icon tier. */
 const SOURCE = fileURLToPath(new URL("../", import.meta.url));
@@ -32,11 +32,11 @@ const INK = {
 } as const;
 
 /** The tiers in a fixed order. */
-const TIERS: readonly IconTierName[] = ["core", "app"];
+const TIERS: readonly IconSourceTierName[] = ["core", "app"];
 
 /** Read every source's name and text in a tier, in name order. */
 async function sources(
-    tier: IconTierName,
+    tier: IconSourceTierName,
 ): Promise<readonly (readonly [name: string, source: string])[]> {
     const { files } = testHost();
     const drawings = join(SOURCE, tier, "drawing");
@@ -57,15 +57,15 @@ async function sources(
 
 /** Draw every icon's outline in a tier, in name order. */
 async function outlines(
-    tier: IconTierName,
+    tier: IconSourceTierName,
 ): Promise<readonly (readonly [name: string, drawing: IconDrawing])[]> {
     return [...(await IconTier.read(tier, testHost().files)).outlines];
 }
 
 /** Measure each icon of a tier at 16px and list those outside the tier's band. */
 async function outsideBand(
-    tier: IconTierName,
-): Promise<readonly (readonly [tier: IconTierName, name: string, ink: number])[]> {
+    tier: IconSourceTierName,
+): Promise<readonly (readonly [tier: IconSourceTierName, name: string, ink: number])[]> {
     // draw every icon at 16px on a square sheet, under the renderer's 32767px side
     const icons = await outlines(tier);
     const columns = Math.ceil(Math.sqrt(icons.length));
@@ -120,11 +120,11 @@ test("draw an icon for each source and each rule", async () => {
 });
 
 test("write each sheet's files as its tier draws them", async () => {
-    // draw both tiers and read the committed files
+    // draw the tiers and read the committed files
     const { files } = testHost();
     const core = await IconTier.read("core", files);
     const app = await IconTier.read("app", files);
-    const sheets = IconTier.files(core, app);
+    const sheets = IconTier.files(core, app, IconTier.flags());
     const read = async (sheet: string) => files.readTextFile(join(SOURCE, "sheet", `${sheet}.ts`));
 
     // find each file as the generator writes it
@@ -135,15 +135,17 @@ test("write each sheet's files as its tier draws them", async () => {
 });
 
 test("locate each icon's symbol in its sheet by its name", async () => {
-    // load each sheet and read a core, a filled, an app and a filled app icon's symbol from it
+    // load each sheet and read a core, a filled, an app, a filled app icon's and a flag's symbol from it
     const library = new IconLibrary([]);
     const located = await Promise.all(
-        (["nut", "fill/nut", "app/tasks", "fill/app/tasks"] as const).map(async (each) => {
-            const { sheet, id } = IconDrawing.locate(each);
-            await library.load(each);
+        (["nut", "fill/nut", "app/tasks", "fill/app/tasks", "flag/ch"] as const).map(
+            async (each) => {
+                const { sheet, id } = IconDrawing.locate(each);
+                await library.load(each);
 
-            return [sheet, id, library.symbol(each).split(">")[0]];
-        }),
+                return [sheet, id, library.symbol(each).split(">")[0]];
+            },
+        ),
     );
 
     expect(located).toEqual([
@@ -151,6 +153,7 @@ test("locate each icon's symbol in its sheet by its name", async () => {
         ["fill", "nut", '<symbol id="nut" viewBox="0 0 24 24"'],
         ["app", "tasks", '<symbol id="tasks" viewBox="0 0 24 24"'],
         ["fill", "app/tasks", '<symbol id="app/tasks" viewBox="0 0 24 24"'],
+        ["flag", "ch", '<symbol id="ch" viewBox="0 0 24 24"'],
     ]);
 });
 

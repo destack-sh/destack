@@ -1,7 +1,7 @@
 import { field } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { Search } from "@destack/db";
-import type { CoreIconName, IconName, LogoName } from "@destack/icon";
+import { CatalogIconName, type IconName } from "@destack/icon";
 import type { IconCategoryKey, IconEntry } from "@destack/icon/icons";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
@@ -47,8 +47,8 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
-/** The prefix of a logo's name. */
-const LOGO_PREFIX = /^logo\//u;
+/** The prefix of the name of a logo or a flag. */
+const LAST_PREFIX = /^(?:logo|flag)\//u;
 
 /** The icons in each row of a picker's grid by default. */
 const COLUMNS = 9;
@@ -65,6 +65,7 @@ const SECTIONS = [
     { key: "technology", label: t`Technology and development`, icon: "code" },
     { key: "symbols", label: t`Arrows and interface`, icon: "move" },
     { key: "brands", label: t.context("title")`Brands`, icon: "badge" },
+    { key: "flags", label: t.context("title")`Flags`, icon: "flag" },
 ] as const;
 
 /** The section each icon category lists its icons in, by the icon's first category. */
@@ -122,6 +123,7 @@ const SECTION_OF: Record<IconCategoryKey, (typeof SECTIONS)[number]["key"]> = {
     arrows: "symbols",
     cursors: "symbols",
     brands: "brands",
+    flags: "flags",
 };
 
 /** The key of the one section a search lists its icons in, best match first. */
@@ -167,11 +169,11 @@ const styles = style.create({
 /** The grid an icon picker's parts share. */
 export interface IconPickerState {
     /** The grid of the icons the search finds. */
-    readonly grid: GridListState<CoreIconName | LogoName>;
+    readonly grid: GridListState<IconEntry["name"]>;
     /** Report whether the icons still load, the grid empty meanwhile. */
     readonly isLoading: () => boolean;
     /** Render a cell of the grid. */
-    readonly cell: (properties: GridListCellProperties<CoreIconName | LogoName>) => JSX.Element;
+    readonly cell: (properties: GridListCellProperties<IconEntry["name"]>) => JSX.Element;
 }
 
 /** The nearest icon picker's grid, null outside one. */
@@ -191,9 +193,9 @@ export interface IconPickerAttributes extends GridListElementProperties<
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "onChange">
 > {
     /** Report the icon a person picked with a click or Enter. */
-    readonly onIconSelect: (icon: CoreIconName | LogoName) => void;
+    readonly onIconSelect: (icon: IconEntry["name"]) => void;
     /** Render an icon of the grid, the picker's own by default. */
-    readonly cell?: (properties: GridListCellProperties<CoreIconName | LogoName>) => JSX.Element;
+    readonly cell?: (properties: GridListCellProperties<IconEntry["name"]>) => JSX.Element;
 }
 
 /** Render a picker of the icon set's icons around its parts. */
@@ -213,7 +215,7 @@ export const IconPicker = defineComponent({
             { loadingValue: null },
         );
         const fit = new ColumnFit(() => properties.columns);
-        const grid = new GridListState<CoreIconName | LogoName>({
+        const grid = new GridListState<IconEntry["name"]>({
             sections: () => {
                 // lay out none until the icons load
                 const loaded = icons();
@@ -326,9 +328,7 @@ export function IconPickerFooter(
 }
 
 /** Render one icon of an icon picker's grid, marked while active. */
-export function IconPickerIcon(
-    properties: GridListCellProperties<CoreIconName | LogoName>,
-): JSX.Element {
+export function IconPickerIcon(properties: GridListCellProperties<IconEntry["name"]>): JSX.Element {
     const rest = omit(properties, "item", "xstyle", "children");
 
     return (
@@ -371,7 +371,7 @@ export function IconPickerActive(): JSX.Element {
 /** Render an active icon and its name, or a prompt to pick one while none is active. */
 function ActiveIcon(properties: {
     /** The active icon, undefined while none is. */
-    readonly icon: CoreIconName | LogoName | undefined;
+    readonly icon: IconEntry["name"] | undefined;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -387,7 +387,7 @@ function ActiveIcon(properties: {
             {(icon) => (
                 <span data-slot="icon-picker-active-icon" {...style.attrs(styles.active)}>
                     <Icon icon={icon()} />
-                    <span {...style.attrs(styles.words)}>{icon()}</span>
+                    <span {...style.attrs(styles.words)}>{CatalogIconName.words(icon())}</span>
                 </span>
             )}
         </Show>
@@ -409,7 +409,7 @@ function layOutIcons(
     all: readonly IconEntry[],
     search: string,
     locale: Localization,
-): CollectionSection<CoreIconName | LogoName>[] {
+): CollectionSection<IconEntry["name"]>[] {
     // find the icons whose name or words match the search
     const found = rankIcons(all, search);
 
@@ -441,11 +441,11 @@ export function useIconPicker(): IconPickerState {
     return picker;
 }
 
-/** Find the icons whose name or words match a search best, logos last, null until they load. */
+/** Find the icons a search matches best, logos and flags last, null until they load. */
 export function useIconSearch(
     search: Accessor<string>,
     limit: number,
-): Accessor<readonly (CoreIconName | LogoName)[] | null> {
+): Accessor<readonly IconEntry["name"][] | null> {
     // load the icons once
     const { scheduler } = useEnvironment();
     const icons = createMemo<readonly IconEntry[] | null>(
@@ -462,16 +462,16 @@ export function useIconSearch(
                 ? null
                 : rankIcons(all, search())
                       .map((icon) => icon.name)
-                      .toSorted((one, other) => Number(isLogo(one)) - Number(isLogo(other)))
+                      .toSorted((one, other) => Number(isLast(one)) - Number(isLast(other)))
                       .slice(0, limit);
         },
         { equals: (one, other) => one?.join() === other?.join() },
     );
 }
 
-/** Report whether an icon is a brand's logo. */
-function isLogo(icon: CoreIconName | LogoName): boolean {
-    return LOGO_PREFIX.test(icon);
+/** Report whether a search lists an icon last, as a logo or a flag. */
+function isLast(icon: IconEntry["name"]): boolean {
+    return LAST_PREFIX.test(icon);
 }
 
 /** Rank the icons whose name or words match a search. */

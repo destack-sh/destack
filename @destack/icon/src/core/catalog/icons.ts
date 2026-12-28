@@ -2,11 +2,13 @@ import { CATEGORIES, type IconCategoryKey } from "./catalog.ts";
 import { ALIASES } from "./alias.ts";
 import { ICON_NAMES, LOGO_NAMES } from "./name.ts";
 import { TAGS } from "./tag.ts";
+import { FLAG_NAMES } from "../../flag/catalog/name.ts";
+import { FlagName } from "../../name/name.ts";
 
-/** A core icon or a logo with its categories, most specific first, and the words that find it. */
+/** A core icon, a logo or a flag, with its categories and the words that find it. */
 export interface IconEntry {
     /** The icon's name. */
-    readonly name: (typeof ICON_NAMES)[number] | (typeof LOGO_NAMES)[number];
+    readonly name: (typeof ICON_NAMES)[number] | (typeof LOGO_NAMES)[number] | FlagName;
     /** The keys of the categories it belongs to, most specific first. */
     readonly categories: readonly IconCategoryKey[];
     /** The words that find it besides its name. */
@@ -48,5 +50,12 @@ const LOGOS: readonly IconEntry[] = LOGO_NAMES.map((name) => ({
     tags: [name.slice("logo/".length), "logo"],
 }));
 
-/** Every core icon, then every logo. */
-export const ICONS: readonly IconEntry[] = [...CORE, ...LOGOS];
+/** Every flag in name order, found by its country's English name and its code. */
+const FLAGS: readonly IconEntry[] = FLAG_NAMES.map((name) => ({
+    name,
+    categories: ["flags"],
+    tags: [FlagName.country(name).toLowerCase(), name.slice("flag/".length), "flag"],
+}));
+
+/** Every core icon, then every logo, then every flag. */
+export const ICONS: readonly IconEntry[] = [...CORE, ...LOGOS, ...FLAGS];

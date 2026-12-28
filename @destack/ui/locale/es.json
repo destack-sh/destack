@@ -8263,7 +8263,7 @@
         "b5hcj0a8pw76": {
             "source": "Flags",
             "context": "title",
-            "locations": ["src/emoji-picker/emoji-picker.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.tsx", "src/icon-picker/icon-picker.tsx"],
             "translation": "Banderas"
         },
         "b9bjf9nrk1x2": {

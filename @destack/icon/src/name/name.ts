@@ -1,6 +1,7 @@
 import { DeclarationName, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import type { ALIASES } from "../core/catalog/alias.ts";
+import { FLAG_NAMES } from "../flag/catalog/name.ts";
 import type { FILL_ICON_NAMES, ICON_NAMES, LOGO_NAMES } from "../core/catalog/name.ts";
 import type { APP_ICON_NAMES, FILL_APP_ICON_NAMES } from "../app/catalog/name.ts";
 import { UNFILLED } from "../sheet/unfilled.ts";
@@ -11,20 +12,64 @@ const NAME_PATTERN = /^(?:fill\/)?(?:app\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 /** The shape of a logo's name. */
 const LOGO_PATTERN = /^logo\/[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
+/** The shape of a flag's name: a country, a union, or a nation of a country. */
+const FLAG_PATTERN = /^flag\/[a-z]{2}(?:-[a-z]{3})?$/u;
+
 /** The prefix of a filled icon's name. */
 const FILL_PREFIX = "fill/";
 
-/** The prefixes of a name before its words: filled, of an app, or a logo. */
-const PREFIXES = /^(?:fill\/)?(?:app\/|logo\/)?/u;
+/** The prefix of a flag's name. */
+const FLAG_PREFIX = "flag/";
 
-/** The start of the names drawn one way only: filled icons, logos and brands. */
-const SINGLE = /^(?:fill\/|logo\/|brand-)/u;
+/** The prefixes of a name before its words: filled, of an app, a logo or a flag. */
+const PREFIXES = /^(?:fill\/)?(?:app\/|logo\/|flag\/)?/u;
+
+/** The start of the names drawn one way only: filled icons, logos, flags and brands. */
+const SINGLE = /^(?:fill\/|logo\/|flag\/|brand-)/u;
 
 /** The name of a core icon, such as `book-open`. */
 export type CoreIconName = (typeof ICON_NAMES)[number];
 
 /** The name of a brand's own logo, such as `logo/github`. */
 export type LogoName = (typeof LOGO_NAMES)[number];
+
+/** The name of a flag, such as `flag/ch`. */
+export type FlagName = (typeof FLAG_NAMES)[number];
+
+/** The names of the flags. */
+const FLAGS: ReadonlySet<string> = new Set(FLAG_NAMES);
+
+/** The countries that the platform does not name in English, or shortens, by code. */
+const COUNTRIES: ReadonlyMap<string, string> = new Map([
+    ["gs", "South Georgia and the South Sandwich Islands"],
+    ["gb-eng", "England"],
+    ["gb-sct", "Scotland"],
+    ["gb-wls", "Wales"],
+]);
+
+/** The English names of the other countries by code. */
+const REGIONS = new Intl.DisplayNames("en", { type: "region" });
+
+/** The name of a flag, checked by its shape. */
+export const FlagName = Object.assign(
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- data may name a newer catalog's flag
+    schema.string().regex(FLAG_PATTERN) as schema.Schema<FlagName>,
+    {
+        /** Find the flag of an ISO 3166 code in any case, `globe` for a code without one. */
+        of(code: string): FlagName | "globe" {
+            const name = `${FLAG_PREFIX}${code.toLowerCase()}`;
+
+            return isFlag(name) ? name : "globe";
+        },
+
+        /** Write the country of a flag in English, such as `Switzerland`. */
+        country(name: FlagName): string {
+            const code = name.slice(FLAG_PREFIX.length);
+
+            return COUNTRIES.get(code) ?? REGIONS.of(code.toUpperCase()) ?? code;
+        },
+    },
+);
 
 /** Another name of a core icon, such as `home` for `house`. */
 export type IconAlias = keyof typeof ALIASES;
@@ -36,19 +81,24 @@ type FillIconAlias = {
         : never;
 }[IconAlias];
 
-/** The name of a catalog icon: a core or app icon, its filled version, or a logo. */
+/** The name of a catalog icon: a core or app icon, its filled version, a logo or a flag. */
 export type CatalogIconName =
     | CoreIconName
     | IconAlias
     | (typeof FILL_ICON_NAMES)[number]
     | FillIconAlias
     | LogoName
+    | FlagName
     | (typeof APP_ICON_NAMES)[number]
     | (typeof FILL_APP_ICON_NAMES)[number];
 
-/** A catalog icon's shape: a well-formed name or a logo. */
+/** A catalog icon's shape: a well-formed name, a logo or a flag. */
 const CATALOG_SHAPE = schema
-    .union([schema.string().regex(NAME_PATTERN), schema.string().regex(LOGO_PATTERN)])
+    .union([
+        schema.string().regex(NAME_PATTERN),
+        schema.string().regex(LOGO_PATTERN),
+        schema.string().regex(FLAG_PATTERN),
+    ])
     .meta({ id: "icon.catalog-name", title: "Icon" });
 
 /** The name of a catalog icon, checked by its shape. */
@@ -56,9 +106,11 @@ export const CatalogIconName = Object.assign(
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- authors name catalog icons, data may name a newer catalog's
     CATALOG_SHAPE as schema.Schema<CatalogIconName>,
     {
-        /** Write a name as words, such as `alarm clock`. */
+        /** Write a name as words, such as `alarm clock`, or a flag's country. */
         words(name: CatalogIconName): string {
-            return name.replace(PREFIXES, "").replaceAll("-", " ");
+            return isFlag(name)
+                ? FlagName.country(name)
+                : name.replace(PREFIXES, "").replaceAll("-", " ");
         },
     },
 );
@@ -77,7 +129,7 @@ export type IconReference = schema.Infer<typeof IconReference>;
 export type IconName = CatalogIconName | IconReference;
 
 /**
- * An icon's shape: a well-formed name, a package's own icon or a logo.
+ * An icon's shape: a well-formed name, a package's own icon, a logo or a flag.
  *
  * Stored icons have this shape, so a new kind of name is an option of its own.
  */
@@ -86,6 +138,7 @@ const SHAPE = schema
         schema.string().regex(NAME_PATTERN),
         IconReference,
         schema.string().regex(LOGO_PATTERN),
+        schema.string().regex(FLAG_PATTERN),
     ])
     .meta({ id: "icon.name", title: "Icon" });
 
@@ -116,3 +169,8 @@ export const IconName = Object.assign(
         },
     },
 );
+
+/** Report whether a name is a flag's in this catalog. */
+function isFlag(name: string): name is FlagName {
+    return FLAGS.has(name);
+}

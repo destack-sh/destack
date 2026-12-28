@@ -10,7 +10,8 @@ You draw interface icons, brand marks in their colors, and app icons in one styl
 1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell`, `app/tasks` or `fill/app/tasks`.
 2. **Sprites**: draw named icons from symbols each page includes once.
 3. **Logos and brand icons**: draw a brand's own logo in its official color, or our drawing of it.
-4. **Declared icons**: declare your package's own icon with `defineIcon`.
+4. **Flags**: draw the flag of a country beside its title.
+5. **Declared icons**: declare your package's own icon with `defineIcon`.
 
 For example, this is how you name a bell that fills when it is on.
 
@@ -25,7 +26,7 @@ export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 
 ### Names
 
-`IconName` names a core, filled or app icon, a logo, or a reference to a declared icon.
+`IconName` names a core, filled or app icon, a logo, a flag, or a reference to a declared icon.
 A name's prefix picks its sheet, whose files hold the common icons and groups of the others.
 
 | Name              | What it draws         | Sheet          |
@@ -35,6 +36,7 @@ A name's prefix picks its sheet, whose files hold the common icons and groups of
 | `app/<name>`      | an app's icon         | `sheet/app.ts` |
 | `fill/app/<name>` | an app's icon, filled | `sheet/fill/`  |
 | `logo/<name>`     | a brand's own logo    | `sheet/logo/`  |
+| `flag/<code>`     | a country's flag      | `sheet/flag/`  |
 
 #### IconName
 
@@ -63,7 +65,7 @@ export const located = IconDrawing.locate("fill/app/tasks");
 
 #### ICONS
 
-`ICONS` lists every core icon with its categories and search words.
+`ICONS` lists every core icon, logo and flag with its categories and search words.
 
 ```ts
 // find the icons for money
@@ -100,6 +102,19 @@ import { LOGO_COLORS } from "@destack/icon/logo";
 
 // draw the sign-in logo in the brand's color
 export const color = LOGO_COLORS["logo/github"];
+```
+
+### Flags
+
+Name a flag by its ISO 3166 code, `flag/ch`, or by `eu`, `un`, `xk`, `gb-eng`, `gb-sct` or `gb-wls`.
+`FlagName.of` finds the flag of a code in any case, and returns `globe` for a code without one.
+
+```ts
+import { FlagName } from "@destack/icon";
+
+// find the flag of a country, and the globe for a region without one
+export const flag = FlagName.of("CH");
+export const globe = FlagName.of("ap");
 ```
 
 ### Declared icons
@@ -187,6 +202,17 @@ Draw an app icon as a core icon with more character, and mark its fill the same 
 2. Add one fun detail, such as smoke from a chimney.
 3. Mark its fill roles, so its filled version is `fill/app/<name>`.
 
+### Drawing flags
+
+Draw a flag from the shapes a reader knows it by, on a box of 21 × 15.
+
+1. Use the family's colors, such as one red for every red.
+2. Build it from the family's stripes, stars, shields and other shared shapes.
+3. Reduce arms to a few shapes that read at 16 px.
+4. Draw the flag the United Nations uses, else the one the territory's own authorities use.
+5. Draw the flag a territory flies where it has none of its own, such as France's for Réunion.
+6. Show a flag beside a country or a region, and never for a language.
+
 ### Adding icons
 
 Draw new icons as SVG files, and write variants as rules on their base icon.
@@ -198,6 +224,7 @@ Draw new icons as SVG files, and write variants as rules on their base icon.
 | category | `src/core/catalog/catalog.ts`                                                                       | `bell` in `notifications` |
 | brand    | `src/core/drawing/brand-<name>.svg`, `src/core/vendor/brand/<name>.svg`, `src/core/catalog/logo.ts` | `brand-github`            |
 | app icon | `src/app/drawing/<name>.svg`                                                                        | `calendar.svg`            |
+| flag     | `src/flag/rule/`, `src/flag/catalog/alias.ts`                                                       | `ch` in `cross.ts`        |
 
 Add variants for things people act on, and put the license of each vendored mark beside it.
 Then generate the sheets and names, and run the tests.
