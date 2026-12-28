@@ -55,17 +55,16 @@ import {
     tablesOf,
     shareable,
 } from "../index.ts";
-import { ObjectSink, ObjectStore, defineServer } from "../server/index.ts";
+import { ObjectSink, ObjectStore } from "../server/index.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import { spacePrincipal, openSpace, space } from "../test/space.ts";
 import objectPackage from "../package.ts";
 import { replicaRequest } from "./request.ts";
 import { argument, plural, t } from "@destack/locale";
 import { TestRemote } from "../test/publisher.ts";
-import { PackageVersion } from "@destack/package";
 import { request } from "../../tests/fixture/request.ts";
 import type { ObjectRemote } from "./remote.ts";
-import { testInstalled, testLocal } from "../test/server.ts";
+import { testInstalled } from "../test/server.ts";
 import type { ServerContext } from "../workload/workload.ts";
 
 /** The lag access allows a replica: 30 s. */
@@ -2777,38 +2776,6 @@ const card = defineObject(
     (method) => ({ create: method.create({ fields: [] }) }),
 );
 
-/** A room inside the space, a separate partition. */
-const room = defineObject({
-    name: "room",
-    plural: "rooms",
-    title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
-    scope: space,
-    fields: {},
-    container: "partition",
-    access: {
-        permissions: { read: none() },
-    },
-});
-
-/** The room the scenarios serve a partition of. */
-const ROOM = "room-01996ab0-0000-7000-8000-0000000000a3";
-
-/** The package of the space's rooms. */
-const roomsPackage = definePackage({
-    ...testIdentity,
-    objects: [room],
-});
-
-/** The database of the space's rooms. */
-const roomsDatabase = defineDatabase({
-    name: "main",
-    ...tablesOf({
-        packages: [objectPackage, { objects: { room }, tables: [] }],
-        follows: [],
-        tables: [],
-    }),
-});
-
 /** A remote streaming and taking nothing, named by who it stands for. */
 function idle(name: string): ObjectRemote {
     return TestRemote.of({
@@ -2877,71 +2844,6 @@ test("route calls by partition", async () => {
             "PARTITION_MOVED",
             `scope '${spaceId}' moved to partition '${spaceId}'`,
         ],
-    ]);
-});
-
-test("follow root and partition chains", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    // create a room partitioning inside the space
-    const storage = await TestDatabase.create(roomsDatabase, {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await openSpace(storage.database, world, spaceId);
-    await new TestAccess(storage.database, world).replicateScope(
-        room.reference(spaceId, ROOM),
-        room.policy,
-    );
-
-    // serve the installation at its root and in the room, recording the publishers it calls
-    const called: string[] = [];
-    const machine = idle("machine");
-    const root = idle("root");
-    const subscriptions = async (partition: string) => {
-        const installed: ServerContext = {
-            ...(await testServerContext(PackageVersion.of(roomsPackage), spaceId, world)),
-            partition,
-            remote: machine,
-            connect: (address, packageId) => {
-                called.push(`${address} ${packageId}`);
-
-                return root;
-            },
-        };
-        const store = new ObjectStore({
-            servers: testInstalled(installed, [testLocal(defineServer(roomsPackage, {}))]),
-            chain: async () => ({
-                kind: "follower",
-                parent: partition === spaceId ? Scope.universe.id : spaceId,
-            }),
-            environment: world,
-            origin: { package: PackageVersion.of(roomsPackage) },
-            callKey: testCallKey,
-            events: await testEvents(storage.database, world),
-            server: installed,
-        });
-        const subscriber = present(store.subscriber, "the store's subscriber");
-        const entries = await subscriber.subscriptions(storage.database.snapshot());
-
-        return entries.map((entry) => {
-            const publisher = present(subscriber.publisher, "the publisher")(entry.home);
-
-            return [
-                entry.subscription.name,
-                entry.subscription.scope,
-                publisher === machine ? "machine" : publisher === root ? "root" : "other",
-            ];
-        });
-    };
-
-    // follow each chain in one replica of its target, which at the universe has the access grants delegated into it
-    expect([await subscriptions(spaceId), await subscriptions(ROOM), called]).toEqual([
-        [[`chain/${spaceId}`, spaceId, "machine"]],
-        [[`chain/${ROOM}`, ROOM, "root"]],
-        [`fixture--${spaceId} ${roomsPackage.id}`],
     ]);
 });
 

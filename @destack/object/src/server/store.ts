@@ -121,7 +121,6 @@ import { implement, type Router } from "./handler.ts";
 import type { ServerAccess, RequestContext } from "./context.ts";
 import type { PackageHandler } from "./http.ts";
 import type { ProcedureContext } from "./procedure.ts";
-import { Egress } from "../declare/egress.ts";
 import { ObjectStorePath } from "../declare/store.ts";
 import { type MountDeclaration, Package } from "../declare/package.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
@@ -835,7 +834,7 @@ export class ObjectStore {
             server === undefined
                 ? present(given.principal, "the store's principal")
                 : principal.installation.reference(server.scope, server.installation);
-        this.partitions = ObjectStore.#composedPartitions(server?.partition, given.partitions);
+        this.partitions = [...new Set(given.partitions ?? [])];
 
         // store the stores, machines, releases and settings the store runs with
         this.release = given.release;
@@ -880,15 +879,10 @@ export class ObjectStore {
         this.#retention =
             given.log === undefined ? undefined : Duration.milliseconds(given.log.retention);
 
-        // follow the replicas, publishing a partition through its installation's root
-        const isPartition = server?.partition !== undefined && server.partition !== server.scope;
-        const publisher =
-            server !== undefined && isPartition
-                ? ObjectStore.#partitionPublisher(server, () => this, given.publisher)
-                : given.publisher;
+        // follow the replicas through the remote and given publisher
         this.subscriber = this.#following(
             server === undefined ? given.remote : server.remote,
-            publisher,
+            given.publisher,
         );
         this.outbox = given.outbox === undefined ? undefined : new Outbox(this, given.outbox);
 
@@ -2147,14 +2141,6 @@ export class ObjectStore {
                 trace(["declarations"], () => this.declarations(build, kind)),
             types: (_scope, request) => trace(["types"], async () => this.types(request)),
         };
-    }
-
-    /** Compose a store's partitions: its installation's own first, then the others it serves. */
-    static #composedPartitions(
-        own: string | undefined,
-        served: readonly string[] | undefined,
-    ): readonly string[] {
-        return [...new Set([...(own === undefined ? [] : [own]), ...(served ?? [])])];
     }
 
     /** Read the scope a principal's store serves: an installation's scope, else the principal. */
@@ -7096,31 +7082,6 @@ export class ObjectStore {
     /** List the settlements of prepared work, in call order. */
     static #settlementsOf(prepared: readonly Prepared[]): (string | undefined)[] {
         return prepared.map((work) => work?.settlement);
-    }
-
-    /** Publish a partition at its installation's root, and other scopes as given. */
-    static #partitionPublisher(
-        server: ServerContext,
-        store: () => ObjectStore,
-        publisher: ((scope: string) => sync.Publisher) | undefined,
-    ): (scope: string) => sync.Publisher {
-        // open the root's publisher once, every link of the partition's chain going through it
-        let root: sync.Publisher | undefined;
-
-        return (scope) => {
-            // publish other scopes as given
-            if (scope !== server.partition) {
-                return publisher?.(scope) ?? server.remote;
-            }
-
-            // publish the partition through its installation's root
-            root ??= server.connect(
-                Egress.address(server.name, server.scope),
-                store().origin.package.id,
-            );
-
-            return root;
-        };
     }
 
     /** Serve a served package: its routes, mounts, controllers, access and headers. */

@@ -4,7 +4,7 @@ import { ResourceBinding } from "@destack/resource";
 import { Format, schema } from "@destack/schema";
 
 /** The format of the workload protocol a host and a runner speak, offered in the start. */
-export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", { current: 8, oldest: 8 });
+export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", { current: 9, oldest: 9 });
 
 /** The header a machine marks a request it routed by hostname with, naming the route. */
 export const ROUTE_HEADER = "Destack-Route";
@@ -38,8 +38,6 @@ export const WorkloadStart = schema.object({
     installation: schema.identifier("installation"),
     /** The installation's name in its scope. */
     name: InstallationName,
-    /** The one partition of the installation's database the instance serves. */
-    partition: schema.string().min(1).exactOptional(),
     /** The resources the installation binds, by the package's resource name. */
     bindings: schema.record(DeclarationName, ResourceBinding),
     /** The installation's resolved value of each setting its package declares. */

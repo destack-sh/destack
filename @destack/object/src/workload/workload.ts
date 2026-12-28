@@ -142,8 +142,6 @@ export interface ServerContext {
     readonly name: string;
     /** The installation's space. */
     readonly scope: string;
-    /** The one partition of the installation's database the instance serves. */
-    readonly partition?: string;
     /** The build the installation's deployment runs. */
     readonly build: BuildReader;
     /** Open the dependency builds of the deployment's image. */

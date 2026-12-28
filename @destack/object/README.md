@@ -97,7 +97,7 @@ Only `name`, `plural` and `title` are required; `container`, `access` and `trait
 ```ts excerpt src/object/object.ts
 /** The options an object type declares. */
 export type ObjectOptions = Pick<ObjectDefinition, ObjectOptionKeys> & {
-    /** Whether the objects are scopes, or partitions, containing other objects. */
+    /** Whether objects are scopes, or partitions (scopes with a database of their own). */
     readonly container?: "scope" | "partition";
     /** Who may do what with the objects. */
     readonly access?: ObjectAccess;

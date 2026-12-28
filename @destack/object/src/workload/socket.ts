@@ -46,8 +46,6 @@ export const SocketDescription = schema.object({
     id: schema.string().min(1),
     /** The value the instance stored beside the socket when it accepted it. */
     attachment: schema.json(),
-    /** The partition of the instance that accepted the socket, absent for its root. */
-    partition: schema.string().min(1).exactOptional(),
 });
 /** A host socket as a host describes it. */
 export type SocketDescription = schema.Infer<typeof SocketDescription>;
@@ -60,8 +58,6 @@ export const SocketAcceptance = schema.object({
     attachment: schema.json(),
     /** The subprotocol the upgrade answers with, among those the client offered. */
     protocol: schema.string().min(1).exactOptional(),
-    /** The partition of the instance accepting the socket, absent for its root. */
-    partition: schema.string().min(1).exactOptional(),
     /** A text message and the answer the host sends to it, such as a liveness ping. */
     respond: schema
         .object({
@@ -141,28 +137,18 @@ export class Sockets {
     readonly #instruments: TelemetryScope;
     /** The last send or close of each socket, which the next one follows. */
     readonly #pending = new Map<string, Promise<void>>();
-    /** The partition of the instance whose sockets these are, absent for its root. */
-    readonly #partition: string | undefined;
 
-    /** Connect to a partition's sockets at a host as its instance proves itself. */
-    constructor(
-        host: SocketTarget,
-        proof: SocketProof,
-        telemetry: Environment["telemetry"],
-        partition?: string,
-    ) {
-        // take the host, the proof, the instruments and the partition
+    /** Connect to an instance's sockets at a host as its instance proves itself. */
+    constructor(host: SocketTarget, proof: SocketProof, telemetry: Environment["telemetry"]) {
+        // take the host, the proof and the instruments
         this.#host = host;
         this.#proof = proof;
         this.#instruments = TelemetryScope.of(import.meta.destack.package, telemetry);
-        this.#partition = partition;
     }
 
     /** Answer a WebSocket upgrade by accepting it, naming an in-process instance beside it. */
     accept(acceptance: SocketAcceptance): Response {
-        // stamp the acceptance with the accepting partition
-        const partition = this.#partition === undefined ? {} : { partition: this.#partition };
-        const accepted = JSON.stringify(SocketAcceptance.parse({ ...acceptance, ...partition }));
+        const accepted = JSON.stringify(SocketAcceptance.parse(acceptance));
         const proof = this.#proof;
 
         return new Response(null, {
@@ -177,10 +163,7 @@ export class Sockets {
     async list(): Promise<readonly Socket[]> {
         // read the descriptions directly from an in-process host
         if (!("fetch" in this.#host)) {
-            return this.#host
-                .list()
-                .filter((description) => description.partition === this.#partition)
-                .map((description) => this.socket(description));
+            return this.#host.list().map((description) => this.socket(description));
         }
 
         // read the descriptions the host stores
@@ -195,11 +178,9 @@ export class Sockets {
             );
         }
 
-        // take the sockets of this instance's partition alone
         return schema
             .array(SocketDescription)
             .parse(await response.json())
-            .filter((description) => description.partition === this.#partition)
             .map((description) => this.socket(description));
     }
 
@@ -947,9 +928,7 @@ export class SocketHost {
 
     /** Describe an accepted socket as its instance reads it. */
     static #describe(acceptance: SocketAcceptance): SocketDescription {
-        const { id, attachment, partition } = acceptance;
-
-        return partition === undefined ? { id, attachment } : { id, attachment, partition };
+        return { id: acceptance.id, attachment: acceptance.attachment };
     }
 
     /** Read the open sockets of an instance, none for an instance without any. */
