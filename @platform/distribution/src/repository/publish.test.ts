@@ -1,4 +1,4 @@
-import { LocalBucket } from "@destack/bucket/bun";
+import { LocalBucket } from "@destack/bucket/file";
 import { S3Server } from "@destack/bucket/s3";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";

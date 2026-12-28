@@ -231,7 +231,6 @@ function toolchainPackages(target: Target): readonly (readonly string[])[] {
 
         // the runtime declarations
         [build, "@types/bun"],
-        [build, "@cloudflare/workers-types"],
 
         // the linter and the formatter
         [check, "oxlint"],

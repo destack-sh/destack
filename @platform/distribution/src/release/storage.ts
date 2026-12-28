@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import { LocalBuildStore } from "@destack/build";
-import { CatalogueStorage } from "@destack/bucket/bun";
+import { CatalogueStorage } from "@destack/bucket/file";
 import { type Database, DatabaseDescription } from "@destack/db";
 import { compareDatabase, describeDatabase } from "@destack/db/inspect";
 import type { Environment, HostCapability } from "@destack/environment";
-import { SpaceStorage } from "@destack/machine";
+import { SpaceDatabase } from "@destack/machine";
 import { Computer } from "@destack/machine/computer";
 import type { Package } from "@destack/object";
 import { PackageDefinition, PackageVersion } from "@destack/package";
@@ -139,7 +139,7 @@ async function describeStorage(
         Computer.database,
         LocalBuildStore.database,
         CatalogueStorage.database,
-        SpaceStorage.main({ packages }),
+        SpaceDatabase.main({ packages }),
     ];
 
     return {

@@ -35,7 +35,6 @@ import {
     BuildLayer,
     type BuildReader,
     ImportMap,
-    LAYER_INDEX,
     BuildManifest,
 } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
@@ -48,10 +47,7 @@ import registryPackage from "@destack/registry/package";
 import { Toolchain } from "@destack/package/toolchain";
 import accountPackage from "@destack/account/package";
 
-/** The prefix of a layer written beside the asset layers before it moves under its digest. */
-const ASSETS_STAGING = ".staging";
-
-/** The waits of a publish: Cloudflare restarts each object once, up to 5 minutes after a deploy. */
+/** The waits of a publish when a server restarts during an update. */
 const PUBLISH_RETRY = RetryPolicy.of({ maximumAttempts: 8 });
 
 /** How a build publishes its packages: their commit and visibility. */
@@ -213,7 +209,7 @@ export class PlatformBuild implements AsyncDisposable {
         const runtimes =
             options.mode === "release"
                 ? (options.runtimes ?? BUNDLE_RUNTIMES)
-                : BuildBundle.runtimes(DistributionPlatform.targets(options.platform));
+                : BuildBundle.runtimes(DistributionPlatform.targets());
         const bundles = await new BuildLinker(store, "release").layer(
             [...images.values()],
             runtimes,
@@ -651,47 +647,6 @@ export class PlatformBuild implements AsyncDisposable {
                     bundle.images.every((image) => images.includes(image)),
             )
             .map((bundle) => bundle.digest);
-    }
-
-    /** Write the releases cloud Workers run as assets once per layer, answering its directory. */
-    async writeAssets(directory: string): Promise<string> {
-        // stage the layer beside the earlier ones
-        const { files, crypto, process } = this.store.environment;
-        const staging = join(directory, `${ASSETS_STAGING}.${process.id}`);
-        const images = [...this.images.values()];
-
-        // start from a copy of the last layer, whose files the write keeps
-        await files.mkdir(directory, { recursive: true });
-        await files.remove(staging, { recursive: true, force: true });
-        const last = (await files.readDirectory(directory)).find(
-            (entry) => !entry.name.startsWith(ASSETS_STAGING),
-        );
-        if (last !== undefined) {
-            await files.copy(join(directory, last.name), staging);
-        }
-
-        // write the layer over it, which writes only its missing files, then remove what it no longer lists
-        await this.store.writeLayer(images, this.#bundled(images), staging, "cloud");
-        await this.store.pruneLayer(staging);
-
-        // keep it under its index's digest, so a written layer never changes under a watcher
-        const index = await files.readTextFile(join(staging, LAYER_INDEX));
-        const layer = join(directory, await Digest.of(index, crypto));
-        if (await files.exists(layer)) {
-            await files.remove(staging, { recursive: true });
-        } else {
-            await files.rename(staging, layer);
-        }
-
-        // remove the other layers, which no Worker started from here reads
-        for (const entry of await files.readDirectory(directory)) {
-            const path = join(directory, entry.name);
-            if (path !== layer) {
-                await files.remove(path, { recursive: true, force: true });
-            }
-        }
-
-        return layer;
     }
 
     /** List the images a computer serves: the builtins', and those declaring anything. */
