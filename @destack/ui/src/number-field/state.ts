@@ -30,7 +30,7 @@ export type NumberFieldOptions = {
     readonly min?: number | undefined;
     /** The highest number. */
     readonly max?: number | undefined;
-    /** How far the arrow keys and the buttons step, 1 by default. */
+    /** How far the arrow keys and the buttons step, 1 by default, or one percent. */
     readonly step?: number | undefined;
     /** How far they step with Alt, a tenth of a step by default. */
     readonly smallStep?: number | undefined;
@@ -418,7 +418,9 @@ export class NumberFieldState {
 
     /** Read how far a step goes. */
     #stepOf(size: NumberFieldStep): number {
-        const { step = 1, smallStep = step / 10, largeStep = step * 10 } = this.options;
+        // step a share by one percent
+        const whole = this.options.format?.style === "percent" ? 0.01 : 1;
+        const { step = whole, smallStep = step / 10, largeStep = step * 10 } = this.options;
 
         return size === "small" ? smallStep : size === "large" ? largeStep : step;
     }

@@ -73,6 +73,24 @@ test("step by keys", () => {
     ]).toEqual(["1.1", "1.2", "2.2", "2.19", "1.19"]);
 });
 
+test("step a share by one percent", () => {
+    const { press, type, blur, committed } = draw({
+        defaultValue: 1,
+        min: 0,
+        max: 1,
+        format: { style: "percent" },
+    });
+
+    expect([
+        press("ArrowDown"),
+        press("ArrowDown", { shiftKey: true }),
+        press("ArrowUp"),
+        type("50"),
+        blur(),
+        committed.at(-1),
+    ]).toEqual(["99%", "89%", "90%", "50", "50%", 0.5]);
+});
+
 test("clamp to limits", () => {
     const { press } = draw({ defaultValue: 4, min: 1, max: 5 });
 
