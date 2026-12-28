@@ -82,12 +82,13 @@ test("install, update and place an app", async () => {
     const missing = await run(["installation", "notebooks", "update", "--parent", "journal"]);
 
     // leave out the wait that a read before the space's look at the channel prints
-    const looking = "“Notebooks”: looking up its release on channel 'latest'\n";
+    const looking = /^“notebooks”: looking up its release on channel 'latest'\n/imu;
+    const added = installing.output.replace(looking, "");
     const update = followed.output.replace(looking, "");
 
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
-        installing: [installing.code, installing.output, installing.error],
+        installing: [installing.code, added, installing.error],
         again: [again.code, again.error],
         renamed: [renamed.code, renamed.error],
         pinned: [pinned.code, pinned.output, pinned.error],
@@ -108,12 +109,8 @@ test("install, update and place an app", async () => {
             changes,
         })),
     }).toEqual({
-        // install it, then wait for a release on its channel
-        installing: [
-            0,
-            `“notebooks” added ${id}\n“notebooks”: looking up its release on channel 'latest'\n“Notebooks”: deploying its revision\n`,
-            "",
-        ],
+        // install it, then wait until its revision is served
+        installing: [0, `“notebooks” added ${id}\n“Notebooks”: deploying its revision\n`, ""],
         // refuse a second installation of the package, by any name
         again: [
             1,
