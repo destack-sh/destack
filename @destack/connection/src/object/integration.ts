@@ -206,12 +206,14 @@ export const integration = defineObject(
         /** Read the client that a connection of another space registered. */
         registration: method.query({
             title: t.context("action")`Read registration`,
+            isHidden: true,
             permission: "request",
             output: Registration,
         }),
         /** Start a device authorization for another space's connection (RFC 8628 3.1). */
         authorizeDevice: method.query({
             title: t.context("action")`Authorize device`,
+            isHidden: true,
             permission: "request",
             input: schema.object({
                 /** The scopes and resource asked for. */
@@ -224,6 +226,7 @@ export const integration = defineObject(
         /** Request a token for another space's connection as the client (RFC 6749 3.2). */
         requestToken: method.query({
             title: t.context("action")`Request token`,
+            isHidden: true,
             permission: "request",
             input: schema.object({
                 /** The grant proving possession of the connection's authorization. */
@@ -236,6 +239,7 @@ export const integration = defineObject(
         /** Revoke a token of another space's connection as the client (RFC 7009 2.1). */
         revokeToken: method.query({
             title: t.context("action")`Revoke token`,
+            isHidden: true,
             permission: "request",
             input: schema.object({
                 /** The token revoked. */

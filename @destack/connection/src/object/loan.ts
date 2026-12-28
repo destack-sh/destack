@@ -81,6 +81,7 @@ export const loan = defineObject(
         /** Lease the connection's protocol and current credential to the borrower. */
         lease: method.query({
             title: t.context("action")`Lease`,
+            isHidden: true,
             permission: "lease",
             output: schema.sensitive(ConnectionLease),
             prepared: schema.sensitive(ConnectionLease),

@@ -93,6 +93,7 @@ export const Issuer = {
         /** Issue a token of an installation, narrowed to a grant. */
         issue: method.query({
             title: t.context("action")`Issue`,
+            isHidden: true,
             permission: "issue",
             input: schema.object({
                 /** The app's installation on an external account. */

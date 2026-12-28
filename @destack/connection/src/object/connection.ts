@@ -283,6 +283,7 @@ export const connection = defineObject(
         /** Lease the connection's protocol and current credential to a call its egress sends. */
         lease: method.query({
             title: t.context("action")`Lease`,
+            isHidden: true,
             permission: "use",
             output: schema.sensitive(ConnectionLease),
             prepared: schema.sensitive(ConnectionLease),
