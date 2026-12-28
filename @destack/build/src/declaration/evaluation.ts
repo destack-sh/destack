@@ -730,7 +730,8 @@ async function describeDeclaration(
                 `kind ${kind.kind} is invalid: missing describe function`,
             );
         }
-        described = await Reflect.apply(functions.describe, undefined, [value]);
+        const { role } = project.packageJson.definition;
+        described = await Reflect.apply(functions.describe, undefined, [value, role]);
     } catch (cause) {
         const message = Failure.message(cause);
         throw BuildError.of(

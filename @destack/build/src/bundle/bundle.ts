@@ -32,7 +32,7 @@ export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 5
 const WORKER_LIMIT = 67_108_864;
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 28;
+export const LINK_CACHE_KEY = 33;
 
 /** A pure re-export facade chunk with no top-level state, safe to inline into a host module. */
 const REEXPORT_FACADE =
@@ -863,7 +863,7 @@ export class BuildBundle {
     }
 
     /** List the catalogs of the packages whose code an export loads. */
-    catalogs(key: string): Pick<Catalog, "package" | "locale">[] {
+    catalogs(key: string): (Pick<Catalog, "package" | "locale"> & { readonly digest: Digest })[] {
         // take the packages of the chunks it reaches
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
         const { chunks: reached } = this.#reach(exported.chunk, "all");
@@ -873,12 +873,12 @@ export class BuildBundle {
 
         // list the catalogs the bundle and its host publish of them
         return this.stack().flatMap((bundle) =>
-            [...bundle.assets.keys()].flatMap((path) => {
+            [...bundle.assets].flatMap(([path, digest]) => {
                 const { dependency, locale } = Catalog.at(path) ?? {};
 
                 return dependency === undefined || locale === undefined || !packages.has(dependency)
                     ? []
-                    : [{ package: dependency, locale }];
+                    : [{ package: dependency, locale, digest }];
             }),
         );
     }
