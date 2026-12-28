@@ -2,6 +2,7 @@ import { CODE_PATH, TokenResponse } from "../authentication/index.ts";
 import { eq } from "@destack/db";
 import { MailError } from "@destack/email/error";
 import { expect, test } from "@destack/test";
+import { worldTelemetry } from "@destack/object/test";
 import { client } from "../object/client.ts";
 import { session } from "../object/session.ts";
 import { nth, Identifier } from "@destack/schema";
@@ -141,6 +142,28 @@ test("mail a sign-in code in the language of the browser", async () => {
     expect(locales).toEqual(["de-CH"]);
 });
 
+test("fail a sign-in whose email is invalid", async () => {
+    // open a sign-in whose email its own package refuses
+    const message = "email markup is invalid: '<a>' stays open";
+    await using fixture = await TestAccount.open({
+        signIn: {
+            mailCode: async () => {
+                throw MailError.of("MARKUP_INVALID", message);
+            },
+        },
+    });
+    const sent = await fixture
+        .browser()
+        .fetch(CODE_PATH, { email: "nora@example.com", type: "sign-in" });
+    await sent.body?.cancel();
+
+    // answer an internal error, and record its cause
+    expect([sent.status, worldTelemetry(fixture.environment).take()]).toEqual([
+        500,
+        [{ scope: "@destack/account", name: "FamilyError", message }],
+    ]);
+});
+
 test("refuse a sign-in code that did not send", async () => {
     // open a sign-in whose mail provider refuses every message
     await using fixture = await TestAccount.open({
@@ -162,6 +185,14 @@ test("refuse a sign-in code that did not send", async () => {
         [503, unavailable("member@example.com")],
         [503, unavailable("nobody@example.com")],
     ]);
+
+    // record the cause of each
+    const cause = {
+        scope: "@destack/account",
+        name: "FamilyError",
+        message: "could not reach SES at 'ses.test'",
+    };
+    expect(worldTelemetry(fixture.environment).take()).toEqual([cause, cause]);
 
     // refuse another kind of code alike, before it looks for the person
     const other = [

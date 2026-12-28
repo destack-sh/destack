@@ -552,7 +552,7 @@ function settings(
         telemetry: { enabled: false },
         disabledPaths: [...OBJECT_ROUTES, ...CODE_ROUTES],
         logger: { log: (level) => audit.log(level) },
-        onAPIError: { onError: () => audit.log("error") },
+        onAPIError: { onError: (error) => audit.capture(error) },
         databaseHooks: {
             user: {
                 create: {
@@ -658,7 +658,9 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
                     person === null
                         ? SignUp.locale(context.request?.headers ?? new Headers())
                         : LocaleTag.parse(Reflect.get(person.user, "locale"));
-                await refusing(() => mail(options, { address: email, locale, code: otp, link }));
+                await refusing(() =>
+                    mail(options, audit, { address: email, locale, code: otp, link }),
+                );
             },
         }),
         betterAuthSessionPolicy(options.database, options.objects.environment.clock),
@@ -734,19 +736,25 @@ function generateIdentifier(model: string, environment: UuidEnvironment): string
     return Identifier.create(prefix, environment);
 }
 
-/** Mail a code, refusing one the transport did not send. */
+/** Mail a code, refusing one its provider did not send. */
 async function mail(
     { mailCode }: Pick<BetterAuthAuthenticatorOptions, "mailCode">,
+    audit: BetterAuthAudit,
     code: SignInCode,
 ): Promise<void> {
     await mailCode(code).catch((error: unknown) => {
-        if (MailError.is(error)) {
+        // refuse what the provider answered or failed at, as an invalid email is a fault of ours
+        const isRefused =
+            MailError.is(error) && (error.code !== "BAD_REQUEST" || error.data !== undefined);
+        if (isRefused) {
+            audit.capture(error);
             throw AccountError.of(
                 "MAIL_UNAVAILABLE",
                 `sign-in mail to '${code.address}' is unavailable: its provider refused it`,
                 { cause: error },
             );
         }
+
         throw error;
     });
 }

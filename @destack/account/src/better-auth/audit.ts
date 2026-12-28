@@ -7,7 +7,7 @@ import { Scope } from "@destack/sync";
 import { present, schema, zip } from "@destack/schema";
 import { SpanStatusCode, TelemetryScope, isSpanContextValid, type Span } from "@destack/telemetry";
 import type { BetterAuthPlugin } from "better-auth";
-import { createAuthMiddleware } from "better-auth/api";
+import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import { queueAfterTransactionHook } from "@better-auth/core/context";
 import { principal, ANONYMOUS } from "@destack/access";
 import type { Fetch } from "@destack/object";
@@ -68,7 +68,7 @@ export class BetterAuthAudit {
 
     /** Record that Better Auth logged a diagnostic at a level, leaving out its message. */
     log(level: "debug" | "info" | "warn" | "error"): void {
-        // route errors as warnings on the structured log, as Better Auth supplies no thrown error
+        // route errors as warnings on the structured log
         const attributes = { "destack.authentication.level": level };
         if (level === "debug") {
             this.#scope.log.debug("destack.authentication.logged", attributes);
@@ -76,6 +76,15 @@ export class BetterAuthAudit {
             this.#scope.log.info("destack.authentication.logged", attributes);
         } else {
             this.#scope.log.warn("destack.authentication.logged", attributes);
+        }
+    }
+
+    /** Record an error as an exception, one of Better Auth's own as a diagnostic. */
+    capture(error: unknown): void {
+        if (isAPIError(error)) {
+            this.log("error");
+        } else {
+            this.#scope.captureException(error);
         }
     }
 
