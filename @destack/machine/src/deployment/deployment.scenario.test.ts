@@ -17,7 +17,7 @@ import { SpacePartition } from "../space/partition.ts";
 import { Sandbox, type DirectoryGrant, PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
-import { testIdentity } from "@destack/object/test";
+import { describedBuild, testIdentity } from "@destack/object/test";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, vi } from "@destack/test";
 import { MachineError } from "../error/index.ts";
@@ -32,6 +32,7 @@ import {
     readInstalled,
     refusedWith,
     fixtureBuild,
+    fixtureOutputs,
     ids,
     TestRuntime,
     TestSpace,
@@ -1477,5 +1478,67 @@ test("bind once addressed", async () => {
             },
         ],
         dependencies: [],
+    });
+});
+
+test("start the handler of a first install with its first request, an update's at once", async () => {
+    // build a package with a handler workload at two versions
+    const { fixture, runtime, approve } = await openSpace(TestRuntime);
+    const { crypto } = fixture.environment;
+    const handlerBuild = async (version: string) => {
+        const handlerWorkload = { ...mainWorkload, kind: "handler" as const };
+        const outputs = fixtureOutputs({
+            server: {
+                runtime: "bun",
+                emit: true,
+                workloads: { handler: handlerWorkload },
+                views: {},
+            },
+            worker: {
+                runtime: "workerd",
+                emit: true,
+                workloads: { handler: handlerWorkload },
+                views: {},
+            },
+        });
+        const declared = [
+            {
+                kind: "package",
+                kindPackageId: objectPackage.id,
+                module: "src/resource.ts",
+                name: "notes",
+                description: requesting({}).description,
+            },
+        ];
+
+        return await MemoryBuild.of({ ...notesPackage, version }, declared, crypto, {
+            outputs,
+            ...describedBuild(declared, outputs),
+        });
+    };
+
+    // install it first, with no running version to protect
+    const notes = await installNotes(fixture, ids.notes, await handlerBuild("2026.9.0"));
+    await fixture.simulation.idle();
+    const firstInstalled = await readInstalled(fixture.database, notes.id);
+    const firstStandby = present(runtime.started[0], "first handler start").isStandby;
+
+    // update it, starting the new handler at once
+    await submitRevision(fixture, notes.id, await handlerBuild("2026.10.0"));
+    await fixture.simulation.idle();
+    await approve(notes.id);
+    await fixture.simulation.idle();
+    const secondStandby = present(runtime.started[1], "updated handler start").isStandby;
+
+    expect({
+        firstStandby,
+        firstServed: firstInstalled.current?.id === firstInstalled.desired?.id,
+        firstProgress: object.installation.progress(firstInstalled),
+        secondStandby,
+    }).toEqual({
+        firstStandby: true,
+        firstServed: true,
+        firstProgress: "current",
+        secondStandby: false,
     });
 });

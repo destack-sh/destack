@@ -777,8 +777,8 @@ class InstanceReconciler {
             kind: current.description.kind,
             isStandby:
                 current.description.kind === "handler" &&
-                recorded.startedAt !== null &&
-                recorded.status !== "failed",
+                recorded.status !== "failed" &&
+                (installed.current === null || recorded.startedAt !== null),
             sandbox: current.description.sandbox,
             directories: current.directories,
             served: this.#served(bindings),
