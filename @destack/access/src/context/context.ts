@@ -5,6 +5,7 @@ import type { Scalar } from "@destack/db";
 import { AccessError } from "../error/index.ts";
 import { ANONYMOUS, principal } from "../declare/principal.ts";
 import { Attribute } from "../declare/expression.ts";
+import { PermissionReference } from "../declare/permission.ts";
 import { GrantPermission } from "../grant/permission.ts";
 import { AuthenticationAssurance } from "./elevation.ts";
 
@@ -454,6 +455,28 @@ export const AccessContext = {
         } else {
             return { level: KEY_ASSURANCE, authenticatedAt: context.now };
         }
+    },
+
+    /** Read a context as if the person confirmed a permission now. */
+    confirm(context: AccessContext, permission: PermissionReference, level: number): AccessContext {
+        // raise the caller's own credential
+        const assurance = { level, authenticatedAt: context.now };
+        if (context.credential !== undefined) {
+            return { ...context, credential: { ...context.credential, assurance } };
+        }
+        // take the approval of the person that code acts for
+        else if (Caller.isDelegated(context)) {
+            const credential = Credential.approval(
+                PermissionReference.key(permission),
+                assurance,
+                permission.packageId,
+                context.now,
+            );
+
+            return { ...context, credential };
+        }
+
+        return context;
     },
 
     /** Report whether a context's caller is remote, unlike a principal running its code. */

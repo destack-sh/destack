@@ -36,7 +36,7 @@ import { PermissionReference, type RefusedTarget } from "../declare/permission.t
 import { type AccessExpression } from "../declare/expression.ts";
 import { accepts } from "../declare/subject.ts";
 import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
-import { AccessContext, Caller, Credential } from "../context/context.ts";
+import { AccessContext, Caller } from "../context/context.ts";
 import { HIGHEST_ASSURANCE, type StepUp } from "../context/elevation.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import { Relationship } from "../relationship/relationship.ts";
@@ -994,26 +994,8 @@ export class Authorizer {
 
         // decide again at each level as if the caller authenticated just now
         for (let level = lowest; level <= HIGHEST_ASSURANCE; level++) {
-            const assurance = { level, authenticatedAt: context.now };
-            let credential: Credential | undefined;
-            // step up a caller's own credential
-            if (context.credential !== undefined) {
-                credential = { ...context.credential, assurance };
-            }
-            // step up code acting for a person as the person's approval of this permission
-            else if (Caller.isDelegated(context)) {
-                const approval = PermissionReference.key(permission);
-                credential = Credential.approval(
-                    approval,
-                    assurance,
-                    permission.packageId,
-                    context.now,
-                );
-            }
-            const stepped = await this.resolve(snapshot, access.scope, {
-                ...context,
-                ...(credential === undefined ? {} : { credential }),
-            });
+            const confirmed = AccessContext.confirm(context, permission, level);
+            const stepped = await this.resolve(snapshot, access.scope, confirmed);
             if (await allows(stepped)) {
                 return {
                     assurance: level,
