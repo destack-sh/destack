@@ -4,7 +4,6 @@ import { LocalBlobStorage } from "@destack/bucket/bun";
 import { BlobStore } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
-import { PackageError } from "@destack/package/error";
 import { type PackageFile, PackagePath } from "@destack/package/file";
 import { BuildBundle } from "../bundle/bundle.ts";
 import { BATCH_ROWS, type BlobLocation, BuildStore } from "./store.ts";
@@ -74,22 +73,27 @@ const LAYERS_DIRECTORY = "layers";
 /** The directory of the blobs the store's cached layers share, by digest. */
 const SHARED_BLOBS_DIRECTORY = "layer-blobs";
 
-/** The prefix of a directory's root, forgotten once the directory is gone. */
-const DIRECTORY_ROOT_PREFIX = "directory:";
-
 /** The files placed at once: well below the default limit of 256 open files on macOS. */
 const PLACE_BATCH = 64;
 
 /** The file every process using a store locks shared. */
 const STORE_LOCK = "store.lock";
 
-/** The file with the time an idle open last collected the store, in milliseconds. */
-const COLLECTED_FILE = "collected";
+/** The file with what a store's last collection found. */
+const COLLECTION_FILE = "collection.json";
+
+/** What a store's last collection found. */
+const Collection = schema.object({
+    /** When it ran, in UTC epoch milliseconds. */
+    collectedAt: schema.int(),
+    /** The bytes the store took after it. */
+    size: schema.int(),
+});
 
 /** How often an idle open collects the store: daily, as Cargo's gc.auto.frequency defaults to. */
 const COLLECT_MILLISECONDS = 24 * 60 * 60_000;
 
-/** The most bytes a local store takes with its trees: 10 GiB, about three platforms of builds. */
+/** The most bytes the stores of all versions take: 10 GiB, a day of 25 checkouts at 0.3 GiB. */
 const MAX_BYTES = 10 * 1024 ** 3;
 
 /** A toolchain version's directory name, as `version` writes it. */
@@ -395,11 +399,6 @@ export class LocalBuildStore
         }
     }
 
-    /** Root some builds by a directory, until the directory is gone. */
-    async rootDirectory(directory: string, manifests: ReadonlySet<Digest>): Promise<void> {
-        await this.retain(`${DIRECTORY_ROOT_PREFIX}${directory}`, manifests);
-    }
-
     /** Create a directory to write in on the blobs' volume, removed when the store closes. */
     async makeTemporaryDirectory(prefix: string): Promise<string> {
         // create a fresh directory below this process's temporary directory
@@ -631,7 +630,7 @@ export class LocalBuildStore
         return directory;
     }
 
-    /** Link a path to the cached layer of some images, rooting them while the path exists. */
+    /** Link a path to the cached layer of some images, leasing them a week. */
     async linkLayer(
         images: readonly Digest[],
         bundles: readonly Digest[],
@@ -641,8 +640,8 @@ export class LocalBuildStore
         const layer = await this.cacheLayer(images, bundles, path);
         await this.link(layer, path);
 
-        // root the images under the path, so a collection keeps their layer while the link exists
-        await this.rootDirectory(path, new Set(images));
+        // lease the images, whose layer a collection keeps with them
+        await this.use(images);
 
         return layer;
     }
@@ -1145,18 +1144,8 @@ export class LocalBuildStore
         return pooled;
     }
 
-    /** Forget deleted directories' roots, collect, then delete deleted builds' trees. */
-    async #collectIdle(maxBytes: number = MAX_BYTES): Promise<void> {
-        // forget each root of a directory that no longer exists
-        for (const name of (await this.roots()).keys()) {
-            const directory = name.startsWith(DIRECTORY_ROOT_PREFIX)
-                ? name.slice(DIRECTORY_ROOT_PREFIX.length)
-                : undefined;
-            if (directory !== undefined && !(await this.environment.files.exists(directory))) {
-                await this.forget(name);
-            }
-        }
-
+    /** Fit the store into a size, then delete what nothing retains. */
+    async #collectIdle(maxBytes: number): Promise<void> {
         // delete what ended processes and blob writes left
         const { files } = this.environment;
         await this.#deleteEndedTemporaries();
@@ -1170,9 +1159,11 @@ export class LocalBuildStore
         // delete the layers listing a build the store no longer has
         const layers = join(this.directory, LAYERS_DIRECTORY);
         const kept: BuildLayer[] = [];
-        for (const entry of await LocalBuildStore.#entries(layers, files)) {
+        for (const entry of await LocalBuildStore.#layers(this.directory, files)) {
+            // read its index
+            const path = join(layers, entry);
             const text = await files
-                .readTextFile(join(layers, entry, LAYER_INDEX))
+                .readTextFile(join(path, LAYER_INDEX))
                 .catch(FileSystemError.absent);
             const written =
                 text === undefined ? undefined : JsonValue.object(JsonValue.parse(text));
@@ -1181,16 +1172,23 @@ export class LocalBuildStore
             const builds = Object.keys(index?.builds ?? {}).map((each) => Digest.parse(each));
             const isComplete =
                 index !== undefined && (await this.has(builds)).every((isStored) => isStored);
-            if (isComplete) {
-                kept.push(await BuildLayer.open(join(layers, entry), this.environment));
-            } else {
-                const path = join(layers, entry);
+
+            // keep it with its builds or while a process serves it
+            const lock = BuildLayer.lockFile(path);
+            const idle = isComplete ? undefined : await files.tryLock(lock, "exclusive");
+            if (index !== undefined && idle === undefined) {
+                kept.push(await BuildLayer.open(path, this.environment));
+            }
+            // remove it with its lock
+            else {
                 const reason = index === undefined ? "invalid_layer" : "missing_layer_build";
                 this.scope.log.info("destack.build.store.removed", {
                     "destack.build.path": path,
                     "destack.build.reason": reason,
                 });
                 await files.remove(path, { recursive: true, force: true });
+                await files.remove(lock, { force: true });
+                await idle?.close();
             }
         }
 
@@ -1231,31 +1229,13 @@ export class LocalBuildStore
         }
     }
 
-    /** Count the bytes the store takes: its blobs, and the builds its trees and pool copy. */
+    /** Count the bytes of the store's blobs and pooled builds, which its trees clone. */
     override async size(): Promise<number> {
-        // read the builds its own trees and the pool lay out, which the store still has
-        const { files } = this.environment;
-        const trees =
-            this.#pruning === "owned" ? await LocalBuildStore.#entries(this.trees, files) : [];
-        const pooled = await LocalBuildStore.#entries(this.pooled, files);
-        const laid = [
-            ...trees.map((name) => BuildTree.manifestOf(name)),
-            ...pooled.map((name) => Digest.safeParse(name).data),
-        ];
-        const kept = await this.#stored(laid);
+        const [pooled] = await this.database
+            .select({ bytes: sql<number | string>`COALESCE(SUM(${buildLocation.size}), 0)` })
+            .from(buildLocation);
 
-        // add each laid-out copy's files to the blobs, once per build
-        const bytes = new Map<Digest, number>();
-        let total = await this.blobs.size();
-        for (const digest of laid) {
-            if (digest !== undefined && kept.has(digest)) {
-                const counted = bytes.get(digest) ?? (await this.#bytes(digest));
-                bytes.set(digest, counted);
-                total += counted;
-            }
-        }
-
-        return total;
+        return (await this.blobs.size()) + Number(present(pooled, "the pool's total").bytes);
     }
 
     /** Delete what nothing retains, with the trees and pooled copies of dropped builds. */
@@ -1331,22 +1311,6 @@ export class LocalBuildStore
         await files.remove(directory, { recursive: true, force: true });
     }
 
-    /** Count the bytes of a stored build's files, which a tree or the pool copies. */
-    async #bytes(digest: Digest): Promise<number> {
-        // skip builds of an older manifest format left in the cache across format bumps
-        try {
-            const reader = await super.contents(digest);
-            const references = await reader.references();
-
-            return references.reduce((total, file) => total + file.size, 0);
-        } catch (error) {
-            if (PackageError.is(error, "BUILD_INVALID")) {
-                return 0;
-            }
-            throw error;
-        }
-    }
-
     /** List a directory's entries by name, none for a directory that does not exist. */
     static async #entries(directory: string, files: FileSystem): Promise<string[]> {
         const entries = await files.readDirectory(directory).catch(FileSystemError.absent);
@@ -1362,27 +1326,44 @@ export class LocalBuildStore
         return new Set(given.filter((_digest, index) => isStored[index] === true));
     }
 
-    /** Collect an idle store once due or forced, recording when it did. */
-    async #collectIdleIfDue(
-        path: string,
-        options: { readonly maxBytes?: number; readonly isForced?: boolean } = {},
-    ): Promise<void> {
-        // read when the store last collected, never for a new store
-        const { files, clock } = this.environment;
+    /** Collect an idle store past its size, daily or when forced, and count its bytes. */
+    async #collectIdleIfDue(options: {
+        readonly maxBytes: number;
+        readonly isForced: boolean;
+    }): Promise<number> {
+        // read the last collection
+        const { clock, files } = this.environment;
         const now = clock.now();
-        const collected = (await files.exists(path))
-            ? schema.int().parse(Number(await files.readTextFile(path)))
-            : undefined;
+        const last = await LocalBuildStore.#collection(this.directory, files);
+        const isDue = last === undefined || now - last.collectedAt >= COLLECT_MILLISECONDS;
 
-        // collect immediately when forced, else once the day since passed
-        if (
-            options.isForced === true ||
-            collected === undefined ||
-            now - collected >= COLLECT_MILLISECONDS
-        ) {
-            await this.#collectIdle(options.maxBytes);
-            await files.writeTextFile(path, String(now));
+        // leave a store that fits until tomorrow
+        const size = await this.size();
+        if (!isDue && !options.isForced && size <= options.maxBytes) {
+            return size;
         }
+
+        // collect it, then record its size
+        await this.#collectIdle(options.maxBytes);
+        const collection = { collectedAt: now, size: await this.size() };
+        await files.writeTextFile(
+            join(this.directory, COLLECTION_FILE),
+            JSON.stringify(collection),
+        );
+
+        return collection.size;
+    }
+
+    /** Read a store's last collection, absent before the first. */
+    static async #collection(
+        directory: string,
+        files: FileSystem,
+    ): Promise<schema.Infer<typeof Collection> | undefined> {
+        const text = await files
+            .readTextFile(join(directory, COLLECTION_FILE))
+            .catch(FileSystemError.absent);
+
+        return text === undefined ? undefined : Collection.parse(JSON.parse(text));
     }
 
     /** Open the store below a directory, sharing it with the other processes that have it open. */
@@ -1439,50 +1420,120 @@ export class LocalBuildStore
         }
     }
 
-    /** Collect the store below a directory when due or forced, removing old idle stores. */
+    /** Fit the stores below a directory into a size, the ones of other versions first. */
     static async collect(
         root: string,
         environment: Environment<"files" | "process" | "host">,
         options: { readonly maxBytes?: number; readonly isForced?: boolean } = {},
     ): Promise<void> {
-        // remove the idle stores of other toolchain versions, and any interrupted removals
-        const { files } = environment;
+        // finish the interrupted removals
+        const { files, clock } = environment;
+        const { maxBytes = MAX_BYTES, isForced = false } = options;
         for (const name of await LocalBuildStore.#entries(root, files)) {
-            if (VERSION_DIRECTORY.test(name) && name !== LocalBuildStore.version) {
-                await LocalBuildStore.#removeIdle(join(root, name), environment);
-            } else if (name.includes(REMOVING_SUFFIX)) {
+            if (name.includes(REMOVING_SUFFIX)) {
                 await files.remove(join(root, name), { recursive: true, force: true });
             }
         }
 
-        // skip the collection while another process opens, collects or has the store open
+        // collect this version's store
+        let size = await LocalBuildStore.#collectOwn(root, environment, { maxBytes, isForced });
+
+        // list the other versions' stores, the last used first
+        const others = await LocalBuildStore.#others(root, files);
+        for (const other of others.toSorted((left, right) => right.usedAt - left.usedAt)) {
+            // remove a store unused for a week, or for a day once the others take the size
+            const unused = clock.now() - other.usedAt;
+            size += other.size ?? maxBytes;
+            const isExcess = size > maxBytes && unused >= USE_MILLISECONDS;
+            if (isExcess || unused >= CACHE_MILLISECONDS) {
+                await LocalBuildStore.#removeIdle(other.directory, environment);
+            }
+        }
+    }
+
+    /** Collect this version's store when no process has it open, and count its bytes. */
+    static async #collectOwn(
+        root: string,
+        environment: Environment<"files" | "process" | "host">,
+        options: { readonly maxBytes: number; readonly isForced: boolean },
+    ): Promise<number> {
+        // log a store that another process opens, collects or has open
+        const { files } = environment;
         const opening = await files.tryLock(
             await LocalBuildStore.#lockFile(root, files),
             "exclusive",
         );
-        if (opening === undefined) {
-            return;
-        }
         const location = await LocalBuildStore.#location(root, files);
-        const idle = await files.tryLock(join(location, STORE_LOCK), "exclusive");
+        const idle =
+            opening === undefined
+                ? undefined
+                : await files.tryLock(join(location, STORE_LOCK), "exclusive");
         try {
-            // collect the store alone, when forced or a day after its last collection
-            if (idle !== undefined) {
-                await using store = await LocalBuildStore.#openDirectory(
-                    location,
-                    LocalBuildStore.ownedTrees(location),
-                    environment,
-                    new AsyncDisposableStack(),
-                );
-                await store.#collectIdleIfDue(join(location, COLLECTED_FILE), options);
+            if (idle === undefined) {
+                const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+                scope.log.info("destack.build.store.busy", { "destack.build.path": location });
+
+                return (await LocalBuildStore.#collection(location, files))?.size ?? 0;
             }
+
+            // collect it alone
+            await using store = await LocalBuildStore.#openDirectory(
+                location,
+                LocalBuildStore.ownedTrees(location),
+                environment,
+                new AsyncDisposableStack(),
+            );
+
+            return await store.#collectIdleIfDue(options);
         } finally {
             await idle?.close();
-            await opening.close();
+            await opening?.close();
         }
     }
 
-    /** Remove a store's directory and its lock unless open or rooted by a directory in use. */
+    /** List the other versions' stores with their last use and last counted size. */
+    static async #others(root: string, files: FileSystem) {
+        const names = (await LocalBuildStore.#entries(root, files)).filter(
+            (name) => VERSION_DIRECTORY.test(name) && name !== LocalBuildStore.version,
+        );
+
+        return await Promise.all(
+            names.map(async (name) => {
+                // take the last write of the database, as each use renews a lease in it
+                const directory = join(root, name);
+                const written = await files
+                    .stat(join(directory, DATABASE_FILE))
+                    .catch(FileSystemError.absent);
+                const collection = await LocalBuildStore.#collection(directory, files);
+
+                return { directory, usedAt: written?.modifiedAt ?? 0, size: collection?.size };
+            }),
+        );
+    }
+
+    /** List a store's cached layers by name, their locks left out. */
+    static async #layers(directory: string, files: FileSystem): Promise<string[]> {
+        const names = await LocalBuildStore.#entries(join(directory, LAYERS_DIRECTORY), files);
+
+        return names.filter((name) => !name.endsWith(LOCK_SUFFIX));
+    }
+
+    /** Report whether a process serves one of a store's cached layers. */
+    static async #isServed(directory: string, files: FileSystem): Promise<boolean> {
+        for (const name of await LocalBuildStore.#layers(directory, files)) {
+            // try the lock its processes share
+            const lock = BuildLayer.lockFile(join(directory, LAYERS_DIRECTORY, name));
+            const idle = await files.tryLock(lock, "exclusive");
+            if (idle === undefined) {
+                return true;
+            }
+            await idle.close();
+        }
+
+        return false;
+    }
+
+    /** Remove a store's directory and its lock unless a process has it open or serves its layer. */
     static async #removeIdle(
         directory: string,
         environment: Environment<"files" | "process" | "host">,
@@ -1491,103 +1542,34 @@ export class LocalBuildStore
         const { files } = environment;
         const lock = `${directory}${LOCK_SUFFIX}`;
         const opening = await files.tryLock(lock, "exclusive");
-        let idle =
+        const idle =
             opening === undefined
                 ? undefined
                 : await files.tryLock(join(directory, STORE_LOCK), "exclusive");
-        let staged: string | undefined;
+        const staged = `${directory}${REMOVING_SUFFIX}${Uuid.v7(environment)}`;
         try {
-            // keep a store a directory still roots builds in
-            if (idle !== undefined) {
-                const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-                const rooted = await LocalBuildStore.#liveRoot(directory, environment);
-                if (rooted !== undefined) {
-                    scope.log.info("destack.build.store.kept", {
-                        "destack.build.path": directory,
-                        "destack.build.root": rooted,
-                    });
-                }
-                // rename the store aside atomically while locked, then remove its lock
-                else {
-                    scope.log.info("destack.build.store.removed", {
-                        "destack.build.path": directory,
-                        "destack.build.reason": "idle_version",
-                    });
-                    await idle.close();
-                    idle = undefined;
-                    staged = `${directory}${REMOVING_SUFFIX}${Uuid.v7(environment)}`;
-                    await files.rename(directory, staged);
-                    await files.remove(lock, { force: true });
-                }
+            // skip a store in use
+            if (idle === undefined || (await LocalBuildStore.#isServed(directory, files))) {
+                await idle?.close();
+
+                return;
             }
+
+            // move the store aside while its opens wait, then remove its lock
+            const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+            scope.log.info("destack.build.store.removed", {
+                "destack.build.path": directory,
+                "destack.build.reason": "idle_version",
+            });
+            await idle.close();
+            await files.rename(directory, staged);
+            await files.remove(lock, { force: true });
         } finally {
-            await idle?.close();
             await opening?.close();
         }
 
-        // remove the renamed store outside the locks so an interruption never leaves a partial store
-        if (staged !== undefined) {
-            await files.remove(staged, { recursive: true, force: true });
-        }
-    }
-
-    /** Find a directory that still roots builds in a store, or a symlink pointing inside it. */
-    static async #liveRoot(
-        directory: string,
-        environment: Environment<"files" | "process" | "host">,
-    ): Promise<string | undefined> {
-        // skip stores without a database
-        const { files } = environment;
-        const file = join(directory, DATABASE_FILE);
-        if (!(await files.exists(file))) {
-            return undefined;
-        }
-
-        // read the store's directory roots without migrating an older or newer database
-        const database = await connectBunSqlite(file, LocalBuildStore.database, { environment });
-        let rows: readonly { readonly name: string }[];
-        try {
-            const [table] = await database.execute(
-                sql.raw(
-                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'destack__build__root'",
-                ),
-                schema.object({ name: schema.string() }),
-            );
-            if (table === undefined) {
-                return undefined;
-            }
-            rows = await database.execute(
-                sql.raw(
-                    `SELECT DISTINCT name FROM destack__build__root WHERE name LIKE '${DIRECTORY_ROOT_PREFIX}%'`,
-                ),
-                schema.object({ name: schema.string() }),
-            );
-        } finally {
-            await database.close();
-        }
-
-        // find the first rooted path in use
-        const real = await files.realPath(directory);
-        for (const row of rows) {
-            const path = row.name.slice(DIRECTORY_ROOT_PREFIX.length);
-            const status = await files.lstat(path).catch(FileSystemError.absent);
-            // take a directory as it is
-            if (status?.kind === "directory") {
-                return path;
-            }
-            // take a symlink that targets inside this store
-            else if (status?.kind === "symlink") {
-                const target = await files.realPath(path).catch(FileSystemError.absent);
-                if (target !== undefined) {
-                    const inside = relative(real, target);
-                    if (!inside.startsWith("..") && !isAbsolute(inside)) {
-                        return path;
-                    }
-                }
-            }
-        }
-
-        return undefined;
+        // remove the moved store outside the locks
+        await files.remove(staged, { recursive: true, force: true });
     }
 
     /** Find the lock file beside this toolchain's store below a root, creating the root. */

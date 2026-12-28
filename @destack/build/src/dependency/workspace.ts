@@ -1154,7 +1154,7 @@ export class WorkspacePackage {
         const built = await this.#build(this.root, options);
         const manifest =
             this.mode === "development" ? await this.#release(this.root, built, {}) : built;
-        await this.#store.rootDirectory(this.root.directory, new Set([manifest]));
+        await this.#store.use([manifest]);
 
         return await this.#store.contents(manifest);
     }
@@ -1636,7 +1636,7 @@ export class WorkspacePackage {
             const isMapped = isIndexed && this.mode === "release";
             const build = this.workspace.build(member, this.mode, isMapped, async () => {
                 const stored = await this.#storeMember(member, started, shared, isIndexed);
-                await this.#store.rootDirectory(member.directory, new Set([stored.manifest]));
+                await this.#store.use([stored.manifest]);
 
                 return stored;
             });

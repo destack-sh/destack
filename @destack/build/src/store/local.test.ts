@@ -174,34 +174,29 @@ test("reopen one store", async () => {
     });
 });
 
-test("evict laid-out trees with their builds", async () => {
-    // store two builds a minute apart, and lay out the older one's tree
+test("evict a build with its pooled copy and its tree", async () => {
+    // pool two builds a minute apart, and lay out the older one's tree
     const simulation = testSimulation();
     const environment = simulation.environment("test");
     const directory = await environment.files.makeTemporaryDirectory("test-stores-");
     await using store = await LocalBuildStore.open(directory, environment);
-    const older = await store.put(await written("export const answer = 1;", environment.crypto));
+    const move = async (text: string) =>
+        await store.move(await writtenDirectory(store, await written(text, environment.crypto)));
+    const older = await move("export const answer = 1;");
     await simulation.jump(simulation.clock.now() + 60_000);
-    const newer = await store.put(await written("export const answer = 2;", environment.crypto));
+    const size = await store.size();
+    const newer = await move("export const answer = 2;");
     const tree = join(store.trees, older);
     await environment.files.mkdir(tree, { recursive: true });
 
-    // count the tree as its build's files beside the blobs
-    const files = await (await store.contents(older)).references();
-    const blobs = await store.blobs.size();
-    const counted = await store.size();
-
-    // evict to the blobs alone, which drops the older build and prunes its tree
-    await store.cache.evict(blobs);
+    // evict to the size of one build
+    await store.cache.evict(size);
     expect({
-        tree: counted - blobs,
         stored: [await store.contains(older), await store.contains(newer)],
+        pooled: (await environment.files.readDirectory(store.pooled)).map(({ name }) => name),
         isTreeKept: await environment.files.exists(tree),
-    }).toEqual({
-        tree: files.reduce((total, file) => total + file.size, 0),
-        stored: [false, true],
-        isTreeKept: false,
-    });
+        size: await store.size(),
+    }).toEqual({ stored: [false, true], pooled: [newer], isTreeKept: false, size });
 });
 
 test("evict what the last run alone wrote before what every run uses", async () => {
@@ -1527,33 +1522,88 @@ test("collect cached layers and their blobs", async () => {
     });
 });
 
-test("keep linked layers while their links exist", async () => {
-    // link a path to an unrooted build's cached layer
+test("collect a linked layer unused for a week", async () => {
+    // link a path to a build's cached layer
     const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
+    const { clock } = simulation;
     const directory = await files.makeTemporaryDirectory("test-stores-");
     const linked = join(await files.makeTemporaryDirectory("test-links-"), "releases");
-    const { clock } = simulation;
+    let image: Digest;
     let layer: string;
     {
         await using store = await LocalBuildStore.open(directory, environment);
         const build = await store.put(
             await written("export const answer = 45;\n", environment.crypto),
         );
-        layer = await store.linkLayer([await imageAlone(store, build)], [], linked);
+        image = await imageAlone(store, build);
+        layer = await store.linkLayer([image], [], linked);
     }
 
-    // collect past the week with the link, then again once it is gone
+    // link it again six days on, then collect two days and a week after that
+    await simulation.jump(clock.now() + DAY_MILLISECONDS * 6);
+    {
+        await using store = await LocalBuildStore.open(directory, environment);
+        await store.linkLayer([image], [], linked);
+    }
     const collected = async () => {
-        await simulation.jump(clock.now() + WEEK_MILLISECONDS);
         await LocalBuildStore.collect(directory, environment);
 
         return await files.exists(layer);
     };
-    const kept = await collected();
-    await files.remove(linked, { force: true });
-    expect({ kept, unlinked: await collected() }).toEqual({ kept: true, unlinked: false });
+    await simulation.jump(clock.now() + DAY_MILLISECONDS * 2);
+    const used = await collected();
+    await simulation.jump(clock.now() + WEEK_MILLISECONDS);
+    expect({ used, unused: await collected() }).toEqual({ used: true, unused: false });
+});
+
+test("keep a served layer without its builds", async () => {
+    // cache a layer in this version's store and in another version's, and serve both
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.makeTemporaryDirectory("test-stores-");
+    const other = join(root, "v1.1");
+    const layers: string[] = [];
+    for (const answer of [1, 2]) {
+        await using store = await LocalBuildStore.open(root, environment);
+        const text = `export const answer = ${answer};`;
+        const build = await store.put(await written(text, environment.crypto));
+        const layer = await store.cacheLayer([await imageAlone(store, build)], []);
+        layers.push(answer === 1 ? join(other, "layers", basename(layer)) : layer);
+        if (answer === 1) {
+            await store[Symbol.asyncDispose]();
+            await files.rename(store.directory, other);
+        }
+    }
+    const locks = await Promise.all(layers.map((layer) => BuildLayer.lock(layer, files)));
+
+    // collect two weeks later, then a day after neither is served
+    const collected = async () => {
+        await LocalBuildStore.collect(root, environment);
+
+        return await Promise.all(
+            layers.map(async (layer) => {
+                const exists = await files.exists(layer);
+
+                return exists && (await BuildLayer.open(layer, environment)).digest !== undefined;
+            }),
+        );
+    };
+    await simulation.jump(testHost().clock.now() + WEEK_MILLISECONDS * 2);
+    const served = await collected();
+    for (const lock of locks) {
+        await present(lock, "the lock of a layer").close();
+    }
+    await simulation.jump(simulation.clock.now() + DAY_MILLISECONDS);
+    const stopped = await collected();
+    const again = await Promise.all(layers.map((layer) => BuildLayer.lock(layer, files)));
+    expect({ served, stopped, again }).toEqual({
+        served: [true, true],
+        stopped: [false, false],
+        again: [undefined, undefined],
+    });
 });
 
 test("retain recently used builds", async () => {
@@ -1725,79 +1775,81 @@ test("drop a pooled build's files with its tree", async () => {
     });
 });
 
-test("keep another version's store while a linked layer points into it", async () => {
-    // link a layer in a store, then move that store to an older toolchain version
+test("remove other versions' stores past the size and past a week", async () => {
+    // write stores of two other versions, whose files have the machine's times
+    const host = testHost();
     const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const root = await files.makeTemporaryDirectory("test-stores-");
-    const linked = join(await files.makeTemporaryDirectory("test-links-"), "releases");
-    let layerName: string;
-    {
-        await using store = await LocalBuildStore.open(root, environment);
-        const build = await store.put(
-            await written("export const answer = 46;\n", environment.crypto),
+    for (const [version, size] of Object.entries({ "v1.1": 60, "v2.1": 30 })) {
+        await files.mkdir(join(root, version), { recursive: true });
+        await files.writeFile(join(root, version, "store.db"), MARKER);
+        const collection = { collectedAt: 0, size };
+        await files.writeTextFile(
+            join(root, version, "collection.json"),
+            JSON.stringify(collection),
         );
-        const layer = await store.linkLayer([await imageAlone(store, build)], [], linked);
-        layerName = basename(layer);
     }
-    const older = join(root, "v1.1");
-    await files.rename(join(root, LocalBuildStore.version), older);
-    await files.remove(join(root, `${LocalBuildStore.version}.lock`), { force: true });
-    await files.remove(linked, { force: true });
-    await files.symlink(join(older, "layers", layerName), linked);
 
-    // keep the older version's store while the symlink points into it
-    await LocalBuildStore.collect(root, environment);
-    const isKeptWhileLinked = await files.exists(join(older, "layers", layerName));
-    const keptEvents = simulation.telemetry.logs
-        .filter((record) => record.eventName === "destack.build.store.kept")
-        .map((record) => record.attributes);
+    // collect within the day, after a day at a size for both and for one, and after a week
+    const collect = async (now: number, maxBytes: number) => {
+        await simulation.jump(now);
+        await LocalBuildStore.collect(root, environment, { maxBytes });
+        const names = (await files.readDirectory(root)).map((entry) => entry.name);
 
-    // remove the older version's store once the symlink is gone
-    await files.remove(linked, { force: true });
-    await LocalBuildStore.collect(root, environment);
-    const isRemovedAfterUnlink = !(await files.exists(older));
-    const removedEvents = simulation.telemetry.logs
-        .filter(
-            (record) =>
-                record.eventName === "destack.build.store.removed" &&
-                record.attributes["destack.build.reason"] === "idle_version",
-        )
-        .map((record) => record.attributes);
-    expect({ isKeptWhileLinked, keptEvents, isRemovedAfterUnlink, removedEvents }).toEqual({
-        isKeptWhileLinked: true,
-        keptEvents: [{ "destack.build.path": older, "destack.build.root": linked }],
-        isRemovedAfterUnlink: true,
-        removedEvents: [{ "destack.build.path": older, "destack.build.reason": "idle_version" }],
+        return names.filter((name) => /^v[12]\.1$/u.test(name)).toSorted();
+    };
+    const start = host.clock.now();
+    expect({
+        today: await collect(start, 0),
+        both: await collect(start + DAY_MILLISECONDS * 2, 90),
+        one: await collect(start + DAY_MILLISECONDS * 2, 70),
+        week: await collect(start + WEEK_MILLISECONDS * 2, 90),
+    }).toEqual({
+        today: ["v1.1", "v2.1"],
+        both: ["v1.1", "v2.1"],
+        one: ["v2.1"],
+        week: [],
     });
 });
 
-test("keep another version's store while a directory roots its builds", async () => {
-    // root a build for a directory, then move the store to another toolchain version
-    const environment = testSimulation().environment("test");
-    const { files } = environment;
-    const root = await files.makeTemporaryDirectory("test-stores-");
-    const directory = await files.makeTemporaryDirectory("test-world-");
-    {
-        await using store = await LocalBuildStore.open(root, environment);
-        const build = await store.put(
-            await written("export const answer = 47;\n", environment.crypto),
-        );
-        await store.rootDirectory(directory, new Set([await imageAlone(store, build)]));
+test("collect a store past its size within the day", async () => {
+    // collect a new store, then write two builds an hour apart
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("test-stores-");
+    await LocalBuildStore.collect(directory, environment);
+    const builds: Digest[] = [];
+    let size = 0;
+    for (const answer of [1, 2]) {
+        await using store = await LocalBuildStore.open(directory, environment);
+        const build = await written(`export const answer = ${answer};`, environment.crypto);
+        size = Math.max(size, answer === 1 ? 0 : await store.size());
+        builds.push(await store.put(build));
+        await simulation.jump(simulation.clock.now() + HOUR_MILLISECONDS);
     }
-    const other = join(root, "v1.1");
-    await files.rename(join(root, LocalBuildStore.version), other);
 
-    // keep the store while the directory exists, and remove it after
-    await LocalBuildStore.collect(root, environment);
-    const isKept = await files.exists(other);
-    await files.remove(directory, { recursive: true });
-    await LocalBuildStore.collect(root, environment);
+    // skip the store while a process has it open, then keep the newer build
+    const collect = () => LocalBuildStore.collect(directory, environment, { maxBytes: size });
+    const contains = async () => {
+        await using store = await LocalBuildStore.open(directory, environment);
 
-    expect({ isKept, isRemoved: !(await files.exists(other)) }).toEqual({
-        isKept: true,
-        isRemoved: true,
+        return await Promise.all(builds.map((build) => store.contains(build)));
+    };
+    {
+        await using _open = await LocalBuildStore.open(directory, environment);
+        await collect();
+    }
+    const open = await contains();
+    await collect();
+    const busy = simulation.telemetry.logs.filter(
+        (record) => record.eventName === "destack.build.store.busy",
+    );
+    expect({ open, busy: busy.length, idle: await contains() }).toEqual({
+        open: [true, true],
+        busy: 1,
+        idle: [false, true],
     });
 });
 
