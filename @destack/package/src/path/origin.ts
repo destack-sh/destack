@@ -35,6 +35,8 @@ export const OriginPath = {
     chunk: "/.destack/chunk",
     /** Serve the files the installation's own server output emits. */
     asset: "/.destack/asset",
+    /** Serve the catalogs a page asks for together, each `path` of the query. */
+    catalog: "/.destack/catalog",
     /** Serve the development server of the checkout an installation runs. */
     development: "/.destack/development",
 } as const;
