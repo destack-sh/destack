@@ -213,7 +213,7 @@ test("report a new shape's selection once the owner can read the shape", async (
             }),
     );
     flush();
-    canvas.create(canvas.draft("box", { x: 0, y: 0 }));
+    canvas.create({ ...canvas.draft("box", { x: 0, y: 0 }), id: "new" });
     flush();
     const before = { selection: canvas.selection(), reported: [...reported] };
     stored.resolve();
@@ -223,6 +223,21 @@ test("report a new shape's selection once the owner can read the shape", async (
         before: { selection: ["new"], reported: [] },
         reported: [["new"]],
     });
+});
+
+test("draft a dragged box from its first pixels", () => {
+    const { canvas } = canvasOf([]);
+    const sides = [2, 9, 40].map((side) => {
+        const { x, y, form } = canvas.draft("box", { x: 10, y: 20, width: side, height: side });
+
+        return { x, y, side: form.kind === "box" ? [form.width, form.height] : undefined };
+    });
+
+    expect(sides).toEqual([
+        { x: 10, y: 20, side: [8, 8] },
+        { x: 10, y: 20, side: [9, 9] },
+        { x: 10, y: 20, side: [40, 40] },
+    ]);
 });
 
 test("duplicate an embed with the whole reference of its object", () => {
@@ -327,7 +342,7 @@ test("settle drawn and moved shapes on whole canvas pixels", () => {
         {
             x: 10,
             y: 21,
-            form: { kind: "box", width: 259, height: 91, outline: "rectangle", radius: 8 },
+            form: { kind: "box", width: 259, height: 90, outline: "rectangle", radius: 8 },
         },
     ]);
     expect(changes).toEqual([{ id: "a", x: 4, y: -1 }]);
@@ -853,7 +868,7 @@ test("create copies of shapes moved by a distance, the shapes staying", () => {
     // move copies of a frame with a box in it
     const frame = shapeOf("frame", null, { kind: "frame", width: 400, height: 400 });
     const { canvas, drafts, changes } = canvasOf([frame, shapeOf("a", "frame", BOX, 100)]);
-    canvas.moveCopies([frame], { x: 500, y: 20 });
+    canvas.moveCopies([frame], { x: 500, y: 20 }, canvas.naming());
 
     expect({ copies: drafts.map(({ parent, x, y }) => ({ parent, x, y })), changes }).toEqual({
         copies: [

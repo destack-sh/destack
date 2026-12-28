@@ -488,9 +488,9 @@ export const canvasDrag = defineScenario({
         {
             pointerMove: PLANE,
             position: { x: 320, y: 760 },
-            then: [{ count: { css: "[data-shape=draft-shape]" }, is: 1 }],
+            then: [{ count: { css: "[data-shape=shape-1]" }, is: 1 }],
         },
-        { press: "Escape", then: [{ count: { css: "[data-shape=draft-shape]" }, is: 0 }] },
+        { press: "Escape", then: [{ count: { css: "[data-shape=shape-1]" }, is: 0 }] },
         { pointerUp: {}, then: [{ count: { css: "[data-shape=shape-1]" }, is: 0 }] },
         { press: "v" },
 

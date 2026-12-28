@@ -92,8 +92,7 @@ test("show a shape written again over its removal while the owner settles both",
     state.remove(["box"]);
     flush();
     shown.push(container.textContent);
-    const { id: _id, ...draft } = boxAt(10);
-    state.create(draft);
+    state.create(boxAt(10));
     flush();
     shown.push(container.textContent);
 
@@ -188,7 +187,7 @@ test("write a new note on while its owner's shapes catch up", async () => {
     const state = present(canvas, "the canvas");
 
     // draw a note and write into it once the write is predicted
-    state.create(state.draft("note", { x: 0, y: 0 }));
+    state.create({ ...state.draft("note", { x: 0, y: 0 }), id: "note" });
     flush();
     const editor = container.querySelector("textarea");
     await settle();
@@ -390,14 +389,21 @@ function openCanvas() {
                 return new Submission(Promise.resolve(), Promise.resolve());
             }}
         >
-            <CanvasViewport />
+            <CanvasViewport>
+                <CanvasShapes />
+                <CanvasSelection />
+            </CanvasViewport>
             <Reader />
         </Canvas>
     ));
     const view = present(container.querySelector("[data-slot=canvas-viewport]"), "the view");
 
     // send an event as a device does, with the places between two events
-    const send = (type: string, { at, read = [], expected = [], ...pointer }: Touch): void => {
+    const send = (
+        type: string,
+        { at, read = [], expected = [], ...pointer }: Touch,
+        target: Element = view,
+    ): void => {
         const eventAt = ([clientX, clientY]: readonly [number, number]): PointerEvent =>
             new PointerEvent(type, {
                 ...pointer,
@@ -412,12 +418,43 @@ function openCanvas() {
             getCoalescedEvents: () => read.map(eventAt),
             getPredictedEvents: () => expected.map(eventAt),
         });
-        view.dispatchEvent(event);
+        target.dispatchEvent(event);
         flush();
     };
 
-    return { state: present(canvas, "the canvas"), writes, send };
+    return { container, state: present(canvas, "the canvas"), writes, send };
 }
+
+test.each([
+    { name: "a drawn box", tool: "box", id: "drawn", target: "[data-slot=canvas-viewport]" },
+    { name: "a drawn arrow", tool: "arrow", id: "drawn", target: "[data-slot=canvas-viewport]" },
+    { name: "a moved box", tool: "select", id: "box", target: "[data-shape=box]" },
+    { name: "a resized box", tool: "select", id: "box", target: "[data-handle=bottom-right]" },
+] as const)("release $name where it was last shown", ({ tool, id, target }) => {
+    // zoom to 156 %
+    const { container, state, send } = openCanvas();
+    state.zoomBy(1.56 / state.camera().zoom);
+    state.select(["box"]);
+    state.use(tool);
+    flush();
+
+    // drag by parts of a pixel
+    const pressed = present(container.querySelector(target), "the target");
+    const pointer = { pointerId: 1, pointerType: "pen" } as const;
+    send("pointerdown", { ...pointer, at: [302.003, 252.015] }, pressed);
+    send("pointermove", { ...pointer, at: [410.33, 341.77] });
+    send("pointermove", { ...pointer, at: [585.987, 470.008] });
+    const read = () => ({
+        shape: state.byId().get(id),
+        element: container.querySelector(`[data-shape=${id}]`),
+    });
+    const shown = read();
+    send("pointerup", { ...pointer, at: [585.987, 470.008] });
+    const released = read();
+
+    expect(present(shown.shape, "the shape")).toEqual(released.shape);
+    expect(present(shown.element, "the element")).toBe(released.element);
+});
 
 test("pan and zoom by two fingers, dropping what the first one drew", () => {
     // draw with one finger

@@ -68,7 +68,7 @@ const MOST_ZOOM = 8;
 /** The step of the zoom buttons and keys, a quarter more or less each press. */
 const ZOOM_STEP = 1.25;
 
-/** The canvas pixels a resize leaves on a shape's shortest side. */
+/** The least side of a drawn or resized shape, in canvas pixels. */
 const LEAST_SIDE = 8;
 
 /** The canvas pixels an arrow stops short of a shape it points at. */
@@ -1819,10 +1819,11 @@ export class CanvasState {
     // Edits
     // ================================================================================
 
-    /** Show shapes as a person edits them, before they settle. */
+    /** Show shapes on whole canvas pixels as a person edits them. */
     preview(shapes: readonly CanvasShape[]): void {
         // compare each with the shape at the start of its gesture, or as it stands
-        for (const shape of shapes) {
+        for (const each of shapes) {
+            const shape = CanvasState.#settled(each);
             const { id } = shape;
             const before = this.#previews.get(id);
             const from =
@@ -1879,28 +1880,26 @@ export class CanvasState {
 
     /** Tell the owner the shapes a person settled on, the ones that changed alone. */
     commit(): void {
-        this.#write(CanvasChange.of({ updated: this.#takeEdits() }));
+        this.#write(CanvasChange.of({ updated: this.#edits() }));
     }
 
-    /** Take the edits in flight that change a shape, dropping the preview. */
-    #takeEdits(): readonly CanvasEdit[] {
-        // read what each changes on whole pixels, leaving out shapes that are gone
+    /** List the edits in flight that change a shape. */
+    #edits(): readonly CanvasEdit[] {
+        // read what each changes, leaving out shapes that are gone
         const edits = [...this.#previews.values()].flatMap(({ from, shape }) =>
-            from === undefined
-                ? []
-                : [CanvasEdit.between(CanvasState.#settle(from), CanvasState.#settle(shape))],
+            from === undefined ? [] : [CanvasEdit.between(from, shape)],
         );
-        this.revert();
 
         return edits.filter((edit) => Object.keys(edit).length > 1);
     }
 
-    /** Notify the owner of a change as one write, showing it until the owner does. */
+    /** Notify the owner of a change as one write, replacing the preview. */
     #write(change: CanvasChange): void {
         // skip a change of nothing, or a canvas without an owner to tell
         const { added, updated, removed, moves } = change;
         const count = added.length + updated.length + removed.length + moves.length;
         if (count === 0 || this.options.onShapesChange === undefined) {
+            this.revert();
             return;
         }
 
@@ -1908,6 +1907,10 @@ export class CanvasState {
         // NOTE #Incomplete: a move's new order shows once the owner has it
         flush();
         this.#notify(change).catch(reportError);
+        flush();
+
+        // show the write in place of the preview
+        this.revert();
         flush();
     }
 
@@ -1918,41 +1921,49 @@ export class CanvasState {
     }
 
     /** Create a shape a person drew, select it, and edit its text when it is mostly text. */
-    create(draft: CanvasDraft): void {
+    create(shape: CanvasShape): void {
         // ask the owner to keep the shape
         if (this.options.onShapesChange === undefined) {
             return;
         }
         this.stopFitting();
-        const id = this.options.newId();
-        const added = [{ id, ...CanvasState.#settle(draft) }];
-        this.#write(CanvasChange.of({ added }));
+        this.#write(CanvasChange.of({ added: [CanvasState.#settled(shape)] }));
 
         // write a text or note at once, else select the shape
-        const isText = draft.form.kind === "text" || draft.form.kind === "note";
+        const isText = shape.form.kind === "text" || shape.form.kind === "note";
         if (isText) {
-            this.edit(id);
+            this.edit(shape.id);
         } else {
-            this.select([id]);
+            this.select([shape.id]);
         }
     }
 
-    /** Round a shape's place and size to whole canvas pixels, as a person sets them. */
-    static #settle<Drawn extends CanvasDraft>(drawn: Drawn): Drawn {
-        // round free arrow ends, and the size of the kinds with one
-        const { form } = drawn;
+    /** Round the edges of a shape to whole canvas pixels. */
+    static #settled(shape: CanvasShape): CanvasShape {
+        // round the far edges by the place
+        const { form } = shape;
+        const x = Math.round(shape.x);
+        const y = Math.round(shape.y);
+        const across = (length: number) => Math.round(shape.x + length) - x;
+        const down = (length: number) => Math.round(shape.y + length) - y;
+        const endOf = (end: CanvasEnd): CanvasEnd =>
+            end.kind === "free"
+                ? { kind: "free", point: { x: across(end.point.x), y: down(end.point.y) } }
+                : end;
+
+        // round the parts of each kind
         let settled: CanvasForm;
         // an arrow by its ends
         if (form.kind === "arrow") {
             settled = {
                 ...form,
-                start: CanvasState.#settleEnd(form.start),
-                end: CanvasState.#settleEnd(form.end),
+                start: endOf(form.start),
+                end: endOf(form.end),
             };
         }
         // a text by its width
         else if (form.kind === "text") {
-            settled = { ...form, width: Math.round(form.width) };
+            settled = { ...form, width: across(form.width) };
         }
         // a stroke by the points its simplification kept, a group by its shapes
         else if (form.kind === "stroke" || form.kind === "path" || form.kind === "group") {
@@ -1960,17 +1971,10 @@ export class CanvasState {
         }
         // a box, note, frame or embed by its box
         else {
-            settled = { ...form, width: Math.round(form.width), height: Math.round(form.height) };
+            settled = { ...form, width: across(form.width), height: down(form.height) };
         }
 
-        return { ...drawn, x: Math.round(drawn.x), y: Math.round(drawn.y), form: settled };
-    }
-
-    /** Round a free arrow end to whole canvas pixels, a bound one staying at its anchor. */
-    static #settleEnd(end: CanvasEnd): CanvasEnd {
-        return end.kind === "free"
-            ? { kind: "free", point: { x: Math.round(end.point.x), y: Math.round(end.point.y) } }
-            : end;
+        return { ...shape, x, y, form: settled };
     }
 
     /** Delete shapes and the shapes inside them, freeing the ends of arrows bound to them. */
@@ -1997,7 +2001,7 @@ export class CanvasState {
         }
 
         // remove the shapes with the freed arrows, and drop them from the selection
-        this.#write(CanvasChange.of({ updated: this.#takeEdits(), removed: identifiers }));
+        this.#write(CanvasChange.of({ updated: this.#edits(), removed: identifiers }));
         if (identifiers.length > 0) {
             this.#setSelection(untrack(this.selection).filter((id) => !removed.has(id)));
             this.#setErasing([]);
@@ -2341,9 +2345,10 @@ export class CanvasState {
         // start a path in the frame there
         const sketch = untrack(this.sketch);
         if (sketch === undefined) {
-            const start = this.startAt(point);
+            const from = { x: Math.round(point.x), y: Math.round(point.y) };
+            const start = this.startAt(from);
             const path = new CanvasPath([CanvasPath.corner({ x: 0, y: 0 })], false);
-            this.#setSketch({ start, from: point, path });
+            this.#setSketch({ start, from, path });
             return;
         }
 
@@ -2411,6 +2416,7 @@ export class CanvasState {
         const { start } = sketch;
         this.finish();
         this.create({
+            id: this.options.newId(),
             ...start,
             rotation: 0,
             isLocked: false,
@@ -2445,7 +2451,7 @@ export class CanvasState {
         this.#setNode(index);
     }
 
-    /** Show a path with other points, before it settles. */
+    /** Show a path with other points. */
     reshape(shape: CanvasShape, path: CanvasPath): void {
         if (shape.form.kind === "path") {
             const { isClosed } = path;
@@ -2535,7 +2541,7 @@ export class CanvasState {
             const middle = this.middle();
             const draft = untrack(() => this.draft("text", middle));
             const id = this.options.newId();
-            const added = [{ ...CanvasState.#settle(draft), id, label: text }];
+            const added = [CanvasState.#settled({ ...draft, id, label: text })];
             this.#write(CanvasChange.of({ added }));
             this.#setSelection([id]);
 
@@ -2569,6 +2575,7 @@ export class CanvasState {
             shapes.map((shape) =>
                 isRoot.has(shape.id) ? { ...shape, x: shape.x + shift, y: shape.y + shift } : shape,
             ),
+            this.naming(),
         );
     }
 
@@ -2590,12 +2597,24 @@ export class CanvasState {
         return shift;
     }
 
+    /** Read a function that identifies the copy of each shape. */
+    naming(): (id: string) => string {
+        // create each identifier at its first use
+        const copies = new Map<string, string>();
+
+        return (id) => {
+            const copy = copies.get(id) ?? this.options.newId();
+            copies.set(id, copy);
+
+            return copy;
+        };
+    }
+
     /** Create copies of shapes where they stand, select those at the top and answer them. */
-    #create(shapes: readonly CanvasShape[]): readonly string[] {
-        // name each copy, and write them as one change
-        const copies = new Map(shapes.map((shape) => [shape.id, this.options.newId()]));
-        const nameOf = (id: string) => present(copies.get(id), `the copy of shape '${id}'`);
-        this.#write(CanvasChange.of({ added: CanvasState.#copied(shapes, nameOf) }));
+    #create(shapes: readonly CanvasShape[], nameOf: (id: string) => string): readonly string[] {
+        // write the copies as one change
+        const added = CanvasState.#copied(shapes, nameOf).map((copy) => CanvasState.#settled(copy));
+        this.#write(CanvasChange.of({ added }));
 
         // select the roots' copies
         const selected = CanvasState.#roots(shapes).map((shape) => nameOf(shape.id));
@@ -2679,8 +2698,8 @@ export class CanvasState {
         const box = CanvasState.union(roots.map((shape) => untrack(() => this.box(shape))));
         const parent = first.parent === null ? undefined : untrack(this.byId).get(first.parent);
         const base = parent === undefined ? { x: 0, y: 0 } : untrack(() => this.origin(parent));
-        const x = box.x - base.x;
-        const y = box.y - base.y;
+        const x = Math.round(box.x - base.x);
+        const y = Math.round(box.y - base.y);
         const id = this.options.newId();
         const added = [
             {
@@ -2707,7 +2726,7 @@ export class CanvasState {
         this.preview(
             roots.map((shape) => ({ ...shape, parent: id, x: shape.x - x, y: shape.y - y })),
         );
-        this.#write(CanvasChange.of({ added, updated: this.#takeEdits(), moves }));
+        this.#write(CanvasChange.of({ added, updated: this.#edits(), moves }));
         this.#setSelection([id]);
     }
 
@@ -2741,7 +2760,7 @@ export class CanvasState {
 
         // delete the empty groups in the same change, and select their shapes
         const removed = groups.map((group) => group.id);
-        this.#write(CanvasChange.of({ updated: this.#takeEdits(), removed }));
+        this.#write(CanvasChange.of({ updated: this.#edits(), removed }));
         if (groups.length > 0) {
             this.#setSelection(freed.map((shape) => shape.id));
         }
@@ -2924,13 +2943,22 @@ export class CanvasState {
         this.#write(CanvasChange.of({ moves }));
     }
 
+    /** Report whether a dragged box is large enough for a shape. */
+    static isDrawn(box: CanvasBox): boolean {
+        return Math.max(box.width, box.height) > LEAST_SIDE;
+    }
+
     /** Read a new shape of a tool's kind over a dragged box, or a click's default size. */
     draft(tool: "box" | "note" | "text" | "frame", box: CanvasBox | CanvasPoint): CanvasDraft {
-        // center a click's default size on it, and take a dragged box as drawn
+        // span a dragged box, and center the default size on a click
         const size = SIZES[tool];
         const placed =
-            "width" in box && box.width > LEAST_SIDE && box.height > LEAST_SIDE
-                ? box
+            "width" in box
+                ? {
+                      ...box,
+                      width: Math.max(LEAST_SIDE, box.width),
+                      height: Math.max(LEAST_SIDE, box.height),
+                  }
                 : { x: box.x - size.width / 2, y: box.y - size.height / 2, ...size };
 
         // put it in the frame its middle lands in
@@ -2973,15 +3001,23 @@ export class CanvasState {
     }
 
     /** Show copies of shapes moved by a distance, the shapes staying where they stood. */
-    previewCopies(from: readonly CanvasShape[], by: CanvasPoint): void {
+    previewCopies(
+        from: readonly CanvasShape[],
+        by: CanvasPoint,
+        nameOf: (id: string) => string,
+    ): void {
         const moved = from.map((shape) => this.#moved(shape, by, false, new Set()));
-        this.preview(CanvasState.#copied(this.#gather(moved), (id) => `draft-${id}`));
+        this.preview(CanvasState.#copied(this.#gather(moved), nameOf));
     }
 
     /** Create copies of shapes moved by a distance, settle each in its frame and select them. */
-    moveCopies(from: readonly CanvasShape[], by: CanvasPoint): void {
+    moveCopies(
+        from: readonly CanvasShape[],
+        by: CanvasPoint,
+        nameOf: (id: string) => string,
+    ): void {
         const moved = from.map((shape) => this.#moved(shape, by, true, new Set()));
-        this.#create(this.#gather(moved));
+        this.#create(this.#gather(moved), nameOf);
     }
 
     /** Move a shape within its parent, or once settled into the frame its middle lands in. */

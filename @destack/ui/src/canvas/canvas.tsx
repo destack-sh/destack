@@ -993,7 +993,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             canvas.enter(pressed);
         } else if (canvas.tool() === "select") {
             const point = canvas.toCanvas(pointOf(event, event.currentTarget));
-            canvas.create(canvas.draft("text", point));
+            canvas.create({ ...canvas.draft("text", point), id: canvas.options.newId() });
         }
     };
 
@@ -3052,6 +3052,7 @@ function pressWith(
         const moved = canvas.movable(selection);
         const before = canvas.selected(selection);
         const snap = canvas.snapper(new Set(selection));
+        const nameOf = canvas.naming();
         const shiftOf = (screen: CanvasPoint, step: PointerEvent): CanvasPoint => {
             // lock the move to its longer axis with Shift
             const at = canvas.toCanvas(screen);
@@ -3080,7 +3081,7 @@ function pressWith(
                 // move the shapes, or copies of them with Alt
                 canvas.revert();
                 if (step.altKey) {
-                    canvas.previewCopies(moved, shiftOf(point, step));
+                    canvas.previewCopies(moved, shiftOf(point, step), nameOf);
                 } else {
                     canvas.move(moved, shiftOf(point, step), false);
                 }
@@ -3088,8 +3089,7 @@ function pressWith(
             (isMoved, step) => {
                 // create the copies moved with Alt
                 if (isMoved && step.altKey) {
-                    canvas.revert();
-                    canvas.moveCopies(moved, shiftOf(pointOf(step, view), step));
+                    canvas.moveCopies(moved, shiftOf(pointOf(step, view), step), nameOf);
                 }
                 // settle the move
                 else if (isMoved) {
@@ -3131,6 +3131,7 @@ function pressWith(
     }
     // draw a box, note, text or frame over a dragged box, or a click's default size
     else if (tool === "box" || tool === "note" || tool === "text" || tool === "frame") {
+        const drawnId = canvas.options.newId();
         const snap = canvas.snapper(new Set());
         const spanned = (screen: CanvasPoint, step: PointerEvent): CanvasBox => {
             // snap the far corner, then square the box with Shift
@@ -3147,20 +3148,21 @@ function pressWith(
             event,
             canvas,
             (point, step) =>
-                canvas.preview([{ ...canvas.draft(tool, spanned(point, step)), id: DRAFT }]),
+                canvas.preview([{ ...canvas.draft(tool, spanned(point, step)), id: drawnId }]),
             (isMoved, step) => {
                 // create the shape the drag spans, or a default one at the press
                 const box = spanned(pointOf(step, view), step);
                 canvas.showGuides([]);
-                canvas.revert();
                 canvas.finish();
-                canvas.create(canvas.draft(tool, isMoved ? box : start));
+                const isDrawn = isMoved && CanvasState.isDrawn(box);
+                canvas.create({ ...canvas.draft(tool, isDrawn ? box : start), id: drawnId });
             },
             display,
         );
     }
     // draw an arrow, or a line without heads, from the shape or point pressed to the one let go at
     else if (tool === "arrow" || tool === "line") {
+        const drawnId = canvas.options.newId();
         const origin = canvas.startAt(start);
         const first = canvas.endAt(origin, start, isUnsnapped(event));
         const head = tool === "arrow" ? "arrow" : "none";
@@ -3190,12 +3192,14 @@ function pressWith(
             event,
             canvas,
             (point, step) =>
-                canvas.preview([{ ...arrowTo(reached(point, step), step), id: DRAFT }]),
+                canvas.preview([{ ...arrowTo(reached(point, step), step), id: drawnId }]),
             (isMoved, step) => {
-                canvas.revert();
                 canvas.finish();
                 if (isMoved) {
-                    canvas.create(arrowTo(reached(pointOf(step, view), step), step));
+                    canvas.create({
+                        ...arrowTo(reached(pointOf(step, view), step), step),
+                        id: drawnId,
+                    });
                 }
             },
             display,
@@ -3212,7 +3216,9 @@ function pressWith(
         const origin = canvas.startAt(start);
         let last = start;
         let drawn: PointerEvent | undefined;
+        const drawnId = canvas.options.newId();
         const strokeOf = (ahead: readonly number[] = []) => ({
+            id: drawnId,
             ...origin,
             rotation: 0,
             isLocked: false,
@@ -3251,7 +3257,7 @@ function pressWith(
                 }
                 last = reached;
                 drawn = step;
-                canvas.preview([{ ...strokeOf(ahead), id: DRAFT }]);
+                canvas.preview([strokeOf(ahead)]);
             },
             (isMoved, step) => {
                 // add the release point with the last pressure
@@ -3261,7 +3267,6 @@ function pressWith(
                 }
 
                 // keep the points that shape the stroke at half a screen pixel
-                canvas.revert();
                 if (points.length > 3) {
                     const { zoom } = canvas.camera();
                     const kept = Ink.simplify(points, SIMPLIFY_DISTANCE / zoom);
@@ -3351,6 +3356,7 @@ function growFrom(
     const origin = { parent: shape.parent, x: shape.x, y: shape.y };
     const middle = CanvasState.center(canvas.box(shape));
     const start = canvas.endAt(origin, middle, false);
+    const arrowId = canvas.options.newId();
     const arrowTo = (screen: CanvasPoint, step: PointerEvent): CanvasDraft => {
         const end = canvas.endAt(origin, canvas.toCanvas(screen), isUnsnapped(step), start);
 
@@ -3359,11 +3365,10 @@ function growFrom(
     follow(
         event,
         canvas,
-        (point, step) => canvas.preview([{ ...arrowTo(point, step), id: DRAFT }]),
+        (point, step) => canvas.preview([{ ...arrowTo(point, step), id: arrowId }]),
         (isMoved, step) => {
-            canvas.revert();
             if (isMoved) {
-                canvas.create(arrowTo(pointOf(step, view), step));
+                canvas.create({ ...arrowTo(pointOf(step, view), step), id: arrowId });
             } else {
                 canvas.grow(shape, side);
             }
@@ -3624,9 +3629,6 @@ function rotateFrom(
 // ================================================================================
 // Drawing
 // ================================================================================
-
-/** The identifier of a shape a person draws before its owner creates it. */
-const DRAFT = "draft-shape";
 
 /** Decide whether a target edits text of its own: an input, a text area or editable content. */
 function isEditable(target: EventTarget | null): boolean {
