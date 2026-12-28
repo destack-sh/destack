@@ -9,7 +9,6 @@ import { present, schema } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 import { DOCUMENT } from "../gateway/test/origin.ts";
-import { DEFAULT_IDLE_MILLISECONDS } from "../space/host.ts";
 import { ids, TestSpace } from "../test/index.ts";
 import { TestWorld } from "../test/world.ts";
 
@@ -204,27 +203,25 @@ test("wake a due space after restart and after drain then resume without a calle
     });
 });
 
-test("evict an idle space automatically and wake it again when its alarm comes due", async () => {
-    // open a real on-demand machine and schedule an alarm well past the idle window
+test("wake an evicted space when its alarm comes due", async () => {
+    // open a real on-demand machine and schedule an alarm
     const fixture = await TestSpace.open();
-    const start = fixture.machine.clock.now();
-    const dueAt = start + DEFAULT_IDLE_MILLISECONDS * 3;
+    const dueAt = fixture.machine.clock.now() + 60_000;
     await fixture.machine.alarm.alarm(ids.space).setAlarm(dueAt);
     const isAwakeInitially = fixture.machine.partitions.get(ids.space) !== undefined;
 
-    // jump past the idle window without touching the space: the idle sweep evicts it
-    await fixture.simulation.jump(start + DEFAULT_IDLE_MILLISECONDS * 2);
-    await fixture.simulation.idle();
-    const isEvictedWhenIdle = fixture.machine.partitions.get(ids.space) === undefined;
+    // evict the space
+    await fixture.simulation.wait(fixture.machine.partitions.evict(ids.space));
+    const isEvicted = fixture.machine.partitions.get(ids.space) === undefined;
 
     // jump past the alarm's due time without a caller: MachineAlarm wakes the space again
     await fixture.simulation.jump(dueAt + 1_000);
     await fixture.simulation.idle();
     const isAwakeAfterAlarm = fixture.machine.partitions.get(ids.space) !== undefined;
 
-    expect({ isAwakeInitially, isEvictedWhenIdle, isAwakeAfterAlarm }).toEqual({
+    expect({ isAwakeInitially, isEvicted, isAwakeAfterAlarm }).toEqual({
         isAwakeInitially: true,
-        isEvictedWhenIdle: true,
+        isEvicted: true,
         isAwakeAfterAlarm: true,
     });
 });

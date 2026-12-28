@@ -1506,10 +1506,9 @@ export class Machine implements AsyncDisposable {
         this.health.set("starting", "it opens its own partition");
         const partition = await this.#partition?.();
 
-        // announce what this machine runs whether it serves or pauses, and sweep idle spaces
+        // announce what this machine runs whether it serves or pauses
         let tunnel: AsyncDisposable | undefined;
         const announced = this.#announceServing(signal);
-        const sweeping = this.#sweepIdle(signal);
         try {
             // follow the replicas of this machine's status and the placements here until stopped
             const tables = [accountObject.machine.table, placement.table];
@@ -1554,7 +1553,7 @@ export class Machine implements AsyncDisposable {
         // stop the spaces however serving ended, then the machine's partition
         finally {
             try {
-                await this.#stopServing(tunnel, announced, sweeping);
+                await this.#stopServing(tunnel, announced);
             } finally {
                 await partition?.[Symbol.asyncDispose]();
             }
@@ -1715,7 +1714,6 @@ export class Machine implements AsyncDisposable {
     async #stopServing(
         tunnel: AsyncDisposable | undefined,
         announced: Promise<void>,
-        sweeping: Promise<void>,
     ): Promise<void> {
         // drain the machine, then close the tunnel its spaces answered through
         try {
@@ -1723,7 +1721,6 @@ export class Machine implements AsyncDisposable {
         } finally {
             await tunnel?.[Symbol.asyncDispose]();
             await announced;
-            await sweeping;
             this.health.set("stopped", "it stopped serving");
         }
     }
@@ -1745,28 +1742,6 @@ export class Machine implements AsyncDisposable {
     async #closeSpaces(): Promise<void> {
         await this.alarm.stop();
         await this.partitions.closeAll();
-    }
-
-    /** Periodically evict idle on-demand spaces until serving stops. */
-    async #sweepIdle(signal: AbortSignal): Promise<void> {
-        // skip sweeping under eager policy
-        const { policy } = this.partitions;
-        if (policy.kind !== "on-demand") {
-            return;
-        }
-        const interval = Math.max(1_000, Math.floor(policy.idleMilliseconds / 2));
-        while (!signal.aborted) {
-            // wait one sweep interval, then evict idle spaces while up
-            try {
-                await this.clock.sleep(interval, signal);
-            } catch {
-                return;
-            }
-            if (signal.aborted || this.health.status !== "up") {
-                continue;
-            }
-            await this.partitions.sweepIdle().catch((error: unknown) => this.#capture(error));
-        }
     }
 
     /** Announce what this machine runs once it serves, reporting a failed announcement. */
