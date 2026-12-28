@@ -1065,6 +1065,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     #patch: schema.Schema<JsonValue> | null | undefined;
     /** The field's choices as plain data once read, null for a field without choices. */
     #choices: readonly FieldChoice[] | null | undefined;
+    /** What the field's values are once read. */
+    #valueType: ValueType | undefined;
     /** The schema of the field's values in JSON once built. */
     #json: schema.Schema | undefined;
     /** Whether a subject field accepts contributed subjects and sets. */
@@ -1231,8 +1233,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return this.#reference?.kind === "principal" ? [this.#reference.target] : undefined;
     }
 
-    /** Read what the field's values are: their kind, and what reading and taking one need. */
+    /** What the field's values are: their kind, and what reading and taking one need. */
     get valueType(): ValueType {
+        this.#valueType ??= this.#readValueType();
+
+        return this.#valueType;
+    }
+
+    /** Read what the field's values are, as declared. */
+    #readValueType(): ValueType {
         // take objects of a reference's type or types, one of the field's choices, or a number
         const { source } = this;
         const target = this.type === "reference" ? this.target?.() : undefined;
