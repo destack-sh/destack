@@ -12,6 +12,11 @@
             "locations": ["src/server/notice.ts"],
             "translation": "Puedes ver"
         },
+        "13plbcsoz635e": {
+            "source": "{$actor} needs your approval for {$title}",
+            "locations": ["src/object/approval.ts"],
+            "translation": "{$actor} necesita tu aprobación para {$title}"
+        },
         "146tpr7bs95ay": {
             "source": [
                 ".input {$count :number}",
@@ -117,11 +122,6 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Entrega"
         },
-        "1hv951tohuusc": {
-            "source": "Changes to things you follow.",
-            "locations": ["src/object/change.ts"],
-            "translation": "Cambios en lo que sigues."
-        },
         "1jbmp1vpgkgx4": {
             "source": "Unarchive",
             "context": "action",
@@ -170,6 +170,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Correo"
         },
+        "1ovofr1v962ro": {
+            "source": "An app or a person asks you to decide.",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Una app o una persona te pide que decidas."
+        },
         "1r9aqm7nxl3cz": {
             "source": "Act",
             "context": "action",
@@ -181,6 +186,12 @@
             "context": "label",
             "locations": ["src/object/thread.ts"],
             "translation": "Responder"
+        },
+        "1t7jmszbcdphy": {
+            "source": "Needs your approval",
+            "context": "title",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Necesita tu aprobación"
         },
         "1u8m9jg938dm5": {
             "source": "Someone wants access to something you share.",
@@ -262,12 +273,6 @@
             "locations": ["src/object/thread.ts"],
             "translation": "Enviar"
         },
-        "27pzk1pfk5lqw": {
-            "source": "Don't allow",
-            "context": "action",
-            "locations": ["src/object/access.ts"],
-            "translation": "No permitir"
-        },
         "295tuwbk87ggq": {
             "source": "Urgent notifications",
             "context": "title",
@@ -334,12 +339,6 @@
             "locations": ["src/object/notice.ts"],
             "translation": "hora"
         },
-        "2mcvnx54tvetb": {
-            "source": "Needs your OK",
-            "context": "title",
-            "locations": ["src/object/approval.ts"],
-            "translation": "Necesita tu visto bueno"
-        },
         "2nymegg7hvh3t": {
             "source": "Shared with you",
             "context": "title",
@@ -350,6 +349,22 @@
             "source": "Applies only to this device.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Solo se aplica a este dispositivo."
+        },
+        "2qh6joovg4drc": {
+            "source": "Do not allow",
+            "context": "action",
+            "locations": ["src/object/access.ts"],
+            "translation": "No permitir"
+        },
+        "2rvxgybx7r1hu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} approval}}",
+                "* {{{$count} approvals}}"
+            ],
+            "locations": ["src/object/approval.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} aprobación}} * {{{$count} aprobaciones}}"
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -377,11 +392,6 @@
             "locations": ["src/server/notice.ts"],
             "translation": "Puedes editar"
         },
-        "31iaxl7apyz0r": {
-            "source": "Someone needs your OK.",
-            "locations": ["src/object/approval.ts"],
-            "translation": "Alguien necesita tu visto bueno."
-        },
         "31sl1zn720dlu": {
             "source": "Scheduled summary",
             "context": "title",
@@ -407,11 +417,6 @@
             "source": "{$actor} commented on {$title}",
             "locations": ["src/object/thread.ts"],
             "translation": "{$actor} comentó en {$title}"
-        },
-        "38n3rbnkk58gt": {
-            "source": "{$actor} reacted in {$title}",
-            "locations": ["src/object/reaction.ts"],
-            "translation": "{$actor} ha reaccionado en {$title}"
         },
         "39td2dez1i2r": {
             "source": "Until you remove it",
@@ -453,21 +458,6 @@
             "source": "{$field} removed",
             "locations": ["src/server/notice.ts"],
             "translation": "{$field}: eliminado"
-        },
-        "3h6727b3ecn55": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} thing needs your OK}}",
-                "* {{{$count} things need your OK}}"
-            ],
-            "locations": ["src/object/approval.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} cosa necesita tu visto bueno}}",
-                "* {{{$count} cosas necesitan tu visto bueno}}"
-            ]
         },
         "3i2cqstda37w3": {
             "source": "reason",
@@ -590,6 +580,11 @@
             "locations": ["src/object/access.ts"],
             "translation": "Permitir"
         },
+        "au90z4eawl5f": {
+            "source": "{$actor} reacted to you in {$title}",
+            "locations": ["src/object/reaction.ts"],
+            "translation": "{$actor} ha reaccionado a lo que escribiste en {$title}"
+        },
         "ay56bf8ka9ts": {
             "source": "text",
             "context": "label",
@@ -611,6 +606,11 @@
             "source": "Someone reacts to something you wrote.",
             "locations": ["src/object/reaction.ts"],
             "translation": "Alguien reacciona a algo que has escrito."
+        },
+        "eymkinrx60ry": {
+            "source": "Someone edits something you follow.",
+            "locations": ["src/object/change.ts"],
+            "translation": "Alguien edita algo que sigues."
         },
         "gqe7kkv266me": {
             "source": [
@@ -648,11 +648,6 @@
             "source": "{$actor} mentioned you in {$title}",
             "locations": ["src/object/mention.ts"],
             "translation": "{$actor} te mencionó en {$title}"
-        },
-        "u31lcncm8npt": {
-            "source": "{$actor} needs your OK for {$title}",
-            "locations": ["src/object/approval.ts"],
-            "translation": "{$actor} necesita tu visto bueno para {$title}"
         },
         "w027yep9y2wp": {
             "source": "Declare notifications, notify recipients, watch objects and deliver them as messages.",

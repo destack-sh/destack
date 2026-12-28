@@ -46,7 +46,9 @@ test("ask for an approval in the inbox until it is approved", async () => {
             row.reason,
             row.actions.map((action) => action.title),
         ]),
-    ).toEqual([[fixture.subject("bob"), "alice needs your OK for Plan", "", "requested", []]]);
+    ).toEqual([
+        [fixture.subject("bob"), "alice needs your approval for Plan", "", "requested", []],
+    ]);
 
     // approve it, which withdraws the notice
     await fixture.call(
@@ -210,7 +212,7 @@ test("ask the managers for access, and grant it once approved", async () => {
     ).toEqual([
         [
             fixture.space.owner.subject,
-            "alice needs your OK for Publish the plan",
+            "alice needs your approval for Publish the plan",
             `See drafts · Change drafts until ${time} · Until you remove it`,
             grantRequest.name,
         ],

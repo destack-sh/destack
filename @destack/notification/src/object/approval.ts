@@ -5,12 +5,12 @@ import { defineNotification } from "../declare/notification.ts";
 /** Someone asks for the recipient's approval, until one of the asked decides. */
 export const approvals = defineNotification({
     name: "approval",
-    title: t.context("title")`Needs your OK`,
-    description: t`Someone needs your OK.`,
+    title: t.context("title")`Needs your approval`,
+    description: t`An app or a person asks you to decide.`,
     icon: "stamp",
     interruption: "active",
-    content: { title: t`${argument("actor")} needs your OK for ${argument("title")}` },
-    summary: t`${plural(argument("count"), { one: "# thing needs your OK", other: "# things need your OK" })}`,
+    content: { title: t`${argument("actor")} needs your approval for ${argument("title")}` },
+    summary: t`${plural(argument("count"), { one: "# approval", other: "# approvals" })}`,
     while: {
         object: "any",
         rows: { object: approval, where: { state: "requested" } },

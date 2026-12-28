@@ -5,7 +5,7 @@ import { defineNotification } from "../declare/notification.ts";
 export const change = defineNotification({
     name: "change",
     title: t.context("title")`Changes`,
-    description: t`Changes to things you follow.`,
+    description: t`Someone edits something you follow.`,
     icon: "pencil",
     interruption: "passive",
     content: {

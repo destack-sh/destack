@@ -81,12 +81,30 @@ test("tell a comment's author who reacts to it", async () => {
     const carol = Mention.link(actors.carol, "carol@example.test");
     const dave = Mention.link(actors.dave, "dave@example.test");
     expect([first, again, second]).toEqual([
-        [["bob", `${carol} reacted in ${page}`, "Ship it?", { emoji: "🎉" }, 1, party.createdAt]],
-        [["bob", `${carol} reacted in ${page}`, "Ship it?", { emoji: "🎉" }, 1, party.createdAt]],
         [
             [
                 "bob",
-                `${dave} and 1 other reacted in ${page}`,
+                `${carol} reacted to you in ${page}`,
+                "Ship it?",
+                { emoji: "🎉" },
+                1,
+                party.createdAt,
+            ],
+        ],
+        [
+            [
+                "bob",
+                `${carol} reacted to you in ${page}`,
+                "Ship it?",
+                { emoji: "🎉" },
+                1,
+                party.createdAt,
+            ],
+        ],
+        [
+            [
+                "bob",
+                `${dave} and 1 other reacted to you in ${page}`,
                 "Ship it?",
                 { emoji: "🚀" },
                 2,
@@ -101,7 +119,16 @@ test("tell a comment's author who reacts to it", async () => {
     await undo("carol", party.id);
     await undo("carol", heart.id);
     expect([left, await told()]).toEqual([
-        [["bob", `${carol} reacted in ${page}`, "Ship it?", { emoji: "🎉" }, 1, rocket.createdAt]],
+        [
+            [
+                "bob",
+                `${carol} reacted to you in ${page}`,
+                "Ship it?",
+                { emoji: "🎉" },
+                1,
+                rocket.createdAt,
+            ],
+        ],
         [],
     ]);
 });

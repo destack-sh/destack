@@ -14,7 +14,7 @@ export const approveAccess = defineAction({
 /** Refuse the selected requests for access. */
 export const rejectAccess = defineAction({
     name: "accessRequest.reject",
-    title: t.context("action")`Don't allow`,
+    title: t.context("action")`Do not allow`,
     icon: "x",
     input: { requests: selected(accessRequest) },
     call: ({ requests }) => requests.prepare("reject", {}),

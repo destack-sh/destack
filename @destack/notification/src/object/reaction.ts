@@ -9,7 +9,7 @@ export const reactions = defineNotification({
     description: t`Someone reacts to something you wrote.`,
     icon: "smile",
     interruption: "silent",
-    content: { title: t`${argument("actor")} reacted in ${argument("title")}` },
+    content: { title: t`${argument("actor")} reacted to you in ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# reaction", other: "# reactions" })}`,
     while: {
         object: "any",
