@@ -38,7 +38,7 @@ import {
     ids,
 } from "@destack/machine/test";
 import { type Subject, Scope } from "@destack/sync";
-import { LocalGitStorage } from "@destack/git/local";
+import { GitStorage } from "@destack/git/host";
 import { TEST_COMMIT } from "./release.ts";
 import { packageObject, Release } from "@destack/registry/object";
 import forgePackage from "../package.ts";
@@ -382,9 +382,9 @@ export class TestForge {
     /** Open the store of builds and npm archives in the forge home's blobs. */
     async store(): Promise<BuildStore> {
         // open the store as the forge's server does
-        const { volume } = await this.home.space;
+        const { blobs } = await this.home.space;
 
-        return Forge.openStore({ blobs: volume.blobs, environment: this.environment });
+        return Forge.openStore({ blobs, environment: this.environment });
     }
 
     /** Sign a person in at the universe, such as a stranger to the account. */
@@ -512,7 +512,7 @@ export class TestForge {
     }
 
     /** Open the forge's platform repositories as its bound Git storage keeps them. */
-    async storage(): Promise<LocalGitStorage> {
+    async storage(): Promise<GitStorage> {
         // take the target its revisions bind the repository storage to
         const revisions = await this.home.database
             .snapshot()
@@ -524,7 +524,7 @@ export class TestForge {
             "the forge's Git storage binding",
         ).target;
 
-        return new LocalGitStorage(join(this.home.resources, target), this.home.environment);
+        return new GitStorage(join(this.home.resources, target), this.home.environment);
     }
 
     /** Look up the universe's names, such as the claims of packages' identities. */
