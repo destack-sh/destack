@@ -116,6 +116,7 @@ export const transfer = defineObject(
         /** Cancel the transfer as its source machine or one who may create transfers. */
         cancel: method.mutation({
             title: t.context("action")`Cancel`,
+            icon: "circle-x",
             success: t`${argument("objects")} canceled`,
             failure: t`Could not cancel ${argument("objects")}`,
             permission: "write",

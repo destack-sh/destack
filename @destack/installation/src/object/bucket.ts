@@ -25,24 +25,28 @@ export const bucket = defineObject(
         // read files, and presign their transfers
         files: method.query({
             title: t.context("action")`List files`,
+            isHidden: true,
             permission: "read",
             input: FileInput.files,
             output: FilePage,
         }),
         file: method.query({
             title: t.context("action")`Read file`,
+            isHidden: true,
             permission: "read",
             input: FileInput.file,
             output: FileMetadata.nullable(),
         }),
         open: method.query({
             title: t.context("action")`Open`,
+            isHidden: true,
             permission: "read",
             input: FileInput.open,
             output: Lease,
         }),
         uploadPart: method.query({
             title: t.context("action")`Upload part`,
+            isHidden: true,
             permission: "write",
             input: FileInput.uploadPart,
             output: Lease,

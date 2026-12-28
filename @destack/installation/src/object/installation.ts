@@ -86,7 +86,7 @@ import { InstallationRevision, installationRevision, Resolution } from "./revisi
 import { Database } from "./database.ts";
 import { MAIN_DATABASE } from "../declare/definition.ts";
 import { argument, Message, plural, t } from "@destack/locale";
-import { IconName } from "@destack/icon";
+import { CatalogIconName, type IconName } from "@destack/icon";
 import { Hue } from "@destack/style";
 
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
@@ -124,6 +124,10 @@ const installationView = schema.object({
     package: schema.string().min(1),
     /** The installed package's title for launchers, absent for a package without one. */
     title: Message.exactOptional(),
+    /** The package's icon, absent for one of its own. */
+    icon: CatalogIconName.exactOptional(),
+    /** The package's color, absent for a build without a package's description. */
+    color: Hue.exactOptional(),
     /** The view as the build's output mounts it. */
     description: ViewDescription,
     /** The location within the view. */
@@ -194,6 +198,8 @@ export const InstallationView = Object.assign(installationView, {
             package: opened.package,
             packageId: found.packageId,
             ...(opened.title === undefined ? {} : { title: opened.title }),
+            ...(opened.icon === undefined ? {} : { icon: opened.icon }),
+            ...(opened.color === undefined ? {} : { color: opened.color }),
             space: view.space,
             permissions: opened.permissions,
         };
@@ -630,6 +636,7 @@ export const installation = defineObject(
         /** Read the plan awaiting approval and its digest, null when none waits. */
         plan: method.query({
             title: t.context("action")`Plan`,
+            isHidden: true,
             permission: "read",
             output: InstallationPlan.nullable(),
         }),
@@ -637,6 +644,7 @@ export const installation = defineObject(
         /** Target the revision of what the installation follows and apply what its plan allows. */
         reconcile: method.mutation({
             title: t.context("action")`Reconcile`,
+            isHidden: true,
             success: t`Setup of ${argument("objects")} started again`,
             failure: t`Could not start the setup of ${argument("objects")} again`,
             permission: "apply",
@@ -702,6 +710,7 @@ export const installation = defineObject(
         /** Read the build and view a client opens at a location, in the opening person's home. */
         open: method.query({
             title: t.context("action")`Open`,
+            isHidden: true,
             permission: "open",
             isAudited: true,
             input: schema.object({
