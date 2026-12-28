@@ -312,6 +312,8 @@ export class DeviceReplica<
     #connectionRefusal = new FollowRefusal();
     /** The wait for the verified caller and the caller's access rows. */
     #accessWait: Promise<void> | undefined;
+    /** The follower name following this scope's access rows, set once. */
+    #accessFollower: string | undefined;
     /** The open followed queries. */
     readonly #subscriptions = new Set<StorageFollow>();
     /** The unfollows of closed queries still under way. */
@@ -1028,11 +1030,15 @@ export class DeviceReplica<
         return client as DeviceClient<Objects>;
     }
 
-    /** Follow the scope's access rows, a shape of no queries, when the client replicates any. */
+    /** Follow the scope's access rows once when the client replicates any objects. */
     async #followAccess(): Promise<void> {
-        if (this.$objects.value.some((type) => type.storage !== "local")) {
+        if (
+            this.#accessFollower === undefined &&
+            this.$objects.value.some((type) => type.storage !== "local")
+        ) {
             const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
             await this.$store.follow(follower, [{ scope: this.$scope, queries: [] }]);
+            this.#accessFollower = follower;
         }
     }
 
