@@ -8,6 +8,7 @@ import {
     type SettingValue,
 } from "@destack/setting/object";
 import { Table } from "@destack/db";
+import type { ObjectConnection } from "@destack/object/client";
 import {
     type Command,
     type CommandCall,
@@ -18,7 +19,7 @@ import {
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "../terminal/index.ts";
 
-import type { DiscoveryType } from "./type.ts";
+import { DiscoveryEntry } from "./discovery.ts";
 import { CliError } from "../error/index.ts";
 
 /** The scopes of `--scope`. */
@@ -70,8 +71,8 @@ class SettingScope {
         return new SettingScope(name);
     }
 
-    /** Find the settings noun storing the scope's values: the universe's or the space's. */
-    async noun(context: CommandContext): Promise<DiscoveryType> {
+    /** Connect to the store of the scope's values: the universe for a person, else the space. */
+    async #connect(context: CommandContext): Promise<ObjectConnection> {
         // refuse the device, whose values are its local objects
         if (this.name === "device") {
             throw CliError.of(
@@ -80,24 +81,22 @@ class SettingScope {
             );
         }
 
-        // take the settings of the space's store for a space, else the universe's
-        const store = this.name === "space" ? "space" : "universe";
-        const { packageId, type } = setting.typeReference;
-        const found = (await context.discovery()).entries.find(
-            (noun) =>
-                noun.store === store &&
-                noun.entry.packageId === packageId &&
-                noun.entry.type === type,
-        );
-        if (found === undefined) {
-            throw CliError.of(
-                "SPACE_REQUIRED",
-                `space is required: missing settings here, so pick a space with --space`,
-                { data: { next: "destack switch" } },
-            );
-        }
+        // take the person signed in, else the space the command line acts in
+        const isPerson = this.name === "account";
+        const scope = isPerson
+            ? (await context.session()).credential.userId
+            : (await context.locate()).placement.space;
 
-        return found.open(context);
+        // connect to the scope's settings
+        const { packageId } = setting.typeReference;
+        const settings = { packageId, installation: null };
+
+        return await DiscoveryEntry.connect(
+            context,
+            isPerson ? "universe" : "space",
+            settings,
+            scope,
+        );
     }
 
     /** Read the value of a setting at the scope, without overrides. */
@@ -115,7 +114,7 @@ class SettingScope {
         }
 
         // list the scope's values, refusing two values of one setting
-        const remote = await (await this.noun(context)).client(context);
+        const remote = await this.#connect(context);
         const unscoped = { package: { isNull: true }, space: { isNull: true } };
         const where = { ...declared.reference, ...unscoped, installation: { isNull: true } };
         const [only, other] = await remote.list(setting, { where, limit: 2 });
@@ -146,7 +145,7 @@ class SettingScope {
         }
         // write the scope's value
         else {
-            const remote = await (await this.noun(context)).client(context);
+            const remote = await this.#connect(context);
             await remote.run(setting, "set", declared.write(value, {}));
         }
     }
@@ -165,7 +164,7 @@ class SettingScope {
             const settings = await context.objects({ deviceSetting }, stack);
             await settings.deviceSetting.delete({ id: current.id });
         } else {
-            const remote = await (await this.noun(context)).client(context);
+            const remote = await this.#connect(context);
             await remote.run(setting, "delete", { id: current.id, revision: current.revision });
         }
     }

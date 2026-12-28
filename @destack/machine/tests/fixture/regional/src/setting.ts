@@ -20,3 +20,13 @@ export const region = defineSetting({
     apply: "restart",
     required: true,
 });
+
+/** The length units a person reads the region in. */
+export const units = defineSetting({
+    name: "units",
+    group: serving,
+    title: t`Units`,
+    schema: schema.enum(["metric", "imperial"]),
+    default: "metric",
+    scope: "user",
+});
