@@ -5,7 +5,7 @@ import { Simulation } from "@destack/environment/simulation";
 import { Buffer } from "node:buffer";
 import { Readable } from "node:stream";
 import { S3Client } from "@aws-sdk/client-s3";
-import { LocalBucket } from "../../bun/index.ts";
+import { LocalBucket } from "../../file/index.ts";
 import { S3Server } from "../server.ts";
 import { testSimulation } from "@destack/test/world";
 

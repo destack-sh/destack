@@ -1,6 +1,6 @@
 # @destack/bucket
 
-Store files in buckets on local disk, Cloudflare R2 or any S3 endpoint.
+Store files in buckets on local disk or any S3 endpoint.
 
 ## Overview
 
@@ -248,11 +248,11 @@ export interface MultipartUpload {
 
 ### Backends
 
-Every backend is a `Bucket`, so the same code runs on a computer, on Cloudflare and in tests.
+Every backend is a `Bucket`, so the same code runs on a computer, on a server and in tests.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
-import { LocalBucket } from "@destack/bucket/bun";
+import { LocalBucket } from "@destack/bucket/file";
 
 // store a space's files in a directory
 export const bucket = await LocalBucket.open(
@@ -264,13 +264,12 @@ export const bucket = await LocalBucket.open(
 
 `LocalBucket.open` creates the bucket on first use, and `LocalBucket` also takes the S3 verbs of `S3Server`.
 
-| Backend                                               | Entry                        | Where the files are                              |
-| ----------------------------------------------------- | ---------------------------- | ------------------------------------------------ |
-| `LocalBucket.open(directory, scope, environment)`     | `@destack/bucket/bun`        | a directory, with a SQLite catalogue             |
-| `new R2Bucket(binding)`                               | `@destack/bucket/cloudflare` | an R2 binding                                    |
-| `S3Client.of({ location, credentials }, environment)` | `@destack/bucket/s3`         | a bucket at an S3 endpoint, with signed requests |
-| `new S3Client(url, fetch, environment)`               | `@destack/bucket/s3`         | a bucket's URL, with requests through a fetch    |
-| `new MemoryBucket(environment)`                       | `@destack/bucket`            | memory, without multipart uploads                |
+| Backend                                               | Entry                  | Where the files are                              |
+| ----------------------------------------------------- | ---------------------- | ------------------------------------------------ |
+| `LocalBucket.open(directory, scope, environment)`     | `@destack/bucket/file` | a directory, with a SQLite catalogue             |
+| `S3Client.of({ location, credentials }, environment)` | `@destack/bucket/s3`   | a bucket at an S3 endpoint, with signed requests |
+| `new S3Client(url, fetch, environment)`               | `@destack/bucket/s3`   | a bucket's URL, with requests through a fetch    |
+| `new MemoryBucket(environment)`                       | `@destack/bucket`      | memory, without multipart uploads                |
 
 ### Servers
 

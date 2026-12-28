@@ -15,8 +15,7 @@ import {
     exerciseGroups,
     exerciseMarkers,
 } from "../../tests/scenario/bucket.ts";
-import { runR2 } from "../../tests/cloudflare/local.ts";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { part, upload } from "../catalogue/stack/db.ts";
 import { CatalogueStorage } from "../catalogue/storage.ts";
 import { UPLOAD_RETENTION } from "../catalogue/multipart.ts";
@@ -602,17 +601,12 @@ const cases = [
     { name: "paginate past a folder marker key equal to the prefix", run: exerciseMarkers },
 ];
 
-test.each(cases)("$name through local and R2 buckets", async ({ run }) => {
+test.each(cases)("$name through local buckets", async ({ run }) => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-");
     await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
     await run(local);
-    await runR2(run.name);
-});
-
-test("count R2 operations", async () => {
-    await runR2("exerciseOperations");
 });
 
 test("resume multipart uploads", async () => {
@@ -921,5 +915,4 @@ test("publish identical files", async () => {
     const directory = await world.files.makeTemporaryDirectory("multipart-");
     await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
     await exerciseMultipart(local);
-    await runR2("exerciseMultipart");
 });

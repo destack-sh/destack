@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, join } from "node:path";
 import { BlobStore } from "@destack/db/database";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import type { SqliteDatabase } from "@destack/db/sqlite";
 import type { Environment, FileLock, FileSystem } from "@destack/environment";
 import { present } from "@destack/schema";

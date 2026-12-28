@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { expect, test, refusal } from "@destack/test";
 import { type Bucket, BucketFile } from "../bucket/index.ts";
 import { BucketError } from "../error/index.ts";
-import { LocalBucket } from "../bun/index.ts";
+import { LocalBucket } from "../file/index.ts";
 import { S3Client } from "./client.ts";
 import { S3Server } from "./server.ts";
 

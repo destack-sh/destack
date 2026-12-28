@@ -3,14 +3,8 @@
     "id": "package-01a0c80b-614e-73a0-82d0-e8fa51e85a5b",
     "role": "library",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
-    "entrypoints": [
-        "src/bun/test/open.ts",
-        "src/s3/test/worker.ts",
-        "tests/cloudflare/run.ts",
-        "tests/cloudflare/scenario.ts",
-        "tests/cloudflare/worker.ts"
-    ],
+    "runtimes": ["browser", "bun"],
+    "entrypoints": ["src/file/test/open.ts", "src/s3/test/worker.ts"],
     "check": {
         "expect": [
             {
@@ -25,23 +19,19 @@
             "runtimes": ["bun"],
             "internal": true
         },
-        "./bun": {
+        "./file": {
             "runtimes": ["bun"],
             "internal": true
         },
-        "./cloudflare": {
-            "runtimes": ["workerd"],
-            "internal": true
-        },
         "./s3": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./blob": {
-            "runtimes": ["bun", "workerd"]
+            "runtimes": ["bun"]
         },
         "./provider": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         }
     },

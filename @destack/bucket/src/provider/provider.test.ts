@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { ResourceId } from "@destack/resource";
 import { nth, schema, present } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
-import { LocalBucketHost } from "../bun/index.ts";
+import { LocalBucketHost } from "../file/index.ts";
 import { segment } from "../catalogue/stack/index.ts";
 import { bucketProvider } from "./provider.ts";
 

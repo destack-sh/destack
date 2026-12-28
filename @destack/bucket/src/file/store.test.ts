@@ -6,7 +6,6 @@ import { gathered } from "@destack/db/database";
 import type { BlobPlacement } from "@destack/resource";
 import { LocalBlobStorage } from "./store.ts";
 import { exerciseBlobStorage } from "../../tests/scenario/store.ts";
-import { runR2 } from "../../tests/cloudflare/local.ts";
 import { LocalBucket } from "./index.ts";
 import { BucketBlobStorage } from "../blob/index.ts";
 
@@ -190,7 +189,6 @@ test("store under prefixes", async () => {
     const directory = await world.files.makeTemporaryDirectory("store-");
     await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
     await exerciseBlobStorage(local, world);
-    await runR2("exerciseBlobStorage");
 });
 
 test("lock packs below their class's prefix", async () => {
