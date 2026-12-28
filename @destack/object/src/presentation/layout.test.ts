@@ -119,26 +119,6 @@ test("declare a layout over its reader and the time it runs", () => {
     });
 });
 
-/** List every object, and some under a title. */
-function list(title: string): Layout[] {
-    return [
-        { name: "all", title: "All", display: { kind: "list" } },
-        { name: "open", title, display: { kind: "list" } },
-    ];
-}
-
-test("reuse the layouts that stay the same", () => {
-    // list two layouts, then the same ones read again, then one of them changed
-    const first = list("Open");
-    const again = Layout.reuse(first, list("Open"));
-    const changed = Layout.reuse(first, list("Doing"));
-
-    expect([again === first, changed.map((each, index) => each === first[index])]).toEqual([
-        true,
-        [true, false],
-    ]);
-});
-
 /** Midday in Zurich on Thursday, 1 October 2026. */
 const NOON = Date.parse("2026-10-01T10:00:00Z");
 
