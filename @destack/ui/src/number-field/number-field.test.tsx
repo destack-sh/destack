@@ -5,7 +5,12 @@ import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { flush, LocaleContext } from "@destack/view";
 import { render } from "@destack/view/test";
-import { NumberField, type NumberFieldProperties } from "./index.ts";
+import {
+    NumberField,
+    NumberFieldInput,
+    NumberFieldPrefix,
+    type NumberFieldProperties,
+} from "./index.ts";
 
 /** Draw a number field, recording what it gives. */
 function draw(properties: NumberFieldProperties, tag = "en") {
@@ -220,4 +225,85 @@ test("convert units on input", () => {
 
     // the unit changes once, before the number, the sum written in its unit and vw read as no number
     expect([order, shown]).toEqual([["unit rem", "value 24"], "24rem"]);
+});
+
+/** Drag the mark of a number field by distances in pixels. */
+function dragBy(properties: NumberFieldProperties, distances: readonly number[]) {
+    // press the mark
+    const { container } = render(() => (
+        <NumberField {...properties}>
+            <NumberFieldPrefix label="X">X</NumberFieldPrefix>
+            <NumberFieldInput />
+        </NumberField>
+    ));
+    const input = present(container.querySelector<HTMLInputElement>("input[type=text]"), "input");
+    const mark = present(container.querySelector("[role=presentation]"), "the mark");
+    let clientX = 0;
+    const send = (type: string) => {
+        const options = { pointerId: 1, button: 0, clientX, bubbles: true, cancelable: true };
+        mark.dispatchEvent(new PointerEvent(type, options));
+        flush();
+
+        return input.value;
+    };
+    send("pointerdown");
+
+    // read the field after each move
+    const moved = distances.map((distance) => {
+        clientX += distance;
+
+        return send("pointermove");
+    });
+
+    return { moved, released: send("pointerup") };
+}
+
+test("drag from the shown number during a write", () => {
+    // collect the writes of an owner without an answer
+    const written: number[] = [];
+    const drag = dragBy(
+        {
+            required: true,
+            value: 10,
+            onValueChange: (value) => {
+                written.push(value);
+
+                return new Promise(() => {});
+            },
+        },
+        [4, 6, 6, -2],
+    );
+
+    expect({ ...drag, written }).toEqual({
+        moved: ["12", "15", "18", "17"],
+        released: "17",
+        written: [12, 15, 18, 17],
+    });
+});
+
+test("set a previewed number once at the end of a drag", () => {
+    // collect the previews and the writes
+    const shown: (number | undefined)[] = [];
+    const written: number[] = [];
+    const drag = dragBy(
+        {
+            required: true,
+            value: 10,
+            max: 14,
+            onHighlightChange: (value) => void shown.push(value),
+            onValueChange: (value) => {
+                written.push(value);
+
+                return new Promise(() => {});
+            },
+        },
+        [4, 6, -2],
+    );
+
+    expect({ ...drag, shown, written }).toEqual({
+        moved: ["12", "14", "13"],
+        released: "13",
+        shown: [12, 14, 13, undefined],
+        written: [13],
+    });
 });

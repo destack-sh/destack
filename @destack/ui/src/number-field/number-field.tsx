@@ -117,6 +117,7 @@ const OPTIONS = [
     "defaultValue",
     "onValueChange",
     "onValueCommitted",
+    "onHighlightChange",
     "min",
     "max",
     "step",
@@ -423,14 +424,14 @@ export function NumberFieldScrubArea(
             keys: [],
             distance: SCRUB_DISTANCE,
             onMoveStart: () => (left = 0),
-            onMoveEnd: () => state.finish(),
+            onMoveEnd: () => state.drop(),
             onMove: (event) => {
                 left += event.deltaX;
                 const steps = Math.trunc(left / SCRUB_DISTANCE);
                 if (steps !== 0) {
                     left -= steps * SCRUB_DISTANCE;
                     const amount = event.shiftKey ? "large" : event.altKey ? "small" : "step";
-                    state.step(steps > 0 ? 1 : -1, amount, Math.abs(steps));
+                    state.drag(steps > 0 ? 1 : -1, amount, Math.abs(steps));
                     flush();
                 }
             },

@@ -42,6 +42,8 @@ export type NumberFieldOptions = {
     readonly allowOutOfRange?: boolean;
     /** Whether the wheel steps while the field has the focus. */
     readonly allowWheelScrub?: boolean;
+    /** Preview the dragged number, undefined at the end of the drag. */
+    readonly onHighlightChange?: ((value: number | undefined) => void) | undefined;
     /** How the number is written. */
     readonly format?: NumberFormat | undefined;
     /** The units the number may be in, the first one written bare, such as `["px", "rem", "%"]`. */
@@ -75,17 +77,17 @@ export type NumberFieldOptions = {
           /** Whether the field needs a number, keeping the last one where a person types none. */
           readonly required: true;
           /** Handle the number changing, as a person types it too. */
-          readonly onValueChange?: (value: number) => void;
+          readonly onValueChange?: (value: number) => unknown;
           /** Handle the number a person settles on, as the field loses the focus. */
-          readonly onValueCommitted?: (value: number) => void;
+          readonly onValueCommitted?: (value: number) => unknown;
       }
     | {
           /** Whether the field needs a number. */
           readonly required?: false | undefined;
           /** Handle the number changing, none while a person types none. */
-          readonly onValueChange?: (value: number | undefined) => void;
+          readonly onValueChange?: (value: number | undefined) => unknown;
           /** Handle the number a person settles on, as the field loses the focus. */
-          readonly onValueCommitted?: (value: number | undefined) => void;
+          readonly onValueCommitted?: (value: number | undefined) => unknown;
       }
 );
 
@@ -97,12 +99,18 @@ export class NumberFieldState {
     readonly field: FieldState | null;
     /** The number, undefined while none is entered. */
     readonly value: Accessor<number | undefined>;
+    /** The dragged number, undefined outside a drag. */
+    readonly #dragged: Accessor<number | undefined>;
+    /** Replace the dragged number. */
+    readonly #setDragged: Setter<number | undefined>;
     /** Replace the number and tell the change handler. */
     readonly #setValue: (value: number | undefined) => void;
     /** The number's unit, the controlled one or the field's own, none for a field without units. */
     readonly unit: Accessor<string | undefined>;
     /** Replace the unit and tell the unit handler. */
     readonly #setUnit: (unit: string | undefined) => void;
+    /** Whether the current step is a drag. */
+    #isDragging = false;
     /** The text a person types, undefined while the number is written. */
     readonly #text: Accessor<string | undefined>;
     /** Replace the text a person types. */
@@ -130,8 +138,15 @@ export class NumberFieldState {
             defaultValue: untrack(() => options.defaultValue),
             onChange: (next) => notify(options, "onValueChange", next),
         });
-        this.value = value;
         this.#setValue = setValue;
+
+        // show the dragged number over the value
+        const [dragged, setDragged] = createSignal<number | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        this.#dragged = dragged;
+        this.#setDragged = setDragged;
+        this.value = () => dragged() ?? value();
 
         // follow the controlled unit or the field's own, the first of the units at first
         const [unit, setUnit] = createControllableSignal<string | undefined>({
@@ -336,6 +351,27 @@ export class NumberFieldState {
         this.#take(this.#clamp(precise(next, [current ?? 0, by, min ?? 0])));
     }
 
+    /** Drag the number by some steps. */
+    drag(direction: 1 | -1, size: NumberFieldStep, times: number): void {
+        // step from the shown number
+        this.#isDragging = true;
+        this.step(direction, size, times);
+        this.#isDragging = false;
+    }
+
+    /** Set the dragged number. */
+    drop(): void {
+        // set a previewed number
+        const dragged = this.#dragged();
+        const { onHighlightChange } = this.options;
+        if (dragged !== undefined && onHighlightChange !== undefined) {
+            this.#setValue(dragged);
+            onHighlightChange(undefined);
+        }
+        this.#setDragged(undefined);
+        this.finish();
+    }
+
     /** Tell that a person settled on the number. */
     finish(): void {
         notify(this.options, "onValueCommitted", this.value());
@@ -408,27 +444,35 @@ export class NumberFieldState {
     #change(value: number | undefined): void {
         // keep the last number of a field that needs one
         const isKept = value === undefined && this.options.required === true;
-        if (value !== this.value() && !isKept) {
+        if (value === this.value() || isKept) {
+            return;
+        }
+
+        // show a dragged number
+        if (this.#isDragging) {
+            this.#setDragged(value);
+        }
+        if (this.#isDragging && this.options.onHighlightChange !== undefined) {
+            this.options.onHighlightChange(value);
+        }
+        // set the number
+        else {
             this.#setValue(value);
         }
     }
 }
 
-/** Notify a handler of the number, none only to a field that takes none. */
+/** Call a handler with the number and return its write. */
 function notify(
     options: NumberFieldOptions,
     handler: "onValueChange" | "onValueCommitted",
     value: number | undefined,
-): void {
-    // give a field that needs a number only numbers
-    if (options.required === true) {
-        if (value !== undefined) {
-            options[handler]?.(value);
-        }
-    }
-    // give others none too
-    else {
-        options[handler]?.(value);
+): unknown {
+    // skip an empty value of a required field
+    if (options.required !== true) {
+        return options[handler]?.(value);
+    } else {
+        return value === undefined ? undefined : options[handler]?.(value);
     }
 }
 
