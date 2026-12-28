@@ -167,6 +167,11 @@
             "locations": ["src/object/deployment.ts", "src/object/installation.ts"],
             "translation": "status"
         },
+        "1y7tsynsmm699": {
+            "source": "Add, update and remove apps in this space",
+            "locations": ["src/package.ts"],
+            "translation": "Apps in deze ruimte toevoegen, bijwerken en verwijderen"
+        },
         "1z7nkampdhvyw": {
             "source": "current",
             "context": "label",
@@ -275,11 +280,6 @@
             "locations": ["src/object/deployment.ts", "src/object/revision.ts"],
             "translation": "release"
         },
-        "2nvriyx60l65b": {
-            "source": "Install, update and uninstall apps in this space",
-            "locations": ["src/package.ts"],
-            "translation": "Apps in deze space installeren, bijwerken en deïnstalleren"
-        },
         "2o0tyjwb05i4t": {
             "source": "This app has no version yet.",
             "locations": ["src/object/installation.ts"],
@@ -288,7 +288,7 @@
         "2oeb6r5ruy6": {
             "source": "Install apps in a space with their dependencies, and apply their resources, bindings and deployments.",
             "locations": ["src/package.ts"],
-            "translation": "Installeer apps in een space met hun afhankelijkheden en pas hun resources, bindingen en deployments toe."
+            "translation": "Installeer apps in een ruimte met hun afhankelijkheden en pas hun resources, bindingen en deployments toe."
         },
         "2oy8fyg3032ec": {
             "source": "name",
@@ -376,10 +376,16 @@
             "locations": ["src/object/installation.ts"],
             "translation": "updates"
         },
+        "35cppzm8nblh9": {
+            "source": "data after removal",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "gegevens na verwijdering"
+        },
         "35k1u4want4dg": {
             "source": "Every space has a Home.",
             "locations": ["src/error/error.ts"],
-            "translation": "Elke space heeft een Home."
+            "translation": "Elke ruimte heeft een Home."
         },
         "36ivjcil32ey6": {
             "source": "This version is not published yet.",
@@ -501,12 +507,6 @@
             "context": "label",
             "locations": ["src/object/deployment.ts"],
             "translation": "runtime"
-        },
-        "8175ah828jsq": {
-            "source": "data on uninstall",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "gegevens bij deïnstalleren"
         },
         "8nbvzknb5kmy": {
             "source": "Plan",

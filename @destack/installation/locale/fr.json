@@ -167,6 +167,11 @@
             "locations": ["src/object/deployment.ts", "src/object/installation.ts"],
             "translation": "statut"
         },
+        "1y7tsynsmm699": {
+            "source": "Add, update and remove apps in this space",
+            "locations": ["src/package.ts"],
+            "translation": "Ajouter, mettre à jour et supprimer des apps dans cet espace"
+        },
         "1z7nkampdhvyw": {
             "source": "current",
             "context": "label",
@@ -275,11 +280,6 @@
             "locations": ["src/object/deployment.ts", "src/object/revision.ts"],
             "translation": "version"
         },
-        "2nvriyx60l65b": {
-            "source": "Install, update and uninstall apps in this space",
-            "locations": ["src/package.ts"],
-            "translation": "Installer, mettre à jour et désinstaller des apps dans cet espace"
-        },
         "2o0tyjwb05i4t": {
             "source": "This app has no version yet.",
             "locations": ["src/object/installation.ts"],
@@ -375,6 +375,12 @@
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "mises à jour"
+        },
+        "35cppzm8nblh9": {
+            "source": "data after removal",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "données après la suppression"
         },
         "35k1u4want4dg": {
             "source": "Every space has a Home.",
@@ -501,12 +507,6 @@
             "context": "label",
             "locations": ["src/object/deployment.ts"],
             "translation": "environnement d’exécution"
-        },
-        "8175ah828jsq": {
-            "source": "data on uninstall",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "données à la désinstallation"
         },
         "8nbvzknb5kmy": {
             "source": "Plan",

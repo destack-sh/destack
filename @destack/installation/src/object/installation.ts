@@ -393,7 +393,7 @@ export const installation = defineObject(
             reclaim: field
                 .enum(["retain", "delete"])
                 .default("retain")
-                .labeled(t.context("label")`data on uninstall`),
+                .labeled(t.context("label")`data after removal`),
             /** The installation of its space it is browsable below, absent at the top. */
             parent: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
