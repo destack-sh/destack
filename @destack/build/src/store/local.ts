@@ -1146,7 +1146,9 @@ export class LocalBuildStore
     }
 
     /** Forget deleted directories' roots, collect, then delete deleted builds' trees. */
-    async #collectIdle(maxBytes: number = MAX_BYTES): Promise<void> {
+    async #collectIdle(
+        options: { readonly maxBytes?: number; readonly retain?: "budget" | "roots" } = {},
+    ): Promise<void> {
         // forget each root of a directory that no longer exists
         for (const name of (await this.roots()).keys()) {
             const directory = name.startsWith(DIRECTORY_ROOT_PREFIX)
@@ -1162,10 +1164,14 @@ export class LocalBuildStore
         await this.#deleteEndedTemporaries();
         await this.blobs.storage.clean();
 
-        // drop the unused cache entries and fit the size, then delete what nothing retains
-        await this.cache.expire();
-        await this.cache.evict(maxBytes);
-        await this.prune();
+        // retain only explicit roots, or drop expired entries and fit the size budget
+        if (options.retain === "roots") {
+            await this.cache.pruneUnrooted();
+        } else {
+            await this.cache.expire();
+            await this.cache.evict(options.maxBytes ?? MAX_BYTES);
+            await this.prune();
+        }
 
         // delete the layers listing a build the store no longer has
         const layers = join(this.directory, LAYERS_DIRECTORY);
@@ -1365,7 +1371,11 @@ export class LocalBuildStore
     /** Collect an idle store once due or forced, recording when it did. */
     async #collectIdleIfDue(
         path: string,
-        options: { readonly maxBytes?: number; readonly isForced?: boolean } = {},
+        options: {
+            readonly maxBytes?: number;
+            readonly retain?: "budget" | "roots";
+            readonly isForced?: boolean;
+        } = {},
     ): Promise<void> {
         // read when the store last collected, never for a new store
         const { files, clock } = this.environment;
@@ -1380,7 +1390,7 @@ export class LocalBuildStore
             collected === undefined ||
             now - collected >= COLLECT_MILLISECONDS
         ) {
-            await this.#collectIdle(options.maxBytes);
+            await this.#collectIdle(options);
             await files.writeTextFile(path, String(now));
         }
     }
@@ -1443,7 +1453,11 @@ export class LocalBuildStore
     static async collect(
         root: string,
         environment: Environment<"files" | "process" | "host">,
-        options: { readonly maxBytes?: number; readonly isForced?: boolean } = {},
+        options: {
+            readonly maxBytes?: number;
+            readonly retain?: "budget" | "roots";
+            readonly isForced?: boolean;
+        } = {},
     ): Promise<void> {
         // remove the idle stores of other toolchain versions, and any interrupted removals
         const { files } = environment;

@@ -264,4 +264,50 @@ export class BuildCache implements TransformCache {
             await this.#store.prune();
         }
     }
+
+    /** Drop unrooted builds and leases, keeping cache entries whose builds remain rooted. */
+    async pruneUnrooted(): Promise<void> {
+        // drop every cache root and time lease so pruning keeps only explicit roots
+        const rows = await this.#store.database.select().from(buildCache);
+        const rootNames = rows.map(({ key }) => `${CACHE_ROOT_PREFIX}${key}`);
+        await this.#store.database.transaction(async (transaction) => {
+            for (let start = 0; start < rootNames.length; start += BATCH_ROWS) {
+                await transaction
+                    .delete(buildRoot)
+                    .where(inArray(buildRoot.name, rootNames.slice(start, start + BATCH_ROWS)));
+            }
+        });
+        const { blobs } = this.#store;
+        await blobs.release(await blobs.leases(1));
+        await this.#store.prune();
+
+        // keep cache entries whose referenced digests survived pruning, dropping the rest
+        const digests = [...new Set(rows.flatMap(({ entry }) => BuildCacheEntry.digests(entry)))];
+        const present = await this.#store.has(digests);
+        const kept = new Set(digests.filter((_digest, index) => present[index] === true));
+        const dropped: Digest[] = [];
+        const restored: { readonly key: Digest; readonly digests: readonly Digest[] }[] = [];
+        for (const { key, entry } of rows) {
+            const referenced = BuildCacheEntry.digests(entry);
+            if (referenced.every((digest) => kept.has(digest))) {
+                restored.push({ key, digests: referenced });
+            } else {
+                dropped.push(key);
+            }
+        }
+        await this.#store.database.transaction(async (transaction) => {
+            for (let start = 0; start < dropped.length; start += BATCH_ROWS) {
+                await transaction
+                    .delete(buildCache)
+                    .where(inArray(buildCache.key, dropped.slice(start, start + BATCH_ROWS)));
+            }
+            for (const { key, digests: referenced } of restored) {
+                await BuildStore.replaceRoot(
+                    transaction,
+                    `${CACHE_ROOT_PREFIX}${key}`,
+                    new Set(referenced),
+                );
+            }
+        });
+    }
 }
