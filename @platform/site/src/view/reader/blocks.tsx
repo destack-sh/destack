@@ -50,26 +50,6 @@ function Listing(properties: ContentElementProperties) {
     const code = elementAt(properties.node, 0);
     const source = textOf(code);
 
-    // keep a Mermaid diagram's source for the reader to draw
-    if (language === "mermaid") {
-        return (
-            <figure {...style.attrs(styles.diagram)}>
-                {title === undefined ? undefined : (
-                    <figcaption {...style.attrs(text.sm, styles.diagramTitle)}>{title}</figcaption>
-                )}
-                <div
-                    data-mermaid
-                    tabindex="0"
-                    role="region"
-                    aria-label={title ?? "Diagram"}
-                    {...style.attrs(styles.drawing)}
-                >
-                    {source}
-                </div>
-            </figure>
-        );
-    }
-
     // show the code one numbered line per row, a plain diagram unnumbered
     return (
         <CodeBlock xstyle={styles.listing}>
@@ -337,9 +317,6 @@ const styles = style.create({
         marginBlockStart: 0,
         paddingBlock: space[2],
         paddingInline: space[3],
-    },
-    drawing: {
-        padding: space[6],
     },
     abstract: {
         borderInlineStartColor: swatch.accentSolid,

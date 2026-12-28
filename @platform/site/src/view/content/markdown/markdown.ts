@@ -202,9 +202,7 @@ function shapeMarkdown(
                     dataLanguage: fence.language,
                     dataTitle: fence.caption ?? fence.title,
                     dataFormat:
-                        fence.language === "mermaid" || fence.language === "diagram"
-                            ? undefined
-                            : codeFormat(fence.language),
+                        fence.language === "diagram" ? undefined : codeFormat(fence.language),
                 },
             };
         }
