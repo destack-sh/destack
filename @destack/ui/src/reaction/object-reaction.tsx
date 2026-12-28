@@ -81,7 +81,7 @@ function useObjectReactions(object: () => ObjectReference): () => ObjectReaction
 }
 
 /** Follow whether the person may react to an object. */
-function useReactPermission(object: () => ObjectReference): () => boolean {
+export function useReactPermission(object: () => ObjectReference): () => boolean {
     const adding = useAction(() => ({
         action: reaction.action("create"),
         given: { parent: object() },

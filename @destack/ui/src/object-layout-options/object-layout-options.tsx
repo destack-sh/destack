@@ -299,7 +299,9 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
     const relations = useRelations();
     const grouping = () => {
         const groupings = options.object.groupings({}, relations());
-        const ordered = groupings.find(({ name }) => options.object.field(name)?.isOrdered);
+        const ordered = groupings.find(
+            ({ name }) => options.object.field(name)?.isOrdered === true,
+        );
 
         return (ordered ?? groupings[0])?.name;
     };

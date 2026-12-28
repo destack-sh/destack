@@ -63,6 +63,7 @@ import {
     ObjectReactionButton,
     ObjectReactionProvider,
     ObjectReactions,
+    useReactPermission,
 } from "../reaction/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import {
@@ -212,6 +213,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     };
     const current = place(() => Place.current(reference()));
 
+    // follow whether the person may react
+    const isReacting = useReactPermission(reference);
+
     // lock every field from a person who may not write
     const iconField = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
     const written = iconField ?? cover?.field ?? subtitle;
@@ -331,23 +335,27 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                     </Show>
 
                     {/* Add buttons */}
-                    <div data-slot="object-header-add" {...style.attrs(styles.adds)}>
-                        <Show when={writing.isPermitted() === true}>
-                            <Show when={isIconAddable()}>
-                                <ObjectIconInput object={object} row={properties.row}>
-                                    <ObjectIconAdd />
-                                </ObjectIconInput>
+                    <Show when={writing.isPermitted() === true || isReacting()}>
+                        <div data-slot="object-header-add" {...style.attrs(styles.adds)}>
+                            <Show when={writing.isPermitted() === true}>
+                                <Show when={isIconAddable()}>
+                                    <ObjectIconInput object={object} row={properties.row}>
+                                        <ObjectIconAdd />
+                                    </ObjectIconInput>
+                                </Show>
+                                <Show when={isCoverAddable()}>
+                                    <ObjectCoverAdd
+                                        onValueChange={(value) =>
+                                            set(PresentableField.cover, value)
+                                        }
+                                    />
+                                </Show>
                             </Show>
-                            <Show when={isCoverAddable()}>
-                                <ObjectCoverAdd
-                                    onValueChange={(value) => set(PresentableField.cover, value)}
-                                />
-                            </Show>
-                        </Show>
-                        <span {...style.attrs(styles.react)}>
-                            <ObjectReactionButton reference={reference()} isFirst />
-                        </span>
-                    </div>
+                            <span {...style.attrs(styles.react)}>
+                                <ObjectReactionButton reference={reference()} isFirst />
+                            </span>
+                        </div>
+                    </Show>
                 </FilesContext>
 
                 {/* Icon */}
