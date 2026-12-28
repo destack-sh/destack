@@ -18,14 +18,11 @@ const MAX_CAUSES = 8;
 export function exceptionAttributes(error: unknown, isEscaped: boolean): Attributes {
     // write each cause below the stack as a `Caused by:` section, as Java's traces do
     const exception = error instanceof Error ? error : thrownError(error);
-    const sections = [exception.stack ?? `${exception.name}: ${exception.message}`];
+    const sections = [stackOf(exception)];
     let cause = exception.cause;
     while (cause !== undefined && sections.length <= MAX_CAUSES) {
         // write an error's stack, else a value's JSON, ending at a value
-        const section =
-            cause instanceof Error
-                ? (cause.stack ?? `${cause.name}: ${cause.message}`)
-                : JSON.stringify(cause);
+        const section = cause instanceof Error ? stackOf(cause) : JSON.stringify(cause);
         sections.push(`${CAUSE_PREFIX}${section}`);
         cause = cause instanceof Error ? cause.cause : undefined;
     }
@@ -60,6 +57,13 @@ export function exceptionCauses(stacktrace: string): string[] {
 /** Annotate a span with an escaping failure, as the exception event its captured log carries. */
 export function recordSpanException(span: Span, error: unknown): void {
     span.addEvent(EXCEPTION_EVENT, exceptionAttributes(error, true));
+}
+
+/** Read an error's stack, else its name and message. */
+function stackOf(error: Error): string {
+    return error.stack === undefined || error.stack === ""
+        ? `${error.name}: ${error.message}`
+        : error.stack;
 }
 
 /** Make an error of a thrown non-Error, its kind as the name and its JSON as the message. */

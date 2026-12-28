@@ -5,12 +5,19 @@ import {
     SeverityNumber,
     SpanStatusCode,
 } from "@opentelemetry/api";
-import { type ReadableSpan, type SpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
+import {
+    AlwaysOnSampler,
+    type ReadableSpan,
+    type Sampler,
+    type SpanProcessor,
+    TracerProvider,
+} from "@opentelemetry/sdk-trace";
 import { MeterProvider, type MetricReader } from "@opentelemetry/sdk-metrics";
 export { ManualReader } from "./reader.ts";
 import {
     SPAN_ELAPSED_ATTRIBUTE,
     SPAN_LEVEL_ATTRIBUTE,
+    SPAN_LASTING_ATTRIBUTE,
     SPAN_OUTERMOST_ATTRIBUTE,
     SPAN_TOTALS_ATTRIBUTE,
 } from "./runner.ts";
@@ -102,15 +109,21 @@ export class LineExporter {
             spans = [],
             metrics = [],
             logs = [],
+            sampler = new AlwaysOnSampler(),
         }: {
             readonly spans?: readonly SpanProcessor[];
             readonly metrics?: readonly MetricReader[];
             readonly logs?: readonly LogRecordProcessor[];
+            /** The sampler of the traces, which keeps every one by default. */
+            readonly sampler?: Sampler;
         } = {},
     ): Telemetry {
         return {
             ...Telemetry.none(clock, context),
-            tracers: new TracerProvider({ spanProcessors: [this.spans, ...spans] }),
+            tracers: new TracerProvider({
+                sampler,
+                spanProcessors: [this.spans, ...spans],
+            }),
             loggers: new LoggerProvider({ processors: [this.processor, ...logs] }),
             meters: new MeterProvider({ readers: [...metrics] }),
             // write the spans another process ended, such as a compiler's, as lines too
@@ -129,6 +142,7 @@ export class LineExporter {
             [SPAN_LEVEL_ATTRIBUTE]: marked,
             [SPAN_TOTALS_ATTRIBUTE]: totals,
             [SPAN_OUTERMOST_ATTRIBUTE]: _outermost,
+            [SPAN_LASTING_ATTRIBUTE]: _lasting,
             [SPAN_ELAPSED_ATTRIBUTE]: _elapsed,
             ...attributed
         } = span.attributes;

@@ -133,19 +133,20 @@ export class Backoff {
     }
 
     /** Wait before the next attempt, ending early once the network comes back. */
-    async wait(signal: AbortSignal): Promise<void> {
+    async wait(signal?: AbortSignal): Promise<void> {
         // end at the interval or the network's return
         const failures = this.#failures;
         const interval = RetryPolicy.interval(this.#policy, failures, () => this.#draw(failures));
         const ended = new AbortController();
         this.#ended = ended;
-        const waiting = AbortSignal.any([signal, ended.signal]);
+        const waiting =
+            signal === undefined ? ended.signal : AbortSignal.any([signal, ended.signal]);
         const returned = this.#network.online(waiting).then(() => ended.abort());
         try {
             await this.#clock.sleep(interval, waiting);
         } catch (error) {
             // rethrow anything but the network's return or a wake
-            if (signal.aborted || !ended.signal.aborted) {
+            if (signal?.aborted === true || !ended.signal.aborted) {
                 throw error;
             }
         } finally {

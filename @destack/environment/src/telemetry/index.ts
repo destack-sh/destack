@@ -5,4 +5,5 @@ export * from "./statement.ts";
 export * from "./runner.ts";
 export * from "./exception.ts";
 export * from "./level.ts";
+export * from "./sampler.ts";
 export * from "./state.ts";

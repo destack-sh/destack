@@ -5,6 +5,8 @@ import { Environment } from "../environment/environment.ts";
 import { Network } from "../network/network.ts";
 import { HttpHandler } from "../server/http.ts";
 import { LineExporter } from "../telemetry/line.ts";
+import { RatioSampler } from "../telemetry/sampler.ts";
+import type { Telemetry } from "../telemetry/telemetry.ts";
 
 /** The header Cloudflare writes a public request's client address into, which marks it public. */
 export const CONNECTING_IP_HEADER = "cf-connecting-ip";
@@ -22,26 +24,33 @@ export type WorkerdEnvironment = Environment & {
 export const WorkerdEnvironment = {
     /** The isolate's base, logging to its console and tracing each request in its span. */
     get system(): WorkerdEnvironment {
-        // build the isolate's base once: logging to its console, writing errors as errors
+        // build the base of the isolate once
         if (system === undefined) {
-            const exporter = new LineExporter(
-                (line, severity) => LineExporter.console(line, severity),
-                LineExporter.options(process.env),
-            );
-            const telemetry = exporter.telemetry(
-                Clock.system,
-                new AsyncLocalStorageContextManager().enable(),
-            );
-            const base = {
-                ...Environment.system,
-                crypto: NativeCrypto,
-                network: Network.workerd,
-            };
-            const handler = new HttpHandler(telemetry);
-            system = { ...Environment.instrument(base, telemetry), handler };
+            const context = new AsyncLocalStorageContextManager().enable();
+            const sampler = new RatioSampler(RatioSampler.DEFAULT_RATIO);
+            const lines = WorkerdEnvironment.lines();
+            system = WorkerdEnvironment.of(lines.telemetry(Clock.system, context, { sampler }));
         }
 
         return system;
+    },
+
+    /** Write to the isolate's console as its variables ask, errors as errors. */
+    lines(): LineExporter {
+        return new LineExporter(
+            (line, severity) => LineExporter.console(line, severity),
+            LineExporter.options(process.env),
+        );
+    },
+
+    /** Build an environment on a telemetry, such as one that stores an object's spans. */
+    of(telemetry: Telemetry): WorkerdEnvironment {
+        const base = { ...Environment.system, crypto: NativeCrypto, network: Network.workerd };
+
+        return {
+            ...Environment.instrument(base, telemetry),
+            handler: new HttpHandler(telemetry),
+        };
     },
 
     /** Read the client address Cloudflare wrote into a public request, none for an internal one. */

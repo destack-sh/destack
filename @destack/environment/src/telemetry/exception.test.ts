@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
-import { exceptionAttributes } from "./exception.ts";
+import { exceptionAttributes, exceptionCauses } from "./exception.ts";
 
 test("name the issues of a schema error among the causes", () => {
     // fail a parse of a row and of a scalar beneath wrapping failures, and fail once without a parse
@@ -74,4 +74,16 @@ test("name a thrown value that is not an error by its kind and JSON", () => {
         ["string", '""'],
         ["undefined", "undefined"],
     ]);
+});
+
+test("write the name and message of a cause without a stack", () => {
+    // wrap an error without a stack
+    const timeout = new DOMException("The operation timed out.", "TimeoutError");
+    Object.defineProperty(timeout, "stack", { value: "" });
+    const failure = new Error("export failed", { cause: timeout });
+    const stacktrace = schema
+        .string()
+        .parse(exceptionAttributes(failure, true)["exception.stacktrace"]);
+
+    expect(exceptionCauses(stacktrace)).toEqual(["TimeoutError: The operation timed out."]);
 });

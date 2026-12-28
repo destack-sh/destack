@@ -51,6 +51,9 @@ export const SPAN_MESSAGE_ATTRIBUTE = "destack.error.message";
 /** The attribute with the message of a failed span's cause, which a wrapping refusal hides. */
 export const SPAN_CAUSE_ATTRIBUTE = "destack.error.cause";
 
+/** The attribute of a span that lasts until its owner stops it. */
+export const SPAN_LASTING_ATTRIBUTE = "destack.span.lasting";
+
 /** The attribute marking a span's level, which local logs print at info and above. */
 export const SPAN_LEVEL_ATTRIBUTE = "destack.span.level";
 
@@ -69,6 +72,8 @@ export interface SpanOptions {
     readonly level?: Level;
     /** Whether a streamed result opens in a span of its own, its later steps in no span. */
     readonly isDetached?: boolean;
+    /** Whether the work lasts until its owner stops it. */
+    readonly isLasting?: boolean;
     /** Read a failure the caller expects as the span's attributes, absent for a real failure. */
     readonly expected?: (error: unknown) => Attributes | undefined;
     /** The abort of the work by its owner, which ends a failing span as cancelled once aborted. */
@@ -165,6 +170,9 @@ export const SpanRunner = {
                 parent,
             );
             const isRecording = span.isRecording();
+            if (how.isLasting === true) {
+                span.setAttribute(SPAN_LASTING_ATTRIBUTE, true);
+            }
 
             // skip span path and timing entirely when neither this span nor any parent records and no duration is wanted
             if (!isRecording && isOutermost && how.duration === false) {
@@ -268,6 +276,9 @@ export const SpanRunner = {
             try {
                 const result = await context.with(entered, () => work(span));
                 if (isAsyncIterable(result)) {
+                    // mark the span as lasting
+                    span.setAttribute(SPAN_LASTING_ATTRIBUTE, true);
+
                     // step a stream in its span
                     if (how.isDetached !== true) {
                         return follow(result, (step) => context.with(entered, step), end);
