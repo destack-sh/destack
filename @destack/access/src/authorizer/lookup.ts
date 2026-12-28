@@ -26,8 +26,8 @@ import { Rule } from "./rule.ts";
 /** The columns of a reference: package, type, scope and identifier. */
 const REFERENCE_COLUMNS = 4;
 
-/** The most SELECTs in one compound that the SQLite of a Durable Object takes, as measured. */
-const MAX_TERMS = 5;
+/** The most SELECTs in one SQLite compound statement (SQLITE_MAX_COMPOUND_SELECT). */
+const MAX_TERMS = 500;
 
 /** The search for the rows of a table that a caller has a permission on. */
 export class Lookup {

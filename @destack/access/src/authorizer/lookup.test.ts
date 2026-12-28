@@ -665,7 +665,7 @@ test("match every row of an owner's space without a walk", async () => {
     });
 });
 
-test("walk along any number of types in compounds of five terms", async () => {
+test("walk along any number of types in one compound", async () => {
     // open an empty space, whose objects a guest finds along many types
     await using simulation = testSimulation();
     const environment = simulation.environment("access");
@@ -712,9 +712,9 @@ test("walk along any number of types in compounds of five terms", async () => {
     };
     const beside = await statement(["read", "write"]);
 
-    // expect the most that a Durable Object takes, and the narrower permission's walk alone
+    // expect a single compound within SQLite's 500-term limit, and the narrower permission's walk alone
     expect({ terms: Math.max(...compounds.values()), beside }).toEqual({
-        terms: 5,
+        terms: 14,
         beside: await statement(["write"]),
     });
 });
