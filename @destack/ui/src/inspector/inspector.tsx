@@ -16,8 +16,7 @@ import { comment } from "@destack/object";
 import { canonicalize, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { space } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
+import { icon, size, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createMemo,
@@ -49,7 +48,8 @@ import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
-import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
+import { FrameHeader } from "../frame/index.ts";
+import { HeaderIcon, HeaderTitle } from "../header/index.ts";
 import {
     contentOr,
     type ElementProperties,
@@ -79,7 +79,6 @@ import { Cluster } from "../cluster/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import {
     LinkList,
-    LinkListAction,
     LinkListItem,
     LinkListItemTitle,
     ObjectLinkItems,
@@ -88,22 +87,19 @@ import {
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
 import { ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
-import { ObjectTitleInput } from "../object-header/index.ts";
+import { ObjectIconInput, ObjectTitleInput } from "../object-header/index.ts";
+import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTypeLink } from "../object-type/index.ts";
-import { Empty, EmptyHeader, EmptyTitle } from "../empty/index.ts";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { InspectorList } from "./list.tsx";
+import { contentMarker } from "../card/marker.stylex.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
-    // end the header's type at the edge of the rows below
-    headerType: {
-        marginInlineEnd: `calc(${bar.inset} - ${bar.end})`,
-    },
-    // line a lone add button's icon up with the labels, as a property's
-    add: {
-        alignSelf: "flex-start",
-        marginInlineStart: `calc(-1 * ${space.controlBase})`,
+    // line the button's glyph up with an icon alone
+    headerIcon: {
+        margin: `calc((${icon.base} - ${size[2]}) / 2)`,
     },
     // space the files from the add button, as a group's rows from its title
     files: {
@@ -140,23 +136,29 @@ export function Inspector(properties: InspectorElementProperties): JSX.Element {
     // set its fields and text small, as a dense sheet of properties
     return (
         <FieldSizeContext value="sm">
-            {renderElement("div", "inspector", properties, [text.sm, styles.inspector])}
+            {renderElement("div", "inspector", properties, [
+                contentMarker,
+                text.sm,
+                styles.inspector,
+            ])}
         </FieldSizeContext>
     );
 }
 
-/** Render the selection's header: its one object, else how many it holds, nothing while empty. */
-export function InspectorHeader(): JSX.Element {
+/** Render the header of an inspector's objects. */
+export function InspectorHeader(properties: {
+    /** The objects. */
+    readonly objects: readonly ObjectReference[];
+}): JSX.Element {
     // show the selected objects
     useEmptyPanel(() => false);
     const locale = useLocale();
-    const selection = useSelection();
-    const found = useObjects(() => selection.items());
+    const found = useObjects(() => properties.objects);
 
     // count several by their one type's name, else as items
     const title = () => {
         // read how many there are, and of which types
-        const count = selection.items().length;
+        const count = properties.objects.length;
         const types = new Set(found().map((object) => object.type));
         const [type] = types;
         const items = t`${plural(argument("count"), { one: "# item", other: "# items" })}`;
@@ -169,36 +171,28 @@ export function InspectorHeader(): JSX.Element {
     };
 
     return (
-        <Show when={selection.items().length > 0}>
-            <Header>
-                {/* One object's title, kept while its row changes */}
-                <For
-                    each={selection.items().length === 1 ? found() : []}
-                    keyed={(object) => object.row.id}
-                    fallback={<HeaderTitle>{title()}</HeaderTitle>}
-                >
-                    {(object) => <InspectorTitle object={object()} />}
-                </For>
-            </Header>
-        </Show>
+        <FrameHeader>
+            {/* One object's title, kept while its row changes */}
+            <For
+                each={properties.objects.length === 1 ? found() : []}
+                keyed={(object) => object.row.id}
+                fallback={<HeaderTitle>{title()}</HeaderTitle>}
+            >
+                {(object) => <InspectorTitle object={object()} />}
+            </For>
+        </FrameHeader>
     );
 }
 
-/** Render the type of the objects at the end of their first title, unless the header has it. */
+/** Render the type of the objects at the end of their first title. */
 export function InspectorType(properties: {
     /** The type. */
     readonly object: ObjectType;
 }): JSX.Element {
-    const selection = useSelection();
-
-    return (
-        <Show when={selection.items().length !== 1}>
-            <ObjectTypeLink object={properties.object} />
-        </Show>
-    );
+    return <ObjectTypeLink object={properties.object} />;
 }
 
-/** Render a found object's icon and title in a header, then its type. */
+/** Render a found object's icon and title in a header. */
 export function InspectorTitle(properties: {
     /** The object. */
     readonly object: LookupObject;
@@ -207,12 +201,28 @@ export function InspectorTitle(properties: {
     const type = untrack(() => properties.object.type);
     const appearance = useAppearance(type);
 
+    // draw the icon
+    const { icon: glyph } = type.presentation;
+    const field = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
+    const isIconStored = () => field !== undefined && properties.object.row[field] != null;
+    const drawn = () => <ObjectRowIcon object={type} row={properties.object.row} />;
+
     return (
         <>
             {/* Icon, where it has one */}
             <Show when={appearance(properties.object.row).icon !== undefined}>
                 <HeaderIcon>
-                    <ObjectRowIcon object={type} row={properties.object.row} />
+                    <Show
+                        when={
+                            isIconStored() &&
+                            type.titleReference(properties.object.row) === undefined
+                        }
+                        fallback={drawn()}
+                    >
+                        <ObjectIconInput object={type} row={properties.object.row}>
+                            <GlyphPickerTrigger xstyle={styles.headerIcon} />
+                        </ObjectIconInput>
+                    </Show>
                 </HeaderIcon>
             </Show>
 
@@ -225,8 +235,43 @@ export function InspectorTitle(properties: {
                     <ObjectRowTitle object={type} row={properties.object.row} />
                 </Show>
             </HeaderTitle>
-            <ObjectTypeLink object={type} xstyle={styles.headerType} />
+
+            {/* Reaction button */}
+            <InspectorReaction object={properties.object}>
+                {(reference) => <ObjectReactionButton reference={reference} isFirst />}
+            </InspectorReaction>
         </>
+    );
+}
+
+/** Render the reactions to an object without its page. */
+function InspectorReaction(properties: {
+    /** The object. */
+    readonly object: LookupObject;
+    /** What shows them. */
+    readonly children: (reference: ObjectReference) => JSX.Element;
+}): JSX.Element {
+    // compare the object with those of the page's route
+    const { state } = useLocationState();
+    const reference = createMemo(
+        () => {
+            const { type, row } = properties.object;
+
+            return type.reference(row.scope, row.id);
+        },
+        { equals: (one, other) => ObjectReference.isSame(one, other) },
+    );
+    const isOnPage = () =>
+        Object.values(state().objects).some((each) => ObjectReference.isSame(each, reference()));
+
+    return (
+        <Show when={isOnPage() ? undefined : reference()} keyed>
+            {(shown) => (
+                <ObjectReactionProvider object={properties.object.type} ids={[shown.id]}>
+                    {properties.children(shown)}
+                </ObjectReactionProvider>
+            )}
+        </Show>
     );
 }
 
@@ -286,6 +331,15 @@ export function InspectorProperties(properties: {
 
     return (
         <Show when={found().length > 0}>
+            {/* Reactions */}
+            <For each={found().length === 1 ? found() : []} keyed={(object) => object.row.id}>
+                {(object) => (
+                    <InspectorReaction object={object()}>
+                        {(reference) => <ObjectReactions reference={reference} />}
+                    </InspectorReaction>
+                )}
+            </For>
+
             {/* The properties, hidden while the page shows them */}
             <Show when={!isDetailed()}>
                 {contentOr(properties, () => (
@@ -354,7 +408,7 @@ export function InspectorPanel(properties: {
                     </Show>
                 }
             >
-                <InspectorHeader />
+                <InspectorHeader objects={objects()} />
                 <Inspector>
                     {/* Group of each type */}
                     <For
@@ -383,7 +437,7 @@ export function InspectorPanel(properties: {
     );
 }
 
-/** Render an inspector without an object. */
+/** Render an inspector without a selection. */
 export function InspectorEmpty(): JSX.Element {
     const locale = useLocale();
     useEmptyPanel(() => true);
@@ -391,6 +445,9 @@ export function InspectorEmpty(): JSX.Element {
     return (
         <Empty status="complete">
             <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <Icon icon="mouse-pointer-2" />
+                </EmptyMedia>
                 <EmptyTitle>{locale().render(t.context("title")`Nothing selected`)}</EmptyTitle>
             </EmptyHeader>
         </Empty>
@@ -562,17 +619,20 @@ function InspectorLinksOf(properties: { readonly object: LookupObject }): JSX.El
                 <ObjectPropertiesTitle>
                     {locale().capitalize(locale().render(link.title, { count: 2 }))}
                 </ObjectPropertiesTitle>
-                <LinkList>
-                    <ObjectLinkItems links={links()} />
+                <Show when={links().length > 0}>
+                    <LinkList>
+                        <ObjectLinkItems links={links()} />
+                    </LinkList>
+                </Show>
 
-                    {/* Add a link */}
-                    <Show when={isAdding()}>
-                        <LinkListAction
-                            action={link.action("create", properties.object.type)}
-                            icon="link"
-                        />
-                    </Show>
-                </LinkList>
+                {/* Add a link */}
+                <Show when={isAdding()}>
+                    <ActionButton
+                        action={link.action("create", properties.object.type)}
+                        variant="quiet"
+                        icon="link"
+                    />
+                </Show>
             </ObjectProperties>
         </Show>
     );
@@ -601,12 +661,7 @@ function InspectorItem(properties: { readonly reference: ObjectReference }): JSX
     );
 }
 
-/** Refer to a found object. */
-function referenceOf({ type, row }: LookupObject): ObjectReference {
-    return type.reference(row.scope, row.id);
-}
-
-/** Render one object's reactions and activity, where its type takes comments or is tracked. */
+/** Render the activity of one object. */
 export function InspectorActivity(properties: {
     readonly objects: readonly ObjectReference[];
 }): JSX.Element {
@@ -626,19 +681,12 @@ export function InspectorActivity(properties: {
     return (
         <InspectorSection object={one()}>
             {(object) => (
-                <ObjectReactionProvider object={object().type} ids={[object().row.id]}>
-                    <ObjectProperties>
-                        {/* Title, with a button to react to the object */}
-                        <ObjectPropertiesHeader>
-                            <ObjectPropertiesTitle>
-                                {locale().render(t.context("title")`Activity`)}
-                            </ObjectPropertiesTitle>
-                            <ObjectReactionButton reference={referenceOf(object())} isFirst />
-                        </ObjectPropertiesHeader>
-                        <ObjectReactions reference={referenceOf(object())} />
-                        <ObjectActivity object={object().type} row={object().row} />
-                    </ObjectProperties>
-                </ObjectReactionProvider>
+                <ObjectProperties>
+                    <ObjectPropertiesTitle>
+                        {locale().render(t.context("title")`Activity`)}
+                    </ObjectPropertiesTitle>
+                    <ObjectActivity object={object().type} row={object().row} />
+                </ObjectProperties>
             )}
         </InspectorSection>
     );
@@ -677,30 +725,40 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                 <ObjectPropertiesTitle>
                     <ObjectFieldLabel object={properties.object.type} name="taggings" />
                 </ObjectPropertiesTitle>
-                <Cluster space="1" align="center">
-                    <For each={taggings()}>
-                        {(one) => (
-                            <Show when={one.tag}>
-                                {(found) => (
-                                    <ObjectTag tag={found()}>
-                                        <ObjectTagRemove
-                                            object={properties.object.type}
-                                            tagging={one}
-                                        />
-                                    </ObjectTag>
-                                )}
-                            </Show>
-                        )}
-                    </For>
-                    <ActionButton
-                        action={tagging.action("create", properties.object.type)}
-                        variant="quiet"
-                        size={taggings().length > 0 ? "sm" : "default"}
-                        icon="tag"
-                        isIconOnly={taggings().length > 0}
-                        xstyle={taggings().length === 0 && styles.add}
-                    />
-                </Cluster>
+                <Show
+                    when={taggings().length > 0}
+                    fallback={
+                        <ActionButton
+                            action={tagging.action("create", properties.object.type)}
+                            variant="quiet"
+                            icon="tag"
+                        />
+                    }
+                >
+                    <Cluster space="1" align="center">
+                        <For each={taggings()}>
+                            {(one) => (
+                                <Show when={one.tag}>
+                                    {(found) => (
+                                        <ObjectTag tag={found()}>
+                                            <ObjectTagRemove
+                                                object={properties.object.type}
+                                                tagging={one}
+                                            />
+                                        </ObjectTag>
+                                    )}
+                                </Show>
+                            )}
+                        </For>
+                        <ActionButton
+                            action={tagging.action("create", properties.object.type)}
+                            variant="quiet"
+                            size="sm"
+                            icon="tag"
+                            isIconOnly
+                        />
+                    </Cluster>
+                </Show>
             </ObjectProperties>
         </Show>
     );
@@ -787,9 +845,7 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                     {/* Add button */}
                     <Show when={isAdding()}>
                         <DropzoneTrigger
-                            render={(attributes) => (
-                                <Button {...attributes} variant="quiet" xstyle={styles.add} />
-                            )}
+                            render={(attributes) => <Button {...attributes} variant="quiet" />}
                         >
                             <Icon icon="paperclip" />
                             {locale().render(t.context("action")`Add file`)}

@@ -50,6 +50,7 @@ import { Icon } from "../icon/index.ts";
 import { ObjectReactionButton, ObjectReactions } from "../reaction/index.ts";
 import { TextEditorGlyphMenu } from "../text-editor/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
+import { followElement } from "../scroll-area/index.ts";
 import { Text } from "../text/index.ts";
 import {
     ActivityActions,
@@ -139,8 +140,8 @@ export interface ActivityThreads {
     readonly quote: (selection: TextSelection) => string | undefined;
     /** Report whether the threads take replies and resolutions now. */
     readonly isAnswerable: () => boolean;
-    /** Report whether the person points at a thread, such as with the caret in its text. */
-    readonly isFocused: (first: ActivityCommentRow) => boolean;
+    /** Report whether the person points at a comment, such as with the caret in its text. */
+    readonly isFocused: (comment: ActivityCommentRow) => boolean;
     /** Reply in a thread, failing on a refusal. */
     readonly reply: (first: ActivityCommentRow, body: readonly TextSpan[]) => Promise<void>;
     /** Resolve an open thread. */
@@ -231,7 +232,7 @@ export function ActivityThread(properties: {
                             </ActivityActor>
                             <ActivityVerb>{locale().render(t`resolved a thread`)}</ActivityVerb>
                             <ActivityTime>
-                                <RelativeTime value={resolved().resolvedAt} length="narrow" />
+                                <RelativeTime value={resolved().resolvedAt} />
                             </ActivityTime>
 
                             {/* Reopen, while the object takes comments */}
@@ -282,14 +283,13 @@ export function ActivityThreadCard(properties: {
     });
     createAutofocus(() => answer()?.querySelector<HTMLElement>("[role=textbox]"));
 
-    // show the thread the person points at
-    const isFocused = () => threads?.isFocused(properties.first) === true;
+    // show the thread under the pointer
+    const isFocused = () =>
+        [properties.first, ...properties.replies].some((row) => threads?.isFocused(row) === true);
     const [card, setCard] = createSignal<HTMLDivElement>();
     createEffect(
         () => (isFocused() ? card() : undefined),
-        (element) => {
-            element?.scrollIntoView({ block: "nearest" });
-        },
+        (element) => (element === undefined ? undefined : followElement(element)),
     );
 
     return (
@@ -315,7 +315,7 @@ export function ActivityThreadCard(properties: {
                             </ObjectChip>
                         </ActivityActor>
                         <ActivityTime>
-                            <RelativeTime value={properties.first.createdAt} length="narrow" />
+                            <RelativeTime value={properties.first.createdAt} />
                         </ActivityTime>
                         <Show when={threads?.isAnswerable() === true ? threads : undefined}>
                             {(verbs) => (
@@ -372,10 +372,7 @@ export function ActivityThreadCard(properties: {
                                                 </ObjectChip>
                                             </ActivityActor>
                                             <ActivityTime>
-                                                <RelativeTime
-                                                    value={reply().createdAt}
-                                                    length="narrow"
-                                                />
+                                                <RelativeTime value={reply().createdAt} />
                                             </ActivityTime>
                                         </ActivityLine>
                                         <Show when={threads?.isAnswerable() === true}>
@@ -507,7 +504,7 @@ export function ActivitySession(properties: {
                         properties={properties.properties}
                     />
                     <ActivityTime>
-                        <RelativeTime value={properties.session.endedAt} length="narrow" />
+                        <RelativeTime value={properties.session.endedAt} />
                     </ActivityTime>
                 </ActivityLine>
 

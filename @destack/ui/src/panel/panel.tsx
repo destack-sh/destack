@@ -148,6 +148,7 @@ const styles = style.create({
         alignItems: "center",
         gap: space.rowGap,
         width: "100%",
+        height: size.row,
         overflow: "hidden",
         paddingInline: space.rowInset,
         borderRadius: radius[3],
@@ -159,10 +160,6 @@ const styles = style.create({
         position: "absolute",
         insetBlockStart: `calc((${size.row} - ${size[1]}) / 2)`,
         insetInlineEnd: `calc(${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
-    },
-    // fill the height of a sub-entry's row
-    menuSubAction: {
-        insetBlockStart: 0,
     },
     // show an action while the person points at its row or is in it, always without a pointer
     quiet: {
@@ -228,19 +225,11 @@ const styles = style.create({
         width: "100%",
         height: space[4],
     },
-    menuSub: { display: "flex", flexDirection: "column", gap: space[1] },
     // start the children's icons under the parent's title, their fill as wide as the parent's
     menuNest: {
         [nest.inset]: `calc(${icon.base} + ${space.rowGap})`,
         paddingBlockStart: stroke.border,
     },
-});
-
-/** The height of a menu button in each size. */
-const sizes = style.create({
-    default: { height: size.row },
-    sm: { height: size[1] },
-    lg: { height: size[4] },
 });
 
 /** The group that a group label labels. */
@@ -261,15 +250,6 @@ const PANEL_MENU_BUTTON_PROPERTIES = {
         .labeled(t.context("label")`active`)
         .described(t`Marks the link to the page a person is on.`)
         .default(false),
-    size: field
-        .enum({
-            sm: { title: t.context("option")`Small` },
-            default: { title: t.context("option")`Default` },
-            lg: { title: t.context("option")`Large` },
-        })
-        .labeled(t.context("label")`size`)
-        .described(t`How tall the entry is.`)
-        .default("default"),
 };
 
 /** The properties people change in a nested panel entry's controls and inspector. */
@@ -459,7 +439,7 @@ export const PanelMenuButton = defineComponent({
         >,
     ): JSX.Element {
         // render a link for an address, else a button
-        const rest = omit(properties, "active", "size");
+        const rest = omit(properties, "active");
 
         return renderElement(
             () => (properties.href === undefined ? "button" : "a"),
@@ -471,7 +451,6 @@ export const PanelMenuButton = defineComponent({
                 state.hover,
                 state.hoverText,
                 styles.menuButton,
-                sizes[properties.size],
                 properties.active && state.current,
             ],
             {
@@ -636,7 +615,7 @@ export function PanelMenuNest(
 export function PanelMenuSub(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLUListElement>>,
 ): JSX.Element {
-    return renderElement("ul", "panel-menu-sub", properties, styles.menuSub);
+    return renderElement("ul", "panel-menu-sub", properties, styles.menu);
 }
 
 /** Render one sub-entry. */
@@ -661,11 +640,7 @@ export function PanelMenuSubAction<Inputs extends ActionInputs>(
     return (
         <PanelMenuAction
             {...button}
-            xstyle={[
-                styles.menuSubAction,
-                properties.isShown === true ? null : styles.quiet,
-                properties.xstyle,
-            ]}
+            xstyle={[properties.isShown === true ? null : styles.quiet, properties.xstyle]}
         />
     );
 }
@@ -693,7 +668,6 @@ export const PanelMenuSubButton = defineComponent({
                 state.hoverText,
                 styles.menuButton,
                 styles.menuSubButton,
-                sizes.sm,
                 properties.active && state.current,
             ],
             {

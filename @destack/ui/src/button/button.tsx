@@ -1,8 +1,9 @@
 import { autofocus } from "@destack/view/primitives/focus";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { icon, motion } from "@destack/theme/tokens.stylex";
+import { icon, motion, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
+import { contentMarker } from "../card/marker.stylex.ts";
 import { button, buttonColors, buttonSizes, buttonSquares } from "@destack/theme/button";
 import {
     createEffect,
@@ -147,6 +148,22 @@ const styles = style.create({
     icon: {
         [icons.size]: icon.base,
     },
+    // fill a row of its card or section
+    row: {
+        inlineSize: {
+            default: "100%",
+            [style.when.ancestor(":is(*)", contentMarker)]:
+                `calc(100% + 2 * (${space[4]} + ${stroke.border}))`,
+        },
+        marginInline: {
+            default: null,
+            [style.when.ancestor(":is(*)", contentMarker)]:
+                `calc(-1 * (${space[4]} + ${stroke.border}))`,
+        },
+        justifyContent: "flex-start",
+        gap: space[2],
+        paddingInline: space[4],
+    },
     busy: {
         position: "relative",
         cursor: { default: null, ":is([aria-busy=true])": "progress" },
@@ -225,6 +242,7 @@ function buttonVariants(look: ButtonLook): style.Styles {
         buttonColors[look.variant],
         buttonSizes[look.size],
         look.variant === "link" && button.flush,
+        look.variant === "quiet" && !look.isIconOnly && styles.row,
         look.shape === "round" && button.round,
         look.isIconOnly && buttonSquares[look.size],
     ];

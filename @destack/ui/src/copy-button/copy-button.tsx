@@ -155,7 +155,6 @@ export type CommandCopy = (command: PromiseLike<string>) => void;
 
 /** Read how to copy a command where nothing shows it, telling it in a toast once copied. */
 export function useCommandCopy(): CommandCopy {
-    const locale = useLocale();
     const show = useToastShow();
 
     return (command) => {
@@ -164,7 +163,7 @@ export function useCommandCopy(): CommandCopy {
             show({
                 id: "command",
                 type: "default",
-                title: locale().render(t.context("title")`Copied command`),
+                title: t.context("title")`Copied command`,
                 description: await command,
                 button: null,
             });

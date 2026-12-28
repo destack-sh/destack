@@ -39,11 +39,7 @@ export function ObjectEdited(properties: ObjectEditedProperties): JSX.Element {
     const edited = (when: string) => locale().render(EDITED, { when });
 
     // show the time alone where its editor fails to load
-    const time = () => (
-        <RelativeTime value={properties.row.updatedAt} length="short">
-            {edited}
-        </RelativeTime>
-    );
+    const time = () => <RelativeTime value={properties.row.updatedAt}>{edited}</RelativeTime>;
 
     return (
         <span {...style.attrs(text.sm, styles.edited)}>
@@ -82,9 +78,5 @@ function ObjectEditedBy(properties: {
               );
     };
 
-    return (
-        <RelativeTime value={properties.at} length="short">
-            {words}
-        </RelativeTime>
-    );
+    return <RelativeTime value={properties.at}>{words}</RelativeTime>;
 }

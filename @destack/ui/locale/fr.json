@@ -230,12 +230,6 @@
             "locations": ["src/event-calendar/chip.tsx"],
             "translation": "Toute la journée"
         },
-        "13cfztygg1kfv": {
-            "source": "Narrow",
-            "context": "option",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "Étroit"
-        },
         "13fw9bnjhmrk7": {
             "source": "{$p0}, from",
             "locations": ["src/object-filter/object-filter.tsx"],
@@ -468,11 +462,6 @@
             "context": "label",
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Facette"
-        },
-        "16pr7ul85y63n": {
-            "source": "How tall the entry is.",
-            "locations": ["src/panel/panel.tsx"],
-            "translation": "La hauteur de l'entrée."
         },
         "16v596zckmvga": {
             "source": "Layout settings",
@@ -922,6 +911,12 @@
             "locations": ["src/editable/editable.tsx"],
             "translation": "Refuse les modifications lorsque le texte ne peut pas changer pour l'instant, comme son champ s'il n'est pas indiqué."
         },
+        "1cwqcej2beup6": {
+            "source": "Everyone in {$account}",
+            "context": "label",
+            "locations": ["src/avatar/object.tsx"],
+            "translation": "Tout le monde dans {$account}"
+        },
         "1d8ljxsvngbdh": {
             "source": "Picked up {$p0}, {$p1}.",
             "locations": ["src/drag/drag.ts"],
@@ -1345,7 +1340,11 @@
         "1joay542ybz2c": {
             "source": "Search actions",
             "context": "label",
-            "locations": ["src/action/action-menu.tsx", "src/palette/palette.tsx"],
+            "locations": [
+                "src/action/action-menu.tsx",
+                "src/palette/palette.tsx",
+                "src/value-field/keybindings.tsx"
+            ],
             "translation": "Rechercher une action"
         },
         "1jtw678yk5tda": {
@@ -1527,11 +1526,6 @@
             "locations": ["src/connection/details.tsx"],
             "translation": "Destack ne peut pas lire un élément."
         },
-        "1m4rldplf2adn": {
-            "source": "How long the words are.",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "La longueur des mots."
-        },
         "1m6m1ygj0zw1n": {
             "source": "Does not repeat",
             "context": "option",
@@ -1628,6 +1622,22 @@
             "source": "As wide as its content.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Aussi large que son contenu."
+        },
+        "1n3j0k4z0y2b": {
+            "source": [
+                ".input {$axis :string}",
+                ".match $axis",
+                "horizontal {{Flip horizontally}}",
+                "* {{Flip vertically}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$axis :string}",
+                ".match $axis",
+                "horizontal {{Retourner horizontalement}}",
+                "* {{Retourner verticalement}}"
+            ]
         },
         "1n4nkne1t9m9q": {
             "source": "Never",
@@ -1830,7 +1840,7 @@
         "1pv5t4ygd960w": {
             "source": "Search shortcuts",
             "context": "label",
-            "locations": ["src/action/shortcut-dialog.tsx", "src/value-field/keybindings.tsx"],
+            "locations": ["src/action/shortcut-dialog.tsx"],
             "translation": "Rechercher des raccourcis"
         },
         "1pyak4cmhl0i6": {
@@ -2178,12 +2188,6 @@
             "context": "label",
             "locations": ["src/date-segment/date-segment.tsx"],
             "translation": "cycle horaire"
-        },
-        "1ua302d9g0rds": {
-            "source": "Move {$order}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "Déplacer {$order}"
         },
         "1uba3bk865ehh": {
             "source": "Vertically",
@@ -2747,11 +2751,6 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Table des matières"
         },
-        "22nap4m0cbjix": {
-            "source": "In shortened words.",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "En mots abrégés."
-        },
         "22nff8jm1rhwf": {
             "source": "Iterations",
             "context": "label",
@@ -2977,12 +2976,6 @@
             "context": "title",
             "locations": ["src/value-field/bindable.tsx", "src/value-field/color.tsx"],
             "translation": "Jetons"
-        },
-        "269dtozudyop2": {
-            "source": "Short",
-            "context": "option",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "Court"
         },
         "26aa1eomn3llv": {
             "source": "Fades the edges where more content waits to scroll in.",
@@ -4957,12 +4950,6 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Ajouté"
         },
-        "2vsg168kku9mi": {
-            "source": "Long",
-            "context": "option",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "Long"
-        },
         "2vu9deshwhogn": {
             "source": "Show pictures",
             "context": "action",
@@ -5035,6 +5022,30 @@
             "context": "option",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Heure"
+        },
+        "2x8e8ryyhxohq": {
+            "source": [
+                ".input {$alignment :string}",
+                ".match $alignment",
+                "left {{Align left}}",
+                "center {{Align center}}",
+                "right {{Align right}}",
+                "top {{Align top}}",
+                "middle {{Align middle}}",
+                "* {{Align bottom}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$alignment :string}",
+                ".match $alignment",
+                "left {{Aligner à gauche}}",
+                "center {{Centrer horizontalement}}",
+                "right {{Aligner à droite}}",
+                "top {{Aligner en haut}}",
+                "middle {{Centrer verticalement}}",
+                "* {{Aligner en bas}}"
+            ]
         },
         "2xcimmw64gmdx": {
             "source": "step",
@@ -5783,7 +5794,7 @@
             "source": "Browse apps",
             "context": "action",
             "locations": ["src/connection/accounts.tsx"],
-            "translation": "Parcourir les applications"
+            "translation": "Parcourir les apps"
         },
         "383h8vbks936t": {
             "source": "Previous slide",
@@ -5848,7 +5859,6 @@
                 "src/item/item.tsx",
                 "src/marker/marker.tsx",
                 "src/menu/menu.tsx",
-                "src/panel/panel.tsx",
                 "src/select/select.tsx",
                 "src/setting-target/setting-target.tsx",
                 "src/switch/switch.tsx",
@@ -5880,17 +5890,27 @@
             "locations": ["src/input-group/input-group.tsx"],
             "translation": "Si l'élément d'appoint se place avant, après, au-dessus ou au-dessous du contrôle."
         },
+        "3964dfk121cln": {
+            "source": [
+                ".input {$axis :string}",
+                ".match $axis",
+                "horizontal {{Distribute horizontally}}",
+                "* {{Distribute vertically}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$axis :string}",
+                ".match $axis",
+                "horizontal {{Répartir horizontalement}}",
+                "* {{Répartir verticalement}}"
+            ]
+        },
         "398fp0uadye7y": {
             "source": "Keyframe at {$p0}",
             "context": "label",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Image clé à {$p0}"
-        },
-        "398vt2l2atg83": {
-            "source": "Distribute {$axis}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "Répartir {$axis}"
         },
         "39erpiqti75h7": {
             "source": "orientation",
@@ -5945,6 +5965,12 @@
             "source": "Whether the field shows its frame.",
             "locations": ["src/input/input.tsx", "src/tag-field/tag-field.tsx"],
             "translation": "Si le champ affiche son cadre."
+        },
+        "3alpsegppm3di": {
+            "source": "From the space",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Depuis l’espace"
         },
         "3an4zxy9clk09": {
             "source": "handle",
@@ -6329,12 +6355,6 @@
             "context": "label",
             "locations": ["src/text-editor/text-editor.tsx"],
             "translation": "Liste"
-        },
-        "3ewghqzjhyeuj": {
-            "source": "Move {$direction}",
-            "context": "action",
-            "locations": ["src/action/action.ts", "src/text-editor/actions.ts"],
-            "translation": "Déplacer vers {$direction}"
         },
         "3ez4h1yhk0cfa": {
             "source": "Add tag",
@@ -7070,6 +7090,12 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Aucune modification"
         },
+        "3onl83xrwzdkn": {
+            "source": "Everyone in {$name}",
+            "context": "option",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Tout le monde dans {$name}"
+        },
         "3oo30b3f0ivvv": {
             "source": "How the badge is filled in its color.",
             "locations": ["src/badge/badge.tsx"],
@@ -7337,6 +7363,26 @@
             ],
             "translation": "Plus d’actions"
         },
+        "3sq8zqgwir4uz": {
+            "source": [
+                ".input {$direction :string}",
+                ".match $direction",
+                "up {{Nudge up}}",
+                "down {{Nudge down}}",
+                "left {{Nudge left}}",
+                "* {{Nudge right}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$direction :string}",
+                ".match $direction",
+                "up {{Déplacer un peu vers le haut}}",
+                "down {{Déplacer un peu vers le bas}}",
+                "left {{Déplacer un peu vers la gauche}}",
+                "* {{Déplacer un peu vers la droite}}"
+            ]
+        },
         "3ssnk9lw8it9j": {
             "source": "New",
             "context": "label",
@@ -7378,7 +7424,6 @@
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
                 "src/item/item.tsx",
-                "src/panel/panel.tsx",
                 "src/select/select.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx"
@@ -7510,6 +7555,12 @@
             "context": "option",
             "locations": ["src/composer/composer.tsx"],
             "translation": "Surélevé"
+        },
+        "3u3im8sz2rg76": {
+            "source": "Invited",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Invitation envoyée"
         },
         "3u72ika9c3kbj": {
             "source": "Even out the panes",
@@ -7746,6 +7797,26 @@
             "context": "option",
             "locations": ["src/list-box/list-box.tsx"],
             "translation": "Grille"
+        },
+        "592ewta1fufi": {
+            "source": [
+                ".input {$order :string}",
+                ".match $order",
+                "forward {{Move forward}}",
+                "backward {{Move backward}}",
+                "front {{Move to front}}",
+                "* {{Move to back}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$order :string}",
+                ".match $order",
+                "forward {{Avancer}}",
+                "backward {{Reculer}}",
+                "front {{Mettre au premier plan}}",
+                "* {{Mettre à l’arrière-plan}}"
+            ]
         },
         "59o3e078c5di": {
             "source": "Refuses presses where the setting cannot change now, as its field does when absent.",
@@ -8139,12 +8210,6 @@
             "source": "Choose {$p0} or more.",
             "locations": ["src/number-field/state.ts"],
             "translation": "Choisissez {$p0} ou plus."
-        },
-        "b4q6u8hekrdd": {
-            "source": "Align {$alignment}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "Aligner : {$alignment}"
         },
         "b5hcj0a8pw76": {
             "source": "Flags",
@@ -8676,11 +8741,6 @@
             "locations": ["src/toast/toast.tsx", "src/view-state/view-state.tsx"],
             "translation": "Recharger"
         },
-        "hdgtbkd68qg": {
-            "source": "In the fewest letters.",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "Avec le moins de lettres."
-        },
         "hi59pn24lf79": {
             "source": "Cover position",
             "context": "label",
@@ -8698,12 +8758,6 @@
             "context": "label",
             "locations": ["src/date-segment/format.ts"],
             "translation": "AM/PM"
-        },
-        "hsi877040iob": {
-            "source": "Flip {$axis}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "Retourner {$axis}"
         },
         "ht6sk2drjv7": {
             "source": "Centers the text inside too.",
@@ -8731,6 +8785,26 @@
             "context": "option",
             "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "Réunion"
+        },
+        "ihhj83kkyogv": {
+            "source": [
+                ".input {$direction :string}",
+                ".match $direction",
+                "up {{Move up}}",
+                "down {{Move down}}",
+                "left {{Move left}}",
+                "* {{Move right}}"
+            ],
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": [
+                ".input {$direction :string}",
+                ".match $direction",
+                "up {{Déplacer vers le haut}}",
+                "down {{Déplacer vers le bas}}",
+                "left {{Déplacer vers la gauche}}",
+                "* {{Déplacer vers la droite}}"
+            ]
         },
         "ik7z184k8y7l": {
             "source": "An action that adds to a list, such as a new row.",
@@ -9026,12 +9100,6 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "À l’arrière-plan"
         },
-        "nb427zsmn3du": {
-            "source": "Members",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Membres"
-        },
         "ncrbebhnl1e0": {
             "source": "Top left",
             "context": "option",
@@ -9320,7 +9388,6 @@
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
                 "src/item/item.tsx",
-                "src/panel/panel.tsx",
                 "src/select/select.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx"
@@ -9709,11 +9776,6 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Liste dépliable"
         },
-        "vi2vgzsgcspq": {
-            "source": "In full words.",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "En mots complets."
-        },
         "vix3ttdfie5c": {
             "source": "Children",
             "context": "label",
@@ -9733,7 +9795,6 @@
                 "src/button/button.tsx",
                 "src/canvas/action.ts",
                 "src/glyph/glyph.tsx",
-                "src/panel/panel.tsx",
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Grand"
@@ -9754,12 +9815,6 @@
             "source": "Whether the label sits above its control or beside it.",
             "locations": ["src/field/field.tsx"],
             "translation": "Si le libellé se place au-dessus de son contrôle ou à côté."
-        },
-        "vxclk1ywlhj3": {
-            "source": "Nudge {$direction}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "Décaler {$direction}"
         },
         "vzr3xmb3i0s9": {
             "source": "Code",
@@ -9801,12 +9856,6 @@
             "context": "action",
             "locations": ["src/object-request/object-request.tsx"],
             "translation": "Demander à modifier"
-        },
-        "wcf50anke2dj": {
-            "source": "length",
-            "context": "label",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "longueur"
         },
         "wcwc4xouarpq": {
             "source": [

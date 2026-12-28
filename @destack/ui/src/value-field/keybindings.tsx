@@ -1,5 +1,5 @@
 import { Search } from "@destack/db";
-import { argument, type Localization, type Message, t } from "@destack/locale";
+import { argument, type Localization, Message, t } from "@destack/locale";
 import {
     ACTION_KIND,
     type ActionDescription,
@@ -8,6 +8,7 @@ import {
     type KeybindingKey,
     Keybindings,
 } from "@destack/object";
+import { ObjectTypeReference } from "@destack/sync";
 import type { ObjectStoreDescription } from "@destack/object/client";
 import { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";
@@ -75,8 +76,8 @@ const styles = style.create({
     shared: {
         color: swatch.warningText,
     },
-    // space each category from the rows above, the first close to the header
-    category: {
+    // space each place from the rows above
+    place: {
         paddingBlockStart: { default: space[6], ":is(tbody:first-of-type > tr > *)": space[2] },
     },
     reset: {
@@ -98,34 +99,49 @@ class KeybindingRow {
     readonly input: JsonObject;
     /** The declared keybinding, or undefined. */
     readonly binding: Keybinding | undefined;
+    /** The title of the app whose action it is, undefined for one that works in every app. */
+    readonly app: Message | undefined;
 
-    /** Take a row's key, action, input values and declared keybinding. */
+    /** Take a row's key, action, input values, declared keybinding and app. */
     constructor(
         key: KeybindingKey,
         action: ActionDescription,
         input: JsonObject,
         binding: Keybinding | undefined,
+        app: Message | undefined,
     ) {
-        // set its key, action, input values and binding
+        // set its key, action, input values, binding and app
         this.key = key;
         this.action = action;
         this.input = input;
         this.binding = binding;
+        this.app = app;
     }
 
     /** List a row per declared keybinding, and one per action without keybindings. */
     static async list(served: ObjectStoreDescription): Promise<KeybindingRow[]> {
+        // read the actions and title of each build
         const declared = await Promise.all(
-            served.packages.map((each) => served.declarations(each, ACTION_KIND)),
+            served.packages.map(async (each) => {
+                // tell an app by its views
+                const declaration = await served.package(each);
+                const isApp = declaration !== undefined && declaration.views.length > 0;
+                const actions = await served.declarations(each, ACTION_KIND);
+
+                return actions.map(({ description: action }) => ({
+                    action,
+                    app: isApp ? declaration.title : undefined,
+                }));
+            }),
         );
 
-        return declared.flat().flatMap(({ description: action }): KeybindingRow[] => {
+        return declared.flat().flatMap(({ action, app }): KeybindingRow[] => {
             // key each binding by the action and its input values
             const reference = DeclarationReference.key(DeclarationReference.of(action));
             const bindings = action.keybindings ?? [];
 
             return bindings.length === 0
-                ? [new KeybindingRow(Keybinding.key(reference, {}), action, {}, undefined)]
+                ? [new KeybindingRow(Keybinding.key(reference, {}), action, {}, undefined, app)]
                 : bindings.map(
                       (binding) =>
                           new KeybindingRow(
@@ -133,9 +149,26 @@ class KeybindingRow {
                               action,
                               binding.input,
                               binding,
+                              app,
                           ),
                   );
         });
+    }
+
+    /** Report whether both actions can run at one place. */
+    meets(other: KeybindingRow): boolean {
+        // tell apart two apps, and the objects of two types
+        const isOtherApp =
+            this.app !== undefined &&
+            other.app !== undefined &&
+            this.action.package.id !== other.action.package.id;
+        const [target, otherTarget] = [this.action.call, other.action.call];
+        const isOtherType =
+            target?.target !== undefined &&
+            otherTarget?.target !== undefined &&
+            ObjectTypeReference.key(target) !== ObjectTypeReference.key(otherTarget);
+
+        return !isOtherApp && !isOtherType;
     }
 
     /** List the texts a search finds the row by. */
@@ -151,43 +184,64 @@ class KeybindingRow {
 
     /** Write the action's sentence with the row's input values, or its title. */
     title(locale: Localization): string {
+        // take the title without a sentence
+        const { summary } = this.action;
+        if (summary === undefined) {
+            return locale.render(this.action.title);
+        }
+
+        // write each choice of the row
         // NOTE #Cleanup: ActionRegistry.sentence writes the same for a live action and its element
         const written = (this.action.inputs ?? []).flatMap((each) => {
+            // find the choice of the row's value
             const choice = each.choices?.find((one) => one.value === this.input[each.name]);
-            const title = choice === undefined ? undefined : Choice.of(choice, locale).title;
+            const title = choice && Choice.of(choice, locale).title;
 
-            return title === undefined ? [] : [[each.name, title] as const];
+            // write the choice itself where the sentence varies with it
+            const isVaried = Message.selects(summary, each.name);
+            const value = isVaried ? choice?.value : title;
+
+            return value === undefined ? [] : [[each.name, value] as const];
         });
 
-        return this.action.summary === undefined || written.length === 0
+        return written.length === 0
             ? locale.render(this.action.title)
-            : locale.render(this.action.summary, Object.fromEntries(written));
+            : locale.render(summary, Object.fromEntries(written));
     }
 }
 
-/** A row as the person sees it: its title, category and keys. */
+/** A row as the person sees it: its title, place and keys. */
 class KeybindingView {
     /** The row. */
     readonly row: KeybindingRow;
     /** The action's sentence with the row's input values. */
     readonly title: string;
-    /** The action's category, or Other. */
-    readonly category: string;
+    /** Where it works: the app, else the action's category, or Other. */
+    readonly place: string;
     /** The keys that run it: the person's, or the first declared, or null. */
     readonly keys: string | null;
+    /** Whether the person changed the keys. */
+    readonly isChanged: boolean;
 
-    /** Take a row with its title, category and keys. */
-    constructor(row: KeybindingRow, title: string, category: string, keys: string | null) {
-        // set its row, title, category and keys
+    /** Take a row with its title, place and keys, and whether the person changed them. */
+    constructor(
+        row: KeybindingRow,
+        title: string,
+        place: string,
+        keys: string | null,
+        isChanged: boolean,
+    ) {
+        // set its row, title, place and keys
         this.row = row;
         this.title = title;
-        this.category = category;
+        this.place = place;
         this.keys = keys;
+        this.isChanged = isChanged;
     }
 
-    /** Report whether a search matches the row's title or category. */
+    /** Report whether a search matches the row's title or place. */
     isFound(search: Search): boolean {
-        return search.isEmpty || search.score([this.title, this.category]) !== undefined;
+        return search.isEmpty || search.score([this.title, this.place]) !== undefined;
     }
 }
 
@@ -205,7 +259,7 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
             ? {}
             : Keybindings.parse(properties.value);
 
-    // see each row with its sentence, category and keys on this keyboard
+    // read each row on this keyboard
     const views = createMemo((): KeybindingView[] =>
         rows().map((row) => {
             const own = overrides()[row.key];
@@ -215,13 +269,14 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
             return new KeybindingView(
                 row,
                 row.title(locale()),
-                locale().render(row.action.category ?? t.context("title")`Other`),
+                locale().render(row.app ?? row.action.category ?? t.context("title")`Other`),
                 own === undefined ? (defaults[0] ?? null) : own,
+                own !== undefined,
             );
         }),
     );
 
-    // find the rows that share each row's keys
+    // find the rows that share the keys of each row
     const sharing = createMemo(() =>
         Map.groupBy(
             views().filter(({ keys }) => keys !== null),
@@ -229,7 +284,10 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
         ),
     );
     const othersOf = (view: KeybindingView): KeybindingView[] =>
-        (sharing().get(view.keys) ?? []).filter((other) => other !== view);
+        (sharing().get(view.keys) ?? []).filter(
+            (other) =>
+                other !== view && (view.isChanged || other.isChanged) && view.row.meets(other.row),
+        );
 
     // narrow the rows by the page search, the words and the keys
     const [words, setWords] = createSignal("");
@@ -241,16 +299,19 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
         return isNarrowing ? [page, Search.of(words())] : [Search.of(words())];
     });
     const groups = createMemo(() => {
-        // filter the rows to those matching every search and the keys sought
+        // filter the rows by search and keys
+        //  those without keys only for a search
+        const isSearching = searches().some((search) => !search.isEmpty);
         const found = views().filter(
             (view) =>
+                (isSearching || view.keys !== null || view.isChanged) &&
                 searches().every((search) => view.isFound(search)) &&
                 (sought() === null || view.keys === sought()),
         );
 
-        // group them by category, uncategorized last
+        // group them by place, those of no place last
         const other = locale().render(t.context("title")`Other`);
-        const grouped = [...Map.groupBy(found, ({ category }) => category)];
+        const grouped = [...Map.groupBy(found, ({ place }) => place)];
 
         return grouped.toSorted(([one], [two]) => Number(one === other) - Number(two === other));
     });
@@ -266,8 +327,8 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
             {/* Filters, and the restore of every default */}
             <div {...style.attrs(styles.toolbar)}>
                 <SearchField
-                    aria-label={locale().render(t.context("label")`Search shortcuts`)}
-                    placeholder={locale().render(t.context("label")`Search shortcuts`)}
+                    aria-label={locale().render(t.context("label")`Search actions`)}
+                    placeholder={locale().render(t.context("label")`Search actions`)}
                     value={words()}
                     onValueChange={(next) => void setWords(next)}
                     xstyle={styles.search}
@@ -315,17 +376,17 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                         </TableRow>
                     </TableHeader>
                     <For each={groups()}>
-                        {([category, found]) => (
+                        {([place, found]) => (
                             <TableBody>
-                                {/* Category */}
+                                {/* Place */}
                                 <TableRow>
                                     <TableHead
                                         scope="rowgroup"
                                         colspan={COLUMNS}
-                                        xstyle={styles.category}
+                                        xstyle={styles.place}
                                     >
                                         <Highlight
-                                            text={category}
+                                            text={place}
                                             search={searches()[0] ?? Search.of("")}
                                         />
                                     </TableHead>
@@ -338,7 +399,6 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                                             view={view}
                                             search={searches()[0] ?? Search.of("")}
                                             others={othersOf(view)}
-                                            isChanged={Object.hasOwn(overrides(), view.row.key)}
                                             disabled={properties.disabled === true}
                                             onChange={(keys) => change(view.row, keys)}
                                             onSeek={(keys) => void setSought(keys)}
@@ -362,8 +422,6 @@ function KeybindingRowView(properties: {
     readonly search: Search;
     /** The other rows with the same keys. */
     readonly others: readonly KeybindingView[];
-    /** Whether the person changed its keys. */
-    readonly isChanged: boolean;
     /** Whether it takes no input. */
     readonly disabled: boolean;
     /** Handle new keys, null to unbind, undefined to reset. */
@@ -432,7 +490,7 @@ function KeybindingRowView(properties: {
 
             {/* Reset, where the person changed the keys */}
             <TableCell xstyle={styles.reset}>
-                <Show when={properties.isChanged}>
+                <Show when={properties.view.isChanged}>
                     <Button
                         variant="ghost"
                         size="sm"

@@ -160,7 +160,7 @@ function Emojis(): JSX.Element {
 /** The tile that opens the picker. */
 const trigger = { role: "button", name: "Change icon" };
 
-/** Change a project's color, then its icon, which closes the picker, then open the emoji. */
+/** Change a project's color, icon and emoji. */
 export const glyphPickerPick = defineScenario({
     of: GlyphPicker,
     interaction: viewInteraction,
@@ -185,6 +185,9 @@ export const glyphPickerPick = defineScenario({
         },
         {
             click: { role: "tab", name: "Emoji" },
+        },
+        {
+            click: { role: "gridcell", name: "grinning face" },
         },
     ],
 });

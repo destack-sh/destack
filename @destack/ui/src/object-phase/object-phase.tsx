@@ -38,7 +38,6 @@ import {
     LAYOUT_PHASES,
     ObjectLayoutContent,
     ObjectLayoutDisplay,
-    ObjectLayoutList,
     ObjectLayoutListItem,
 } from "../object-layout/index.ts";
 import {
@@ -223,9 +222,7 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
                                     </Show>
                                 </ObjectLayoutListItem>
                             )}
-                        >
-                            <ObjectLayoutList />
-                        </ObjectLayoutDisplay>
+                        />
                     </ObjectLayoutContent>
                 </Show>
             </Section>

@@ -110,7 +110,6 @@ function HeadingList(
                             {(heading) => (
                                 <PanelMenuItem xstyle={styles.heading(heading().level - top())}>
                                     <PanelMenuButton
-                                        size="sm"
                                         active={current[heading().block.key] === true}
                                         onClick={() => show(heading().block.key)}
                                     >

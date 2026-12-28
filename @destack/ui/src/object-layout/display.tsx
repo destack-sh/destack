@@ -2,6 +2,7 @@ import {
     type Action,
     Choice,
     type ObjectAppearance,
+    type ObjectDisplay,
     ObjectGroup,
     type ObjectRow,
     type ObjectType,
@@ -43,6 +44,7 @@ import {
     Loading,
     mapArray,
     omit,
+    onCleanup,
     place,
     QueryStatus,
     Show,
@@ -278,6 +280,10 @@ interface ObjectLayoutDisplayState<Row extends ObjectRow> {
     readonly ends: Accessor<ReadonlyMap<string, ObjectGroup<Row>>>;
     /** What scrolls the objects: their own viewport, or the page around them. */
     readonly scroll: Scroll;
+    /** Report whether a part inside draws a display kind. */
+    readonly isDrawn: (kind: ObjectDisplay["kind"]) => boolean;
+    /** Draw a display kind by a part inside, until it stops. */
+    readonly draw: (kind: ObjectDisplay["kind"]) => () => void;
     /** Render an object's row. */
     readonly row: (item: ObjectListItemProperties<Row>) => JSX.Element;
     /** Whether the display is narrow and shows rows only. */
@@ -316,7 +322,7 @@ export interface ObjectLayoutDisplayProperties<Row extends ObjectRow> {
     readonly onActiveChange?: (row: Row) => void;
     /** Render an object's row in a list and a narrow display, the type's default where absent. */
     readonly row?: (item: ObjectListItemProperties<Row>) => JSX.Element;
-    /** The displays it draws, each the default where absent. */
+    /** The parts that draw a display their own way, each other one by the default part. */
     readonly children?: JSX.Element;
 }
 
@@ -364,6 +370,7 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
         rows,
         ends,
         scroll,
+        ...createParts(),
         row: (item: ObjectListItemProperties<Row>) =>
             properties.row === undefined ? (
                 <ObjectLayoutListItem {...item} />
@@ -380,19 +387,64 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
     return (
         <ObjectLayoutDisplayContext value={state}>
             <span hidden ref={container.attach} />
-            {properties.children ?? (
-                <>
-                    <ObjectLayoutTable />
-                    <ObjectLayoutList />
-                    <ObjectLayoutBoard />
-                    <ObjectLayoutCalendar />
-                    <ObjectLayoutTimeline />
-                    <ObjectLayoutGallery />
-                    <ObjectLayoutFeed />
-                    <ObjectLayoutActionBar />
-                </>
-            )}
+            <ObjectLayoutParts>{properties.children}</ObjectLayoutParts>
+            <ObjectLayoutActionBar />
         </ObjectLayoutDisplayContext>
+    );
+}
+
+/** The part drawing each display kind by default. */
+const PARTS: Readonly<Record<ObjectDisplay["kind"], () => JSX.Element>> = {
+    table: () => <ObjectLayoutTable />,
+    list: () => <ObjectLayoutList />,
+    board: () => <ObjectLayoutBoard />,
+    calendar: () => <ObjectLayoutCalendar />,
+    timeline: () => <ObjectLayoutTimeline />,
+    gallery: () => <ObjectLayoutGallery />,
+    feed: () => <ObjectLayoutFeed />,
+};
+
+/** Whether a part is the default one. */
+const DefaultPart = createContext(false);
+
+/** Follow the display kinds the parts of a display draw. */
+function createParts(): Pick<ObjectLayoutDisplayState<ObjectRow>, "isDrawn" | "draw"> {
+    // keep the parts at once
+    const parts: ObjectDisplay["kind"][] = [];
+    const [revision, setRevision] = createSignal(0, { ownedWrite: true });
+
+    return {
+        isDrawn: (kind) => {
+            revision();
+
+            return parts.includes(kind);
+        },
+        draw: (kind) => {
+            parts.push(kind);
+            setRevision((count) => count + 1);
+
+            return () => {
+                parts.splice(parts.indexOf(kind), 1);
+                setRevision((count) => count + 1);
+            };
+        },
+    };
+}
+
+/** Render an app's parts, then the default part of the layout's kind where none draws it. */
+function ObjectLayoutParts(properties: { readonly children: JSX.Element }): JSX.Element {
+    // create the app's parts first
+    const display = useDisplay();
+    const own = untrack(() => properties.children);
+    const kind = createMemo(() => display.query.layout().display.kind);
+
+    return (
+        <>
+            {own}
+            <Show when={display.isDrawn(kind()) ? undefined : kind()} keyed>
+                {(missing) => <DefaultPart value={true}>{PARTS[missing]()}</DefaultPart>}
+            </Show>
+        </>
     );
 }
 
@@ -410,9 +462,13 @@ function ObjectLayoutMore(properties: {
     );
 }
 
-/** Report whether the layout shows a display kind. */
-function useShows(kind: string): Accessor<boolean> {
+/** Tell the display that an app's part draws a kind, and report whether the layout shows it. */
+function useShows(kind: ObjectDisplay["kind"]): Accessor<boolean> {
+    // draw the kind while the app's part is there
     const display = useDisplay();
+    if (!useContext(DefaultPart)) {
+        onCleanup(display.draw(kind));
+    }
 
     return () => display.query.layout().display.kind === kind;
 }
@@ -594,14 +650,8 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
 // Bulk actions
 // ================================================================================
 
-/** The properties of a display's bar of bulk actions. */
-export interface ObjectLayoutActionBarProperties {
-    /** The actions on the selected objects, their count, menu and clearing where absent. */
-    readonly children?: JSX.Element;
-}
-
 /** Render the actions on the objects shown that the tab selects, in any display. */
-export function ObjectLayoutActionBar(properties: ObjectLayoutActionBarProperties): JSX.Element {
+function ObjectLayoutActionBar(): JSX.Element {
     const display = useDisplay();
 
     return (
@@ -610,14 +660,10 @@ export function ObjectLayoutActionBar(properties: ObjectLayoutActionBarPropertie
             reference={display.reference}
             onClear={() => display.select([])}
         >
-            {properties.children ?? (
-                <>
-                    <ActionBarCount />
-                    <ActionBarActions />
-                    <ActionBarMenu />
-                    <ActionBarClear />
-                </>
-            )}
+            <ActionBarCount />
+            <ActionBarActions />
+            <ActionBarMenu />
+            <ActionBarClear />
         </ActionBar>
     );
 }

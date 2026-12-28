@@ -1,6 +1,6 @@
 import type { DeclarationReference } from "@destack/package/declare";
 import { type Accessor, createSignal, type Setter, untrack } from "@destack/view";
-import type { FrameToast } from "@destack/view/frame";
+import type { FrameToast, ToastText } from "@destack/view/frame";
 
 /** The kind of a toast, which picks its icon. */
 export type ToastType = "default" | "success" | "error" | "warning" | "info" | "loading";
@@ -8,7 +8,7 @@ export type ToastType = "default" | "success" | "error" | "warning" | "info" | "
 /** The button a toast shows beside its text. */
 export interface ToastButton {
     /** The text of the button. */
-    readonly label: string;
+    readonly label: ToastText;
     /** Handle a click, after which the toast leaves. */
     readonly onClick: (event: MouseEvent) => void;
 }
@@ -18,7 +18,7 @@ export interface ToastOptions {
     /** The id of the toast, which a later toast with the same id replaces. */
     readonly id?: string;
     /** The text under the title. */
-    readonly description?: string;
+    readonly description?: ToastText;
     /** The time the toast shows in milliseconds, without end for an error or loading work. */
     readonly duration?: number;
     /** The button, such as undo. */
@@ -34,17 +34,17 @@ export interface Toast extends ToastOptions {
     /** The kind of the toast. */
     readonly type: ToastType;
     /** The main text. */
-    readonly title: string;
+    readonly title: ToastText;
 }
 
 /** The texts a promise's toast shows while pending, once fulfilled and once rejected. */
 export interface ToastPromiseMessages<Value> {
     /** The text while the promise is pending. */
-    readonly loading: string;
+    readonly loading: ToastText;
     /** The text once the promise fulfils, or the text written from its value. */
-    readonly success: string | ((value: Value) => string);
+    readonly success: ToastText | ((value: Value) => ToastText);
     /** The text once the promise rejects, or the text written from its reason. */
-    readonly error: string | ((reason: unknown) => string);
+    readonly error: ToastText | ((reason: unknown) => ToastText);
 }
 
 /** The toasts of a toaster, after Base UI's toast manager. */
@@ -81,32 +81,32 @@ export class ToastManager {
     }
 
     /** Show a toast, returning its id. */
-    show(title: string, options?: ToastOptions): string {
+    show(title: ToastText, options?: ToastOptions): string {
         return this.#add(title, "default", options);
     }
 
     /** Show a toast of a success, returning its id. */
-    success(title: string, options?: ToastOptions): string {
+    success(title: ToastText, options?: ToastOptions): string {
         return this.#add(title, "success", options);
     }
 
     /** Show a toast of an error, which stays until dismissed, returning its id. */
-    error(title: string, options?: ToastOptions): string {
+    error(title: ToastText, options?: ToastOptions): string {
         return this.#add(title, "error", options);
     }
 
     /** Show a toast of a warning, returning its id. */
-    warning(title: string, options?: ToastOptions): string {
+    warning(title: ToastText, options?: ToastOptions): string {
         return this.#add(title, "warning", options);
     }
 
     /** Show a toast of information, returning its id. */
-    info(title: string, options?: ToastOptions): string {
+    info(title: ToastText, options?: ToastOptions): string {
         return this.#add(title, "info", options);
     }
 
     /** Show a toast of work in progress, which stays until replaced or dismissed. */
-    loading(title: string, options?: ToastOptions): string {
+    loading(title: ToastText, options?: ToastOptions): string {
         return this.#add(title, "loading", options);
     }
 
@@ -121,12 +121,12 @@ export class ToastManager {
         const { success, error } = messages;
         void promise.then(
             (value) =>
-                this.success(typeof success === "string" ? success : success(value), {
+                this.success(typeof success === "function" ? success(value) : success, {
                     ...options,
                     id,
                 }),
             (reason: unknown) =>
-                this.error(typeof error === "string" ? error : error(reason), { ...options, id }),
+                this.error(typeof error === "function" ? error(reason) : error, { ...options, id }),
         );
 
         return promise;
@@ -185,7 +185,7 @@ export class ToastManager {
     }
 
     /** Add a toast first, or replace the one with the same id in place, returning its id. */
-    #add(title: string, type: ToastType, options: ToastOptions = {}): string {
+    #add(title: ToastText, type: ToastType, options: ToastOptions = {}): string {
         // take the id given, else the next one
         this.#count += 1;
         const id = options.id ?? `toast-${String(this.#count)}`;

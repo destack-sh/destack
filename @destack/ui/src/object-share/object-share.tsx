@@ -26,6 +26,7 @@ import {
     useActions,
     useClient,
     useLocale,
+    useLookup,
     useMount,
     useObjectAppearance,
     usePrincipals,
@@ -34,7 +35,7 @@ import {
 } from "@destack/view";
 import { LINK_PARAMETER, ObjectPath } from "@destack/view/declare";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
-import { Avatar, AvatarFallback, ObjectAvatar } from "../avatar/index.ts";
+import { Avatar, AvatarFallback, SubjectAvatar, useSubjectTitle } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -171,12 +172,8 @@ function iconOf(roleId: RoleId): IconName {
 /** What each principal type besides a person is called in a list of people. */
 const KINDS: Readonly<Record<string, Message>> = {
     agent: t.context("label")`Agent`,
-};
-
-/** What the members of each principal type with members are called in a list of people. */
-const MEMBER_KINDS: Readonly<Record<string, Message>> = {
     group: t.context("label")`Group`,
-    account: t.context("label")`Members`,
+    contact: t.context("label")`Invited`,
 };
 
 /** The role each permission reaches for a principal without a relationship, highest first. */
@@ -492,7 +489,7 @@ export function ObjectAccess(properties: {
     const toaster = useToast();
     const copy = async (url: URL) => {
         await writeClipboard(url.href);
-        toaster.info(locale().render(t.context("title")`Link copied`), {});
+        toaster.info(t.context("title")`Link copied`, {});
     };
 
     // copy the address with the link's secret
@@ -512,7 +509,7 @@ export function ObjectAccess(properties: {
         const current = isEditable() ? link() : undefined;
         const copied = current === undefined ? copy(address()) : copySecret(current);
         copied.catch((error: unknown) => {
-            toaster.error(locale().render(t.context("title")`Could not copy the link`), {});
+            toaster.error(t.context("title")`Could not copy the link`, {});
             reportError(error);
         });
     };
@@ -658,6 +655,8 @@ export function ObjectAccess(properties: {
                             </h3>
                             <div {...style.attrs(styles.rows)}>
                                 <AccessItem
+                                    object={properties.object}
+                                    row={properties.row}
                                     choices={(field().choices ?? []).map((choice) =>
                                         field().choice(choice.value, locale()),
                                     )}
@@ -728,8 +727,12 @@ export function ObjectAccess(properties: {
     );
 }
 
-/** Render whether an object is open to those with access above or private, with its menu. */
+/** Render whether an object takes the access of what it is in or is private, with its menu. */
 function AccessItem(properties: {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The object. */
+    readonly row: ObjectRow;
     /** The choices of the object's access field. */
     readonly choices: readonly Choice[];
     /** The current choice. */
@@ -739,7 +742,22 @@ function AccessItem(properties: {
     /** Choose open or private. */
     readonly onChange: (value: string) => void;
 }): JSX.Element {
+    // read what the object is in, its parent or the space
     const locale = useLocale();
+    const lookup = useLookup();
+    const parent = createMemo(() => properties.object.parentReference(properties.row));
+    const around = createMemo(async () => parent() ?? (await lookup.host().space()));
+    const appearance = useObjectAppearance(around);
+
+    // say who has access through it
+    const titleOf = (choice: Choice) => {
+        const name = choice.value === "open" ? appearance()?.title : undefined;
+
+        return name === undefined
+            ? choice.title
+            : locale().render(t.context("option")`Everyone in ${argument("name")}`, { name });
+    };
+    const isFromSpace = () => properties.current.value === "open" && parent() === undefined;
 
     return (
         <Item size="xs">
@@ -754,7 +772,7 @@ function AccessItem(properties: {
                 {/* Choice */}
                 <Show
                     when={properties.isEditable}
-                    fallback={<ItemTitle>{properties.current.title}</ItemTitle>}
+                    fallback={<ItemTitle>{titleOf(properties.current)}</ItemTitle>}
                 >
                     <ItemTitle>
                         <DropdownMenu>
@@ -763,7 +781,7 @@ function AccessItem(properties: {
                                     <button {...attributes} {...style.attrs(styles.access)} />
                                 )}
                             >
-                                {properties.current.title}
+                                {titleOf(properties.current)}
                                 <Icon icon="chevron-down" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
@@ -785,7 +803,7 @@ function AccessItem(properties: {
                                                 value={schema.string().parse(choice.value)}
                                             >
                                                 <ChoiceIcon choice={choice} />
-                                                {choice.title}
+                                                {titleOf(choice)}
                                             </DropdownMenuRadioItem>
                                         )}
                                     </For>
@@ -793,6 +811,13 @@ function AccessItem(properties: {
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </ItemTitle>
+                </Show>
+
+                {/* Space it comes from */}
+                <Show when={isFromSpace()}>
+                    <ItemDescription>
+                        {locale().render(t.context("label")`From the space`)}
+                    </ItemDescription>
                 </Show>
             </ItemContent>
         </Item>
@@ -923,43 +948,29 @@ function ObjectShareSubject(properties: {
 }): JSX.Element {
     // read the subject's title and what kind of principal it is
     const locale = useLocale();
-    const reference = () => Subject.object(properties.subject);
-    const appearance = useObjectAppearance(reference);
+    const subjectTitle = useSubjectTitle(() => properties.subject);
     const title = () => {
         // say so where the person cannot find who it is, such as a deleted group
-        const name = appearance()?.title ?? locale().render(t.context("label")`Unknown`);
+        const name = subjectTitle() ?? locale().render(t.context("label")`Unknown`);
 
         return properties.isYou
             ? locale().render(t.context("label")`${argument("name")} (you)`, { name })
             : name;
     };
-    const kind = () => {
-        const { type, relation } = properties.subject;
-        const label = KINDS[type];
-        // name the members of a group or an account
-        if (relation !== undefined) {
-            return locale().render(present(MEMBER_KINDS[type], `the members of a ${type}`));
-        }
-        // name an agent
-        else if (label !== undefined) {
-            return locale().render(label);
-        }
-        // name a person by nothing more
-        else {
-            return undefined;
-        }
-    };
+    const kind = () => KINDS[properties.subject.type];
 
     return (
         <Item size="xs">
             <ItemMedia xstyle={properties.isEnded === true && styles.ended}>
-                <ObjectAvatar reference={reference()} size="sm" />
+                <SubjectAvatar subject={properties.subject} size="sm" />
             </ItemMedia>
             <ItemContent>
                 <ItemTitle xstyle={properties.isEnded === true && styles.quiet}>
-                    {title()}
+                    <span>{title()}</span>
                     <Show when={kind()}>
-                        {(shown) => <span {...style.attrs(styles.kind)}>{shown()}</span>}
+                        {(shown) => (
+                            <span {...style.attrs(styles.kind)}>{locale().render(shown())}</span>
+                        )}
                     </Show>
                 </ItemTitle>
 

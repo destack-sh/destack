@@ -5,7 +5,8 @@ import { color, radius, space, stroke, weight, swatch } from "@destack/theme/tok
 import { text } from "@destack/theme/text";
 import { createMemo, For, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { EventCalendarEventContext, useEventCalendar, type EventCalendarView } from "./state.ts";
-import { Empty, EmptyDescription } from "../empty/index.ts";
+import { Icon } from "../icon/index.ts";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { OfferedView } from "./view.tsx";
 import { EventCalendarEvent } from "./chip.tsx";
 
@@ -88,9 +89,12 @@ function AgendaView(): JSX.Element {
             fallback={
                 <div data-slot="event-calendar-empty">
                     <Empty status={state.status()}>
-                        <EmptyDescription>
-                            {locale().render(t`No events this week`)}
-                        </EmptyDescription>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <Icon icon="calendar" />
+                            </EmptyMedia>
+                            <EmptyTitle>{locale().render(t`No events this week`)}</EmptyTitle>
+                        </EmptyHeader>
                     </Empty>
                 </div>
             }

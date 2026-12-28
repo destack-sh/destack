@@ -127,7 +127,8 @@ const styles = style.create({
         overflowX: { default: null, ":has(> [data-swiping])": "clip" },
         marginInline: {
             default: null,
-            [style.when.ancestor(":is(*)", contentMarker)]: `calc(-1 * ${space[4]})`,
+            [style.when.ancestor(":is(*)", contentMarker)]:
+                `calc(-1 * (${space[4]} + ${stroke.border}))`,
         },
     },
     // list an item its caller renders, such as a button, without a box of its own

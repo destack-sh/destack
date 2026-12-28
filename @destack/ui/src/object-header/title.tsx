@@ -19,7 +19,6 @@ import {
     Show,
     untrack,
     useActions,
-    useAction,
     useAppearance,
     useEnvironment,
     useLocale,
@@ -31,6 +30,7 @@ import { color } from "@destack/theme/tokens.stylex";
 import { TextEditor, TextEditorContent, useTextEditor } from "../text-editor/index.ts";
 import { headerMarker } from "../header/marker.stylex.ts";
 import { titleMarker } from "./marker.stylex.ts";
+import { useWritable } from "./writable.ts";
 import { LineText } from "../line-text/index.ts";
 
 /** How long typing pauses before a title writes, past the ~200 ms between keys of steady typing. */
@@ -144,27 +144,16 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
     const { title } = object.presentation;
     const field = title === undefined ? undefined : present(object.fields[title], `field ${title}`);
     const isStored = title !== undefined && field?.isObjectReference === false;
-    const writer = isStored ? object.updater([title]) : undefined;
     const source =
-        title === undefined || field === undefined || writer === undefined
+        title === undefined || field === undefined || !isStored
             ? undefined
             : { name: title, field };
     const appearance = useAppearance(object);
     const shown = () => appearance(properties.row);
 
     // read it only where asked, without the permission, or while the object's phase refuses changes
-    const { clock } = useEnvironment();
-    const writing = useAction(() => {
-        const id = object.reference(properties.row.scope, properties.row.id);
-
-        return writer === undefined
-            ? undefined
-            : { action: writer, given: { id }, isFollowed: false };
-    });
-    const isEditable = () =>
-        properties.readonly !== true &&
-        writing.isPermitted() !== false &&
-        !object.lifecycle.isLocked(properties.row, clock.now());
+    const isWritable = useWritable(properties, isStored ? title : undefined);
+    const isEditable = () => properties.readonly !== true && isWritable();
 
     // show a read-only, derived or referenced title, grayed while untitled
     return (

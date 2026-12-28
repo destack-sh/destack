@@ -23,7 +23,7 @@ import { inset } from "../position/inset.stylex.ts";
 /** The most choices with icons laid out side by side as segments, past which they go in a menu. */
 export const SEGMENTS = 4;
 
-/** The most swatches in a row: six 24 pixel swatches with their gaps fill a 220 pixel panel. */
+/** The most swatches of 24 pixels that fit one row of a panel. */
 const SWATCH_ROW = 6;
 
 /** The styles of a choice's input. */
@@ -42,13 +42,19 @@ const styles = style.create({
         flexWrap: "wrap",
         columnGap: space[4],
     },
-    // spread swatches across the width, in rows of equal length
-    swatches: (columns: number) => ({
-        display: "grid",
-        gridTemplateColumns: `repeat(${String(columns)}, ${size[1]})`,
-        justifyContent: "space-between",
-        rowGap: space[1],
+    // set swatches side by side
+    swatches: {
+        display: "flex",
+        flexWrap: "wrap",
+        gap: space[1],
         paddingBlock: space[1],
+    },
+    // end a row after as many swatches as a palette has columns
+    columns: (columns: number | undefined) => ({
+        maxWidth:
+            columns === undefined
+                ? null
+                : `calc(${String(columns)} * (${size[1]} + ${space[1]}) - ${space[1]})`,
     }),
     // draw a choice as a round swatch of its color, ringed while chosen
     swatch: {
@@ -369,15 +375,22 @@ function SwatchInput(
         readonly choose: (key: string | undefined) => void;
         /** Preview the choice of a key, undefined once the person leaves. */
         readonly preview: (key: string | undefined) => void;
+        /** The most swatches in a row, as many as fit by default. */
+        readonly columns?: number;
     },
 ): JSX.Element {
-    // balance the rows: as few as the longest row allows, each as long as the others
-    const rows = () => Math.ceil(properties.choices.length / SWATCH_ROW);
-    const columns = () => Math.ceil(properties.choices.length / rows());
+    // balance the rows of a palette
+    const columns = () => {
+        const { choices, columns: most } = properties;
+
+        return most === undefined
+            ? undefined
+            : Math.ceil(choices.length / Math.ceil(choices.length / most));
+    };
 
     return (
         <ToggleGroup
-            xstyle={styles.swatches(columns())}
+            xstyle={[styles.swatches, styles.columns(columns())]}
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
             disabled={properties.disabled === true}
@@ -460,7 +473,7 @@ function SwatchSelect(properties: Parameters<typeof SwatchInput>[0]): JSX.Elemen
                 )}
             />
             <PopoverContent align="start" xstyle={styles.palette}>
-                <SwatchInput {...properties} />
+                <SwatchInput {...properties} columns={SWATCH_ROW} />
             </PopoverContent>
         </Popover>
     );

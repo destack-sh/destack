@@ -293,17 +293,19 @@ export function ObjectLayoutOptionsGroup(properties: {
 
 /** Render the choice of display, among those the type's fields derive. */
 export function ObjectLayoutOptionsDisplay(): JSX.Element {
-    // offer a board where a field groups the objects
+    // group a board by an ordered field
     const locale = useLocale();
     const options = useOptions();
     const relations = useRelations();
-    const grouping = () => options.object.groupings({}, relations())[0]?.name;
+    const grouping = () => {
+        const groupings = options.object.groupings({}, relations());
+        const ordered = groupings.find(({ name }) => options.object.field(name)?.isOrdered);
+
+        return (ordered ?? groupings[0])?.name;
+    };
 
     // list the displays with their kinds
-    const displays = () =>
-        options.object.displays.filter(
-            (display) => display.kind !== "board" || grouping() !== undefined,
-        );
+    const displays = () => options.object.displays;
     const kinds = () => [...new Set(displays().map(({ kind }) => kind))];
 
     // show the first display of a kind, a board by the first grouping without one

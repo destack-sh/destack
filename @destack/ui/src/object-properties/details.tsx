@@ -17,17 +17,13 @@ import {
     ObjectPropertyAdd,
     ObjectPropertyLines,
 } from "./object-properties.tsx";
+import { contentMarker } from "../card/marker.stylex.ts";
 
 /** The styles of the details. */
 const styles = style.create({
     // set the details apart from the text below
     details: {
         paddingBlockEnd: space[4],
-    },
-    // align the icon with the labels
-    whole: {
-        alignSelf: "flex-start",
-        marginInlineStart: `calc(-1 * ${space.controlBase})`,
     },
 });
 
@@ -40,7 +36,10 @@ export function ObjectDetails(properties: {
 
     return (
         <FieldSizeContext value="sm">
-            <ObjectProperties data-slot="object-details" xstyle={[touch, styles.details]}>
+            <ObjectProperties
+                data-slot="object-details"
+                xstyle={[contentMarker, touch, styles.details]}
+            >
                 <VisuallyHidden>
                     <ObjectPropertiesTitle>
                         {locale().render(t.context("title")`Details`)}
@@ -88,7 +87,7 @@ export function ObjectDetailLines(properties: {
             <Show
                 when={isWhole()}
                 fallback={
-                    <Button variant="quiet" xstyle={styles.whole} onClick={() => setWhole(true)}>
+                    <Button variant="quiet" onClick={() => setWhole(true)}>
                         <Icon icon="chevron-down" />
                         {locale().render(t.context("action")`All properties`)}
                     </Button>

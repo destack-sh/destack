@@ -106,6 +106,23 @@ export const inspectorList = defineScenario({
     ],
 });
 
+/** Say that nothing is selected beside chores that share every value. */
+export const inspectorListNone = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "none",
+    parameters: {},
+    render: () => <Outlet view={chores} />,
+    when: [
+        {
+            call: "chore.create",
+            as: "owner",
+            input: { title: "Buy milk", status: "open" },
+            then: [{ count: { text: "Nothing selected" }, is: 1 }],
+        },
+    ],
+});
+
 /** Refuse to open a chore. */
 function refuse(): never {
     throw new TypeError("the chores open no objects");

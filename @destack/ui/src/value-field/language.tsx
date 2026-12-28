@@ -1,5 +1,5 @@
-import { Catalog, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
-import { present } from "@destack/schema";
+import { Catalog, LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
+import { TimeZone } from "@destack/schema";
 import { type Accessor, For, type JSX, untrack, useView } from "@destack/view";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
@@ -12,13 +12,9 @@ export function useLanguages(
     const view = useView();
 
     return () => {
-        const translated = view().catalogs.flatMap((path) => {
-            const catalog = Catalog.at(path);
-
-            return catalog === undefined || catalog.dependency !== undefined
-                ? []
-                : [catalog.locale];
-        });
+        const translated = view().catalogs.flatMap(({ locale, paths }) =>
+            paths.some((path) => Catalog.at(path)?.dependency === undefined) ? [locale] : [],
+        );
         const current = value();
 
         return [
@@ -54,9 +50,9 @@ export function LanguageInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
-/** Read the name of a language in the language itself, such as "Deutsch". */
-function nameOf(tag: string): string {
-    const names = new Intl.DisplayNames([tag], { type: "language" });
+/** Read the name of a language in the language itself, standing alone, such as "Français". */
+function nameOf(tag: LocaleTag): string {
+    const localization = Localization.of(tag, [], { timeZone: TimeZone.utc });
 
-    return present(names.of(tag), `the name of '${tag}'`);
+    return localization.capitalize(localization.language(tag));
 }

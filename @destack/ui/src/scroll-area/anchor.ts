@@ -127,6 +127,28 @@ export function useEntryScroll(scroller: Accessor<HTMLElement | undefined>): Anc
     return reveals;
 }
 
+/** Keep an element in view as content arrives and resizes, until the person moves or it stops. */
+export function followElement(element: HTMLElement): () => void {
+    // show it at each change of its size
+    const resizes = new ResizeObserver(() => element.scrollIntoView({ block: "nearest" }));
+    for (let around: Element | null = element; around !== null; around = around.parentElement) {
+        resizes.observe(around);
+    }
+
+    // stop once the person moves
+    const listening = new AbortController();
+    const stop = () => {
+        listening.abort();
+        resizes.disconnect();
+    };
+    const options = { signal: listening.signal, passive: true, capture: true };
+    for (const type of PERSON_EVENTS) {
+        element.ownerDocument.addEventListener(type, stop, options);
+    }
+
+    return stop;
+}
+
 /** Scroll an element to a place, asking its content to show a missing anchor. */
 function settle(
     element: HTMLElement,

@@ -8,7 +8,7 @@ import {
     useLocation,
 } from "@destack/view";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
-import { ObjectLayoutDisplay, ObjectLayoutList } from "../object-layout/display.tsx";
+import { ObjectLayoutDisplay } from "../object-layout/display.tsx";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
 import { letter, type Letter } from "./letter.ts";
 import { letterRoutes, wiki } from "./wiki.ts";
@@ -44,9 +44,7 @@ export default function Letters(): JSX.Element {
             }}
         >
             <ObjectLayoutContent query={query}>
-                <ObjectLayoutDisplay query={query}>
-                    <ObjectLayoutList />
-                </ObjectLayoutDisplay>
+                <ObjectLayoutDisplay query={query} />
             </ObjectLayoutContent>
         </ObjectNavigationContext>
     );

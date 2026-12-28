@@ -291,11 +291,6 @@ const styles = style.create({
     line: {
         gridColumn: "1 / -1",
     },
-    // set the button under the labels, its text in their column, muted beside the values
-    add: {
-        alignSelf: "flex-start",
-        marginInlineStart: `calc(-1 * ${space.controlBase})`,
-    },
     // line a value nobody sets up with the title, as the pills' icons
     shown: {
         minWidth: 0,
@@ -1203,7 +1198,6 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
                                     "data-action": addProperty.name,
                                     ref: adding,
                                 })}
-                                xstyle={styles.add}
                             />
                         )}
                     >

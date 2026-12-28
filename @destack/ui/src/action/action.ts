@@ -1,4 +1,4 @@
-import { argument, t } from "@destack/locale";
+import { argument, select, t } from "@destack/locale";
 import {
     currentObject,
     defineAction,
@@ -103,12 +103,20 @@ export const DIRECTIONS = field
     })
     .labeled(t.context("label")`direction`);
 
+/** What a move does, by its direction. */
+export const MOVE = t.context("action")`${select(argument("direction"), {
+    up: "Move up",
+    down: "Move down",
+    left: "Move left",
+    other: "Move right",
+})}`;
+
 /** Move the items a step up or down their list, or to the section on the left or right. */
 export const moveItems = defineAction({
     name: "item.move",
     title: t.context("action")`Move`,
     icon: "move",
-    summary: t.context("action")`Move ${argument("direction")}`,
+    summary: MOVE,
     category: t.context("title")`Edit`,
     keybinding: [
         { keys: "mod+shift+up", input: { direction: "up" } },

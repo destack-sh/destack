@@ -1,7 +1,8 @@
 import { Contact } from "@destack/access";
+import { account } from "@destack/account/object";
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
-import { ObjectAvatar, ObjectTitle } from "./object.tsx";
+import { ObjectAvatar, ObjectTitle, SubjectAvatar, SubjectTitle } from "./object.tsx";
 
 test("draw a dashed outline for no object", () => {
     const { container } = render(() => <ObjectAvatar reference={null} />);
@@ -45,5 +46,23 @@ test("hide an avatar without a role from assistive technology", () => {
     ).toEqual([
         ["true", "img", null],
         [null, "img", "Mira Sander"],
+    ]);
+});
+
+test("show everyone in an account and a contact", () => {
+    // show the members of an unknown account and a contact
+    const members = { ...account.reference("universe", "account-1"), relation: "member" };
+    const contact = Contact.subject(Contact.email("mira@studio-nord.example"));
+    const { container } = render(() => (
+        <>
+            <SubjectAvatar subject={members} size="sm" />
+            <SubjectAvatar subject={contact} size="sm" />
+            <SubjectTitle subject={contact} />
+        </>
+    ));
+
+    expect([container.textContent, container.querySelectorAll("svg").length]).toEqual([
+        "Mmira@studio-nord.example",
+        1,
     ]);
 });

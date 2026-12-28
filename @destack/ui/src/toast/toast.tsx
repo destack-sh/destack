@@ -513,20 +513,21 @@ export const Toaster = defineComponent({
 
             // tell a failure with the text its reason declares
             if (result.kind === "failed") {
+                const { description: reason } = result;
                 const description =
-                    result.description === null
+                    reason === null
                         ? null
-                        : locale().render(result.description, result.arguments);
-                const title = locale().render(result.message("failure"));
+                        : { ...reason, values: { ...reason.values, ...result.arguments } };
+                const title = result.message("failure");
                 show({ id: result.key, type: "error", title, description, button: null });
             }
             // offer to share an object with a principal named on it who cannot see it
             else if (result.kind === "unshared") {
                 const { object, subject, isSharer } = result;
-                const label = locale().render(t.context("action")`Share`);
+                const label = t.context("action")`Share`;
                 const given = JsonValue.object({ object, subject, role: Role.VIEWER });
                 const onClick = () => actions.start(relationship.action("create"), null, given);
-                const title = locale().render(result.message("success"));
+                const title = result.message("success");
                 manager.info(title, isSharer ? { action: { label, onClick } } : {});
             }
             // enter the object the person's own creation made
@@ -535,13 +536,13 @@ export const Toaster = defineComponent({
             }
             // tell a final removal, which the person confirmed and undo cannot take back
             else if (result.run.action.isDestructive) {
-                const title = locale().render(result.message("success"));
+                const title = result.message("success");
                 show({ id: result.key, type: "default", title, description: null, button: null });
             }
             // tell a removal, and a finger's run of an app's action, offering to undo it
             else if (isOffered(result.run.action, untrack(isTouch))) {
-                const title = locale().render(result.message("success"));
-                const button = { label: locale().render(undo.title), action: undo.reference };
+                const title = result.message("success");
+                const button = { label: undo.title, action: undo.reference };
                 show({ id: result.key, type: "default", title, description: null, button });
                 setOffered({ key: result.key, run: result.run });
             }
@@ -592,11 +593,11 @@ export const Toaster = defineComponent({
 
                 // show one toast with a reload action
                 const described = ViewState.describe("outdated");
-                manager.show(locale().render(described.title), {
+                manager.show(described.title, {
                     id: OUTDATED_TOAST,
                     duration: Number.POSITIVE_INFINITY,
                     action: {
-                        label: locale().render(t.context("action")`Reload`),
+                        label: t.context("action")`Reload`,
                         onClick: () => void actions.run(reload, null).catch(reportError),
                     },
                 });
@@ -875,6 +876,7 @@ function ToastItem(properties: {
     readonly swipe: Side;
 }): JSX.Element {
     // dismiss it, moving the focus off it first
+    const locale = useLocale();
     const { manager, stack } = properties;
     const entry = properties.toast;
     let element: HTMLElement | undefined;
@@ -984,12 +986,12 @@ function ToastItem(properties: {
                         data-slot="toast-title"
                         {...style.attrs(styles.title, isLine && [text.sm, styles.lineTitle])}
                     >
-                        {entry.title}
+                        {locale().render(entry.title)}
                     </div>
                     <Show when={entry.description}>
                         {(description) => (
                             <div data-slot="toast-description" {...style.attrs(styles.description)}>
-                                {description()}
+                                {locale().render(description())}
                             </div>
                         )}
                     </Show>
@@ -1059,7 +1061,7 @@ function ToastButtons(properties: {
                             properties.onDismiss();
                         }}
                     >
-                        {action().label}
+                        {locale().render(action().label)}
                     </Button>
                 )}
             </Show>

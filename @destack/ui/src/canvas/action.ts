@@ -1,4 +1,4 @@
-import { argument, t } from "@destack/locale";
+import { argument, select, t } from "@destack/locale";
 import { defineAction, definePlaceKey, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { DIRECTIONS } from "../action/action.ts";
@@ -202,7 +202,12 @@ export const nudgeShapes = defineAction({
     name: "canvas.nudge",
     title: t.context("action")`Nudge`,
     icon: "move",
-    summary: t.context("action")`Nudge ${argument("direction")}`,
+    summary: t.context("action")`${select(argument("direction"), {
+        up: "Nudge up",
+        down: "Nudge down",
+        left: "Nudge left",
+        other: "Nudge right",
+    })}`,
     category: t.context("title")`Canvas`,
     keybinding: [
         { keys: "up", input: { direction: "up", step: "small" } },
@@ -222,7 +227,12 @@ export const arrangeShapes = defineAction({
     name: "canvas.arrange",
     title: t.context("action")`Arrange`,
     icon: "layers",
-    summary: t.context("action")`Move ${argument("order")}`,
+    summary: t.context("action")`${select(argument("order"), {
+        forward: "Move forward",
+        backward: "Move backward",
+        front: "Move to front",
+        other: "Move to back",
+    })}`,
     category: t.context("title")`Canvas`,
     keybinding: [
         { keys: "]", input: { order: "forward" } },
@@ -307,7 +317,14 @@ export const lockShapes = defineAction({
 export const alignShapes = defineAction({
     name: "canvas.align",
     title: t.context("action")`Align`,
-    summary: t.context("action")`Align ${argument("alignment")}`,
+    summary: t.context("action")`${select(argument("alignment"), {
+        left: "Align left",
+        center: "Align center",
+        right: "Align right",
+        top: "Align top",
+        middle: "Align middle",
+        other: "Align bottom",
+    })}`,
     icon: "align-start-vertical",
     category: t.context("title")`Canvas`,
     input: { alignment: ALIGNMENTS },
@@ -317,7 +334,10 @@ export const alignShapes = defineAction({
 export const distributeShapes = defineAction({
     name: "canvas.distribute",
     title: t.context("action")`Distribute`,
-    summary: t.context("action")`Distribute ${argument("axis")}`,
+    summary: t.context("action")`${select(argument("axis"), {
+        horizontal: "Distribute horizontally",
+        other: "Distribute vertically",
+    })}`,
     icon: "align-horizontal-distribute-center",
     category: t.context("title")`Canvas`,
     input: { axis: AXES },
@@ -335,7 +355,10 @@ export const tidyShapes = defineAction({
 export const flipShapes = defineAction({
     name: "canvas.flip",
     title: t.context("action")`Flip`,
-    summary: t.context("action")`Flip ${argument("axis")}`,
+    summary: t.context("action")`${select(argument("axis"), {
+        horizontal: "Flip horizontally",
+        other: "Flip vertically",
+    })}`,
     icon: "flip-horizontal",
     category: t.context("title")`Canvas`,
     keybinding: [

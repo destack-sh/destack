@@ -19,8 +19,6 @@ import { NO_SEARCH, SettingControl, SettingTexts } from "./setting.tsx";
 const motionGroup = defineSettingGroup({
     name: "motion",
     title: t.context("title")`Motion`,
-    icon: "activity",
-    color: "gray",
 });
 
 /** Whether a page moves its parts as they change. */

@@ -1,7 +1,7 @@
 import { argument, t } from "@destack/locale";
 import { defineAction, field } from "@destack/object";
 import { Hue } from "@destack/style";
-import { DIRECTIONS, items } from "../action/action.ts";
+import { DIRECTIONS, MOVE, items } from "../action/action.ts";
 import { TEXT_EDITOR_BLOCKS } from "./block.tsx";
 
 /** Toggle bold on the selection or at the caret. */
@@ -219,7 +219,7 @@ export const moveBlock = defineAction({
     name: "text.move",
     title: t.context("action")`Move`,
     icon: "grip-vertical",
-    summary: t.context("action")`Move ${argument("direction")}`,
+    summary: MOVE,
     category: t.context("title")`Blocks`,
     keybinding: [
         { keys: "mod+shift+up", input: { direction: "up" } },

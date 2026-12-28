@@ -39,7 +39,7 @@ export const activityTask = defineScenario({
                             <ActivityActor>Ada</ActivityActor>
                             <span>gave the task to Grace</span>
                             <ActivityTime>
-                                <RelativeTime value={clock.now() - 50 * HOUR} length="narrow" />
+                                <RelativeTime value={clock.now() - 50 * HOUR} />
                             </ActivityTime>
                         </ActivityLine>
                     </ActivityBody>
@@ -56,7 +56,7 @@ export const activityTask = defineScenario({
                                 Launch
                             </Badge>
                             <ActivityTime>
-                                <RelativeTime value={clock.now() - 26 * HOUR} length="narrow" />
+                                <RelativeTime value={clock.now() - 26 * HOUR} />
                             </ActivityTime>
                         </ActivityLine>
                     </ActivityBody>
@@ -73,7 +73,7 @@ export const activityTask = defineScenario({
                             <ActivityLine>
                                 <ActivityActor>Grace</ActivityActor>
                                 <ActivityTime>
-                                    <RelativeTime value={clock.now() - 3 * HOUR} length="narrow" />
+                                    <RelativeTime value={clock.now() - 3 * HOUR} />
                                 </ActivityTime>
                             </ActivityLine>
                             <ActivityText>
@@ -92,7 +92,7 @@ export const activityTask = defineScenario({
                             <ActivityActor>Grace</ActivityActor>
                             <span>finished the task</span>
                             <ActivityTime>
-                                <RelativeTime value={clock.now() - HOUR} length="narrow" />
+                                <RelativeTime value={clock.now() - HOUR} />
                             </ActivityTime>
                         </ActivityLine>
                     </ActivityBody>

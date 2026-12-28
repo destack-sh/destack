@@ -406,9 +406,9 @@ export class ObjectActivityThreads implements ActivityThreads {
         );
     }
 
-    /** Report whether the person points at a thread, such as with the caret in its text. */
-    isFocused(first: ActivityCommentRow): boolean {
-        return this.#focused()?.id === first.id;
+    /** Report whether the person points at a comment, such as with the caret in its text. */
+    isFocused(row: ActivityCommentRow): boolean {
+        return this.#focused()?.id === row.id;
     }
 
     /** Read a selection's current words, absent while unknown. */

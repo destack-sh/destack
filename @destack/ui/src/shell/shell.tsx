@@ -10,6 +10,7 @@ import {
     back,
     createContext,
     createEffect,
+    createMemo,
     createSignal,
     type JSX,
     omit,
@@ -425,9 +426,19 @@ export class ShellState {
 
     /** Read a shell's arrangement from its properties and its window's size class. */
     constructor(properties: ShellProperties, size: Accessor<WindowSize>) {
+        // read what the content shows
+        const place = createMemo(() => properties.place);
+
         // start with every sheet closed
         // NOTE #Incomplete: move the focus into an opened sheet and back once it closes, as drawers do
-        const [sheet, setSheet] = createSignal<PanelRegion | null>(null, { ownedWrite: true });
+        const [sheet, setSheet] = createSignal<PanelRegion | null>(
+            (previous) => {
+                place();
+
+                return previous === undefined || previous === "start" ? null : previous;
+            },
+            { ownedWrite: true },
+        );
         const [covers, setCovers] = createSignal(0, { ownedWrite: true });
         const [isServed, setServed] = createSignal(isRenderedAtOnce(), { ownedWrite: true });
         onSettled(() => {
@@ -552,16 +563,7 @@ export function Shell(properties: ShellProperties): JSX.Element {
         },
     );
 
-    // close the start's sheet once the content shows something else
-    createEffect(
-        () => properties.place,
-        () => {
-            if (untrack(shell.sheet) === "start") {
-                shell.close();
-            }
-        },
-        { defer: true },
-    );
+    // fold the regions by their actions
     const actions = useActions();
     onCleanup(actions.handle(toggleStart, { run: () => shell.toggle("start") }));
     onCleanup(actions.handle(toggleEnd, { run: () => shell.toggle("end") }));

@@ -39,7 +39,7 @@ export function Accessory(properties: {
 
             {/* Time relative to now */}
             <Match when={"time" in properties.accessory && properties.accessory.time}>
-                {(time) => <RelativeTime value={time()} length="narrow" format={DATE} />}
+                {(time) => <RelativeTime value={time()} format={DATE} />}
             </Match>
 
             {/* Text, in its tint when it has one */}

@@ -11,7 +11,7 @@ import { canonicalize, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { ObjectReference } from "@destack/sync";
-import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -47,8 +47,6 @@ const styles = style.create({
     list: {
         // take no room without a value
         display: { default: null, ":empty": "none" },
-        // line the icons up with the heading, the rows' padding outside it
-        marginInline: `calc(-1 * ${space[4]})`,
     },
     item: { position: "relative" },
     // run the values as close as the rows of a menu
@@ -57,7 +55,7 @@ const styles = style.create({
         paddingBlock: 0,
     },
     // give every row one icon's width, so titles line up
-    icon: { width: size[1] },
+    icon: { width: icon.base },
     // cut long titles
     label: {
         display: "block",
@@ -116,11 +114,6 @@ const styles = style.create({
             [style.when.ancestor(":has(:focus-visible)", row)]: 1,
         },
     }),
-    more: {
-        alignSelf: "flex-start",
-        marginInlineStart: `calc(-1 * ${space.controlSm})`,
-        color: color.mutedForeground,
-    },
 });
 
 /** A facet, which its parts read. */
@@ -579,12 +572,11 @@ export function FacetMore(): JSX.Element {
     return (
         <Show when={state.facet.values.length > FEW_VALUES}>
             <Button
-                variant="ghost"
-                size="sm"
+                variant="quiet"
                 aria-expanded={state.isWhole() ? "true" : "false"}
                 onClick={() => state.toggle()}
-                xstyle={styles.more}
             >
+                <Icon icon={state.isWhole() ? "chevron-up" : "chevron-down"} />
                 {state.isWhole()
                     ? locale().render(t.context("action")`Show less`)
                     : locale().render(t.context("action")`Show more`)}

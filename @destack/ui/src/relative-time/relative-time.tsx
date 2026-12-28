@@ -29,24 +29,6 @@ const styles = style.create({
 
 /** The properties people change in a relative time's controls and inspector, named as `Intl`'s. */
 const RELATIVE_TIME_PROPERTIES = {
-    length: field
-        .enum({
-            long: {
-                title: t.context("option")`Long`,
-                description: t`In full words.`,
-            },
-            short: {
-                title: t.context("option")`Short`,
-                description: t`In shortened words.`,
-            },
-            narrow: {
-                title: t.context("option")`Narrow`,
-                description: t`In the fewest letters.`,
-            },
-        })
-        .labeled(t.context("label")`length`)
-        .described(t`How long the words are.`)
-        .default("long"),
     precision: field
         .enum({
             second: { title: t.context("option")`Second` },
@@ -100,7 +82,6 @@ export const RelativeTime = defineComponent({
 
             return isNear
                 ? locale().relative(properties.value, current, {
-                      style: properties.length,
                       precision: properties.precision,
                   })
                 : date(properties.format ?? DATE);
@@ -109,7 +90,6 @@ export const RelativeTime = defineComponent({
             properties,
             "value",
             "threshold",
-            "length",
             "precision",
             "format",
             "timeZone",

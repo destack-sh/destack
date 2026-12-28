@@ -116,6 +116,10 @@ export const wiki = defineView({
             collection: session,
             component: () => import("./waiting.tsx"),
         }),
+        defineRoute("/placed", {
+            collection: session,
+            component: () => import("./placed.tsx"),
+        }),
         defineRoute("/people", {
             collection: person,
             component: () => import("./people.tsx"),

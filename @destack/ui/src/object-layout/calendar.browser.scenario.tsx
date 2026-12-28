@@ -170,6 +170,45 @@ export const objectLayoutTimelinePhone = defineScenario({
     ],
 });
 
+/** The month drawn once by a part in the page. */
+export const objectLayoutCalendarPlaced = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "placed",
+    parameters: {},
+    when: [{ set: { path: "/placed" } }],
+    then: [{ count: { css: "[data-slot=event-calendar]" }, is: 1 }],
+});
+
+/** Draw the month once while its part changes places, and by default once the part is gone. */
+export const objectLayoutCalendarPlace = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "place",
+    from: objectLayoutCalendarPlaced,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "aside" },
+            then: [
+                { count: { css: "[data-slot=event-calendar]" }, is: 1 },
+                { count: { css: "aside [data-slot=event-calendar]" }, is: 1 },
+            ],
+        },
+        {
+            click: { role: "button", name: "default" },
+            then: [
+                { count: { css: "[data-slot=event-calendar]" }, is: 1 },
+                { count: { css: "aside" }, is: 0 },
+            ],
+        },
+        {
+            click: { role: "button", name: "page" },
+            then: [{ count: { css: "[data-slot=event-calendar]" }, is: 1 }],
+        },
+    ],
+});
+
 /** Find the events shown on a day of the month. */
 const eventsOn = (date: string) => ({
     css: "[data-slot=event-calendar-event]",

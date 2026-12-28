@@ -230,12 +230,6 @@
             "locations": ["src/event-calendar/chip.tsx"],
             "translation": "Hele dag"
         },
-        "13cfztygg1kfv": {
-            "source": "Narrow",
-            "context": "option",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "Smal"
-        },
         "13fw9bnjhmrk7": {
             "source": "{$p0}, from",
             "locations": ["src/object-filter/object-filter.tsx"],
@@ -468,11 +462,6 @@
             "context": "label",
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Facet"
-        },
-        "16pr7ul85y63n": {
-            "source": "How tall the entry is.",
-            "locations": ["src/panel/panel.tsx"],
-            "translation": "Hoe hoog het item is."
         },
         "16v596zckmvga": {
             "source": "Layout settings",
@@ -922,6 +911,12 @@
             "locations": ["src/editable/editable.tsx"],
             "translation": "Weigert wijzigingen waar de tekst nu niet kan veranderen, zonder waarde zoals het veld."
         },
+        "1cwqcej2beup6": {
+            "source": "Everyone in {$account}",
+            "context": "label",
+            "locations": ["src/avatar/object.tsx"],
+            "translation": "Iedereen in {$account}"
+        },
         "1d8ljxsvngbdh": {
             "source": "Picked up {$p0}, {$p1}.",
             "locations": ["src/drag/drag.ts"],
@@ -1345,7 +1340,11 @@
         "1joay542ybz2c": {
             "source": "Search actions",
             "context": "label",
-            "locations": ["src/action/action-menu.tsx", "src/palette/palette.tsx"],
+            "locations": [
+                "src/action/action-menu.tsx",
+                "src/palette/palette.tsx",
+                "src/value-field/keybindings.tsx"
+            ],
             "translation": "Acties zoeken"
         },
         "1jtw678yk5tda": {
@@ -1527,11 +1526,6 @@
             "locations": ["src/connection/details.tsx"],
             "translation": "Destack kan één item niet lezen."
         },
-        "1m4rldplf2adn": {
-            "source": "How long the words are.",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "Hoe lang de woorden zijn."
-        },
         "1m6m1ygj0zw1n": {
             "source": "Does not repeat",
             "context": "option",
@@ -1628,6 +1622,22 @@
             "source": "As wide as its content.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Zo breed als de inhoud."
+        },
+        "1n3j0k4z0y2b": {
+            "source": [
+                ".input {$axis :string}",
+                ".match $axis",
+                "horizontal {{Flip horizontally}}",
+                "* {{Flip vertically}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$axis :string}",
+                ".match $axis",
+                "horizontal {{Horizontaal spiegelen}}",
+                "* {{Verticaal spiegelen}}"
+            ]
         },
         "1n4nkne1t9m9q": {
             "source": "Never",
@@ -1830,7 +1840,7 @@
         "1pv5t4ygd960w": {
             "source": "Search shortcuts",
             "context": "label",
-            "locations": ["src/action/shortcut-dialog.tsx", "src/value-field/keybindings.tsx"],
+            "locations": ["src/action/shortcut-dialog.tsx"],
             "translation": "Sneltoetsen zoeken"
         },
         "1pyak4cmhl0i6": {
@@ -1915,7 +1925,7 @@
             "source": "this space",
             "context": "label",
             "locations": ["src/action/action-dialog.tsx"],
-            "translation": "deze space"
+            "translation": "deze ruimte"
         },
         "1quqh1q8mk6j1": {
             "source": "On this page",
@@ -2178,12 +2188,6 @@
             "context": "label",
             "locations": ["src/date-segment/date-segment.tsx"],
             "translation": "uurnotatie"
-        },
-        "1ua302d9g0rds": {
-            "source": "Move {$order}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "{$order} verplaatsen"
         },
         "1uba3bk865ehh": {
             "source": "Vertically",
@@ -2747,11 +2751,6 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Inhoudsopgave"
         },
-        "22nap4m0cbjix": {
-            "source": "In shortened words.",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "In ingekorte woorden."
-        },
         "22nff8jm1rhwf": {
             "source": "Iterations",
             "context": "label",
@@ -2977,12 +2976,6 @@
             "context": "title",
             "locations": ["src/value-field/bindable.tsx", "src/value-field/color.tsx"],
             "translation": "Tokens"
-        },
-        "269dtozudyop2": {
-            "source": "Short",
-            "context": "option",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "Kort"
         },
         "26aa1eomn3llv": {
             "source": "Fades the edges where more content waits to scroll in.",
@@ -4957,12 +4950,6 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Toegevoegd"
         },
-        "2vsg168kku9mi": {
-            "source": "Long",
-            "context": "option",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "Lang"
-        },
         "2vu9deshwhogn": {
             "source": "Show pictures",
             "context": "action",
@@ -5035,6 +5022,30 @@
             "context": "option",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Uur"
+        },
+        "2x8e8ryyhxohq": {
+            "source": [
+                ".input {$alignment :string}",
+                ".match $alignment",
+                "left {{Align left}}",
+                "center {{Align center}}",
+                "right {{Align right}}",
+                "top {{Align top}}",
+                "middle {{Align middle}}",
+                "* {{Align bottom}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$alignment :string}",
+                ".match $alignment",
+                "left {{Links uitlijnen}}",
+                "center {{Horizontaal centreren}}",
+                "right {{Rechts uitlijnen}}",
+                "top {{Boven uitlijnen}}",
+                "middle {{Verticaal centreren}}",
+                "* {{Onder uitlijnen}}"
+            ]
         },
         "2xcimmw64gmdx": {
             "source": "step",
@@ -5848,7 +5859,6 @@
                 "src/item/item.tsx",
                 "src/marker/marker.tsx",
                 "src/menu/menu.tsx",
-                "src/panel/panel.tsx",
                 "src/select/select.tsx",
                 "src/setting-target/setting-target.tsx",
                 "src/switch/switch.tsx",
@@ -5880,17 +5890,27 @@
             "locations": ["src/input-group/input-group.tsx"],
             "translation": "Of de toevoeging voor, na, boven of onder het besturingselement staat."
         },
+        "3964dfk121cln": {
+            "source": [
+                ".input {$axis :string}",
+                ".match $axis",
+                "horizontal {{Distribute horizontally}}",
+                "* {{Distribute vertically}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$axis :string}",
+                ".match $axis",
+                "horizontal {{Horizontaal verdelen}}",
+                "* {{Verticaal verdelen}}"
+            ]
+        },
         "398fp0uadye7y": {
             "source": "Keyframe at {$p0}",
             "context": "label",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Keyframe op {$p0}"
-        },
-        "398vt2l2atg83": {
-            "source": "Distribute {$axis}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "{$axis} verdelen"
         },
         "39erpiqti75h7": {
             "source": "orientation",
@@ -5945,6 +5965,12 @@
             "source": "Whether the field shows its frame.",
             "locations": ["src/input/input.tsx", "src/tag-field/tag-field.tsx"],
             "translation": "Of het veld zijn kader toont."
+        },
+        "3alpsegppm3di": {
+            "source": "From the space",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Uit de ruimte"
         },
         "3an4zxy9clk09": {
             "source": "handle",
@@ -6329,12 +6355,6 @@
             "context": "label",
             "locations": ["src/text-editor/text-editor.tsx"],
             "translation": "Lijst"
-        },
-        "3ewghqzjhyeuj": {
-            "source": "Move {$direction}",
-            "context": "action",
-            "locations": ["src/action/action.ts", "src/text-editor/actions.ts"],
-            "translation": "Verplaatsen naar {$direction}"
         },
         "3ez4h1yhk0cfa": {
             "source": "Add tag",
@@ -7070,6 +7090,12 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Geen wijzigingen"
         },
+        "3onl83xrwzdkn": {
+            "source": "Everyone in {$name}",
+            "context": "option",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Iedereen in {$name}"
+        },
         "3oo30b3f0ivvv": {
             "source": "How the badge is filled in its color.",
             "locations": ["src/badge/badge.tsx"],
@@ -7337,6 +7363,26 @@
             ],
             "translation": "Meer acties"
         },
+        "3sq8zqgwir4uz": {
+            "source": [
+                ".input {$direction :string}",
+                ".match $direction",
+                "up {{Nudge up}}",
+                "down {{Nudge down}}",
+                "left {{Nudge left}}",
+                "* {{Nudge right}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$direction :string}",
+                ".match $direction",
+                "up {{Iets omhoog}}",
+                "down {{Iets omlaag}}",
+                "left {{Iets naar links}}",
+                "* {{Iets naar rechts}}"
+            ]
+        },
         "3ssnk9lw8it9j": {
             "source": "New",
             "context": "label",
@@ -7378,7 +7424,6 @@
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
                 "src/item/item.tsx",
-                "src/panel/panel.tsx",
                 "src/select/select.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx"
@@ -7510,6 +7555,12 @@
             "context": "option",
             "locations": ["src/composer/composer.tsx"],
             "translation": "Verhoogd"
+        },
+        "3u3im8sz2rg76": {
+            "source": "Invited",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Uitgenodigd"
         },
         "3u72ika9c3kbj": {
             "source": "Even out the panes",
@@ -7746,6 +7797,26 @@
             "context": "option",
             "locations": ["src/list-box/list-box.tsx"],
             "translation": "Raster"
+        },
+        "592ewta1fufi": {
+            "source": [
+                ".input {$order :string}",
+                ".match $order",
+                "forward {{Move forward}}",
+                "backward {{Move backward}}",
+                "front {{Move to front}}",
+                "* {{Move to back}}"
+            ],
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": [
+                ".input {$order :string}",
+                ".match $order",
+                "forward {{Naar voren}}",
+                "backward {{Naar achteren}}",
+                "front {{Naar voorgrond}}",
+                "* {{Naar achtergrond}}"
+            ]
         },
         "59o3e078c5di": {
             "source": "Refuses presses where the setting cannot change now, as its field does when absent.",
@@ -8139,12 +8210,6 @@
             "source": "Choose {$p0} or more.",
             "locations": ["src/number-field/state.ts"],
             "translation": "Kies {$p0} of meer."
-        },
-        "b4q6u8hekrdd": {
-            "source": "Align {$alignment}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "Uitlijnen: {$alignment}"
         },
         "b5hcj0a8pw76": {
             "source": "Flags",
@@ -8676,11 +8741,6 @@
             "locations": ["src/toast/toast.tsx", "src/view-state/view-state.tsx"],
             "translation": "Opnieuw laden"
         },
-        "hdgtbkd68qg": {
-            "source": "In the fewest letters.",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "In zo weinig mogelijk letters."
-        },
         "hi59pn24lf79": {
             "source": "Cover position",
             "context": "label",
@@ -8698,12 +8758,6 @@
             "context": "label",
             "locations": ["src/date-segment/format.ts"],
             "translation": "AM/PM"
-        },
-        "hsi877040iob": {
-            "source": "Flip {$axis}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "{$axis} spiegelen"
         },
         "ht6sk2drjv7": {
             "source": "Centers the text inside too.",
@@ -8731,6 +8785,26 @@
             "context": "option",
             "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "Vergadering"
+        },
+        "ihhj83kkyogv": {
+            "source": [
+                ".input {$direction :string}",
+                ".match $direction",
+                "up {{Move up}}",
+                "down {{Move down}}",
+                "left {{Move left}}",
+                "* {{Move right}}"
+            ],
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": [
+                ".input {$direction :string}",
+                ".match $direction",
+                "up {{Omhoog verplaatsen}}",
+                "down {{Omlaag verplaatsen}}",
+                "left {{Naar links verplaatsen}}",
+                "* {{Naar rechts verplaatsen}}"
+            ]
         },
         "ik7z184k8y7l": {
             "source": "An action that adds to a list, such as a new row.",
@@ -9026,12 +9100,6 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Naar achteren"
         },
-        "nb427zsmn3du": {
-            "source": "Members",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Leden"
-        },
         "ncrbebhnl1e0": {
             "source": "Top left",
             "context": "option",
@@ -9208,7 +9276,7 @@
         "p44u48oe6aeg": {
             "source": "The outline: round for a person, square for a space or organization.",
             "locations": ["src/avatar/avatar.tsx"],
-            "translation": "De omtrek: rond voor een persoon, vierkant voor een space of organisatie."
+            "translation": "De omtrek: rond voor een persoon, vierkant voor een ruimte of organisatie."
         },
         "p4qreg0cj4tr": {
             "source": "A cropped picture.",
@@ -9320,7 +9388,6 @@
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
                 "src/item/item.tsx",
-                "src/panel/panel.tsx",
                 "src/select/select.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx"
@@ -9709,11 +9776,6 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Uitklaplijst"
         },
-        "vi2vgzsgcspq": {
-            "source": "In full words.",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "In volledige woorden."
-        },
         "vix3ttdfie5c": {
             "source": "Children",
             "context": "label",
@@ -9733,7 +9795,6 @@
                 "src/button/button.tsx",
                 "src/canvas/action.ts",
                 "src/glyph/glyph.tsx",
-                "src/panel/panel.tsx",
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Groot"
@@ -9754,12 +9815,6 @@
             "source": "Whether the label sits above its control or beside it.",
             "locations": ["src/field/field.tsx"],
             "translation": "Of het label boven het besturingselement staat of ernaast."
-        },
-        "vxclk1ywlhj3": {
-            "source": "Nudge {$direction}",
-            "context": "action",
-            "locations": ["src/canvas/action.ts"],
-            "translation": "{$direction} verschuiven"
         },
         "vzr3xmb3i0s9": {
             "source": "Code",
@@ -9801,12 +9856,6 @@
             "context": "action",
             "locations": ["src/object-request/object-request.tsx"],
             "translation": "Vragen om te bewerken"
-        },
-        "wcf50anke2dj": {
-            "source": "length",
-            "context": "label",
-            "locations": ["src/relative-time/relative-time.tsx"],
-            "translation": "lengte"
         },
         "wcwc4xouarpq": {
             "source": [

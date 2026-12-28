@@ -494,16 +494,22 @@ function measureShown(
     entry: ResizeObserverEntry | undefined,
     core: Parameters<typeof virtual.measureElement<Element>>[2],
 ): number {
-    // take the size of an element that has a box
+    // take a size the element has
     const size = virtual.measureElement(element, entry, core);
-    if (size !== 0 || element.getClientRects().length > 0) {
+    if (size !== 0) {
         return size;
     }
-    const index = core.indexFromElement(element);
+    // read an empty one again
+    else if (element instanceof HTMLElement && element.getClientRects().length > 0) {
+        return core.options.horizontal ? element.offsetWidth : element.offsetHeight;
+    }
+    // keep the last size of a hidden one
+    else {
+        const index = core.indexFromElement(element);
+        const known = core.itemSizeCache.get(core.options.getItemKey(index));
 
-    return (
-        core.itemSizeCache.get(core.options.getItemKey(index)) ?? core.options.estimateSize(index)
-    );
+        return known ?? core.options.estimateSize(index);
+    }
 }
 
 /** Some of the engine's settings, such as those its options give or the room before an item. */

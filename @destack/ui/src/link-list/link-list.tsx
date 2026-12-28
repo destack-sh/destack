@@ -1,8 +1,9 @@
 import { type Message } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
+import { Choice } from "@destack/object";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { color, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, size, space } from "@destack/theme/tokens.stylex";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import {
@@ -14,8 +15,6 @@ import {
     useLocale,
     useObjectAppearance,
 } from "@destack/view";
-import { type ActionInputs, Choice } from "@destack/object";
-import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
     Item,
@@ -32,10 +31,6 @@ import { SkeletonText } from "../skeleton/index.ts";
 
 /** The styles of a list of links: its rows and kinds. */
 const styles = style.create({
-    // line the icons up with the heading, the rows' padding outside it
-    rows: {
-        marginInline: `calc(-1 * (${space[4]} + ${stroke.border}))`,
-    },
     // size each row as a control
     row: {
         minHeight: size[2],
@@ -54,23 +49,11 @@ const styles = style.create({
             [style.when.ancestor(":hover", linkRowMarker)]: { default: 0, [media.hover]: 1 },
         },
     },
-    // set an action as a row, its icon in the column of the rows' icons
-    action: {
-        justifyContent: "flex-start",
-        gap: space[2],
-        paddingInline: space[4],
-    },
 });
 
 /** Render a list of an object's links, the rows lined up with the heading above. */
 export function LinkList(properties: ItemElementProperties): JSX.Element {
-    return (
-        <ItemGroup
-            data-slot="link-list"
-            {...properties}
-            xstyle={[styles.rows, properties.xstyle]}
-        />
-    );
+    return <ItemGroup data-slot="link-list" {...properties} />;
 }
 
 /** The properties of the link to an object. */
@@ -198,14 +181,5 @@ export function LinkListItemActions(properties: ItemElementProperties): JSX.Elem
             {...properties}
             xstyle={[styles.actions, transition.reveal, properties.xstyle]}
         />
-    );
-}
-
-/** Render a button running an action as a row of a list of links, such as adding an object. */
-export function LinkListAction<Inputs extends ActionInputs>(
-    properties: ActionButtonProperties<Inputs>,
-): JSX.Element {
-    return (
-        <ActionButton variant="quiet" {...properties} xstyle={[styles.action, properties.xstyle]} />
     );
 }

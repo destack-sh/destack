@@ -43,7 +43,7 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
     const titleOf = (code: string): string =>
         Currency.isCustom(code)
             ? code
-            : `${present(names().of(code), "a currency's name")} (${code})`;
+            : `${locale().capitalize(present(names().of(code), "a currency's name"))} (${code})`;
     const currencies = (): readonly string[] =>
         CURRENCIES.includes(money().currency) ? CURRENCIES : [...CURRENCIES, money().currency];
 

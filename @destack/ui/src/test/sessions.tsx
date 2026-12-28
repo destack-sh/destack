@@ -11,16 +11,11 @@ import { ObjectTitleInput } from "../object-header/index.ts";
 import { ObjectPropertiesValues, ObjectProperty } from "../object-properties/index.ts";
 import { PopoverTitle } from "../popover/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
-import {
-    ObjectLayoutCalendar,
-    ObjectLayoutDisplay,
-    ObjectLayoutTable,
-    ObjectLayoutTimeline,
-} from "../object-layout/display.tsx";
+import { ObjectLayoutCalendar, ObjectLayoutDisplay } from "../object-layout/display.tsx";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
 import { session, type Session } from "./session.ts";
 
-/** Refuse opening an object, as the wiki has no page of one. */
+/** Refuse to open an object. */
 function refuse(): never {
     throw new TypeError("the wiki opens no objects");
 }
@@ -63,8 +58,6 @@ export function SessionLayout(properties: {
                             </>
                         )}
                     </ObjectLayoutCalendar>
-                    <ObjectLayoutTable />
-                    <ObjectLayoutTimeline />
                 </ObjectLayoutDisplay>
             </ObjectLayoutContent>
         </ObjectNavigationContext>

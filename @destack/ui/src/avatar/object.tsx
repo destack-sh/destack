@@ -1,7 +1,8 @@
 import { principal } from "@destack/access";
+import { argument, t } from "@destack/locale";
 import { ObjectAppearance, PresentableField } from "@destack/object";
 import * as style from "@destack/style";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type JSX,
@@ -118,6 +119,71 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
             )}
         </Show>
     );
+}
+
+/** The properties of a subject's avatar. */
+export interface SubjectAvatarProperties {
+    /** The subject: one principal, or everyone in a group or an account. */
+    readonly subject: Subject;
+    /** How large it shows. */
+    readonly size?: AvatarSize | undefined;
+}
+
+/** Render a subject as its object, but everyone in an account as people. */
+export function SubjectAvatar(properties: SubjectAvatarProperties): JSX.Element {
+    return (
+        <Show
+            when={isEveryone(properties.subject)}
+            fallback={
+                <ObjectAvatar
+                    reference={Subject.object(properties.subject)}
+                    size={properties.size}
+                />
+            }
+        >
+            <Avatar aria-hidden="true" size={properties.size}>
+                <AvatarFallback>
+                    <Icon icon="users" />
+                </AvatarFallback>
+            </Avatar>
+        </Show>
+    );
+}
+
+/** Read a subject's title as its object's, or as everyone in an account. */
+export function useSubjectTitle(subject: () => Subject): () => string | undefined {
+    // follow the title of the object
+    const locale = useLocale();
+    const appearance = useObjectAppearance(() => Subject.object(subject()));
+
+    return () => {
+        const title = appearance()?.title;
+
+        return title !== undefined && isEveryone(subject())
+            ? locale().render(t.context("label")`Everyone in ${argument("account")}`, {
+                  account: title,
+              })
+            : title;
+    };
+}
+
+/** Render a subject's title, such as of a member of a space. */
+export function SubjectTitle(properties: { readonly subject: Subject }): JSX.Element {
+    const title = useSubjectTitle(() => properties.subject);
+
+    return (
+        <Show
+            when={isEveryone(properties.subject)}
+            fallback={<ObjectTitle reference={Subject.object(properties.subject)} />}
+        >
+            {title()}
+        </Show>
+    );
+}
+
+/** Report whether a subject is everyone in an account. */
+function isEveryone(subject: Subject): boolean {
+    return subject.relation !== undefined && !principal.group.is(Subject.object(subject));
 }
 
 /** The properties of an object's title. */

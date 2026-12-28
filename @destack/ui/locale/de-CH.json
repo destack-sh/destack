@@ -119,7 +119,6 @@
                 "src/button/button.tsx",
                 "src/canvas/action.ts",
                 "src/glyph/glyph.tsx",
-                "src/panel/panel.tsx",
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Gross"

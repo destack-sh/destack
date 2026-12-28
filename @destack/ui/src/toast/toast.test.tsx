@@ -1,13 +1,15 @@
-import { argument, plural, t } from "@destack/locale";
+import { argument, Catalog, Locale, Localization, plural, t } from "@destack/locale";
 import { defineObject, field, type MethodMessage, trashable } from "@destack/object";
 import { none } from "@destack/access";
-import { present } from "@destack/schema";
+import { present, TimeZone } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import {
     type ActionReport,
     ActionRegistry,
     type ActionRun,
+    createSignal,
     flush,
+    LocaleContext,
     OutdatedContext,
     PageUndo,
 } from "@destack/view";
@@ -158,6 +160,52 @@ test("run actions and replace by id", () => {
         ["info: Moved to Work"],
         ["delete"],
         ["info: Moved to Work"],
+    ]);
+});
+
+test("render a toast in the language of the page", () => {
+    // draw a toaster whose page changes from English to German
+    stubPopovers();
+    const title = t.context("title")`Language changed`;
+    const label = t.context("action")`Undo`;
+    const german = Catalog.parse({
+        package: title.package,
+        locale: "de",
+        messages: { [title.id]: "Sprache geändert", [label.id]: "Rückgängig" },
+    });
+    const [tag, setTag] = createSignal("en");
+    const localization = () =>
+        Localization.of(Locale.parse(tag()), [german], { timeZone: TimeZone.utc });
+    let toast: ToastManager | undefined;
+    const Page = () => {
+        toast = useToast();
+
+        return null;
+    };
+    const { container } = render(() => (
+        <LocaleContext value={localization}>
+            <Toaster duration={1000}>
+                <Page />
+            </Toaster>
+        </LocaleContext>
+    ));
+
+    // show a message and a person's own text
+    present(toast, "the toaster's toasts").success(title, {
+        description: "Ada",
+        action: { label, onClick: () => {} },
+    });
+    flush();
+    const read = () =>
+        ["title", "description", "action"].map(
+            (name) => container.querySelector(`[data-slot=toast-${name}]`)?.textContent,
+        );
+    const before = read();
+    setTag("de");
+    flush();
+    expect([before, read()]).toEqual([
+        ["Language changed", "Ada", "Undo"],
+        ["Sprache geändert", "Ada", "Rückgängig"],
     ]);
 });
 

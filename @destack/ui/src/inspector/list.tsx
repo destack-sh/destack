@@ -43,6 +43,14 @@ const styles = style.create({
     },
 });
 
+/** A quick filter or a facet of a list's inspector. */
+interface InspectorListPart {
+    /** Whether it shows. */
+    readonly isShown: Accessor<boolean>;
+    /** Whether it opens the inspector: a facet with values, or a quick filter the person picked. */
+    readonly isOpening: Accessor<boolean>;
+}
+
 /** The list a page shows, which its inspector's parts share. */
 export class InspectorListState {
     /** The type of its objects. */
@@ -57,8 +65,8 @@ export class InspectorListState {
     readonly phase: Accessor<QueryPhase | undefined>;
     /** How many objects the filter leaves. */
     readonly count: Accessor<number>;
-    /** Whether each part shows, a part being a quick filter or a facet. */
-    readonly #parts = new CollectionBuilder<Accessor<boolean>>();
+    /** The parts. */
+    readonly #parts = new CollectionBuilder<InspectorListPart>();
 
     /** Follow the list of a type in the page around. */
     constructor(object: ObjectType, list: Accessor<LocationList>) {
@@ -89,13 +97,18 @@ export class InspectorListState {
     }
 
     /** Add a part until its component unmounts. */
-    add(isShown: Accessor<boolean>): void {
-        this.#parts.add(isShown);
+    add(part: InspectorListPart): void {
+        this.#parts.add(part);
     }
 
     /** Report whether no part shows. */
     isEmpty(): boolean {
-        return this.#parts.items().every((isShown) => !isShown());
+        return this.#parts.items().every(({ isShown }) => !isShown());
+    }
+
+    /** Report whether a part opens the inspector. */
+    isOpening(): boolean {
+        return this.#parts.items().some(({ isOpening }) => isOpening());
     }
 
     /** Read the part of a query that finds the list's objects under some conditions. */
@@ -206,10 +219,10 @@ export function InspectorListEmpty(): JSX.Element {
     );
 }
 
-/** Render the words of an empty list, telling the shell whether it is. */
+/** Render the words of an empty list, telling the shell whether a part opens the inspector. */
 function InspectorListNone(): JSX.Element {
     const state = useInspectorList();
-    useEmptyPanel(() => state.isEmpty());
+    useEmptyPanel(() => !state.isOpening());
 
     return (
         <Show when={state.isEmpty()}>
@@ -261,7 +274,7 @@ function InspectorListQuickFilter(properties: {
 
     // leave out one that finds nothing or everything, unless the filter has it
     const isShown = () => isPicked() || (found() > 0 && found() < all());
-    state.add(isShown);
+    state.add({ isShown, isOpening: isPicked });
 
     return (
         <Show when={isShown()}>
@@ -326,7 +339,7 @@ function InspectorListFacet(properties: {
 
     // leave out a field whose value all the objects share
     const isShown = () => facet().values.length > 1;
-    state.add(isShown);
+    state.add({ isShown, isOpening: isShown });
 
     return (
         <Show when={isShown()}>

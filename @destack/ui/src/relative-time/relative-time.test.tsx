@@ -31,7 +31,6 @@ test("write relative or absolute", () => {
         written(-0.5),
         written(-0.5, { precision: "second" }),
         written(-5),
-        written(-5, { length: "narrow" }),
         written(60 * 3),
         written(-60 * 24, {}, "de"),
         written(-60 * 24 * 90),
@@ -39,14 +38,13 @@ test("write relative or absolute", () => {
         written(-5, { children: (words) => <b>{`seen ${words}`}</b> }),
     ]).toEqual([
         "now",
-        "30 seconds ago",
-        "5 minutes ago",
-        "5m ago",
-        "in 3 hours",
+        "30 sec. ago",
+        "5 min. ago",
+        "in 3 hr.",
         "gestern",
         medium.format(date),
-        "3 months ago",
-        "seen 5 minutes ago",
+        "3 mo. ago",
+        "seen 5 min. ago",
     ]);
 });
 
@@ -59,8 +57,8 @@ test("move on with the clock", async () => {
     flush();
 
     expect([before, container.textContent, container.querySelector("time")?.dateTime]).toEqual([
-        "5 minutes ago",
-        "8 minutes ago",
+        "5 min. ago",
+        "8 min. ago",
         new Date(value).toISOString(),
     ]);
 });

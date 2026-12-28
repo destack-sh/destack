@@ -28,6 +28,7 @@ const chore = defineObject(
         },
         traits: [
             presentable({
+                icon: true,
                 layouts: [
                     Layout.of({
                         name: "list",
@@ -38,7 +39,10 @@ const chore = defineObject(
             }),
         ],
     },
-    (method) => ({ create: method.create({ permission: "write" }) }),
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+    }),
 );
 
 /** Refuse to open a chore. */
@@ -92,6 +96,12 @@ const FOLDED = { css: "[data-slot=shell-end][inert]" } as const;
 /** The button that opens the end region. */
 const TOGGLE = { role: "button", name: "Toggle inspector" } as const;
 
+/** The header of the inspector. */
+const HEADER = {
+    css: "[data-slot=header]",
+    within: { frame: "Inspector" },
+} as const;
+
 /** The box that selects a chore. */
 const SWEEP = { role: "checkbox", name: "Sweep" } as const;
 
@@ -121,5 +131,34 @@ export const inspectorPanelOpen = defineScenario({
         { call: "chore.create", as: "owner", input: { title: "Sweep" } },
         { click: TOGGLE, then: [{ count: FOLDED, is: 0 }] },
         { press: "ControlOrMeta+Alt+b", then: [{ count: FOLDED, is: 1 }] },
+    ],
+});
+
+/** Change the title and the icon of the selected chore in the inspector's header. */
+export const inspectorPanelEdit = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "edit",
+    layout: "fullscreen",
+    render: () => <ViewContent view={chores} />,
+    when: [
+        {
+            call: "chore.create",
+            as: "owner",
+            input: { title: "Sweep", icon: { icon: "square-check" } },
+        },
+        { click: SWEEP },
+        {
+            fill: { role: "textbox", name: "Title", within: HEADER },
+            value: "Mop",
+        },
+        {
+            press: "Enter",
+            then: [{ count: { role: "checkbox", name: "Mop" }, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Change icon", within: HEADER },
+            then: [{ count: { role: "dialog", within: { frame: "Inspector" } }, is: 1 }],
+        },
     ],
 });

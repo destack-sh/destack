@@ -8,6 +8,8 @@ import { turnBlock } from "./actions.ts";
 import { TEXT_EDITOR_BLOCKS } from "./block.tsx";
 import { TextEditorHandle } from "./handle.tsx";
 import { TEXT_EDITOR_MARKS } from "./mark.tsx";
+import { TextEditorHighlights } from "./range.tsx";
+import { useTextEditor } from "./state.ts";
 import { TextEditor, TextEditorContent } from "./text-editor.tsx";
 import {
     textEditorDocument,
@@ -132,6 +134,47 @@ test("read only once the text takes no more edits", () => {
         { editable: "true", readonly: null, isFocused: true, text: "Ship it", buttons: true },
         { editable: "false", readonly: "true", isFocused: true, text: "Ship it", buttons: false },
     ]);
+});
+
+test("report the caret entering and leaving a commented range", () => {
+    // comment on a word away from the caret
+    stubPopovers();
+    const text = new LocalTextBuffer(TextSchema.of(...RICH_TEXT));
+    text.replace("Book the train");
+    const rope = text.read();
+    const range = {
+        key: "thread",
+        anchor: rope.anchor(9),
+        head: rope.anchor(14),
+        color: "yellow",
+        title: "Ada",
+    } as const;
+    const reported: (string | undefined)[] = [];
+    let editor: ReturnType<typeof useTextEditor> | undefined;
+    const Comments = () => {
+        editor = useTextEditor();
+
+        return (
+            <TextEditorHighlights ranges={[range]} onActiveChange={(key) => reported.push(key)} />
+        );
+    };
+    render(() => (
+        <TextEditor text={text} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
+            <TextEditorContent aria-label="Notes" />
+            <Comments />
+        </TextEditor>
+    ));
+    flush();
+    const opened = [...reported];
+
+    // move the caret into the word, then out of it
+    for (const offset of [10, 2]) {
+        present(editor, "the editor").state.select(offset);
+        flush();
+    }
+
+    // report nothing until the caret enters
+    expect({ opened, reported }).toEqual({ opened: [], reported: ["thread", undefined] });
 });
 
 test("write a heading by its shortcut", () => {

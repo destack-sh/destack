@@ -73,7 +73,7 @@ const styles = style.create({
         color: color.mutedForeground,
         backgroundColor: {
             default: "transparent",
-            ":hover": {
+            ":hover:not(:disabled)": {
                 default: null,
                 [media.hover]: color.hover,
             },
@@ -173,6 +173,11 @@ class GlyphPickerState {
         return this.#properties.color;
     }
 
+    /** Whether the button only shows the glyph. */
+    get isDisabled(): boolean {
+        return this.#properties.disabled === true;
+    }
+
     /** Take the color a person picks, absent for a picker without colors. */
     get onColorChange(): ((color: Hue) => void) | undefined {
         return this.#properties.onColorChange;
@@ -221,6 +226,8 @@ export interface GlyphPickerProperties {
     readonly onColorChange?: ((color: Hue) => void) | undefined;
     /** Send the image a person drops, which offers the upload. */
     readonly onImage?: ((file: File) => Upload) | undefined;
+    /** Whether its button only shows the glyph. */
+    readonly disabled?: boolean | undefined;
     /** The parts, such as a popover with the trigger and the content. */
     readonly children: JSX.Element;
 }
@@ -250,6 +257,7 @@ export function GlyphPickerTrigger(
     return (
         <PopoverTrigger
             {...rest}
+            disabled={picker.isDisabled}
             aria-label={locale().render(t.context("action")`Change icon`)}
             xstyle={[styles.trigger, triggerSizes[drawn()], properties.xstyle]}
         >

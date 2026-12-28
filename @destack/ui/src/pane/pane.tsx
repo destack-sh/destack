@@ -23,7 +23,8 @@ import {
 } from "@destack/view";
 import { TransitionContext, TransitionKey } from "@destack/view/motion";
 import { DragAnnouncer, DragContext, useDragManager } from "../drag/index.ts";
-import { Empty, EmptyHeader, EmptyTitle } from "../empty/index.ts";
+import { Icon } from "../icon/index.ts";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Move } from "../interaction/index.ts";
 import {
@@ -479,6 +480,9 @@ export function Pane(properties: PaneProperties): JSX.Element {
                                 <PaneEmpty>
                                     <Empty status="complete">
                                         <EmptyHeader>
+                                            <EmptyMedia variant="icon">
+                                                <Icon icon="app-window" />
+                                            </EmptyMedia>
                                             <EmptyTitle>
                                                 {locale().render(t.context("title")`No tabs open`)}
                                             </EmptyTitle>

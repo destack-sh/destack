@@ -186,7 +186,11 @@ export function TextEditorHighlights(properties: {
     const active = useActive(() => properties.ranges);
 
     // report changes of the caret's range
-    createEffect(active, (key) => properties.onActiveChange?.(key));
+    createEffect(active, (key, before) => {
+        if (key !== before) {
+            properties.onActiveChange?.(key);
+        }
+    });
 
     return (
         <div ref={setOverlay} aria-hidden="true" {...style.attrs(styles.overlay)}>
