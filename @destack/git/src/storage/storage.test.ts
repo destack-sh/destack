@@ -2,13 +2,21 @@ import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testSimulation } from "@destack/object/test";
-import { nth } from "@destack/schema";
+import { testHost } from "@destack/test/host";
+import { nth, schema } from "@destack/schema";
 import { GitLease, GitStorage } from "../host/index.ts";
 import { GitAdvertisement, GitReference } from "./index.ts";
 import { advertise, git, History, temporary, Worktree } from "../test/index.ts";
 
 /** The host the local repositories live on, a world's node over the host's files and git. */
 const host = testSimulation().environment("storage");
+
+/** A process's count of flushes to the device, as git traces it. */
+const FLUSH = schema.looseObject({
+    event: schema.literal("counter"),
+    name: schema.literal("hardware-flush"),
+    count: schema.int(),
+});
 
 /** Ask a repository's advertisement of a Git service as a Git client does. */
 function ask(service: string): Request {
@@ -53,6 +61,29 @@ test("manage a local repository", async () => {
     await storage.delete(id);
     await storage.delete(id);
     expect(await host.files.readDirectory(storage.directory)).toEqual([]);
+});
+
+test("sync a small push to the device", async () => {
+    // commit one file
+    const storage = new GitStorage(await temporary("destack-storage-"), host);
+    const remote = await storage.create("repository-synced");
+    const worktree = await Worktree.open();
+    await worktree.commit("README.md", "# Site\n");
+
+    // push it while git traces its flushes
+    const { process, files } = testHost();
+    const trace = join(await temporary("destack-trace-"), "events.jsonl");
+    const command = ["git", "-C", worktree.directory, "push", "--quiet", remote, "main"] as const;
+    const { code } = await process.run(command, {
+        variables: { ...process.variables, GIT_TRACE2_EVENT: trace },
+    });
+    const events = (await files.readTextFile(trace)).trim().split("\n");
+    const flushes = events
+        .map((line) => FLUSH.safeParse(JSON.parse(line)).data?.count)
+        .filter((count) => count !== undefined);
+
+    // expect the blob, the tree and the commit, then the branch
+    expect({ code, flushes }).toEqual({ code: 0, flushes: [3, 1] });
 });
 
 test("serve smart HTTP", async () => {

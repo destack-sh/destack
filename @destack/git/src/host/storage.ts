@@ -29,6 +29,12 @@ const CGI_DEFAULT_STATUS = 200;
 /** The user git http-backend sees on writes, which enables receive-pack (git-http-backend(1)). */
 const WRITER = "destack";
 
+/** The settings of a repository, as git by default syncs neither small pushes nor references. */
+const CONFIGURATION = `[core]
+	fsync = all
+	fsyncMethod = fsync
+`;
+
 /** A reference as git for-each-ref lists it. */
 interface ListedReference {
     /** The reference's name. */
@@ -105,7 +111,18 @@ export class GitStorage {
                     ],
                     this.environment,
                 );
+
+                // sync each push from now on
+                const configuration = join(staging, "config");
+                const initial = await files.readTextFile(configuration);
+                await files.writeTextFile(configuration, `${initial}${CONFIGURATION}`);
+
+                // write the new repository to the device before and after it takes its place
+                for (const each of [configuration, join(staging, "HEAD"), staging]) {
+                    await files.sync(each, "device");
+                }
                 await files.rename(staging, path);
+                await files.sync(this.directory, "device");
             } catch (error) {
                 // drop the staging directory, accepting a repository another create finished
                 await files.remove(staging, { recursive: true, force: true });
