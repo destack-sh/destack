@@ -5,7 +5,7 @@ import { type ObjectOf, defineObject, field } from "@destack/object";
 import type { Identifier, Version } from "@destack/schema";
 import type { WorkloadKind } from "@destack/package/manifest";
 import { deployment } from "./deployment.ts";
-import type { ServerRuntime } from "@destack/package/runtime";
+import type { Runtime } from "@destack/package/runtime";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -108,7 +108,7 @@ export interface Endpoint {
     /** The requests the workload answers. */
     readonly kind: WorkloadKind;
     /** The server runtime it runs on. */
-    readonly runtime: ServerRuntime;
+    readonly runtime: Runtime;
     /** The package release the deployment runs. */
     readonly release: Version;
     /** The oldest caller release it serves, every earlier one when absent. */

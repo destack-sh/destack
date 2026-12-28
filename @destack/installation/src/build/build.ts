@@ -15,7 +15,6 @@ import type {
 } from "@destack/package/build";
 import { DeclarationReference } from "@destack/package/declare";
 import { WorkloadDefinition, WorkloadDescription } from "@destack/package/manifest";
-import type { ServerRuntime } from "@destack/package/runtime";
 import { WORKLOAD_KIND, WorkloadModule } from "@destack/object/workload";
 import { HANDLER_KIND, PACKAGE_KIND } from "@destack/object";
 import { InstallationError } from "../error/index.ts";
@@ -24,7 +23,7 @@ import { HANDLER_WORKLOAD } from "../workload/handler.ts";
 /** The prefix of the generated modules running each workload. */
 const PREFIX = "virtual:@destack/installation/workload/";
 
-/** Run each package workload in its own Bun process or Durable Object as its machine starts it. */
+/** Run each package workload in its own Bun process as its machine starts it. */
 export const stackBuild: BuildExtension = {
     compile(compilation) {
         // emit one entry per workload
@@ -63,9 +62,9 @@ interface Runnable {
 
 /** List the workloads a server output runs: the package's own, and one running its handlers. */
 function runnable(compilation: Compilation): Runnable[] {
-    // run workloads only in Bun and workerd outputs
+    // run workloads only in Bun outputs
     const { runtime } = compilation;
-    if (runtime !== "bun" && runtime !== "workerd") {
+    if (runtime !== "bun") {
         return [];
     }
 
@@ -96,12 +95,11 @@ function runnable(compilation: Compilation): Runnable[] {
             [WorkloadModule.import(compilation.locate(workload), "workload")],
             "workload",
             resources,
-            runtime,
         ),
     }));
 
     // run the handlers of the package's object types
-    const handlers = handlerWorkload(compilation, declarations, runtime);
+    const handlers = handlerWorkload(compilation, declarations);
 
     return handlers === undefined ? workloads : [...workloads, handlers];
 }
@@ -110,7 +108,6 @@ function runnable(compilation: Compilation): Runnable[] {
 function handlerWorkload(
     compilation: Compilation,
     declarations: readonly DeclarationDescription[],
-    runtime: ServerRuntime,
 ): Runnable | undefined {
     // derive none for a package without handlers
     const handlers = declarations.filter(({ kind, package: { id } }) => HANDLER_KIND.is(kind, id));
@@ -136,7 +133,6 @@ function handlerWorkload(
         ],
         "workload",
         [],
-        runtime,
     );
 
     return {

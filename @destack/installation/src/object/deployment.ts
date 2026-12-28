@@ -1,7 +1,7 @@
 import { installation } from "./installation.ts";
 import { none, principal } from "@destack/access";
 import type { SelectRecord, TableCondition } from "@destack/db";
-import { SERVER_RUNTIMES } from "@destack/package/runtime";
+import { HOST_RUNTIME } from "@destack/package/runtime";
 import { type ObjectOf, defineObject, field, presentable } from "@destack/object";
 import { DirectoryGrant, PackageId } from "@destack/package";
 import { WorkloadDescription } from "@destack/package/manifest";
@@ -37,7 +37,7 @@ export const deployment = defineObject(
             /** The package-local workload name. */
             workload: field.string().labeled(t.context("label")`workload`),
             /** The runtime of the selected build output. */
-            runtime: field.enum(SERVER_RUNTIMES).labeled(t.context("label")`runtime`),
+            runtime: field.enum([HOST_RUNTIME]).labeled(t.context("label")`runtime`),
             /** The package release the build runs. */
             release: field.string(Version).labeled(t.context("label")`release`),
             /** The oldest caller release the package serves. */
