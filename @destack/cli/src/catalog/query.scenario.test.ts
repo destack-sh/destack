@@ -69,32 +69,31 @@ test("list and filter objects", async () => {
 test("group a view", async () => {
     // create two cards
     const terminal = await open(boardHome);
-    await create(terminal, "Plans");
-    await create(terminal, "Ideas");
+    const plans = await create(terminal, "Plans");
+    const ideas = await create(terminal, "Ideas");
 
-    // draw the cards as a board by owner, then its named fields as a table
+    // list the cards by owner, then their titles
     const grouped = ["cards", "--display", "list", "--group", "owner"];
-    const board = await line(terminal, grouped, true);
+    const list = await line(terminal, grouped, true);
     const fields = await line(terminal, [...grouped, "--fields", "title", "--sort=title"]);
 
-    // ask for a calendar, then a board without groups
+    // ask for a calendar and a board
     const calendar = await line(terminal, ["cards", "--display", "calendar", "--json"]);
-    const ungrouped = await line(terminal, ["cards", "--display", "board", "--json"]);
+    const board = await line(terminal, ["cards", "--display", "board", "--json"]);
 
-    // expect one column for the owner, headed by their handle, the titles and both refusals
-    expect([board.output, fields.output, calendar.error, ungrouped.error]).toEqual([
-        [`     @${terminal.computer.world.owner.handle} 2`, "     Plans", "     Ideas", ""].join(
-            "\n",
-        ),
+    // expect one group for the owner, the titles and both refusals
+    expect([list.output, fields.output, calendar.error, board.error]).toEqual([
+        [
+            `     @${terminal.computer.world.owner.handle} 2`,
+            `     Plans          ${plans}`,
+            `     Ideas          ${ideas}`,
+            "",
+            "     2 cards",
+            "",
+        ].join("\n"),
         "Ideas\nPlans\n",
-        failure(
-            "BAD_REQUEST",
-            "layout 'calendar' is invalid: 'cards' draw as 'table, list, board'",
-        ),
-        failure(
-            "BAD_REQUEST",
-            "layout 'table' is invalid: a board groups its objects, so give --group <fields>",
-        ),
+        failure("BAD_REQUEST", "layout 'calendar' is invalid: 'cards' draw as 'table, list'"),
+        failure("BAD_REQUEST", "layout 'board' is invalid: 'cards' draw as 'table, list'"),
     ]);
 });
 
