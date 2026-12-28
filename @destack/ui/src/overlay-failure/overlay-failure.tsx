@@ -1,7 +1,7 @@
 import { AsyncBoundary } from "../boundary/index.ts";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, useLocale } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
@@ -15,6 +15,7 @@ const styles = style.create({
     overlay: {
         display: "flex",
         alignItems: "center",
+        minHeight: size.row,
         gap: space.rowGap,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,

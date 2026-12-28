@@ -117,6 +117,9 @@ const styles = style.create({
         },
     },
     label: {
+        display: "flex",
+        alignItems: "center",
+        minHeight: size.row,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         color: color.mutedForeground,

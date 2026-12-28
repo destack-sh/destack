@@ -91,6 +91,9 @@ const styles = style.create({
         borderTopColor: color.border,
     },
     heading: {
+        display: "flex",
+        alignItems: "center",
+        minHeight: size.row,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         color: color.mutedForeground,

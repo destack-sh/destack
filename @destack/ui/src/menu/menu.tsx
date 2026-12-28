@@ -226,6 +226,9 @@ const styles = style.create({
         },
     },
     empty: {
+        display: "flex",
+        alignItems: "center",
+        minHeight: size.row,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
