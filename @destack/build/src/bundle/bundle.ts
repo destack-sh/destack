@@ -754,13 +754,22 @@ export class BuildBundle {
             return present(blobs.bytes.get(digest), `blob '${digest}' of '${this.digest}'`);
         }
 
-        // read a layered or stored one and verify it
-        const bytes =
-            blobs.kind === "layered"
-                ? await present(blobs.layer.read(digest), `blob '${digest}' of '${this.digest}'`)
-                : await blobs.store.bytes(digest);
-        const crypto = blobs.kind === "layered" ? blobs.crypto : blobs.store.environment.crypto;
-        await BuildBundle.#verify(this.digest, bytes, digest, crypto);
+        // read a stored one and verify it
+        if (blobs.kind === "stored") {
+            const bytes = await blobs.store.bytes(digest);
+            await BuildBundle.#verify(this.digest, bytes, digest, blobs.store.environment.crypto);
+
+            return bytes;
+        }
+
+        // read a layered one, verified once for every layer over the same files
+        const { layer, crypto } = blobs;
+        const bytes = await present(layer.read(digest), `blob '${digest}' of '${this.digest}'`);
+        await layer.fileCache.derive({ digest, size: digest.length }, "verified", async () => {
+            await BuildBundle.#verify(this.digest, bytes, digest, crypto);
+
+            return true;
+        });
 
         return bytes;
     }
@@ -904,10 +913,32 @@ export class BuildBundle {
             ),
         );
 
-        // measure the modules each loads
+        // measure each workload's closure, reading each shared chunk and host module once
+        const encoder = new TextEncoder();
+        const chunkSizes = new Map<Digest, number>();
+        const hostSizes = new Map<string, number>();
         for (const key of new Set(keys)) {
+            const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
+            const { chunks: reached, host: reachedHost } = this.#reach(exported.chunk, "all");
             let bytes = 0;
-            for await (const { size } of this.modules(key)) {
+            for (const [digest, bundle] of reached) {
+                const { code } = present(bundle.chunks.get(digest), `chunk '${digest}'`);
+                let size = chunkSizes.get(code);
+                if (size === undefined) {
+                    size = (await bundle.#blob(code)).byteLength;
+                    chunkSizes.set(code, size);
+                }
+                bytes += size;
+            }
+            for (const specifier of reachedHost) {
+                let size = hostSizes.get(specifier);
+                if (size === undefined) {
+                    const path = BuildBundle.hostModule(specifier);
+                    size = encoder.encode(
+                        await this.#host().#hostModule(path, specifier),
+                    ).byteLength;
+                    hostSizes.set(specifier, size);
+                }
                 bytes += size;
             }
             if (bytes > WORKER_LIMIT) {
