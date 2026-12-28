@@ -257,9 +257,9 @@ export const space = defineObject(
 
         /** Move a space to another address within its account. */
         rename: method.mutation({
-            title: t.context("action")`Rename`,
-            success: t`${argument("objects")} renamed`,
-            failure: t`Could not rename ${argument("objects")}`,
+            title: t.context("action")`Change address`,
+            success: t`Address of ${argument("objects")} changed`,
+            failure: t`Could not change the address of ${argument("objects")}`,
             icon: "pencil",
             permission: "manage",
             input: schema.object({

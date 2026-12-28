@@ -245,7 +245,7 @@
         },
         "1xbbf0ekuyh7f": {
             "source": "Could not rename {$objects}",
-            "locations": ["src/object/machine.ts", "src/object/space.ts"],
+            "locations": ["src/object/machine.ts"],
             "translation": "{$objects} kon niet worden hernoemd"
         },
         "1zzq01v5rplqt": {
@@ -253,6 +253,11 @@
             "context": "label",
             "locations": ["src/object/user.ts"],
             "translation": "e-mail"
+        },
+        "20ks15mrj5vm6": {
+            "source": "Address of {$objects} changed",
+            "locations": ["src/object/space.ts"],
+            "translation": "Adres van {$objects} gewijzigd"
         },
         "244z42goce4ya": {
             "source": "New group",
@@ -332,6 +337,11 @@
             "context": "action",
             "locations": ["src/object/machine.ts"],
             "translation": "Inschakelen"
+        },
+        "2eip68m4nhugn": {
+            "source": "Could not change the address of {$objects}",
+            "locations": ["src/object/space.ts"],
+            "translation": "Kan het adres van {$objects} niet wijzigen"
         },
         "2eq6chi4xkg2y": {
             "source": "Read recipient",
@@ -444,7 +454,7 @@
         "2qogb3d19lowr": {
             "source": "Rename",
             "context": "action",
-            "locations": ["src/object/machine.ts", "src/object/space.ts"],
+            "locations": ["src/object/machine.ts"],
             "translation": "Hernoemen"
         },
         "2sksyofcgweh5": {
@@ -725,6 +735,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Te veel verkeerde codes. Probeer het zo opnieuw."
         },
+        "bmkigofnrmf1": {
+            "source": "Change address",
+            "context": "action",
+            "locations": ["src/object/space.ts"],
+            "translation": "Adres wijzigen"
+        },
         "cffatx4el1c3": {
             "source": "We could not send the code. Try again in a few minutes.",
             "locations": ["src/error/error.ts"],
@@ -792,7 +808,7 @@
         },
         "m9kpc2tx7q9d": {
             "source": "{$objects} renamed",
-            "locations": ["src/object/machine.ts", "src/object/space.ts"],
+            "locations": ["src/object/machine.ts"],
             "translation": "{$objects} hernoemd"
         },
         "mglldt4r3t4a": {
