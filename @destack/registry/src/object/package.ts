@@ -13,6 +13,7 @@ import {
 } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import {
+    DeclarationDescription,
     graph,
     PACKAGE_ROLES,
     PackageRelease,
@@ -101,6 +102,8 @@ export const packageObject = defineObject(
             role: field.enum(PACKAGE_ROLES).labeled(t.context("label")`role`),
             /** The terms of the package's releases. */
             vocabulary: field.json(Vocabulary).default({}),
+            /** What its last published release provides to other packages, such as record types. */
+            provides: field.json(DeclarationDescription.shape.provides.unwrap()).default([]),
             /** The title its last published release declares, absent for a library. */
             title: field
                 .message()
@@ -193,7 +196,7 @@ export const packageObject = defineObject(
         advance: method.update({
             permission: "publish",
             visibility: "package",
-            fields: ["vocabulary", "role", "title", "description", "icon", "color"],
+            fields: ["vocabulary", "provides", "role", "title", "description", "icon", "color"],
         }),
         update: method.update({ permission: "publish", fields: ["visibility"] }),
     }),

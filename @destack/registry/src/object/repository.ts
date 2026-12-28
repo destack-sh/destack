@@ -301,6 +301,7 @@ export const repository = defineObject(
         /** Lease short-lived, direct access to read the repository, as a fetch takes it. */
         pull: method.query({
             title: t.context("action")`Pull`,
+            isHidden: true,
             permission: "pull",
             output: Lease,
             prepared: Lease,
@@ -309,6 +310,7 @@ export const repository = defineObject(
         /** Lease short-lived, direct access to write the repository, as a push takes it. */
         push: method.query({
             title: t.context("action")`Push`,
+            isHidden: true,
             permission: "push",
             output: Lease,
             prepared: Lease,
