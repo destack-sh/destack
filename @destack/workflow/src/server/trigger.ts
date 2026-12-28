@@ -23,8 +23,9 @@ import {
     ObjectType,
     type ObjectReconciliation,
     refuseInput,
+    type WebhookDelivery,
 } from "@destack/object";
-import type { MountFetch, ObjectStore } from "@destack/object/server";
+import { type MountFetch, type ObjectStore, WebhookServer } from "@destack/object/server";
 import { space } from "@destack/account/object";
 import { RequestId, type Call, Subject } from "@destack/sync";
 import type { ServerContext } from "@destack/object/workload";
@@ -41,9 +42,7 @@ import {
     type Trigger,
     WebhookTrigger,
 } from "../trigger/trigger.ts";
-import type { WebhookDelivery } from "../webhook/webhook.ts";
 import { WorkflowError } from "../error/index.ts";
-import { WebhookServer } from "./webhook.ts";
 
 /** The parts of a workflow its triggers start runs through. */
 type StartedWorkflow<Input> = Pick<
@@ -170,7 +169,7 @@ export class TriggerServer<Input> {
 
     /** Serve the triggers' webhooks, starting a run of each active trigger per delivery. */
     webhooks(
-        server: Pick<ServerContext, "resources"> | undefined,
+        server: Pick<ServerContext, "resources" | "keys"> | undefined,
     ): ReadonlyMap<string, MountFetch> {
         // group the webhook triggers by their webhook, refusing to serve one without the installation
         const triggers = [...this.#declared.values()].filter((each) => isWebhook(each));

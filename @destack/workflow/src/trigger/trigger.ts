@@ -1,11 +1,10 @@
 import type { Condition } from "@destack/db";
-import type { ObjectType } from "@destack/object";
+import type { ObjectType, Webhook, WebhookDelivery } from "@destack/object";
 import { DeclarationName } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ChangeOn, type ChangeOperation, type ObjectChange } from "./change.ts";
 import { ScheduleOn } from "./schedule.ts";
 import { DeclarationReference } from "@destack/package/declare";
-import type { Webhook, WebhookDelivery } from "../webhook/webhook.ts";
 
 /** The digits an event's numbers take in its key: every safe integer. */
 const NUMBER_DIGITS = 16;

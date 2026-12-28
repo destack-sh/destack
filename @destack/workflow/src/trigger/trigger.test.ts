@@ -1,5 +1,7 @@
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
+import { defineWebhook, StandardSignature } from "@destack/object";
+import { ResourceHandle, type Secret } from "@destack/resource";
 import { describeWorkflow } from "../inspect/index.ts";
 import { defineWorkflow } from "../workflow/workflow.ts";
 import { ChangeTrigger, ScheduleTrigger, WebhookTrigger } from "./trigger.ts";
@@ -10,7 +12,17 @@ import { note } from "../../tests/fixture/workflow.ts";
 /** The module the tests declare their workflows in: this package. */
 const MODULE = { package: import.meta.destack.package };
 
-/** Summarise a note each morning and as notes are published. */
+/** Deliveries of payments, signed with a bound secret. */
+const payments = defineWebhook(
+    {
+        name: "payments",
+        signature: new StandardSignature(),
+        secret: new ResourceHandle<Secret>(MODULE.package, "payments-secret"),
+    },
+    MODULE,
+);
+
+/** Summarise a note each morning, as notes are published and per payment. */
 const summarize = defineWorkflow(
     {
         name: "summarize",
@@ -36,6 +48,12 @@ const summarize = defineWorkflow(
                     operations: ["create", "update"],
                 },
                 input: (change) => ({ id: schema.string().parse(change.after?.["id"]) }),
+            },
+            {
+                name: "paid",
+                kind: "webhook",
+                webhook: payments,
+                input: (delivery) => ({ id: delivery.id }),
             },
         ],
         output: NO_OUTPUT,
@@ -64,6 +82,11 @@ test("describe triggers", () => {
                 from: "now",
                 actor: "package",
             },
+        },
+        {
+            name: "paid",
+            kind: "webhook",
+            webhook: { packageId: MODULE.package.id, name: "payments" },
         },
     ]);
 });

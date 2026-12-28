@@ -414,10 +414,10 @@ export const remind = defineWorkflow({
 
 #### Webhooks
 
-A `webhook` trigger starts one run per delivery that a `defineWebhook` mount verifies, such as with `StandardSignature`.
+A `webhook` trigger starts one run per delivery that a `defineWebhook` mount of `@destack/object` verifies, such as with `StandardSignature`.
 
 ```ts
-import type { Webhook } from "@destack/workflow";
+import type { Webhook } from "@destack/object";
 
 export function deliveries(webhook: Webhook) {
     return defineWorkflow({

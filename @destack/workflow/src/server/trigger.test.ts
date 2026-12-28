@@ -5,10 +5,10 @@ import { schema } from "@destack/schema";
 import { Change } from "@destack/db";
 import { principal, through } from "@destack/access";
 import { space } from "@destack/account/object";
-import { defineObject, field } from "@destack/object";
+import { defineObject, defineWebhook, field, StandardSignature } from "@destack/object";
 import { Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { defineWebhook, defineWorkflow, StandardSignature, NO_OUTPUT } from "../index.ts";
+import { defineWorkflow, NO_OUTPUT } from "../index.ts";
 import {
     alice,
     note,
@@ -17,7 +17,7 @@ import {
     openWorkflow,
     type TestWorkflow,
 } from "../../tests/fixture/workflow.ts";
-import { TEST_START } from "@destack/object/test";
+import { TEST_START, testKeys } from "@destack/object/test";
 import { NOTES } from "../../tests/fixture/package.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -444,8 +444,8 @@ test("verify webhook deliveries", async () => {
     const fixture = await openWorkflow(
         hookedOn(app),
         async () => {},
-        async () => ({
-            server: { resources },
+        async (environment) => ({
+            server: { resources, keys: await testKeys(environment) },
         }),
     );
 
@@ -476,8 +476,8 @@ test("verify rotated secrets", async () => {
     const fixture = await openWorkflow(
         hookedOn(app),
         async () => {},
-        async () => ({
-            server: { resources },
+        async (environment) => ({
+            server: { resources, keys: await testKeys(environment) },
         }),
     );
 

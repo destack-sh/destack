@@ -87,7 +87,7 @@ export interface WorkflowCode<Input = unknown, Output = unknown, Waits extends O
     /** Advance a run through its steps from its input. */
     readonly run: (step: Step<WaitOf<Waits>>, input: Input, context: RunContext) => Promise<Output>;
     /** The installation's resources, which bind its webhooks' secrets. */
-    readonly server?: Pick<ServerContext, "resources">;
+    readonly server?: Pick<ServerContext, "resources" | "keys">;
 }
 
 /** A workflow as a server serves it: its types, its trigger controllers and its webhooks. */

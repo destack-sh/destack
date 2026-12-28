@@ -5,19 +5,14 @@ export const WorkflowError = defineErrorFamily({
     reasons: {
         // not found
         CHANGES_NOT_FOUND: {},
-        PATH_NOT_FOUND: {},
         RUNNER_NOT_FOUND: {},
         STEP_NOT_FOUND: {},
 
         // invalid
-        BODY_INVALID: {},
         RUN_NONDETERMINISTIC_INVALID: {},
         STEP_INVALID: {},
         TIMING_INVALID: {},
         TRIGGER_INVALID: {},
-
-        // required
-        EVENT_TYPE_REQUIRED: {},
 
         // denied
         GRANT_REQUEST_DENIED: {},

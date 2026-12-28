@@ -101,10 +101,11 @@ export const note = defineObject(
         create: method.create(),
         publish: method.mutation({
             title: t`Publish`,
+            isHidden: true,
             permission: "publish",
             input: schema.object({ title: schema.string() }),
         }),
-        archive: method.mutation({ title: t`Archive`, permission: "archive" }),
+        archive: method.mutation({ title: t`Archive`, isHidden: true, permission: "archive" }),
     }),
     NOTES,
 );
