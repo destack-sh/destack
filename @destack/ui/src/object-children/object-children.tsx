@@ -20,6 +20,7 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { LinkList, LinkListItem, LinkListItemTitle } from "../link-list/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
+import { ObjectCompletion } from "../object-completion/index.ts";
 import { ObjectItemFields } from "../object-item/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import {
@@ -138,12 +139,12 @@ function ObjectChildrenCount(properties: {
 
     return (
         <SectionCount>
-            <Show
-                when={object.isCompletable && total() > 0}
-                fallback={locale().number(properties.rows.length)}
+            <ObjectCompletion
+                completed={completed().length}
+                total={object.isCompletable ? total() : 0}
             >
-                {locale().number(completed().length)}/{locale().number(total())}
-            </Show>
+                {locale().number(properties.rows.length)}
+            </ObjectCompletion>
         </SectionCount>
     );
 }

@@ -188,6 +188,7 @@
         "./number-field": "./src/number-field/index.ts",
         "./object-group": "./src/object-group/index.ts",
         "./object-children": "./src/object-children/index.ts",
+        "./object-completion": "./src/object-completion/index.ts",
         "./object-item": "./src/object-item/index.ts",
         "./object-list": "./src/object-list/index.ts",
         "./object-picker": "./src/object-picker/index.ts",
