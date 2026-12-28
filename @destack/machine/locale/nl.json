@@ -83,10 +83,10 @@
             "translation": "{$objects} ingetrokken"
         },
         "35v5ln2hq91tp": {
-            "source": "Ruimte",
+            "source": "Space",
             "context": "action",
             "locations": ["src/computer/device/object/computer.ts"],
-            "translation": "Space"
+            "translation": "Ruimte"
         },
         "3gjsbgyqup8id": {
             "source": "Could not push {$objects}",
