@@ -31,6 +31,18 @@ test("share one top layer per document", () => {
     expect(TopLayer.of(element)).toBe(TopLayer.of(document.body));
 });
 
+/** Run every promise that waits, then go on in a new task. */
+async function nextTask(): Promise<void> {
+    const { port1, port2 } = new MessageChannel();
+    const received = new Promise((resolve) => {
+        port1.addEventListener("message", resolve);
+    });
+    port1.start();
+    port2.postMessage(undefined);
+    await received;
+    port1.close();
+}
+
 /** A scheduler whose waiting tasks never run, so only a toggle ends a hold. */
 const NEVER: Scheduler = {
     yield: () => new Promise<void>(() => {}),
@@ -106,6 +118,46 @@ test("end the wait on refusal", async () => {
     await Promise.resolve();
 
     expect(ran).toEqual(["shown"]);
+});
+
+test("act once an exit ends, though its motion stays listed", async () => {
+    // hide an overlay whose motion keeps its last frame
+    const layer = new TopLayer();
+    const overlay = document.createElement("div");
+    const motion = new Animation();
+    overlay.getAnimations = () => [motion];
+    const ran: string[] = [];
+    layer.leave(overlay, () => ran.push("unplace"));
+    layer.leave(overlay, () => ran.push("unmount"));
+    await nextTask();
+    const waiting = [...ran];
+
+    // end the motion
+    motion.finish();
+    await nextTask();
+
+    expect([waiting, ran]).toEqual([[], ["unplace", "unmount"]]);
+});
+
+test("wait for the last exit of an overlay", async () => {
+    // hide an overlay, then hide it again before its first exit ends
+    const layer = new TopLayer();
+    const overlay = document.createElement("div");
+    const [first, last] = [new Animation(), new Animation()];
+    const ran: string[] = [];
+    overlay.getAnimations = () => [first];
+    layer.leave(overlay, () => ran.push("first"));
+    overlay.getAnimations = () => [last];
+    layer.leave(overlay, () => ran.push("last"));
+    first.finish();
+    await nextTask();
+    const waiting = [...ran];
+
+    // end the last exit
+    last.finish();
+    await nextTask();
+
+    expect([waiting, ran]).toEqual([[], ["first", "last"]]);
 });
 
 test("dismiss a popover as focus moves into a frame outside it", () => {

@@ -23,6 +23,8 @@ export class TopLayer {
     }[];
     /** The popovers whose toggles the top layer follows. */
     readonly #watched: WeakSet<HTMLElement>;
+    /** What each hidden overlay does once its exit ends. */
+    readonly #exits: WeakMap<HTMLElement, readonly (() => void)[]>;
 
     /** Create the top layer of one document. */
     constructor() {
@@ -40,6 +42,7 @@ export class TopLayer {
         this.#held = new Map();
         this.#queued = [];
         this.#watched = new WeakSet();
+        this.#exits = new WeakMap();
     }
 
     /** Read the top layer of an element's document. */
@@ -124,24 +127,25 @@ export class TopLayer {
         }
     }
 
-    /** Act once a hidden overlay's exit motion ends, unless it shows again. */
+    /** Act once a hidden overlay's exit motions end, unless it shows again. */
     leave(element: HTMLElement, act: () => void): void {
-        // wait out its motions, those of a later opening and closing included
-        const exit = async (): Promise<void> => {
-            for (
-                let motions = element.getAnimations();
-                motions.length > 0;
-                motions = element.getAnimations()
-            ) {
-                await Promise.allSettled(motions.map((motion) => motion.finished));
-            }
-        };
+        // act with the overlay's earlier exits, which wait for this one now
+        const acts = [...(this.#exits.get(element) ?? []), act];
+        this.#exits.set(element, acts);
 
-        // leave one that shows again alone
-        exit()
+        // wait once for the motions of this exit
+        const motions = element.getAnimations().map((motion) => motion.finished);
+        Promise.allSettled(motions)
             .then(() => {
+                // leave the acts to a later exit
+                if (this.#exits.get(element) !== acts) {
+                    return;
+                }
+                this.#exits.delete(element);
+
+                // leave one that shows again alone
                 if (!element.matches(":popover-open, dialog[open]")) {
-                    act();
+                    acts.forEach((each) => each());
                 }
             })
             .catch(reportError);
