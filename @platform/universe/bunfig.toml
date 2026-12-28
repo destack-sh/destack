@@ -1,1 +1,1 @@
-preload = ["@destack/package/bun/preload"]
+preload = ["@destack/package/bun/preload", "@destack/view/bun/preload"]
