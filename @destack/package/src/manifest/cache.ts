@@ -113,18 +113,23 @@ export class BuildFileCache {
 
     /** Derive a value from a file by a name, which must always derive the same type. */
     async derive<Value>(
-        file: Pick<PackageFile, "digest" | "size">,
+        file: {
+            /** The file's digest. */
+            readonly digest: Digest;
+            /** The bytes the value weighs: the file's, or read from the value. */
+            readonly size: number | ((value: Value) => number);
+        },
         name: string,
         derive: () => Promise<Value>,
     ): Promise<Value> {
         // read it under its own kind and name
         const { digest, size } = file;
-        const derived = await this.#read(`derived ${digest} ${name}`, async () => ({
-            kind: "derived",
-            size,
-            name,
-            value: await derive(),
-        }));
+        const derived = await this.#read(`derived ${digest} ${name}`, async () => {
+            const value = await derive();
+            const weight = typeof size === "number" ? size : size(value);
+
+            return { kind: "derived", size: weight, name, value };
+        });
         if (derived.kind !== "derived" || derived.name !== name) {
             throw BuildFileCache.#mismatch(derived, name, digest);
         }
