@@ -9,8 +9,8 @@ import { Answer } from "@destack/object";
 import type { RunImport } from "@destack/object/workload";
 import type { BuildStore } from "@destack/build/store";
 
-/** Answer a call forwarded to an instance, in the partition it names. */
-type TestServe = (instanceId: string, request: Request, partition?: string) => Promise<Response>;
+/** Answer a call forwarded to an instance. */
+type TestServe = (instanceId: string, request: Request) => Promise<Response>;
 
 /** A runtime recording the instances it starts and stops, and the calls forwarded to them. */
 export class TestRuntime implements Runtime {
@@ -86,7 +86,6 @@ export class TestRuntime implements Runtime {
         path: string,
         request: Request,
         authentication?: Authentication,
-        partition?: string,
     ): Promise<Response> {
         // record the call, without a caller for a mount's anonymous one
         this.forwarded.push([
@@ -96,7 +95,7 @@ export class TestRuntime implements Runtime {
             request.headers.get("authorization"),
         ]);
 
-        return await this.#serve(instanceId, request, partition);
+        return await this.#serve(instanceId, request);
     }
 
     /** Deliver no requests. */

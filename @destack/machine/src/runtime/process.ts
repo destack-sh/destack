@@ -11,7 +11,6 @@ import { Sandbox, type SandboxOptions } from "@destack/sandbox";
 import { type Digest, type Identifier, JsonValue, present, schema } from "@destack/schema";
 import type { Deriver } from "@destack/identity";
 import {
-    PARTITION_HEADER,
     WORKLOAD_EXPORT,
     type WorkloadStart,
     type WorkloadTelemetry,
@@ -339,7 +338,6 @@ export class ProcessRuntime implements Runtime {
         path: string,
         request: Request,
         authentication: Authentication | undefined,
-        partition?: string,
     ): Promise<Response> {
         // forward the request at its path below the installation with the verified caller
         const child = await this.#registry.open(instanceId);
@@ -351,11 +349,6 @@ export class ProcessRuntime implements Runtime {
             secret,
             authentication,
         );
-
-        // name the partition the call goes to, which the runner serves in its process
-        if (partition !== undefined) {
-            forwarded.headers.set(PARTITION_HEADER, partition);
-        }
 
         return child.send(forwarded);
     }

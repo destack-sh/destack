@@ -79,7 +79,6 @@ export interface Runtime {
         path: string,
         request: Request,
         authentication: Authentication | undefined,
-        partition?: string,
     ) => Promise<Response>;
     /**
      * Run an export of an image's root module once, with the imports it may call.

@@ -2,7 +2,6 @@ import { Caller, CALLER_HEADER, principal, type Authentication } from "@destack/
 import * as accountObject from "@destack/account/object";
 import { installation } from "@destack/installation/object";
 import {
-    CallError,
     Egress,
     InstallationMount,
     ObjectStorePath,
@@ -270,49 +269,57 @@ test("wait for a deploying installation", async () => {
     ]);
 });
 
-test("resend to the right partition", async () => {
-    // serve a room's calls only in the room's partition, pointing any other partition there
+test("refuse calls to another partition", async () => {
+    // record every call reaching the installation's root instance
     const room = "room-01996ab0-0000-7000-8000-0000000000c1";
     const reached: [string, string][] = [];
-    const { space, gateway, jotter } = await openJotter(async (_instanceId, request, partition) => {
-        reached.push([partition ?? "root", await request.text()]);
-        const misdirected = new CallError("MISDIRECTED_REQUEST", {
-            reason: "PARTITION_MOVED",
-            domain: "@destack/object",
-            message: `'${room}' is served by partition '${room}'`,
-            data: { scope: room, partition: room },
-        });
+    const { space, gateway, jotter } = await openJotter(async (_instanceId, request) => {
+        reached.push([new URL(request.url).search, await request.text()]);
 
-        return partition === room
-            ? Response.json({ posted: true })
-            : Response.json(misdirected.toJSON(), { status: misdirected.status });
+        return Response.json({ posted: true });
     });
-    const post = async (body: string, partition?: string) => {
+    const post = async (body: string, options: { partition?: string; search?: string } = {}) => {
         const headers: Record<string, string> = {
             [VERSION_HEADER]: "2026.10.0",
             "content-length": String(new TextEncoder().encode(body).length),
-            ...(partition === undefined ? {} : { [PARTITION_HEADER]: partition }),
+            ...(options.partition === undefined ? {} : { [PARTITION_HEADER]: options.partition }),
         };
         const response = await (
             await gateway()
         ).ingress(
             jotter,
             "/rooms/post",
-            new Request("http://notes.test/", { method: "POST", headers, body }),
+            new Request(`http://notes.test/${options.search ?? ""}`, {
+                method: "POST",
+                headers,
+                body,
+            }),
             personAt(space.machine.clock.now()),
         );
 
         return response.status;
     };
 
-    // resend a call naming no partition, and send one naming the room straight there
-    expect([await post("hello"), await post("hi", room), reached]).toEqual([
+    // accept calls without a header or with the space, whatever the query says, and refuse others
+    expect([
+        await post("hello"),
+        await post("space-call", { partition: space.id }),
+        await post("query-call", { search: "?partition=anything" }),
+        await refusal(post("wrong-partition", { partition: room })),
+        reached,
+    ]).toEqual([
+        200,
         200,
         200,
         [
-            ["root", "hello"],
-            [room, "hello"],
-            [room, "hi"],
+            "BAD_REQUEST",
+            "REQUEST_INVALID",
+            `partition '${room}' is invalid: space '${space.id}' has one partition`,
+        ],
+        [
+            ["", "hello"],
+            ["", "space-call"],
+            ["?partition=anything", "query-call"],
         ],
     ]);
 });

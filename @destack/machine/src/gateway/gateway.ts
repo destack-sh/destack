@@ -8,7 +8,12 @@ import { ACCESS_HEADER, type Voucher } from "@destack/object/server";
 import { ViewState } from "@destack/view/declare";
 import * as accountObject from "@destack/account/object";
 import { ConsentRequest } from "@destack/account/authentication";
-import { ROUTE_HEADER, SOCKET_HEADER, SOCKET_INSTANCE_HEADER } from "@destack/object/workload";
+import {
+    PARTITION_HEADER,
+    ROUTE_HEADER,
+    SOCKET_HEADER,
+    SOCKET_INSTANCE_HEADER,
+} from "@destack/object/workload";
 import { OTLP_EXPORT_BYTES, OtlpExport, OtlpSignal } from "@destack/telemetry/otlp";
 import {
     DeclarationName,
@@ -89,7 +94,6 @@ import { MachineError } from "../error/index.ts";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, S3Origin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { RouteRequest } from "./route.ts";
-import { PartitionRequest } from "../space/route.ts";
 
 /** The milliseconds a caller waits for a deploying installation: an instance starts in seconds. */
 const DEPLOYMENT_RETRY_MILLISECONDS = 1000;
@@ -842,41 +846,26 @@ export class Gateway {
                 (endpoint.since === undefined || Version.compare(endpoint.since, version) <= 0),
         );
 
+        // refuse calls targeting another partition before counting or limiting traffic
+        const selected = request.headers.get(PARTITION_HEADER);
+        if (selected !== null && selected !== this.#space.id) {
+            throw MachineError.of(
+                "REQUEST_INVALID",
+                `partition '${selected}' is invalid: space '${this.#space.id}' has one partition`,
+            );
+        }
+
         // count the request and limit it by the installation's space
         this.#space.machine.traffic.countRequest(serving.scope, installationId);
         await this.#limit(serving.scope);
 
-        // forward the caller
+        // forward the call to the serving installation instance
         const runtime = this.#requireRuntime(serving.runtime);
-        const selected = PartitionRequest.header(request);
 
-        // forward a large body or one of unknown length once, to the partition the call selects
-        const resendable = await Gateway.#resendable(request);
-        if (resendable === undefined) {
-            return this.#forward(runtime, serving.instanceId, path, request, {
-                authentication,
-                voucher,
-                partition: selected,
-            });
-        }
-
-        // resend a small body once to the partition the store points to
-        const { body } = resendable;
-        const answered = await CallError.follow((misdirected) => {
-            const partition =
-                misdirected !== undefined && "partition" in misdirected
-                    ? misdirected.partition
-                    : selected;
-            const call = copyRequest(request, { body });
-
-            return this.#forward(runtime, serving.instanceId, path, call, {
-                authentication,
-                voucher,
-                ...(partition === undefined ? {} : { partition }),
-            });
+        return this.#forward(runtime, serving.instanceId, path, request, {
+            authentication,
+            voucher,
         });
-
-        return answered;
     }
 
     /** Forward a request to an instance, vouching for each call of a socket it accepts. */
@@ -890,8 +879,6 @@ export class Gateway {
             readonly authentication: Authentication | undefined;
             /** The voucher of a socket's calls, absent for anonymous ones. */
             readonly voucher?: Voucher | undefined;
-            /** The partition the request selects. */
-            readonly partition?: string | undefined;
         },
     ): Promise<Response> {
         // forward a plain request with its caller, an upgrade without one
@@ -902,7 +889,7 @@ export class Gateway {
             revocation === undefined
                 ? request
                 : new Request(request, { signal: AbortSignal.any([request.signal, revocation]) });
-        const answer = await runtime.fetch(instanceId, path, sent, forwarded, caller.partition);
+        const answer = await runtime.fetch(instanceId, path, sent, forwarded);
 
         // pass on an answer accepting no socket
         if (!answer.headers.has(SOCKET_HEADER)) {

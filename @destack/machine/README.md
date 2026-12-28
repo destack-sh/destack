@@ -77,11 +77,11 @@ import type { Space } from "@destack/machine";
 import { SpaceMount } from "@destack/object";
 import type { Identifier } from "@destack/schema";
 
-/** Ask whether a space partition is ready, once every installation serves its revision. */
-export async function isReady(partition: Space, spaceId: Identifier<"space">) {
+/** Check whether a space is ready, once every installation serves its revision. */
+export async function isReady(space: Space, spaceId: Identifier<"space">) {
     const url = `${SpaceMount.url("http://127.0.0.1", spaceId)}/readyz`;
 
-    return (await partition.fetch(new Request(url))).ok;
+    return (await space.fetch(new Request(url))).ok;
 }
 ```
 
