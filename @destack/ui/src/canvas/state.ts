@@ -725,6 +725,7 @@ export class CanvasState {
         const [trail, setTrail] = createSignal<readonly CanvasPoint[]>([], owned);
         const [following, setFollowing] = createSignal<string | null>(null, owned);
         const told: (readonly string[])[] = [];
+        const adding = new Map<string, Promise<unknown> | undefined>();
         this.options = options;
         this.following = following;
         this.#setFollowing = (next) => void setFollowing(next);
@@ -784,7 +785,18 @@ export class CanvasState {
                 return next;
             });
             const submission = options.onShapesChange?.(change);
-            yield submission?.predicted;
+
+            // wait until the owner can read the shapes
+            for (const { id } of added) {
+                adding.set(id, submission?.predicted);
+            }
+            try {
+                yield submission?.predicted;
+            } finally {
+                for (const { id } of added) {
+                    adding.delete(id);
+                }
+            }
 
             // keep them until the owner's shapes have the change, or its home answered
             const answered = new AbortController();
@@ -803,13 +815,33 @@ export class CanvasState {
         this.#setTool = (next) => void setTool(next);
         this.#setOutline = (next) => void setOutline(next);
         this.#setSelection = (next) => {
-            // tell the owner a selection that changed
-            if (!isSameList(next, untrack(this.selection))) {
-                setSelection(next);
+            // skip the same selection
+            if (isSameList(next, untrack(this.selection))) {
+                return;
+            }
+            setSelection(next);
+
+            // report the selection, new shapes once the owner can read them
+            const report = () => {
                 if (untrack(() => options.selected) !== undefined) {
                     told.push(next);
                 }
                 options.onShapeSelect?.(next);
+            };
+            const added = next.flatMap((id) => adding.get(id) ?? []);
+            if (added.length === 0) {
+                report();
+            }
+            // leave a refused shape to the write, which reports it
+            else {
+                Promise.all(added).then(
+                    () => {
+                        if (isSameList(next, untrack(this.selection))) {
+                            report();
+                        }
+                    },
+                    () => undefined,
+                );
             }
         };
         this.#setEditing = (next) => void setEditing(next);

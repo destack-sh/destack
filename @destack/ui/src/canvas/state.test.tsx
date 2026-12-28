@@ -1,6 +1,6 @@
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "@destack/view/declare";
 import { createRoot, createSignal, flush } from "@destack/view";
@@ -196,6 +196,33 @@ test("select a shape only while it is there", () => {
     flush();
 
     expect(told).toEqual([["one", "two"], ["one"]]);
+});
+
+test("report a new shape's selection once the owner can read the shape", async () => {
+    // draw a box the owner takes a moment to store
+    const reported: (readonly string[])[] = [];
+    const stored = Promise.withResolvers<void>();
+    const canvas = createRoot(
+        () =>
+            new CanvasState({
+                shapes: [],
+                name: "Plan",
+                newId: () => "new",
+                onShapesChange: () => new Submission(stored.promise, new Promise(() => {})),
+                onShapeSelect: (selected) => void reported.push(selected),
+            }),
+    );
+    flush();
+    canvas.create(canvas.draft("box", { x: 0, y: 0 }));
+    flush();
+    const before = { selection: canvas.selection(), reported: [...reported] };
+    stored.resolve();
+    await vi.waitFor(() => expect(reported).toEqual([["new"]]));
+
+    expect({ before, reported }).toEqual({
+        before: { selection: ["new"], reported: [] },
+        reported: [["new"]],
+    });
 });
 
 test("duplicate an embed with the whole reference of its object", () => {
