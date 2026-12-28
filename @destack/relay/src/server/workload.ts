@@ -108,7 +108,7 @@ async function serveRoot(
     return { packages: [store.package(relayPackage)], store, control };
 }
 
-/** Serve a machine's partition: its tunnel over the hibernated sockets. */
+/** Serve a machine's partition: its tunnel over the host sockets. */
 async function servePartition(
     context: WorkloadContext,
     host: RelayHost,
@@ -128,7 +128,7 @@ async function servePartition(
     const store = await openReplica(context, host, shapes, answer, refuseNames);
     const root = host.tunnels;
     const running: Tunnel = new Tunnel(Tunnel.machine(partition), {
-        hibernation: present(context.hibernation, "the hibernation of the tunnel's sockets"),
+        sockets: present(context.sockets, "the sockets of the tunnel's sockets"),
         tokens: new TunnelToken(
             host.universe.issuer,
             host.region,

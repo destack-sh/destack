@@ -57,7 +57,7 @@ function testTokens(standing: Standing): Pick<TunnelToken, "verify" | "isActive"
     };
 }
 
-/** A machine's tunnel over sockets hibernated in memory, with the machine's ends of them. */
+/** A machine's tunnel over sockets kept in memory, with the machine's ends of them. */
 function openTunnel() {
     // keep each accepted socket's stored value, delivering the relay's sends to the machine's session
     const simulation = testSimulation();
@@ -84,7 +84,7 @@ function openTunnel() {
         keys: new Set([KID]),
     };
     const options = {
-        hibernation: {
+        sockets: {
             list: async () => [...attachments.keys()].map(socket),
             socket: (accepted: { readonly id: string; readonly attachment: unknown }) => {
                 attachments.set(accepted.id, TunnelAttachment.parse(accepted.attachment));
@@ -153,7 +153,7 @@ function openTunnel() {
         return socket(id);
     };
 
-    // wake a tunnel of a new instance over the same hibernated sockets
+    // wake a tunnel of a new instance over the same host sockets
     const wake = () => new Tunnel(machineId, options);
 
     return {

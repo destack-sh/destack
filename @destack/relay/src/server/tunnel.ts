@@ -6,7 +6,7 @@ import {
 } from "@destack/environment";
 import { Bearer } from "@destack/access/token";
 import { CallError } from "@destack/object";
-import type { Hibernation, Socket, SocketHandler } from "@destack/object/workload";
+import type { Sockets, Socket, SocketHandler } from "@destack/object/workload";
 import { Identifier, schema, Uuid } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { RelayError } from "../error/index.ts";
@@ -70,7 +70,7 @@ export const Handshake = schema.object({
 /** A machine's accepted opening handshake. */
 export type Handshake = schema.Infer<typeof Handshake>;
 
-/** The value stored with a hibernated tunnel socket: its machine, its token's lapse and key. */
+/** The value stored with a host tunnel socket: its machine, its token's lapse and key. */
 export const TunnelAttachment = schema.object({
     /** The machine the socket connects. */
     machineId: schema.identifier("machine"),
@@ -79,7 +79,7 @@ export const TunnelAttachment = schema.object({
     /** The universe key that signed the socket's token. */
     kid: schema.string().min(1),
 });
-/** The value stored with a hibernated tunnel socket. */
+/** The value stored with a host tunnel socket. */
 export type TunnelAttachment = schema.Infer<typeof TunnelAttachment>;
 
 /** The value stored with a client's socket a tunnel forwards to its machine. */
@@ -121,9 +121,9 @@ export const TunnelStanding = schema.union([
 /** Whether a machine stands. */
 export type TunnelStanding = schema.Infer<typeof TunnelStanding>;
 
-/** One socket of a machine's tunnel: a hibernated socket's session until its token lapses. */
+/** One socket of a machine's tunnel: a host socket's session until its token lapses. */
 interface TunnelSocket {
-    /** The hibernated socket's identifier. */
+    /** The host socket's identifier. */
     readonly id: string;
     /** The session over the socket. */
     readonly session: Session;
@@ -146,8 +146,8 @@ interface ForwardedSocket {
 
 /** What a machine's tunnel runs with in its partition. */
 export interface TunnelOptions {
-    /** The host of the partition's hibernated sockets. */
-    readonly hibernation: Pick<Hibernation, "list" | "socket" | "accept" | "attach">;
+    /** The host of the partition's host sockets. */
+    readonly sockets: Pick<Sockets, "list" | "socket" | "accept" | "attach">;
     /** The universe's tunnel tokens and keys, which machines renew their tunnels with. */
     readonly tokens: Pick<TunnelToken, "verify" | "isActive">;
     /** Wait until the replicas synced and reached some watermarks. */
@@ -158,7 +158,7 @@ export interface TunnelOptions {
     readonly environment: Pick<Environment, "clock" | "random" | "telemetry">;
 }
 
-/** A machine's tunnel to the relay in its partition: its hibernated sockets and their sessions. */
+/** A machine's tunnel to the relay in its partition: its host sockets and their sessions. */
 export class Tunnel implements SocketHandler {
     /** The machine the tunnel leads to. */
     readonly machineId: Identifier<"machine">;
@@ -172,7 +172,7 @@ export class Tunnel implements SocketHandler {
     readonly #accepted = new Map<string, TunnelAttachment>();
     /** The client sockets forwarded to the machine, by identifier, until they close. */
     readonly #forwarded = new Map<string, ForwardedSocket>();
-    /** The sessions over the sockets hibernated before this instance started, once listed. */
+    /** The sessions over the sockets kept before this instance started, once listed. */
     #listing: Promise<void> | undefined;
 
     /** Run a machine's tunnel in its partition. */
@@ -218,7 +218,7 @@ export class Tunnel implements SocketHandler {
         };
         this.#accepted.set(id, attachment);
 
-        return this.#options.hibernation.accept({
+        return this.#options.sockets.accept({
             id,
             attachment,
             protocol: handshake.format,
@@ -247,7 +247,7 @@ export class Tunnel implements SocketHandler {
             .finally(() => this.#forwarded.delete(socket.id));
     }
 
-    /** Take a hibernated socket's binary message into its session, after closing lapsed ones. */
+    /** Take a host socket's binary message into its session, after closing lapsed ones. */
     async message(socket: Socket, message: string | Uint8Array<ArrayBuffer>): Promise<void> {
         // send a forwarded socket's message on to the machine, closing one whose stream ended
         if (Tunnel.#isForwarded(socket)) {
@@ -273,7 +273,7 @@ export class Tunnel implements SocketHandler {
         this.#running(socket)?.session.receive(message);
     }
 
-    /** Forget a hibernated socket once it closed. */
+    /** Forget a host socket once it closed. */
     async close(socket: Socket): Promise<void> {
         // tell the machine a forwarded socket closed, ending its stream
         const forwarded = this.#forwarded.get(socket.id);
@@ -371,7 +371,7 @@ export class Tunnel implements SocketHandler {
         const protocol = Head.headers(answer).get("sec-websocket-protocol");
         const attachment: ClientAttachment = { machine: this.machineId };
 
-        return this.#options.hibernation.accept({
+        return this.#options.sockets.accept({
             id,
             attachment,
             ...(protocol === null ? {} : { protocol }),
@@ -401,7 +401,7 @@ export class Tunnel implements SocketHandler {
         }
     }
 
-    /** Report whether a hibernated socket is a client's the tunnel forwards. */
+    /** Report whether a host socket is a client's the tunnel forwards. */
     static #isForwarded(socket: Socket): boolean {
         return ClientAttachment.safeParse(socket.attachment).success;
     }
@@ -451,10 +451,10 @@ export class Tunnel implements SocketHandler {
         };
     }
 
-    /** Run a session over each socket hibernated before this instance started, once listed. */
+    /** Run a session over each socket kept before this instance started, once listed. */
     #list(): Promise<void> {
         // list once, and again after a failed listing
-        this.#listing ??= this.#listHibernated().catch((error: unknown) => {
+        this.#listing ??= this.#listSockets().catch((error: unknown) => {
             this.#listing = undefined;
             throw error;
         });
@@ -478,10 +478,10 @@ export class Tunnel implements SocketHandler {
         }
     }
 
-    /** Run an unverified session over each socket hibernated before this instance started. */
-    async #listHibernated(): Promise<void> {
+    /** Run an unverified session over each socket kept before this instance started. */
+    async #listSockets(): Promise<void> {
         // close the forwarded sockets whose streams this instance lost, for their clients to reconnect
-        const listed = await this.#options.hibernation.list();
+        const listed = await this.#options.sockets.list();
         for (const lost of listed.filter(
             (socket) => Tunnel.#isForwarded(socket) && !this.#forwarded.has(socket.id),
         )) {
@@ -556,7 +556,7 @@ export class Tunnel implements SocketHandler {
     #relapse(socket: TunnelSocket, attachment: TunnelAttachment): void {
         // move the lapse here and at the host
         socket.attachment = attachment;
-        this.#options.hibernation.attach(socket.id, attachment);
+        this.#options.sockets.attach(socket.id, attachment);
     }
 
     /** Send a request over a session. */

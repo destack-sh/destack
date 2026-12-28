@@ -8,8 +8,8 @@ import {
     CLIENT_HEAD_HEADER,
     ClientHead,
     type EphemeralHost,
-    type Hibernation,
-    type HibernationHost,
+    type Sockets,
+    type SocketHost,
     PARTITION_HEADER,
     ROUTE_HEADER,
     WorkloadInstance,
@@ -90,10 +90,10 @@ export class RelayHost {
         return request.headers.get(PARTITION_HEADER) ?? undefined;
     }
 
-    /** Start the root's or a tunnel's instance over its memory, a tunnel's sockets hibernated. */
+    /** Start the root's or a tunnel's instance over its memory and host sockets. */
     start(
         partition: string | undefined,
-        place: { readonly memory: EphemeralHost; readonly hibernation?: Hibernation },
+        place: { readonly memory: EphemeralHost; readonly sockets?: Sockets },
     ): Promise<WorkloadInstance> {
         return WorkloadInstance.start(relayWorkload, {
             resources: new ResourceContext().bind(
@@ -104,7 +104,7 @@ export class RelayHost {
                 throw new TypeError("the relay journals no calls");
             },
             ephemeral: place.memory,
-            ...(place.hibernation === undefined ? {} : { hibernation: place.hibernation }),
+            ...(place.sockets === undefined ? {} : { sockets: place.sockets }),
             environment: this.#options.environment,
             serverOptions: () => ({
                 authenticate: async () => undefined,
@@ -170,21 +170,21 @@ export class ProcessRelay implements AsyncDisposable {
     readonly #instances = new Map<string | undefined, Promise<WorkloadInstance>>();
     /** Open each instance's memory, the root's under no partition. */
     readonly #memory: (partition: string | undefined) => EphemeralHost;
-    /** The machine's sockets, which hibernate the tunnels' sockets. */
-    readonly #hibernation: HibernationHost;
+    /** The machine's sockets, which keep the tunnels' sockets. */
+    readonly #sockets: SocketHost;
 
     /** Host a region's relay in the machine's process. */
     constructor(
         options: Omit<RelayHostOptions, "tunnels"> & {
             /** Open each instance's memory, the root's under no partition. */
             readonly memory: (partition: string | undefined) => EphemeralHost;
-            /** The machine's sockets, which hibernate the tunnels' sockets. */
-            readonly hibernation: HibernationHost;
+            /** The machine's sockets, which keep the tunnels' sockets. */
+            readonly sockets: SocketHost;
         },
     ) {
         // keep the memory, the sockets and the host calling its instances here
         this.#memory = options.memory;
-        this.#hibernation = options.hibernation;
+        this.#sockets = options.sockets;
         this.host = new RelayHost({ ...options, tunnels: (request) => this.tunnels(request) });
     }
 
@@ -210,7 +210,7 @@ export class ProcessRelay implements AsyncDisposable {
 
     /** Stop the instances, take a step meanwhile, then start the same ones again, sockets kept. */
     async restart(meanwhile: () => Promise<void>): Promise<void> {
-        // stop every instance, keeping the sockets the machine hibernates
+        // stop every instance, keeping the sockets the machine keeps
         const stopped = [...this.#instances];
         this.#instances.clear();
         for (const [, started] of stopped) {
@@ -224,17 +224,17 @@ export class ProcessRelay implements AsyncDisposable {
         }
     }
 
-    /** Hand a hibernated socket's event to the tunnel that accepted the socket, by partition. */
+    /** Hand a host socket's event to the tunnel that accepted the socket, by partition. */
     async receive(instanceId: string, request: Request): Promise<void> {
         const started = await this.#instance(instanceId);
-        await this.#hibernation.instance(instanceId).receive(request, started.sockets);
+        await this.#sockets.instance(instanceId).receive(request, started.sockets);
     }
 
     /** Release every tunnel's sockets, as an instance stopping does, then close every instance. */
     async [Symbol.asyncDispose](): Promise<void> {
         for (const [partition, started] of this.#instances) {
             if (partition !== undefined) {
-                this.#hibernation.release(partition);
+                this.#sockets.release(partition);
             }
             await (await started).close();
         }
@@ -251,9 +251,7 @@ export class ProcessRelay implements AsyncDisposable {
         // start it, a tunnel's sockets at the machine under its partition, the same after a restart
         const started = this.host.start(partition, {
             memory: this.#memory(partition),
-            ...(partition === undefined
-                ? {}
-                : { hibernation: this.#hibernation.instance(partition) }),
+            ...(partition === undefined ? {} : { sockets: this.#sockets.instance(partition) }),
         });
         this.#instances.set(partition, started);
 

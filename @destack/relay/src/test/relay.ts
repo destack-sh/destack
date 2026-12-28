@@ -3,11 +3,11 @@ import { Caller, principal } from "@destack/access";
 import { machine, Region } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import type { DatabaseConnection } from "@destack/db/database";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import type { Environment, Listener } from "@destack/environment";
 import { CallError, PackageMount } from "@destack/object";
 import { ObjectConnection, type ObjectRemote } from "@destack/object/client";
-import { HibernationHost, PARTITION_HEADER } from "@destack/object/workload";
+import { SocketHost, PARTITION_HEADER } from "@destack/object/workload";
 import { present } from "@destack/schema";
 import type { TestMachine, TestUniverse } from "@destack/universe/test";
 import relayPackage from "../package.ts";
@@ -109,7 +109,7 @@ export class TestRelay implements AsyncDisposable {
         });
 
         // host the relay as the machine does, its sockets delivered to the tunnels that accepted them
-        const sockets = new HibernationHost(async (instanceId, path, request) => {
+        const sockets = new SocketHost(async (instanceId, path, request) => {
             await relay.receive(instanceId, new Request(`http://relay${path}`, request));
 
             return new Response(null, { status: 204 });
@@ -121,7 +121,7 @@ export class TestRelay implements AsyncDisposable {
             principal: hosting,
             publisher: () => replicas,
             memory,
-            hibernation: sockets,
+            sockets: sockets,
             send: (request, given) => environment.network.fetch(request, given),
             refuse: (_request, error) => CallError.response(error, environment.telemetry),
             environment,
