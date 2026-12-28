@@ -3262,12 +3262,8 @@ export class MethodCall<
         }
 
         // require it below the parent
-        const table = managing.table[TABLE];
         const row = await this.read<Table>(managing.table).findFirst({ where: { id } });
-        const parent =
-            row === undefined
-                ? undefined
-                : managing.parentReference(table.encode(table.row(Row.parse(row))));
+        const parent = row === undefined ? undefined : managing.parentReference(row);
 
         return parent?.id === parentId ? manager : undefined;
     }

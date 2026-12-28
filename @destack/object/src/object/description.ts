@@ -38,10 +38,10 @@ import { SYSTEM_TABLES } from "../stack/db.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 
 /** The description of a wildcard. */
-const WILDCARD_DESCRIPTION = t`See and change everything that you can.`;
+const WILDCARD_DESCRIPTION = t`See and change everything that you can`;
 
 /** The description of PRESENT. */
-const PRESENT_DESCRIPTION = t`See the titles of everything that you can see.`;
+const PRESENT_DESCRIPTION = t`See the titles of everything that you can see`;
 
 /** The key with a described object's keys in written order, which sorted keys alone would lose. */
 const ORDER_KEY = "$order";

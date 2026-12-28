@@ -39,7 +39,19 @@ const task = defineObject({
     scope: space,
     fields: {
         title: field.string(),
-        state: field.enum(["todo", "started", "done"]),
+        state: field.state({
+            initial: "todo",
+            final: ["done"],
+            states: {
+                todo: { title: t`Todo` },
+                started: { title: t`Started` },
+                done: { title: t`Done` },
+            },
+            transitions: {
+                start: { from: ["todo"], to: "started", permission: "write" },
+                finish: { from: ["started"], to: "done", permission: "write" },
+            },
+        }),
         assignee: field.subject().optional(),
         dueAt: field.time().optional(),
         dueOn: field.date().optional(),
@@ -109,7 +121,7 @@ test("offer displays", () => {
 
 test("offer a feed of events", () => {
     expect({ displays: line.displays, layouts: line.layouts, layout: line.layout }).toEqual({
-        displays: [{ kind: "table" }, { kind: "list" }, { kind: "board" }, { kind: "feed" }],
+        displays: [{ kind: "table" }, { kind: "list" }, { kind: "feed" }],
         layouts: [
             {
                 name: "table",
@@ -122,12 +134,6 @@ test("offer a feed of events", () => {
                 title: t.context("option")`List`,
                 children: "tree",
                 display: { kind: "list" },
-            },
-            {
-                name: "board",
-                title: t.context("option")`Board`,
-                children: "tree",
-                display: { kind: "board" },
             },
             {
                 name: "feed",

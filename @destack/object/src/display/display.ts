@@ -17,6 +17,8 @@ export interface ObjectDisplaySource {
     readonly fields: Readonly<Record<string, Field>>;
     /** Whether the type presents a cover or each object's icon, which a gallery card shows. */
     readonly hasCard: boolean;
+    /** Whether the type declares a board. */
+    readonly hasBoard: boolean;
     /** Whether the type stores events, which a feed shows. */
     readonly isEvents: boolean;
     /** The times of the type's objects, absent for a type that is not timed. */
@@ -54,13 +56,15 @@ export const ObjectDisplay = Object.assign(kinds, {
 
     /** List the displays of a type. */
     list(source: ObjectDisplaySource): ObjectDisplay[] {
-        // derive a board by a grouping field, a calendar per time field, a timeline and a feed
+        // derive each display of the type
         const fields = Object.entries(source.fields);
 
         return [
             { kind: "table" },
             { kind: "list" },
-            ...(fields.some(([, field]) => field.isGrouping) ? [{ kind: "board" as const }] : []),
+            ...(source.hasBoard || fields.some(([, field]) => field.isOrdered)
+                ? [{ kind: "board" as const }]
+                : []),
             ...fields
                 .filter(
                     ([property, field]) =>

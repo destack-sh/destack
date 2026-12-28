@@ -2028,6 +2028,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             hasCard:
                 this.presentation.cover !== undefined ||
                 (this.presentation.icon !== undefined && "field" in this.presentation.icon),
+            hasBoard: (this.presentation.layouts ?? []).some(
+                ({ display }) => display.kind === "board",
+            ),
             isEvents: this.storage === "events",
             timed: this.timed,
         });
@@ -3116,23 +3119,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { packageId: parent.policy.definition.packageId, type: parent.name, id };
     }
 
-    /** Reference a stored row's parent, undefined for a type without one or a row at the top. */
-    parentReference(row: JsonObject): ObjectReference | undefined {
-        // read the parent's identifier, then its type: the row's own for any type, else the declared
-        const parent = this.parent;
-        const columns = Field.columnsOf("parent");
-        const id = row[columns.id];
-        const scope = schema.string().parse(row["scope"]);
-        if (parent === undefined || typeof id !== "string") {
-            return undefined;
-        } else if (parent.object === "any") {
-            const packageId = ObjectTypeReference.shape.packageId.parse(row[columns.packageId]);
-            const type = ObjectTypeReference.shape.type.parse(row[columns.type]);
-
-            return { packageId, type, scope, id };
-        } else {
-            return parent.object.reference(scope, id);
-        }
+    /** Reference the parent of a row, undefined for a type without one or a row at the top. */
+    parentReference(row: Readonly<Record<string, unknown>>): ObjectReference | undefined {
+        return this.parent === undefined
+            ? undefined
+            : (ObjectReference.nullable().parse(row["parent"]) ?? undefined);
     }
 
     /** Read the own, shown and custom fields, which layouts group and sort by. */

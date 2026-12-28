@@ -1579,6 +1579,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         );
     }
 
+    /** Whether the values have an order: a state's, or that of the objects a reference reads. */
+    get isOrdered(): boolean {
+        return this.machine !== undefined || this.target?.().order !== undefined;
+    }
+
     /** The marks and nodes a text field allows beside characters, absent for other fields. */
     get textSchema(): TextSchema | undefined {
         const { source } = this;

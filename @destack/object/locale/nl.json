@@ -539,6 +539,11 @@
             "locations": ["src/trait/suspendable.ts"],
             "translation": "Opschorten"
         },
+        "1odsrvfk5iufp": {
+            "source": "See the titles of everything that you can see",
+            "locations": ["src/object/description.ts"],
+            "translation": "De titels zien van alles wat jij ziet"
+        },
         "1okwa7yhorpjy": {
             "source": "kept {$field} {$after} over {$before}",
             "locations": ["src/history/line.ts"],
@@ -783,6 +788,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Tijdlijn"
         },
+        "1xldmqjdwrsq6": {
+            "source": "Editor",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Bewerker"
+        },
         "1xpkz1ig8520c": {
             "source": "Overdue",
             "context": "option",
@@ -805,10 +816,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} gemaakt"
         },
-        "1zbv7739p8zqo": {
-            "source": "See and change everything that you can.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Alles zien en wijzigen wat jij ook kunt."
+        "205bfp7kym6sr": {
+            "source": "Commenter",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Reageerder"
         },
         "20helcmhtz7zy": {
             "source": "No access",
@@ -873,7 +885,7 @@
         "23rd6n55tagp7": {
             "source": "The space has no storage left.",
             "locations": ["src/error/error.ts"],
-            "translation": "De space heeft geen opslag meer."
+            "translation": "De ruimte heeft geen opslag meer."
         },
         "24oad87v39soc": {
             "source": "Verify",
@@ -1253,7 +1265,7 @@
             "source": "Add link",
             "context": "action",
             "locations": ["src/link/link.ts"],
-            "translation": "Koppeling toevoegen"
+            "translation": "Link toevoegen"
         },
         "2labzzjs9sxe8": {
             "source": "{$objects} shared",
@@ -1346,6 +1358,12 @@
             "source": "the last 7 days",
             "locations": ["src/filter/comparison.ts"],
             "translation": "in de afgelopen 7 dagen"
+        },
+        "2ot8nxcstyo3y": {
+            "source": "Owner",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Eigenaar"
         },
         "2oy8fyg3032ec": {
             "source": "name",
@@ -1515,11 +1533,6 @@
             "source": "Place windows on all your screens",
             "locations": ["src/presentation/step.ts"],
             "translation": "Vensters op al je schermen plaatsen"
-        },
-        "2zi396rlr1k1t": {
-            "source": "See the titles of everything that you can see.",
-            "locations": ["src/object/description.ts"],
-            "translation": "De titels zien van alles wat jij ziet."
         },
         "2znbd3oskvwmw": {
             "source": "Request access",
@@ -1758,6 +1771,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is voor"
+        },
+        "39q0awctehe9q": {
+            "source": "See and change everything that you can",
+            "locations": ["src/object/description.ts"],
+            "translation": "Alles zien en wijzigen wat jij ook kunt"
         },
         "39tytd6828k93": {
             "source": "Tree",
@@ -2020,7 +2038,7 @@
             "source": "Remove link",
             "context": "action",
             "locations": ["src/link/link.ts"],
-            "translation": "Koppeling verwijderen"
+            "translation": "Link verwijderen"
         },
         "3lw1fq2u13wuh": {
             "source": "matches",
@@ -2182,6 +2200,12 @@
             "context": "label",
             "locations": ["src/review/review.ts"],
             "translation": "waardering"
+        },
+        "3uweoa7b5bxux": {
+            "source": "Viewer",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Lezer"
         },
         "3uzymu9m6axi2": {
             "source": "Enter a web address",

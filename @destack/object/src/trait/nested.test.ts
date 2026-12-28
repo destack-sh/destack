@@ -226,20 +226,14 @@ test("reference a row's parent, of its declared type or of any type", () => {
     // read a remark's task, a comment's host of any type, and a folder at the top
     const scope = "space-01996ab0-0000-7000-8000-000000000002";
     const taskId = "task-01996ab0-0000-7000-8000-000000000001";
+    const reference = { packageId: task.package.id, type: "task", scope, id: taskId };
     const parents = [
-        remark.parentReference({ scope, id: "remark-1", parentId: taskId }),
-        comment.parentReference({
-            scope,
-            id: "comment-1",
-            parentPackageId: task.package.id,
-            parentType: "task",
-            parentId: taskId,
-        }),
-        folder.parentReference({ scope, id: "folder-1", parentId: null }),
+        remark.parentReference({ scope, id: "remark-1", parent: reference }),
+        comment.parentReference({ scope, id: "comment-1", parent: reference }),
+        folder.parentReference({ scope, id: "folder-1", parent: null }),
         task.parentReference({ scope, id: taskId }),
     ];
 
     // reference the task twice, and no parent for the top folder or a type without one
-    const reference = { packageId: task.package.id, type: "task", scope, id: taskId };
     expect(parents).toEqual([reference, reference, undefined, undefined]);
 });

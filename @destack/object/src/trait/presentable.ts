@@ -16,6 +16,7 @@ import { GLYPHS, Glyph } from "../presentation/glyph.ts";
 /** The options a type's presentation takes. */
 const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOptions>([
     "title",
+    "titles",
     "byline",
     "subtitle",
     "icon",
@@ -78,6 +79,8 @@ export interface PresentableOptions {
      * A second one refers to the object that titles one without a title, such as `form.object`.
      */
     readonly title?: string | readonly [field: string, reference: string];
+    /** The titles of the type's predefined objects by their identifiers, in place of the field. */
+    readonly titles?: Readonly<Record<string, Message>>;
     /** The field that says who each object is from. */
     readonly byline?: string;
     /** The field shown under the title. */
@@ -184,6 +187,8 @@ const PresentationSchema = schema.object({
     title: schema.string().min(1).exactOptional(),
     /** The reference whose object titles one without a title: a field, or a member of its kinds. */
     reference: schema.string().min(1).exactOptional(),
+    /** The titles of predefined objects by their identifiers. */
+    titles: schema.record(schema.string().min(1), Message).exactOptional(),
     /** The field that says who each object is from. */
     byline: schema.string().min(1).exactOptional(),
     /** The field shown under the title. */
@@ -254,14 +259,19 @@ export const Presentation = Object.assign(PresentationSchema, {
     /** The tones of values, the stronger first. */
     tones: VALUE_TONES,
 
-    /** Read an object's title field from its row, rendering a message, none when it has none. */
+    /** Read an object's title from its row, rendering a message, none when it has none. */
     title(
         presentation: Presentation,
         row: Readonly<Record<string, JsonValue | undefined>>,
         localization: Localization,
     ): string | undefined {
+        // take the title of a predefined object
+        const { id } = row;
+        const predefined = typeof id === "string" ? presentation.titles?.[id] : undefined;
+        const own = presentation.title === undefined ? undefined : row[presentation.title];
+        const stored = predefined ?? own;
+
         // render a message title in the reader's locale
-        const stored = presentation.title === undefined ? undefined : row[presentation.title];
         const parsed = Message.safeParse(stored);
         const title = parsed.success ? localization.render(parsed.data) : stored;
 
@@ -460,6 +470,7 @@ export const Presentable = {
         return PresentationSchema.parse({
             ...(title === undefined ? {} : { title }),
             ...(reference === undefined ? {} : { reference }),
+            ...(options.titles === undefined ? {} : { titles: options.titles }),
             ...(byline === undefined ? {} : { byline }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
             ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),

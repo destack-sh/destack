@@ -219,11 +219,11 @@ export const ValueType = {
         if (type.kind === "message") {
             return localization.render(Message.or(schema.string().min(1)).parse(value));
         }
-        // name a language and a time zone as the reader's locale does
+        // name a language and a time zone in the locale
         else if (type.kind === "language") {
-            return localization.language(LocaleTag.parse(value));
+            return localization.capitalize(localization.language(LocaleTag.parse(value)));
         } else if (type.kind === "zone") {
-            return localization.zone(TimeZone.parse(value));
+            return localization.capitalize(localization.zone(TimeZone.parse(value)));
         }
         // write a web address as it is
         else if (type.kind === "url") {

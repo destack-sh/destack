@@ -111,6 +111,7 @@ import {
     copyRequest,
     waitAborted,
     SpanPath,
+    Telemetry,
     type Clock,
     type Environment,
 } from "@destack/environment";
@@ -4607,7 +4608,7 @@ export class ObjectStore {
     }
 
     /** Run the store's jobs in one loop until stopped, updating it as the jobs change. */
-    async run(
+    run(
         signal: AbortSignal,
         options: {
             /** Set a wake-up for the earliest due key, so an evicted instance runs it. */
@@ -4615,6 +4616,17 @@ export class ObjectStore {
             /** Read the process's own job sets, run beside the store's, again at each update. */
             readonly sets?: () => readonly ControllerSet[];
         } = {},
+    ): Promise<void> {
+        // run outside the span of the starter
+        const { telemetry } = this.environment;
+
+        return Telemetry.detach(telemetry, () => this.#control(signal, options));
+    }
+
+    /** Run the loop over the jobs and the search index until stopped. */
+    async #control(
+        signal: AbortSignal,
+        options: NonNullable<Parameters<ObjectStore["run"]>[1]>,
     ): Promise<void> {
         // complete each set's position name by what its jobs read beyond the log
         const read = {

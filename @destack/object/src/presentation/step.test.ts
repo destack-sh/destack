@@ -122,8 +122,8 @@ test("describe a permission with what limits it", () => {
         "See mailboxes",
         "See mailboxes, for each person",
         'See mailboxes, where {"color":"red"}, for each person, across the account',
-        "See and change everything that you can.",
-        "See the titles of everything that you can see.",
+        "See and change everything that you can",
+        "See the titles of everything that you can see",
         `access/space/space/${packageId}/letter/read: request read on letter`,
     ]);
 });

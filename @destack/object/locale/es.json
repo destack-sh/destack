@@ -539,6 +539,11 @@
             "locations": ["src/trait/suspendable.ts"],
             "translation": "Suspender"
         },
+        "1odsrvfk5iufp": {
+            "source": "See the titles of everything that you can see",
+            "locations": ["src/object/description.ts"],
+            "translation": "Ver los títulos de todo lo que tú ves"
+        },
         "1okwa7yhorpjy": {
             "source": "kept {$field} {$after} over {$before}",
             "locations": ["src/history/line.ts"],
@@ -783,6 +788,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Cronograma"
         },
+        "1xldmqjdwrsq6": {
+            "source": "Editor",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Editor"
+        },
         "1xpkz1ig8520c": {
             "source": "Overdue",
             "context": "option",
@@ -805,10 +816,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Creado: {$objects}"
         },
-        "1zbv7739p8zqo": {
-            "source": "See and change everything that you can.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Ver y cambiar todo lo que tú puedes."
+        "205bfp7kym6sr": {
+            "source": "Commenter",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Comentarista"
         },
         "20helcmhtz7zy": {
             "source": "No access",
@@ -1253,7 +1265,7 @@
             "source": "Add link",
             "context": "action",
             "locations": ["src/link/link.ts"],
-            "translation": "Añadir vínculo"
+            "translation": "Añadir enlace"
         },
         "2labzzjs9sxe8": {
             "source": "{$objects} shared",
@@ -1346,6 +1358,12 @@
             "source": "the last 7 days",
             "locations": ["src/filter/comparison.ts"],
             "translation": "en los últimos 7 días"
+        },
+        "2ot8nxcstyo3y": {
+            "source": "Owner",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Propietario"
         },
         "2oy8fyg3032ec": {
             "source": "name",
@@ -1515,11 +1533,6 @@
             "source": "Place windows on all your screens",
             "locations": ["src/presentation/step.ts"],
             "translation": "Colocar ventanas en todas tus pantallas"
-        },
-        "2zi396rlr1k1t": {
-            "source": "See the titles of everything that you can see.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Ver los títulos de todo lo que tú ves."
         },
         "2znbd3oskvwmw": {
             "source": "Request access",
@@ -1758,6 +1771,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "es antes de"
+        },
+        "39q0awctehe9q": {
+            "source": "See and change everything that you can",
+            "locations": ["src/object/description.ts"],
+            "translation": "Ver y cambiar todo lo que tú puedes"
         },
         "39tytd6828k93": {
             "source": "Tree",
@@ -2020,7 +2038,7 @@
             "source": "Remove link",
             "context": "action",
             "locations": ["src/link/link.ts"],
-            "translation": "Quitar vínculo"
+            "translation": "Quitar enlace"
         },
         "3lw1fq2u13wuh": {
             "source": "matches",
@@ -2182,6 +2200,12 @@
             "context": "label",
             "locations": ["src/review/review.ts"],
             "translation": "valoración"
+        },
+        "3uweoa7b5bxux": {
+            "source": "Viewer",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Lector"
         },
         "3uzymu9m6axi2": {
             "source": "Enter a web address",

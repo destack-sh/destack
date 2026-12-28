@@ -3,7 +3,7 @@ import { PackageVersion } from "@destack/package";
 import { expect, test, onTestFinished, refusal, vi } from "@destack/test";
 import { Failure } from "@destack/error";
 import type { OtlpSend } from "@destack/telemetry/otlp";
-import { otlpExport } from "./telemetry.ts";
+import { OTLP_STORAGE_BYTES, otlpExport } from "./telemetry.ts";
 import { Recording } from "@destack/test/scenario";
 import { field } from "../field/index.ts";
 import { defineObject, ObjectType } from "../object/index.ts";
@@ -511,6 +511,32 @@ test("deliver stored telemetry once its origin takes it", async () => {
         stored: [],
         reported: [malformed],
         warned: ["the origin is down"],
+    });
+});
+
+test("drop the older half of a full telemetry store", async () => {
+    // fill a device's store to its limit with four exports of the same size
+    const { openDevice, simulation } = await serveNotes();
+    const { client } = await openDevice(users.alice);
+    const body = new Uint8Array(OTLP_STORAGE_BYTES / 4);
+    for (const id of ["00000001", "00000002", "00000003", "00000004"]) {
+        await client.$database.insert(otlpExport).values({ id, signal: "traces", body });
+    }
+
+    // store one more
+    await client.$export("logs", ENCODER.encode("newest"));
+    const stored = await client.$database
+        .select({ signal: otlpExport.signal })
+        .from(otlpExport)
+        .orderBy(asc(otlpExport.id));
+    const warned = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.telemetry.dropped")
+        .map((record) => record.attributes);
+
+    // keep the newest within half of the limit, and warn once of the rest
+    expect({ stored, warned }).toEqual({
+        stored: [{ signal: "traces" }, { signal: "logs" }],
+        warned: [{ "destack.telemetry.exports": 3 }],
     });
 });
 

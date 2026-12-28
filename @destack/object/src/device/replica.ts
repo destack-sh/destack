@@ -32,6 +32,7 @@ import {
     LogPosition,
     Search,
     asc,
+    lte,
     sql,
     type Select,
     DatabaseError,
@@ -91,8 +92,13 @@ import {
     type CompressionPair,
     type Environment,
 } from "@destack/environment";
-import type { OtlpSend, OtlpSignal } from "@destack/telemetry/otlp";
-import { OTLP_DELIVERY_RETRY, REFUSED_EXPORT_CODES, otlpExport } from "./telemetry.ts";
+import { OtlpExporter, type OtlpSend, type OtlpSignal } from "@destack/telemetry/otlp";
+import {
+    OTLP_DELIVERY_RETRY,
+    OTLP_STORAGE_BYTES,
+    REFUSED_EXPORT_CODES,
+    otlpExport,
+} from "./telemetry.ts";
 import { typeDeclaration } from "./declaration.ts";
 import { shapeFollower } from "../replica/follower.ts";
 import { Follower } from "../server/follower.ts";
@@ -2060,9 +2066,49 @@ export class DeviceReplica<
         const id = Uuid.v7(this.$environment);
         const compressed = await this.#pipe(body, this.$environment.compression.compress("gzip"));
         await this.$database.insert(otlpExport).values({ id, signal, body: compressed });
+        await this.#trim();
 
         // wake the delivery
         this.#exported.notify();
+    }
+
+    /** Drop the older half of the stored exports once they pass their limit, warning of it. */
+    async #trim(): Promise<void> {
+        // sum the exports in the database, and leave them within the limit
+        const bytes = sql`length(${otlpExport.body})`.mapWith(Number);
+        const [stored] = await this.$database
+            .select({ bytes: sql`total(${bytes})`.mapWith(Number) })
+            .from(otlpExport);
+        if (stored === undefined || stored.bytes <= OTLP_STORAGE_BYTES) {
+            return;
+        }
+
+        // find the oldest exports past half of the limit
+        const exports = await this.$database
+            .select({ id: otlpExport.id, bytes })
+            .from(otlpExport)
+            .orderBy(asc(otlpExport.id));
+        const dropped: string[] = [];
+        let left = stored.bytes;
+        for (const each of exports) {
+            if (left <= OTLP_STORAGE_BYTES / 2) {
+                break;
+            }
+            dropped.push(each.id);
+            left -= each.bytes;
+        }
+
+        // drop them, up to the newest of them
+        const newest = present(dropped.at(-1), "the exports past the limit");
+        await this.$database.delete(otlpExport).where(lte(otlpExport.id, newest));
+        this.#instruments.log.warn("destack.telemetry.dropped", {
+            "destack.telemetry.exports": dropped.length,
+        });
+    }
+
+    /** Forget the stored OTLP exports. */
+    async $forget(): Promise<void> {
+        await this.$database.delete(otlpExport);
     }
 
     /** Send the stored OTLP exports oldest first until aborted, waiting out failures. */
@@ -2100,7 +2146,9 @@ export class DeviceReplica<
     ): Promise<void> {
         try {
             const decompress = this.$environment.compression.decompress("gzip");
-            await send(stored.signal, await this.#pipe(stored.body, decompress), signal);
+            const body = await this.#pipe(stored.body, decompress);
+            const timeout = this.$environment.clock.timeout(OtlpExporter.DEFAULT_TIMEOUT);
+            await send(stored.signal, body, AbortSignal.any([signal, timeout]));
             await this.$database.delete(otlpExport).where(eq(otlpExport.id, stored.id));
             backoff.reset();
         } catch (error) {

@@ -539,6 +539,11 @@
             "locations": ["src/trait/suspendable.ts"],
             "translation": "Suspendre"
         },
+        "1odsrvfk5iufp": {
+            "source": "See the titles of everything that you can see",
+            "locations": ["src/object/description.ts"],
+            "translation": "Voir les titres de tout ce que tu vois"
+        },
         "1okwa7yhorpjy": {
             "source": "kept {$field} {$after} over {$before}",
             "locations": ["src/history/line.ts"],
@@ -783,6 +788,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Chronologie"
         },
+        "1xldmqjdwrsq6": {
+            "source": "Editor",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Éditeur"
+        },
         "1xpkz1ig8520c": {
             "source": "Overdue",
             "context": "option",
@@ -805,10 +816,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Créé : {$objects}"
         },
-        "1zbv7739p8zqo": {
-            "source": "See and change everything that you can.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Voir et modifier tout ce que tu peux."
+        "205bfp7kym6sr": {
+            "source": "Commenter",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Commentateur"
         },
         "20helcmhtz7zy": {
             "source": "No access",
@@ -1347,6 +1359,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "dans les 7 derniers jours"
         },
+        "2ot8nxcstyo3y": {
+            "source": "Owner",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Propriétaire"
+        },
         "2oy8fyg3032ec": {
             "source": "name",
             "context": "label",
@@ -1515,11 +1533,6 @@
             "source": "Place windows on all your screens",
             "locations": ["src/presentation/step.ts"],
             "translation": "Placer des fenêtres sur tous tes écrans"
-        },
-        "2zi396rlr1k1t": {
-            "source": "See the titles of everything that you can see.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Voir les titres de tout ce que tu vois."
         },
         "2znbd3oskvwmw": {
             "source": "Request access",
@@ -1758,6 +1771,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "est avant"
+        },
+        "39q0awctehe9q": {
+            "source": "See and change everything that you can",
+            "locations": ["src/object/description.ts"],
+            "translation": "Voir et modifier tout ce que tu peux"
         },
         "39tytd6828k93": {
             "source": "Tree",
@@ -2182,6 +2200,12 @@
             "context": "label",
             "locations": ["src/review/review.ts"],
             "translation": "note"
+        },
+        "3uweoa7b5bxux": {
+            "source": "Viewer",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Lecteur"
         },
         "3uzymu9m6axi2": {
             "source": "Enter a web address",

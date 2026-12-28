@@ -117,7 +117,7 @@ test("derive layouts and narrow queries by a declared one", () => {
         defaults: [task.layout.name, project.layout.name],
         query,
     }).toEqual({
-        layouts: ["table", "list", "board", "calendar-due-at"],
+        layouts: ["table", "list", "calendar-due-at"],
         defaults: ["table", "table"],
         query: {
             where: { AND: [{ project: { id: "project-1" } }, { state: { ne: "done" } }] },

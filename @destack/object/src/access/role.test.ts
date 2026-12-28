@@ -1,8 +1,10 @@
 import { Role } from "@destack/access";
+import { Localization } from "@destack/locale";
 import { present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import objectPackage from "../package.ts";
 import { alice, openApprovals } from "../../tests/fixture/approval.ts";
+import { Presentation } from "../trait/presentable.ts";
 import { role, rolePermission } from "./role.ts";
 
 /** Serve a space alice owns, called as her. */
@@ -21,6 +23,24 @@ test("read a predefined role in any space", async () => {
         "Editor",
         ["comment", "read", "write"],
     ]);
+});
+
+test("title a predefined role in the reader's language", () => {
+    // translate the owner's title
+    const { presentation } = role;
+    const title = present(presentation.titles?.[Role.OWNER.id], "the title of the owner role");
+    const catalog = {
+        package: title.package,
+        locale: "de",
+        messages: { [title.id]: "Eigentümer" },
+    };
+    const german = Localization.of("de", [catalog], { timeZone: "UTC" });
+
+    expect(
+        [Role.OWNER.id, "role-00000000-0000-7000-8000-0000000000aa"].map((id) =>
+            Presentation.title(presentation, { id, name: "Owner" }, german),
+        ),
+    ).toEqual(["Eigentümer", "Owner"]);
 });
 
 test("order roles after the predefined ones", async () => {

@@ -2,7 +2,7 @@ import { Observable } from "../client/observable.ts";
 import { type Table, TABLE } from "@destack/db";
 import type { DatabaseConnection, RowChange } from "@destack/db/database";
 import { Failure } from "@destack/error";
-import { Backoff, Outage, RetryPolicy } from "@destack/environment";
+import { Backoff, Outage, RetryPolicy, Telemetry } from "@destack/environment";
 import type { Subject } from "@destack/sync";
 import { canonicalize, found, type JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
@@ -386,10 +386,13 @@ export class Outbox {
 
     /** Push the queued mutations until aborted, keeping waiting and refusal signals current. */
     async push(signal: AbortSignal): Promise<void> {
-        // load any persisted waiting or refused mutations, then push until aborted
+        // load any persisted waiting or refused mutations
         await this.#refresh();
+
+        // push until aborted, outside the starter's span
+        const { telemetry } = this.#store.environment;
         try {
-            await this.#push(signal);
+            await Telemetry.detach(telemetry, () => this.#push(signal));
         } finally {
             // fail a discard the pushes no longer come to
             this.#outages.clear();

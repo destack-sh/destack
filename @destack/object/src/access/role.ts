@@ -58,6 +58,12 @@ export const role = defineObject(
         traits: [
             presentable({
                 title: "name",
+                titles: {
+                    [Role.OWNER.id]: t.context("title")`Owner`,
+                    [Role.EDITOR.id]: t.context("title")`Editor`,
+                    [Role.COMMENTER.id]: t.context("title")`Commenter`,
+                    [Role.VIEWER.id]: t.context("title")`Viewer`,
+                },
                 subtitle: "description",
                 icon: true,
                 color: true,

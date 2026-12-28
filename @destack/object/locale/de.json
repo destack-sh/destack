@@ -539,6 +539,11 @@
             "locations": ["src/trait/suspendable.ts"],
             "translation": "Aussetzen"
         },
+        "1odsrvfk5iufp": {
+            "source": "See the titles of everything that you can see",
+            "locations": ["src/object/description.ts"],
+            "translation": "Die Titel von allem sehen, was du siehst"
+        },
         "1okwa7yhorpjy": {
             "source": "kept {$field} {$after} over {$before}",
             "locations": ["src/history/line.ts"],
@@ -783,6 +788,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Zeitleiste"
         },
+        "1xldmqjdwrsq6": {
+            "source": "Editor",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Bearbeiter"
+        },
         "1xpkz1ig8520c": {
             "source": "Overdue",
             "context": "option",
@@ -805,10 +816,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} erstellt"
         },
-        "1zbv7739p8zqo": {
-            "source": "See and change everything that you can.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Alles sehen und ändern, was du auch kannst."
+        "205bfp7kym6sr": {
+            "source": "Commenter",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Kommentator"
         },
         "20helcmhtz7zy": {
             "source": "No access",
@@ -839,7 +851,7 @@
         "225a2o7y4zdsa": {
             "source": "Use and add tags in this space",
             "locations": ["src/tag/tagging.ts"],
-            "translation": "Tags in diesem Bereich nutzen und hinzufügen"
+            "translation": "Tags in diesem Space nutzen und hinzufügen"
         },
         "2278btlllgf8g": {
             "source": "Separate",
@@ -889,7 +901,7 @@
         "253alzonpites": {
             "source": "See who is in the space",
             "locations": ["src/trait/trait.ts"],
-            "translation": "Sehen, wer in diesem Bereich ist"
+            "translation": "Sehen, wer in diesem Space ist"
         },
         "25bryllehzbe3": {
             "source": "removed {$objects}",
@@ -1253,7 +1265,7 @@
             "source": "Add link",
             "context": "action",
             "locations": ["src/link/link.ts"],
-            "translation": "Verknüpfung hinzufügen"
+            "translation": "Link hinzufügen"
         },
         "2labzzjs9sxe8": {
             "source": "{$objects} shared",
@@ -1346,6 +1358,12 @@
             "source": "the last 7 days",
             "locations": ["src/filter/comparison.ts"],
             "translation": "in den letzten 7 Tagen"
+        },
+        "2ot8nxcstyo3y": {
+            "source": "Owner",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Eigentümer"
         },
         "2oy8fyg3032ec": {
             "source": "name",
@@ -1515,11 +1533,6 @@
             "source": "Place windows on all your screens",
             "locations": ["src/presentation/step.ts"],
             "translation": "Fenster auf allen deinen Bildschirmen platzieren"
-        },
-        "2zi396rlr1k1t": {
-            "source": "See the titles of everything that you can see.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Die Titel von allem sehen, was du siehst."
         },
         "2znbd3oskvwmw": {
             "source": "Request access",
@@ -1758,6 +1771,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "ist vor"
+        },
+        "39q0awctehe9q": {
+            "source": "See and change everything that you can",
+            "locations": ["src/object/description.ts"],
+            "translation": "Alles sehen und ändern, was du auch kannst"
         },
         "39tytd6828k93": {
             "source": "Tree",
@@ -2020,7 +2038,7 @@
             "source": "Remove link",
             "context": "action",
             "locations": ["src/link/link.ts"],
-            "translation": "Verknüpfung entfernen"
+            "translation": "Link entfernen"
         },
         "3lw1fq2u13wuh": {
             "source": "matches",
@@ -2182,6 +2200,12 @@
             "context": "label",
             "locations": ["src/review/review.ts"],
             "translation": "Bewertung"
+        },
+        "3uweoa7b5bxux": {
+            "source": "Viewer",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Betrachter"
         },
         "3uzymu9m6axi2": {
             "source": "Enter a web address",
