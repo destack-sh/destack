@@ -52,7 +52,7 @@
         "399gcgxkoit97": {
             "source": "Run durable functions step by step as objects of the space they run in.",
             "locations": ["src/package.ts"],
-            "translation": "Voer duurzame functies stap voor stap uit als objecten van de space waarin ze draaien."
+            "translation": "Voer duurzame functies stap voor stap uit als objecten van de ruimte waarin ze draaien."
         },
         "3kkk1iuwyumgy": {
             "source": [".input {$count :number}", ".match $count", "one {{step}}", "* {{steps}}"],
