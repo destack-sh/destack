@@ -74,6 +74,7 @@ export const window = defineObject(
         /** Ask the desktop to bring the window into focus. */
         focus: method.mutation({
             title: t.context("action")`Focus`,
+            isHidden: true,
             success: t`${argument("objects")} moved to the front`,
             failure: t`Could not move ${argument("objects")} to the front`,
             permission: "write",
