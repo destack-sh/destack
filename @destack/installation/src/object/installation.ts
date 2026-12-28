@@ -46,14 +46,14 @@ import {
     InstallationName,
     InstallationSource,
     LATEST_CHANNEL,
-    ObjectDescription,
     type ObjectType,
     PackageDescription,
     propagated,
     presentable,
     Report,
     shareable,
-    StepText,
+    AccessPresentation,
+    Deletion,
     SYNCED,
     type ObjectOf,
     type Resource,
@@ -315,10 +315,10 @@ export const InstallationPlan = schema.object({
             state: schema.enum(APPROVAL_STATES),
         })
         .nullable(),
-    /** What it lets the application do, in words, absent from an earlier engine. */
-    requests: schema.array(StepText).exactOptional(),
-    /** What it deletes for good, in words, absent from an earlier engine. */
-    deletions: schema.array(StepText).exactOptional(),
+    /** What it lets the application do, absent from an earlier engine. */
+    access: schema.array(AccessPresentation).exactOptional(),
+    /** What it deletes for good, absent from an earlier engine. */
+    deletions: schema.array(Deletion).exactOptional(),
     /** The version it rolls out, absent for a build or from an earlier engine. */
     version: Version.exactOptional(),
     /** The version that serves now, absent before one does or from an earlier engine. */
@@ -541,10 +541,6 @@ export const installation = defineObject(
                     "revision",
                     "trust",
                 ],
-            },
-            descriptions: {
-                open: t.context("option")`Open apps`,
-                apply: t.context("option")`Update itself`,
             },
             reserved: ["replicate", "run"],
             elevated: { purge: sudo },
@@ -1013,9 +1009,8 @@ export const Installation = {
             objects.map((type) => [ObjectTypeReference.key(type.typeReference), type] as const),
         );
 
-        // encode each type's description once, on its first permission
-        const described = new Map<string, ObjectDescription>();
-        const find = (reference: ObjectTypeReference): ObjectDescription => {
+        // describe each by its type's policy, refusing one of a policy no known type keys
+        const find = (reference: ObjectTypeReference): ObjectType => {
             // find the type keyed by the permission's policy
             const key = ObjectTypeReference.key(reference);
             const declaring = types.get(key);
@@ -1025,20 +1020,14 @@ export const Installation = {
                     `type '${key}' is invalid: unknown to the space`,
                 );
             }
-            const description = described.get(key) ?? ObjectDescription.of(declaring);
-            described.set(key, description);
 
-            return description;
+            return declaring;
         };
 
-        // describe each by its type's policy, refusing one of a policy no known type keys
         return entries.map(({ within, permission: entry }) => ({
             entry,
             within,
-            description: present(
-                ObjectDescription.explain(entry.permission, find),
-                "the description of a permission",
-            ),
+            access: AccessPresentation.of(entry, find),
         }));
     },
 
