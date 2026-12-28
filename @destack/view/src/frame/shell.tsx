@@ -8,7 +8,7 @@ import {
 } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, type JsonValue, present } from "@destack/schema";
+import { canonicalize, type JsonObject, type JsonValue, present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import { palette } from "../declare/action.ts";
@@ -31,6 +31,7 @@ import {
     createSignal,
     until,
     getOwner,
+    mapArray,
     onCleanup,
     onSettled,
     type Owner,
@@ -992,20 +993,22 @@ function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSig
     // tell each change of the sync, and dismiss what the shell dismisses
     shell.sync(sync);
 
-    // list the actions where the person is, leaving out the palette itself
-    createEffect(
-        () =>
-            actions
-                .actions(actions.last())
-                .filter((action) => action !== palette)
-                .map((action) => actions.paletteEntry(action, actions.last(), localization())),
-        {
-            effect: (listed) => shell.list(listed),
-            error: (error) => {
-                ViewState.report(error);
-            },
-        },
+    // describe the actions where the person is, each in its own memo, leaving out the palette
+    const entries = mapArray(
+        () => actions.actions(actions.last()).filter((action) => action !== palette),
+        (action) => createMemo(() => actions.paletteEntry(action, actions.last(), localization())),
     );
+    const listing = createMemo(() => entries().map((entry) => entry()), {
+        equals: (one, other) => canonicalize(one) === canonicalize(other),
+    });
+
+    // list them once they change
+    createEffect(listing, {
+        effect: (listed) => shell.list(listed),
+        error: (error) => {
+            ViewState.report(error);
+        },
+    });
 
     // copy the address of the one object the person is on, at the shell's origin
     const stop = actions.handle(copyLink, {
