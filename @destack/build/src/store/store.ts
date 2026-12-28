@@ -608,25 +608,39 @@ export class BuildStore<
         root: BuildPull["has"][number],
         { runtimes, has }: BuildPull,
     ): AsyncIterable<TarballEntry> {
-        // list what the asker has, leaving out roots this store does not know
+        // list what the asker knows, leaving out roots this store lacks
+        const rootBuilds =
+            root.kind === "image"
+                ? new Set(BuildImage.builds(await this.image(root.digest)))
+                : new Set([root.digest]);
         const known = new Set<Digest>();
         const builds = new Set<Digest>();
         for (const each of has) {
-            const isFile = each.kind === "file";
-            if (!isFile && (await this.#head(each.digest)) === undefined) {
-                continue;
+            // record file hints directly
+            if (each.kind === "file") {
+                known.add(each.digest);
             }
-            const reached = isFile ? [] : await this.#reached(each, runtimes, builds);
-            for (const { kind, digest } of [each, ...reached]) {
-                known.add(digest);
-                if (kind === "manifest") {
-                    builds.add(digest);
+            // record manifest hints inside root during full pulls without reading their files
+            else if (runtimes === "all" && each.kind === "manifest") {
+                if (rootBuilds.has(each.digest)) {
+                    known.add(each.digest);
+                    builds.add(each.digest);
                 }
             }
-
-            // take another root's attachments, as the asker may lack new ones of this root
-            if (!isFile && each.digest !== root.digest) {
-                (await this.attachments(each.digest)).forEach(({ digest }) => known.add(digest));
+            // walk other stored roots and their attachments
+            else if ((await this.#head(each.digest)) !== undefined) {
+                const reached = await this.#reached(each, runtimes, builds);
+                for (const { kind, digest } of [each, ...reached]) {
+                    known.add(digest);
+                    if (kind === "manifest") {
+                        builds.add(digest);
+                    }
+                }
+                if (each.digest !== root.digest) {
+                    (await this.attachments(each.digest)).forEach(({ digest }) =>
+                        known.add(digest),
+                    );
+                }
             }
         }
 
@@ -645,6 +659,14 @@ export class BuildStore<
                 kind !== "file" &&
                 (!known.has(digest) || (digest === root.digest && attachments.length > 0)),
         );
+        if (
+            attachments.length > 0 &&
+            root.kind === "manifest" &&
+            !records.some((record) => record.digest === root.digest)
+        ) {
+            const head = present(await this.#head(root.digest), `the head of ${root.digest}`);
+            records.push({ kind: "manifest", digest: root.digest, size: head.size });
+        }
 
         // refuse a missing file before the first entry
         const stored = await this.has(files);
@@ -667,7 +689,7 @@ export class BuildStore<
         builds: ReadonlySet<Digest>,
     ): Promise<BuildObject[]> {
         if (runtimes === "all") {
-            return BuildObject.of(this, [root]);
+            return BuildObject.of(this, [root], builds);
         }
         const store = {
             image: (digest: Digest) => this.image(digest),
@@ -910,8 +932,9 @@ export class BuildStore<
                 );
                 const given = has.filter((_each, index) => loadable[index] === true);
 
-                // tell the source what the store has: the layer's builds, and a complete root's files
-                const shipped = runtimes === "all" ? [] : this.layer.builds();
+                // list stored complete builds for full pulls, or layer builds for runtime pulls
+                const shipped =
+                    runtimes === "all" ? await this.#completeManifests() : this.layer.builds();
                 const attached = isComplete ? await this.attachments(root.digest) : [];
                 const entries = source.closure(root, {
                     runtimes,
@@ -989,6 +1012,16 @@ export class BuildStore<
         const here = await this.has(files.map(({ digest }) => digest));
 
         return here.every(Boolean);
+    }
+
+    /** List complete manifests stored with all their files outside any layer. */
+    async #completeManifests(): Promise<Digest[]> {
+        const rows = await this.database
+            .select({ digest: buildManifest.digest })
+            .from(buildManifest)
+            .where(and(eq(buildManifest.isComplete, true), isNull(buildManifest.layer)));
+
+        return rows.map((row) => row.digest);
     }
 
     /** Store an image once every build it lists is recorded, returning its digest. */

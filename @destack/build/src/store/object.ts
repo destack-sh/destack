@@ -73,13 +73,16 @@ export const BuildObject = {
     async of(
         store: Pick<BuildStore, "heads" | "image" | "references">,
         roots: readonly Pick<BuildObject, "kind" | "digest">[],
+        skip?: ReadonlySet<Digest>,
     ): Promise<BuildObject[]> {
-        // take every root's builds once
+        // take every root's builds once, leaving out skipped ones
         const builds = new Set<Digest>();
         for (const root of roots) {
             const image = root.kind === "image" ? await store.image(root.digest) : undefined;
             for (const build of image === undefined ? [root.digest] : BuildImage.builds(image)) {
-                builds.add(build);
+                if (skip?.has(build) !== true) {
+                    builds.add(build);
+                }
             }
         }
 

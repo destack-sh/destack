@@ -1153,6 +1153,63 @@ test("pull in one read", async () => {
     });
 });
 
+test("skip already stored complete builds during full pulls", async () => {
+    // store two images referencing the same dependency build
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await temporary(files);
+    await using served = await openStore(join(directory, "served"), environment);
+    await using copied = await openStore(join(directory, "copied"), environment);
+    const source = served.store;
+    const target = copied.store;
+    const dependency = await source.put(
+        await written({ "src/dep.ts": "export const dep = 1;\n" }, crypto),
+    );
+    const firstRoot = await source.put(
+        await written({ "src/a.ts": "export const a = 1;\n" }, crypto),
+    );
+    const secondRoot = await source.put(
+        await written({ "src/b.ts": "export const b = 2;\n" }, crypto),
+    );
+    const firstImage = await source.putImage(
+        BuildImage.of(firstRoot, { [firstRoot]: { "@destack/dep": dependency }, [dependency]: {} }),
+    );
+    const secondImage = await source.putImage(
+        BuildImage.of(secondRoot, {
+            [secondRoot]: { "@destack/dep": dependency },
+            [dependency]: {},
+        }),
+    );
+
+    // pull the first image, then the second, counting objects read on the second pull
+    await target.pull(source, { kind: "image", digest: firstImage }, "all", BuildOrigin.machine);
+    const entries: string[] = [];
+    const counted: Pick<BuildStore, "closure"> = {
+        async *closure(root, pull) {
+            for await (const entry of source.closure(root, pull)) {
+                entries.push(entry.path);
+                yield entry;
+            }
+        },
+    };
+    await target.pull(counted, { kind: "image", digest: secondImage }, "all", BuildOrigin.machine);
+
+    // omit the dependency build and its files from the second pull
+    const expected = [
+        ...(await source.references(secondRoot)).map((file) => BuildObject.path(file)),
+        BuildObject.path({ kind: "manifest", digest: secondRoot }),
+        BuildObject.path({ kind: "image", digest: secondImage }),
+    ];
+    expect({
+        contains: await target.contains(secondImage),
+        entries: entries.toSorted(),
+    }).toEqual({
+        contains: true,
+        entries: expected.toSorted(),
+    });
+});
+
 test("pull an image and later attachments in one read each", async () => {
     // serve an image with one attachment
     await using simulation = testSimulation();
