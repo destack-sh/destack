@@ -600,11 +600,11 @@ export class InstallationTarget {
         image: Digest,
         options: Pick<RevisionOptions, "space" | "blobs">,
     ): Promise<InstallationRevisionSpec> {
-        // describe the immutable image, together with other spaces, then store its blobs in this space
+        // verify this space holds the image before consulting the isolate-shared revision cache
+        const opened = await options.space.builds.image(image);
         const described = await options.space.machine.cache.image(image).revision(async () => {
             // read the image's root and the builds of the installable packages the root requires
             const { scope } = options.space.machine;
-            const opened = await options.space.builds.image(image);
             const reader = await options.space.builds.contents(opened.root);
             const requires = await scope.span("destack.installation.describe.requires", {}, () =>
                 InstallationTarget.#requires(reader, opened, options.space),
@@ -631,7 +631,7 @@ export class InstallationTarget {
             );
             const declarations = await BlobUpload.json(read, crypto);
 
-            // collect the state blobs of main, the resources and the installation bindings
+            // collect the state blobs of main, the resources and the installation bindings as bytes
             const states = new Map<string, BlobUpload>();
             const stored = await scope.span("destack.installation.describe.types", {}, () =>
                 releaseTypes(reader, image, options),
@@ -640,11 +640,7 @@ export class InstallationTarget {
                 states.set(MAIN_DATABASE, await BlobUpload.json(stored, crypto));
             }
             for (const [name, file] of Object.entries(reader.manifest.lists.states)) {
-                states.set(name, {
-                    digest: file.digest,
-                    size: file.size,
-                    open: () => reader.stream(file.path),
-                });
+                states.set(name, await BlobUpload.bytes(await reader.load(file.path), crypto));
             }
             const bindings = await scope.span("destack.installation.describe.states", {}, () =>
                 installationStates(read, BuildManifest.package(reader.manifest), requires, crypto),
@@ -680,9 +676,11 @@ export class InstallationTarget {
         image: Digest,
         reading: Pick<SpacePartition, "builds" | "machine" | "read">,
     ): Promise<PackageBuild[]> {
+        // verify this space holds the image before consulting the isolate-shared cache
+        const opened = await reading.builds.image(image);
+
         return await reading.machine.cache.image(image).dependencies(async () => {
             // read the image's root and resolve its installable Destack dependencies from direct links
-            const opened = await reading.builds.image(image);
             const reader = await reading.builds.contents(opened.root);
             const requires = await InstallationTarget.#requires(reader, opened, reading);
             const root = BuildManifest.package(reader.manifest).id;

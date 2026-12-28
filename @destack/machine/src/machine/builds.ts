@@ -39,6 +39,7 @@ import {
     BuildManifest,
     type BuildReader,
     type ImportMap,
+    type BuildFileCache,
 } from "@destack/package/manifest";
 import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
@@ -78,18 +79,24 @@ interface BuildImageObjects {
     readonly descriptions: readonly ObjectDescription[];
 }
 
-/** Cached immutable metadata of one build image digest. */
+/** What a machine reads from one image, its values shared by the machines of an isolate. */
 class BuildImageEntry {
+    /** The image. */
+    readonly #digest: Digest;
+    /** The values read from files, an image being one. */
+    readonly #fileCache: BuildFileCache;
     /** The image's non-builtin object descriptions while being read, joining concurrent reads. */
     #objects: Promise<BuildImageObjects> | undefined;
     /** The image's root build reader while opening, joining concurrent opens. */
     #root: Promise<BuildReader> | undefined;
     /** The image's dependency build readers while opening, joining concurrent opens. */
     #readers: Promise<readonly BuildReader[]> | undefined;
-    /** The digest of the image linked to the machine's platform, computed once. */
-    #link: Promise<Digest> | undefined;
-    /** The image's import maps by runtime and base URL, computed once. */
-    readonly #maps = new Map<string, Promise<ImportMap>>();
+
+    /** Read an image through the machine's file cache. */
+    constructor(digest: Digest, fileCache: BuildFileCache) {
+        this.#digest = digest;
+        this.#fileCache = fileCache;
+    }
 
     /** Load an image's non-builtin object descriptions, joining a read in flight. */
     objects(read: () => Promise<BuildImageObjects>): Promise<BuildImageObjects> {
@@ -102,31 +109,20 @@ class BuildImageEntry {
 
     /** Load the image's required space settings once. */
     requiredSettings(read: () => Promise<readonly Setting[]>): Promise<readonly Setting[]> {
-        this.#requiredSettings ??= read().catch((error: unknown) => {
-            this.#requiredSettings = undefined;
-            throw error;
-        });
-
-        return this.#requiredSettings;
+        return this.#derive("required settings", read);
     }
 
-    /** Describe the image's revision, joining a description in flight. */
+    /** Describe the image's revision once, weighed with its blobs. */
     revision(describe: () => Promise<BuildImageRevision>): Promise<BuildImageRevision> {
-        this.#revision ??= describe().finally(() => {
-            this.#revision = undefined;
-        });
+        const size = ({ declarations, states }: BuildImageRevision) =>
+            states.reduce((bytes, [, blob]) => bytes + blob.size, declarations.size);
 
-        return this.#revision;
+        return this.#fileCache.derive({ digest: this.#digest, size }, "revision", describe);
     }
 
     /** Resolve the image's installable dependencies once. */
     dependencies(read: () => Promise<PackageBuild[]>): Promise<PackageBuild[]> {
-        this.#dependencies ??= read().catch((error: unknown) => {
-            this.#dependencies = undefined;
-            throw error;
-        });
-
-        return this.#dependencies;
+        return this.#derive("dependencies", read);
     }
 
     /** Open the image's root build reader, joining an open in flight. */
@@ -149,30 +145,19 @@ class BuildImageEntry {
 
     /** Read the digest of the image linked to the machine's platform once. */
     link(read: () => Promise<Digest>): Promise<Digest> {
-        this.#link ??= read().catch((error: unknown) => {
-            this.#link = undefined;
-            throw error;
-        });
-
-        return this.#link;
+        return this.#derive("link", read);
     }
 
     /** Build an import map for a runtime and base URL once. */
     importMap(key: string, read: () => Promise<ImportMap>): Promise<ImportMap> {
-        // reuse a cached map for this runtime and base
-        const known = this.#maps.get(key);
-        if (known !== undefined) {
-            return known;
-        }
+        return this.#derive(`import map ${key}`, read);
+    }
 
-        // compute once and forget a failed build
-        const building = read().catch((error: unknown) => {
-            this.#maps.delete(key);
-            throw error;
-        });
-        this.#maps.set(key, building);
+    /** Derive a value from the image once, weighed by its JSON. */
+    #derive<Value>(name: string, read: () => Promise<Value>): Promise<Value> {
+        const size = (value: Value) => JSON.stringify(value).length;
 
-        return building;
+        return this.#fileCache.derive({ digest: this.#digest, size }, name, read);
     }
 }
 
@@ -264,7 +249,6 @@ export class BuildCache {
         });
         this.#dependencies = new Cache({
             name: "machine_dependencies",
-        has: BuildPull["has"] = [],
             capacity: RESOLVED_DEPENDENCIES,
             telemetry,
         });
@@ -280,6 +264,7 @@ export class BuildCache {
         packageId: PackageId,
         root: { readonly kind: "image" | "manifest"; readonly digest: Digest },
         runtimes: readonly packageRuntime.Runtime[] | "all" = this.targets,
+        has: BuildPull["has"] = [],
     ): Promise<void> {
         // reuse an in-flight pull for the same root and runtime set
         const target = runtimes === "all" ? "all" : [...runtimes].toSorted().join(",");
@@ -287,7 +272,6 @@ export class BuildCache {
         const active = this.#pulling.get(key);
         if (active !== undefined) {
             return active;
-        has: BuildPull["has"],
         }
 
         // pull once and forget when settled
@@ -303,6 +287,7 @@ export class BuildCache {
         packageId: PackageId,
         root: { readonly kind: "image" | "manifest"; readonly digest: Digest },
         runtimes: readonly packageRuntime.Runtime[] | "all",
+        has: BuildPull["has"],
     ): Promise<void> {
         return this.#options.scope.span(
             "destack.machine.pull",
@@ -317,7 +302,6 @@ export class BuildCache {
                     ) {
                         yield* (await open()).closure(...given);
                     },
-                    attachments: async () => await (await open()).attachments(),
                 };
                 const origin = BuildOrigin.package(packageId);
                 await this.store.pull(source, root, runtimes, origin, has);
@@ -621,7 +605,7 @@ export class BuildCache {
 
     /** Return the cached metadata entry for an immutable image digest. */
     image(digest: Digest): BuildImageEntry {
-        return this.#images.take(digest, () => new BuildImageEntry());
+        return this.#images.take(digest, () => new BuildImageEntry(digest, this.store.fileCache));
     }
 
     /** Read an image's object descriptions and root package from a store once. */
