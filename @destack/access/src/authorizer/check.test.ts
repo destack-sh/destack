@@ -35,6 +35,7 @@ import {
 import { openFixture, sessionCredential } from "../test/database.ts";
 import { TestAccess } from "../test/access.ts";
 import { Check } from "./check.ts";
+import { TupleCondition } from "./condition.ts";
 import type { Access } from "./access.ts";
 import { DECISIONS } from "../test/decisions.ts";
 import { TableMapping } from "./mapping.ts";
@@ -358,6 +359,7 @@ test.each(
         entity.permission("enter"),
         entity.permission("keep"),
     ];
+    const assigned = [node.permission("visit"), node.permission("archive")];
 
     // compare the random model's grants with the permission queries
     const differing = new Map<string, number>();
@@ -574,6 +576,53 @@ test.each(
                     });
                 }
             }
+
+            // allow visiting to whoever has a role on a node
+            const [visited, archived] = await Promise.all(
+                assigned.map(async (permission) => {
+                    const { permitted } = await new Check(authorizer, snapshot, access).decide(
+                        permission,
+                        local,
+                    );
+                    const listed = await listRows(authorizer, snapshot, permission, access, item);
+                    const ids = local
+                        .filter((_, index) => permitted.has(index))
+                        .map(({ id }) => id);
+                    const own = listed.filter((row) => row["scope"] === "personal");
+                    expect({ model, context, permission, ids }).toEqual({
+                        model,
+                        context,
+                        permission,
+                        ids: own.map((row) => row["id"]),
+                    });
+
+                    return new Set(ids);
+                }),
+            );
+            const bound = new Set(
+                stored.flatMap((row) =>
+                    context.grants.length === 0 &&
+                    row.roleId !== null &&
+                    row.objectType === node.definition.name &&
+                    row.subjectId !== "*" &&
+                    (!row.isMemberOnly || access.isMember()) &&
+                    access.authority.matches(Table.record(accessRelationship, row).subject) &&
+                    new TupleCondition(Table.record(accessRelationship, row)).failure(
+                        access.context,
+                    ) === undefined
+                        ? [row.objectId]
+                        : [],
+                ),
+            );
+            expect({ model, context, visited }).toEqual({
+                model,
+                context,
+                visited: new Set(
+                    local
+                        .map(({ id }) => id)
+                        .filter((id) => archived?.has(id) === true || bound.has(id)),
+                ),
+            });
 
             // decide reading the relationships in memory as their query does, through what each shares
             const read = relationship.permission("read");

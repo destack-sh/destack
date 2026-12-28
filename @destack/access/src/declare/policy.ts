@@ -563,6 +563,7 @@ export function memberSetsOf(expression: AccessExpression): PermissionReference[
         case "granters":
         case "readers":
         case "contained":
+        case "assignee":
         case "member":
         case "self":
             return [];
@@ -589,6 +590,7 @@ export function relationsOf(expression: AccessExpression): string[] {
         case "readers":
         case "contained":
         case "subjectSet":
+        case "assignee":
         case "member":
         case "self":
             return [];

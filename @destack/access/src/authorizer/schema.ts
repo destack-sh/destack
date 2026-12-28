@@ -1994,6 +1994,7 @@ export class AccessSchema {
                 case "granters":
                 case "readers":
                 case "contained":
+                case "assignee":
                 case "member":
                     break;
                 case "subjectSet":

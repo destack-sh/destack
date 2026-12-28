@@ -966,6 +966,7 @@ export class Authorizer {
             case "granters":
             case "none":
             case "permission":
+            case "assignee":
             case "member":
             case "readers":
             case "resource":

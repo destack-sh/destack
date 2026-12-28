@@ -248,6 +248,7 @@ async function expressionReach(
         case "none":
         case "resource":
         case "context":
+        case "assignee":
         case "member":
         case "relation":
         case "contained":

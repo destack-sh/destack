@@ -171,6 +171,8 @@ export class Rule {
                 return this.context(expression, mapping);
             case "member":
                 return this.access.isMember() ? "all" : sql`false`;
+            case "assignee":
+                return this.#assignee(mapping, row);
             case "relation":
                 return this.#relation(expression.name, mapping, row);
             case "contained":
@@ -511,8 +513,35 @@ export class Rule {
 
     /** Match the rows that a role gives any of some permissions on, but a role made inside. */
     role(permissions: readonly Asked[], mapping: TableMapping, row: Table): SQL {
-        // list the objects of the type the resolved bindings give a permission on, leaving out a
-        //  member's shares once they have no role on the scope
+        const roles = JSON.stringify(this.#roles(permissions));
+
+        return this.#bound(
+            mapping,
+            row,
+            (binding) => this.#binds(binding, permissions),
+            (relationship) => listed(relationship.roleId, sql`${roles}`),
+        );
+    }
+
+    /** Match the rows on which the caller has a role of their own. */
+    #assignee(mapping: TableMapping, row: Table): SQL {
+        return this.#bound(
+            mapping,
+            row,
+            ({ subject }) => subject.id !== "*" && subject.scope !== "*",
+            (relationship) => sql`${relationship.roleId} IS NOT NULL
+                AND ${relationship.subjectId} <> '*' AND ${relationship.subjectScope} <> '*'`,
+        );
+    }
+
+    /** Match the rows on which some of the caller's roles are. */
+    #bound(
+        mapping: TableMapping,
+        row: Table,
+        counts: (binding: Access["bindings"][number]) => boolean,
+        where: (relationship: RelationshipColumnMap) => SQL,
+    ): SQL {
+        // list the objects that the resolved bindings are on
         const definition = mapping.policy.definition;
         const isMember = this.access.isMember();
         const resolved = this.access.bindings
@@ -522,21 +551,20 @@ export class Rule {
                     binding.object.type === definition.name &&
                     (!binding.isMemberOnly || isMember) &&
                     !Relationship.isInside(binding) &&
-                    this.#binds(binding, permissions),
+                    counts(binding),
             )
             .map((binding) => binding.object.id);
 
-        // match this database's grants of the roles giving one
+        // match this database's grants of the roles
         this.record(accessRelationship);
         const relationship = this.alias(accessRelationship, "access_candidate_grant");
-        const roles = JSON.stringify(this.#roles(permissions));
         const id = TableMapping.column(row, mapping.id);
         const stored = sql`EXISTS (SELECT 1 FROM ${this.from(relationship)}
             WHERE ${relationship.objectPackageId} = ${definition.packageId}
                 AND ${relationship.objectType} = ${definition.name}
                 AND ${relationship.objectScope} = ${TableMapping.scopeColumn(row, mapping)}
                 AND ${relationship.objectId} = ${id}
-                AND ${listed(relationship.roleId, sql`${roles}`)}
+                AND ${where(relationship)}
                 AND NOT ${Relationship.insideCondition(relationship)}
                 AND ${this.matching(relationship)}
                 ${isMember ? sql`` : sql`AND NOT ${relationship.isMemberOnly}`})`;

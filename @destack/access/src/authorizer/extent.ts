@@ -131,6 +131,7 @@ async function expressionExtent(
         case "readers":
             return await arrowExtent(expression, area, rule, known, found);
         case "none":
+        case "assignee":
         case "relation":
         case "resource":
         case "self":
