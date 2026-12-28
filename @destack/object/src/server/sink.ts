@@ -957,7 +957,7 @@ export class ObjectSink {
         let moves = current.moves.signal;
         while (!signal.aborted) {
             // wait for the subscription to move, taking the next move's signal before requesting
-            await waitAborted(AbortSignal.any([signal, moves]));
+            await waitAborted(signal, moves);
             moves = current.moves.signal;
 
             // request the moved subscription as this follower's log, failing the follow on a refusal
