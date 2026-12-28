@@ -29,9 +29,7 @@ export type ViewState =
 const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
 
 /** How each state reads to the person: its title, and what happened or what to do, if anything. */
-const STATES: Readonly<
-    Record<ViewState, { readonly title: Message; readonly description: Message | null }>
-> = {
+const STATES = {
     starting: {
         title: t.context("title")`Starting`,
         description: null,
@@ -84,7 +82,9 @@ const STATES: Readonly<
         title: t.context("title")`Something went wrong`,
         description: t`Try again, or reload the page.`,
     },
-};
+} as const satisfies Readonly<
+    Record<ViewState, { readonly title: Message; readonly description: Message | null }>
+>;
 
 /** The states a failure leaves a page in. */
 export const ViewState = {
@@ -264,7 +264,7 @@ export const ViewState = {
     },
 
     /** Read how a state reads to the person: its title and its description. */
-    describe(state: ViewState): { readonly title: Message; readonly description: Message | null } {
+    describe<State extends ViewState>(state: State): (typeof STATES)[State] {
         return STATES[state];
     },
 };
