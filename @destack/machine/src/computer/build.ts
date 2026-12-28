@@ -48,8 +48,8 @@ export class Builder {
     readonly registry: WorkspaceRegistry;
     /** The warm compilers. */
     readonly #compilers: CompilerPool;
-    /** The host builtins' images, pulled once with all their files. */
-    #images: Promise<readonly BuildImage[]> | undefined;
+    /** Host builtin images pulled on demand, cached per package name. */
+    readonly #images = new Map<string, Promise<BuildImage>>();
     /** The spaces' storage with the repository trees. */
     readonly #spaces: BunSpaceStorage;
     /** The host the working trees are checked out on. */
@@ -149,33 +149,36 @@ export class Builder {
         const workspace = await Workspace.open(directory, this.#compilers, {
             pull: (dependency) => this.#release(dependency),
             selection: "account",
-            host: await this.#builtins(),
+            host: (name) => this.#builtin(name),
             resolver,
         });
 
         return workspace.package(directory, mode);
     }
 
-    /** Pull the host builtins' images once with all their files. */
-    #builtins(): Promise<readonly BuildImage[]> {
-        // reuse a pull in progress
-        if (this.#images !== undefined) {
-            return this.#images;
+    /** Pull one host builtin image on demand with all its files. */
+    #builtin(name: string): Promise<BuildImage | undefined> {
+        // skip packages the host distribution does not ship as builtins
+        const release = [...this.#machine.distribution.builtins.values()].find(
+            (entry) => entry.package.name === name,
+        );
+        if (release === undefined) {
+            return Promise.resolve(undefined);
+        }
+        const cached = this.#images.get(name);
+        if (cached !== undefined) {
+            return cached;
         }
 
-        // pull every build of each image with all its files
-        const { builtins } = this.#machine.distribution;
-        const pulling = Promise.all(
-            [...builtins.values()].map(async (release) => {
-                // pull the image whole, then read it
-                const root = { kind: "image", digest: release.image } as const;
-                await this.#machine.cache.pull(release.package.id, root, "all");
+        // pull the builtin image once and cache the in-flight promise
+        const pulling = (async () => {
+            const root = { kind: "image", digest: release.image } as const;
+            await this.#machine.cache.pull(release.package.id, root, "all");
 
-                return await this.#machine.builds.image(release.image);
-            }),
-        );
-        this.#images = pulling;
-        pulling.catch(() => (this.#images = undefined));
+            return await this.#machine.builds.image(release.image);
+        })();
+        this.#images.set(name, pulling);
+        pulling.catch(() => this.#images.delete(name));
 
         return pulling;
     }
