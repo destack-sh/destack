@@ -36,7 +36,15 @@ import {
 import { destackTheme, THEMES, themeOf } from "@destack/theme/declare";
 import { setting } from "@destack/setting/object";
 import type { ObjectReplica } from "@destack/object/client";
-import { theme } from "../../setting/display.ts";
+import {
+    accent,
+    contrast,
+    density,
+    motion,
+    textSize,
+    theme,
+    typeface,
+} from "../../setting/display.ts";
 import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
@@ -148,24 +156,34 @@ function personStyle(globals: Globals, shown: Theme, display: Display): Record<s
     return { ...shown.variables(current), ...FRAME_PAINT };
 }
 
-/** Set the globals' theme as the person's theme. */
+/** Set the globals' theme and display as the person's settings. */
 async function placeTheme(own: ObjectReplica, globals: Globals): Promise<void> {
-    // skip globals without a theme
-    const { name } = GlobalsDisplay.parse(globals.theme ?? {});
-    if (name === undefined) {
-        return;
-    }
-
-    // place the named theme, else the default
+    // read the named theme, else the default
+    const { name, ...display } = GlobalsDisplay.parse(globals.theme ?? {});
     const named =
-        name === null
+        name === undefined || name === null
             ? destackTheme
             : present(
                   THEMES.find((each) => each.name === name),
                   `the theme '${name}'`,
               );
     const value = named === destackTheme ? null : named.definition;
-    await own.$call(setting, "set", theme.write(value, {})).predicted;
+
+    // read a write for each setting the globals give
+    const writes = [
+        name === undefined ? undefined : theme.write(value, {}),
+        display.accent === undefined ? undefined : accent.write(display.accent, {}),
+        display.contrast === undefined ? undefined : contrast.write(display.contrast, {}),
+        display.density === undefined ? undefined : density.write(display.density, {}),
+        display.motion === undefined ? undefined : motion.write(display.motion, {}),
+        display.textSize === undefined ? undefined : textSize.write(display.textSize, {}),
+        display.typeface === undefined ? undefined : typeface.write(display.typeface, {}),
+    ];
+
+    // write each setting the globals give
+    for (const write of writes.filter((each) => each !== undefined)) {
+        await own.$call(setting, "set", write).predicted;
+    }
 }
 
 /** Replace a frame's custom properties and color scheme with a style, keeping its layout. */
