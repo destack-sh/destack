@@ -791,7 +791,7 @@ export class TestConnection {
         const server = Server.start({
             environment: objects.environment,
             ...objects.package(handle),
-            hibernation: sockets.hibernation,
+            sockets: sockets.sockets,
             drainTimeout: 1000,
             health: new Health("connection", objects.environment.telemetry),
             resources: new ResourceContext(),

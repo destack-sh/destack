@@ -3,21 +3,21 @@
     "id": "package-01a1134b-9917-7715-9de1-f110ac97cc97",
     "role": "builtin",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
+    "runtimes": ["browser", "bun"],
     "exports": {
         "./client": {
-            "runtimes": ["bun", "workerd"]
+            "runtimes": ["bun"]
         },
         "./oauth": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./server": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./stack": {
-            "runtimes": ["bun", "workerd"]
+            "runtimes": ["bun"]
         },
         "./inspect": {
             "runtimes": ["bun"],
