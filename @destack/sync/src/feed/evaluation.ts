@@ -31,8 +31,6 @@ interface Expiry {
     readonly expired: AbortController;
     /** Aborts the timer once the evaluation disarms or another deadline replaces this one. */
     readonly disarm: AbortController;
-    /** Combined wait signals cached by waiter signal for this deadline. */
-    readonly signals: WeakMap<AbortSignal, AbortSignal>;
 }
 
 /** One set of queries evaluated for one audience over a feed, each its own dataflow. */
@@ -248,10 +246,15 @@ export class Evaluation {
     }
 
     /** Wait until the feed passes a change in some scopes, the decisions expire, or aborts. */
-    async wait(sequence: number, signal: AbortSignal, scopes: readonly string[]): Promise<void> {
-        // combine the waiter's signal with the shared expiry signal when decisions can expire
+    async wait(
+        sequence: number,
+        signal: AbortSignal | readonly AbortSignal[],
+        scopes: readonly string[],
+    ): Promise<void> {
+        // include the expiry signal when decisions can expire
         const until = await this.#audience.until();
-        let combined = signal;
+        const base = signal instanceof AbortSignal ? [signal] : signal;
+        let signals: readonly AbortSignal[] = base;
         if (until !== undefined) {
             // wake the waiters of an earlier deadline, and arm one timer for this one
             if (this.#expiry?.until !== until) {
@@ -264,31 +267,23 @@ export class Evaluation {
                     () => expired.abort(),
                     () => undefined,
                 );
-                this.#expiry = { until, expired, disarm, signals: new WeakMap() };
+                this.#expiry = { until, expired, disarm };
             }
-
-            // wait beside the other streams, reusing the combined signal per waiter
-            const expiry = this.#expiry;
-            let cached = expiry.signals.get(signal);
-            if (cached === undefined) {
-                cached = AbortSignal.any([signal, expiry.expired.signal]);
-                expiry.signals.set(signal, cached);
-            }
-            combined = cached;
+            signals = [...base, this.#expiry.expired.signal];
         }
 
         // wait directly on the feed when extra scopes are watched
         if (scopes.length > 0) {
-            return this.#feed.next(sequence, combined, { watches: this.watches(), scopes });
+            return this.#feed.next(sequence, signals, { watches: this.watches(), scopes });
         }
 
         // share one feed wait across every stream waiting at the same sequence
-        if (combined.aborted) {
+        if (signals.some((each) => each.aborted)) {
             return;
         }
         const entry = this.#sharedWait(sequence);
         if (entry === undefined) {
-            return this.#feed.next(sequence, combined, {
+            return this.#feed.next(sequence, signals, {
                 watches: this.watches(),
                 routes: this.#wakeRoutes(),
             });
@@ -297,18 +292,26 @@ export class Evaluation {
         try {
             await new Promise<void>((resolve, reject) => {
                 // resolve on feed wakeup or abort, and reject on feed failure
+                const detach = () => {
+                    for (const each of signals) {
+                        each.removeEventListener("abort", onAbort);
+                    }
+                };
                 const done = () => {
-                    combined.removeEventListener("abort", onAbort);
+                    detach();
                     resolve();
                 };
                 const fail = (error: unknown) => {
-                    combined.removeEventListener("abort", onAbort);
+                    detach();
                     reject(error);
                 };
                 const onAbort = () => {
+                    detach();
                     resolve();
                 };
-                combined.addEventListener("abort", onAbort, { once: true });
+                for (const each of signals) {
+                    each.addEventListener("abort", onAbort, { once: true });
+                }
                 entry.promise.then(done, fail);
             });
         } finally {
