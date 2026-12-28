@@ -9,6 +9,7 @@ import {
     type ValuesOf,
 } from "@destack/object";
 import {
+    type Accessor,
     type ActionRegistry,
     back,
     createEffect,
@@ -882,11 +883,11 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
 
         return current.kind === "pick" ? current : undefined;
     };
-    const choices = (pick: NonNullable<ReturnType<typeof picked>>) => (
+    const choices = (pick: Accessor<NonNullable<ReturnType<typeof picked>>>) => (
         <MenuPick
-            title={ActionInput.from(pick.input).title(locale())}
+            title={ActionInput.from(pick().input).title(locale())}
             input={followed}
-            isRepeated={pick.isRepeated}
+            isRepeated={pick().isRepeated}
             run={run}
             preview={preview}
         />
@@ -906,7 +907,7 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
         >
             <Match when={picked()}>
                 {(pick) => (
-                    <Show when={pick().creation} fallback={choices(pick())}>
+                    <Show when={pick().creation} fallback={choices(pick)}>
                         {(creation) => (
                             <MenuChoiceCreate
                                 title={creation()}
@@ -914,7 +915,7 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
                                     properties.source.create(properties.entry, title)
                                 }
                             >
-                                {choices(pick())}
+                                {choices(pick)}
                             </MenuChoiceCreate>
                         )}
                     </Show>
