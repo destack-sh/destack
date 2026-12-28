@@ -1267,6 +1267,7 @@ function requireScoped(object: ObjectType, permission: string, reads: "scope" | 
             case "granters":
             case "readers":
             case "subjectSet":
+            case "assignee":
             case "self":
                 return expression.kind;
         }

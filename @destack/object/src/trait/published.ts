@@ -431,6 +431,7 @@ function decides(object: ObjectType, permission: string): boolean {
                 return isField(expression.relation);
             case "resource":
                 return true;
+            case "assignee":
             case "member":
                 return false;
             case "permission":

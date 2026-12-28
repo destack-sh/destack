@@ -7021,6 +7021,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             case "granters":
             case "readers":
             case "subjectSet":
+            case "assignee":
             case "member":
             case "self":
                 return false;

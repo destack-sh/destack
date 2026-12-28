@@ -52,6 +52,8 @@ import {
     and,
     DatabaseError,
     eq,
+    inArray,
+    isNull,
     Key,
     type Select,
     type SQL,
@@ -2347,14 +2349,52 @@ export class ObjectStore {
         await this.#writeFollowers(rows, expiresAt);
     }
 
-    /** Unfollow every given follower's shape in one transaction for a time to live. */
-    async unfollowAll(
-        entries: readonly (Shape & { readonly follower: string })[],
-        ttl: Duration,
-    ): Promise<void> {
-        const rows = entries.map(({ follower, ...shape }) => this.#followerRow(follower, shape));
+    /** Move the open followers of a prefix onto one follower for a time to live. */
+    async retireFollowers(prefix: string, follower: string, ttl: Duration): Promise<void> {
+        // read the open followers of the prefix
+        const rows = (await this.database.snapshot().read(shapeFollower).findMany()).filter(
+            (row) => row.follower.startsWith(prefix) && row.expiresAt === null,
+        );
+        if (rows.length === 0) {
+            return;
+        }
+
+        // replace them by one resting row for each shape
         const expiresAt = this.clock.now() + Duration.milliseconds(ttl);
-        await this.#writeFollowers(rows, expiresAt);
+        const resting = new Map<string, Select<typeof shapeFollower>>();
+        for (const row of rows) {
+            const key = `${row.scope}\0${row.queries}\0${row.subject}`;
+            resting.set(key, {
+                scope: row.scope,
+                queries: row.queries,
+                subject: row.subject,
+                follower,
+                expiresAt,
+            });
+        }
+        const openFollowers = [...new Set(rows.map((row) => row.follower))];
+        await this.database.transaction(async (transaction) => {
+            await transaction
+                .delete(shapeFollower)
+                .where(
+                    and(
+                        inArray(shapeFollower.follower, openFollowers),
+                        isNull(shapeFollower.expiresAt),
+                    ),
+                );
+            await transaction
+                .insert(shapeFollower)
+                .values([...resting.values()])
+                .onConflictDoUpdate({
+                    target: [
+                        shapeFollower.scope,
+                        shapeFollower.queries,
+                        shapeFollower.subject,
+                        shapeFollower.follower,
+                    ],
+                    set: { expiresAt },
+                });
+        });
     }
 
     /** List the shapes' followers, with their expiries. */

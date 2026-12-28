@@ -68,6 +68,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import {
     type DigestCrypto,
+    Duration,
     Identifier,
     type JsonObject,
     nth,
@@ -83,6 +84,8 @@ import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/br
 import { WasmClient, connectWasmSqlite } from "@destack/db/browser";
 import { broadcastChannel } from "@destack/db/channel";
 import { shapeFollower } from "../replica/follower.ts";
+import { DurableParameters } from "../replica/replica.ts";
+import { QUERY_TTL } from "../replica/shape.ts";
 import { typeDeclaration } from "./declaration.ts";
 import {
     ObjectCollection,
@@ -3415,7 +3418,7 @@ test("show the rows the replica has through a reopen after the follows lapsed", 
     }
     await adding;
     expect({ kept: [...new Set(kept)].toSorted(), lists }).toEqual({
-        kept: ["notebook", "relationship"],
+        kept: [],
         lists: ["complete: Travel", "complete: Recipes, Travel"],
     });
 });
@@ -4807,4 +4810,96 @@ test("follow a live check as the caller leaves a group", async () => {
     const after = await values.next();
 
     expect([before.value, after.value]).toEqual([true, false]);
+});
+
+test("end left queries past QUERY_TTL", async () => {
+    // serve notebooks and notes on one space
+    const { simulation, environment, connect, connection, openDevice } = await serveNotes();
+    const initial = await openDevice(users.alice);
+    const database = initial.client.$database;
+    const home = connect(users.alice);
+    const board = await home.notebook.create({ spaceId, name: "Board" });
+    await home.note.create({
+        spaceId,
+        parent: notebook.reference(spaceId, board.id),
+        title: "First",
+    });
+    await initial.client.$close();
+
+    // open a fresh client on the same database and sync until stopped
+    const open = async () => {
+        const client = await DeviceReplica.open({
+            environment,
+            database,
+            objects: { notebook, note },
+            scope: spaceId,
+            caller: principal.user.reference("universe", users.alice),
+            remote: connection(users.alice).at(spaceId),
+        });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$follow(signal));
+
+        return { client, stop: () => tasks.close() };
+    };
+
+    // follow three queries, then stop abruptly
+    const first = await open();
+    const subscriptions = [
+        first.client.notebook.findMany().subscribe(),
+        first.client.note.findMany().subscribe(),
+        first.client.note.findMany({ where: { title: "First" } }).subscribe(),
+    ];
+    await Promise.all(subscriptions.map((each) => each.ready));
+    await first.stop();
+
+    // reopen within QUERY_TTL
+    const warm = await open();
+    const warmRead = await warm.client.notebook.findMany();
+    const warmFollowers = await warm.client.$store.followers();
+    await warm.stop();
+
+    // reload 20 times
+    let maxFollowers = 0;
+    for (let index = 0; index < 20; index += 1) {
+        const reloaded = await open();
+        const subscription = reloaded.client.notebook.findMany().subscribe();
+        await subscription.ready;
+        maxFollowers = Math.max(maxFollowers, (await reloaded.client.$store.followers()).length);
+        await reloaded.stop();
+    }
+
+    // wait past QUERY_TTL, then open one query
+    await simulation.jump(environment.clock.now() + Duration.milliseconds(QUERY_TTL) + 1000);
+    const afterTtl = await open();
+    const onlyNotebooks = afterTtl.client.notebook.findMany().subscribe();
+    await onlyNotebooks.ready;
+    const readDurableQueries = async () => {
+        const subs = await ReplicaSet.subscriptions(database.snapshot(), "pull");
+        const durable = subs.find((each) => each.name === "durable");
+
+        return durable === undefined
+            ? []
+            : Object.values(DurableParameters.parse(durable.parameters).queries ?? {});
+    };
+    await simulation.wait(
+        database.log.waitUntil(async () => {
+            const queries = await readDurableQueries();
+
+            return queries.length === 1 && queries[0]?.object === "notebook";
+        }, environment.clock.timeout(10_000)),
+    );
+    const activeQueries = (await readDurableQueries()).map((each) => each.object);
+    await afterTtl.stop();
+
+    expect({
+        warmCount: warmRead.length,
+        warmQueryFollowers: warmFollowers.filter((each) => each.queries.length > 0).length,
+        maxFollowersBounded: maxFollowers <= 8,
+        activeQueriesAfterTtl: activeQueries,
+    }).toEqual({
+        warmCount: 1,
+        warmQueryFollowers: 3,
+        maxFollowersBounded: true,
+        activeQueriesAfterTtl: ["notebook"],
+    });
 });

@@ -152,6 +152,9 @@ const QUERY_NAME_LENGTH = 16;
 /** The prefix of the followers of a client's access rows and of each of its live queries. */
 const CLIENT_FOLLOWER = "client:";
 
+/** The follower of the shapes that earlier clients left open. */
+const LEFT_FOLLOWER = `${CLIENT_FOLLOWER}left`;
+
 /** The origin of a device's local objects, which no publication replicates to it. */
 const LOCAL_ORIGIN = "local";
 
@@ -1271,20 +1274,9 @@ export class DeviceReplica<
         }
     }
 
-    /** Follow what earlier clients left open and the replicas have for a time to live. */
+    /** Move what earlier clients left open onto one follower for a time to live. */
     async #followLeft(): Promise<void> {
-        // list the open shapes, which each client follows again itself
-        const left = (await this.$store.followers()).filter(
-            (each) => each.follower.startsWith(CLIENT_FOLLOWER) && each.expiresAt === null,
-        );
-
-        // add the queries the replicas have, as a query the replica has reads as complete at once
-        const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
-        const served = new Set(this.#types.flatMap((type) => DeviceReplica.#keys(type)));
-        const replicated = (await DeviceReplica.#replicated(this.$database.snapshot()))
-            .filter(({ queries }) => queries.every((query) => served.has(queryKey(query))))
-            .map((shape) => ({ ...shape, follower }));
-        await this.$store.unfollowAll([...left, ...replicated], QUERY_TTL);
+        await this.$store.retireFollowers(CLIENT_FOLLOWER, LEFT_FOLLOWER, QUERY_TTL);
     }
 
     /** List the keys naming a type: its reference's, and the one of its queries. */
