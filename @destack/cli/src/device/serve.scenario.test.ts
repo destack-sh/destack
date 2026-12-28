@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { SUDO_MILLISECONDS } from "@destack/account/authentication";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import * as scenarios from "@destack/machine/scenario";
 import { HOME, TestWorld } from "@destack/machine/test";
@@ -41,7 +42,8 @@ test("ask the person at the terminal of the command that asks", async () => {
         return { exit, error: () => decodeChunks(process.stderr.chunks) };
     };
 
-    // open the store's connection with one command, then refuse and confirm the delete with others
+    // open the store's connection on an old sign-in, then refuse and confirm the delete
+    await world.simulation.jump(world.simulation.clock.now() + SUDO_MILLISECONDS);
     const listed = forward(["spaces"], "");
     const listedExit = await terminal.wait(listed.exit);
     const refused = forward(["space", desk, "delete"], "no\n");

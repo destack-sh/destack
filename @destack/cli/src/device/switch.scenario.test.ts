@@ -1,3 +1,4 @@
+import { SUDO_MILLISECONDS } from "@destack/account/authentication";
 import { currentSpace } from "@destack/account/native";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -220,7 +221,8 @@ test("delete a space", async () => {
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const desk = await terminal.space("desk");
 
-    // delete it, which opens the browser for a second factor, and approve that at the universe
+    // delete it on an old sign-in, which opens the browser, and approve that at the universe
+    await world.simulation.jump(world.simulation.clock.now() + SUDO_MILLISECONDS);
     const unconfirmed = await terminal.run(["space", desk, "delete", "--json"]);
     const deleting = terminal.start(["space", desk, "delete", "--yes", "--json"]);
     await world.simulation.until(() => terminal.links().length > 0, 60_000);
