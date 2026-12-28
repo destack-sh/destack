@@ -17,8 +17,8 @@ const BRANCH = "main";
 export class ForgeDriver implements Driver<ForgeStep, ForgeObservation> {
     /** The interaction the driver plays. */
     static readonly interaction = forgeInteraction;
-    /** The settings its worlds run with: SQLite in WAL, synchronous NORMAL, as in production. */
-    static readonly configuration = { durability: "normal" };
+    /** The settings its worlds run with: SQLite in WAL, synchronous FULL, as in production. */
+    static readonly configuration = { durability: "full" };
     /** Reach a scenario's start by restoring its `from`'s world image. */
     static readonly from = "image";
     /** Leave examples to a rendering driver. */

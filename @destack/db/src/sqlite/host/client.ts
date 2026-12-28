@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { Clock, type Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type { DatabaseEnvironment } from "../../database/connection.ts";
@@ -16,6 +16,7 @@ import {
     type SqliteQueryClient,
     type SqliteTurn,
 } from "../client.ts";
+import type { SqliteSynchronous } from "../database.ts";
 import { SqliteScript } from "../script.ts";
 import { present, Uuid } from "@destack/schema";
 
@@ -144,14 +145,22 @@ export class BunQuery implements SqliteQueryClient {
     }
 }
 
+/** How a file database is opened, which a reopen repeats. */
+export interface BunConfiguration {
+    /** How the file syncs its commits. */
+    readonly synchronous: SqliteSynchronous;
+    /** Set the pragmas of an opened file. */
+    readonly apply: (database: Database) => void;
+}
+
 /** A connection client over one SQLite database, one transaction at a time per file and process. */
 export class BunClient extends BunQuery implements SqliteImageClient {
     /** The work queue of the database file. */
     readonly #queue: SqliteWorkQueue;
     /** The environment the client's turns wait in. */
     readonly #environment: DatabaseEnvironment;
-    /** Configure a reopened file database's pragmas, absent for memory handles. */
-    readonly #configure: ((database: Database) => void) | undefined;
+    /** The configuration of a file database, absent for memory handles. */
+    readonly #configuration: BunConfiguration | undefined;
     /** Whether the current SQLite handle is open. */
     #isOpen = true;
     /** The reusable turn handle for the current SQLite database handle. */
@@ -161,7 +170,7 @@ export class BunClient extends BunQuery implements SqliteImageClient {
     constructor(
         database: Database,
         environment: DatabaseEnvironment,
-        configure?: (database: Database) => void,
+        configuration?: BunConfiguration,
     ) {
         // share the file's queue, each turn waited for in the client's environment
         const queue = BunClient.queue(database, environment);
@@ -182,7 +191,7 @@ export class BunClient extends BunQuery implements SqliteImageClient {
         );
         this.#queue = queue;
         this.#environment = environment;
-        this.#configure = configure;
+        this.#configuration = configuration;
     }
 
     /** Read the work queue of a database's file by its real path, or a separate one in memory. */
@@ -260,8 +269,14 @@ export class BunClient extends BunQuery implements SqliteImageClient {
                     );
                 }
                 const temporary = `${file}.template-${Uuid.v4(this.#environment.random)}`;
+                const isSynced = this.#configuration?.synchronous === "full";
                 await files.writeFile(temporary, image);
                 try {
+                    // write the image to the device before it takes the file's place
+                    if (isSynced) {
+                        await files.sync(temporary, "device");
+                    }
+
                     // close the empty handle, clear its WAL files and move the template into place
                     this.database.close();
                     this.#isOpen = false;
@@ -269,14 +284,17 @@ export class BunClient extends BunQuery implements SqliteImageClient {
                         await files.remove(`${file}${suffix}`, { force: true });
                     }
                     await files.rename(temporary, file);
+                    if (isSynced) {
+                        await files.sync(dirname(file), "device");
+                    }
                 } catch (error) {
                     await files.remove(temporary, { force: true });
                     throw error;
                 }
                 const replacement = new Database(file);
                 try {
-                    if (this.#configure !== undefined) {
-                        this.#configure(replacement);
+                    if (this.#configuration !== undefined) {
+                        this.#configuration.apply(replacement);
                     } else {
                         replacement.run(ENFORCED);
                     }

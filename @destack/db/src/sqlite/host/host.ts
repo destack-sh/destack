@@ -1,4 +1,5 @@
 import { type Environment, FileSystemError } from "@destack/environment";
+import { createDurably } from "@destack/environment/bun";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Digest } from "@destack/schema";
@@ -98,9 +99,10 @@ export class SqliteDatabaseHost implements DatabaseCluster {
     /** Make a database's folder and its file, empty unless it exists, which SQLite reads as new. */
     async #create(reference: string): Promise<void> {
         // make the folder, then the file without a connection, which its first connection sets up
+        const { files } = this.environment;
         const file = fileURLToPath(this.resolve(reference));
-        await this.environment.files.mkdir(dirname(file), { recursive: true });
-        await using _created = await this.environment.files.open(file, {
+        await createDurably(dirname(file), files);
+        await using _created = await files.open(file, {
             write: true,
             create: true,
         });

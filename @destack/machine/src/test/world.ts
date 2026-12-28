@@ -175,8 +175,8 @@ export type MachineWorldRecord = schema.Infer<typeof record>;
 export class TestWorld implements Driver<MachineStep, MachineObservation> {
     /** The interaction the world speaks. */
     static readonly interaction = machineInteraction;
-    /** The settings of the worlds: SQLite in WAL with synchronous NORMAL, as in production. */
-    static readonly configuration = { durability: "normal" };
+    /** The settings of the worlds: SQLite in WAL with synchronous FULL, as in production. */
+    static readonly configuration = { durability: "full" };
     /** Reach a scenario's start by restoring its `from`'s world image. */
     static readonly from = "image";
     /** Leave examples to a rendering driver. */

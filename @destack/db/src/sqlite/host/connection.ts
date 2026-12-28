@@ -6,7 +6,12 @@ import { present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import type * as declaration from "../../declare/database.ts";
 import type { Table } from "../../table/table.ts";
-import { SqliteDatabase, type SqliteConnectOptions, type SqliteImageOptions } from "../database.ts";
+import {
+    SqliteDatabase,
+    type SqliteConnectOptions,
+    type SqliteImageOptions,
+    type SqliteSynchronous,
+} from "../database.ts";
 import { BunClient } from "./client.ts";
 import type { Model } from "../../query/model.ts";
 
@@ -19,16 +24,12 @@ const MMAP_BYTES = 134_217_728;
 /** The bytes the WAL file truncates to after a checkpoint: 64 MiB, as Rails 8 sets SQLite. */
 const JOURNAL_LIMIT_BYTES = 67_108_864;
 
-/** How a file's connection syncs its commits: in WAL mode, durable across crashes. */
-const SYNCHRONOUS = "normal";
-
 /** The pages a connection caches: 2000, as Rails 8 sets SQLite, about 8 MB at 4 KiB pages. */
 const CACHED_PAGES = 2000;
 
 /** The pragmas a file's connection sets after its schema, in order, by name and value. */
 const PRAGMAS = [
     ["journal_mode", "WAL"],
-    ["synchronous", SYNCHRONOUS],
     ["foreign_keys", "ON"],
     ["legacy_alter_table", "OFF"],
     ["mmap_size", String(MMAP_BYTES)],
@@ -36,6 +37,15 @@ const PRAGMAS = [
     ["cache_size", String(CACHED_PAGES)],
     ["temp_store", "MEMORY"],
 ] as const;
+
+/** The pragmas of each way to sync: `fullfsync` empties the disk's cache on macOS. */
+const SYNCHRONOUS_PRAGMAS = {
+    full: [
+        ["synchronous", "FULL"],
+        ["fullfsync", "ON"],
+    ],
+    normal: [["synchronous", "NORMAL"]],
+} as const satisfies Record<SqliteSynchronous, readonly (readonly [string, string])[]>;
 
 /** Open a SQLite database file or `:memory:`, in its span. */
 export function connectBunSqlite<
@@ -45,14 +55,10 @@ export function connectBunSqlite<
     tables: declaration.DatabaseSchema<Models> | readonly Table[],
     options: SqliteConnectOptions & SqliteImageOptions<BunClient>,
 ): Promise<SqliteDatabase<BunClient, Models>> {
-    // trace how a file opened here syncs
-    const attributes =
-        typeof connection === "string" ? { "destack.database.synchronous": SYNCHRONOUS } : {};
-
     return TelemetryScope.of(import.meta.destack.package, options.environment.telemetry).span(
         "destack.database.connect",
-        attributes,
-        () => connect(connection, tables, options),
+        {},
+        () => connect(connection, tables, options.synchronous ?? "full", options),
     );
 }
 
@@ -60,6 +66,7 @@ export function connectBunSqlite<
 async function connect<Models extends Readonly<Record<string, Model>>>(
     connection: string | Database,
     tables: declaration.DatabaseSchema<Models> | readonly Table[],
+    synchronous: SqliteSynchronous,
     options: SqliteConnectOptions & SqliteImageOptions<BunClient>,
 ): Promise<SqliteDatabase<BunClient, Models>> {
     // open the file, or take the database given
@@ -68,7 +75,7 @@ async function connect<Models extends Readonly<Record<string, Model>>>(
     try {
         // configure connections opened here
         if (typeof connection === "string") {
-            await configure(database, connection, options);
+            await configure(database, connection, synchronous, options);
         }
 
         // read the database's name from its file, or memory for an in-memory one
@@ -79,7 +86,9 @@ async function connect<Models extends Readonly<Record<string, Model>>>(
             new BunClient(
                 database,
                 options.environment,
-                typeof connection === "string" ? applyPragmas : undefined,
+                typeof connection === "string"
+                    ? { synchronous, apply: (opened) => applyPragmas(opened, synchronous) }
+                    : undefined,
             ),
             tables,
             "embedded",
@@ -97,19 +106,25 @@ async function connect<Models extends Readonly<Record<string, Model>>>(
 }
 
 /** Apply a file connection's busy timeout and pragmas. */
-function applyPragmas(database: Database): void {
+function applyPragmas(database: Database, synchronous: SqliteSynchronous): void {
     database.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MILLISECONDS}`);
-    for (const [name, value] of PRAGMAS) {
+    for (const [name, value] of [...PRAGMAS, ...SYNCHRONOUS_PRAGMAS[synchronous]]) {
         database.run(`PRAGMA ${name} = ${value}`);
     }
 }
 
 /** Parse a file connection's schema and set its pragmas in a span, timing each. */
-function configure(database: Database, path: string, options: SqliteConnectOptions): Promise<void> {
-    // trace the file by its name and its folder's scope
+function configure(
+    database: Database,
+    path: string,
+    synchronous: SqliteSynchronous,
+    options: SqliteConnectOptions,
+): Promise<void> {
+    // trace the file by its name, its folder's scope and how it syncs
     const attributes = {
         "db.namespace": basename(path),
         "destack.database.scope": basename(dirname(path)),
+        "destack.database.synchronous": synchronous,
     };
 
     return TelemetryScope.of(import.meta.destack.package, options.environment.telemetry).span(
@@ -118,7 +133,7 @@ function configure(database: Database, path: string, options: SqliteConnectOptio
         (span) => {
             // apply pragmas directly when tracing is not recording, skipping schema and page scans
             if (!span.isRecording()) {
-                applyPragmas(database);
+                applyPragmas(database, synchronous);
 
                 return;
             }
@@ -133,7 +148,7 @@ function configure(database: Database, path: string, options: SqliteConnectOptio
             span.setAttribute("destack.database.schema.busy", Clock.monotonic.now() - started);
 
             // set each pragma, recording the milliseconds the thread blocked in it
-            for (const [name, value] of PRAGMAS) {
+            for (const [name, value] of [...PRAGMAS, ...SYNCHRONOUS_PRAGMAS[synchronous]]) {
                 const before = Clock.monotonic.now();
                 database.run(`PRAGMA ${name} = ${value}`);
                 span.setAttribute(

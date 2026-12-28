@@ -23,8 +23,8 @@ import { TelemetryScope } from "@destack/telemetry";
 /** The most log pages before a commit checkpoints itself, 4 MB, which a reopen replays in 0.3 s. */
 const WAL_PAGES = 1000;
 
-/** Write-ahead pragmas shared by disk-backed WASM SQLite databases (OPFS and file). */
-const WAL_PRAGMAS = `PRAGMA foreign_keys = ON; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = ${WAL_PAGES};`;
+/** Write-ahead pragmas of WASM SQLite files, the only copy of a person's unsent writes. */
+const WAL_PRAGMAS = `PRAGMA foreign_keys = ON; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = ${WAL_PAGES};`;
 
 /** How long the queue rests before the log moves into the file, past gaps between keystrokes. */
 const CHECKPOINT_REST_MILLISECONDS = 250;

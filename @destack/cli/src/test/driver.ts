@@ -16,8 +16,8 @@ import * as scenarios from "@destack/machine/scenario";
 export class TerminalDriver implements Driver<TerminalStep, TerminalObservation> {
     /** The interaction the driver plays. */
     static readonly interaction = terminalInteraction;
-    /** The settings its worlds run with: SQLite in WAL, synchronous NORMAL, as in production. */
-    static readonly configuration = { durability: "normal" };
+    /** The settings its worlds run with: SQLite in WAL, synchronous FULL, as in production. */
+    static readonly configuration = { durability: "full" };
     /** Reach a scenario's start by restoring its `from`'s world image. */
     static readonly from = "image";
     /** Leave examples to a rendering driver. */

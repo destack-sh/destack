@@ -145,8 +145,20 @@ export type SqliteImageOptions<Client extends SqliteConnectionClient> =
         ? { readonly images?: Map<string, Promise<Uint8Array>> }
         : { readonly images?: never };
 
+/**
+ * How a SQLite file syncs its commits, as its `synchronous` pragma.
+ *
+ * `full` writes each commit to the device before it returns, for a file that is the only copy.
+ * That is one fdatasync a commit: 40 commits a second take 1.3% of a volume's 3,000 IOPS.
+ * `normal` syncs at checkpoints alone, so a power cut loses the last commits of a file that
+ * can be made again.
+ */
+export type SqliteSynchronous = "full" | "normal";
+
 /** The options of a SQLite connection. */
 export interface SqliteConnectOptions {
+    /** How the file syncs its commits, `full` by default. */
+    readonly synchronous?: SqliteSynchronous;
     /** Open a channel of a name to the database's other connections, absent for a sole writer. */
     readonly openChannel?: (name: string) => Channel<unknown>;
     /** Whether the database keeps its change log on disk or in session-scoped memory. */

@@ -5,7 +5,7 @@ import { SimulatedTelemetry } from "@destack/environment/simulation";
 import { channelHub } from "../../channel/channel.ts";
 import { socketChannel } from "../../channel/socket.ts";
 import { changeTables, first, note, revision } from "../../log/test/fixture.ts";
-import { eq } from "../../sql/index.ts";
+import { eq, sql } from "../../sql/index.ts";
 import { present } from "@destack/schema";
 import { setting } from "./test/setting.ts";
 import { connectBunSqlite } from "./connection.ts";
@@ -194,3 +194,35 @@ onSqlite(
         });
     },
 );
+
+onSqlite("open a file with the pragmas of its way to sync", async () => {
+    // open a file by default and one of each way to sync
+    const directory = await HOST.files.makeTemporaryDirectory("destack-sqlite-synchronous-");
+    onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
+    const opened = [];
+    for (const options of [{}, { synchronous: "full" }, { synchronous: "normal" }] as const) {
+        const path = join(directory, `${opened.length}.db`);
+        await using database = await connectBunSqlite(path, [setting], {
+            environment: HOST,
+            ...options,
+        });
+        const read = async () => ({
+            ...(await database.all(sql`PRAGMA synchronous`))[0],
+            ...(await database.all(sql`PRAGMA fullfsync`))[0],
+        });
+
+        // read them after opening, and again once an image replaced the file
+        const before = await read();
+        await database.$client.deserialize(await database.$client.serialize());
+        opened.push([before, await read()]);
+    }
+
+    // expect 2 for FULL, which SQLite also has in WAL mode, and 1 for NORMAL
+    const full = { synchronous: 2, fullfsync: 1 };
+    const normal = { synchronous: 1, fullfsync: 0 };
+    expect(opened).toEqual([
+        [full, full],
+        [full, full],
+        [normal, normal],
+    ]);
+});

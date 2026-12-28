@@ -42,7 +42,7 @@ onSqlite("keep every commit through coalesced writes", async () => {
 });
 
 onSqlite("keep a commit whose worker ends without closing", async () => {
-    // open a database with a device's pragmas, whose commits do not sync
+    // open a database whose commits do not sync
     const sqlite = await init();
     const { telemetry } = testSimulation().environment("test");
     const vfs = new BufferedVfs(sqlite, "unix-none", telemetry);
