@@ -1453,7 +1453,7 @@ export class LocalUniverse {
         );
 
         // print the universe's emails, keeping them for sign-ins to read
-        const emails = new UniverseMail({
+        const emails = await UniverseMail.open({
             transport: new PrintTransport(async (text) => {
                 this.print("mail", text);
                 await mail.push(text);

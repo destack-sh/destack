@@ -27,14 +27,31 @@ export interface UniverseMailOptions {
     readonly environment: Pick<Environment, "clock" | "random">;
 }
 
+/** The components of the emails, which compile as they load. */
+type EmailComponents = Pick<typeof import("@destack/ui/email"), "Email"> &
+    Pick<typeof import("./sign-in.tsx"), "SignInEmail">;
+
 /** The emails the universe sends as Destack. */
 export class UniverseMail {
     /** What it mails with. */
     readonly #options: UniverseMailOptions;
+    /** The components of the emails. */
+    readonly #components: EmailComponents;
 
-    /** Mail with a transport. */
-    constructor(options: UniverseMailOptions) {
+    /** Mail with a transport and the components of the emails. */
+    private constructor(options: UniverseMailOptions, components: EmailComponents) {
         this.#options = options;
+        this.#components = components;
+    }
+
+    /** Load the components of the emails, so the first code waits for no compiler. */
+    static async open(options: UniverseMailOptions): Promise<UniverseMail> {
+        const [{ Email }, { SignInEmail }] = await Promise.all([
+            import("@destack/ui/email"),
+            import("./sign-in.tsx"),
+        ]);
+
+        return new UniverseMail(options, { Email, SignInEmail });
     }
 
     /** Mail a sign-in code. */
@@ -49,13 +66,8 @@ export class UniverseMail {
             bidiIsolation: "none",
         });
 
-        // load the email at the first code, as its views compile then
-        const [{ Email }, { SignInEmail }] = await Promise.all([
-            import("@destack/ui/email"),
-            import("./sign-in.tsx"),
-        ]);
-
         // send the email under a fresh key
+        const { Email, SignInEmail } = this.#components;
         const letterhead = new Letterhead({
             title: "Destack",
             icon: ICON,

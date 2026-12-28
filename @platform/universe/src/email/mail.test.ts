@@ -9,7 +9,7 @@ test("mail a sign-in code in the language of the person", async () => {
     // mail a code to somebody who reads German
     const transport = LocalTransport.memory();
     const environment = testSimulation().environment("universe");
-    const mail = new UniverseMail({
+    const mail = await UniverseMail.open({
         transport,
         origin: "http://destack.localhost:4100",
         environment,
