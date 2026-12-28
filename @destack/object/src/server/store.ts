@@ -4246,7 +4246,7 @@ export class ObjectStore {
             return false;
         }
 
-        // forward a call of a type another store serves, or in a scope only another home holds
+        // forward a call another store answers, or in a scope only another home holds
         const view = this.database.snapshot();
         const isElsewhere = async (call: sync.Call) => {
             const scope = this.#readCallScope(call);
@@ -4257,7 +4257,8 @@ export class ObjectStore {
             );
         };
         for (const call of transaction.calls) {
-            if (!this.#isUplinked(call) && !(await isElsewhere(call))) {
+            const isAnswered = !this.#isUplinked(call) && !this.#isUnhandled(call);
+            if (isAnswered && !(await isElsewhere(call))) {
                 return false;
             }
         }
@@ -4366,6 +4367,22 @@ export class ObjectStore {
         const object = this.typeOf(call);
 
         return object !== undefined && !this.objects.some((served) => served.same(object));
+    }
+
+    /** Report whether no handler here runs a call that changes replicated rows of a served type. */
+    #isUnhandled(call: sync.Call): boolean {
+        // find the type as this store serves it
+        const type = this.typeOf(call);
+        const object = this.objects.find((served) => type !== undefined && served.same(type));
+        const method = object?.methods[call.method];
+
+        return (
+            object !== undefined &&
+            method?.kind === "custom" &&
+            method.mutates &&
+            method.handler === undefined &&
+            this.database.replicates(object.table)
+        );
     }
 
     /** Report whether a refusal decides on a mutation: the store serves its calls' releases. */
@@ -4522,6 +4539,11 @@ export class ObjectStore {
                 const scope = this.#readCallScope(call);
                 if (object === undefined || scope === undefined) {
                     return Promise.resolve(undefined);
+                }
+
+                // send a call no handler here runs to its rows' home
+                if (this.#isUnhandled(call)) {
+                    return Promise.resolve(scope);
                 }
 
                 // check each distinct (type, scope) pair once per mutation

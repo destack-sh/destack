@@ -47,6 +47,7 @@ import {
     type Page,
     type ReplicaTables,
 } from "@destack/sync";
+import type { Failure } from "@destack/error";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import {
     defineObject,
@@ -1245,7 +1246,6 @@ test("refuse replicated calls without a home", async () => {
 test("forward replicated changes home", async () => {
     // store a realm's row as a replica of a home it reaches, which records the pushes and refuses them
     const world = testSimulation().environment("test");
-    const pushed: unknown[] = [];
     const refused = {
         code: "FORBIDDEN" as const,
         reason: "PERMISSION_DENIED",
@@ -1253,30 +1253,7 @@ test("forward replicated changes home", async () => {
         message:
             "permission 'node.write' is forbidden: user 'universe/user-1' cannot write node 'space-1/node-1'",
     };
-    const silent = { [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) };
-    const home = TestRemote.of(
-        { stream: () => silent, request: async () => {} },
-        {
-            push: async (scope, push) => {
-                const methods = push.mutations.flatMap((mutation) =>
-                    mutation.calls.map((entry) => entry.method),
-                );
-                pushed.push([scope, methods]);
-                const outcomes = push.mutations.map((mutation) => ({
-                    id: mutation.id,
-                    outcome: { error: refused },
-                }));
-                const watermark = {
-                    scope,
-                    log: "home",
-                    epoch: "01996ab0-0000-7000-8000-000000000001",
-                    sequence: 1,
-                };
-
-                return { outcomes, queued: [], watermark };
-            },
-        },
-    );
+    const { home, pushed } = refusingHome(refused);
     const { store, realm, realmId, owner } = await openRealms(world, home);
 
     // rename the realm as its owner
@@ -1296,6 +1273,32 @@ test("forward replicated changes home", async () => {
             "PERMISSION_DENIED",
             "permission 'node.write' is forbidden: user 'universe/user-1' cannot write node 'space-1/node-1'",
         ],
+    ]);
+});
+
+test("forward a change that no handler here runs home", async () => {
+    // serve the realms beside their replica, as a machine does for its controllers
+    const world = testSimulation().environment("test");
+    const refused = {
+        code: "FORBIDDEN" as const,
+        reason: "PERMISSION_DENIED",
+        domain: "@destack/access",
+        message: "permission 'realm.write' is forbidden",
+    };
+    const { home, pushed } = refusingHome(refused);
+    const { store, realm, realmId, owner } = await openRealms(world, home, "realms");
+
+    // archive the realm, which its home answers
+    const caller = subjectContext(owner, realmId, { environment: world }).access();
+    const archived = await refusal(
+        store.mutate(caller, {
+            id: RequestId.create(world),
+            calls: [realm.call("archive", { id: realmId })],
+        }),
+    );
+    expect([pushed, archived]).toEqual([
+        [[Scope.universe.id, ["archive"]]],
+        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'realm.write' is forbidden"],
     ]);
 });
 
@@ -1743,8 +1746,46 @@ test("refuse a publication and a broadcast by a credential that reads alone", as
     });
 });
 
+/** Open a remote home that records the methods pushed to it and refuses them. */
+function refusingHome(refused: Failure): {
+    readonly home: ObjectRemote;
+    readonly pushed: unknown[];
+} {
+    const pushed: unknown[] = [];
+    const silent = { [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) };
+    const home = TestRemote.of(
+        { stream: () => silent, request: async () => {} },
+        {
+            push: async (scope, push) => {
+                const methods = push.mutations.flatMap((mutation) =>
+                    mutation.calls.map((entry) => entry.method),
+                );
+                pushed.push([scope, methods]);
+                const outcomes = push.mutations.map((mutation) => ({
+                    id: mutation.id,
+                    outcome: { error: refused },
+                }));
+                const watermark = {
+                    scope,
+                    log: "home",
+                    epoch: "01996ab0-0000-7000-8000-000000000001",
+                    sequence: 1,
+                };
+
+                return { outcomes, queued: [], watermark };
+            },
+        },
+    );
+
+    return { home, pushed };
+}
+
 /** Store a realm's row as a replica of its home, reached through a remote when given. */
-async function openRealms(world: Environment, remote?: ObjectRemote) {
+async function openRealms(
+    world: Environment,
+    remote?: ObjectRemote,
+    served: "notes" | "realms" = "notes",
+) {
     // store a realm's row as a replica of its home, enclosing the notes the store serves
     const realm = defineObject(
         {
@@ -1760,6 +1801,12 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
         },
         (method) => ({
             rename: method.update({ fields: ["title"] }),
+            /** Archive the realm, which its home implements. */
+            archive: method.mutation({
+                title: t`Archive`,
+                permission: "write",
+                output: schema.object({ archivedAt: schema.number() }),
+            }),
             /** Read the realm's title. */
             describe: method.query({
                 title: t`Describe`,
@@ -1825,7 +1872,7 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
                 defineServer(
                     definePackage({
                         ...testIdentity,
-                        objects: [note],
+                        objects: served === "realms" ? [note, realm] : [note],
                     }),
                     {},
                 ),
