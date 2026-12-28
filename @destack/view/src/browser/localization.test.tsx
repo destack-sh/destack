@@ -5,6 +5,7 @@ import { Digest, present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { createRoot } from "solid-js";
+import { flush } from "../solid/reactive.ts";
 import { CatalogSet } from "../declare/context.ts";
 import { testMount } from "../test/index.ts";
 import { createEffect } from "../solid/effect.ts";
@@ -214,6 +215,31 @@ test("translate an unopened app", async () => {
             "Close (de)",
         ]),
     );
+});
+
+test("evict earlier builds of an owner package", () => {
+    // register five builds of the same package
+    const world = testSimulation().environment("test");
+    const cache = new CatalogCache({ clock: world.clock, network: world.network });
+    for (const digit of ["1", "2", "3", "4", "5"]) {
+        const build = Digest.parse(digit.repeat(64));
+        cache.register(
+            [{ locale: "de", paths: ["locale/de.json"], digest: build }],
+            MAIL,
+            build,
+            "https://mail.test",
+        );
+    }
+
+    // expect only the latest build in the cache
+    flush();
+    expect(cache.entries().map((entry) => entry.url)).toEqual([
+        CatalogSet.url("https://mail.test", {
+            locale: "de",
+            paths: ["locale/de.json"],
+            digest: Digest.parse("5".repeat(64)),
+        }),
+    ]);
 });
 
 /** List the page's catalogs of a language, with those of some packages beside its own. */
