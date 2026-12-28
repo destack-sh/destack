@@ -74,7 +74,7 @@
         "27ipjcqt23gs5": {
             "source": "Handle billing for this space",
             "locations": ["src/package.ts"],
-            "translation": "De facturering van deze space regelen"
+            "translation": "De facturering van deze ruimte regelen"
         },
         "2drkrs0al07qt": {
             "source": "Could not change {$objects}",

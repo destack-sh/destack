@@ -6,8 +6,6 @@ import { t } from "@destack/locale";
 export const billingGroup = defineSettingGroup({
     name: "billing",
     title: t.context("title")`Billing`,
-    icon: "credit-card",
-    color: "green",
 });
 
 /** The payment provider of a finance installation: none, for default products alone, or Stripe. */
@@ -19,6 +17,7 @@ export type FinanceProvider = schema.Infer<typeof FinanceProvider>;
 export const provider = defineSetting({
     name: "provider",
     group: billingGroup,
+    isHidden: true,
     title: t.context("title")`Payment provider`,
     schema: FinanceProvider,
     default: "none",
