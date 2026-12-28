@@ -117,6 +117,9 @@ function showBoard(
 
     // show the board under the page's mount
     const frame = new Frame({
+        isOwn: false,
+        add: async () => await Promise.resolve(false),
+        page: null,
         navigate: () => {},
         update: () => {},
         traverse: () => {},
@@ -175,7 +178,7 @@ function showBoard(
     return { container, calls, frame, thrown };
 }
 
-test("draw the loading indicator for an app, and lines for its panel", () => {
+test("draw the loading indicator of an app", () => {
     // load a board and its inspector, neither answered yet
     const slots = [undefined, "inspector"].map((panel) =>
         [
@@ -184,7 +187,7 @@ test("draw the loading indicator for an app, and lines for its panel", () => {
             ),
         ].map((element) => element.getAttribute("data-slot")),
     );
-    expect(slots).toEqual([["loader"], ["skeleton-text"]]);
+    expect(slots).toEqual([["loader"], []]);
 });
 
 test("draw a refused app in its pane", async () => {

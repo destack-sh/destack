@@ -158,6 +158,7 @@ const styles = style.create({
     },
     // set the rows of an inset group in one raised box with rounded corners
     insetGroup: {
+        flexShrink: 0,
         marginInline: 0,
         overflow: "hidden",
         borderWidth: stroke.border,

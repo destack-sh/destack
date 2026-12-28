@@ -25,6 +25,7 @@ import {
     type WindowSize,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
+import { CollectionBuilder } from "../collection/index.ts";
 import { Icon } from "../icon/index.ts";
 import { DrawerState } from "../drawer/index.ts";
 import { createBack } from "../layer/index.ts";
@@ -393,10 +394,20 @@ export type ShellProperties = ShellElementProperties<HTMLDivElement> & {
     readonly place?: string | undefined;
 };
 
+/** A region of a shell as it stands in it. */
+interface RegionState {
+    /** The region. */
+    readonly region: PanelRegion;
+    /** Read whether it has nothing to show. */
+    readonly isEmpty: Accessor<boolean>;
+}
+
 /** A shell's arrangement as its parts read and change it. */
 export class ShellState {
     /** How the person arranged the regions. */
     readonly layout: Accessor<ShellLayout>;
+    /** The regions, each with whether it has nothing to show. */
+    readonly regions = new CollectionBuilder<RegionState>(undefined, ({ region }) => region);
     /** The size class of the window around the shell. */
     readonly size: Accessor<WindowSize>;
     /** The region open over the content, null with none. */
@@ -453,11 +464,16 @@ export class ShellState {
         return this.sheet() !== null && this.layout().mode === "all";
     }
 
-    /** Report whether a region is folded away: a closed sheet over the content, else as set. */
+    /** Report whether a region has nothing to show. */
+    isEmpty(region: PanelRegion): boolean {
+        return this.regions.item(region)?.isEmpty() ?? false;
+    }
+
+    /** Report whether a region is folded: a closed sheet over the content, else by the layout. */
     isFolded(region: PanelRegion): boolean {
         return this.arrangement(region) === "over"
             ? this.sheet() !== region
-            : ShellLayout.isFolded(this.layout(), region);
+            : ShellLayout.isFolded(this.layout(), region, this.isEmpty(region));
     }
 
     /** Cover the content until the returned function uncovers it. */
@@ -490,7 +506,7 @@ export class ShellState {
         if (this.arrangement(region) === "over") {
             this.#setSheet(this.sheet() === region ? null : region);
         } else {
-            this.#change(ShellLayout.toggle(this.layout(), region));
+            this.#change(ShellLayout.toggle(this.layout(), region, this.isEmpty(region)));
         }
     }
 }
@@ -690,13 +706,19 @@ export function Shell(properties: ShellProperties): JSX.Element {
     );
 }
 
+/** The properties of a shell's region, the native element's attributes included. */
+export type ShellRegionProperties = ShellElementProperties<HTMLElement> & {
+    /** Whether it has nothing to show, folding unless the person opened it, false by default. */
+    readonly isEmpty?: boolean;
+};
+
 /** Render a shell's start region, between its rail and its content. */
-export function ShellStart(properties: ShellElementProperties<HTMLElement>): JSX.Element {
+export function ShellStart(properties: ShellRegionProperties): JSX.Element {
     return <ShellRegion {...properties} region="start" />;
 }
 
 /** Render a shell's end region, after its content. */
-export function ShellEnd(properties: ShellElementProperties<HTMLElement>): JSX.Element {
+export function ShellEnd(properties: ShellRegionProperties): JSX.Element {
     return <ShellRegion {...properties} region="end" />;
 }
 
@@ -733,7 +755,7 @@ export function ShellToggle(
 
 /** Render a region of a shell at the size the person set, with a handle that resizes it. */
 function ShellRegion(
-    properties: ShellElementProperties<HTMLElement> & {
+    properties: ShellRegionProperties & {
         /** The region. */
         readonly region: PanelRegion;
     },
@@ -743,6 +765,10 @@ function ShellRegion(
 
     // read the size the person set, or the one the handle moves it to
     const shell = useShell();
+    shell.regions.add({
+        region: untrack(() => properties.region),
+        isEmpty: () => properties.isEmpty === true,
+    });
     const [moved, setMoved] = createSignal<number | undefined>(undefined, { ownedWrite: true });
     const length = () => moved() ?? shell.layout().sizes[properties.region];
     let element: HTMLElement | undefined;
@@ -779,7 +805,7 @@ function ShellRegion(
     return renderElement(
         "aside",
         `shell-${properties.region}`,
-        omit(properties, "region", "children"),
+        omit(properties, "region", "isEmpty", "children"),
         () => {
             const set = length();
             const sized = set === undefined ? undefined : styles.inline(`${String(set)}px`);

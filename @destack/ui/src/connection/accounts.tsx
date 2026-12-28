@@ -3,17 +3,25 @@ import type { CollectionRecord, SourceType } from "@destack/bridge/declare";
 import { BridgeError } from "@destack/bridge/error";
 import {
     PROBLEM_MESSAGES,
+    PublicAddress,
     type ProviderDescription,
+    type BridgePackage,
     source,
     type SourceProblem,
 } from "@destack/bridge/object";
+import { Failure } from "@destack/error";
+import type { IconName } from "@destack/icon";
 import { argument, plural, t } from "@destack/locale";
 import type { FindResult, ObjectAppearance } from "@destack/object";
+import type { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
+import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, icon, size, space } from "@destack/theme/tokens.stylex";
+import type { ObjectReference } from "@destack/sync";
+import { size, space } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
+    createMemo,
     createSignal,
     For,
     type JSX,
@@ -27,10 +35,13 @@ import {
     useQuery,
 } from "@destack/view";
 import { useShell } from "@destack/view/frame";
+import { createAutofocus } from "@destack/view/primitives/focus";
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
+import { Field, FieldError, FieldLabel } from "../field/index.ts";
 import { Icon } from "../icon/index.ts";
+import { Input } from "../input/index.ts";
 import {
     Item,
     ItemActions,
@@ -45,24 +56,20 @@ import {
 import { Label } from "../label/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import { type ConnectionChoice, useConnectionDialog } from "./dialog.tsx";
-import { useConnectionRequest } from "./request.ts";
+import { type ConnectionRequest, useConnectionRequest } from "./request.ts";
 import { accountOf, useProviderAppearance } from "./source.tsx";
 
 /** The styles of the accounts. */
 const styles = style.create({
-    accounts: { display: "flex", flexDirection: "column", flexShrink: 0, gap: space[2] },
     // align the records with the title of their account
     inside: { paddingInlineStart: `calc(${space[4]} + ${size[2]} + ${space[3]})` },
     choice: { inlineSize: "100%", gap: space[3], fontWeight: "inherit" },
     problem: { display: "flex", gap: space[1], textWrap: "wrap" },
     mark: { flexShrink: 0, blockSize: "1lh" },
-    // align the icon with the tiles and the text with the titles
-    more: {
-        alignSelf: "flex-start",
-        gap: `calc(${space[3]} + (${size[2]} - ${icon.base}) / 2)`,
-        paddingInlineStart: `calc(${space[4]} + (${size[2]} - ${icon.base}) / 2)`,
-        color: color.mutedForeground,
-    },
+    // align the icon with the label
+    address: { alignItems: "flex-start" },
+    form: { flex: 1, minInlineSize: 0 },
+    line: { display: "flex", gap: space[2] },
 });
 
 /** The sources that a space follows. */
@@ -77,20 +84,18 @@ type AccountProvider = ProviderDescription & {
     readonly account: NonNullable<ProviderDescription["account"]>;
 };
 
-/** Render the accounts of a person with what they can follow, and the way to another account. */
+/** Render the accounts of a person and what they can follow. */
 export function ConnectionDialogAccounts(): JSX.Element {
     // read the providers with the person's accounts
     const { definition, report } = useConnectionDialog();
     const locale = useLocale();
     const client = useClient({ source });
     const appearanceOf = useProviderAppearance();
-    const [providers, setProviders] = createSignal<readonly AccountProvider[]>();
+    const [providers, setProviders] = createSignal<readonly ProviderDescription[]>();
     const [looks, setLooks] = createSignal(0);
     const look = async () => {
         const answer = await client.source.providers({ definition: definition.reference });
-        setProviders(
-            answer.providers.filter((each): each is AccountProvider => each.account !== null),
-        );
+        setProviders(answer.providers);
         setLooks((count) => count + 1);
     };
     const [isFailed, setFailed] = createSignal(false);
@@ -102,7 +107,7 @@ export function ConnectionDialogAccounts(): JSX.Element {
         });
     };
     onSettled(read);
-    const request = useConnectionRequest(definition, look, report);
+    const request = useConnectionRequest(look, report);
 
     // title the way to another account by its provider
     const anotherOf = (provider: AccountProvider) => {
@@ -127,92 +132,197 @@ export function ConnectionDialogAccounts(): JSX.Element {
             }
         >
             {(known) => (
-                <For
-                    each={known()}
-                    keyed={(each) => each.installation.id}
-                    fallback={<ConnectionProviders />}
-                >
-                    {(provider) => {
-                        // follow the sign-in to it
-                        const id = () => provider().installation.id;
-                        const ask = () => request.ask(id());
-                        const isWaiting = () => request.isWaiting(id());
-                        const isBlocked = () => request.isBlocked(id());
+                <>
+                    <For each={known().filter(hasAccount)} keyed={(each) => each.packageId}>
+                        {(provider) => {
+                            // follow the sign-in to it
+                            const id = () => provider().packageId;
+                            const ask = () => void request.signIn(id(), definition.reference);
 
-                        return (
-                            <div {...style.attrs(styles.accounts)}>
-                                {/* What each account has */}
-                                <For each={provider().loans} keyed={({ loan }) => loan.id}>
-                                    {(account) => (
-                                        <ConnectionDialogAccount
-                                            provider={provider()}
-                                            appearance={appearanceOf(provider())}
-                                            loan={account().loan}
-                                            title={account().title}
-                                            looks={looks()}
-                                            onSignIn={ask}
-                                        />
-                                    )}
-                                </For>
+                            return (
+                                <ItemGroup variant="inset">
+                                    {/* What each account has */}
+                                    <For each={provider().loans} keyed={({ loan }) => loan.id}>
+                                        {(account) => (
+                                            <ConnectionDialogAccount
+                                                provider={provider()}
+                                                appearance={appearanceOf(provider())}
+                                                loan={account().loan}
+                                                title={account().title}
+                                                looks={looks()}
+                                                onSignIn={ask}
+                                            />
+                                        )}
+                                    </For>
 
-                                {/* The first account or a sign-in, else another account */}
-                                <Show
-                                    when={
-                                        provider().loans.length === 0 || isWaiting() || isBlocked()
-                                    }
-                                    fallback={
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            xstyle={styles.more}
-                                            onClick={ask}
-                                        >
-                                            <Icon icon="plus" />
-                                            {anotherOf(provider())}
-                                        </Button>
-                                    }
-                                >
-                                    <ItemGroup variant="inset">
+                                    {/* First account */}
+                                    <Show
+                                        when={provider().loans.length > 0}
+                                        fallback={
+                                            <ConnectionItem
+                                                object={provider().installation}
+                                                appearance={appearanceOf(provider())}
+                                                title={appearanceOf(provider()).title}
+                                                {...request.progress(id())}
+                                                onOpen={ask}
+                                            />
+                                        }
+                                    >
                                         <ConnectionItem
-                                            provider={provider()}
-                                            appearance={appearanceOf(provider())}
-                                            title={appearanceOf(provider()).title}
-                                            note={
-                                                isWaiting()
-                                                    ? locale().render(
-                                                          t`Continue in the other window.`,
-                                                      )
-                                                    : undefined
-                                            }
-                                            problem={
-                                                isBlocked()
-                                                    ? locale().render(
-                                                          t`Your browser blocked the window.`,
-                                                      )
-                                                    : undefined
-                                            }
+                                            icon="plus"
+                                            title={anotherOf(provider())}
+                                            {...request.progress(id())}
                                             onOpen={ask}
                                         />
-                                    </ItemGroup>
-                                </Show>
-                            </div>
-                        );
-                    }}
-                </For>
+                                    </Show>
+                                </ItemGroup>
+                            );
+                        }}
+                    </For>
+
+                    {/* Bridges and addresses */}
+                    <ConnectionBridges
+                        known={known().map((each) => each.packageId)}
+                        request={request}
+                    >
+                        <For
+                            each={known().filter((each) => !hasAccount(each))}
+                            keyed={(each) => each.packageId}
+                        >
+                            {(provider) => (
+                                <ConnectionDialogAddress
+                                    provider={provider()}
+                                    appearance={appearanceOf(provider())}
+                                    isFocused={known().every((each) => each.loans.length === 0)}
+                                />
+                            )}
+                        </For>
+                    </ConnectionBridges>
+                </>
             )}
         </Show>
     );
 }
 
+/** Render the bridges that the space can add for more accounts, by title. */
+function ConnectionBridges(properties: {
+    /** The packages of the bridges above. */
+    readonly known: readonly PackageId[];
+    /** How the person connects them. */
+    readonly request: ConnectionRequest;
+    /** What stands below, once the bridges are read. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // read them apart from the accounts
+    const { definition } = useConnectionDialog();
+    const locale = useLocale();
+    const client = useClient({ source });
+    const appearanceOf = useProviderAppearance();
+    const [bridges, setBridges] = createSignal<readonly BridgePackage[]>();
+    const [isFailed, setFailed] = createSignal(false);
+    const [isRead, setRead] = createSignal(false);
+    const read = () => {
+        setFailed(false);
+        client.source
+            .bridges({ definition: definition.reference })
+            .then(
+                (answer) => setBridges(answer.bridges),
+                (error: unknown) => {
+                    // report all but an unreachable universe
+                    setFailed(true);
+                    if (!Failure.isOutage(Failure.of(error))) {
+                        reportError(error);
+                    }
+                },
+            )
+            .finally(() => setRead(true));
+    };
+    onSettled(read);
+
+    // list the bridges with accounts first
+    const rows = createMemo(() => {
+        const known = new Set<string>(properties.known);
+
+        return (bridges() ?? [])
+            .filter((each) => !known.has(each.package.id))
+            .map((bridge) => ({ bridge, appearance: appearanceOf(bridge) }))
+            .toSorted(
+                (one, other) =>
+                    Number(one.bridge.isPublic) - Number(other.bridge.isPublic) ||
+                    one.appearance.title.localeCompare(other.appearance.title),
+            );
+    });
+    const isAlone = () => properties.known.length === 0;
+    const descriptionOf = ({ description }: BridgePackage) =>
+        description === undefined ? undefined : locale().render(description);
+
+    return (
+        <>
+            <Switch>
+                <Match when={isFailed()}>
+                    <ItemGroup variant="inset">
+                        <ConnectionItem problem={locale().render(t`Cannot read what you can add.`)}>
+                            <ConnectionRetry onRetry={read} />
+                        </ConnectionItem>
+                    </ItemGroup>
+                </Match>
+                <Match when={bridges() === undefined}>
+                    <ItemGroup variant="inset">
+                        <ConnectionItem isReading />
+                    </ItemGroup>
+                </Match>
+                <Match when={rows().length > 0}>
+                    <ItemGroup variant="inset">
+                        <For each={rows()} keyed={({ bridge }) => bridge.package.id}>
+                            {(row) => {
+                                const id = () =>
+                                    schema.identifier("package").parse(row().bridge.package.id);
+
+                                // add a public bridge, sign in to another
+                                const connect = () => {
+                                    const { request } = properties;
+                                    const { isPublic } = row().bridge;
+
+                                    return isPublic
+                                        ? request.add(id(), definition.reference)
+                                        : request.signIn(id(), definition.reference);
+                                };
+
+                                return (
+                                    <ConnectionItem
+                                        object={row().bridge.package}
+                                        appearance={row().appearance}
+                                        title={row().appearance.title}
+                                        description={descriptionOf(row().bridge)}
+                                        {...properties.request.progress(id())}
+                                        onOpen={() => void connect()}
+                                    />
+                                );
+                            }}
+                        </For>
+                    </ItemGroup>
+                </Match>
+                <Match when={isAlone()}>
+                    <ConnectionProviders />
+                </Match>
+            </Switch>
+            <Show when={isRead()}>{properties.children}</Show>
+        </>
+    );
+}
+
 /** Render a provider or an account as a row, with what happened and what to do at its end. */
 function ConnectionItem(properties: {
-    /** The provider, absent for none. */
-    readonly provider?: AccountProvider;
+    /** The object with the icon, absent for none. */
+    readonly object?: ObjectReference;
+    /** The icon of a row without an object. */
+    readonly icon?: IconName;
     /** The appearance of the provider. */
     readonly appearance?: ObjectAppearance | undefined;
     /** The title. */
     readonly title?: string | undefined;
+    /** What it is, such as who publishes it. */
+    readonly description?: string | undefined;
     /** What the person waits for. */
     readonly note?: string | undefined;
     /** What happened, absent for no problem. */
@@ -226,13 +336,17 @@ function ConnectionItem(properties: {
 }): JSX.Element {
     return (
         <Item size="sm">
-            <Show when={properties.provider}>
-                {(provider) => (
+            <Show when={properties.icon}>
+                {(named) => (
+                    <ItemMedia variant="icon">
+                        <Icon icon={named()} />
+                    </ItemMedia>
+                )}
+            </Show>
+            <Show when={properties.object}>
+                {(object) => (
                     <ItemMedia variant="icon" icon={properties.appearance?.icon}>
-                        <ObjectIcon
-                            reference={provider().installation}
-                            appearance={properties.appearance}
-                        />
+                        <ObjectIcon reference={object()} appearance={properties.appearance} />
                     </ItemMedia>
                 )}
             </Show>
@@ -247,6 +361,9 @@ function ConnectionItem(properties: {
                             </Show>
                         </ItemTitle>
                     )}
+                </Show>
+                <Show when={properties.note === undefined ? properties.description : undefined}>
+                    {(description) => <ItemDescription>{description()}</ItemDescription>}
                 </Show>
                 <Show when={properties.note}>
                     {(note) => <ItemDescription role="status">{note()}</ItemDescription>}
@@ -268,7 +385,7 @@ function ConnectionItem(properties: {
                     <Match when={properties.note}>
                         <Spinner aria-hidden="true" />
                     </Match>
-                    <Match when={properties.onOpen}>
+                    <Match when={properties.object && properties.onOpen}>
                         <Icon icon="chevron-right" />
                     </Match>
                 </Switch>
@@ -298,7 +415,7 @@ function ConnectionDialogAccount(properties: {
     /** The appearance of the provider. */
     readonly appearance: ObjectAppearance;
     /** The loan of the account. */
-    readonly loan: ConnectionChoice["loan"];
+    readonly loan: ObjectReference;
     /** The title of the account, such as its address. */
     readonly title: string;
     /** How often the page looked for accounts, which reads a refused account again. */
@@ -418,11 +535,11 @@ function ConnectionDialogAccount(properties: {
     };
 
     return (
-        <ItemGroup variant="inset">
+        <>
             {/* The account, unless its one record is titled the same */}
             <Show when={!isAlike()}>
                 <ConnectionItem
-                    provider={properties.provider}
+                    object={properties.provider.installation}
                     appearance={properties.appearance}
                     title={properties.title}
                     problem={problemText()}
@@ -503,6 +620,125 @@ function ConnectionDialogAccount(properties: {
                     </Item>
                 </Show>
             </Show>
+        </>
+    );
+}
+
+/** Render the field for a public address. */
+function ConnectionDialogAddress(properties: {
+    /** The provider. */
+    readonly provider: ProviderDescription;
+    /** The appearance of the provider. */
+    readonly appearance: ObjectAppearance;
+    /** Whether it takes the focus once shown. */
+    readonly isFocused: boolean;
+}): JSX.Element {
+    // focus the address without an account
+    const [input, setInput] = createSignal<HTMLInputElement>();
+    createAutofocus(() => untrack(() => properties.isFocused) && input());
+
+    // read the address and its name
+    const dialog = useConnectionDialog();
+    const { definition } = dialog;
+    const locale = useLocale();
+    const client = useClient({ source });
+    const [address, setAddress] = createSignal("");
+    const [isReading, setReading] = createSignal(false);
+    const [problem, setProblem] = createSignal<string>();
+    const add = async ({ href, hostname: key }: URL) => {
+        // find the collection of public addresses
+        const found = present(
+            properties.provider.collections.find(({ isPublic }) => isPublic),
+            "the collection of public addresses",
+        );
+        const { collection } = found;
+
+        // read the address with the values that the app adds
+        const { root } = await client.source.preview({
+            definition: definition.reference,
+            collection,
+            address: href,
+            values: dialog.valuesOf({ key, values: {} }),
+        });
+
+        // follow it
+        const values = dialog.valuesOf({ key, values: root ?? {} });
+        await dialog.add({ collection, address: href, values });
+    };
+    const submit = () => {
+        // skip an empty address and a second submit
+        if (address().trim() === "" || isReading() || dialog.isAdding()) {
+            return;
+        }
+
+        // ask again for an address that cannot be read
+        const url = PublicAddress.parse(address());
+        const invalid = locale().render(t`Enter a link that starts with https://.`);
+        setProblem(url === null ? invalid : undefined);
+        if (url === null) {
+            return;
+        }
+
+        // show a refusal at the field
+        setReading(true);
+        add(url)
+            .catch((error: unknown) => {
+                if (BridgeError.is(error, "ADDRESS_INVALID")) {
+                    setProblem(invalid);
+                } else if (BridgeError.is(error, "SOURCE_UNAVAILABLE")) {
+                    const message = PROBLEM_MESSAGES[error.data.problem];
+                    setProblem(locale().render(message, { title: url.hostname }));
+                } else {
+                    dialog.report(error);
+                }
+            })
+            .finally(() => setReading(false));
+    };
+
+    return (
+        <ItemGroup variant="inset">
+            <Item size="sm" xstyle={styles.address}>
+                <ItemMedia variant="icon" icon={properties.appearance.icon}>
+                    <ObjectIcon
+                        reference={properties.provider.installation}
+                        appearance={properties.appearance}
+                    />
+                </ItemMedia>
+                <form
+                    {...style.attrs(styles.form)}
+                    novalidate
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        submit();
+                    }}
+                >
+                    <Field invalid={problem() !== undefined}>
+                        <FieldLabel>{properties.appearance.title}</FieldLabel>
+                        <div {...style.attrs(styles.line)}>
+                            <Input
+                                ref={setInput}
+                                inputmode="url"
+                                autocomplete="off"
+                                placeholder="https://"
+                                value={address()}
+                                onInput={(event) => {
+                                    setAddress(event.currentTarget.value);
+                                    setProblem(undefined);
+                                }}
+                            />
+                            <Button
+                                type="submit"
+                                variant="outline"
+                                disabled={address().trim() === ""}
+                                loading={isReading() || dialog.isAdding()}
+                            >
+                                {locale().render(t.context("action")`Add`)}
+                            </Button>
+                        </div>
+                        <FieldError errors={[{ message: problem() }]} />
+                    </Field>
+                </form>
+            </Item>
         </ItemGroup>
     );
 }
@@ -535,6 +771,11 @@ function ConnectionProviders(): JSX.Element {
             </ConnectionItem>
         </ItemGroup>
     );
+}
+
+/** Report whether the collections of a provider need an account. */
+function hasAccount(provider: ProviderDescription): provider is AccountProvider {
+    return provider.account !== null;
 }
 
 /** Report whether a choice is among the sources that an app follows, whose account is there. */

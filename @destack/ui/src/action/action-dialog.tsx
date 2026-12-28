@@ -758,18 +758,18 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     const actions = useActions();
     const locale = useLocale();
     const context = useActionContext();
-    const creating = () => creationType(picker.types);
-    const create = async (type: ObjectType, title: string) => {
+    const { action, element, values } = properties.prompt.question;
+    const creating = () => actions.creation(action, properties.input, element, values);
+    const create = async (creation: Action, title: string) => {
         // run the creation with any text as its title, and leave it once canceled
-        const { element } = properties.prompt.question;
-        const creation = present(type.creation(), "the type's creation");
-        const made = await createObject(actions, creation, element, titled(creation, title));
+        const made = await actions.create(creation, element, creation.titleValues(title));
         if (made === undefined) {
             return;
         }
 
         // pick what it created
         const { reference, row } = made;
+        const type = present(creation.call, "the creation's call").object;
         properties.onPick(Choice.object(reference, type.appearance(row, context(), locale())));
     };
 
@@ -796,14 +796,14 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
                     )}
                 </ObjectPickerItems>
                 <Show when={creating()}>
-                    {(type) => (
+                    {(creation) => (
                         <ObjectPickerCreate
-                            type={type()}
+                            type={present(creation().call, "the creation's call").object}
                             onCreate={(title) => {
-                                void create(type(), title).catch((error: unknown) => {
-                                    const creation = present(type().creation(), "the creation");
-                                    actions.fail(ActionRegistry.change(creation, {}, null), error);
-                                });
+                                const change = ActionRegistry.change(creation(), {}, null);
+                                void create(creation(), title).catch((error: unknown) =>
+                                    actions.fail(change, error),
+                                );
                             }}
                         />
                     )}
@@ -1185,12 +1185,7 @@ function ActionForm(properties: {
                 }
 
                 // create the first parent, then answer with it
-                const made = await createObject(
-                    actions,
-                    first.creation,
-                    question.element,
-                    first.values,
-                );
+                const made = await actions.create(first.creation, question.element, first.values);
                 const { reference } = present(made, "the first parent");
                 finish({ ...values, [parentInput.name]: reference });
             });
@@ -2161,22 +2156,11 @@ function ActionMenuPick(properties: {
     );
 
     // create an object of the input's one type by its title
-    const creating = createMemo(() => {
-        const types =
-            input.type.kind === "object"
-                ? actions.objectTypes(action, input, element, properties.given)
-                : "any";
-        const client = actions.clientOf(action, input, element);
-
-        return types === "any" || client === undefined
-            ? undefined
-            : creationType(types.map((each) => client.$type(each)));
-    });
-    const create = async (type: ObjectType, title: string): Promise<JsonValue | undefined> => {
+    const creating = createMemo(() => actions.creation(action, input, element, properties.given));
+    const create = async (creation: Action, title: string): Promise<JsonValue | undefined> => {
         // create it with any text as its title
-        const creation = present(type.creation(), "the type's creation");
         try {
-            const made = await createObject(actions, creation, element, titled(creation, title));
+            const made = await actions.create(creation, element, creation.titleValues(title));
             setCreated((count) => count + 1);
 
             return made?.reference;
@@ -2198,10 +2182,10 @@ function ActionMenuPick(properties: {
 
     return (
         <Show when={creating()} fallback={pick()}>
-            {(type) => (
+            {(creation) => (
                 <MenuChoiceCreate
-                    title={locale().render(present(type().creation(), "the creation").title)}
-                    onCreate={(title) => create(type(), title)}
+                    title={locale().render(creation().title)}
+                    onCreate={(title) => create(creation(), title)}
                 >
                     {pick()}
                 </MenuChoiceCreate>
@@ -2337,40 +2321,4 @@ function searchTitle(prompt: Prompt, input: ActionInput, localization: Localizat
     return action.call?.isCreation === true
         ? input.title(localization)
         : localization.render(action.title);
-}
-
-/** Read the one object type a picker offers, where it creates objects by their title. */
-function creationType(types: readonly ObjectType[]): ObjectType | undefined {
-    // take the one type, with a creation and a title field
-    const [only] = types.length === 1 ? types : [];
-
-    return only?.creation()?.call?.title === undefined ? undefined : only;
-}
-
-/** Run a creation, answering the object it made with its row, none once canceled. */
-async function createObject(
-    actions: ActionRegistry,
-    creation: Action,
-    element: Element | null,
-    values: JsonObject,
-): Promise<{ readonly reference: ObjectReference; readonly row: JsonObject } | undefined> {
-    // run it
-    const results = await actions.run(creation, element, values);
-    const [created] = results ?? [];
-    if (created === undefined) {
-        return undefined;
-    }
-
-    // read what it made
-    const row = KEPT_VALUES.parse(created);
-    const [reference] = present(creation.call, "the creation's call").created([row]);
-
-    return { reference: present(reference, "the created object"), row };
-}
-
-/** Give a creation a text as its title, nothing without text. */
-function titled(creation: Action, title: string): JsonObject {
-    const field = present(creation.call?.title, "the creation's title input");
-
-    return title === "" ? {} : { [field]: title };
 }

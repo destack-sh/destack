@@ -4,6 +4,7 @@ import { Icon, IconFillContext } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
 import { present } from "@destack/schema";
 import {
+    createDeferred,
     createSignal,
     For,
     type JSX,
@@ -97,6 +98,9 @@ export function ActionButton<Inputs extends ActionInputs>(
         given: properties.given,
         isFollowed: false,
     }));
+
+    // keep the last decision while the next one comes
+    const isPermitted = createDeferred(own.isPermitted, { loadingValue: undefined });
     const isDisabled = () =>
         properties.disabled === true || (button() !== undefined && !own.isEnabled());
     const pressed = () => {
@@ -147,8 +151,8 @@ export function ActionButton<Inputs extends ActionInputs>(
             }
             aria-disabled={isDisabled() ? "true" : undefined}
             xstyle={[
-                own.isPermitted() === undefined && styles.unknown,
-                own.isPermitted() === false && styles.refused,
+                isPermitted() === undefined && styles.unknown,
+                isPermitted() === false && styles.refused,
                 properties.xstyle,
             ]}
             onClick={run}

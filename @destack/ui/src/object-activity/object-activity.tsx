@@ -210,18 +210,18 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
                         </ActivityTimeline>
                     </ObjectActivityProvider>
                 </Activity>
-            </AsyncBoundary>
 
-            {/* Comment field, while the object takes comments */}
-            <Show when={activity.isCommentable()}>
-                <ActivityComposer onComment={activity.send}>
-                    <ObjectMentionMenu
-                        object={properties.object}
-                        scope={properties.row.scope}
-                        id={properties.row.id}
-                    />
-                </ActivityComposer>
-            </Show>
+                {/* Comment field */}
+                <Show when={activity.isCommentable()}>
+                    <ActivityComposer onComment={activity.send}>
+                        <ObjectMentionMenu
+                            object={properties.object}
+                            scope={properties.row.scope}
+                            id={properties.row.id}
+                        />
+                    </ActivityComposer>
+                </Show>
+            </AsyncBoundary>
         </>
     );
 }

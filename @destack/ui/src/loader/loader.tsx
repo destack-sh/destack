@@ -5,9 +5,6 @@ import { OverlayContext } from "../layer/overlay.tsx";
 import { Spinner } from "../spinner/index.ts";
 import { loading } from "./loader.stylex.ts";
 
-/** The wait before a loading state shows in milliseconds, as the styles' `loading.delay`. */
-export const LOADING_DELAY = 300;
-
 /** The loading indicator as it appears, from nothing. */
 const appear = style.keyframes({
     from: { opacity: 0 },

@@ -1,8 +1,8 @@
 import type { CollectionRecord, SourceType } from "@destack/bridge/declare";
 import { source } from "@destack/bridge/object";
 import { principal } from "@destack/access";
-import { argument, type Message, t } from "@destack/locale";
-import type { Action, CallInput, MethodMessage, ObjectType } from "@destack/object";
+import { argument, t } from "@destack/locale";
+import type { CallInput, MethodMessage, ObjectType } from "@destack/object";
 import type { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -51,8 +51,8 @@ const styles = style.create({
 export interface ConnectionChoice {
     /** The collection of its records. */
     readonly collection: DeclarationReference;
-    /** The loan of the account. */
-    readonly loan: ObjectReference;
+    /** The loan of the account, absent for a public address. */
+    readonly loan?: ObjectReference;
     /** The address of its records. */
     readonly address: string;
     /** The values that the object starts with. */
@@ -67,6 +67,12 @@ interface ConnectionDialogState {
     readonly isChosen: (choice: ConnectionChoice) => boolean;
     /** Tick a choice, or take the tick away. */
     readonly choose: (choice: ConnectionChoice, isChosen: boolean) => void;
+    /** Read the values that an object of a record starts with. */
+    readonly valuesOf: (record: Pick<CollectionRecord, "key" | "values">) => JsonObject;
+    /** Follow a choice at once, and close the dialog. */
+    readonly add: (choice: ConnectionChoice) => Promise<void>;
+    /** Report whether the dialog adds something. */
+    readonly isAdding: () => boolean;
     /** Report an error that the person cannot solve. */
     readonly report: (error: unknown) => void;
 }
@@ -84,12 +90,8 @@ export function useConnectionDialog(): ConnectionDialogState {
     return dialog;
 }
 
-/** Render the dialog that follows objects at a provider, opened by an action. */
+/** Render the dialog that follows objects at a provider, opened by the action of its source. */
 export function ConnectionDialog<Object extends ObjectType>(properties: {
-    /** The action that opens it, such as the creation of the object. */
-    readonly action: Action;
-    /** The title of the dialog and of what opens it, such as "Connect a mailbox". */
-    readonly title: Message;
     /** The app's source declaration. */
     readonly definition: SourceType<Object>;
     /** Read the values that the record leaves out, such as a name. */
@@ -103,8 +105,8 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
     const locale = useLocale();
     const actions = useActions();
     const { storage } = useEnvironment();
-    const [action, definition] = untrack(() => [properties.action, properties.definition] as const);
-    const { object } = definition;
+    const definition = untrack(() => properties.definition);
+    const { action, object } = definition;
     const isShareable = object.fields["access"] !== undefined;
     const [isOpen, setOpen] = createSignal(false);
     const [chosen, setChosen] = createSignal<ReadonlyMap<string, ConnectionChoice>>(new Map());
@@ -118,14 +120,13 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
 
         return await Promise.resolve(undefined);
     };
-    const form = { action, title: untrack(() => properties.title) };
     onCleanup(
         action.call === undefined
             ? actions.handle(action, { run: open })
-            : actions.prompt(prompt, form),
+            : actions.prompt(prompt, action),
     );
     onSettled(() => {
-        if (ConnectionReturn.take(storage.session, definition)) {
+        if (ConnectionReturn.take(storage.session, definition.reference)) {
             open();
         }
     });
@@ -148,26 +149,29 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
             return next;
         });
 
+    // fill a private object from the source and the app
+    const valuesOf = ({ key, values }: Pick<CollectionRecord, "key" | "values">) =>
+        schema.jsonObject().parse(
+            JsonValue.of({
+                ...mapped(definition, values),
+                ...(isShareable ? { access: "private" } : {}),
+                ...properties.values?.({ key, values }),
+            }),
+        );
+
     // follow each choice in its object
     const client = useClient({ source });
-    const add = async () => {
+    const add = async (choices: readonly ConnectionChoice[]) => {
         setAdding(true);
         try {
-            const choices = [...chosen().values()];
             await client.$mutation({ key: action.name, message }, async (mutation) => {
                 for (const { collection, loan, address, values } of choices) {
-                    const own = properties.values?.({ key: address, values }) ?? {};
-                    const input = JsonValue.of({
-                        ...mapped(definition, values),
-                        ...(isShareable ? { access: "private" } : {}),
-                        ...own,
-                    });
                     await mutation.collection(source).add({
                         definition: definition.reference,
                         collection,
                         address,
-                        loan,
-                        values: schema.jsonObject().parse(input),
+                        ...(loan === undefined ? {} : { loan }),
+                        values: valuesOf({ key: address, values }),
                     });
                 }
             });
@@ -183,7 +187,7 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
         <Dialog open={isOpen()} onOpenChange={(isNext) => isAdding() || setOpen(isNext)}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{locale().render(properties.title)}</DialogTitle>
+                    <DialogTitle>{locale().render(action.title)}</DialogTitle>
                 </DialogHeader>
                 <div {...style.attrs(styles.body)}>
                     <ConnectionDialogContext
@@ -191,6 +195,9 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
                             definition,
                             isChosen: (choice) => chosen().has(keyOf(choice)),
                             choose,
+                            valuesOf,
+                            add: async (choice) => await add([choice]),
+                            isAdding,
                             report,
                         }}
                     >
@@ -212,7 +219,11 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
                         {locale().render(t.context("action")`Cancel`)}
                     </Button>
                     <Show when={chosen().size > 0}>
-                        <Button type="button" loading={isAdding()} onClick={() => void add()}>
+                        <Button
+                            type="button"
+                            loading={isAdding()}
+                            onClick={() => void add([...chosen().values()])}
+                        >
                             {locale().render(t.context("action")`Add ${argument("type")}`, {
                                 type: object.amount(chosen().size),
                             })}
@@ -250,7 +261,7 @@ function ConnectionAudience(): JSX.Element {
 
 /** Key a choice by its account and address. */
 function keyOf({ loan, address }: ConnectionChoice): string {
-    return JSON.stringify([loan.id, address]);
+    return JSON.stringify([loan?.id ?? null, address]);
 }
 
 /** Pick the values that the source fills. */

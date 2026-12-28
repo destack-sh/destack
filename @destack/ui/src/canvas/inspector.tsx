@@ -1,5 +1,4 @@
 import { type JSX } from "@destack/view";
-import { relay } from "@destack/view/frame";
 import { ActionButton, ActionChoiceButtons } from "../action/index.ts";
 import { InspectorActions } from "../inspector/index.ts";
 import {
@@ -11,36 +10,6 @@ import {
     tidyShapes,
     ungroupShapes,
 } from "./action.ts";
-
-/** The shapes a canvas's actions in an inspector run on. */
-export interface CanvasActionsProperties {
-    /** How many shapes the person selected. */
-    readonly count: number;
-    /** Whether a group is among them. */
-    readonly isGrouped: boolean;
-    /** The inspector's groups, whose buttons run on the canvas beside the panel. */
-    readonly children: JSX.Element;
-}
-
-/** Run the actions of the buttons inside on the canvas beside the panel. */
-export function CanvasActions(properties: CanvasActionsProperties): JSX.Element {
-    // run each where enough shapes are selected
-    const relays = [
-        relay(alignShapes, () => properties.count > 1),
-        relay(distributeShapes, () => properties.count > 2),
-        relay(tidyShapes, () => properties.count > 1),
-        relay(groupShapes, () => properties.count > 1),
-        relay(ungroupShapes, () => properties.isGrouped),
-        relay(arrangeShapes),
-        relay(flipShapes),
-    ];
-
-    return (
-        <div data-slot="canvas-actions" ref={relays}>
-            {properties.children}
-        </div>
-    );
-}
 
 /** Render the buttons aligning the selected shapes, by their sides and by their tops. */
 export function CanvasAlignActions(): JSX.Element {

@@ -484,6 +484,7 @@ test("fold actions without keys", async () => {
             follow: () => ({ choices: () => [], values: () => [], shortcut: () => null }),
             run: () => undefined,
             preview: () => undefined,
+            create: async () => await Promise.resolve(undefined),
             command: async () => await Promise.resolve(""),
         };
 
@@ -556,7 +557,12 @@ test("list a bar's keyed action, main properties and another choice, then archiv
                     ? { kind: "run" }
                     : action === stamp
                       ? { kind: "enter", input: picked.describe() }
-                      : { kind: "pick", input: picked.describe(), isRepeated: false },
+                      : {
+                            kind: "pick",
+                            input: picked.describe(),
+                            isRepeated: false,
+                            creation: null,
+                        },
         };
     });
 

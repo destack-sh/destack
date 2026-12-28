@@ -1,5 +1,5 @@
 import type { Message } from "@destack/locale";
-import { AsyncBoundary } from "../boundary/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { type Action, ObjectRow, type ObjectType, TITLE_LINE } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { isSameList, present, schema } from "@destack/schema";
@@ -7,6 +7,7 @@ import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { color, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
+    Boundary,
     createEffect,
     createMemo,
     createSignal,
@@ -133,9 +134,9 @@ export function PanelOutline(properties: PanelOutlineProperties): JSX.Element {
     return (
         <For each={[open()].filter((each) => each !== undefined)} keyed={(each) => each.id}>
             {(object) => (
-                <AsyncBoundary fallback={null} ungranted="show">
+                <Boundary ungranted="show" fallback={BoundaryFailure}>
                     <Outline {...properties} object={object()} />
-                </AsyncBoundary>
+                </Boundary>
             )}
         </For>
     );

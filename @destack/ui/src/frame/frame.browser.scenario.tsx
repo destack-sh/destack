@@ -1,7 +1,6 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { present } from "@destack/schema";
 import {
     createSignal,
     handle,
@@ -12,8 +11,8 @@ import {
     ViewContent,
 } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
-import { useShell } from "@destack/view/frame";
 import { viewInteraction } from "@destack/view/scenario";
+import { ActionButton, duplicateItems } from "../action/index.ts";
 import { PanelContent } from "../panel/index.ts";
 import { Button } from "../button/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
@@ -44,15 +43,12 @@ function Groceries() {
 
 /** The notes' lists, as their start panel, with a button adding an item to the list beside it. */
 function Lists() {
-    const shell = present(useShell(), "the shell around the panel");
-
     return (
         <PanelContent>
             <p>Groceries</p>
             <p>Reading list</p>
-            <button type="button" onClick={() => shell.run(addItem.reference, {})}>
-                Add tea
-            </button>
+            <ActionButton action={addItem} />
+            <ActionButton action={duplicateItems} />
             <Popover>
                 <PopoverTrigger>Sort</PopoverTrigger>
                 <PopoverContent>By name</PopoverContent>
@@ -87,6 +83,12 @@ const notes = defineView({
 /** The notes' root, its route and panel loaded. */
 await notes.preload();
 
+/** The panel's button adding an item. */
+const ADD = { role: "button", name: "Add", within: { frame: "Navigation" } } as const;
+
+/** The panel's button duplicating objects. */
+const DUPLICATE = { role: "button", name: "Duplicate", within: { frame: "Navigation" } } as const;
+
 /** An app's frame outside a shell, its start panel beside its route, the inspector folded. */
 export const frameNotes = defineScenario({
     of: notes,
@@ -98,11 +100,12 @@ export const frameNotes = defineScenario({
         { count: { text: "Milk, bread, apples" }, is: 1 },
         { count: { role: "button", name: "Toggle sidebar" }, is: 1 },
         { count: { text: "Reading list", within: { frame: "Navigation" } }, is: 1 },
+        { state: "disabled", of: ADD, is: true },
         { visible: { css: "[title=Inspector]" }, is: false },
     ],
 });
 
-/** Add an item from the panel to the list the person was on last. */
+/** Add an item from the panel. */
 export const frameRun = defineScenario({
     of: notes,
     interaction: viewInteraction,
@@ -110,9 +113,15 @@ export const frameRun = defineScenario({
     layout: "fullscreen",
     render: () => <ViewContent view={notes} />,
     when: [
-        { click: { role: "button", name: "Milk, bread, apples" } },
         {
-            click: { role: "button", name: "Add tea", within: { frame: "Navigation" } },
+            click: { role: "button", name: "Milk, bread, apples" },
+            then: [
+                { state: "disabled", of: ADD, is: false },
+                { state: "disabled", of: DUPLICATE, is: true },
+            ],
+        },
+        {
+            click: ADD,
             then: [{ count: { role: "button", name: "Milk, bread, apples, tea" }, is: 1 }],
         },
     ],

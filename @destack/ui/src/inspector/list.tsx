@@ -1,12 +1,11 @@
 import type { JsonCondition } from "@destack/db";
-import { AsyncBoundary } from "../boundary/index.ts";
-import { t } from "@destack/locale";
+import { BoundaryFailure } from "../boundary/index.ts";
 import type { Layout, ObjectType, QueryPhase, QuickFilter } from "@destack/object";
 import { isSameList, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
-import { space, stroke } from "@destack/theme/tokens.stylex";
 import {
+    Boundary,
     type Accessor,
     createContext,
     createDeferred,
@@ -18,9 +17,9 @@ import {
     type LocationList,
     Show,
     useClient,
+    useEmptyPanel,
     useContext,
     useLocationState,
-    useLocale,
     useLocation,
     useObjectType,
     useQuery,
@@ -29,41 +28,18 @@ import {
 } from "@destack/view";
 import { Facet, FacetQuickFilter } from "../facet/index.ts";
 import { useFrame } from "../frame/context.ts";
+import { CollectionBuilder } from "../collection/index.ts";
 import { contentOr } from "../render/index.ts";
 import { ItemGroup } from "../item/index.ts";
 import { ObjectFilter, useObjectFilter } from "../object-filter/index.ts";
-import {
-    ObjectLayoutOptions,
-    ObjectLayoutOptionsChanges,
-    ObjectLayoutOptionsDisplay,
-    ObjectLayoutOptionsGrouping,
-    ObjectLayoutOptionsOrdering,
-} from "../object-layout-options/index.ts";
-import {
-    ObjectProperties,
-    ObjectPropertiesHeader,
-    ObjectPropertiesTitle,
-} from "../object-properties/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
-import { Inspector } from "./inspector.tsx";
+import { Inspector, InspectorEmpty } from "./inspector.tsx";
 
 /** The styles of a list's inspector. */
 const styles = style.create({
     quick: {
         // take no room without a filter
         display: { default: null, ":empty": "none" },
-        // line the icons up with the headings, the rows' padding outside it
-        marginInline: `calc(-1 * (${space[4]} + ${stroke.border}))`,
-    },
-    // line the changes up with the rows, their own padding outside it
-    changes: {
-        display: { default: null, ":empty": "none" },
-        marginInline: `calc(-1 * ${space[4]})`,
-    },
-    options: {
-        display: "flex",
-        flexDirection: "column",
-        gap: space[1],
     },
 });
 
@@ -81,6 +57,8 @@ export class InspectorListState {
     readonly phase: Accessor<QueryPhase | undefined>;
     /** How many objects the filter leaves. */
     readonly count: Accessor<number>;
+    /** Whether each part shows, a part being a quick filter or a facet. */
+    readonly #parts = new CollectionBuilder<Accessor<boolean>>();
 
     /** Follow the list of a type in the page around. */
     constructor(object: ObjectType, list: Accessor<LocationList>) {
@@ -110,6 +88,16 @@ export class InspectorListState {
         this.count = createDeferred(() => totals().count());
     }
 
+    /** Add a part until its component unmounts. */
+    add(isShown: Accessor<boolean>): void {
+        this.#parts.add(isShown);
+    }
+
+    /** Report whether no part shows. */
+    isEmpty(): boolean {
+        return this.#parts.items().every((isShown) => !isShown());
+    }
+
     /** Read the part of a query that finds the list's objects under some conditions. */
     where(...conditions: readonly JsonCondition[]) {
         const phase = this.phase();
@@ -129,7 +117,7 @@ export function useInspectorList(): InspectorListState {
     return present(useContext(InspectorListContext), "an inspector's list around");
 }
 
-/** Render the list the page around shows, by default its counts and options. */
+/** Render the list the page around shows, by default its counts. */
 export function InspectorList(properties: {
     /** The parts. */
     readonly children?: JSX.Element;
@@ -169,7 +157,7 @@ export function InspectorList(properties: {
                                         <Inspector>
                                             <InspectorListQuickFilters />
                                             <InspectorListFacets />
-                                            <InspectorListOptions />
+                                            <InspectorListEmpty />
                                         </Inspector>
                                     ))}
                                 </InspectorListRoot>
@@ -209,6 +197,27 @@ function InspectorListRoot(properties: {
     );
 }
 
+/** Render an inspector without a selection, filter or facet. */
+export function InspectorListEmpty(): JSX.Element {
+    return (
+        <Boundary ungranted="ask" fallback={() => null}>
+            <InspectorListNone />
+        </Boundary>
+    );
+}
+
+/** Render the words of an empty list, telling the shell whether it is. */
+function InspectorListNone(): JSX.Element {
+    const state = useInspectorList();
+    useEmptyPanel(() => state.isEmpty());
+
+    return (
+        <Show when={state.isEmpty()}>
+            <InspectorEmpty />
+        </Show>
+    );
+}
+
 /** Render the type's quick filters that find some of the list's objects. */
 export function InspectorListQuickFilters(): JSX.Element {
     const { object } = useInspectorList();
@@ -217,9 +226,9 @@ export function InspectorListQuickFilters(): JSX.Element {
         <ItemGroup xstyle={styles.quick}>
             <For each={object.quickFilters()}>
                 {(quick) => (
-                    <AsyncBoundary fallback={null}>
+                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
                         <InspectorListQuickFilter filter={quick} />
-                    </AsyncBoundary>
+                    </Boundary>
                 )}
             </For>
         </ItemGroup>
@@ -251,10 +260,11 @@ function InspectorListQuickFilter(properties: {
     const all = () => (isPicked() ? beside() : state.count());
 
     // leave out one that finds nothing or everything, unless the filter has it
-    const isTelling = () => isPicked() || (found() > 0 && found() < all());
+    const isShown = () => isPicked() || (found() > 0 && found() < all());
+    state.add(isShown);
 
     return (
-        <Show when={isTelling()}>
+        <Show when={isShown()}>
             <FacetQuickFilter filter={properties.filter} count={found()} total={all()} />
         </Show>
     );
@@ -289,9 +299,9 @@ export function InspectorListFacets(): JSX.Element {
     return (
         <For each={counted()}>
             {(name) => (
-                <AsyncBoundary fallback={<SkeletonText lines={3} />}>
+                <Boundary ungranted="ask" fallback={BoundaryFailure}>
                     <InspectorListFacet name={name} />
-                </AsyncBoundary>
+                </Boundary>
             )}
         </For>
     );
@@ -315,41 +325,12 @@ function InspectorListFacet(properties: {
     );
 
     // leave out a field whose value all the objects share
+    const isShown = () => facet().values.length > 1;
+    state.add(isShown);
+
     return (
-        <Show when={facet().values.length > 1}>
+        <Show when={isShown()}>
             <Facet facet={facet()} />
-        </Show>
-    );
-}
-
-/** Render how the list shows, groups and orders its objects, which a phase fixes. */
-export function InspectorListOptions(): JSX.Element {
-    const state = useInspectorList();
-    const locale = useLocale();
-
-    return (
-        <Show when={state.phase() === undefined}>
-            <ObjectLayoutOptions
-                object={state.object}
-                layout={state.layout()}
-                onLayoutChange={(next) => state.catalog.arrange(next)}
-            >
-                <ObjectProperties>
-                    <ObjectPropertiesHeader>
-                        <ObjectPropertiesTitle>
-                            {locale().render(t.context("title")`Display`)}
-                        </ObjectPropertiesTitle>
-                    </ObjectPropertiesHeader>
-                    <div {...style.attrs(styles.options)}>
-                        <ObjectLayoutOptionsDisplay />
-                        <ObjectLayoutOptionsGrouping />
-                        <ObjectLayoutOptionsOrdering />
-                        <div {...style.attrs(styles.changes)}>
-                            <ObjectLayoutOptionsChanges catalog={state.catalog} />
-                        </div>
-                    </div>
-                </ObjectProperties>
-            </ObjectLayoutOptions>
         </Show>
     );
 }

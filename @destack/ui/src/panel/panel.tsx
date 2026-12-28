@@ -12,9 +12,11 @@ import { bands, bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
     createContext,
+    createDeferred,
     createSignal,
     createUniqueId,
     type JSX,
+    LOADING_DELAY,
     merge,
     omit,
     onSettled,
@@ -45,7 +47,7 @@ import {
     type Render,
     renderElement,
 } from "../render/index.ts";
-import { Skeleton, SkeletonText } from "../skeleton/index.ts";
+import { Skeleton } from "../skeleton/index.ts";
 import { entryMarker, subEntryMarker } from "./marker.stylex.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 
@@ -98,10 +100,6 @@ const styles = style.create({
         gap: space[2],
         minHeight: 0,
         overflow: "auto",
-    },
-    // set the lines of loading groups in from the panel's edges
-    lines: {
-        padding: space[4],
     },
     input: {
         width: "100%",
@@ -322,7 +320,7 @@ export function PanelFooter(
 export function PanelContent(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderElement("div", "panel-content", bounded(properties, styles.lines), styles.content);
+    return renderElement("div", "panel-content", bounded(properties), styles.content);
 }
 
 /** Render a search or filter field of a panel, an input sized to it. */
@@ -570,6 +568,9 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
               };
     });
 
+    // keep the last decision while the next one comes
+    const isPermitted = createDeferred(own.isPermitted, { loadingValue: undefined });
+
     // read its title and the keys that run it
     const title = () => actions.title(properties.action, locale(), properties.given);
     const keys = () => actions.shortcut(properties.action, properties.given);
@@ -588,8 +589,8 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
                         }
                         aria-disabled={own.isEnabled() ? undefined : "true"}
                         xstyle={[
-                            own.isPermitted() === undefined && styles.menuUnknown,
-                            own.isPermitted() === false && styles.menuHidden,
+                            isPermitted() === undefined && styles.menuUnknown,
+                            isPermitted() === false && styles.menuHidden,
                         ]}
                         onClick={() => own.isEnabled() && own.start()}
                     >
@@ -713,21 +714,10 @@ export type PanelMenuSubButtonProperties = ComponentProperties<typeof PanelMenuS
 /** Load a part's children, and catch their failure, inside the part. */
 function bounded(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
-    lines?: style.Styles,
 ): PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>> {
     return merge(properties, {
         get children() {
-            return (
-                <AsyncBoundary
-                    fallback={
-                        <div {...style.attrs(lines)}>
-                            <SkeletonText lines={3} />
-                        </div>
-                    }
-                >
-                    {properties.children}
-                </AsyncBoundary>
-            );
+            return <AsyncBoundary delay={LOADING_DELAY}>{properties.children}</AsyncBoundary>;
         },
     });
 }

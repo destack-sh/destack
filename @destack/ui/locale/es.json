@@ -777,6 +777,11 @@
             "locations": ["src/avatar/avatar.tsx", "src/cropper/cropper.tsx"],
             "translation": "Círculo"
         },
+        "1bbmwc6hmqlom": {
+            "source": "Cannot read what you can add.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "No se puede leer lo que puedes añadir."
+        },
         "1bc7oi9fuupl": {
             "source": "order",
             "context": "label",
@@ -916,12 +921,6 @@
             "source": "Refuses changes where the text cannot change now, as its field does when absent.",
             "locations": ["src/editable/editable.tsx"],
             "translation": "Rechaza los cambios cuando el texto no puede cambiar ahora; sin indicarlo, como su campo."
-        },
-        "1d4046ddwn8t7": {
-            "source": "Display",
-            "context": "title",
-            "locations": ["src/inspector/list.tsx"],
-            "translation": "Visualización"
         },
         "1d8ljxsvngbdh": {
             "source": "Picked up {$p0}, {$p1}.",
@@ -1969,6 +1968,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/connection/accounts.tsx",
                 "src/frame/frame.browser.scenario.tsx",
                 "src/value-field/list.tsx",
                 "src/value-field/tags.tsx"
@@ -3376,6 +3376,12 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "oscuro"
         },
+        "2auvtmva36nvo": {
+            "source": "Inspector",
+            "context": "title",
+            "locations": ["src/inspector/panel.browser.scenario.tsx"],
+            "translation": "Inspector"
+        },
         "2aypf0pi8xcm4": {
             "source": "Block end",
             "context": "option",
@@ -3927,6 +3933,7 @@
                 "src/history/history.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
+                "src/inspector/panel.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
@@ -6231,6 +6238,7 @@
             "source": [".input {$count :number}", ".match $count", "one {{chore}}", "* {{chores}}"],
             "locations": [
                 "src/inspector/list.browser.scenario.tsx",
+                "src/inspector/panel.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx"
             ],
             "translation": ".input {$count :number} .match $count one {{tarea}} * {{tareas}}"
@@ -6527,6 +6535,11 @@
             "locations": ["src/value-field/keybindings.tsx"],
             "translation": "Buscar por teclas"
         },
+        "3i30u2gzl4al": {
+            "source": "Enter a link that starts with https://.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Escribe un enlace que empiece por https://."
+        },
         "3i327ebyp8rql": {
             "source": "Kind",
             "context": "label",
@@ -6747,7 +6760,7 @@
         },
         "3k9z3yrrdpsqp": {
             "source": "Your browser blocked the window.",
-            "locations": ["src/connection/accounts.tsx", "src/connection/source.tsx"],
+            "locations": ["src/connection/request.ts"],
             "translation": "Tu navegador bloqueó la ventana."
         },
         "3kd5ueym4eodu": {
@@ -7690,6 +7703,12 @@
             "locations": ["src/connection/details.tsx"],
             "translation": "No se ha guardado en {$provider}. Destack no puede leerlo allí."
         },
+        "4rxkbjh9dl26": {
+            "source": "Adding…",
+            "context": "label",
+            "locations": ["src/connection/request.ts"],
+            "translation": "Añadiendo…"
+        },
         "4xlfe06k09jq": {
             "source": "A problem that needs attention soon.",
             "locations": ["src/alert/alert.tsx"],
@@ -7732,6 +7751,11 @@
             "source": "Refuses presses where the setting cannot change now, as its field does when absent.",
             "locations": ["src/switch/switch.tsx"],
             "translation": "Rechaza las pulsaciones cuando el ajuste no puede cambiar ahora; sin indicarlo, como su campo."
+        },
+        "5bv43ekxpa6p": {
+            "source": "This cannot be added now.",
+            "locations": ["src/connection/request.ts"],
+            "translation": "Esto no se puede añadir ahora."
         },
         "5eo1lfpc4kli": {
             "source": "Nearest",
@@ -8975,6 +8999,7 @@
             "context": "title",
             "locations": [
                 "src/inspector/list.browser.scenario.tsx",
+                "src/inspector/panel.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx"
             ],
             "translation": "Tareas"
@@ -9503,7 +9528,7 @@
         },
         "t1p580yqdx7e": {
             "source": "Continue in the other window.",
-            "locations": ["src/connection/accounts.tsx"],
+            "locations": ["src/connection/request.ts"],
             "translation": "Continúa en la otra ventana."
         },
         "t4kwv6enmo92": {

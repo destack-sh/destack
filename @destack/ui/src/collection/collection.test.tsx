@@ -5,8 +5,10 @@ import {
     createRoot,
     createSignal,
     flush,
+    type JSX,
     Loading,
     Show,
+    untrack,
 } from "@destack/view";
 import { render, wait } from "@destack/view/test";
 import { Collection, CollectionBuilder, type CollectionSection } from "./collection.ts";
@@ -389,4 +391,66 @@ test("keep updating when a mounted item's owner disposes inside the same flush",
     await Promise.resolve();
 
     expect(builder.items()).toEqual(["second"]);
+});
+
+/** A list item of a test collection. */
+interface Entry {
+    /** The name. */
+    readonly name: string;
+    /** Read the element, none before it mounts. */
+    readonly element: () => HTMLElement | undefined;
+}
+
+/** Render a list item that joins a collection. */
+function EntryItem(properties: {
+    /** The collection. */
+    readonly entries: CollectionBuilder<Entry>;
+    /** The name. */
+    readonly name: string;
+}): JSX.Element {
+    let element: HTMLElement | undefined;
+    const { entries, name } = untrack(() => ({ ...properties }));
+    entries.add({ name, element: () => element });
+
+    return <li ref={(created) => (element = created)}>{name}</li>;
+}
+
+test("order items of a loading boundary", async () => {
+    // mount the last item before the first
+    const loaded = Promise.withResolvers<string>();
+    const noted = Promise.withResolvers<string>();
+    const entries = rooted(() => new CollectionBuilder<Entry>((entry) => entry.element()));
+    function List(): JSX.Element {
+        const name = createMemo(() => loaded.promise);
+        const note = createMemo(() => noted.promise);
+        const last = <EntryItem entries={entries} name="last" />;
+
+        return (
+            <ol>
+                <Show when={name()}>
+                    {(first) => <EntryItem entries={entries} name={first()} />}
+                </Show>
+                {last}
+                <li>{note()}</li>
+            </ol>
+        );
+    }
+    const { container } = render(() => (
+        <Loading fallback={null}>
+            <List />
+        </Loading>
+    ));
+    const orders = [entries.items().map((entry) => entry.name)];
+
+    // mount the first, then show both
+    loaded.resolve("first");
+    await wait(0);
+    noted.resolve("note");
+    await wait(0);
+    orders.push(entries.items().map((entry) => entry.name));
+
+    expect({ text: container.textContent, orders }).toEqual({
+        text: "firstlastnote",
+        orders: [["last"], ["first", "last"]],
+    });
 });

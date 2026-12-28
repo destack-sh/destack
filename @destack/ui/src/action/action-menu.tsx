@@ -57,6 +57,7 @@ import {
     Menu,
     MenuCheckboxItem,
     MenuEntryKeys,
+    MenuChoiceCreate,
     MenuPick,
     MenuContent,
     MenuEmpty,
@@ -863,6 +864,15 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
 
         return current.kind === "pick" ? current : undefined;
     };
+    const choices = (pick: NonNullable<ReturnType<typeof picked>>) => (
+        <MenuPick
+            title={ActionInput.from(pick.input).title(locale())}
+            input={followed}
+            isRepeated={pick.isRepeated}
+            run={run}
+            preview={preview}
+        />
+    );
     const entered = createMemo(() => {
         const current = properties.entry.state;
 
@@ -878,13 +888,18 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
         >
             <Match when={picked()}>
                 {(pick) => (
-                    <MenuPick
-                        title={ActionInput.from(pick().input).title(locale())}
-                        input={followed}
-                        isRepeated={pick().isRepeated}
-                        run={run}
-                        preview={preview}
-                    />
+                    <Show when={pick().creation} fallback={choices(pick())}>
+                        {(creation) => (
+                            <MenuChoiceCreate
+                                title={creation()}
+                                onCreate={(title) =>
+                                    properties.source.create(properties.entry, title)
+                                }
+                            >
+                                {choices(pick())}
+                            </MenuChoiceCreate>
+                        )}
+                    </Show>
                 )}
             </Match>
             <Match when={entered()}>

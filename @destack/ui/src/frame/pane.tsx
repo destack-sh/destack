@@ -1,15 +1,13 @@
 import { Failure } from "@destack/error";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
 import { back, createEffect, type JSX, Show, useOutdated } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { ViewError } from "@destack/view/error";
 import { FrameElement, type FrameElementProperties, useFrames } from "@destack/view/frame";
 import { createBack } from "../layer/index.ts";
 import { Loader } from "../loader/index.ts";
-import { bands, bar } from "../shell/bands.stylex.ts";
+import { bands } from "../shell/bands.stylex.ts";
 import { useShellMaybe } from "../shell/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
 import { PageErrored, PageWaiting, ViewErrored } from "../view-state/index.ts";
 import { FrameActionMenu } from "./menu.tsx";
 
@@ -23,11 +21,6 @@ const styles = style.create({
     },
     layer: {
         gridArea: "1 / 1",
-    },
-    // start the lines where the app's bar starts
-    skeleton: {
-        paddingBlock: space[4],
-        paddingInline: bar.inset,
     },
 });
 
@@ -118,16 +111,7 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             {/* Frame */}
             <FrameElement {...properties} xstyle={styles.layer} />
 
-            {/* Lines while a panel loads, as the tab's content has the one indicator */}
-            <Show
-                when={(isLoading() || isWaiting()) && properties.panel !== undefined && !isBeside()}
-            >
-                <div {...style.attrs(styles.layer, styles.skeleton)}>
-                    <SkeletonText lines={3} />
-                </div>
-            </Show>
-
-            {/* Loading indicator of the content */}
+            {/* Loading indicator of the app, over its page alone */}
             <Show when={isLoading() && properties.panel === undefined}>
                 <Loader xstyle={styles.layer} />
             </Show>

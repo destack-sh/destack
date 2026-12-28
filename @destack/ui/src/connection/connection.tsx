@@ -137,7 +137,7 @@ export function ConnectionTitle(): JSX.Element {
 
 /** The properties of a connection's description. */
 export interface ConnectionDescriptionProperties {
-    /** What uses the account, the apps with a loan by default. */
+    /** What uses the account, the apps with a loan by default, null for the provider alone. */
     readonly children?: JSX.Element;
 }
 
@@ -150,12 +150,13 @@ export function ConnectionDescription(properties: ConnectionDescriptionPropertie
         connections.connection.progress(current()) === "current";
     const isFailing = () =>
         current().conditions[connections.AUTHORIZED_CONDITION]?.reason === "Failing";
+    const isAlone = () => isWorking() && "children" in properties && properties.children === null;
 
     return (
         <ItemDescription>
             <Show when={!isFailing()}>
                 <AsyncBoundary fallback={null}>
-                    <ConnectionProvider />
+                    <ConnectionProvider isAlone={isAlone()} />
                 </AsyncBoundary>
             </Show>
             <Show
@@ -195,11 +196,18 @@ function ConnectionProblem(): JSX.Element {
     );
 }
 
-/** Render the provider before the rest of a line, nothing for a key. */
-function ConnectionProvider(): JSX.Element {
+/** Render the provider, before the rest of a line or alone, nothing for a key. */
+function ConnectionProvider(properties: {
+    /** Whether nothing follows. */
+    readonly isAlone: boolean;
+}): JSX.Element {
     const provider = useProvider();
 
-    return <Show when={provider()?.title}>{(title) => <>{title()} · </>}</Show>;
+    return (
+        <Show when={provider()?.title}>
+            {(title) => <>{properties.isAlone ? title() : `${title()} · `}</>}
+        </Show>
+    );
 }
 
 /** Render the apps that use the account, by space. */

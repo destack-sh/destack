@@ -18,13 +18,13 @@ import {
 import { schema } from "@destack/schema";
 import { defineRoute, defineView } from "@destack/view/declare";
 
-/** A feed that a person follows at a provider. */
-export const feed = defineObject(
+/** A calendar that a person follows at a provider. */
+export const calendar = defineObject(
     {
-        name: "feed",
-        plural: "feeds",
-        icon: "rss",
-        title: t`${plural(argument("count"), { one: "feed", other: "feeds" })}`,
+        name: "calendar",
+        plural: "calendars",
+        icon: "calendar",
+        title: t`${plural(argument("count"), { one: "calendar", other: "calendars" })}`,
         scope: [principal.space],
         fields: {
             /** The name. */
@@ -35,23 +35,23 @@ export const feed = defineObject(
         },
         traits: [authored({ by: "write" }), presentable({})],
     },
-    (method) => ({ create: method.create({ title: t.context("action")`New feed` }) }),
+    (method) => ({ create: method.create({ title: t.context("action")`Connect a calendar` }) }),
 );
 
-/** Connect a feed by an action of its own. */
-export const connectFeed = defineAction({
-    name: "feed.connect",
-    title: t.context("action")`Connect a feed`,
+/** Connect a calendar by an action of its own. */
+export const connectCalendar = defineAction({
+    name: "calendar.connect",
+    title: t.context("action")`Connect a calendar`,
     icon: "link",
     input: {},
 });
 
-/** An entry of a feed, which only its source creates. */
-export const entry = defineObject({
-    name: "entry",
-    plural: "entries",
-    icon: "file-text",
-    title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
+/** An event of a calendar. */
+export const event = defineObject({
+    name: "event",
+    plural: "events",
+    icon: "calendar-days",
+    title: t`${plural(argument("count"), { one: "event", other: "events" })}`,
     scope: [principal.space],
     fields: {
         /** The title. */
@@ -60,31 +60,40 @@ export const entry = defineObject({
     access: {
         permissions: { read: through("parent", "read"), write: through("parent", "write") },
     },
-    traits: [nested({ in: feed, delete: "cascade", add: "write" }), presentable({})],
+    traits: [nested({ in: calendar, delete: "cascade", add: "write" }), presentable({})],
 });
 
-/** A feed at a provider. */
-const FeedRecord = defineRecord({
-    name: "feed",
+/** A calendar at a provider. */
+const CalendarRecord = defineRecord({
+    name: "calendar",
     values: schema.object({
         /** The name. */
         name: schema.string(),
     }),
 });
 
-/** What fills a feed. */
-export const feedSource = defineSource({
-    name: "feed",
-    object: feed,
-    record: FeedRecord,
+/** What fills a calendar. */
+export const calendarSource = defineSource({
+    name: "calendar",
+    object: calendar,
+    record: CalendarRecord,
     fields: ["name"],
 });
 
-/** The collection of the feeds in an account. */
-export const FEEDS = FeedRecord.reference;
+/** What fills a calendar, with a dialog that an action without a method opens. */
+export const connectedSource = defineSource({
+    name: "connected",
+    action: connectCalendar,
+    object: calendar,
+    record: CalendarRecord,
+    fields: ["name"],
+});
 
-/** The collection of the entries in a feed. */
-export const ENTRIES = { ...FEEDS, name: "entry" };
+/** The collection of the calendars in an account. */
+export const CALENDARS = CalendarRecord.reference;
+
+/** The collection of the events in a calendar. */
+export const EVENTS = { ...CALENDARS, name: "event" };
 
 /** An account at the provider, by its loan. */
 interface Account {
@@ -92,46 +101,46 @@ interface Account {
     readonly loan: string;
     /** The title. */
     readonly title: string;
-    /** The feeds. */
-    readonly feeds: readonly string[];
+    /** The calendars. */
+    readonly calendars: readonly string[];
     /** The problem of reading it, absent for none. */
     readonly problem?: bridges.SourceProblem;
 }
 
-/** The accounts at the provider, by their loan, each with its feeds. */
+/** The accounts at the provider, by their loan, each with its calendars. */
 const ACCOUNTS: readonly Account[] = [
     {
         loan: "loan-01a2a3e4-0000-7000-8000-0000000000a1",
         title: "ada@example.org",
-        feeds: ["ada@example.org"],
+        calendars: ["ada@example.org"],
     },
     {
         loan: "loan-01a2a3e4-0000-7000-8000-0000000000a2",
         title: "team@example.org",
-        feeds: ["News", "Releases"],
+        calendars: ["Work", "Holidays"],
     },
     {
         loan: "loan-01a2a3e4-0000-7000-8000-0000000000a3",
         title: "old@example.org",
-        feeds: [],
+        calendars: [],
         problem: "Unauthorized",
     },
     {
         loan: "loan-01a2a3e4-0000-7000-8000-0000000000a4",
         title: "press@example.org",
-        feeds: Array.from({ length: 30 }, (_each, index) => `Review ${index + 1}`),
+        calendars: Array.from({ length: 30 }, (_each, index) => `Calendar ${index + 1}`),
     },
-    { loan: "loan-01a2a3e4-0000-7000-8000-0000000000a5", title: "new@example.org", feeds: [] },
+    { loan: "loan-01a2a3e4-0000-7000-8000-0000000000a5", title: "new@example.org", calendars: [] },
     {
         loan: "loan-01a2a3e4-0000-7000-8000-0000000000a6",
         title: "away@example.org",
-        feeds: [],
+        calendars: [],
         problem: "Unreachable",
     },
     {
         loan: "loan-01a2a3e4-0000-7000-8000-0000000000a7",
         title: "odd@example.org",
-        feeds: [],
+        calendars: [],
         problem: "Invalid",
     },
 ];
@@ -142,10 +151,10 @@ export const CONNECTED_BRIDGE = "connected";
 /** The name of a bridge whose account needs a new sign-in. */
 export const EXPIRED_BRIDGE = "expired";
 
-/** The name of a bridge whose account has more feeds than one page. */
+/** The name of a bridge whose account has more calendars than one page. */
 export const LONG_BRIDGE = "long";
 
-/** The name of a bridge whose account has no feeds. */
+/** The name of a bridge whose account has no calendars. */
 export const EMPTY_BRIDGE = "blank";
 
 /** The name of a bridge whose provider does not answer. */
@@ -153,6 +162,33 @@ export const AWAY_BRIDGE = "away";
 
 /** The name of a bridge that cannot read its account. */
 export const ODD_BRIDGE = "odd";
+
+/** The name of a bridge beside which the universe bridges none. */
+export const LAST_BRIDGE = "last";
+
+/** The name of a bridge beside which nobody can read the bridges. */
+export const ALONE_BRIDGE = "alone";
+
+/** The name of a bridge of public addresses. */
+export const PUBLIC_BRIDGE = "public";
+
+/** The address of a calendar that has a name. */
+export const PUBLIC_ADDRESS = "https://school.example.org/calendar.ics";
+
+/** The bridge that the universe bridges to a space without one. */
+const OFFER: bridges.BridgePackage = {
+    package: {
+        packageId: calendar.package.id,
+        type: "package",
+        scope: "space-01a29d3d-60cf-7055-8653-4898ee74b0b1",
+        id: "package-01a29d3d-60cf-7055-8653-4898ee74b0a1",
+    },
+    title: "Google",
+    description: t`Calendars and email.`,
+    icon: { icon: "logo/google" },
+    publisher: "example",
+    isPublic: false,
+};
 
 /** The accounts of each bridge, by its name. */
 const BRIDGES: ReadonlyMap<string, readonly Account[]> = new Map([
@@ -164,17 +200,23 @@ const BRIDGES: ReadonlyMap<string, readonly Account[]> = new Map([
     [ODD_BRIDGE, ACCOUNTS.slice(6)],
 ]);
 
+/** Report whether an installation is a bridge with a provider. */
+function isKnown({ name }: Pick<Installation, "name">): boolean {
+    return name !== LAST_BRIDGE && name !== ALONE_BRIDGE;
+}
+
 /** Describe how the provider of a bridge appears. */
 function appearanceOf({
     scope,
     id,
     title,
+    icon,
     name,
-}: Pick<Installation, "scope" | "id" | "title" | "name">): bridges.ProviderAppearance {
+}: Pick<Installation, "scope" | "id" | "title" | "icon" | "name">): bridges.ProviderAppearance {
     return {
         installation: installation.reference(scope, id),
         title: title ?? name,
-        icon: { icon: "rss" },
+        icon: icon ?? { icon: "calendar" },
     };
 }
 
@@ -187,20 +229,28 @@ export const source = bridges.source.implement({
                 const installed = await call.read(installation).findMany({});
 
                 return {
-                    providers: installed.map((bridge) => ({
+                    providers: installed.filter(isKnown).map((bridge) => ({
                         ...appearanceOf(bridge),
+                        packageId: bridge.packageId,
                         borrower: installation.reference(call.scope, bridge.id),
                         app: installation.reference(call.scope, bridge.id),
                         publisher: "example",
-                        account: {
-                            issuer: "https://accounts.example.org",
-                            resource: "https://feeds.example.org",
-                            scopes: ["feeds"],
-                        },
-                        collections: [
-                            { collection: FEEDS, of: null, isPublic: false },
-                            { collection: ENTRIES, of: FEEDS, isPublic: false },
-                        ],
+                        ...(bridge.name === PUBLIC_BRIDGE
+                            ? {
+                                  account: null,
+                                  collections: [{ collection: EVENTS, of: null, isPublic: true }],
+                              }
+                            : {
+                                  account: {
+                                      issuer: "https://accounts.example.org",
+                                      resource: "https://calendars.example.org",
+                                      scopes: ["calendars"],
+                                  },
+                                  collections: [
+                                      { collection: CALENDARS, of: null, isPublic: false },
+                                      { collection: EVENTS, of: CALENDARS, isPublic: false },
+                                  ],
+                              }),
                         loans: (BRIDGES.get(bridge.name) ?? []).map((account) => ({
                             loan: loan.reference(call.scope, account.loan),
                             title: account.title,
@@ -210,9 +260,36 @@ export const source = bridges.source.implement({
             },
             handle: async (call) => await Promise.resolve(call.prepared),
         },
+        bridges: {
+            authorize: async () => await Promise.resolve(),
+            prepare: async (call) => {
+                // bridge the bridge to a space without one
+                const installed = await call.read(installation).findMany({});
+                if (installed.some(({ name }) => name === ALONE_BRIDGE)) {
+                    throw BridgeError.of("SOURCE_UNAVAILABLE", "universe is unavailable", {
+                        data: { problem: "Unreachable" },
+                    });
+                }
+
+                return {
+                    bridges: installed.every(({ name }) => name === PUBLIC_BRIDGE) ? [OFFER] : [],
+                };
+            },
+            handle: async (call) => await Promise.resolve(call.prepared),
+        },
         preview: {
             authorize: async () => await Promise.resolve(),
             prepare: async (call) => {
+                // refuse http and a page without a calendar
+                const { address, loan: lent } = call.input;
+                if (lent === undefined && !address.startsWith("https://")) {
+                    throw BridgeError.of("ADDRESS_INVALID", "address is invalid: must be https");
+                } else if (lent === undefined && address !== PUBLIC_ADDRESS) {
+                    throw BridgeError.of("SOURCE_UNAVAILABLE", "address is unavailable", {
+                        data: { problem: "Invalid" },
+                    });
+                }
+
                 // refuse with the problem of the account
                 const account = ACCOUNTS.find((each) => each.loan === call.input.loan?.id);
                 const problem = account?.problem;
@@ -222,13 +299,13 @@ export const source = bridges.source.implement({
                     });
                 }
 
-                // list its feeds
-                const records = (account?.feeds ?? []).map((name) =>
-                    FeedRecord.record(name, { name }),
+                // list its calendars
+                const records = (account?.calendars ?? []).map((name) =>
+                    CalendarRecord.record(name, { name }),
                 );
 
                 return await Promise.resolve({
-                    root: null,
+                    root: lent === undefined ? { name: "School holidays" } : null,
                     records,
                     gone: "unknown" as const,
                     refusals: [],
@@ -244,7 +321,7 @@ export const source = bridges.source.implement({
                 return await Promise.resolve({ root, records, refusals, hasMore });
             },
         },
-        // create a feed for each address
+        // create a calendar for each address
         add: {
             authorize: async () => await Promise.resolve(),
             prepare: async (call) => {
@@ -253,17 +330,17 @@ export const source = bridges.source.implement({
                 return await Promise.resolve({ address, title: address, subject: null });
             },
             handle: async (call) => {
-                // create the feed
+                // create the calendar
                 const { definition, collection, address, values } = call.input;
                 const [created] = await call.mutate(call.caller, [
-                    feed.call("create", {
-                        ...feed.in(call.scope),
-                        ...FeedRecord.values.parse(values),
+                    calendar.call("create", {
+                        ...calendar.in(call.scope),
+                        ...CalendarRecord.values.parse(values),
                     }),
                 ]);
 
                 // follow the address in it
-                const object = feed.reference(created.scope, created.id);
+                const object = calendar.reference(created.scope, created.id);
                 const parent = { parent: object, definition, collection, address };
                 await call.mutate(call.caller, [
                     bridges.source.call("follow", { ...bridges.source.in(call.scope), ...parent }),
@@ -285,7 +362,7 @@ export const source = bridges.source.implement({
                 return await next(call.with({ input: { ...input, ...read } }));
             },
         },
-        // stand in for the handlers, which only the views of a package load
+        // stand in for the handlers of a view
         poll: async (call) => await Promise.resolve(call.target),
         unfollow: (call) => call.update({ endedAt: call.now }),
     },
@@ -302,13 +379,13 @@ export const record = bridges.record.implement({
     },
 });
 
-/** A reader of feeds, whose scenarios render one part at a time. */
+/** A reader of calendars. */
 export const reader = defineView({
     name: "reader",
     title: t.context("title")`Reader`,
-    objects: [feed, entry, source, record, installation, revision],
+    objects: [calendar, event, source, record, installation, revision],
     component: () => import("./root.tsx"),
     routes: [
-        defineRoute("/entries", { collection: entry, component: () => import("./entries.tsx") }),
+        defineRoute("/events", { collection: event, component: () => import("./events.tsx") }),
     ],
 });

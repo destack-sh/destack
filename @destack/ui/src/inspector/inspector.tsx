@@ -13,7 +13,7 @@ import {
     type ObjectType,
 } from "@destack/object";
 import { comment } from "@destack/object";
-import { present } from "@destack/schema";
+import { canonicalize, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { space } from "@destack/theme/tokens.stylex";
@@ -24,6 +24,7 @@ import {
     createUniqueId,
     For,
     type JSX,
+    LOADING_DELAY,
     useAction,
     type LookupObject,
     ObjectLookupContext,
@@ -40,6 +41,7 @@ import {
     useObjects,
     useQuery,
     useDocument,
+    useEmptyPanel,
     useSelection,
 } from "@destack/view";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
@@ -145,7 +147,8 @@ export function Inspector(properties: InspectorElementProperties): JSX.Element {
 
 /** Render the selection's header: its one object, else how many it holds, nothing while empty. */
 export function InspectorHeader(): JSX.Element {
-    // read the selected objects, the first of which titles the header alone
+    // show the selected objects
+    useEmptyPanel(() => false);
     const locale = useLocale();
     const selection = useSelection();
     const found = useObjects(() => selection.items());
@@ -255,7 +258,9 @@ function InspectorSection(properties: {
 
     return (
         <For each={objects()} keyed={(object) => object.row.id}>
-            {(object) => <AsyncBoundary>{properties.children(object)}</AsyncBoundary>}
+            {(object) => (
+                <AsyncBoundary delay={LOADING_DELAY}>{properties.children(object)}</AsyncBoundary>
+            )}
         </For>
     );
 }
@@ -331,51 +336,57 @@ export function InspectorPanel(properties: {
         return selection.items().length > 0 || object === null ? selection.items() : [object];
     };
 
+    // load anew for other objects
+    const shown = createMemo(() => canonicalize(objects()));
+
     // group the objects by type, each type where its first object stands
     const groups = () => [
         ...Map.groupBy(objects(), (each) => ObjectTypeReference.key(each)).values(),
     ];
 
     return (
-        <Show
-            when={objects().length > 0}
-            fallback={
-                <Show when={document().list !== null} fallback={<InspectorEmpty />}>
-                    <InspectorList />
-                </Show>
-            }
-        >
-            <InspectorHeader />
-            <Inspector>
-                {/* One group for each type, the same while its objects change */}
-                <For
-                    each={groups()}
-                    keyed={(group) =>
-                        ObjectTypeReference.key(present(group[0], "an object of the inspector"))
-                    }
-                >
-                    {(group) => {
-                        const type = untrack(() =>
-                            present(group()[0], "an object of the inspector"),
-                        );
+        <AsyncBoundary on={shown()} delay={LOADING_DELAY}>
+            <Show
+                when={objects().length > 0}
+                fallback={
+                    <Show when={document().list !== null} fallback={<InspectorEmpty />}>
+                        <InspectorList />
+                    </Show>
+                }
+            >
+                <InspectorHeader />
+                <Inspector>
+                    {/* Group of each type */}
+                    <For
+                        each={groups()}
+                        keyed={(group) =>
+                            ObjectTypeReference.key(present(group[0], "an object of the inspector"))
+                        }
+                    >
+                        {(group) => {
+                            const type = untrack(() =>
+                                present(group()[0], "an object of the inspector"),
+                            );
 
-                        return (
-                            <InspectorObject objects={group()}>
-                                {properties.children?.(group, type) ?? (
-                                    <InspectorSections objects={group()} />
-                                )}
-                            </InspectorObject>
-                        );
-                    }}
-                </For>
-            </Inspector>
-        </Show>
+                            return (
+                                <InspectorObject objects={group()}>
+                                    {properties.children?.(group, type) ?? (
+                                        <InspectorSections objects={group()} />
+                                    )}
+                                </InspectorObject>
+                            );
+                        }}
+                    </For>
+                </Inspector>
+            </Show>
+        </AsyncBoundary>
     );
 }
 
 /** Render an inspector without an object. */
-function InspectorEmpty(): JSX.Element {
+export function InspectorEmpty(): JSX.Element {
     const locale = useLocale();
+    useEmptyPanel(() => true);
 
     return (
         <Empty status="complete">

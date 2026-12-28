@@ -34,6 +34,9 @@ const DENIED = Failure.http("FORBIDDEN", "view 'board' is forbidden");
 
 /** A shell that does nothing for its apps. */
 const QUIET: FrameShell = {
+    isOwn: false,
+    add: async () => await Promise.resolve(false),
+    page: null,
     navigate: () => {},
     update: () => {},
     traverse: () => {},
@@ -70,6 +73,9 @@ const LEFT: FrameHandlers<"frame"> = {
     "setting.preview": () => {},
     "window.set": () => {},
     "navigation.entry": () => {},
+    "action.follow": () => {},
+    "action.unfollow": () => {},
+    "action.set": () => {},
     "action.run": () => null,
     "action.prompt": () => null,
     "focus.enter": () => {},
@@ -77,6 +83,7 @@ const LEFT: FrameHandlers<"frame"> = {
     "menu.follow": () => {},
     "menu.run": () => {},
     "menu.preview": () => {},
+    "menu.create": () => null,
     "menu.command": () => "",
     "lifecycle.set": () => {},
     "header.set": () => {},

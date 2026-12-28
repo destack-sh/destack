@@ -36,11 +36,13 @@ import {
     useHeaderInset,
     useHost,
     type FrameEntry,
+    type FrameShell,
 } from "@destack/view/frame";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import { type PanelRegion, ViewPath } from "@destack/package/manifest";
 import { present } from "@destack/schema";
+import { ViewError } from "@destack/view/error";
 import { usePalette } from "@destack/view/palette";
 import { shell } from "@destack/view/setting";
 import {
@@ -116,8 +118,9 @@ const styles = style.create({
         minBlockSize: 0,
         overflow: "hidden",
     },
-    // start a route without a header below the shell's controls
+    // start a route without a header below the controls
     below: (start: string, end: string) => ({
+        boxSizing: "border-box",
         paddingBlockStart: {
             default: 0,
             ":not(:has([data-room]))": `min(${bar.height}, 99 * max(${start}, ${end}))`,
@@ -224,10 +227,12 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                         {...style.attrs(text.sm, styles.fill, [
                                             surface.page,
                                             styles.routes,
-                                            styles.below(room("start"), room("end")),
                                         ])}
                                     >
-                                        <Outlet view={properties.view} />
+                                        <Outlet
+                                            view={properties.view}
+                                            xstyle={styles.below(room("start"), room("end"))}
+                                        />
                                     </div>
                                 </Match>
 
@@ -330,13 +335,13 @@ function FrameToggle(): JSX.Element {
     );
 }
 
-/** Render the button opening the inspector over the content of the page's own shell. */
+/** Render the button opening the inspector of the page's own shell. */
 function FrameInspectorToggle(): JSX.Element {
     const shellState = useShell();
     const locale = useLocale();
 
     return (
-        <Show when={shellState.arrangement("end") === "over"}>
+        <Show when={shellState.arrangement("end") === "over" || shellState.isFolded("end")}>
             <ShellToggle region="end" aria-label={locale().render(toggleEnd.title)} />
         </Show>
     );
@@ -396,10 +401,26 @@ function FramePanels(properties: {
     const link = useLink(properties.view);
     const { panels } = properties.view;
     const { log } = useTelemetry();
+
+    // start an action where the person last was
+    const run: FrameShell["run"] = (action, input) => {
+        const found = actions.require(action);
+        const focus = document.activeElement ?? document.body;
+        actions.start(found, actions.placeOf(found, focus), input);
+    };
     const frames = new Map(
         panels.map((panel) => [
             panel.name,
             new Frame({
+                isOwn: true,
+                add: async (id) =>
+                    await Promise.reject(
+                        ViewError.of(
+                            "ACTION_DENIED",
+                            `package '${id}' is forbidden: the page has no shell that adds it`,
+                        ),
+                    ),
+                page: { isEnabled: (action) => actions.isEnabled(action), run },
                 navigate: (path, history, state) => {
                     // log the panel's move, then move the page
                     log.info("destack.frame.navigate", {
@@ -429,12 +450,7 @@ function FramePanels(properties: {
                     }
                 },
                 show: (location, placement) => link.show(location, placement),
-                run: (action, input) => {
-                    // start the action where the person last was, as the focus is in the panel
-                    const found = actions.require(action);
-                    const focus = document.activeElement ?? document.body;
-                    actions.start(found, actions.placeOf(found, focus), input);
-                },
+                run,
                 blur: (direction) => {
                     // step the focus from the panel, round the page's ends
                     const tabbable = tabbablesIn(document.body);
@@ -445,7 +461,7 @@ function FramePanels(properties: {
                 actions: async () => await palette.actions(document.activeElement),
                 principals,
                 start: (reference) => palette.start(reference, document.activeElement),
-                toast: (toast, run) => void toaster.receive(toast, run),
+                toast: (toast, runAction) => void toaster.receive(toast, runAction),
                 dismiss: (id) => toaster.dismiss(id),
                 type: (typed) => palette.type(typed),
                 close: () => shellState.fold(panel.region),
@@ -480,6 +496,8 @@ function FramePanels(properties: {
             )}
         </For>
     );
+    const isEmpty = (region: PanelRegion) =>
+        placed(region).every((panel) => frames.get(panel.name)?.isEmpty() === true);
     const regions = {
         start: ShellStart,
         end: ShellEnd,
@@ -490,7 +508,7 @@ function FramePanels(properties: {
             {(region) => {
                 const Region = regions[region];
 
-                return <Region>{framed(region)}</Region>;
+                return <Region isEmpty={isEmpty(region)}>{framed(region)}</Region>;
             }}
         </For>
     );

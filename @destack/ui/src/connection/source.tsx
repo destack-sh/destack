@@ -19,7 +19,6 @@ import {
     useView,
 } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
-import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { useConnectionRequest } from "./request.ts";
 
@@ -139,15 +138,18 @@ export function useSourceRequest(
         }
     };
 
-    return useConnectionRequest(definition, refresh, reportError);
+    return useConnectionRequest(refresh, reportError);
 }
 
 /** Read how providers appear. */
-export function useProviderAppearance(): (provider: ProviderAppearance) => ObjectAppearance {
+export function useProviderAppearance(): (
+    provider: Pick<ProviderAppearance, "title" | "icon" | "color">,
+) => ObjectAppearance {
     const locale = useLocale();
 
-    return ({ installation: _installation, title, ...look }) => ({
-        ...look,
+    return ({ title, icon, color }) => ({
+        ...(icon === undefined ? {} : { icon }),
+        ...(color === undefined ? {} : { color }),
         title: locale().render(title),
         isUntitled: false,
         card: {},
@@ -178,37 +180,33 @@ export function SourceSolution(properties: SourceSolutionProperties): JSX.Elemen
                 {(action) => <SourceButton action={action()} variant={properties.variant} />}
             </Show>
             <Show when={isOwn()}>
-                <AsyncBoundary fallback={null}>
-                    <SourceSignIn {...properties} />
-                </AsyncBoundary>
+                <SourceSignIn {...properties} />
             </Show>
         </>
     );
 }
 
-/** Render the button that signs in to the account of a source, nothing before its bridge. */
+/** Render the button that signs in to the account of a source. */
 function SourceSignIn(properties: SourceSolutionProperties): JSX.Element {
+    // ask by the package of the bridge
     const locale = useLocale();
+    const bridge = () => properties.source.collection.packageId;
 
     return (
-        <Show when={properties.source.provider?.installation.id}>
-            {(id) => (
-                <>
-                    <Show when={properties.request.isBlocked(id())}>
-                        <span role="alert">
-                            {locale().render(t`Your browser blocked the window.`)}
-                        </span>
-                    </Show>
-                    <Button
-                        variant={properties.variant}
-                        size="sm"
-                        onClick={() => properties.request.ask(id())}
-                    >
-                        {locale().render(t.context("action")`Sign in`)}
-                    </Button>
-                </>
-            )}
-        </Show>
+        <>
+            <Show when={properties.request.progress(bridge()).problem}>
+                {(problem) => <span role="alert">{problem()}</span>}
+            </Show>
+            <Button
+                variant={properties.variant}
+                size="sm"
+                onClick={() =>
+                    void properties.request.signIn(bridge(), properties.source.definition)
+                }
+            >
+                {locale().render(t.context("action")`Sign in`)}
+            </Button>
+        </>
     );
 }
 

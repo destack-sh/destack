@@ -1,11 +1,10 @@
 import { argument, t } from "@destack/locale";
-import { AsyncBoundary } from "../boundary/index.ts";
 import type { ObjectRow } from "@destack/object";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
-import { type JSX, Show, useLocale, useObjectAppearance } from "@destack/view";
+import { Boundary, type JSX, Show, useLocale, useObjectAppearance } from "@destack/view";
 import { RelativeTime } from "../relative-time/index.ts";
 
 /** An edit's time alone. */
@@ -39,7 +38,7 @@ export function ObjectEdited(properties: ObjectEditedProperties): JSX.Element {
     const locale = useLocale();
     const edited = (when: string) => locale().render(EDITED, { when });
 
-    // show the time alone until its editor is read, and where that fails
+    // show the time alone where its editor fails to load
     const time = () => (
         <RelativeTime value={properties.row.updatedAt} length="short">
             {edited}
@@ -50,9 +49,9 @@ export function ObjectEdited(properties: ObjectEditedProperties): JSX.Element {
         <span {...style.attrs(text.sm, styles.edited)}>
             <Show when={properties.row.updatedBy} fallback={time()}>
                 {(editor) => (
-                    <AsyncBoundary fallback={time()} failure={time}>
+                    <Boundary ungranted="show" fallback={time}>
                         <ObjectEditedBy editor={editor()} at={properties.row.updatedAt} />
-                    </AsyncBoundary>
+                    </Boundary>
                 )}
             </Show>
         </span>

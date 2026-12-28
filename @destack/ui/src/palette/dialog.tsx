@@ -6,6 +6,7 @@ import {
     createMemo,
     createSignal,
     type JSX,
+    LOADING_DELAY,
     LocationState,
     onCleanup,
     Show,
@@ -20,6 +21,7 @@ import {
 import type * as style from "@destack/style";
 import { FOCUS_PARAMETER, ViewAddress } from "@destack/view/declare";
 import type { Address } from "@destack/object";
+import { ViewError } from "@destack/view/error";
 import { Frame, type FrameInstallation, FrameNavigation, useFrames } from "@destack/view/frame";
 import { FramePane } from "../frame/pane.tsx";
 import { Palette, type PaletteOpening, usePalette } from "@destack/view/palette";
@@ -27,7 +29,6 @@ import { requestIdle } from "@destack/view/primitives/scheduled";
 import { Timeout } from "@destack/view/primitives/timer";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
 import { Dialog, useDialog } from "../dialog/index.ts";
-import { LOADING_DELAY } from "../loader/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { useToast } from "../toast/index.ts";
 
@@ -185,6 +186,15 @@ export function PaletteWindow(properties: {
 
     // answer the palette: run the page's actions and keys where it opened, open objects, and close
     const frame: Frame = new Frame({
+        isOwn: true,
+        add: async (id) =>
+            await Promise.reject(
+                ViewError.of(
+                    "ACTION_DENIED",
+                    `package '${id}' is forbidden: the palette adds none`,
+                ),
+            ),
+        page: null,
         navigate: (path, type, state) =>
             history.navigate(new URL(path, history.currentEntry.url).href, {
                 history: type,

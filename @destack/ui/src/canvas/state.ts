@@ -1632,8 +1632,7 @@ export class CanvasState {
     /** List what handles the canvas's actions, for its element's `ref`. */
     handleActions(): ((element: Element) => void)[] {
         // run an action on the selection, enabled while there is one outside a text editor
-        const isSelected = () =>
-            untrack(this.selection).length > 0 && untrack(this.editing) === undefined;
+        const isSelected = () => this.selection().length > 0 && this.editing() === undefined;
         const isChangeable = () => this.isEditable() && isSelected();
         const isEditable = (id: string | undefined) => id !== undefined && this.#isEdited(id);
 
@@ -1652,8 +1651,7 @@ export class CanvasState {
                 },
             }),
             handle(clearSelection, {
-                isEnabled: () =>
-                    untrack(this.selection).length > 0 || untrack(this.tool) !== "select",
+                isEnabled: () => this.selection().length > 0 || this.tool() !== "select",
                 run: () => {
                     // end the pen's path, leave a path's points or the selection, else the tool
                     if (untrack(this.sketch) !== undefined) {
@@ -1719,8 +1717,7 @@ export class CanvasState {
                 run: ({ values }) => this.arrange(values.order),
             }),
             handle(removeItems, {
-                isEnabled: () =>
-                    this.isEditable() && (isSelected() || untrack(this.node) !== undefined),
+                isEnabled: () => this.isEditable() && (isSelected() || this.node() !== undefined),
                 run: () => {
                     // take the picked point out of a path, else the shapes
                     if (untrack(this.node) !== undefined) {

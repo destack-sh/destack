@@ -14,6 +14,7 @@ import {
     createContext,
     For,
     type JSX,
+    LOADING_DELAY,
     type LinkAttributes,
     Loading,
     omit,
@@ -223,6 +224,7 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
                 )}
             >
                 <Loading
+                    delay={LOADING_DELAY}
                     fallback={
                         <ObjectChipContext value={unread("waiting")}>
                             {properties.children}

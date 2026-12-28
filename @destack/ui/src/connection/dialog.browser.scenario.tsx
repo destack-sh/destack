@@ -6,32 +6,49 @@ import { type JSX, onCleanup, Outlet } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionButton } from "../action/index.ts";
 import {
+    ALONE_BRIDGE,
     AWAY_BRIDGE,
-    connectFeed,
+    connectCalendar,
     CONNECTED_BRIDGE,
     EMPTY_BRIDGE,
-    ENTRIES,
+    EVENTS,
     EXPIRED_BRIDGE,
-    feed,
-    FEEDS,
-    feedSource,
+    calendar,
+    CALENDARS,
+    calendarSource,
+    connectedSource,
+    LAST_BRIDGE,
     LONG_BRIDGE,
     ODD_BRIDGE,
+    PUBLIC_ADDRESS,
+    PUBLIC_BRIDGE,
     reader,
-} from "../test/feed.ts";
+} from "../test/calendar.ts";
 import { ConnectionDialogAccounts } from "./accounts.tsx";
 import { ConnectionDialog } from "./dialog.tsx";
 
 /** The package of the installed bridge. */
 const BRIDGE = "package-01a29d3d-60cf-7055-8653-4898ee74b0a1";
 
+/** The package of the bridge that reads public addresses. */
+const LINK_BRIDGE = "package-01a29d3d-60cf-7055-8653-4898ee74b0a2";
+
 /** The button that opens the dialog, titled by it. */
-const OPEN = { role: "button", name: "Connect a feed" } as const;
+const OPEN = { role: "button", name: "Connect a calendar" } as const;
 
 /** The dialog. */
-const DIALOG = { role: "dialog", name: "Connect a feed" } as const;
+const DIALOG = { role: "dialog", name: "Connect a calendar" } as const;
 
-/** Offer the parent of the entries, then tell a space without a bridge to add one. */
+/** The field for a public address. */
+const ADDRESS = { role: "textbox", name: "Calendar link", within: DIALOG } as const;
+
+/** The button that follows the address. */
+const ADD = { role: "button", name: "Add", within: DIALOG } as const;
+
+/** What is wrong with the address. */
+const ALERT = { role: "alert", within: DIALOG } as const;
+
+/** Show the parent of the events, then the bridge that a space without one can add. */
 export const sourceWithoutBridge = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -39,20 +56,113 @@ export const sourceWithoutBridge = defineScenario({
     parameters: {},
     render: () => <Outlet view={reader} />,
     when: [
-        { wait: 0, then: [{ count: { text: "No feeds yet" }, is: 1 }] },
+        { wait: 0, then: [{ count: { text: "No calendars yet" }, is: 1 }] },
         {
             click: OPEN,
             then: [
-                {
-                    count: { text: "Add your provider’s app first.", within: DIALOG },
-                    is: 1,
-                },
+                { count: { role: "button", name: "Google", within: DIALOG }, is: 1 },
+                { count: { text: "Calendars and email.", within: DIALOG }, is: 1 },
+                { count: { role: "alert", within: DIALOG }, is: 0 },
             ],
         },
     ],
 });
 
-/** Offer the sign-in at a provider without an account. */
+/** Wait while Home adds the bridge in a window of its own. */
+export const sourceBridge = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceBridge",
+    parameters: {},
+    render: () => <ReaderWithWindow />,
+    when: [
+        { wait: 0, then: [{ count: { text: "No calendars yet" }, is: 1 }] },
+        { click: OPEN, then: [{ count: DIALOG, is: 1 }] },
+        {
+            click: { role: "button", name: "Google", within: DIALOG },
+            then: [
+                { count: { text: "Continue in the other window.", within: DIALOG }, is: 1 },
+                { count: { text: "Calendars and email.", within: DIALOG }, is: 0 },
+            ],
+        },
+    ],
+});
+
+/** Link to the apps of Home without a bridge to add. */
+export const sourceBridgesEmpty = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceBridgesEmpty",
+    parameters: {},
+    render: () => <Outlet view={reader} />,
+    when: [
+        ...bridge(LAST_BRIDGE),
+        {
+            click: OPEN,
+            then: [{ count: { text: "Add your provider’s app first.", within: DIALOG }, is: 1 }],
+        },
+    ],
+});
+
+/** Follow a public address beside a bridge to add, after two refused ones. */
+export const sourceAddress = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceAddress",
+    parameters: {},
+    render: () => <Outlet view={reader} />,
+    when: [
+        ...bridge(PUBLIC_BRIDGE),
+        {
+            click: OPEN,
+            then: [
+                { count: ADDRESS, is: 1 },
+                { count: { role: "button", name: "Google", within: DIALOG }, is: 1 },
+                { focused: {}, is: "Calendar link" },
+            ],
+        },
+        { fill: ADDRESS, value: "http://school.example.org" },
+        {
+            click: ADD,
+            then: [{ text: ALERT, is: "Enter a link that starts with https://." }],
+        },
+        { fill: ADDRESS, value: "example.org/about" },
+        {
+            click: ADD,
+            then: [{ text: ALERT, is: "example.org sent something Destack cannot read." }],
+        },
+        { fill: ADDRESS, value: PUBLIC_ADDRESS, then: [{ count: ALERT, is: 0 }] },
+        {
+            click: ADD,
+            then: [
+                { count: DIALOG, is: 0 },
+                { count: { text: `Reading ${PUBLIC_ADDRESS}: 240 items so far` }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Show a failed read of the bridges and read them again. */
+export const sourceBridgesUnread = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceBridgesUnread",
+    parameters: {},
+    render: () => <Outlet view={reader} />,
+    when: [
+        ...bridge(ALONE_BRIDGE),
+        {
+            click: OPEN,
+            then: [
+                { count: { text: "Cannot read what you can add.", within: DIALOG }, is: 1 },
+                { count: { role: "button", name: "Try again", within: DIALOG }, is: 1 },
+                { count: { text: "Add your provider’s app first.", within: DIALOG }, is: 0 },
+            ],
+        },
+    ],
+});
+
+/** Show the sign-in at a provider without an account. */
 export const sourceWithoutAccount = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -79,12 +189,8 @@ export const sourceAction = defineScenario({
     parameters: {},
     render: () => (
         <>
-            <ActionButton action={connectFeed} />
-            <ConnectionDialog
-                action={connectFeed}
-                title={connectFeed.title}
-                definition={feedSource}
-            >
+            <ActionButton action={connectCalendar} />
+            <ConnectionDialog definition={connectedSource}>
                 <ConnectionDialogAccounts />
             </ConnectionDialog>
         </>
@@ -92,7 +198,7 @@ export const sourceAction = defineScenario({
     when: [
         {
             click: OPEN,
-            then: [{ count: { text: "Add your provider’s app first.", within: DIALOG }, is: 1 }],
+            then: [{ count: { role: "button", name: "Google", within: DIALOG }, is: 1 }],
         },
     ],
 });
@@ -167,7 +273,7 @@ export const sourceSignIn = defineScenario({
     ],
 });
 
-/** Tick the only feed of an account, and leave the choice among several to the person. */
+/** Select the only calendar of an account. */
 export const sourceAccounts = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -176,6 +282,7 @@ export const sourceAccounts = defineScenario({
     render: () => <Outlet view={reader} />,
     when: [
         ...bridge(CONNECTED_BRIDGE),
+        ...bridge(PUBLIC_BRIDGE),
         {
             click: OPEN,
             then: [
@@ -183,7 +290,9 @@ export const sourceAccounts = defineScenario({
                 { count: { css: "[role=checkbox][aria-checked=true]", within: DIALOG }, is: 1 },
                 { count: { text: "ada@example.org", within: DIALOG }, is: 1 },
                 { count: { text: "team@example.org", within: DIALOG }, is: 1 },
-                { count: { role: "button", name: "Add feed" }, is: 1 },
+                { count: { role: "button", name: "Another Google account" }, is: 1 },
+                { count: ADDRESS, is: 1 },
+                { count: { role: "button", name: "Add calendar" }, is: 1 },
             ],
         },
     ],
@@ -200,7 +309,7 @@ export const sourceAccountsPhone = defineScenario({
     then: [{ count: { role: "checkbox", within: DIALOG }, is: 3 }],
 });
 
-/** Offer a new sign-in for an account that the provider refuses. */
+/** Show a new sign-in for an account that the provider refuses. */
 export const sourceExpired = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -220,7 +329,7 @@ export const sourceExpired = defineScenario({
     ],
 });
 
-/** Tell that an account has more feeds than the dialog shows. */
+/** Tell that an account has more calendars than the dialog shows. */
 export const sourceLong = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -239,7 +348,7 @@ export const sourceLong = defineScenario({
     ],
 });
 
-/** Tell that an account has no feeds. */
+/** Show an account without calendars. */
 export const sourceEmpty = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -255,7 +364,7 @@ export const sourceEmpty = defineScenario({
     ],
 });
 
-/** Offer to ask a provider again that does not answer. */
+/** Show to ask a provider again that does not answer. */
 export const sourceUnreachable = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -333,21 +442,21 @@ export const sourceExpiredBlocked = defineScenario({
     ],
 });
 
-/** Tell once that an account needs a new sign-in, for the two feeds that it fills. */
+/** Tell once that an account needs a new sign-in, for the two calendars that it fills. */
 export const sourceUnauthorized = defineScenario({
     of: reader,
     interaction: viewInteraction,
     name: "sourceUnauthorized",
     parameters: {},
     render: () => <Outlet view={reader} />,
-    when: [...bridge(CONNECTED_BRIDGE), ...refused("news"), ...refused("releases")],
+    when: [...bridge(CONNECTED_BRIDGE), ...refused("work"), ...refused("releases")],
     then: [
         { count: { text: "team@example.org needs a new sign-in." }, is: 1 },
         { count: { role: "button", name: "Sign in" }, is: 1 },
     ],
 });
 
-/** Follow two feeds, tell how far each is, and mark them in the dialog. */
+/** Follow two calendars in the dialog. */
 export const sourceFollow = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -355,21 +464,21 @@ export const sourceFollow = defineScenario({
     from: sourceAccounts,
     parameters: {},
     when: [
-        { click: { role: "checkbox", name: "News" } },
+        { click: { role: "checkbox", name: "Work" } },
         {
-            click: { role: "button", name: "Add 2 feeds" },
+            click: { role: "button", name: "Add 2 calendars" },
             then: [
                 { count: DIALOG, is: 0 },
                 { count: { text: "Reading ada@example.org: 240 items so far" }, is: 1 },
-                { count: { text: "Reading News: 240 items so far" }, is: 1 },
-                { count: { text: "No entries yet" }, is: 0 },
+                { count: { text: "Reading Work: 240 items so far" }, is: 1 },
+                { count: { text: "No events yet" }, is: 0 },
                 { count: OPEN, is: 0 },
             ],
         },
     ],
 });
 
-/** Offer a feed again whose account the person connected again. */
+/** Show a calendar again whose account the person connected again. */
 export const sourceReturning = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -379,33 +488,33 @@ export const sourceReturning = defineScenario({
     when: [
         ...bridge(CONNECTED_BRIDGE),
         { click: OPEN, then: [{ count: { role: "checkbox", within: DIALOG }, is: 3 }] },
-        ...refused("news", "News", ENTRIES),
+        ...refused("work", "Work", EVENTS),
         { wait: 0, then: [{ count: { text: "Added", within: DIALOG }, is: 0 }] },
         {
-            click: { role: "checkbox", name: "Releases" },
-            then: [{ count: { role: "button", name: "Add 2 feeds" }, is: 1 }],
+            click: { role: "checkbox", name: "Holidays" },
+            then: [{ count: { role: "button", name: "Add 2 calendars" }, is: 1 }],
         },
         {
-            click: { role: "checkbox", name: "News" },
-            then: [{ count: { role: "button", name: "Add 3 feeds" }, is: 1 }],
+            click: { role: "checkbox", name: "Work" },
+            then: [{ count: { role: "button", name: "Add 3 calendars" }, is: 1 }],
         },
     ],
 });
 
-/** Follow a feed whose account refuses the bridge. */
-function refused(name: string, address = name, collection = { ...FEEDS, packageId: BRIDGE }) {
+/** Follow a calendar whose account refuses the bridge. */
+function refused(name: string, address = name, collection = { ...CALENDARS, packageId: BRIDGE }) {
     return [
-        { call: "feed.create", as: "owner", input: { name: address }, bind: name },
+        { call: "calendar.create", as: "owner", input: { name: address }, bind: name },
         {
             call: "source.follow",
             as: "owner",
             input: {
-                definition: feedSource.reference,
+                definition: calendarSource.reference,
                 collection,
                 address,
                 parent: {
-                    packageId: feed.package.id,
-                    type: feed.name,
+                    packageId: calendar.package.id,
+                    type: calendar.name,
                     scope: `$${name}.scope`,
                     id: `$${name}`,
                 },
@@ -427,27 +536,33 @@ function refused(name: string, address = name, collection = { ...FEEDS, packageI
 
 /** Install a bridge as Home shows it. */
 function bridge(name: string) {
+    // find the bridge of public addresses
+    const { packageId, title, icon } =
+        name === PUBLIC_BRIDGE
+            ? { packageId: LINK_BRIDGE, title: "Calendar link", icon: "file" }
+            : { packageId: BRIDGE, title: "Google", icon: "logo/google" };
+
     return [
         {
             call: "installation.create",
             as: "owner",
             input: {
-                packageId: BRIDGE,
+                packageId,
                 name,
                 source: { kind: "channel", channel: "latest" },
                 trust: "untrusted",
             },
-            bind: "bridge",
+            bind: name,
         },
         {
             call: "installation.observe",
             input: {
-                id: "$bridge",
-                observedGeneration: "$bridge.generation",
+                id: `$${name}`,
+                observedGeneration: `$${name}.generation`,
                 condition: DEPLOYED_CONDITION,
                 fields: {
-                    title: "Google",
-                    icon: { icon: "logo/google" },
+                    title,
+                    icon: { icon },
                     color: "blue",
                     view: null,
                 },

@@ -8,10 +8,10 @@ import {
     createSignal,
     flush,
     type JSX,
+    LOADING_DELAY,
     untrack,
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/collection.ts";
-import { LOADING_DELAY } from "../loader/loader.tsx";
 import { TopLayer } from "./layer.ts";
 
 /** Why an overlay opens or closes. */

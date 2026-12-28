@@ -10,6 +10,7 @@ import {
     type JSX,
     LayoutCatalog,
     Loading,
+    LOADING_DELAY,
     place,
     Show,
     useAppearance,
@@ -112,7 +113,10 @@ export function PanelMenuListing(properties: {
                                     <PanelMenuListingRow />
                                 </PanelMenuSortableHeader>
                                 <PanelMenuNest>
-                                    <AsyncBoundary fallback={<PanelMenuSkeleton />}>
+                                    <AsyncBoundary
+                                        delay={LOADING_DELAY}
+                                        fallback={<PanelMenuSkeleton />}
+                                    >
                                         {contentOr(properties, () => (
                                             <PanelMenuLayouts />
                                         ))}
@@ -123,7 +127,7 @@ export function PanelMenuListing(properties: {
                     >
                         {/* Layouts in the row's place */}
                         <PanelMenuSortableHeader>
-                            <AsyncBoundary fallback={<PanelMenuSkeleton />}>
+                            <AsyncBoundary delay={LOADING_DELAY} fallback={<PanelMenuSkeleton />}>
                                 <PanelMenuLayoutRows />
                             </AsyncBoundary>
                         </PanelMenuSortableHeader>
@@ -172,7 +176,7 @@ function PanelMenuListingRow(): JSX.Element {
                 <Icon icon={glyph} />
                 {locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
                 {/* Badge of the objects without a row, once those with one load */}
-                <Loading fallback={null}>
+                <Loading delay={LOADING_DELAY} fallback={null}>
                     <PanelMenuEnd
                         presences={[]}
                         badge={badge()}

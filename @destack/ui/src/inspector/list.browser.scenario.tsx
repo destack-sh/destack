@@ -101,19 +101,12 @@ export const inspectorList = defineScenario({
         },
         {
             click: { role: "button", name: "Open 2" },
-            then: [
-                { count: { css: "[data-slot=inspector] [aria-current=true]" }, is: 1 },
-                { texts: { css: "[data-slot=select-value]" }, is: ["None", "None"] },
-            ],
-        },
-        {
-            click: { role: "radio", name: "Calendar" },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Start", "None"] }],
+            then: [{ count: { css: "[data-slot=inspector] [aria-current=true]" }, is: 1 }],
         },
     ],
 });
 
-/** Refuse opening a chore, which has no page here. */
+/** Refuse to open a chore. */
 function refuse(): never {
     throw new TypeError("the chores open no objects");
 }

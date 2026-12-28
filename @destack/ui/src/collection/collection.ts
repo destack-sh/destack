@@ -9,6 +9,7 @@ import {
     isServer,
     onCleanup,
     onSettled,
+    type Owner,
     runWithOwner,
     untrack,
 } from "@destack/view";
@@ -308,7 +309,7 @@ export class CollectionBuilder<Item> {
     /** Add an item until the component adding it unmounts, returning its place among the items. */
     add(item: Item): Accessor<number> {
         // append in O(1), marking dirty only on key replacement or out-of-order element mount
-        const mount = { item, isMounted: true };
+        const mount = { item, isMounted: true, owner: getOwner() };
         this.#mounts.push(mount);
         this.#stand(item);
         this.#lead(item);
@@ -381,32 +382,59 @@ export class CollectionBuilder<Item> {
                 this.#isOrdering = true;
                 runWithOwner(this.#owner, () => {
                     onSettled(() => {
-                        // sort when an item mounted before its element connected or landed out of order
+                        // order them, and again as boundaries show the others
                         this.#isOrdering = false;
-                        const wasUnconnected = this.#hadUnconnected;
-                        this.#hadUnconnected = false;
-                        untrack(() => this.#sync());
-                        const isInDocument = this.#items.every(
-                            (each) => element(each)?.isConnected === true,
-                        );
-                        if (
-                            wasUnconnected ||
-                            !isInDocument ||
-                            !isInOrder(this.#items.flatMap((each) => element(each) ?? []))
-                        ) {
-                            this.#items = [...inDocumentOrder(this.#items, element)];
-                            this.#write(this.#items[0]);
-                            this.#change();
-                        }
-
-                        // order the items again as their elements move, after Base UI's CompositeList
-                        this.#observe(element);
+                        this.#order(element);
+                        this.#await(element);
                     });
                 });
             }
         }
 
         return () => this.items().indexOf(item);
+    }
+
+    /** Order the items again once a boundary shows one it holds back, until all show. */
+    #await(element: (item: Item) => Element | undefined): void {
+        // find an item with a detached element
+        const isShown = (mount: CollectionMount<Item>) => element(mount.item)?.isConnected === true;
+        const held = this.#mounts.find((mount) => mount.isMounted && !isShown(mount));
+        if (held === undefined) {
+            return;
+        }
+
+        // settle with its component
+        runWithOwner(held.owner, () => {
+            onSettled(() => {
+                if (isShown(held)) {
+                    this.#order(element);
+                    this.#await(element);
+                }
+            });
+        });
+    }
+
+    /** Order the items as their elements stand in the document, then watch that order. */
+    #order(element: (item: Item) => Element | undefined): void {
+        // sort items out of order
+        const wasUnconnected = this.#hadUnconnected;
+        this.#hadUnconnected = false;
+        untrack(() => this.#sync());
+        const isInDocument = this.#items.every((each) => element(each)?.isConnected === true);
+        if (
+            wasUnconnected ||
+            !isInDocument ||
+            !isInOrder(this.#items.flatMap((each) => element(each) ?? []))
+        ) {
+            // stay unordered until all stand in the document
+            this.#hadUnconnected = !isInDocument;
+            this.#items = [...inDocumentOrder(this.#items, element)];
+            this.#write(this.#items[0]);
+            this.#change();
+        }
+
+        // order the items again as their elements move
+        this.#observe(element);
     }
 
     /** Watch the settled elements' order, ordering the items again as they move. */
@@ -568,6 +596,8 @@ interface CollectionMount<Item> {
     readonly item: Item;
     /** Whether the component that added it is still mounted. */
     isMounted: boolean;
+    /** The reactive owner of the component that added it, null outside one. */
+    readonly owner: Owner | null;
 }
 
 /** Report whether two lists of sections have the same keys, labels and items in order. */

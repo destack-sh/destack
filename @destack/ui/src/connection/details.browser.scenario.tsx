@@ -5,13 +5,13 @@ import { defineScenario } from "@destack/scenario";
 import { For, type JSX, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionDialog } from "../action/index.ts";
-import { feed, FEEDS, feedSource, reader } from "../test/feed.ts";
+import { calendar, CALENDARS, calendarSource, reader } from "../test/calendar.ts";
 import { ConnectionDetails, ConnectionProblems } from "./details.tsx";
 
 /** The package of the installed bridge. */
 const BRIDGE = "package-01a29d3d-60cf-7055-8653-4898ee74b0a1";
 
-/** The problem of a feed that was deleted at its source. */
+/** The problem of a calendar that was deleted at its source. */
 const MISSING: SourceProblem = "Missing";
 
 /** The problem of a source that Destack cannot read. */
@@ -56,16 +56,16 @@ export const connectionDetails = defineScenario({
             },
         },
 
-        // follow a feed
-        { call: "feed.create", as: "owner", input: { name: "News" }, bind: "news" },
+        // follow a calendar
+        { call: "calendar.create", as: "owner", input: { name: "Work" }, bind: "work" },
         {
             call: "source.follow",
             as: "owner",
             input: {
-                parent: { ...feed.typeReference, id: "$news" },
-                definition: feedSource.reference,
-                collection: { ...FEEDS, packageId: BRIDGE, name: "entry" },
-                address: "news",
+                parent: { ...calendar.typeReference, id: "$work" },
+                definition: calendarSource.reference,
+                collection: { ...CALENDARS, packageId: BRIDGE, name: "event" },
+                address: "work",
             },
             bind: "source",
         },
@@ -84,10 +84,10 @@ export const connectionDetails = defineScenario({
         {
             call: "record.create",
             input: {
-                parent: { ...feed.typeReference, id: "$news" },
+                parent: { ...calendar.typeReference, id: "$work" },
                 source: { id: "$source" },
-                type: FEEDS,
-                key: "news",
+                type: CALENDARS,
+                key: "work",
             },
             bind: "record",
         },
@@ -123,7 +123,7 @@ export const connectionStop = defineScenario({
     ],
 });
 
-/** Show a feed that no longer exists. */
+/** Show a calendar that no longer exists. */
 export const connectionMissing = defineScenario({
     of: reader,
     interaction: viewInteraction,
@@ -145,7 +145,7 @@ export const connectionMissing = defineScenario({
         {
             wait: 1,
             then: [
-                { count: { text: "News no longer exists." }, is: 1 },
+                { count: { text: "Work no longer exists." }, is: 1 },
                 { count: { role: "button", name: "Update now" }, is: 0 },
                 { count: { role: "button", name: "Stop syncing" }, is: 1 },
             ],
@@ -162,8 +162,8 @@ export const connectionMissing = defineScenario({
                 decision: { status: "false", reason: INVALID, message: "" },
             },
             then: [
-                { count: { text: "News no longer exists." }, is: 0 },
-                { count: { text: "News sent something Destack cannot read." }, is: 1 },
+                { count: { text: "Work no longer exists." }, is: 0 },
+                { count: { text: "Work sent something Destack cannot read." }, is: 1 },
             ],
         },
     ],
@@ -199,21 +199,24 @@ export const connectionPause = defineScenario({
     ],
 });
 
-/** Render the details and unsaved changes of each feed. */
+/** Render the details and unsaved changes of each calendar. */
 function Details(): JSX.Element {
-    // follow the feeds
-    const client = useClient({ feed });
-    const feeds = useQuery(() => client.feed.findMany());
+    // follow the calendars
+    const client = useClient({ calendar });
+    const calendars = useQuery(() => client.calendar.findMany());
 
     return (
         <>
-            <For each={feeds()} keyed={({ id }) => id}>
+            <For each={calendars()} keyed={({ id }) => id}>
                 {(each) => {
-                    const reference = () => feed.reference(each().scope, each().id);
+                    const reference = () => calendar.reference(each().scope, each().id);
 
                     return (
                         <>
-                            <ConnectionDetails definition={feedSource} reference={reference()} />
+                            <ConnectionDetails
+                                definition={calendarSource}
+                                reference={reference()}
+                            />
                             <ConnectionProblems reference={reference()} />
                         </>
                     );
