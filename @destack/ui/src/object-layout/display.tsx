@@ -112,6 +112,7 @@ import {
     ObjectListItemAvatar,
     ObjectListItemByline,
     ObjectListItemContent,
+    ObjectListItemEnd,
     ObjectListItemLast,
     ObjectListItemSubtitle,
     ObjectListItemFold,
@@ -577,6 +578,7 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
     const display = useDisplay();
     const appearance = useAppearance(display.object);
     const context = useActionContext();
+    const columns = useContext(TableColumnsContext);
     const { byline, subtitle } = display.object.presentation;
     const isShown = (name: string | undefined) =>
         name !== undefined && display.query.fields().includes(name);
@@ -641,6 +643,11 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                 {/* The layout's other values, the one it orders by at the end */}
                 <For each={values()}>{(name) => <ObjectListItemValue {...value(name)} />}</For>
                 <Show when={last()}>{(name) => <ObjectListItemLast {...value(name())} />}</Show>
+
+                {/* The columns of a narrow table */}
+                <TableColumnContext value={{ row: () => properties.item, isNarrow: true }}>
+                    {columns?.()}
+                </TableColumnContext>
             </ObjectListItemContent>
         </ObjectListItem>
     );
@@ -672,23 +679,41 @@ function ObjectLayoutActionBar(): JSX.Element {
 // Table
 // ================================================================================
 
-/** The row a table's columns render a cell of, null in its header. */
-const TableRowContext = createContext<Accessor<ObjectRow> | null>(null);
+/** Where a table's columns render: a cell of a row, or the end of one when narrow. */
+interface TableColumn {
+    /** The row. */
+    readonly row: Accessor<ObjectRow>;
+    /** Whether the table shows as rows. */
+    readonly isNarrow: boolean;
+}
 
-/** Render a table's column of what the objects' own fields do not hold, such as a role's access. */
+/** Where a table's columns render, null in its header. */
+const TableColumnContext = createContext<TableColumn | null>(null);
+
+/** The columns after those of the layout, which a narrow table's rows show at their end. */
+const TableColumnsContext = createContext<Accessor<JSX.Element> | null>(null);
+
+/** Render a table's column of what the objects' own fields leave out, such as a role's access. */
 export function ObjectLayoutTableColumn(properties: {
     /** The heading. */
     readonly title: string;
     /** Render an object's cell. */
     readonly children: (row: ObjectRow) => JSX.Element;
 }): JSX.Element {
-    const row = useContext(TableRowContext);
+    const column = useContext(TableColumnContext);
 
-    return row === null ? (
-        <TableHead>{properties.title}</TableHead>
-    ) : (
-        <TableCell>{properties.children(row())}</TableCell>
-    );
+    // render its heading
+    if (column === null) {
+        return <TableHead>{properties.title}</TableHead>;
+    }
+    // render at the end of a narrow table's row
+    else if (column.isNarrow) {
+        return <ObjectListItemEnd>{properties.children(column.row())}</ObjectListItemEnd>;
+    }
+    // render a cell
+    else {
+        return <TableCell>{properties.children(column.row())}</TableCell>;
+    }
 }
 
 /** Render a table, or rows when narrow. */
@@ -702,7 +727,9 @@ export function ObjectLayoutTable(properties: {
     return (
         <Show when={shows()}>
             <Show when={display.isNarrow()} fallback={<ObjectLayoutColumns {...properties} />}>
-                <ObjectLayoutRows />
+                <TableColumnsContext value={() => properties.children}>
+                    <ObjectLayoutRows />
+                </TableColumnsContext>
             </Show>
         </Show>
     );
@@ -765,7 +792,9 @@ function ObjectLayoutColumns(properties: {
                                 </TableCell>
                             )}
                         </For>
-                        <TableRowContext value={row}>{properties.children}</TableRowContext>
+                        <TableColumnContext value={{ row, isNarrow: false }}>
+                            {properties.children}
+                        </TableColumnContext>
                     </ObjectTableRow>
                 )}
             </ObjectTableRows>
