@@ -21,6 +21,7 @@
         "./transform": "./src/transform/index.ts",
         "./vite": "./src/vite/index.ts",
         "./bun": "./src/bun/index.ts",
+        "./bun/plugin": "./src/bun/plugin.ts",
         "./bun/preload": "./src/bun/preload.ts",
         "./workerd": "./src/workerd/index.ts",
         "./declare": "./src/declare/index.ts",

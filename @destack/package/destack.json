@@ -18,6 +18,10 @@
             "runtimes": ["bun"],
             "internal": true
         },
+        "./bun/plugin": {
+            "runtimes": ["bun"],
+            "internal": true
+        },
         "./bun/preload": {
             "runtimes": ["bun"]
         },
