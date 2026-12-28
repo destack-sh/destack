@@ -1,3 +1,4 @@
+import { HostAddress } from "@destack/environment";
 import { MailError } from "../error/index.ts";
 
 /** The elements the parts write, each with the elements it takes and whether it takes text. */
@@ -64,9 +65,9 @@ function isAttribute(element: string, name: string, value: string): boolean {
         return value === "center";
     }
 
-    // lead and load over HTTPS alone
+    // lead and load over HTTPS, or from this computer
     if ((element === "a" && name === "href") || (element === "img" && name === "src")) {
-        return isHttps(value);
+        return isSecure(value);
     } else if (element === "img") {
         return name === "alt";
     } else if (element === "table") {
@@ -88,11 +89,18 @@ function isStyle(declaration: string): boolean {
     );
 }
 
-/** Report whether an escaped address is an HTTPS one without credentials. */
-function isHttps(value: string): boolean {
+/** Report whether an escaped address is an HTTPS or a loopback one, without credentials. */
+function isSecure(value: string): boolean {
+    // refuse text that is no address, and one with credentials
     const url = URL.parse(value.replaceAll("&amp;", "&"));
+    if (url === null || url.username !== "" || url.password !== "") {
+        return false;
+    }
 
-    return url?.protocol === "https:" && url.username === "" && url.password === "";
+    return (
+        url.protocol === "https:" ||
+        (url.protocol === "http:" && HostAddress.isLoopbackName(url.hostname))
+    );
 }
 
 /** The rows of an email's card. */

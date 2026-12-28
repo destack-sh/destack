@@ -28,6 +28,7 @@ const HOSTILE: readonly (readonly [markup: string, reason: string])[] = [
     ['<a href="&#106;avascript:alert(1)">x</a>', `'<a>' has 'href="&#106;avascript:alert(1)"'`],
     ['<a href="http://a.test/">x</a>', `'<a>' has 'href="http://a.test/"'`],
     ['<a href="//a.test/">x</a>', `'<a>' has 'href="//a.test/"'`],
+    ['<a href="http://localhost.a.test/">x</a>', `'<a>' has 'href="http://localhost.a.test/"'`],
     [
         '<a href="https://destack.app@a.test/">x</a>',
         `'<a>' has 'href="https://destack.app@a.test/"'`,
@@ -69,6 +70,12 @@ test("refuse rows that stay open or leave the card", () => {
         "email markup is invalid: '</tbody>' closes no element",
         "email markup is invalid: '<p>' stands in 'card'",
     ]);
+});
+
+test("link a universe on this computer", () => {
+    const link = '<a href="http://destack.localhost:4100/sign-up?code=1&amp;b=2">x</a>';
+
+    expect(() => MailMarkup.require(ROW.join(link))).not.toThrow();
 });
 
 /** Read why markup is refused. */
