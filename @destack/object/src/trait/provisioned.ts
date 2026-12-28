@@ -3,14 +3,13 @@ import { principal, relation, none } from "@destack/access";
 import type { SelectRecord, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { ResourcePlacement, ResourceRetention, Risk } from "@destack/resource";
+import { ResourcePlacement, ResourceRetention } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { Scope } from "@destack/sync";
 import { field } from "../field/field.ts";
 import { method, MethodBuilder } from "../method/builder.ts";
-import type { MethodCall } from "../method/call.ts";
 import { Method } from "../method/method.ts";
 import {
     ObjectPermissions,
@@ -425,15 +424,7 @@ const restore = Method.declared(
         .handle((context) => context.update({ deletedAt: null })),
 );
 
-/** Write a changed approval threshold, leaving the generation of what the resource should be. */
-async function writeApproval(
-    call: MethodCall<{ readonly table: ResourceTable<unknown> }, unknown>,
-    approval: Risk,
-): Promise<SelectRecord<ResourceTable<unknown>>> {
-    return approval === call.target.approval ? call.target : await call.updateStatus({ approval });
-}
-
-/** Write the desired states and the approval threshold. */
+/** Write the desired states, keeping the generation. */
 const specify = provisionedMethod
     .mutation({
         permission: "declare",
@@ -448,13 +439,11 @@ const specify = provisionedMethod
                     phase: schema.enum(STATE_PHASES),
                 }),
             ),
-            /** The least risk of a plan that waits for approval. */
-            approval: Risk,
         }),
     })
     .replace(async (call) => {
         // refuse a state without a blob
-        const { states, approval } = call.input;
+        const { states } = call.input;
         const digests = [...new Set(states.map((each) => each.state))];
         const missing = await call.execution.store.blobs.missing(digests);
         if (missing.length > 0) {
@@ -469,9 +458,9 @@ const specify = provisionedMethod
         if (type === undefined && states.length > 0) {
             throw new TypeError(`${call.object.name} resources take no states`);
         }
-        // write the threshold alone for a kind without states
+        // leave a kind without states as it is
         else if (type === undefined) {
-            return await writeApproval(call, approval);
+            return call.target;
         }
         const current = await ResourceState.read(call, call.object, call.target);
 
@@ -497,10 +486,10 @@ const specify = provisionedMethod
             type.call("create", { ...type.in(call.scope), resource, ...each }),
         );
 
-        // write the states and the threshold
+        // write the states
         await call.mutate(call.self, [...deletes, ...updates, ...creates]);
 
-        return await writeApproval(call, approval);
+        return call.target;
     });
 
 /** Declare the methods every resource takes beside those of its kind. */

@@ -4,14 +4,7 @@ import { accessRelationship, principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { and, eq, now, Table, TABLE } from "@destack/db";
 import type { BlobStore, DatabaseConnection, Reconciliation, Watch } from "@destack/db/database";
-import {
-    Address,
-    Plan,
-    type Provider,
-    ResourceRecord,
-    type Risk,
-    type Step,
-} from "@destack/resource";
+import { Address, Plan, type Provider, ResourceRecord, type Step } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
 import { nth, Digest, Duration, type Identifier, present, schema, zip } from "@destack/schema";
 import type { ObjectStore } from "./store.ts";
@@ -69,8 +62,6 @@ interface ApplyPass {
     readonly provider: ResourceControllerOptions["providers"][number];
     /** The desired states it applies, without the failed ones. */
     readonly states: readonly ResourceState[];
-    /** The least risk of a plan that waits for approval. */
-    readonly approval: Risk;
     /** The reconciliation running the pass. */
     readonly reconciliation: ResourcePass;
     /** The options of the reconciliation. */
@@ -187,7 +178,7 @@ export class ResourceController {
                 ? []
                 : await snapshot.read(type.table).findMany({ where: { scope, status: "pending" } });
         const pending = rows.filter((row) => {
-            if (row.deletedAt !== null || row.approval === null) {
+            if (row.deletedAt !== null) {
                 return false;
             }
 
@@ -256,7 +247,6 @@ export class ResourceController {
         if (
             existing !== undefined &&
             existing.row.generation === row.generation &&
-            existing.row.approval === row.approval &&
             existing.row.approvedPlan === row.approvedPlan
         ) {
             return existing.run;
@@ -346,7 +336,7 @@ export class ResourceController {
             : providers.find((provider) => provider.code === requested);
     }
 
-    /** Retire, provision or apply one resource, or wait for its owner's approval threshold. */
+    /** Retire, provision or apply one resource. */
     static async #reconcileRow(
         object: ResourceType<"space">,
         kind: Kind<schema.Schema, Provisioning>,
@@ -354,12 +344,9 @@ export class ResourceController {
         reconciliation: ResourcePass,
         options: ReconcileOptions,
     ): Promise<void | "waiting"> {
-        // retire a deleted resource, and wait for the owner to set an approval threshold
-        const { approval } = row;
+        // retire a deleted resource
         if (row.deletedAt !== null) {
             return ResourceController.#retire(object, row, row.deletedAt, reconciliation, options);
-        } else if (approval === null) {
-            return "waiting";
         }
         // provision a resource whose specification changed and apply its desired states in one observe
         else if (!Provisioned.isObserved(row) || row.reference === null) {
@@ -374,7 +361,6 @@ export class ResourceController {
                 await ResourceController.#apply(
                     object,
                     provisioned,
-                    approval,
                     reconciliation,
                     options,
                     fields,
@@ -391,7 +377,7 @@ export class ResourceController {
         }
         // apply the desired states of a provisioned resource
         else {
-            await ResourceController.#apply(object, row, approval, reconciliation, options);
+            await ResourceController.#apply(object, row, reconciliation, options);
         }
     }
 
@@ -439,7 +425,6 @@ export class ResourceController {
     static async #apply(
         object: ResourceType<"space">,
         row: Resource,
-        approval: Risk,
         reconciliation: ResourcePass,
         options: ReconcileOptions,
         provisioned: NonNullable<Report["fields"]> = {},
@@ -481,7 +466,7 @@ export class ResourceController {
         }
 
         // plan the desired states or a recreation
-        const pass = { object, row, provider, states, approval, reconciliation, options };
+        const pass = { object, row, provider, states, reconciliation, options };
         const planned = await ResourceController.#planRecreation(
             pass,
             active.map((state) => state.state),
@@ -494,8 +479,10 @@ export class ResourceController {
         const planDigest = await Plan.digest(plan, reconciliation.store.environment.crypto);
         const waiting = { steps: plan.steps.map((step) => ResourceController.#planStep(step)) };
 
-        // wait for an approval of this exact plan when its risk is at the approval threshold
-        const isApproved = !Plan.isAtLeast(plan, approval) || row.approvedPlan === planDigest;
+        // wait for an approval of the plan when it needs one
+        const { crypto } = reconciliation.store.environment;
+        const isApproved =
+            !Plan.needsApproval(plan) || (await Plan.isApproved(waiting, row, crypto));
         if (!isApproved) {
             const { length } = plan.steps;
             const message = `waiting for approval of ${length} step${length === 1 ? "" : "s"}`;
@@ -529,7 +516,7 @@ export class ResourceController {
     /** Apply each pending state alone. */
     static async #applyEach(pass: ApplyPass, error: unknown): Promise<undefined> {
         // rethrow unless a pending state fails for good
-        const { object, row, provider, states, approval, reconciliation, options } = pass;
+        const { object, row, provider, states, reconciliation, options } = pass;
         const applied = states.filter((state) => state.status === "applied");
         const pending = states.filter((state) => state.status === "pending");
         if (!ResourceController.#isLasting(error) || pending.length === 0) {
@@ -544,7 +531,7 @@ export class ResourceController {
             try {
                 const read = await options.states(provider, [...digests, state.state]);
                 const plan = (await provider.reconcile?.plan(record, read)) ?? { steps: [] };
-                if (Plan.isAtLeast(plan, approval)) {
+                if (Plan.needsApproval(plan)) {
                     break;
                 }
                 await provider.reconcile?.apply(record, read, plan);

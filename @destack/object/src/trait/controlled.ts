@@ -1,15 +1,5 @@
-import {
-    check,
-    integer,
-    json,
-    type Row,
-    Table,
-    TABLE,
-    text,
-    type Check,
-    textEnum,
-} from "@destack/db";
-import { Plan, RISKS } from "@destack/resource";
+import { check, integer, json, type Row, Table, TABLE, text, type Check } from "@destack/db";
+import { Plan } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { type Environment, STATE_ATTRIBUTE } from "@destack/environment";
 import { Message } from "@destack/locale";
@@ -78,7 +68,7 @@ export type ControlledDefinition =
           readonly finalizers?: readonly string[];
           /** The reasons of waiting decisions that only a person ends. */
           readonly stalls?: readonly string[];
-          /** Whether plans at the space's approval risk wait for an approver. */
+          /** Whether plans that lose content or grant access wait for an approver. */
           readonly approval?: true;
       };
 
@@ -222,7 +212,7 @@ export const Controlled = {
         };
     },
 
-    /** Declare the approval threshold, the waiting plan and the accepted plan digest. */
+    /** Declare the waiting plan and the accepted plan digest. */
     approvalColumns: approvalColumns,
 
     /** Report whether a definition's risky plans wait for approval. */
@@ -348,11 +338,9 @@ function controlledColumns() {
 /** The columns of a record a controller reconciles. */
 export type ControlledColumns = ReturnType<typeof controlledColumns>;
 
-/** Declare the approval threshold, the waiting plan and the accepted plan digest. */
+/** Declare the waiting plan and the accepted plan digest. */
 function approvalColumns() {
     return {
-        /** The least plan risk that waits for approval, absent until the owner sets it. */
-        approval: textEnum("approval", RISKS),
         /** The plan waiting for approval, absent once applied. */
         plan: json("plan", Plan),
         /** The digest of the accepted plan, applied once the controller plans it again. */

@@ -13,7 +13,7 @@ import {
 } from "@destack/access";
 import { defineDatabase, eq, Table } from "@destack/db";
 import { PackageId, defineKind } from "@destack/package";
-import { Plan, type Risk, type Provider } from "@destack/resource";
+import { Plan, type Provider } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
 import { Digest, present, schema } from "@destack/schema";
 import { Scope, RequestId, Subject } from "@destack/sync";
@@ -153,7 +153,6 @@ const declared = {
     definitionVersion: "2026.9.0",
     definitionName: "box",
     spec: {},
-    approval: "backward-incompatible" as const,
 };
 
 /** Boxes a provider stores in memory, each at the size it applied. */
@@ -302,12 +301,11 @@ async function serve(
     const read = async (id: typeof ids.first) =>
         (await database.select().from(box.table).where(eq(box.table.id, id)))[0];
 
-    // store a box's desired states and write their digests and its approval threshold as its space does
+    // store a box's desired states and write their digests as its space does
     const want = async (
         id: typeof ids.first,
         states: { size: number }[],
         drainingStates: { size: number }[] = [],
-        approval: Risk = declared.approval,
     ) => {
         const row = present(await read(id), `box ${id}`);
         for (const state of [...states, ...drainingStates]) {
@@ -331,7 +329,6 @@ async function serve(
                                     phase: "draining" as const,
                                 })),
                             ],
-                            approval,
                         }),
                     ],
                 },
@@ -343,50 +340,14 @@ async function serve(
     return { store, database, reconcile, read, want };
 }
 
-test("apply a waiting plan once the threshold allows it", async () => {
-    // provision a box of two in a space without a threshold yet
-    const world = testSimulation().environment("test");
-    const { database, reconcile, read, want } = await serve(world, new Boxes());
-    const now = world.clock.now();
-    const row = { id: ids.first, name: "first", createdAt: now, updatedAt: now };
-    const values = Table.values(box.table, { ...declared, approval: null, ...row });
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(box.table).values(Table.completeRow(box.table, values)),
-    );
-    await want(ids.first, [{ size: 2 }]);
-    await reconcile("box", ids.first);
-
-    // shrink it, which waits for approval, then raise the threshold above the shrink's risk
-    const states = async () => {
-        const { generation, approval, plan, conditions } = present(
-            await read(ids.first),
-            "the box",
-        );
-
-        return [generation, approval, plan !== null, conditions["provisioned"]?.reason];
-    };
-    await want(ids.first, [{ size: 1 }]);
-    await reconcile("box", ids.first);
-    const waiting = await states();
-    await want(ids.first, [{ size: 1 }], [], "privileged");
-    await reconcile("box", ids.first);
-
-    // keep the generation, as the box itself stays as declared
-    expect([waiting, await states()]).toEqual([
-        [1, declared.approval, true, "AwaitingApproval"],
-        [1, "privileged", false, "Synced"],
-    ]);
-});
-
-test("reconcile again when the threshold changes during a pass", async () => {
+test("reconcile again when the plan is approved during a pass", async () => {
     // provision a box of two
     const world = testSimulation().environment("test");
     const boxes = new Boxes();
     const { database, reconcile, read, want } = await serve(world, boxes);
     const now = world.clock.now();
     const row = { id: ids.first, name: "first", createdAt: now, updatedAt: now };
-    const values = Table.values(box.table, { ...declared, approval: null, ...row });
+    const values = Table.values(box.table, { ...declared, ...row });
     await database.transaction(
         async (transaction) =>
             await transaction.insert(box.table).values(Table.completeRow(box.table, values)),
@@ -394,10 +355,12 @@ test("reconcile again when the threshold changes during a pass", async () => {
     await want(ids.first, [{ size: 2 }]);
     await reconcile("box", ids.first);
 
-    // stop a pass in the plan of a shrink
+    // shrink it, which waits, and stop another pass in its plan
+    await want(ids.first, [{ size: 1 }]);
+    await reconcile("box", ids.first);
+    const waiting = present((await read(ids.first))?.plan, "the waiting plan");
     const planning = Promise.withResolvers<void>();
     const planned = Promise.withResolvers<void>();
-    await want(ids.first, [{ size: 1 }]);
     boxes.onPlan = async () => {
         planning.resolve();
         await planned.promise;
@@ -405,11 +368,18 @@ test("reconcile again when the threshold changes during a pass", async () => {
     const running = reconcile("box", ids.first);
     await planning.promise;
 
-    // raise the threshold meanwhile, whose pass applies the shrink
-    await want(ids.first, [{ size: 1 }], [], "privileged");
-    const raised = reconcile("box", ids.first);
+    // approve the plan meanwhile, whose pass applies the shrink
+    const approvedPlan = await Plan.digest(waiting, world.crypto);
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(box.table)
+                .set({ approvedPlan })
+                .where(eq(box.table.id, ids.first)),
+    );
+    const approved = reconcile("box", ids.first);
     planned.resolve();
-    await Promise.all([running, raised]);
+    await Promise.all([running, approved]);
     const { plan, conditions } = present(await read(ids.first), "the box");
     expect([plan, conditions["provisioned"]?.reason, boxes.sizes.get(ids.first)]).toEqual([
         null,
@@ -432,7 +402,6 @@ test("provision and resize a box", async () => {
                     box.table,
                     Table.values(box.table, {
                         ...declared,
-                        approval: null,
                         id: ids.first,
                         name: "first",
                         createdAt: now,
@@ -442,9 +411,7 @@ test("provision and resize a box", async () => {
             ),
     );
 
-    // leave the box alone until its space sets its approval threshold, and while a transfer fences its space
-    await reconcile("box", ids.first);
-    const unset = present(await read(ids.first), "the box without a threshold");
+    // leave the box alone while a transfer fences its space
     await want(ids.first, [{ size: 2 }]);
     await database.commit((transaction) =>
         Scope.fence(transaction, spaceId, "machine-elsewhere", now),
@@ -501,7 +468,6 @@ test("provision and resize a box", async () => {
                         state,
                         phase: "active" as const,
                     })),
-                    approval: declared.approval,
                 }),
             ],
         }),
@@ -509,7 +475,6 @@ test("provision and resize a box", async () => {
 
     // record the provider, the reference and the host, and apply each size in turn
     expect({
-        unset: [unset.reference, provision(unset).reason],
         fenced: [fenced.reference, provision(fenced).reason],
         suspended: [suspended.reference, provision(suspended).reason],
         grown: [grown.provider, grown.reference, grown.machineId, provision(grown).reason],
@@ -520,7 +485,6 @@ test("provision and resize a box", async () => {
         stored,
         unknown,
     }).toEqual({
-        unset: [null, null],
         fenced: [null, null],
         suspended: [null, null],
         grown: ["memory", `memory:${ids.first}`, machineId, "Synced"],
@@ -573,7 +537,7 @@ test("recreate a box once approved", async () => {
     await reconcile("box", ids.first);
 
     // plan a recreation once the active consumers require a size the draining ones conflict with
-    await want(ids.first, [{ size: 3 }], [{ size: 2 }]);
+    await want(ids.first, [{ size: 1 }], [{ size: 2 }]);
     await reconcile("box", ids.first);
     const waiting = present(await read(ids.first), "the waiting box");
     const plan = present(waiting.plan, "the recreation plan");
@@ -591,8 +555,8 @@ test("recreate a box once approved", async () => {
     const isApproved = draining.approvedPlan === (await Plan.digest(plan, world.crypto));
     const sizeWhileDraining = boxes.sizes.get(ids.first);
 
-    // apply the growth once the draining consumers stopped and end the drain
-    await want(ids.first, [{ size: 3 }]);
+    // apply the shrink once the draining consumers stopped and end the drain
+    await want(ids.first, [{ size: 1 }]);
     await reconcile("box", ids.first);
     const applied = present(await read(ids.first), "the recreated box");
     expect({
@@ -604,12 +568,12 @@ test("recreate a box once approved", async () => {
             "AwaitingApproval",
             [
                 ["delete", "backward-incompatible"],
-                ["update", "safe"],
+                ["replace", "destructive"],
             ],
         ],
         // keep the approval while the consumers stop
         draining: ["Recreating", true, 2],
-        applied: ["Synced", 3],
+        applied: ["Synced", 1],
     });
 });
 
@@ -805,7 +769,7 @@ test("name resources by kind", async () => {
     const world = testSimulation().environment("test");
 
     const { store } = await serve(world, new Boxes());
-    const { scope, approval: _approval, ...written } = declared;
+    const { scope, ...written } = declared;
     const create = (kind: typeof box | typeof wire) =>
         store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
             id: RequestId.create(store.environment),
