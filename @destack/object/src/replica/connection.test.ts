@@ -540,9 +540,9 @@ test("digest the store's connection beside its format", async () => {
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/27",
+        format: "destack.object.store/28",
         oldest: 27,
-        digest: "3309e08f8aec43ab55aa19b3a7244bc594a65ce34e7f9e27cb3c28a22ce308b8",
+        digest: "46391747b46a3a0b6ad45bf10b20ed3a8c252f1873a7622a7ff50a4043731798",
     });
 });
 
@@ -676,6 +676,7 @@ test("refuse an older store format", async () => {
     // connect alice offering the format before the current one, as an older app does
     const served = await serveNotes();
     const websocket = served.websocket(users.alice);
+    const oldest = `${STORE_FORMAT.stem}.${String(STORE_FORMAT.oldest)}`;
     const older = `${STORE_FORMAT.stem}.${String(STORE_FORMAT.oldest - 1)}`;
     const connection = ObjectConnection.open({
         scope: spaceId,
@@ -695,7 +696,7 @@ test("refuse an older store format", async () => {
     expect(refused).toEqual([
         "NOT_IMPLEMENTED",
         "STORE_FORMAT_UNSUPPORTED",
-        `format '${older}' is not supported: this reads '${STORE_FORMAT.token}' to '${STORE_FORMAT.token}'`,
+        `format '${older}' is not supported: this reads '${oldest}' to '${STORE_FORMAT.token}'`,
     ]);
 });
 
