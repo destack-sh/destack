@@ -26,6 +26,7 @@ import type { Watermark } from "../log/index.ts";
 import { waitAborted, yieldToEventLoop, TaskGroup } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import { TestTelemetry } from "@destack/telemetry/test";
 
 /** The jobs a controller reconciles: open ones, each due at a time. */
@@ -411,6 +412,49 @@ test("report why keys are due", async () => {
             [["destack.transaction.run", "destack__db__controller_job"]],
         ],
     ]);
+});
+
+test("trace a loop apart from its starter", async () => {
+    // start a loop within a span that ends at once
+    const simulation = testSimulation();
+    const { database, write, world, recorded } = await openJobs(simulation);
+    const reconciled: string[] = [];
+    const loop = new ControlLoop(database, [
+        {
+            controllers: [
+                {
+                    name: "jobs",
+                    table: job,
+                    when: { status: "open" },
+                    reconcile: async (rows) => {
+                        reconciled.push(nth(rows, 0).id);
+                    },
+                } satisfies Controller<typeof job>,
+            ],
+            projections: [],
+            cursors: [],
+        },
+    ]);
+    const scope = TelemetryScope.of(import.meta.destack.package, world.telemetry);
+    await scope.span("test.start", {}, async () => running(loop));
+
+    // select two batches after it ended
+    await loop.idle();
+    await write([{ id: "first", status: "open", dueAt: 0 }]);
+    await waitEqual(simulation, () => reconciled, ["first"]);
+    await write([{ id: "second", status: "open", dueAt: 0 }]);
+    await waitEqual(simulation, () => reconciled, ["first", "second"]);
+
+    // expect a trace of its own for each batch
+    const traces = Map.groupBy(recorded.spans, (span) => span.spanContext().traceId);
+    const started = [...traces.values()]
+        .map((spans) => spans.map((span) => span.name))
+        .filter((names) => names.includes("test.start"));
+    expect(started).toEqual([["test.start"]]);
+    const selecting = [...traces.values()].map(
+        (spans) => spans.filter((span) => span.name === "destack.controller.select").length,
+    );
+    expect(selecting.filter((count) => count > 0)).toEqual([1, 1]);
 });
 
 test("reconcile when time comes due", async () => {
@@ -1910,6 +1954,46 @@ test("take cursor batches by age", async () => {
     await loop.idle();
     await tasks.close();
     expect(taken).toEqual([50, 110]);
+});
+
+test("take a cursor batch by its first change across restarts", async () => {
+    // place the cursor and append a note before the first start
+    const simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    const started = simulation.clock.now();
+    const read = { name: "note-restart", tables: [note] };
+    await database.log.place(read, Number.MAX_SAFE_INTEGER);
+    await database.transaction((transaction) =>
+        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
+    );
+
+    // record when each page is taken
+    const taken: number[] = [];
+    const cursor: Cursor = {
+        ...read,
+        batch: { age: 50 },
+        take: async () => {
+            const after = (await database.log.checkpoint(read.name)) ?? 0;
+            const page = await database.log.read({ tables: [note], after });
+            taken.push(simulation.clock.now() - started);
+            await database.log.move(read, after, page.sequence, Number.MAX_SAFE_INTEGER);
+        },
+    };
+
+    // restart the loop before the batch passes, then run it until then
+    for (const until of [30, 50]) {
+        const loop = new ControlLoop(database, [
+            { projections: [], controllers: [], cursors: [cursor] },
+        ]);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
+        await loop.idle();
+        await simulation.jump(started + until);
+        await loop.idle();
+        await tasks.close();
+    }
+
+    expect(taken).toEqual([50]);
 });
 
 test("take cursor batches by size or age", async () => {

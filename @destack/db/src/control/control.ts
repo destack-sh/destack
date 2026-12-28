@@ -840,7 +840,15 @@ export class ControlLoop {
     }
 
     /** Run the controllers until the signal aborts. */
-    async run(signal: AbortSignal): Promise<void> {
+    run(signal: AbortSignal): Promise<void> {
+        // run outside the span of the starter
+        const { telemetry } = this.database.state.environment;
+
+        return Telemetry.detach(telemetry, () => this.#run(signal));
+    }
+
+    /** Run the loops and activations, releasing the locks at the end. */
+    async #run(signal: AbortSignal): Promise<void> {
         // log the loop's start
         const store = { "db.namespace": this.database.state.name };
         this.#instruments.log.info("destack.controller.loop.started", store);
@@ -1247,16 +1255,23 @@ export class ControlLoop {
             let isCompacted = false;
             try {
                 for await (const page of this.database.log.follow({ tables, after }, following)) {
-                    const touched = new Set<string>();
-                    for (const change of page.changes) {
-                        touched.add(change.table[TABLE].sqlName);
-                        await this.#instruments.span(
-                            "destack.controller.select",
-                            { "db.collection.name": change.table[TABLE].sqlName },
-                            () => this.#changed(change),
-                            { duration: false },
-                        );
-                    }
+                    // select the keys of the page's changes in one span
+                    const touched = new Set(
+                        page.changes.map((change) => change.table[TABLE].sqlName),
+                    );
+                    await this.#instruments.span(
+                        "destack.controller.select",
+                        {
+                            "destack.controller.tables": [...touched],
+                            "destack.controller.changes": page.changes.length,
+                        },
+                        async () => {
+                            for (const change of page.changes) {
+                                await this.#changed(change);
+                            }
+                        },
+                        { duration: false },
+                    );
 
                     // advance only the sets whose watched tables changed on this page
                     if (touched.size > 0) {
@@ -1980,13 +1995,13 @@ export class ControlLoop {
             return;
         }
 
-        // take a listed cursor once its batch passes, at once when its size filled
+        // take a listed cursor once its batch passes
         const { definition } = job;
         if (ControlLoop.#isCursor(definition)) {
             job.wake = undefined;
-            const isFull = await this.#isFull(definition);
-            const wait = isFull ? 0 : (definition.batch?.age ?? 0);
-            this.#enqueue(job, ONE_CHECKPOINT, this.#clock.now() + wait, by);
+            const due = await this.#readDue(definition);
+            const next = due ?? this.#clock.now() + (definition.batch?.age ?? 0);
+            this.#enqueue(job, ONE_CHECKPOINT, next, by);
 
             return;
         }
@@ -2118,11 +2133,11 @@ export class ControlLoop {
         }
     }
 
-    /** Enqueue a cursor with changes after its batch or size, unplaced at once. */
-    async #readUntaken(job: Job, cursor: Cursor): Promise<void> {
+    /** Read when a cursor's batch passes: at once unplaced or filled, null without changes. */
+    async #readDue(cursor: Cursor): Promise<number | null> {
         // leave a cursor reading no table, which only a start takes
         if (cursor.tables.length === 0) {
-            return;
+            return null;
         }
 
         // read the first change past the checkpoint and whether it is placed, in one statement
@@ -2133,13 +2148,13 @@ export class ControlLoop {
                 (SELECT count(*) FROM ${checkpoint} AS place WHERE place.name = ${cursor.name}) AS placed
         `);
 
-        // take an unplaced or filled cursor at once, and one with changes once its batch passed
+        // take an unplaced or filled cursor at once
         const isPlaced = LogColumn.integer(row?.["placed"]) > 0;
         const first = LogColumn.nullableInteger(row?.["first"]);
         if (!isPlaced || (first !== null && (await this.#isFull(cursor)))) {
-            this.#enqueue(job, ONE_CHECKPOINT, this.#clock.now(), "page");
-        } else if (first !== null) {
-            this.#enqueue(job, ONE_CHECKPOINT, first + (cursor.batch?.age ?? 0), "page");
+            return this.#clock.now();
+        } else {
+            return first === null ? null : first + (cursor.batch?.age ?? 0);
         }
     }
 
@@ -2772,7 +2787,11 @@ export class ControlLoop {
                         throw error;
                     }
                 },
-                { duration: isFollow ? false : { attributes: woken }, links: work.links },
+                {
+                    duration: isFollow ? false : { attributes: woken },
+                    isLasting: isFollow,
+                    links: work.links,
+                },
             ),
         );
     }
@@ -2854,7 +2873,10 @@ export class ControlLoop {
                             }
                         }
                         if (definition.isClaimed === true) {
-                            await this.#readUntaken(job, definition);
+                            const due = await this.#readDue(definition);
+                            if (due !== null) {
+                                this.#enqueue(job, ONE_CHECKPOINT, due, "page");
+                            }
                         }
 
                         return;
