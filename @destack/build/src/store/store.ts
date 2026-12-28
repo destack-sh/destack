@@ -904,13 +904,19 @@ export class BuildStore<
             const isComplete = await this.#isPulled(root, runtimes, isKnown);
             let read = 0;
             if (!isShipped || !isComplete) {
+                // leave out the given roots the store lacks, such as those of a former layer
+                const loadable = await Promise.all(
+                    has.map((each) => this.isLoadable(each, runtimes)),
+                );
+                const given = has.filter((_each, index) => loadable[index] === true);
+
                 // tell the source what the store has: the layer's builds, and a complete root's files
                 const shipped = runtimes === "all" ? [] : this.layer.builds();
                 const attached = isComplete ? await this.attachments(root.digest) : [];
                 const entries = source.closure(root, {
                     runtimes,
                     has: [
-                        ...has,
+                        ...given,
                         ...shipped.map((digest) => ({ kind: "manifest" as const, digest })),
                         ...(isComplete ? [root] : []),
                         ...attached.map(({ digest }) => ({ kind: "file" as const, digest })),
@@ -964,15 +970,25 @@ export class BuildStore<
             return false;
         }
 
-        // check whether every non-shipped build of a known root is complete
+        // find the builds not recorded whole
         const builds =
             root.kind === "image"
                 ? BuildImage.builds(await this.image(root.digest))
                 : [root.digest];
         const stored = builds.filter((build) => !this.#isShipped(build, runtimes));
         const complete = await this.#complete(stored, this.#isLayerMounted(buildManifest.layer));
+        const partial = stored.filter((build) => !complete.has(build));
+        if (partial.some((build) => this.layer.head(build) === undefined)) {
+            return false;
+        }
 
-        return stored.every((build) => complete.has(build));
+        // require every file of those the layer ships, which it does not record
+        const roots = partial.map((digest) => ({ kind: "manifest" as const, digest }));
+        const objects = await BuildObject.of(this, roots);
+        const files = objects.filter(({ kind }) => kind === "file");
+        const here = await this.has(files.map(({ digest }) => digest));
+
+        return here.every(Boolean);
     }
 
     /** Store an image once every build it lists is recorded, returning its digest. */
