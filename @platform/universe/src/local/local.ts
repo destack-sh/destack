@@ -1741,6 +1741,7 @@ export class LocalUniverse {
                                 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DATABASE:
                                     hyperdrive.href,
                                 WRANGLER_SEND_METRICS: "false",
+                                X_LOCAL_OBSERVABILITY: "false",
                             },
                             print: (name, line) => {
                                 // print every line but wrangler's access log
