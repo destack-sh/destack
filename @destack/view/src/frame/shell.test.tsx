@@ -159,7 +159,6 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "keys.forward": ({ text }) => void forwarded.push(text),
             "keys.escape": ignore,
             "cover.set": ignore,
-            "panel.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,

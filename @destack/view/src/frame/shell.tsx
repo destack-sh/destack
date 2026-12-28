@@ -143,8 +143,6 @@ export class Shell {
     #menu: ShellMenu | null = null;
     /** The number of open dialogs and sheets covering the app. */
     #covers = 0;
-    /** The key of the last entry with a filled panel, null before one. */
-    #filled: string | null = null;
     /** The early keys waiting for a field. */
     #typed = "";
     /** Stop waiting for an element to focus. */
@@ -431,14 +429,6 @@ export class Shell {
     /** Press Escape on the app in the shell. */
     escape(): void {
         this.#channel.notify("keys.escape", {});
-    }
-
-    /** Tell the shell whether a panel is empty. */
-    setEmpty(entry: string, isEmpty: boolean): void {
-        if (!isEmpty) {
-            this.#filled = entry;
-        }
-        this.#channel.notify("panel.set", { isEmpty: isEmpty && this.#filled !== entry });
     }
 
     /** Cover the app with a dialog until the returned function uncovers it. */

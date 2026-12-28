@@ -3,7 +3,6 @@ export * from "./description.ts";
 export * from "./sync.ts";
 export * from "./draft.ts";
 export * from "./document.ts";
-export * from "./panel.ts";
 export * from "./selection.ts";
 export * from "./lookup.ts";
 export * from "./query.ts";

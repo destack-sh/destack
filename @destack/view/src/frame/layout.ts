@@ -5,8 +5,8 @@ import { schema } from "@destack/schema";
 const SCHEMA = schema.object({
     /** The size of each region the person resized, in pixels, the theme's for the others. */
     sizes: schema.partialRecord(PanelRegion, schema.number().min(0)),
-    /** The regions the person opened or folded, the others open unless empty. */
-    regions: schema.partialRecord(PanelRegion, schema.enum(["open", "folded"])),
+    /** The regions the person folded away. */
+    folded: schema.array(PanelRegion),
     /** Whether the shell shows its regions beside the content, or the content alone. */
     mode: schema.enum(["all", "focus"]),
 });
@@ -21,14 +21,12 @@ export const ShellLayout = {
 
     /** Make the layout of a shell the person did not arrange: the theme's sizes, all shown. */
     of(): ShellLayout {
-        return { sizes: {}, regions: {}, mode: "all" };
+        return { sizes: {}, folded: [], mode: "all" };
     },
 
-    /** Report whether a region is folded: as the person left it, else while it is empty. */
-    isFolded(layout: ShellLayout, region: PanelRegion, isEmpty: boolean): boolean {
-        const chosen = layout.regions[region];
-
-        return chosen === undefined ? isEmpty : chosen === "folded";
+    /** Report whether the person folded a region away. */
+    isFolded(layout: ShellLayout, region: PanelRegion): boolean {
+        return layout.folded.includes(region);
     },
 
     /** Set a region's size in pixels. */
@@ -41,15 +39,10 @@ export const ShellLayout = {
         return { ...layout, mode: layout.mode === "all" ? "focus" : "all" };
     },
 
-    /** Fold a region or open a folded one. */
-    toggle(layout: ShellLayout, region: PanelRegion, isEmpty: boolean): ShellLayout {
-        // follow the content again where it gives the same
-        const { [region]: _chosen, ...others } = layout.regions;
-        const isFolded = !ShellLayout.isFolded(layout, region, isEmpty);
-        if (isFolded === isEmpty) {
-            return { ...layout, regions: others };
-        }
-
-        return { ...layout, regions: { ...others, [region]: isFolded ? "folded" : "open" } };
+    /** Fold a region away, or unfold a folded one. */
+    toggle(layout: ShellLayout, region: PanelRegion): ShellLayout {
+        return ShellLayout.isFolded(layout, region)
+            ? { ...layout, folded: layout.folded.filter((each) => each !== region) }
+            : { ...layout, folded: [...layout.folded, region] };
     },
 };

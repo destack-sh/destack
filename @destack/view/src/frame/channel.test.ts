@@ -50,7 +50,6 @@ function openPair(run: (action: DeclarationReference) => void) {
             "keys.forward": ignore,
             "keys.escape": ignore,
             "cover.set": ignore,
-            "panel.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,

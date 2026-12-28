@@ -60,7 +60,6 @@ export async function frameShell(path: string) {
             "keys.forward": ignore,
             "keys.escape": ignore,
             "cover.set": ignore,
-            "panel.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,

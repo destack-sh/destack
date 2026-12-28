@@ -132,8 +132,6 @@ export class Frame {
     readonly isShown: Accessor<boolean>;
     /** Whether a dialog or sheet of the app covers it. */
     readonly isCovered: Accessor<boolean>;
-    /** Whether a panel has nothing to show. */
-    readonly isEmpty: Accessor<boolean>;
     /** The menu the app opened over the window, null while none is open. */
     readonly menu: Accessor<FrameMenu | null>;
     /** What the shell does for the app. */
@@ -152,7 +150,6 @@ export class Frame {
         readonly hasContent: (hasContent: boolean) => void;
         readonly isTogether: (isTogether: Accessor<boolean>) => void;
         readonly isCovered: (isCovered: boolean) => void;
-        readonly isEmpty: (isEmpty: boolean) => void;
         readonly menu: (menu: FrameMenu | null) => void;
     };
     /** The app as the person's space presents it, sent to each new channel once set. */
@@ -231,7 +228,6 @@ export class Frame {
             frameSignal("isTogether"),
         );
         const [isCovered, setCovered] = createSignal(false, frameSignal("isCovered"));
-        const [isEmpty, setEmpty] = createSignal(false, frameSignal("isEmpty"));
         const [menu, setMenu] = createSignal<FrameMenu | null>(null, frameSignal("menu"));
         this.document = document;
         this.actions = actions;
@@ -246,7 +242,6 @@ export class Frame {
         this.hasContent = hasContent;
         this.isShown = () => hasContent() && isTogether()();
         this.isCovered = isCovered;
-        this.isEmpty = isEmpty;
         this.menu = menu;
         this.#set = {
             document: (next) => void setDocument(next),
@@ -261,7 +256,6 @@ export class Frame {
             hasContent: (next) => void setContent(next),
             isTogether: (next) => void setTogether(() => next),
             isCovered: (next) => void setCovered(next),
-            isEmpty: (next) => void setEmpty(next),
             menu: (next) => void setMenu(next),
         };
     }
@@ -349,7 +343,6 @@ export class Frame {
             },
             "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
                 this.#shell.blur(direction),
-            "panel.set": ({ isEmpty }: { readonly isEmpty: boolean }) => this.#set.isEmpty(isEmpty),
             "cover.set": ({ isCovered }: { readonly isCovered: boolean }) =>
                 this.#set.isCovered(isCovered),
             "size.set": ({ height }: { readonly height: number }) => this.#set.size(height),
@@ -567,7 +560,6 @@ export class Frame {
         this.#set.failure(null);
         this.#set.hasContent(false);
         this.#set.isCovered(false);
-        this.#set.isEmpty(false);
         this.statuses.clear();
         this.#set.actions([]);
         this.#set.menu(null);

@@ -17,7 +17,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 54, oldest: 54 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 55, oldest: 55 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -460,11 +460,6 @@ export const FRAME_METHODS = {
     "cover.set": FrameMethod.define({
         from: "frame",
         parameters: schema.object({ isCovered: schema.boolean() }),
-    }),
-    /** Set whether a panel is empty. */
-    "panel.set": FrameMethod.define({
-        from: "frame",
-        parameters: schema.object({ isEmpty: schema.boolean() }),
     }),
     /** Set the height of the app's content, which an embedding frame takes. */
     "size.set": FrameMethod.define({
