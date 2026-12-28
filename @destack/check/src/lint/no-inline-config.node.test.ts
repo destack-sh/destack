@@ -1214,6 +1214,29 @@ tester.run("no-universe-publish", rules["no-universe-publish"], {
     ],
 });
 
+tester.run("method-icon", rules["method-icon"], {
+    valid: [
+        {
+            code: 'defineObject({ methods: ({ method }) => ({ send: method.mutation({ title: t`Send`, icon: "send" }), handle: method.query({ title: t`Suggest handle`, isHidden: true }), check: method.query({ title: t`Check`, target: "scope" }), lease: method.mutation({ title: t`Lease`, visibility: "package" }), poll: method.query({ permission: "read" }) }) });',
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+    ],
+    invalid: [
+        {
+            code: "defineObject({ methods: ({ method }) => ({ send: method.mutation({ title: t`Send` }) }) });",
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [
+                {
+                    message:
+                        "method 'send' is invalid: menus offer a titled method, so give it an 'icon', or 'isHidden: true' where only its own control offers it",
+                },
+            ],
+        },
+    ],
+});
+
 tester.run("permission-name", rules["permission-name"], {
     valid: [
         {
