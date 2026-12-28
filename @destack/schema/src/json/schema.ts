@@ -988,30 +988,33 @@ function isNull(node: JsonSchemaValue): boolean {
     return typeof node === "object" && node.type === "null" && Object.keys(node).length === 1;
 }
 
-/** Build a union told apart by the one property every option fixes to its own constants. */
+/** Build a union told apart by the one property every option fixes to constants of its own. */
 function discriminated(
     options: readonly JsonSchemaValue[],
     context: ImportContext,
-): z.ZodType<JsonValue> {
-    // find the property every option fixes
+): z.ZodType<JsonValue> & z.core.$ZodTypeDiscriminable {
+    // find the property whose constants differ in every option
     const objects = options.map((option) => (typeof option === "object" ? option : {}));
-    const [head] = objects;
-    const key = Object.entries(head?.properties ?? {}).find(([name]) =>
-        objects.every((option) => {
-            const property = option.properties?.[name];
+    const fixed = objects.map(constants);
+    const key = Object.keys(fixed[0] ?? {}).find((name) => {
+        const values = fixed.map((each) => each[name] ?? []);
 
-            return (
-                typeof property === "object" &&
-                (property.const !== undefined || property.enum !== undefined)
-            );
-        }),
-    )?.[0];
+        return (
+            values.every((each) => each.length > 0) &&
+            new Set(values.flat()).size === values.flat().length
+        );
+    });
     if (key === undefined) {
         throw new TypeError("json schema oneOf without a property of constants is not declarable");
     }
 
     // build each option as an object refusing other properties, with its annotations
     const built = objects.map((option) => {
+        // build an option that is itself such a union
+        if (option.oneOf !== undefined) {
+            return annotated(discriminated(option.oneOf, context), option);
+        }
+
         if (option.type !== "object" || option.additionalProperties !== false) {
             throw new TypeError("json schema oneOf options must be objects of their properties");
         }
@@ -1024,6 +1027,35 @@ function discriminated(
     }
 
     return z.discriminatedUnion(key, [first, ...rest]);
+}
+
+/** Read the constants of each property an object fixes, or that every option of a union fixes. */
+function constants(node: JsonSchema): Record<string, readonly unknown[]> {
+    // join the constants of every option of a union
+    if (node.oneOf !== undefined) {
+        const options = node.oneOf.map((option) =>
+            typeof option === "object" ? constants(option) : {},
+        );
+        const shared = Object.keys(options[0] ?? {}).filter((name) =>
+            options.every((option) => option[name] !== undefined),
+        );
+
+        return Object.fromEntries(
+            shared.map((name) => [name, [...new Set(options.flatMap((each) => each[name] ?? []))]]),
+        );
+    }
+
+    // read the constant or the enum of each property
+    return Object.fromEntries(
+        Object.entries(node.properties ?? {}).flatMap(([name, property]) => {
+            if (typeof property !== "object") {
+                return [];
+            }
+            const values = property.const === undefined ? property.enum : [property.const];
+
+            return values === undefined ? [] : [[name, values]];
+        }),
+    );
 }
 
 /** Build one of a fixed set of strings, or of fixed primitives. */

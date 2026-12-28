@@ -29,6 +29,14 @@ function declared() {
     const operand = schema.discriminatedUnion("kind", [
         schema.object({ kind: schema.literal("column"), name: schema.string() }),
         schema.object({ kind: schema.enum(["add", "subtract"]), by: schema.int() }),
+        schema.discriminatedUnion("unit", [
+            schema.object({ kind: schema.literal("wait"), unit: schema.literal("forever") }),
+            schema.object({
+                kind: schema.literal("wait"),
+                unit: schema.enum(["hour", "day"]),
+                count: schema.int(),
+            }),
+        ]),
     ]);
 
     return schema.object({
@@ -146,6 +154,8 @@ test("validate like the declaration", () => {
         operands: [
             { kind: "add", by: 2 },
             { kind: "column", name: "x" },
+            { kind: "wait", unit: "forever" },
+            { kind: "wait", unit: "day", count: 2 },
         ],
     };
     const values = [
@@ -154,6 +164,7 @@ test("validate like the declaration", () => {
         { ...accepted, ratio: 0.3 },
         { ...accepted, tree: { name: "a", children: [{ name: "", children: [] }] } },
         { ...accepted, operands: [{ kind: "multiply", by: 2 }] },
+        { ...accepted, operands: [{ kind: "wait", unit: "day" }] },
         { ...accepted, other: true },
     ];
 
