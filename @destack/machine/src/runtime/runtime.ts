@@ -134,6 +134,8 @@ export interface InstanceSpec {
     readonly workload: string;
     /** The requests the workload answers. */
     readonly kind: WorkloadKind;
+    /** Whether it starts with its first request, as one that ran before may. */
+    readonly isStandby?: boolean;
     /** What the workload may use beyond the bare sandbox. */
     readonly sandbox: Sandbox;
     /** The directories its installation grants the `fs` capability. */
@@ -334,18 +336,46 @@ export const WorkloadRequest = {
     },
 };
 
-/** The instances a runtime runs: the starts in progress, the running ones and their secrets. */
+/** Launch an instance, telling its secret before it answers, until a stop aborts it. */
+type InstanceLaunch<Running> = (
+    identify: (secret: string) => void,
+    signal: AbortSignal,
+) => Promise<Running>;
+
+/** Where an instance is between its start and its end. */
+type InstanceState<Running> =
+    /** It waits for its first request. */
+    | { readonly kind: "standby"; readonly launch: InstanceLaunch<Running> }
+    /** It starts, until a stop aborts it. */
+    | {
+          readonly kind: "starting";
+          readonly started: Promise<void>;
+          readonly abort: AbortController;
+      }
+    /** It answers requests. */
+    | { readonly kind: "running"; readonly running: Running }
+    /** Its workload ended unasked. */
+    | { readonly kind: "exited" };
+
+/** An instance of a registry. */
+interface InstanceEntry<Running extends { readonly spec: unknown }> {
+    /** What it runs. */
+    readonly spec: Running["spec"];
+    /** Its end, which an unasked exit resolves. */
+    readonly end: PromiseWithResolvers<InstanceExit>;
+    /** Where it is. */
+    state: InstanceState<Running>;
+}
+
+/** The instances a runtime runs, each with its state, and their secrets. */
 export class InstanceRegistry<
-    Running extends { readonly spec: Pick<InstanceSpec, "instanceId">; readonly secret: string },
+    Running extends {
+        readonly spec: Pick<InstanceSpec, "instanceId" | "isStandby">;
+        readonly secret: string;
+    },
 > {
-    /** The starts in progress, by instance. */
-    readonly #starts = new Map<string, Promise<void>>();
-    /** The aborts of the starts in progress, by instance, which a stop fires. */
-    readonly #aborts = new Map<string, AbortController>();
-    /** Each started instance's end, which an unasked exit resolves, by instance. */
-    readonly #ends = new Map<string, PromiseWithResolvers<InstanceExit>>();
-    /** The running instances, by instance. */
-    readonly #running = new Map<string, Running>();
+    /** The instances by their identifier. */
+    readonly #instances = new Map<string, InstanceEntry<Running>>();
     /** The specs of the starting and running instances, by the secret their requests prove. */
     readonly #secrets = new Map<string, Running["spec"]>();
     /** The running instances, counted by the runtime running them. */
@@ -367,60 +397,72 @@ export class InstanceRegistry<
         });
     }
 
-    /** Start an instance unless it runs, joining a start in progress, which a stop aborts. */
-    start(
-        spec: Running["spec"],
-        launch: (identify: (secret: string) => void, signal: AbortSignal) => Promise<Running>,
-    ): Promise<void> {
-        // join a start in progress
-        const pending = this.#starts.get(spec.instanceId);
-        if (pending !== undefined) {
-            return pending;
-        }
-        // leave a running instance as it is
-        else if (this.#running.has(spec.instanceId)) {
+    /** Start an instance unless it runs, a standby one with its first request. */
+    start(spec: Running["spec"], launch: InstanceLaunch<Running>): Promise<void> {
+        // join a start in progress, and leave a running or standby instance as it is
+        const state = this.#instances.get(spec.instanceId)?.state;
+        if (state?.kind === "starting") {
+            return state.started;
+        } else if (state?.kind === "running" || state?.kind === "standby") {
             return Promise.resolve();
         }
 
-        // launch once, caching the secret while it starts and dropping it when the start fails
+        // add it, and launch it unless it waits for a request
+        const standby = { kind: "standby", launch } as const;
+        const entry: InstanceEntry<Running> = {
+            spec,
+            end: Promise.withResolvers(),
+            state: standby,
+        };
+        this.#instances.set(spec.instanceId, entry);
+
+        return spec.isStandby === true ? Promise.resolve() : this.#launch(entry, launch);
+    }
+
+    /** Launch an instance, whose secret proves requests from before it answers. */
+    #launch(entry: InstanceEntry<Running>, launch: InstanceLaunch<Running>): Promise<void> {
+        // take its secrets as it tells them
+        const { spec, end } = entry;
         const secrets = new Set<string>();
         const identify = (secret: string) => {
+            // prove requests by it from now on
             secrets.add(secret);
             this.#secrets.set(secret, spec);
         };
-        const attributes = { ...this.#runtime, "destack.instance.id": spec.instanceId };
+
+        // launch it in its span
         const abort = new AbortController();
-        this.#aborts.set(spec.instanceId, abort);
+        const attributes = { ...this.#runtime, "destack.instance.id": spec.instanceId };
         const launched = this.#span(
             "destack.runtime.start",
             attributes,
             () => launch(identify, abort.signal),
             { duration: { attributes: this.#runtime }, signal: abort.signal },
         );
-        const starting = launched
-            .then(
-                (running) => {
-                    this.#running.set(spec.instanceId, running);
-                    this.#ends.set(spec.instanceId, Promise.withResolvers());
-                    this.#count.add(1, this.#runtime);
-                },
-                (error: unknown) => {
-                    secrets.forEach((secret) => this.#secrets.delete(secret));
-                    throw error;
-                },
-            )
-            .finally(() => {
-                this.#starts.delete(spec.instanceId);
-                this.#aborts.delete(spec.instanceId);
-            });
-        this.#starts.set(spec.instanceId, starting);
 
-        return starting;
+        // run it, or drop it with its secrets
+        const started = launched.then(
+            (running) => {
+                entry.state = { kind: "running", running };
+                this.#count.add(1, this.#runtime);
+            },
+            (error: unknown) => {
+                // end it with its failure
+                entry.state = { kind: "exited" };
+                secrets.forEach((secret) => this.#secrets.delete(secret));
+                end.resolve({ failure: Failure.of(error) });
+                throw error;
+            },
+        );
+        entry.state = { kind: "starting", started, abort };
+
+        return started;
     }
 
     /** Wait for an instance's start in progress to settle, whose own caller sees its failure. */
     async settle(instanceId: Identifier<"instance">): Promise<void> {
-        await Promise.allSettled([this.#starts.get(instanceId)]);
+        const state = this.#instances.get(instanceId)?.state;
+        await Promise.allSettled([state?.kind === "starting" ? state.started : undefined]);
     }
 
     /** Stop an instance after any start in progress, with its secret valid until it drains. */
@@ -428,15 +470,22 @@ export class InstanceRegistry<
         instanceId: Identifier<"instance">,
         drain: (running: Running) => Promise<void>,
     ): Promise<void> {
-        // cancel a start in progress, then take the instance off the running ones once it settled
-        this.#aborts.get(instanceId)?.abort();
+        // abort a start in progress
+        const entry = this.#instances.get(instanceId);
+        if (entry?.state.kind === "starting") {
+            entry.state.abort.abort();
+        }
         await this.settle(instanceId);
-        this.#ends.delete(instanceId);
-        const running = this.#running.get(instanceId);
-        if (running === undefined) {
+
+        // take the instance out, unless another one replaced it
+        if (entry === undefined || this.#instances.get(instanceId) !== entry) {
             return;
         }
-        this.#running.delete(instanceId);
+        this.#instances.delete(instanceId);
+        if (entry.state.kind !== "running") {
+            return;
+        }
+        const { running } = entry.state;
         this.#count.add(-1, this.#runtime);
 
         // drain it in its span, dropping its secret once it drains
@@ -453,13 +502,14 @@ export class InstanceRegistry<
     /** Forget an exited instance so its secret proves nothing, keeping why it exited. */
     forget(running: Running, exit: InstanceExit): boolean {
         // leave an instance a later start replaced
-        if (this.#running.get(running.spec.instanceId) !== running) {
+        const entry = this.#instances.get(running.spec.instanceId);
+        if (entry?.state.kind !== "running" || entry.state.running !== running) {
             return false;
         }
 
-        // drop it and its secret, keeping its exit
-        this.#running.delete(running.spec.instanceId);
-        this.#ends.get(running.spec.instanceId)?.resolve(exit);
+        // drop its secret, keeping its exit
+        entry.state = { kind: "exited" };
+        entry.end.resolve(exit);
         this.#count.add(-1, this.#runtime);
         this.#secrets.delete(running.secret);
 
@@ -482,22 +532,29 @@ export class InstanceRegistry<
         return answer;
     }
 
-    /** Report whether an instance runs. */
+    /** Report whether an instance runs, or starts with a request. */
     isRunning(instanceId: Identifier<"instance">): boolean {
-        return this.#running.has(instanceId);
+        const entry = this.#instances.get(instanceId);
+        const kind = entry?.state.kind;
+
+        return (
+            kind === "running" ||
+            kind === "standby" ||
+            (kind === "starting" && entry?.spec.isStandby === true)
+        );
     }
 
     /** Wait until a started instance's workload ends unasked, refusing one never started. */
     exited(instanceId: Identifier<"instance">): Promise<InstanceExit> {
-        const end = this.#ends.get(instanceId);
-        if (end === undefined) {
+        const entry = this.#instances.get(instanceId);
+        if (entry === undefined) {
             throw InstallationError.of(
                 "INSTANCE_UNAVAILABLE",
                 `instance '${instanceId}' is unavailable: never started`,
             );
         }
 
-        return end.promise;
+        return entry.end.promise;
     }
 
     /** Find the spec of the starting or running instance whose requests a secret proves. */
@@ -505,22 +562,36 @@ export class InstanceRegistry<
         return this.#secrets.get(secret);
     }
 
+    /** Read a running instance, starting a standby one. */
+    async open(instanceId: Identifier<"instance">): Promise<Running> {
+        const entry = this.#instances.get(instanceId);
+        if (entry?.state.kind === "standby") {
+            await this.#launch(entry, entry.state.launch);
+        } else if (entry?.state.kind === "starting") {
+            await entry.state.started;
+        }
+
+        return this.require(instanceId);
+    }
+
     /** Read a running instance, refusing one that does not run. */
     require(instanceId: Identifier<"instance">): Running {
-        const running = this.#running.get(instanceId);
-        if (running === undefined) {
+        const state = this.#instances.get(instanceId)?.state;
+        if (state?.kind !== "running") {
             throw InstallationError.of(
                 "INSTANCE_UNAVAILABLE",
                 `instance '${instanceId}' is unavailable: not running`,
             );
         }
 
-        return running;
+        return state.running;
     }
 
     /** List the running instances. */
     list(): Running[] {
-        return [...this.#running.values()];
+        return [...this.#instances.values()].flatMap(({ state }) =>
+            state.kind === "running" ? [state.running] : [],
+        );
     }
 }
 

@@ -412,7 +412,7 @@ export class WorkerdRuntime implements Runtime {
         partition?: string,
     ): Promise<Response> {
         // forward the request with its caller and secret to the partition's object
-        const running = this.#registry.require(instanceId);
+        const running = await this.#registry.open(instanceId);
         const object =
             partition === undefined || partition === running.spec.scope
                 ? running.object
@@ -431,7 +431,7 @@ export class WorkerdRuntime implements Runtime {
         request: Request,
     ): Promise<Response> {
         // hand the request over at its path with the secret
-        const running = this.#registry.require(instanceId);
+        const running = await this.#registry.open(instanceId);
         const answer = await running.object.fetch(
             WorkloadRequest.forward(INSTANCE_ORIGIN, path, request, running.secret),
         );

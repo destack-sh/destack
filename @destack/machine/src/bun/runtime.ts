@@ -342,7 +342,7 @@ export class BunRuntime implements Runtime {
         partition?: string,
     ): Promise<Response> {
         // forward the request at its path below the installation with the verified caller
-        const child = this.#registry.require(instanceId);
+        const child = await this.#registry.open(instanceId);
         const { secret } = child;
         const forwarded = WorkloadRequest.forward(
             RUNNER_ORIGIN,
@@ -367,7 +367,7 @@ export class BunRuntime implements Runtime {
         request: Request,
     ): Promise<Response> {
         // hand over the request at its path with the machine's secret
-        const child = this.#registry.require(instanceId);
+        const child = await this.#registry.open(instanceId);
 
         return child.send(WorkloadRequest.forward(RUNNER_ORIGIN, path, request, child.secret));
     }

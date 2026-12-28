@@ -139,7 +139,7 @@ export class LocalRuntime implements Runtime {
         authentication: Authentication | undefined,
     ): Promise<Response> {
         // forward at the path below the installation with the runner's secret and the verified caller
-        const { runner, secret } = this.#registry.require(instanceId);
+        const { runner, secret } = await this.#registry.open(instanceId);
 
         return runner.fetch(
             WorkloadRequest.forward(RUNNER_ORIGIN, path, request, secret, authentication),
@@ -153,7 +153,7 @@ export class LocalRuntime implements Runtime {
         request: Request,
     ): Promise<Response> {
         // hand it over at its path with the runner's secret alone
-        const { runner, secret } = this.#registry.require(instanceId);
+        const { runner, secret } = await this.#registry.open(instanceId);
 
         return runner.fetch(WorkloadRequest.forward(RUNNER_ORIGIN, path, request, secret));
     }

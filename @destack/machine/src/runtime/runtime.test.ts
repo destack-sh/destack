@@ -29,7 +29,7 @@ const other = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000e8");
 /** An instance as the registry stores it, with its spec and the secret its requests prove. */
 interface Running {
     /** The instance's spec, as far as the registry reads it. */
-    readonly spec: Pick<InstanceSpec, "instanceId">;
+    readonly spec: Pick<InstanceSpec, "instanceId" | "isStandby">;
     /** The secret its requests prove. */
     readonly secret: string;
 }
@@ -298,4 +298,96 @@ test("refuse a runner in a later format, and a runner that refuses the start", a
         ],
         ["NOT_IMPLEMENTED", "RUNNER_UNSUPPORTED", `runner is not supported: ${earlier}`],
     ]);
+});
+
+test("start a standby instance with its first open", async () => {
+    // start an unproven handler workload eagerly so a broken revision fails deployment
+    const registry = new InstanceRegistry<{
+        readonly spec: Pick<InstanceSpec, "instanceId" | "isStandby">;
+        readonly secret: string;
+    }>("test", testSimulation().telemetry);
+    let eagerLaunches = 0;
+    const unprovenId = schema
+        .identifier("instance")
+        .parse("instance-01996ab0-0000-7000-8000-0000000000f8");
+    const unproven = { instanceId: unprovenId, isStandby: false };
+    await registry.start(unproven, async () => {
+        eagerLaunches += 1;
+
+        return { spec: unproven, secret: "eager" };
+    });
+
+    // register a proven handler workload on standby without launching it eagerly
+    const handler = { ...spec, isStandby: true };
+    let launches = 0;
+    const gate = Promise.withResolvers<void>();
+    await registry.start(handler, async () => {
+        launches += 1;
+        await gate.promise;
+
+        return { spec: handler, secret: "lazy" };
+    });
+    const beforeOpen = { isRunning: registry.isRunning(handler.instanceId), launches };
+
+    // coalesce concurrent opens into one launch
+    const first = registry.open(handler.instanceId);
+    const second = registry.open(handler.instanceId);
+    gate.resolve();
+    const [openedFirst, openedSecond] = await Promise.all([first, second]);
+
+    // stop a standby handler before open without launching or draining
+    let drains = 0;
+    const idleId = schema
+        .identifier("instance")
+        .parse("instance-01996ab0-0000-7000-8000-0000000000f9");
+    const idle = { instanceId: idleId, isStandby: true };
+    await registry.start(idle, async () => {
+        launches += 1;
+
+        return { spec: idle, secret: "idle" };
+    });
+    await registry.stop(idleId, async () => {
+        drains += 1;
+    });
+
+    // resolve exited on failed first open, then recover on an eager retry start
+    const failingId = schema
+        .identifier("instance")
+        .parse("instance-01996ab0-0000-7000-8000-0000000000fa");
+    const failing = { instanceId: failingId, isStandby: true };
+    await registry.start(failing, async () => {
+        throw MachineError.of("WORKLOAD_UNAVAILABLE", "workload is unavailable: did not start");
+    });
+    const exited = registry.exited(failingId);
+    const failed = await refusal(registry.open(failingId));
+    const exit = InstanceExit.describe(await exited);
+    await registry.start({ ...failing, isStandby: false }, async () => ({
+        spec: { ...failing, isStandby: false },
+        secret: "recovered",
+    }));
+    const recovered = await registry.open(failingId);
+
+    expect({
+        eagerLaunches,
+        beforeOpen,
+        launches,
+        drains,
+        secrets: [openedFirst.secret, openedSecond.secret],
+        failed,
+        exit,
+        recovered: recovered.secret,
+    }).toEqual({
+        eagerLaunches: 1,
+        beforeOpen: { isRunning: true, launches: 0 },
+        launches: 1,
+        drains: 0,
+        secrets: ["lazy", "lazy"],
+        failed: [
+            "SERVICE_UNAVAILABLE",
+            "WORKLOAD_UNAVAILABLE",
+            "workload is unavailable: did not start",
+        ],
+        exit: "the workload failed: workload is unavailable: did not start",
+        recovered: "recovered",
+    });
 });
