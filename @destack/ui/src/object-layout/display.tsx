@@ -9,6 +9,7 @@ import {
     Place,
     type Timed,
     TITLE_LINE,
+    type ValueType,
 } from "@destack/object";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
@@ -18,6 +19,7 @@ import type { TypeLayout } from "@destack/object/client";
 import {
     isSameList,
     type JsonObject,
+    type JsonValue,
     PlainDate,
     present,
     type Repeat,
@@ -58,6 +60,7 @@ import {
     useLocale,
     useObjects,
     useQuery,
+    useRelations,
     useSelection,
 } from "@destack/view";
 import {
@@ -100,6 +103,8 @@ import { useObjectNavigation } from "../object-chip/index.ts";
 import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
 import {
     ObjectList,
+    type ObjectListColumn,
+    ObjectListColumnsContext,
     ObjectListGroupCheck,
     ObjectListGroupCount,
     ObjectListGroupCreate,
@@ -108,14 +113,13 @@ import {
     ObjectListGroupTitle,
     ObjectListGroupTotal,
     ObjectListItem,
-    ObjectListItemCheck,
     ObjectListItemAvatar,
     ObjectListItemByline,
     ObjectListItemContent,
+    ObjectListItemControl,
     ObjectListItemEnd,
     ObjectListItemLast,
     ObjectListItemSubtitle,
-    ObjectListItemFold,
     ObjectListItemIcon,
     type ObjectListItemProperties,
     ObjectListItemTitle,
@@ -156,7 +160,7 @@ import {
 import { OpenChange } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverState } from "../popover/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
-import { ObjectFieldValue } from "../value-field/index.ts";
+import { ObjectFieldValue, usePeriod, writeValue } from "../value-field/index.ts";
 import { LineText } from "../line-text/index.ts";
 
 /** An object of any type as a client reads it. */
@@ -185,6 +189,14 @@ const DAYS_BEFORE = 3;
 
 /** The days it opens on from today on, which make two weeks with those before. */
 const DAYS_AFTER = 11;
+
+/** The kinds of values a list lines up in columns, by the edge they line up on. */
+const COLUMN_ALIGNMENTS: Partial<Record<ValueType["kind"], ObjectListColumn["alignment"]>> = {
+    choice: "start",
+    date: "end",
+    number: "end",
+    duration: "end",
+};
 
 /** The styles of a layout's displays. */
 const styles = style.create({
@@ -503,6 +515,39 @@ function endsOf<Row extends ObjectRow>(
     );
 }
 
+/** Measure the column of a field, none for one without values or of any width. */
+function columnOf(
+    object: ObjectType,
+    name: string,
+    type: ValueType,
+    rows: readonly ObjectRow[],
+    write: (value: JsonValue) => string,
+): ObjectListColumn | undefined {
+    // leave an identifier as wide as it is
+    const alignment = COLUMN_ALIGNMENTS[type.kind];
+    if (alignment === undefined || (name === "number" && object.isIdentified)) {
+        return undefined;
+    }
+
+    // list the different values
+    const values = new Set<JsonValue>();
+    for (const row of rows) {
+        const value = object.value(row, name);
+        if (value !== undefined) {
+            values.add(value);
+        }
+    }
+
+    // take the longest one's text
+    let widest = "";
+    for (const value of values) {
+        const written = write(value);
+        widest = written.length > widest.length ? written : widest;
+    }
+
+    return values.size === 0 ? undefined : { widest, hasIcon: type.kind === "choice", alignment };
+}
+
 /** Render the objects as the list's rows, with their group headings and bulk actions. */
 function ObjectLayoutRows(): JSX.Element {
     // total each group by the layout's totals, and create in it where the type creates
@@ -523,46 +568,75 @@ function ObjectLayoutRows(): JSX.Element {
         ),
     );
 
+    // line up the values in columns
+    const locale = useLocale();
+    const relations = useRelations();
+    const period = usePeriod();
+    const columns = createMemo(() => {
+        const properties = query.catalog.properties();
+
+        return new Map(
+            query.fields().flatMap((name) => {
+                // leave tags and other relations as wide as they are
+                if (object.field(name, properties) === undefined) {
+                    return [];
+                }
+
+                // write each value as its row does
+                const type = relations().valueType(object, name, properties);
+                const write = (value: JsonValue) =>
+                    period({ object, name }, value) ?? writeValue(type, value, locale());
+
+                // leave out a field of any width
+                const column = columnOf(object, name, type, display.rows(), write);
+
+                return column === undefined ? [] : [[name, column] as const];
+            }),
+        );
+    });
+
     return (
-        <ObjectList state={display.list}>
-            <ObjectListViewport scroll={display.scroll}>
-                <ObjectListRows
-                    state={display.list}
-                    heading={(section) => (
-                        <ObjectListGroupHeader state={display.list} {...section}>
-                            {/* TODO #Incomplete: select a group whose objects are not all read */}
-                            <Show when={!query.more(section.group).hasNext()}>
-                                <ObjectListGroupCheck />
-                            </Show>
-                            <ObjectListGroupFold />
-                            <ObjectGroupIcon
-                                object={object}
-                                layout={query.layout()}
-                                group={section.group}
-                            />
-                            <ObjectListGroupTitle />
-                            <ObjectListGroupCount />
-                            <For each={totals()}>
-                                {(name) => (
-                                    <ObjectListGroupTotal totals={query.totals()} name={name} />
-                                )}
-                            </For>
-                            <Show when={creation}>
-                                {(action) => <ObjectListGroupCreate action={action()} />}
-                            </Show>
-                        </ObjectListGroupHeader>
-                    )}
-                >
-                    {(item) => (
-                        <>
-                            {display.row(item)}
-                            <ObjectLayoutMore group={ends().get(item.item.id)} />
-                        </>
-                    )}
-                </ObjectListRows>
-            </ObjectListViewport>
-            <ObjectListLetters state={display.list} />
-        </ObjectList>
+        <ObjectListColumnsContext value={columns}>
+            <ObjectList state={display.list}>
+                <ObjectListViewport scroll={display.scroll}>
+                    <ObjectListRows
+                        state={display.list}
+                        heading={(section) => (
+                            <ObjectListGroupHeader state={display.list} {...section}>
+                                {/* TODO #Incomplete: select a group whose objects are not all read */}
+                                <Show when={!query.more(section.group).hasNext()}>
+                                    <ObjectListGroupCheck />
+                                </Show>
+                                <ObjectListGroupFold />
+                                <ObjectGroupIcon
+                                    object={object}
+                                    layout={query.layout()}
+                                    group={section.group}
+                                />
+                                <ObjectListGroupTitle />
+                                <ObjectListGroupCount />
+                                <For each={totals()}>
+                                    {(name) => (
+                                        <ObjectListGroupTotal totals={query.totals()} name={name} />
+                                    )}
+                                </For>
+                                <Show when={creation}>
+                                    {(action) => <ObjectListGroupCreate action={action()} />}
+                                </Show>
+                            </ObjectListGroupHeader>
+                        )}
+                    >
+                        {(item) => (
+                            <>
+                                {display.row(item)}
+                                <ObjectLayoutMore group={ends().get(item.item.id)} />
+                            </>
+                        )}
+                    </ObjectListRows>
+                </ObjectListViewport>
+                <ObjectListLetters state={display.list} />
+            </ObjectList>
+        </ObjectListColumnsContext>
     );
 }
 
@@ -579,6 +653,7 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
     const appearance = useAppearance(display.object);
     const context = useActionContext();
     const columns = useContext(TableColumnsContext);
+    const lined = useContext(ObjectListColumnsContext);
     const { byline, subtitle } = display.object.presentation;
     const isShown = (name: string | undefined) =>
         name !== undefined && display.query.fields().includes(name);
@@ -587,8 +662,17 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
 
         return first !== byline && first !== subtitle && isShown(first) ? first : undefined;
     };
-    const values = () =>
-        display.query.fields().filter((name) => ![byline, subtitle, last()].includes(name));
+    const values = () => {
+        // put values of any width before the columns
+        const names = display.query
+            .fields()
+            .filter((name) => ![byline, subtitle, last()].includes(name));
+
+        return [
+            ...names.filter((name) => !lined().has(name)),
+            ...names.filter((name) => lined().has(name)),
+        ];
+    };
     const value = (name: string) => ({
         object: display.object,
         row: properties.item,
@@ -607,9 +691,8 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
 
     return (
         <ObjectListItem {...omit(properties, "item", "depth", "onPick", "children")}>
-            {/* Check and fold */}
-            <ObjectListItemCheck />
-            <ObjectListItemFold />
+            {/* Fold or check */}
+            <ObjectListItemControl />
 
             {/* Icon, indented under the parent, in whose place a flat list shows the byline */}
             <Show

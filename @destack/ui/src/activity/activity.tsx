@@ -577,8 +577,9 @@ function ChangedValue(properties: {
             : undefined;
 
     // write a period as its time
-    const read = usePeriod(() => ({ object: properties.object, name: properties.field }));
-    const period = () => read(properties.value);
+    const read = usePeriod();
+    const period = () =>
+        read({ object: properties.object, name: properties.field }, properties.value);
 
     // write a list as text, which wraps, except one of texts, which show as badges
     const locale = useLocale();

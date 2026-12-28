@@ -5,7 +5,7 @@ import { color, icon, size, space, swatch, weight } from "@destack/theme/tokens.
 import { t } from "@destack/locale";
 import { type JsonValue, schema } from "@destack/schema";
 import { Hue } from "@destack/style";
-import { type JSX, Show, useLocale } from "@destack/view";
+import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { ValueType } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { Avatar, AvatarFallback, ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
@@ -75,6 +75,9 @@ const DATE = "5.25rem";
 
 /** The width of an unread dot, a quarter of the avatar beside it. */
 const DOT = "0.375rem";
+
+/** The list width under which values pack together, where the fourth value loses its words. */
+const PACKED = "@container object-list (width <= 44rem)";
 
 /** The clip that leaves nothing of an element to see. */
 const HIDDEN = "inset(50%)";
@@ -195,6 +198,24 @@ const styles = style.create({
         },
         alignItems: "center",
         gap: space[1],
+        // stand two gaps from the next value, a button's room counted in
+        marginInlineStart: {
+            default: `calc(${space.rowGap} / 2)`,
+            [STACKED]: 0,
+            // align the button's label with the title
+            ":has(button)": {
+                default: `calc(${space.rowGap} / 2 - ${space.controlSm})`,
+                [STACKED]: `calc(-1 * ${space.controlSm})`,
+            },
+        },
+        marginInlineEnd: {
+            default: `calc(${space.rowGap} / 2)`,
+            [STACKED]: 0,
+            ":has(button)": {
+                default: `calc(${space.rowGap} / 2 - ${space.controlSm})`,
+                [STACKED]: null,
+            },
+        },
         position: "relative",
         flexShrink: 1,
         minWidth: 0,
@@ -210,12 +231,42 @@ const styles = style.create({
                 [STACKED]: "visible",
             },
         },
-        // align the button's label with the title
-        marginInlineStart: {
-            default: null,
-            ":has(button)": { default: null, [STACKED]: `calc(-1 * ${space.controlSm})` },
-        },
         color: color.mutedForeground,
+    },
+    // stack a value over its column's widest
+    column: {
+        display: "inline-grid",
+        alignItems: "center",
+        fontVariantNumeric: "tabular-nums",
+    },
+    // hide an absent value's place where values pack
+    vacant: {
+        display: { default: "inline-flex", [PACKED]: "none" },
+        marginInline: `calc(${space.rowGap} / 2)`,
+        flexShrink: 0,
+    },
+    start: {
+        justifyItems: "start",
+    },
+    finish: {
+        justifyItems: "end",
+    },
+    cell: {
+        gridArea: "1 / 1",
+        minWidth: 0,
+    },
+    // keep the widest value's room without showing it
+    room: {
+        display: { default: "inline", [PACKED]: "none" },
+        gridArea: "1 / 1",
+        height: 0,
+        overflow: "hidden",
+        visibility: "hidden",
+        whiteSpace: "nowrap",
+    },
+    // leave the room of a choice's icon
+    icon: {
+        paddingInlineStart: `calc(${icon.base} + ${space[1]})`,
     },
     // clip the words where they hide, which assistive technology still reads
     label: {
@@ -359,14 +410,75 @@ export function ObjectListItemLast(properties: ObjectListItemValueProperties): J
     );
 }
 
-/** Render an object's value for a field or a property at its row's end, nothing while absent. */
+/** A column of values at the rows' ends. */
+export interface ObjectListColumn {
+    /** The widest value's text. */
+    readonly widest: string;
+    /** Whether an icon stands before the text. */
+    readonly hasIcon: boolean;
+    /** The edge its values line up on. */
+    readonly alignment: "start" | "end";
+}
+
+/** The columns of the list around a row by field, empty outside one. */
+export const ObjectListColumnsContext = createContext<
+    Accessor<ReadonlyMap<string, ObjectListColumn>>
+>(() => new Map());
+
+/** Render an object's value in its row, in a column where the list has one for its field. */
 export function ObjectListItemValue(properties: ObjectListItemValueProperties): JSX.Element {
+    const columns = useContext(ObjectListColumnsContext);
+    const column = () => columns().get(properties.name);
+
     return (
-        <Show when={isPresent(properties)}>
+        <Show
+            when={isPresent(properties)}
+            fallback={
+                <Show when={column()}>
+                    {(found) => (
+                        <span aria-hidden="true" {...style.attrs(text.sm, styles.vacant)}>
+                            <ObjectListColumnRoom column={found()} />
+                        </span>
+                    )}
+                </Show>
+            }
+        >
             <ObjectListItemEnd>
-                <ObjectFieldValue {...properties} time="timestamp" />
+                <Show
+                    when={column()}
+                    fallback={<ObjectFieldValue {...properties} time="timestamp" />}
+                >
+                    {(found) => (
+                        <span
+                            {...style.attrs(
+                                styles.column,
+                                found().alignment === "start" ? styles.start : styles.finish,
+                            )}
+                        >
+                            <span {...style.attrs(styles.cell)}>
+                                <ObjectFieldValue {...properties} time="timestamp" />
+                            </span>
+                            <ObjectListColumnRoom column={found()} />
+                        </span>
+                    )}
+                </Show>
             </ObjectListItemEnd>
         </Show>
+    );
+}
+
+/** Render the room of a column's widest value. */
+function ObjectListColumnRoom(properties: {
+    /** The column. */
+    readonly column: ObjectListColumn;
+}): JSX.Element {
+    return (
+        <span
+            aria-hidden="true"
+            {...style.attrs(styles.room, properties.column.hasIcon && styles.icon)}
+        >
+            {properties.column.widest}
+        </span>
     );
 }
 

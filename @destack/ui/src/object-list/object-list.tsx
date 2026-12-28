@@ -73,8 +73,8 @@ import { bandMarker, contentMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 import type { TreeRow } from "../tree/index.ts";
 
-/** The height a row is estimated at before it is measured: size 3 at regular density, in pixels. */
-const ROW_HEIGHT = 40;
+/** The height a row is estimated at before it is measured: size 2 at regular density, in pixels. */
+const ROW_HEIGHT = 32;
 
 /** A row with a subtitle after its title. */
 const SUBTITLE = ":has(> [data-slot=object-list-item-subtitle])";
@@ -103,8 +103,8 @@ const styles = style.create({
         justifyContent: "flex-start",
         gap: space.rowGap,
         width: "100%",
-        height: { default: size[3], [STACKED]: "auto" },
-        minHeight: size[3],
+        height: { default: size[2], [STACKED]: "auto" },
+        minHeight: { default: size[2], [STACKED]: size[3] },
         paddingInline: space.rowInset,
         cursor: "default",
     },
@@ -229,6 +229,13 @@ const styles = style.create({
             [style.when.ancestor(":hover", cellMarker)]: 1,
             [style.when.ancestor(":focus", cellMarker)]: 1,
         },
+    },
+    // keep one place for a row's fold or checkbox
+    control: {
+        display: "inline-flex",
+        justifyContent: "center",
+        flexShrink: 0,
+        width: icon.base,
     },
     // leave the rows the checkbox's room under a finger, which selects from the menu
     idle: {
@@ -982,6 +989,23 @@ export function ObjectListItemMeta(properties: ObjectListItemMetaProperties): JS
                 );
             },
         },
+    );
+}
+
+/** Render a row's fold, with its checkbox in the same place once objects are selected. */
+export function ObjectListItemControl(): JSX.Element {
+    const item = present(useContext(ItemContext), "a list's row around the control");
+    const isFolding = () => item.isParent && !item.isSelecting;
+
+    return (
+        <span
+            data-slot="object-list-item-control"
+            {...style.attrs(styles.control, !item.isNested && !item.isSelecting && styles.idle)}
+        >
+            <Show when={isFolding()} fallback={<ObjectListItemCheck />}>
+                <ObjectListItemFold />
+            </Show>
+        </span>
     );
 }
 

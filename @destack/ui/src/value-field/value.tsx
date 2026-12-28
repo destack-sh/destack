@@ -192,7 +192,7 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
     const type = useValueType(properties);
 
     // write a period as its time
-    const period = usePeriod(() => properties);
+    const period = usePeriod();
 
     // read the identifier of a number people use one for, such as TRK-214
     const value = () => properties.object.value(properties.row, properties.name);
@@ -208,7 +208,7 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
                     {ObjectAppearance.identifier(properties.object, properties.row)}
                 </span>
             </Match>
-            <Match when={period(value())}>
+            <Match when={period(properties, value())}>
                 {(shown) => <span {...style.attrs(styles.title)}>{shown()}</span>}
             </Match>
         </Switch>
@@ -216,21 +216,34 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
 }
 
 /** Read a field's period as text, absent for other fields. */
-export function usePeriod(
-    field: () => { readonly object: ObjectType; readonly name: string },
-): (value: JsonValue | undefined) => string | undefined {
+export function usePeriod(): (
+    field: { readonly object: ObjectType; readonly name: string },
+    value: JsonValue | undefined,
+) => string | undefined {
     // use the current time and locale
     const locale = useLocale();
     const { clock } = useEnvironment();
 
-    return (value) => {
-        const { object, name } = field();
+    return ({ object, name }, value) => {
         const moment = { now: clock.now(), timeZone: locale().timeZone };
 
         return value === undefined || value === null
             ? undefined
             : object.timed?.title(name, value, locale(), moment);
     };
+}
+
+/** Write a value as a row shows it: a number in its format, a date as its day, else as text. */
+export function writeValue(type: ValueType, value: JsonValue, locale: Localization): string {
+    if (type.kind === "number") {
+        return locale.number(schema.number().parse(value), type.format);
+    } else if (type.kind === "date") {
+        return locale.plainDate(PlainDate.parse(value), { month: "short", day: "numeric" });
+    } else if (type.kind === "duration") {
+        return locale.duration(ValueType.milliseconds(type, value));
+    }
+
+    return ValueType.plain(type, value, locale);
 }
 
 /** Draw a value by its type, in a reader's locale. */
@@ -266,9 +279,7 @@ function draw(
             </Link>
         );
     } else if (type.kind === "number") {
-        const number = locale.number(schema.number().parse(value), type.format);
-
-        return <span {...style.attrs(styles.number)}>{number}</span>;
+        return <span {...style.attrs(styles.number)}>{writeValue(type, value, locale)}</span>;
     }
     // write a time in its format, a date as its day, a duration in its largest unit
     else if (type.kind === "time") {
@@ -280,13 +291,9 @@ function draw(
             <RelativeTime value={moment} />
         );
     } else if (type.kind === "date") {
-        const date = PlainDate.parse(value);
-
-        return <span>{locale.plainDate(date, { month: "short", day: "numeric" })}</span>;
+        return <span>{writeValue(type, value, locale)}</span>;
     } else if (type.kind === "duration") {
-        const length = locale.duration(ValueType.milliseconds(type, value));
-
-        return <span {...style.attrs(styles.number)}>{length}</span>;
+        return <span {...style.attrs(styles.number)}>{writeValue(type, value, locale)}</span>;
     }
     // check a true boolean
     else if (type.kind === "boolean") {
