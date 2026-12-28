@@ -156,12 +156,12 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // warm the memory scenario server, skipping a pre-started space
         const host = inject("host");
         if (host.kind === "memory") {
-            const response = await testHost().network.fetch(
-                new Request(host.origin, { method: "HEAD" }),
-            );
+            const page = new URL(OriginPath.scenario, host.origin);
+            const response = await testHost().network.fetch(new Request(page));
+            const answer = await response.text();
             if (!response.ok) {
                 throw new Error(
-                    `scenario server at '${host.origin}' is invalid: returned ${response.status}`,
+                    `scenario server at '${page.href}' is invalid: answered '${answer}'`,
                 );
             }
         }
