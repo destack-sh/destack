@@ -6,8 +6,7 @@ import {
     Report,
 } from "@destack/object";
 import { RetryPolicy } from "@destack/environment";
-import { space } from "@destack/account/object";
-import { nth, present } from "@destack/schema";
+import { nth } from "@destack/schema";
 import type { Material } from "../credential/credential.ts";
 import type { ConnectionProtocol, ConnectionProtocolKind } from "../declare/protocol.ts";
 import { ConnectionError } from "../error/error.ts";
@@ -60,24 +59,12 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
                         context.id ?? connection.generateId(context.environment),
                     );
 
-                    // read the approval that the space requires, none in an account
-                    const { scope } = context;
-                    const approval = space.identifies(scope)
-                        ? (present(
-                              await context.read(space).findFirst({
-                                  where: { id: space.identifier(scope) },
-                              }),
-                              `the space '${scope}'`,
-                          ).approval ?? null)
-                        : null;
-
                     // create it complete
                     const input = {
                         ...context.input,
                         id,
                         provider: EGRESS_PROVIDER,
                         reference: id,
-                        approval,
                         renewAt: context.now,
                     };
 
