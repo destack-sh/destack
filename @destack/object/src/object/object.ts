@@ -3607,20 +3607,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         // derive an action setting each picked input
-        const set = [...this.derived.setters()].flatMap(([input, action]) => {
+        const set = [...this.settersOn(rows, context)].flatMap(([input, action]) => {
             // take each setter a menu offers
-            const method = updates.get(input);
             const kind = this.setterInput(input, rows)?.type.kind;
             const field = this.fields[input];
             const hasIcon =
                 kind !== "choice" || field?.icon !== undefined || field?.machine !== undefined;
             const isOffered =
-                !named.has(action.name) &&
-                kind !== undefined &&
-                PICKED_KINDS.has(kind) &&
-                hasIcon &&
-                (method === undefined ||
-                    rows.every((row) => this.#runsOn(method, row, context.moment.now)));
+                !named.has(action.name) && kind !== undefined && PICKED_KINDS.has(kind) && hasIcon;
 
             return isOffered ? [action] : [];
         });
@@ -4053,6 +4047,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** List the action setting each input people set one value of. */
     setters(this: ObjectType): Action[] {
         return [...this.derived.setters().values()];
+    }
+
+    /** List the actions setting one value people enter or pick on every row, by the input. */
+    settersOn(
+        this: ObjectType,
+        rows: readonly JsonObject[],
+        context: ActionContext,
+    ): ReadonlyMap<string, Action> {
+        const updates = this.derived.setterMethods();
+        const setters = [...this.derived.setters()].filter(([input]) => {
+            // read the value's kind and the method that sets it
+            const kind = this.setterInput(input, rows)?.type.kind;
+            const method = updates.get(input);
+
+            return (
+                kind !== undefined &&
+                kind !== "json" &&
+                (method === undefined ||
+                    rows.every((row) => this.#runsOn(method, row, context.moment.now)))
+            );
+        });
+
+        return new Map(setters);
     }
 
     /** Find how this host takes an attachment type, undefined for one it does not take. */
