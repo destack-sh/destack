@@ -1,0 +1,32 @@
+{
+    "package": "package-01a1f9cd-10b8-7051-878a-66fb2b505a94",
+    "locale": "it",
+    "messages": {
+        "1ayhzcs4geyei": {
+            "source": "{$code} is your code for Destack",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "{$code} è il tuo codice per Destack"
+        },
+        "1h6zik1opl06s": {
+            "source": "Not you? Ignore this email.",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Non eri tu? Ignora questa email."
+        },
+        "20bihy8rdfvrm": {
+            "source": "The code works for 5 minutes.",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Il codice vale 5 minuti."
+        },
+        "3iobbo4chauu8": {
+            "source": "Sign in on this device",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Accedi su questo dispositivo"
+        },
+        "xfws54cv1ib7": {
+            "source": "Sign in to Destack",
+            "context": "title",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Accedi a Destack"
+        }
+    }
+}

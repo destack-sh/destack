@@ -46,7 +46,7 @@ export class CloudflareApi {
                     Authorization: `Bearer ${this.token}`,
                     "Content-Type": "application/json",
                 },
-                body: body === undefined ? undefined : JSON.stringify(body),
+                body: body === undefined ? null : JSON.stringify(body),
                 signal: clock.timeout(REQUEST_MILLISECONDS),
             }),
         );

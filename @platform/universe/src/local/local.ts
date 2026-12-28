@@ -63,6 +63,7 @@ import {
     WRANGLER_VARIABLES,
 } from "../deployment/root.ts";
 import { LocalTransport } from "@destack/email/local";
+import { UniverseMail } from "../email/index.ts";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
 import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
@@ -1451,6 +1452,16 @@ export class LocalUniverse {
             environment,
         );
 
+        // print the universe's emails, keeping them for sign-ins to read
+        const emails = new UniverseMail({
+            transport: new PrintTransport(async (text) => {
+                this.print("mail", text);
+                await mail.push(text);
+            }),
+            origin: deployment.universe.origin,
+            environment,
+        });
+
         // start the universe
         const universe = stack.use(
             await BunUniverse.start({
@@ -1462,10 +1473,7 @@ export class LocalUniverse {
                 providers: deployment.providers(
                     (id) => environment.process.variables[Deployment.providerSecret(id)],
                 ),
-                mail: new PrintTransport(async (text) => {
-                    this.print("mail", text);
-                    await mail.push(text);
-                }),
+                mailCode: (code) => emails.signIn(code),
                 directory: join(this.directory, "universe"),
                 report: (error) => Computer.capture(environment.telemetry, "universe", error),
                 distribution: DistributionManifest.releases(manifest, target),
