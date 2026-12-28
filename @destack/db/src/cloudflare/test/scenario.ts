@@ -105,6 +105,22 @@ const page = defineTable(
     MODULE,
 );
 
+/** Links deleted with their folder or their page. */
+const link = defineTable(
+    "link",
+    {
+        id: text("id").primaryKey(),
+        folderId: text("folder_id")
+            .notNull()
+            .references(() => folderTwo.id, { onDelete: "cascade" }),
+        pageId: text("page_id")
+            .notNull()
+            .references(() => page.id, { onDelete: "cascade" }),
+    },
+    {},
+    MODULE,
+);
+
 /** Files the reader reads by their integer size and their bytes. */
 const file = defineTable(
     "file",
@@ -350,10 +366,10 @@ export class NoteStore {
         return Response.json({ rows, own, left: await this.databases.relations("memory") });
     }
 
-    /** Store a folder, its document, page and memo in a namespace, the page deleting its folder. */
+    /** Store a folder and the rows referencing it in a namespace, the page deleting its folder. */
     async fillDropped(): Promise<void> {
         // migrate the tables
-        const tables = [folderTwo, document, page, memo];
+        const tables = [folderTwo, document, page, memo, link];
         const database = this.databases.connect(tables, { namespace: "dropped" });
         await database.migrate(tables, { scope: "space-1" });
 
@@ -364,6 +380,7 @@ export class NoteStore {
             await transaction.insert(document).values({ id: "d", folderId: "f" });
             await transaction.insert(page).values({ id: "p", documentId: "d" });
             await transaction.insert(memo).values({ id: "m", folderId: "f" });
+            await transaction.insert(link).values({ id: "l", folderId: "f", pageId: "p" });
         });
 
         // delete a page's folder with it through a trigger, as tables with dependents do

@@ -159,7 +159,7 @@ onSqlite(
     async () => {
         const worker = await start();
 
-        // drop a folder before the document, page and memo referencing it, twice over their rows
+        // drop a folder with the document, page, memo and link referencing it, twice
         const response = await worker.dispatchFetch("https://notes.test/drop");
         expect(await answer(response)).toEqual([200, { first: [], second: [] }]);
     },

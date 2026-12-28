@@ -339,10 +339,28 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
                     this.storage.sql.exec(`DROP TRIGGER IF EXISTS ${quote(name)}`);
                 }
 
-                // check the references between the tables once every one is dropped, whatever their order
+                // read the tables each table references
+                const references = new Map(
+                    tables.map((name) => [
+                        name,
+                        this.storage.sql
+                            .exec(`PRAGMA foreign_key_list(${quote(name)})`)
+                            .toArray()
+                            .map((row) => schema.string().parse(row["table"]))
+                            .filter((parent) => parent !== name),
+                    ]),
+                );
+
+                // drop each table once no other references it, or the next one of a cycle
                 this.storage.sql.exec("PRAGMA defer_foreign_keys = ON");
-                for (const name of tables) {
-                    this.storage.sql.exec(`DROP TABLE IF EXISTS ${quote(name)}`);
+                while (references.size > 0) {
+                    const parents = new Set([...references.values()].flat());
+                    const names = [...references.keys()];
+                    const free = names.filter((name) => !parents.has(name));
+                    for (const name of free.length > 0 ? free : names.slice(0, 1)) {
+                        this.storage.sql.exec(`DROP TABLE IF EXISTS ${quote(name)}`);
+                        references.delete(name);
+                    }
                 }
             });
         }, this.environment);
