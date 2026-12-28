@@ -9,12 +9,16 @@ test("mail a sign-in code in the language of the person", async () => {
     // mail a code to somebody who reads German
     const transport = LocalTransport.memory();
     const environment = testSimulation().environment("universe");
-    const mail = new UniverseMail({ transport, origin: "https://destack.test", environment });
+    const mail = new UniverseMail({
+        transport,
+        origin: "http://destack.localhost:4100",
+        environment,
+    });
     await mail.signIn({
         address: "nora@example.com",
         locale: LocaleTag.parse("de-CH"),
         code: "482915",
-        link: new URL("https://destack.test/sign-up?code=482915"),
+        link: new URL("http://destack.localhost:4100/sign-up?code=482915"),
     });
 
     expect(await transport.mails()).toEqual([
@@ -28,14 +32,14 @@ test("mail a sign-in code in the language of the person", async () => {
                 "",
                 "482915",
                 "",
-                "Auf diesem Gerät anmelden (https://destack.test/sign-up?code=482915)",
+                "Auf diesem Gerät anmelden (http://destack.localhost:4100/sign-up?code=482915)",
                 "",
                 "Der Code gilt 5 Minuten.",
                 "",
                 "Das warst nicht du? Dann ignoriere diese E‑Mail.",
                 "",
                 "--",
-                "https://destack.test/",
+                "http://destack.localhost:4100/",
                 "",
             ],
         },
