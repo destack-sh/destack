@@ -30,7 +30,7 @@ const STRUCTURAL_HEADERS = new Set([
 /** The fields a sender writes, which the composer turns into an RFC 5322 message. */
 export interface Draft {
     /** The author's mailbox, whose domain ends the Message-ID. */
-    readonly from: string;
+    readonly from: string | Mailbox;
     /** The primary recipients' mailboxes. */
     readonly to: readonly string[];
     /** The carbon copy recipients' mailboxes. */
@@ -74,7 +74,7 @@ export class MimeMessage {
         }
 
         // derive the Message-ID and the boundary from the digest of the From address and the key
-        const from = Mailbox.parse(draft.from);
+        const from = typeof draft.from === "string" ? Mailbox.parse(draft.from) : draft.from;
         const digest = await digestKey(from.address, draft.key, crypto);
         const messageId = `<${digest}@${from.domain}>`;
         const boundary = `=_${digest}`;

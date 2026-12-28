@@ -8,8 +8,9 @@ Send email over SMTP or Amazon SES, or print it on machines without a provider.
 You declare mail, and send it through SMTP, Amazon SES or a printer.
 
 1. **Mail**: declare mail with `defineMail`, and write each email as a `Mail`.
-2. **Transports**: send a `Mail` with `SmtpTransport`, `SesTransport`, `PrintTransport` or `TestMailTransport`.
-3. **Senders**: open the transport of a deployment's `MailSender` setting.
+2. **Letterheads**: put what an email says between the header and the footer of its sender with `Letterhead`.
+3. **Transports**: send a `Mail` with `SmtpTransport`, `SesTransport`, `PrintTransport` or `TestMailTransport`.
+4. **Senders**: open the transport of a deployment's `MailSender` setting.
 
 For example, this is how you declare the mail, then send an email from your package's server.
 
@@ -81,6 +82,10 @@ export const welcome: Mail = {
 const mail = schema.object({
     /** The address. */
     to: schema.email(),
+    /** The title of the sender, shown before the mailbox's name, absent for the mailbox alone. */
+    sender: schema.string().min(1).max(SENDER_LENGTH).exactOptional(),
+    /** The address where a mail program stops the sender's emails (RFC 8058), absent for none. */
+    stop: schema.url().exactOptional(),
     /** The subject. */
     subject: schema.string().min(1).max(SUBJECT_LENGTH),
     /** The plain text body. */
@@ -92,6 +97,25 @@ const mail = schema.object({
     /** The origination time in the Date header, in milliseconds since the epoch. */
     date: schema.number().int(),
 });
+```
+
+### Letterheads
+
+A `Letterhead` writes the header and the footer of a sender around a `MailContent`, with a link to the sender's page or to the page that stops the sender's emails.
+`Letterhead.wrap` refuses HTML that the parts of `@destack/ui/email` do not write with a `MailError`.
+
+```ts
+import { Letterhead, type MailContent } from "@destack/email/letterhead";
+
+/** Put an email of a space on the space's letterhead. */
+export function write(content: MailContent, stop: URL) {
+    const letterhead = new Letterhead({
+        title: "Weber Bikes",
+        footer: { kind: "stop", url: stop },
+    });
+
+    return letterhead.wrap(content);
+}
 ```
 
 ### Transports

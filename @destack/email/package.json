@@ -9,6 +9,7 @@
         "./declare": "./src/declare/index.ts",
         "./error": "./src/error/index.ts",
         "./inspect": "./src/inspect/index.ts",
+        "./letterhead": "./src/letterhead/index.ts",
         "./transport": "./src/transport/index.ts",
         "./mime": "./src/mime/index.ts",
         "./smtp": "./src/smtp/index.ts",
@@ -22,13 +23,13 @@
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/identity": "workspace:*",
+        "@destack/locale": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*"
     },
     "devDependencies": {
-        "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.5.0"

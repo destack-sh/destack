@@ -89,6 +89,13 @@ export class Mailbox {
         );
     }
 
+    /** Name a sender this mailbox sends for, before its own name. */
+    via(sender: string): Mailbox {
+        const name = this.name === undefined ? sender : `${sender} via ${this.name}`;
+
+        return new Mailbox(this.address, name);
+    }
+
     /** The domain after the address's `@`. */
     get domain(): string {
         return this.address.slice(this.address.lastIndexOf("@") + 1);

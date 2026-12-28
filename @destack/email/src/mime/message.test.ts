@@ -1,6 +1,7 @@
 import { testSimulation } from "@destack/test/world";
 import { nth } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
+import { Mail } from "../transport/index.ts";
 import { MimeMessage, type Draft } from "./index.ts";
 
 /** The line length folding aims for, as RFC 2047 sets. */
@@ -27,6 +28,38 @@ const TEXT_PART = [
     "A new device signed in.",
     "",
 ];
+
+test("name the sender and the address that stops its emails", async () => {
+    const { crypto } = testSimulation().environment("message");
+    const { to, subject, text, key, date } = DRAFT;
+    const message = await Mail.compose(
+        {
+            to: nth(to, 0),
+            sender: 'Weber "Bikes"',
+            stop: "https://destack.app/stop?token=1",
+            subject,
+            text,
+            key,
+            date: date.getTime(),
+        },
+        "Destack <notices@destack.app>",
+        crypto,
+    );
+
+    expect(message.content).toBe(
+        [
+            'From: "Weber \\"Bikes\\" via Destack" <notices@destack.app>',
+            "To: ada@example.com",
+            "Subject: New sign-in",
+            "Date: Tue, 29 Sep 2026 10:00:00 +0000",
+            `Message-ID: <${DIGEST}@destack.app>`,
+            "MIME-Version: 1.0",
+            "List-Unsubscribe: <https://destack.app/stop?token=1>",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+            ...TEXT_PART,
+        ].join("\r\n"),
+    );
+});
 
 test("compose a text message", async () => {
     const { crypto } = testSimulation().environment("message");

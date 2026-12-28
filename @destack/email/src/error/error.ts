@@ -31,6 +31,7 @@ export const MailError = defineErrorFamily({
         ENVELOPE_INVALID: {},
         HEADER_INVALID: {},
         KEY_INVALID: {},
+        MARKUP_INVALID: {},
         MESSAGE_INVALID: { data: SesFailure },
         REQUEST_INVALID: { data: SesFailure },
         SENDER_INVALID: { data: SesFailure },

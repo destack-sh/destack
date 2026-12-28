@@ -1,0 +1,16 @@
+{
+    "package": "package-01a19df5-747a-7eaa-80d3-71b1cb19f1cd",
+    "locale": "es",
+    "messages": {
+        "1f035a04qsc92": {
+            "source": "Sent with Destack",
+            "locations": ["src/letterhead/letterhead.ts"],
+            "translation": "Enviado con Destack"
+        },
+        "38ycbe9j3lh7i": {
+            "source": "Stop emails from {$space}",
+            "locations": ["src/letterhead/letterhead.ts"],
+            "translation": "Dejar de recibir correos de {$space}"
+        }
+    }
+}
