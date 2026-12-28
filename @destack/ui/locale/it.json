@@ -607,8 +607,7 @@
             "context": "label",
             "locations": [
                 "src/object-request/object-request.tsx",
-                "src/object-share/object-share.tsx",
-                "src/permission/permission.tsx"
+                "src/object-share/object-share.tsx"
             ],
             "translation": "Può commentare"
         },
@@ -1411,12 +1410,6 @@
             "context": "title",
             "locations": ["src/object-filter/actions.ts", "src/object-filter/object-filter.tsx"],
             "translation": "Filtra"
-        },
-        "1kxagov6ra2k4": {
-            "source": "Custom",
-            "context": "label",
-            "locations": ["src/permission/permission.tsx"],
-            "translation": "Personalizzato"
         },
         "1kyjpkgflez24": {
             "source": "Past week",
@@ -2587,7 +2580,7 @@
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
-            "locations": ["src/object-mention/object-mention.tsx", "src/permission/permission.tsx"],
+            "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "Nessun accesso"
         },
         "20jrw3285vb8q": {
@@ -6852,7 +6845,7 @@
         "3kim9z872xjq4": {
             "source": "Can view",
             "context": "label",
-            "locations": ["src/object-share/object-share.tsx", "src/permission/permission.tsx"],
+            "locations": ["src/object-share/object-share.tsx"],
             "translation": "Può visualizzare"
         },
         "3kkk1iuwyumgy": {
@@ -7711,7 +7704,7 @@
         "3viqqg20455o5": {
             "source": "Can edit",
             "context": "label",
-            "locations": ["src/object-share/object-share.tsx", "src/permission/permission.tsx"],
+            "locations": ["src/object-share/object-share.tsx"],
             "translation": "Può modificare"
         },
         "3vjwxx8ut4yps": {
@@ -9752,12 +9745,6 @@
             "context": "title",
             "locations": ["src/panel/sortable.tsx"],
             "translation": "Mostra nella barra laterale"
-        },
-        "ukjtr6ezst9c": {
-            "source": "Full access",
-            "context": "label",
-            "locations": ["src/permission/permission.tsx"],
-            "translation": "Accesso completo"
         },
         "ukxyyzp2coun": {
             "source": "Unknown",

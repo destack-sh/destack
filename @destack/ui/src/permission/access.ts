@@ -1,24 +1,5 @@
 import { type RolePermission, WILDCARD } from "@destack/access";
-import type { ObjectType } from "@destack/object";
-
-/** The permissions each level gives, lowest first, the same as sharing gives. */
-const LEVELS = {
-    viewer: ["read"],
-    commenter: ["read", "comment"],
-    editor: ["read", "comment", "write"],
-    manager: [WILDCARD],
-} as const;
-
-/** A level of access. */
-export type Level = keyof typeof LEVELS;
-
-/** The levels, lowest first. */
-const LEVEL_NAMES = [
-    "viewer",
-    "commenter",
-    "editor",
-    "manager",
-] as const satisfies readonly Level[];
+import { AccessLevel, type ObjectType } from "@destack/object";
 
 /** What a role gives on some types: on all of them, on each, and by permission. */
 export class AppAccess {
@@ -41,7 +22,7 @@ export class AppAccess {
     }
 
     /** Read the level of the app or one of its types, none without access, custom between two. */
-    level(type?: ObjectType): Level | "none" | "custom" {
+    level(type?: ObjectType): AccessLevel | "none" | "custom" {
         // take the level every type has
         const types = type === undefined ? this.types : [type];
         if (types.every((each) => this.#given(each).length === 0)) {
@@ -49,27 +30,35 @@ export class AppAccess {
         }
 
         return (
-            LEVEL_NAMES.find((level) => types.every((each) => this.#isAt(each, level))) ?? "custom"
+            AccessLevel.names.find((level) => types.every((each) => this.#isAt(each, level))) ??
+            "custom"
         );
     }
 
     /** List the levels that differ on the app or one of its types, lowest first. */
-    levels(type?: ObjectType): readonly Level[] {
+    levels(type?: ObjectType): readonly AccessLevel[] {
         const types = type === undefined ? this.types : [type];
 
-        return LEVEL_NAMES.filter((level, index) => {
-            const below = LEVEL_NAMES[index - 1];
+        return AccessLevel.names.filter((level, index) => {
+            const below = AccessLevel.names[index - 1];
 
             return (
                 below === undefined ||
-                types.some((each) => !isSame(each, LEVELS[level], LEVELS[below]))
+                types.some(
+                    (each) =>
+                        !isSame(
+                            each,
+                            AccessLevel.permissions[level],
+                            AccessLevel.permissions[below],
+                        ),
+                )
             );
         });
     }
 
     /** Give the app or one of its types a level, none to take its access. */
-    withLevel(level: Level | "none", type?: ObjectType): readonly RolePermission[] {
-        const names = level === "none" ? [] : LEVELS[level];
+    withLevel(level: AccessLevel | "none", type?: ObjectType): readonly RolePermission[] {
+        const names = level === "none" ? [] : AccessLevel.permissions[level];
 
         return type === undefined
             ? this.#withApp(names)
@@ -116,11 +105,11 @@ export class AppAccess {
     }
 
     /** Report whether a type's permissions are those of a level, all of them at once. */
-    #isAt(type: ObjectType, level: Level): boolean {
+    #isAt(type: ObjectType, level: AccessLevel): boolean {
         const given = this.#given(type);
         const isAtOnce = given.every(({ mode }) => mode !== "approval");
 
-        return isAtOnce && isSame(type, namesOf(given), LEVELS[level]);
+        return isAtOnce && isSame(type, namesOf(given), AccessLevel.permissions[level]);
     }
 
     /** Give every type some permissions, in place of what each has. */

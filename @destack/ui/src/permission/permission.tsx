@@ -2,12 +2,11 @@ import {
     COMMENTER_ROLE,
     EDITOR_ROLE,
     OWNER_ROLE,
-    PRESENT,
     type RolePermission,
     VIEWER_ROLE,
 } from "@destack/access";
 import { type Localization, type Message, t } from "@destack/locale";
-import { type ObjectType, TEXT_READ } from "@destack/object";
+import { AccessPresentation, AccessLevel, type ObjectType } from "@destack/object";
 import type { IconName } from "@destack/icon";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
@@ -34,20 +33,10 @@ import {
     ItemTitle,
 } from "../item/index.ts";
 import { Switch } from "../switch/index.ts";
-import { AppAccess, type Level } from "./access.ts";
-
-/** What each level lets people do. */
-const LEVEL_TITLES: Readonly<Record<Level | "none" | "custom", Message>> = {
-    none: t.context("label")`No access`,
-    viewer: t.context("label")`Can view`,
-    commenter: t.context("label")`Can comment`,
-    editor: t.context("label")`Can edit`,
-    manager: t.context("label")`Full access`,
-    custom: t.context("label")`Custom`,
-};
+import { AppAccess } from "./access.ts";
 
 /** The icon of each level, that of the predefined role giving it. */
-const LEVEL_ICONS: Readonly<Record<Level | "none" | "custom", IconName>> = {
+const LEVEL_ICONS: Readonly<Record<AccessLevel | "none" | "custom", IconName>> = {
     none: "ban",
     viewer: VIEWER_ROLE.icon.icon,
     commenter: COMMENTER_ROLE.icon.icon,
@@ -67,8 +56,21 @@ const PERMISSION_TITLES = new Map<string, Message>([
     ["manage", t.context("label")`Manage access`],
 ]);
 
-/** The permissions that come with viewing. */
-const VIEW_PERMISSIONS: ReadonlySet<string> = new Set([PRESENT, TEXT_READ, "list"]);
+/** The icon of each action somebody may do alone. */
+const ACTION_ICONS: Readonly<Record<string, IconName>> = {
+    create: "plus",
+    delete: "trash-2",
+    share: "user-plus",
+    manage: OWNER_ROLE.icon.icon,
+    use: "check",
+    connect: "cable",
+    run: "play",
+    open: "app-window",
+    apply: "refresh-cw",
+    publish: "upload",
+    record: "video",
+    receive: "download",
+};
 
 /** The styles of a permission list. */
 const styles = style.create({
@@ -172,6 +174,62 @@ export function PermissionLevel(
     return <LevelText level={level()} />;
 }
 
+/** Render what somebody may do with one kind of thing as a row of an item group. */
+export function PermissionItem(properties: {
+    /** The access. */
+    readonly access: AccessPresentation;
+}): JSX.Element {
+    // write what asks first, the limits and the end below the title
+    const locale = useLocale();
+    const notes = () => AccessPresentation.notes(properties.access, locale()).join(" · ");
+
+    return (
+        <Item size="xs">
+            <ItemMedia xstyle={styles.media}>
+                <Icon icon={properties.access.icon ?? "box"} />
+            </ItemMedia>
+            <ItemContent>
+                <ItemTitle>{AccessPresentation.things(properties.access, locale())}</ItemTitle>
+                <Show when={notes()}>{(line) => <ItemDescription>{line()}</ItemDescription>}</Show>
+            </ItemContent>
+            <Show when={properties.access.actions.length > 0}>
+                <ItemActions>
+                    <ActionText access={properties.access} />
+                </ItemActions>
+            </Show>
+        </Item>
+    );
+}
+
+/** Render the level some actions give, else the actions themselves. */
+function ActionText(properties: { readonly access: AccessPresentation }): JSX.Element {
+    // find the level that gives the same
+    const locale = useLocale();
+    const level = () => AccessLevel.of(properties.access.actions);
+
+    // take the icon of a single action
+    const icon = () => {
+        const [only, ...others] = properties.access.actions;
+        const known = only === undefined ? undefined : ACTION_ICONS[only];
+
+        return others.length > 0 || known === undefined ? LEVEL_ICONS.custom : known;
+    };
+
+    return (
+        <Show
+            when={level()}
+            fallback={
+                <span {...style.attrs(text.sm, styles.level)}>
+                    <Icon icon={icon()} />
+                    {AccessPresentation.actions(properties.access, locale())}
+                </span>
+            }
+        >
+            {(known) => <LevelText level={known()} />}
+        </Show>
+    );
+}
+
 /** Render the level of an app or a type, opening to the rows inside it. */
 function PermissionRow(properties: {
     /** What the app or the type is called. */
@@ -225,13 +283,13 @@ function PermissionRow(properties: {
 }
 
 /** Render the icon and the title of a level. */
-function LevelText(properties: { readonly level: Level | "none" | "custom" }): JSX.Element {
+function LevelText(properties: { readonly level: AccessLevel | "none" | "custom" }): JSX.Element {
     const locale = useLocale();
 
     return (
         <span {...style.attrs(text.sm, styles.level)}>
             <Icon icon={LEVEL_ICONS[properties.level]} />
-            {locale().render(LEVEL_TITLES[properties.level])}
+            {locale().render(AccessLevel.titles[properties.level])}
         </span>
     );
 }
@@ -250,7 +308,7 @@ function LevelMenu(properties: {
     // offer no access, then every level that differs
     const locale = useLocale();
     const level = () => properties.access.level(properties.type);
-    const title = () => locale().render(LEVEL_TITLES[level()]);
+    const title = () => locale().render(AccessLevel.titles[level()]);
     const choices = () => ["none" as const, ...properties.access.levels(properties.type)];
     const choose = (value: string) => {
         const next = choices().find((each) => each === value);
@@ -296,7 +354,7 @@ function LevelMenu(properties: {
                                     <DropdownMenuMedia>
                                         <Icon icon={LEVEL_ICONS[each]} />
                                     </DropdownMenuMedia>
-                                    {locale().render(LEVEL_TITLES[each])}
+                                    {locale().render(AccessLevel.titles[each])}
                                 </DropdownMenuRadioItem>
                             )}
                         </For>
@@ -361,7 +419,7 @@ function PermissionSwitch(properties: {
 
 /** List the permissions people choose on a type, the standard ones first. */
 function permissionsOf(type: ObjectType): readonly string[] {
-    const own = type.grantable.filter((name) => !VIEW_PERMISSIONS.has(name));
+    const own = type.grantable.filter((name) => !AccessLevel.viewing.has(name));
     const standard = [...PERMISSION_TITLES.keys()].filter((name) => own.includes(name));
 
     return [...standard, ...own.filter((name) => !PERMISSION_TITLES.has(name))];
