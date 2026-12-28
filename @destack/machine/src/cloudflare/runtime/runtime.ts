@@ -302,18 +302,18 @@ export class WorkerdRuntime implements Runtime {
         account: string | null,
     ): Promise<JsonValue> {
         // take the isolate whose turn it is
-        const isolate = await this.#isolate(bundle, account);
+        const isolate = await this.#isolate(bundle, key, account);
         const turn = this.#turns.get(isolate) ?? 0;
         const loaded = this.#loader.get(`${isolate} ${turn}`, async () => {
-            // read the modules of every export, one after another
+            // read the modules the export reaches
             const modules: Record<string, { readonly js: string }> = {};
-            for (const each of bundle.exports.keys()) {
-                for await (const entry of bundle.modules(each)) {
+            if (bundle.exports.has(key)) {
+                for await (const entry of bundle.modules(key)) {
                     modules[entry.path] = { js: await TarballEntry.text(entry) };
                 }
             }
 
-            return WorkerdRuntime.#worker(bundle, account, modules);
+            return WorkerdRuntime.#worker(bundle, key, account, modules);
         });
 
         // run the export with its own way to its imports, ending it at the deadline or a limit
@@ -371,12 +371,13 @@ export class WorkerdRuntime implements Runtime {
      */
     async #isolate(
         bundle: Pick<BuildBundle, "exports" | "stack">,
+        key: string,
         account: string | null,
     ): Promise<string> {
         // cover the chunks by the bundle and its host, and the host modules by their writer's version
         const digests = bundle.stack().map(({ digest }) => digest);
         const covered = [
-            WorkerdRuntime.#worker(bundle, account, {}),
+            WorkerdRuntime.#worker(bundle, key, account, {}),
             digests,
             this.#host().machine.destack,
         ];
@@ -386,9 +387,10 @@ export class WorkerdRuntime implements Runtime {
         return JSON.stringify(account === null ? [digest] : [digest, this.#space, account]);
     }
 
-    /** Describe an isolate that runs a bundle's exports with its modules, without a network. */
+    /** Describe an isolate that runs one export of a bundle with its modules, without a network. */
     static #worker(
         bundle: Pick<BuildBundle, "exports">,
+        key: string,
         account: string | null,
         modules: WorkerCode["modules"],
     ): WorkerCode {
@@ -396,7 +398,7 @@ export class WorkerdRuntime implements Runtime {
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
             compatibilityFlags: WORKERD_COMPATIBILITY_FLAGS,
             mainModule: RUN_MODULE,
-            modules: { ...modules, [RUN_MODULE]: { js: WorkerdRuntime.#program(bundle) } },
+            modules: { ...modules, [RUN_MODULE]: { js: WorkerdRuntime.#program(bundle, key) } },
             env: {},
             globalOutbound: null,
             limits: { cpuMs: account === null ? SHARED_CPU_MILLISECONDS : RUN_CPU_MILLISECONDS },
@@ -560,15 +562,14 @@ export class WorkerdRuntime implements Runtime {
         return (await Array.fromAsync(run.read([sent]))).join("");
     }
 
-    /** Write the module that runs an export, calling its imports through the function it gets. */
-    static #program({ exports }: Pick<BuildBundle, "exports">): string {
-        const loaders = [...exports].map(
-            ([key, { chunk }]) =>
-                `[${JSON.stringify(key)}, () => import(${JSON.stringify(`./${chunk}.js`)})]`,
-        );
+    /** Write the module that runs one export, calling its imports through the function it gets. */
+    static #program({ exports }: Pick<BuildBundle, "exports">, key: string): string {
+        const chunk = exports.get(key)?.chunk;
+        const load =
+            chunk === undefined ? "undefined" : `() => import(${JSON.stringify(`./${chunk}.js`)})`;
 
         return `import { WorkerEntrypoint } from "cloudflare:workers";
-const exports = new Map([${loaders.join(", ")}]);
+const load = ${load};
 const read = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
 const write = (value) => new TextEncoder().encode(JSON.stringify(value));
 const receive = async (response) => {
@@ -610,7 +611,6 @@ export default class extends WorkerEntrypoint {
         };
     }
     async load(key) {
-        const load = exports.get(key);
         if (load === undefined) {
             throw new TypeError(\`export '\${key}' does not exist\`);
         }
