@@ -1,7 +1,7 @@
 import type { Message } from "@destack/locale";
 import { DeclarationName, ModuleMetadata } from "@destack/package";
 import type { Declaration } from "@destack/package/declare";
-import type { ServerRuntime } from "@destack/package/runtime";
+import type { Runtime } from "@destack/package/runtime";
 import type { schema } from "@destack/schema";
 
 /** What a job declares: its name, title, input and output schemas, and optional runtime. */
@@ -15,7 +15,7 @@ export interface JobDefinition<Input, Output> {
     /** The schema of a job's output. */
     readonly output: schema.Schema<Output>;
     /** The runtime required on the runner machine executing this job, absent for any. */
-    readonly runtime?: ServerRuntime;
+    readonly runtime?: Runtime;
 }
 
 /** A declared job a package can place on a runner machine. */
@@ -31,7 +31,7 @@ export interface Job<Input = unknown, Output = unknown> extends Declaration {
     /** The schema of a job's output. */
     readonly output: schema.Schema<Output>;
     /** The runtime required on the runner machine, absent for any. */
-    readonly runtime: ServerRuntime | undefined;
+    readonly runtime: Runtime | undefined;
     /** Bind this job declaration to its handler implementation. */
     readonly implement: <Context>(
         run: (input: Input, context: Context) => Promise<Output>,

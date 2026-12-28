@@ -130,7 +130,7 @@ export interface JobDefinition<Input, Output> {
     /** The schema of a job's output. */
     readonly output: schema.Schema<Output>;
     /** The runtime required on the runner machine executing this job, absent for any. */
-    readonly runtime?: ServerRuntime;
+    readonly runtime?: Runtime;
 }
 ```
 
