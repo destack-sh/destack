@@ -151,7 +151,7 @@ test("serve handed-over callers", async () => {
         current: "alice",
         expired: [
             "UNAUTHORIZED",
-            "SESSION_UNAUTHENTICATED",
+            "CREDENTIAL_UNAUTHENTICATED",
             "authentication required: caller authentication is not current",
         ],
         other: [
