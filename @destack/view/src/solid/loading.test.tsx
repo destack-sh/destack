@@ -1,10 +1,20 @@
 import { expect, test } from "@destack/test";
 import type * as web from "@solidjs/web";
-import { createMemo, flush } from "solid-js";
+import { createMemo, createSignal, flush } from "solid-js";
 import { render, wait } from "../test/index.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { frameShell } from "../test/shell.ts";
+import { For } from "./flow.ts";
 import { Loading, LOADING_DELAY } from "./loading.ts";
+
+/** Render a part of a page once it arrives. */
+function Part(properties: { readonly name: string; readonly page: string }): web.JSX.Element {
+    const text = createMemo(
+        async () => await Promise.resolve(`${properties.name} ${properties.page}`),
+    );
+
+    return <b>{text()}</b>;
+}
 
 /** Render a text once it arrives. */
 function Child(properties: { readonly of: Promise<string> }): web.JSX.Element {
@@ -73,4 +83,36 @@ test("load what is around until the children come or the delay ends", async () =
     await expect.poll(slow).toBe("Created by …");
     late.resolve("Ada");
     await expect.poll(slow).toBe("Created by Ada");
+});
+
+test("show the next page's parts once they come, without the rest of the delay", async () => {
+    // show a page whose parts load in boundaries of their own
+    const [page, setPage] = createSignal("one");
+    const Route = () => {
+        const read = createMemo(async () => await Promise.resolve(`${page()}: `));
+
+        return <i>{read()}</i>;
+    };
+    const { container } = render(() => (
+        <Loading fallback="Loading">
+            <p>
+                <Route />
+                <Loading on={page()} fallback="…" delay={LOADING_DELAY}>
+                    <Part name="title" page={page()} />
+                    <For each={[page()]}>
+                        {(of) => (
+                            <Loading fallback="…" delay={LOADING_DELAY}>
+                                <Part name="tags" page={of} />
+                            </Loading>
+                        )}
+                    </For>
+                </Loading>
+            </p>
+        </Loading>
+    ));
+    await expect.poll(() => container.textContent).toBe("one: title onetags one");
+
+    // show the next page without moving the clock
+    setPage("two");
+    await expect.poll(() => container.textContent).toBe("two: title twotags two");
 });

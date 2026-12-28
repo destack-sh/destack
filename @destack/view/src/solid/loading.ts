@@ -7,6 +7,9 @@ import { createComponent, dynamic, type JSX } from "./component.ts";
 /** The wait before a loading state shows in milliseconds, as the styles' `loading.delay`. */
 export const LOADING_DELAY = 300;
 
+/** How long what is around loading boundaries waits for them by default, absent for none. */
+export const LoadingDelayContext = solid.createContext<() => number | undefined>(() => undefined);
+
 /** The slot of what marks a page as loading. */
 const LOADING_SLOT = "loading";
 
@@ -17,7 +20,7 @@ const Busy = dynamic(() => "span");
 export interface LoadingProperties {
     /** What shows while the children load, null for a decoration that needs no sign. */
     readonly fallback: JSX.Element;
-    /** How long what is around waits for the children too, in milliseconds, none by default. */
+    /** How long what is around waits for the children too, in milliseconds. */
     readonly delay?: number | undefined;
     /** The value whose change shows the fallback again, as Solid's `on` does. */
     readonly on?: unknown;
@@ -29,28 +32,35 @@ export interface LoadingProperties {
 export function Loading(properties: LoadingProperties): JSX.Element {
     // mark the fallback busy
     const shell = solid.useContext(ShellContext);
+    const around = solid.useContext(LoadingDelayContext);
+    let wait: LoadingWait | undefined;
+    let marked: JSX.Element;
     const busy = () => {
-        // load what is around as well until the delay ends
-        const { fallback, delay } = properties;
-        const isLate = isServer || delay === undefined ? () => true : createDelay(delay);
+        // load what is around as well until the wait ends
+        const { fallback, delay = around() } = properties;
+        const current = isServer || delay === undefined ? undefined : new LoadingWait(delay);
+        wait = current;
 
         // hold the first content back
         if (fallback !== null) {
             shell?.startLoading();
         }
 
-        return createComponent(Busy, {
+        // mark what shows meanwhile
+        marked = createComponent(Busy, {
             "data-slot": LOADING_SLOT,
             "aria-busy": "true",
             style: { display: "contents" },
             get children() {
-                return isLate() ? fallback : null;
+                return current === undefined || current.isOver() ? fallback : null;
             },
         });
+
+        return marked;
     };
 
     // load the children
-    return createComponent(solid.Loading, {
+    const shown = createComponent(solid.Loading, {
         get on() {
             return properties.on;
         },
@@ -61,28 +71,61 @@ export function Loading(properties: LoadingProperties): JSX.Element {
             return properties.children;
         },
     });
+
+    // end the wait once the children are ready
+    const read: unknown = shown;
+    if (!isServer && typeof read === "function") {
+        const watching = solid.runWithOwner(null, () =>
+            solid.createRoot((dispose) => {
+                solid.createMemo(() => {
+                    if (Reflect.apply(read, undefined, []) !== marked) {
+                        wait?.end();
+                    }
+                });
+
+                return dispose;
+            }),
+        );
+        solid.onCleanup(watching);
+    }
+
+    return shown;
 }
 
-/** Report that a delay ended, pending until then. */
-function createDelay(delay: number): solid.Accessor<boolean> {
-    const { clock } = useEnvironment();
+/** A wait before a loading state shows, which marks the page as loading. */
+class LoadingWait {
+    /** Whether the wait is over, pending until then. */
+    readonly isOver: solid.Accessor<boolean>;
+    /** End the wait. */
+    readonly end: () => void;
 
-    return solid.createMemo(async () => {
-        // mark the page as loading
-        const mark = document.createElement("span");
-        mark.hidden = true;
-        mark.ariaBusy = "true";
-        mark.dataset["slot"] = LOADING_SLOT;
-        document.body.append(mark);
+    /** Start a wait until its delay or its end. */
+    constructor(delay: number) {
+        // end on request
+        const { clock } = useEnvironment();
+        const ended = Promise.withResolvers<true>();
+        this.end = () => ended.resolve(true);
 
-        // stop with the fallback
-        const stopping = new AbortController();
-        solid.onCleanup(() => {
-            mark.remove();
-            stopping.abort();
+        // end after the delay
+        this.isOver = solid.createMemo(async () => {
+            // mark the page as loading
+            const mark = document.createElement("span");
+            mark.hidden = true;
+            mark.ariaBusy = "true";
+            mark.dataset["slot"] = LOADING_SLOT;
+            document.body.append(mark);
+
+            // stop with the fallback
+            const stopping = new AbortController();
+            solid.onCleanup(() => {
+                mark.remove();
+                stopping.abort();
+            });
+
+            return await Promise.race([
+                clock.sleep(delay, stopping.signal).then(() => true),
+                ended.promise,
+            ]);
         });
-        await clock.sleep(delay, stopping.signal);
-
-        return true;
-    });
+    }
 }
