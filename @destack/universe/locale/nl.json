@@ -2,6 +2,21 @@
     "package": "package-01a11ddd-95ad-728d-abd8-459120203e22",
     "locale": "nl",
     "messages": {
+        "1ayhzcs4geyei": {
+            "source": "{$code} is your code for Destack",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "{$code} is je code voor Destack"
+        },
+        "1h6zik1opl06s": {
+            "source": "Not you? Ignore this email.",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Was jij dit niet? Negeer deze e-mail dan."
+        },
+        "20bihy8rdfvrm": {
+            "source": "The code works for 5 minutes.",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "De code is 5 minuten geldig."
+        },
         "2elz94zwceyog": {
             "source": "Run a universe: the account, object, setting and universe packages over one store at one origin.",
             "locations": ["src/package.ts"],
@@ -12,6 +27,17 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Universum"
+        },
+        "3iobbo4chauu8": {
+            "source": "Sign in on this device",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Inloggen op dit apparaat"
+        },
+        "xfws54cv1ib7": {
+            "source": "Sign in to Destack",
+            "context": "title",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Inloggen bij Destack"
         }
     }
 }

@@ -10,6 +10,7 @@ import {
     type UniverseLink,
     UniverseOrigin,
 } from "@destack/account/address";
+import { UniverseMail } from "../email/mail.ts";
 import { ApprovalRequestEndpoint } from "./approval.ts";
 import { UniverseMcpBackend } from "./mcp.ts";
 import { Directory, Issuer, Session } from "@destack/account/client";
@@ -478,6 +479,22 @@ export class Universe implements AsyncDisposable {
                 .where(eq(universeRow.scope, Scope.universe.id));
         }
 
+        // mail as Destack, in the texts of the release the universe runs
+        const mail = new UniverseMail({
+            transport: options.mail,
+            origin,
+            release: async () => {
+                const { distribution } = options;
+                const shipped = present(
+                    PackageRelease.newest(distribution, universePackage.id),
+                    "the universe's release",
+                );
+
+                return await releases.open(universePackage.id, shipped.package.version);
+            },
+            environment: options.environment,
+        });
+
         // sign in with the universe's identity
         const keystore = await IdentityKeystore.universe(
             keyring,
@@ -500,7 +517,7 @@ export class Universe implements AsyncDisposable {
                 providers: options.providers,
                 objects: store,
                 events,
-                mail: options.mail,
+                mailCode: (code) => mail.signIn(code),
             }),
         );
 

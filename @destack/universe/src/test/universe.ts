@@ -1,3 +1,5 @@
+// compile the views of the emails a test's universe sends
+import "@destack/view/bun/preload";
 import { PackageId } from "@destack/package";
 import { LocalBuildStore } from "@destack/build";
 import { testHost } from "@destack/test/host";
