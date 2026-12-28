@@ -163,22 +163,22 @@ export function rolesOf(space: ObjectType) {
 
 ### Scopes
 
-Overrides narrow a value to part of the setting's scope, and a device stores its own values as `deviceSetting`s.
+A setting belongs to a user, a space or a device.
 
 ```ts
 import type { SettingScope } from "@destack/setting";
 
-// keep values per space, narrowed per installation
+// one value for each space, or for one installation in it
 export const scope: SettingScope = { scope: "space", overrides: ["installation"] };
 ```
 
-Each scope permits its own overrides.
+An override is another value for one package, space or installation.
 
-| Scope      | Overrides it permits                     |
-| ---------- | ---------------------------------------- |
-| `"user"`   | `"package"`, `"space"`, `"installation"` |
-| `"space"`  | `"installation"`                         |
-| `"device"` | none: each device stores its own value   |
+| Scope      | Set by               | Example       | Overrides                                |
+| ---------- | -------------------- | ------------- | ---------------------------------------- |
+| `"user"`   | each person          | theme         | `"package"`, `"space"`, `"installation"` |
+| `"space"`  | the space's managers | approvals     | `"installation"`                         |
+| `"device"` | each person          | open at login | none                                     |
 
 ### Values
 
