@@ -14,16 +14,23 @@ export class ViewPerson {
         this.id = schema.identifier("user").parse(id);
     }
 
-    /** Follow the person's profile and settings and wait for their first rows. */
+    /** Follow the person's profile and settings until their first rows arrive. */
     async follow(replica: ObjectReplica): Promise<void> {
         // follow the profile and settings in the person's scope
-        const profile = replica.$collection(user);
-        const settings = replica.$collection(setting);
+        const profile = replica
+            .$collection(user)
+            .findMany({ scope: EVERY_SCOPE, where: { id: this.id } })
+            .subscribe();
+        const settings = replica
+            .$collection(setting)
+            .findMany({ where: { scope: this.id } })
+            .subscribe();
 
-        // settle once both have their first rows
-        await Promise.all([
-            profile.findMany({ scope: EVERY_SCOPE, where: { id: this.id } }).subscribe().ready,
-            settings.findMany({ where: { scope: this.id } }).subscribe().ready,
-        ]);
+        // wait for the first rows and close both subscriptions
+        try {
+            await Promise.all([profile.ready, settings.ready]);
+        } finally {
+            await Promise.all([profile.close(), settings.close()]);
+        }
     }
 }
