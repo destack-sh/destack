@@ -109,3 +109,27 @@ test("classify and digest plans", async () => {
     expect(await Plan.digest({ steps: [add, drop] }, crypto)).toBe(first);
     expect(await Plan.digest({ steps: [drop, add] }, crypto)).not.toBe(first);
 });
+
+test("approve a plan by its approved steps", async () => {
+    // approve a removal and a grant
+    const { crypto } = testSimulation().environment("test");
+    const add: Step = { action: "create", risk: "safe", target: "a", detail: "add a" };
+    const drop: Step = { action: "delete", risk: "destructive", target: "b", detail: "drop b" };
+    const give: Step = { action: "grant", risk: "privileged", target: "c", detail: "give c" };
+    const reviewed = { steps: [drop, give] };
+    const approval = { plan: reviewed, approvedPlan: await Plan.digest(reviewed, crypto) };
+
+    // ask for a removal and for a grant alone
+    const plans = [[], [add], [drop], [give], [add, drop]].map((steps) => ({ steps }));
+    expect(plans.map((each) => Plan.needsApproval(each))).toEqual([false, false, true, true, true]);
+
+    // cover the plan and its remaining steps, and no other step
+    const covered = [reviewed, { steps: [give] }, { steps: [drop, give, add] }].map(
+        async (each) => await Plan.isApproved(each, approval, crypto),
+    );
+    expect(await Promise.all(covered)).toEqual([true, true, false]);
+
+    // refuse the steps of a stored plan that nobody approved
+    const waiting = { plan: reviewed, approvedPlan: null };
+    expect(await Plan.isApproved({ steps: [give] }, waiting, crypto)).toBe(false);
+});

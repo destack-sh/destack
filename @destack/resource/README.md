@@ -121,9 +121,9 @@ A `Plan` is its steps in order, and why it stops early.
 ```ts
 import { Plan } from "@destack/resource";
 
-/** Ask a person to review a plan that can lose or break anything. */
-export function needsReview(plan: Plan): boolean {
-    return Plan.isAtLeast(plan, "backward-incompatible");
+/** Title the button that applies a plan. */
+export function titleOf(plan: Plan): string {
+    return Plan.needsApproval(plan) ? "Review" : "Apply";
 }
 ```
 
@@ -139,12 +139,13 @@ A step's `risk` describes what it can do to readers and content.
 
 `Plan` reads and joins plans, and each step is one of eight actions, such as `create` or `grant`.
 
-| Verb                         | What it does                                                   |
-| ---------------------------- | -------------------------------------------------------------- |
-| `Plan.classify(plan)`        | reads its highest risk, `safe` when empty                      |
-| `Plan.isAtLeast(plan, risk)` | reports whether its highest risk is at least a risk            |
-| `Plan.join(plans)`           | joins plans in order, collecting every problem                 |
-| `Plan.digest(plan, crypto)`  | digests its steps, for an apply of the exact plan a review saw |
+| Verb                                      | What it does                                                   |
+| ----------------------------------------- | -------------------------------------------------------------- |
+| `Plan.classify(plan)`                     | reads its highest risk, `safe` when empty                      |
+| `Plan.needsApproval(plan)`                | reports whether a step loses content or grants access          |
+| `Plan.isApproved(plan, approval, crypto)` | reports whether an approval covers its steps                   |
+| `Plan.join(plans)`                        | joins plans in order, collecting every problem                 |
+| `Plan.digest(plan, crypto)`               | digests its steps, for an apply of the exact plan a review saw |
 
 ### Providers
 
@@ -301,7 +302,7 @@ const digest = await Plan.digest(plan, BunEnvironment.system.crypto);
 ### Terraform and Kubernetes
 
 Kinds follow Kubernetes' custom resources, and providers follow Terraform.
-Every plan step has a risk, and risky plans wait for approval.
+Every plan step has a risk, and a plan that loses content or grants access waits for approval.
 
 | Prior art                  | `@destack/resource`           | Difference                          |
 | -------------------------- | ----------------------------- | ----------------------------------- |

@@ -1,5 +1,12 @@
 import type { Crypto } from "@destack/environment";
-import { compareJsonSchemas, Digest, schema, type JsonSchema, Version } from "@destack/schema";
+import {
+    canonicalize,
+    compareJsonSchemas,
+    Digest,
+    schema,
+    type JsonSchema,
+    Version,
+} from "@destack/schema";
 import { type PackageVersion, type DeclarationDescription } from "@destack/package";
 import { type PlanProblem, ResourceError, unreachablePlan } from "../error/error.ts";
 import { Address } from "./address.ts";
@@ -66,7 +73,7 @@ export const Plan = Object.assign(
         /** Why the plan stops before later steps. */
         deferred: schema.string().min(1).exactOptional(),
     }),
-    { classify, isAtLeast, join, digest: digestSteps, of: planOf },
+    { classify, needsApproval, isApproved, join, digest: digestSteps, of: planOf },
 );
 
 /** Which readers must accept a changed schema. */
@@ -108,11 +115,31 @@ function classify(plan: Plan): Risk {
     );
 }
 
-/** Decide whether a plan's highest risk is at least a risk. */
-function isAtLeast(plan: Plan, risk: Risk): boolean {
-    return (
-        plan.steps.length > 0 && Risk.options.indexOf(classify(plan)) >= Risk.options.indexOf(risk)
-    );
+/** Decide whether a plan waits for approval: it loses content or grants access. */
+function needsApproval(plan: Plan): boolean {
+    return plan.steps.some((step) => step.risk === "destructive" || step.risk === "privileged");
+}
+
+/** Decide whether an approval covers a plan: the approved plan, or some of its steps. */
+async function isApproved(
+    plan: Plan,
+    approval: { readonly plan: Plan | null; readonly approvedPlan: string | null },
+    crypto: Pick<Crypto, "digest">,
+): Promise<boolean> {
+    // accept the approved plan itself
+    const { plan: reviewed, approvedPlan } = approval;
+    if (approvedPlan === (await digestSteps(plan, crypto))) {
+        return true;
+    }
+    // require the stored plan to be the approved one
+    else if (reviewed === null || approvedPlan !== (await digestSteps(reviewed, crypto))) {
+        return false;
+    }
+
+    // require each step among the approved ones
+    const approved = new Set(reviewed.steps.map((step) => canonicalize(step)));
+
+    return plan.steps.every((step) => approved.has(canonicalize(step)));
 }
 
 /** Join plans in order, collecting every problem into one unreachable plan. */
