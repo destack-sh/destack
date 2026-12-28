@@ -12,6 +12,8 @@ env:
     # abort stalled git fetch connections after 15 s so actions/checkout retries instead of hanging
     GIT_HTTP_LOW_SPEED_LIMIT: "1000"
     GIT_HTTP_LOW_SPEED_TIME: "15"
+    # fix the package version across check runs
+    DESTACK_VERSION: "2026.12.0-dev"
     # the shared test store: the last durations of each package's test files and check
     DESTACK_CI_STORE: https://27c0d00fb3a27a4ccbf46a3cceab9301.r2.cloudflarestorage.com/destack-ci
     DESTACK_CI_STORE_KEY_ID: ${{ secrets.DESTACK_CI_STORE_KEY_ID }}
@@ -34,30 +36,15 @@ jobs:
             scenario: ${{ steps.schedule.outputs.scenario }}
             distribution: ${{ steps.schedule.outputs.distribution }}
             browser: ${{ steps.schedule.outputs.browser }}
-            version: ${{ steps.version.outputs.version }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-                  # fetch every commit and tag, as source derives its version from the last release tag
-                  fetch-depth: 0
-                  # fetch commits alone, as git fetches the trees and blobs the checkout reads
-                  filter: tree:0
             - name: Build the toolchain the runners unpack
               uses: ./.github/actions/build-toolchain
             - name: Check the workflows, the repository's documents and the shared settings
               run: just check-repository
-            - name: Read the version of the source
-              id: version
-              working-directory: "@destack/package"
-              run: |
-                  version="$(bun --eval '
-                      import { BunEnvironment } from "@destack/environment/bun";
-                      import { SourceVersion } from "./src/bun/source.ts";
-                      console.log(await SourceVersion.derive(process.cwd(), BunEnvironment.system));
-                  ')"
-                  echo "version=$version" >> "$GITHUB_OUTPUT"
             - name: Schedule the packages by tier
               id: schedule
               run: |
@@ -81,8 +68,6 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-                  fetch-depth: 0
-                  filter: tree:0
             - name: Build the toolchain the runners unpack
               uses: ./.github/actions/build-toolchain
             - name: Restore the previous build store
@@ -109,9 +94,6 @@ jobs:
         if: needs.prepare.outputs.check != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
-        env:
-            # take the version from prepare, as a checkout without history has no release tag
-            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         strategy:
             fail-fast: false
             matrix:
@@ -167,9 +149,6 @@ jobs:
         if: needs.prepare.outputs.unit != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
-        env:
-            # take the version from prepare, as a checkout without history has no release tag
-            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         strategy:
             fail-fast: false
             matrix:
@@ -238,8 +217,6 @@ jobs:
         runs-on: ubuntu-24.04
         timeout-minutes: 20
         env:
-            # take the version from prepare, as a checkout without history has no release tag
-            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
             DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
         strategy:
             fail-fast: false
@@ -317,8 +294,6 @@ jobs:
         runs-on: ubuntu-24.04
         timeout-minutes: 20
         env:
-            # take the version from prepare, as a checkout without history has no release tag
-            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
             DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
             DESTACK_PREBUILD_COMMIT: ${{ github.sha }}
         strategy:
@@ -415,8 +390,6 @@ jobs:
         runs-on: ubuntu-24.04
         timeout-minutes: 20
         env:
-            # take the version from prepare, as a checkout without history has no release tag
-            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
             DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
         strategy:
             fail-fast: false
