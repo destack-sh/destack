@@ -77,6 +77,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Molto piccolo"
         },
+        "1jbh3s787v10w": {
+            "source": "Open to the side",
+            "context": "action",
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "Apri di lato"
+        },
         "1kj4z2u7ihmxx": {
             "source": "Contrast",
             "context": "title",
@@ -586,12 +592,6 @@
             "context": "title",
             "locations": ["src/palette/setting.ts"],
             "translation": "Scorciatoie"
-        },
-        "vajst1s7gfi7": {
-            "source": "Open in peek",
-            "context": "action",
-            "locations": ["src/frame/shell.tsx"],
-            "translation": "Apri in anteprima"
         },
         "vpsw1v5yol8r": {
             "source": "Large",

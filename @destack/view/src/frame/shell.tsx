@@ -86,7 +86,7 @@ const TABBABLE = [
 /** Open the one object the person is on in the shell's peek, beside the app. */
 export const peek = defineAction({
     name: "peek",
-    title: t.context("action")`Open in peek`,
+    title: t.context("action")`Open to the side`,
     icon: "panel-right-open",
 });
 

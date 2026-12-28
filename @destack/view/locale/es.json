@@ -77,6 +77,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Muy pequeño"
         },
+        "1jbh3s787v10w": {
+            "source": "Open to the side",
+            "context": "action",
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "Abrir al lado"
+        },
         "1kj4z2u7ihmxx": {
             "source": "Contrast",
             "context": "title",
@@ -586,12 +592,6 @@
             "context": "title",
             "locations": ["src/palette/setting.ts"],
             "translation": "Atajos"
-        },
-        "vajst1s7gfi7": {
-            "source": "Open in peek",
-            "context": "action",
-            "locations": ["src/frame/shell.tsx"],
-            "translation": "Abrir en vista previa"
         },
         "vpsw1v5yol8r": {
             "source": "Large",
