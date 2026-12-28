@@ -22,5 +22,5 @@ export type {
     SpanProcessor,
     TracerProviderOptions,
 } from "@opentelemetry/sdk-trace";
-export * from "./sampler.ts";
+export * from "./limit.ts";
 export * from "./tail.ts";

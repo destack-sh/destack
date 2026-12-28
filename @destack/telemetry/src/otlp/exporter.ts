@@ -11,17 +11,13 @@ import {
 } from "@opentelemetry/sdk-logs";
 import { BatchSpanProcessor, type ReadableSpan, type SpanExporter } from "@opentelemetry/sdk-trace";
 import type { TelemetryMeterProvider, TelemetryOptions } from "../sdk/index.ts";
-import { RatioSampler } from "../trace/sampler.ts";
 import { TailSampler } from "../trace/tail.ts";
 import type { LineExporter } from "@destack/environment/line";
-import { type Environment, Random, Backoff, RetryPolicy } from "@destack/environment";
+import { type Environment, Random, RatioSampler, Backoff, RetryPolicy } from "@destack/environment";
 import { TelemetryError } from "../error/error.ts";
 
 /** The most bytes a keepalive request carries, as browsers refuse a larger body (Fetch). */
 const KEEPALIVE_BYTES = 65_536;
-
-/** How long one export may take by default before it fails: OTLP's OTEL_EXPORTER_OTLP_TIMEOUT. */
-const EXPORT_TIMEOUT_MILLISECONDS = 10_000;
 
 /** How a refused export retries, as OpenTelemetry JS's exporters do. */
 const EXPORT_RETRY = RetryPolicy.of({
@@ -129,8 +125,8 @@ export class OtlpExporter {
     /** How long spans and records batch before an export by default: OpenTelemetry's 5 s. */
     static readonly DEFAULT_DELAY = 5000;
 
-    /** The ratio of ordinary traces kept by default: 1 in 100, beside every failed or slow one. */
-    static readonly DEFAULT_RATIO = 0.01;
+    /** How long one delivery may take by default: OTLP's OTEL_EXPORTER_OTLP_TIMEOUT of 10 s. */
+    static readonly DEFAULT_TIMEOUT = 10_000;
 
     /** Deliver one request. */
     readonly #send: OtlpSend;
@@ -162,7 +158,7 @@ export class OtlpExporter {
         // keep the delivery, the report and the timeout
         this.#send = send;
         this.#report = report;
-        this.#timeout = options.timeout ?? EXPORT_TIMEOUT_MILLISECONDS;
+        this.#timeout = options.timeout ?? OtlpExporter.DEFAULT_TIMEOUT;
     }
 
     /** Export over OTLP/HTTP below a target's endpoint, each signal at its `/v1/<signal>` path. */
@@ -235,7 +231,7 @@ export class OtlpExporter {
         const set = variables[RATIO_VARIABLE];
 
         return set === undefined
-            ? OtlpExporter.DEFAULT_RATIO
+            ? RatioSampler.DEFAULT_RATIO
             : schema.number().min(0).max(1).parse(Number(set));
     }
 
@@ -269,8 +265,36 @@ export class OtlpExporter {
         };
     }
 
-    /** Post one OTLP/JSON export request of a signal to a target, rejecting a refused delivery. */
+    /** Post one OTLP/JSON export request to a target, retrying a transient failure. */
     static async post(
+        target: OtlpTarget,
+        signal: OtlpSignal,
+        body: Uint8Array,
+        abort: AbortSignal,
+    ): Promise<void> {
+        // retry a refusal OTLP/HTTP retries, backing off until the attempts or the export's time run out
+        const { clock, random, network } = target.environment;
+        const backoff = new Backoff(EXPORT_RETRY, clock, network, () => Random.fraction(random));
+        for (;;) {
+            try {
+                await OtlpExporter.send(target, signal, body, abort);
+
+                return;
+            } catch (error) {
+                if (!Failure.isTransient(Failure.of(error)) || !backoff.fail()) {
+                    throw error;
+                }
+
+                // end the retries on the export's timeout with the last failure
+                await backoff.wait(abort).catch((ended: unknown) => {
+                    throw ended === abort.reason ? error : ended;
+                });
+            }
+        }
+    }
+
+    /** Send one OTLP/JSON export request to a target once, rejecting a refused delivery. */
+    static async send(
         target: OtlpTarget,
         signal: OtlpSignal,
         body: Uint8Array,
@@ -283,61 +307,19 @@ export class OtlpExporter {
         }
         const bytes = new Uint8Array(buffer, body.byteOffset, body.byteLength);
 
-        // post the request to the signal's path, outliving a hiding page only within the browsers' keepalive quota
+        // send the request to the path of the signal
         const isKeepalive = target.isKeepalive?.() === true && bytes.byteLength <= KEEPALIVE_BYTES;
-        const send = () =>
-            target.fetch(
-                new Request(`${target.endpoint}/v1/${signal}`, {
-                    method: "POST",
-                    headers: { "content-type": "application/json", ...target.headers?.() },
-                    body: bytes,
-                    signal: abort,
-                    ...(isKeepalive ? { keepalive: true } : {}),
-                }),
-            );
-
-        // retry transient failures to send
-        const attempt = () =>
-            send().catch((error: unknown) => {
-                if (!Failure.isTransient(Failure.of(error))) {
-                    throw error;
-                }
-
-                return error;
-            });
-
-        // retry a refusal OTLP/HTTP retries, backing off until the attempts or the export's time run out
-        let sent = await attempt();
-        const { clock, random, network } = target.environment;
-        const backoff = new Backoff(EXPORT_RETRY, clock, network, () => Random.fraction(random));
-        while (
-            (!(sent instanceof Response) || RETRYABLE_STATUSES.has(sent.status)) &&
-            backoff.fail()
-        ) {
-            // end the retries on the export's timeout
-            try {
-                await backoff.wait(abort);
-            } catch (error) {
-                if (error !== abort.reason) {
-                    throw error;
-                }
-                break;
-            }
-
-            // send again
-            if (sent instanceof Response) {
-                await sent.body?.cancel();
-            }
-            sent = await attempt();
-        }
-
-        // rethrow the last failure
-        if (!(sent instanceof Response)) {
-            throw sent;
-        }
+        const response = await target.fetch(
+            new Request(`${target.endpoint}/v1/${signal}`, {
+                method: "POST",
+                headers: { "content-type": "application/json", ...target.headers?.() },
+                body: bytes,
+                signal: abort,
+                ...(isKeepalive ? { keepalive: true } : {}),
+            }),
+        );
 
         // refuse a delivery the endpoint refused
-        const response = sent;
         const text = await response.text();
         if (RETRYABLE_STATUSES.has(response.status)) {
             throw TelemetryError.of(
@@ -401,7 +383,7 @@ export class OtlpExporter {
 
                 return {
                     traces: {
-                        sampler: new RatioSampler(options.ratio ?? OtlpExporter.DEFAULT_RATIO),
+                        sampler: new RatioSampler(options.ratio ?? RatioSampler.DEFAULT_RATIO),
                         spanProcessors:
                             options.local === undefined
                                 ? [tail.spans]

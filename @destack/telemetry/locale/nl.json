@@ -15,7 +15,7 @@
         "2phh9lb151vlu": {
             "source": "Requests the space's installations serve.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "Verzoeken die de installaties van de space bedienen."
+            "translation": "Verzoeken die de installaties van de ruimte bedienen."
         },
         "2ztw5xu0817k0": {
             "source": "Seconds a dedicated machine stays awake.",

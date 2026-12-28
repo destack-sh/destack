@@ -1,15 +1,13 @@
 import { testSimulation } from "@destack/test/world";
-import type { Clock } from "@destack/environment";
+import { type Clock, RatioSampler } from "@destack/environment";
 import { TelemetryScope } from "../scope/index.ts";
 import { expect, test } from "@destack/test";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { ROOT_CONTEXT } from "@opentelemetry/api";
 import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
-import { BatchSpanProcessor, SamplingDecision } from "@opentelemetry/sdk-trace";
+import { BatchSpanProcessor } from "@opentelemetry/sdk-trace";
 import { startTelemetry } from "../bun/index.ts";
 import { OtlpExporter } from "../otlp/index.ts";
-import { RatioSampler } from "./sampler.ts";
 import { TailSampler } from "./tail.ts";
 import { TelemetryMeterProvider } from "../sdk/index.ts";
 
@@ -154,6 +152,42 @@ test("keep failed and slow traces", async () => {
     );
 });
 
+test("keep the slow and failed steps of lasting work", async () => {
+    // run lasting, slow and failed work
+    const exported = await exportThroughTail(async ({ span }, clock) => {
+        async function* pages(step: () => Promise<unknown>) {
+            yield "one";
+            await clock.sleep(30);
+            await step();
+        }
+        const read = async (name: string, step: () => Promise<unknown>) => {
+            const followed = await span(name, {}, () => pages(step), { isDetached: true });
+            for await (const page of followed) {
+                expect(page).toBe("one");
+            }
+        };
+        await read("stream", async () => undefined);
+        await span("pass", {}, () => clock.sleep(30), { isLasting: true });
+        await span(
+            "busy",
+            {},
+            async () => {
+                await span("step", {}, () => clock.sleep(30));
+            },
+            { isLasting: true },
+        );
+        await read("broken", () => Promise.reject(new Error("broken"))).catch(() => {});
+    });
+
+    // keep the slow step and the failed stream
+    expect(exported.toSorted()).toEqual([
+        "span broken",
+        "span broken.open",
+        "span busy",
+        "span step",
+    ]);
+});
+
 test("bound failed traces", async () => {
     // run a failed trace with more child spans and records than an undecided trace buffers
     const exported = await exportThroughTail(async ({ log, span }) => {
@@ -198,24 +232,6 @@ test("release traces whose child outlives its root", async () => {
 
     // expect the slow stream, which no quiet trace pushed out
     expect(exported).toEqual(["span stream"]);
-});
-
-test("sample root traces", () => {
-    // decide roots by the identifier's last 8 hexadecimal digits against the ratio
-    const sampler = new RatioSampler(0.5);
-    const decide = (traceId: string) => sampler.shouldSample(ROOT_CONTEXT, traceId).decision;
-
-    expect([
-        decide("0192f3a4b5c60000000000007fffffff"),
-        decide("0192f3a4b5c600000000000080000000"),
-        new RatioSampler(1).shouldSample(ROOT_CONTEXT, "0192f3a4b5c6000000000000ffffffff").decision,
-        new RatioSampler(0).shouldSample(ROOT_CONTEXT, "0192f3a4b5c600000000000000000000").decision,
-    ]).toEqual([
-        SamplingDecision.RECORD_AND_SAMPLED,
-        SamplingDecision.RECORD,
-        SamplingDecision.RECORD_AND_SAMPLED,
-        SamplingDecision.RECORD,
-    ]);
 });
 
 test("keep slow traces", async () => {

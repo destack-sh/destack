@@ -10,11 +10,12 @@ import {
 import type { LogRecordProcessor, ReadWriteLogRecord } from "@opentelemetry/sdk-logs";
 import type { ReadableSpan, Span, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { hrTimeToMilliseconds } from "@opentelemetry/core";
+import { SPAN_LASTING_ATTRIBUTE } from "@destack/environment";
 import { ACTION_EVENT, VISIT_EVENT } from "../scope/analytics.ts";
 import { TelemetryMeter } from "../scope/scope.ts";
 import { SESSION_EVENTS } from "../session/session.ts";
 
-/** How long a local trace runs before it counts as slow: a second. */
+/** How long a span runs before its local trace counts as slow: a second. */
 const SLOW_MILLISECONDS = 1000;
 
 /** The most running local traces that the sampler follows at once. */
@@ -49,10 +50,8 @@ function counters(metric: TelemetryMeter) {
 
 /** One unsampled trace in this process, followed while any of its spans runs. */
 interface LocalTrace {
-    /** When its first span started, in epoch milliseconds. */
-    readonly startedAt: number;
-    /** The number of its spans that run. */
-    running: number;
+    /** Its running spans by their ids. */
+    readonly running: Map<string, ReadableSpan>;
     /** Whether it is sampled, once it failed or ran slow. */
     isSampled: boolean;
     /** The ended spans to pass on once it is sampled. */
@@ -67,7 +66,7 @@ export class TailSampler {
     readonly #spans: SpanProcessor;
     /** The processor of the sampled log records. */
     readonly #logs: LogRecordProcessor;
-    /** How long a local trace runs before it is sampled, in milliseconds. */
+    /** How long a span runs before its local trace is sampled, in milliseconds. */
     readonly #slowMilliseconds: number;
     /** The local traces with a running span, oldest first. */
     readonly #traces = new Map<string, LocalTrace>();
@@ -109,19 +108,19 @@ export class TailSampler {
     /** Pass a sampled span on, else follow its trace from its first running span. */
     #start(span: Span, context: Context): void {
         // pass sampled spans
-        const { traceId, traceFlags } = span.spanContext();
+        const { traceId, spanId, traceFlags } = span.spanContext();
         const traced = this.#traces.get(traceId);
         if ((traceFlags & TraceFlags.SAMPLED) !== 0) {
             this.#spans.onStart(span, context);
         }
-        // count another span of a running trace
+        // add another span of a running trace
         else if (traced !== undefined) {
-            traced.running += 1;
+            traced.running.set(spanId, span);
         }
         // follow a trace from its first span
         else {
-            const startedAt = hrTimeToMilliseconds(span.startTime);
-            const started = { startedAt, running: 1, isSampled: false, spans: [], logs: [] };
+            const running = new Map([[spanId, span]]);
+            const started = { running, isSampled: false, spans: [], logs: [] };
             this.#traces.set(traceId, started);
             this.#evict();
         }
@@ -130,7 +129,7 @@ export class TailSampler {
     /** Pass a sampled span on, else decide its trace. */
     #end(span: ReadableSpan): void {
         // pass sampled spans
-        const { traceId, traceFlags } = span.spanContext();
+        const { traceId, spanId, traceFlags } = span.spanContext();
         const traced = this.#traces.get(traceId);
         if ((traceFlags & TraceFlags.SAMPLED) !== 0) {
             this.#spans.onEnd(span);
@@ -149,8 +148,8 @@ export class TailSampler {
             }
 
             // forget it once nothing of it runs
-            traced.running -= 1;
-            if (traced.running === 0) {
+            traced.running.delete(spanId);
+            if (traced.running.size === 0) {
                 this.#traces.delete(traceId);
             }
         }
@@ -194,8 +193,7 @@ export class TailSampler {
     /** Sample a trace that failed or runs slow, passing on what it buffered. */
     #sample(traced: LocalTrace, now: HrTime, isFailed: boolean): void {
         // leave a sampled trace, and a quiet one that is still quick
-        const isSlow = hrTimeToMilliseconds(now) - traced.startedAt >= this.#slowMilliseconds;
-        if (traced.isSampled || !(isFailed || isSlow)) {
+        if (traced.isSampled || !(isFailed || this.#isSlow(traced, now))) {
             return;
         }
 
@@ -211,6 +209,17 @@ export class TailSampler {
         // release them
         traced.spans = [];
         traced.logs = [];
+    }
+
+    /** Report whether a span of a trace runs slow, leaving out those that last until stopped. */
+    #isSlow(traced: LocalTrace, now: HrTime): boolean {
+        const slowSince = hrTimeToMilliseconds(now) - this.#slowMilliseconds;
+
+        return [...traced.running.values()].some(
+            (span) =>
+                span.attributes[SPAN_LASTING_ATTRIBUTE] !== true &&
+                hrTimeToMilliseconds(span.startTime) <= slowSince,
+        );
     }
 
     /** Drop the oldest traces beyond the bound, counting each. */
