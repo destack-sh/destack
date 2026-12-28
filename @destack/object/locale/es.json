@@ -136,11 +136,6 @@
             "locations": ["src/object/object.ts"],
             "translation": ".input {$count :number} .match $count one {{{$type}}} * {{{$count} {$type}}}"
         },
-        "15p9d7lgj8twq": {
-            "source": "A role gives the people and agents who have it a set of permissions.",
-            "locations": ["src/access/role.ts"],
-            "translation": "Un rol da un conjunto de permisos a las personas y los agentes que lo tienen."
-        },
         "15yoezrys6s2w": {
             "source": "Stop syncing",
             "context": "action",
@@ -184,6 +179,11 @@
             "source": "The file is damaged, too large or of another kind.",
             "locations": ["src/error/error.ts"],
             "translation": "El archivo está dañado, es demasiado grande o es de otro tipo."
+        },
+        "19c9zs6bfy0og": {
+            "source": "Everyone with a role gets its permissions.",
+            "locations": ["src/access/role.ts"],
+            "translation": "Todas las personas con un rol reciben sus permisos."
         },
         "1a0icpkrm7cpo": {
             "source": "Show link",
@@ -450,11 +450,6 @@
             "source": "{$objects} now repeats",
             "locations": ["src/trait/templated.ts"],
             "translation": "{$objects} ahora se repite"
-        },
-        "1khfn6ecw7mr9": {
-            "source": "Already deleted permanently.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Ya se eliminó definitivamente."
         },
         "1khrxl9l5aqok": {
             "source": "position",
@@ -1295,12 +1290,6 @@
             "locations": ["src/display/display.ts"],
             "translation": "Galería"
         },
-        "2meg64w6ug5uj": {
-            "source": "Revoke",
-            "context": "action",
-            "locations": ["src/access/grant.ts"],
-            "translation": "Revocar"
-        },
         "2mrupd410pjq9": {
             "source": "Enter a number",
             "locations": ["src/error/detail.ts"],
@@ -1635,6 +1624,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "Vinculado: {$objects}"
         },
+        "3387rlvrdfip9": {
+            "source": "Remove access",
+            "context": "action",
+            "locations": ["src/access/grant.ts"],
+            "translation": "Quitar acceso"
+        },
         "339onr1wri8rj": {
             "source": "is not empty",
             "locations": ["src/filter/comparison.ts"],
@@ -1907,6 +1902,11 @@
             "source": "Could not create {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo crear {$objects}"
+        },
+        "3h3gtfg0w1dr": {
+            "source": "Already deleted forever.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Ya se eliminó definitivamente."
         },
         "3hz4n4qogiki": {
             "source": "Resume",

@@ -198,7 +198,7 @@ export const ObjectError = defineErrorFamily({
         ENCLOSING_SCOPE_BLOCKED: {},
         MERGE_BLOCKED: {},
         OBJECT_BLOCKED: { description: t`This is not possible right now.` },
-        PURGE_BLOCKED: { description: t`Already deleted permanently.` },
+        PURGE_BLOCKED: { description: t`Already deleted forever.` },
         RECOVERY_BLOCKED: { description: t`The time to restore has passed.` },
         REPLICA_BLOCKED: {},
         REQUEST_BLOCKED: {},

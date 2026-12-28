@@ -46,7 +46,7 @@ export const role = defineObject(
         name: "role",
         plural: "roles",
         title: t`${plural(argument("count"), { one: "role", other: "roles" })}`,
-        description: t`A role gives the people and agents who have it a set of permissions.`,
+        description: t`Everyone with a role gets its permissions.`,
         icon: "shield",
         mapping: ObjectPolicy.readMapping(accessRole),
         fields: {
