@@ -1,5 +1,5 @@
 import { ObjectCollection } from "@destack/object/client";
-import { PackageMount } from "@destack/object";
+import { AccessPresentation, PackageMount } from "@destack/object";
 import { HOME_INSTALLATION } from "../object/account.ts";
 import { oauthConsent } from "../object/oauth-consent.ts";
 import {
@@ -525,7 +525,7 @@ test("locate the person's Home", async () => {
 test("grant signed installation requests", async () => {
     // ask the owner for notes' grant
     await using fixture = await TestAccount.open();
-    const { owner, browser, notes, origin, asked, description, unsigned, consent, ask } =
+    const { owner, browser, notes, origin, asked, access, unsigned, consent, ask } =
         await askGrant(fixture);
     const requestUri = present(consent.searchParams.get("request_uri"), "the request's reference");
 
@@ -597,7 +597,7 @@ test("grant signed installation requests", async () => {
                 package: "@example/notes",
                 packageId: NOTES_PACKAGE,
                 space: `@${owner.handle}`,
-                permissions: [{ entry: asked, within: "home", description }],
+                permissions: [{ entry: asked, within: "home", access }],
             },
         },
         callback: [`${origin}/.destack/callback`, "state-1", true],
@@ -950,12 +950,7 @@ async function grantAsker(
         ),
     );
     const asked = { permission: options.permission ?? session.permission("read"), scope: owner.id };
-    const description = {
-        package: accountPackage.id,
-        id: "permission.session.read",
-        source: "See sessions",
-        values: {},
-    };
+    const access = AccessPresentation.of(asked, () => session);
 
     // ask unsigned, then sign the same request with the grant as the home's space
     const parameters = {
@@ -983,7 +978,7 @@ async function grantAsker(
                     package: "@example/notes",
                     packageId: NOTES_PACKAGE,
                     space: `@${owner.handle}`,
-                    permissions: [{ entry, within: "home", description }],
+                    permissions: [{ entry, within: "home", access }],
                 },
             ],
         });
@@ -1003,7 +998,7 @@ async function grantAsker(
         return new URL(TestBrowser.location(await asking.fetch(`/oauth2/authorize?${query}`)));
     };
 
-    return { owner, browser, notes, origin, asked, description, unsigned, push, ask };
+    return { owner, browser, notes, origin, asked, access, unsigned, push, ask };
 }
 
 /** Ask the owner for a grant as an origin, sending their browser on to consent. */
