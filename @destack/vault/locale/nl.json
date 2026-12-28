@@ -138,7 +138,7 @@
         "5h7hsb5yxi46": {
             "source": "Set up vaults for this space",
             "locations": ["src/package.ts"],
-            "translation": "Kluizen instellen voor deze space"
+            "translation": "Kluizen instellen voor deze ruimte"
         },
         "kzfdtdzqe26a": {
             "source": "Rotate",
