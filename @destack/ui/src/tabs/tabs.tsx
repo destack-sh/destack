@@ -39,9 +39,12 @@ import {
     OverflowContext,
     OverflowEntryContext,
     OverflowMenu,
+    OverflowMenuContent,
+    OverflowMenuTrigger,
     type OverflowProperties,
     useOverflowEntry,
 } from "../overflow/index.ts";
+import { overflowMarker } from "../overflow/marker.stylex.ts";
 import {
     type ElementProperties,
     type RenderEvent,
@@ -106,6 +109,9 @@ const LEAST_WIDTH = `calc(2 * ${size[3]})`;
 /** The most width of a tab that shrinks, some twenty letters, as browsers draw them. */
 const MOST_WIDTH = `calc(7 * ${size[2]})`;
 
+/** A tab in an overflow that hides others. */
+const FILLED = style.when.ancestor(":is([data-filled])", overflowMarker);
+
 /** The fade of a tab that opens, at its full width so the row measures it once. */
 const appear = style.keyframes({
     from: { opacity: 0 },
@@ -118,9 +124,9 @@ const styles = style.create({
         boxSizing: "border-box",
         flexShrink: 0,
         blockSize: bar.height,
-        // set its first button's glyph at the pane's inset, past the row's outdent
-        paddingInlineStart: `max(${bands.room}, ${space[1]} + ${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
-        paddingInlineEnd: space[2],
+        // set its first and last glyphs at the pane's inset, past the row's outdent
+        paddingInlineStart: `max(${bands.room}, ${space[1]} + ${bar.end})`,
+        paddingInlineEnd: `calc(${space[1]} + ${bar.end})`,
     },
     // join a header's row
     tabs: {
@@ -170,8 +176,9 @@ const styles = style.create({
     bareCard: {
         marginInlineStart: { default: 0, ":not(:first-child)": space[3] },
     },
-    // narrow with the room, down to the tabs' least widths
+    // narrow or widen with the room
     narrow: {
+        flexGrow: { default: 0, [FILLED]: 1 },
         flexShrink: 1,
         minWidth: 0,
     },
@@ -179,9 +186,9 @@ const styles = style.create({
     sharing: {
         justifyContent: "flex-start",
     },
-    // narrow a tab from the width of its words, at most a few of them
+    // narrow a tab from the width of its words
     shrink: {
-        flexGrow: 0,
+        flexGrow: { default: 0, [FILLED]: 1 },
         flexShrink: 1,
         flexBasis: "auto",
         display: "inline-grid",
@@ -190,7 +197,7 @@ const styles = style.create({
         gridTemplateColumns: "minmax(0, 1fr)",
         gridAutoColumns: "auto",
         minWidth: LEAST_WIDTH,
-        maxWidth: MOST_WIDTH,
+        maxWidth: { default: MOST_WIDTH, [FILLED]: "none" },
         overflow: "hidden",
     },
     // share the room evenly, down to the icon alone
@@ -248,7 +255,7 @@ const styles = style.create({
     },
     // make the end padding equal to the start padding
     cutCard: {
-        paddingInlineEnd: `calc(${space[4]} - ${space[2]})`,
+        paddingInlineEnd: `calc(${space[3]} - ${space[2]})`,
     },
     title: {
         minWidth: 0,
@@ -484,7 +491,7 @@ const words = style.create({
     // stand a step shorter than a control, so a bar's tabs keep air above and below
     card: {
         height: `calc(${size[2]} - ${space[1]} - 2 * ${stroke.border})`,
-        paddingInline: space[4],
+        paddingInline: space[3],
         fontWeight: weight.regular,
     },
     // stand a chrome row tall, as a sidebar's rows do
@@ -522,7 +529,7 @@ const overlays = style.create({
     },
     // inset the close button from the end of the tab
     closeCard: {
-        insetInlineEnd: space[2],
+        insetInlineEnd: space[1],
     },
     // always show the close button of the selected tab
     closeSelected: {
@@ -531,7 +538,7 @@ const overlays = style.create({
     },
     // add padding for the close button
     wordsCard: {
-        paddingInlineEnd: `calc(${size[1]} + ${space[2]})`,
+        paddingInlineEnd: size[1],
     },
     // keep the button's room free, so the words stay in place as it shows
     words: {
@@ -1172,7 +1179,10 @@ export function TabsHeader(properties: OverflowProperties): JSX.Element {
             xstyle={[groundOf("card"), touchBar, styles.header, properties.xstyle]}
         >
             {properties.children}
-            <OverflowMenu />
+            <OverflowMenu>
+                <OverflowMenuTrigger size="sm" />
+                <OverflowMenuContent />
+            </OverflowMenu>
         </Overflow>
     );
 }

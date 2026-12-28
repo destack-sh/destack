@@ -25,6 +25,9 @@ const ACTIVE =
 /** The attributes that say so. */
 const ACTIVE_ATTRIBUTES = ["aria-selected", "aria-current", "aria-expanded"];
 
+/** The attribute of the content while some entries hide. */
+const FILLED = "data-filled";
+
 /** The pixels by which browsers round a length. */
 const ROUNDING = 1;
 
@@ -253,6 +256,7 @@ export class OverflowState {
         }
         const entries = untrack(() => this.#entries.items());
         const order = untrack(() => this.#order(entries));
+        container.toggleAttribute(FILLED, false);
         this.#shorten(container, "");
         const whole = this.#whole(container, overflow, entries);
         this.#draw(entries, new Set(order));
@@ -289,10 +293,15 @@ export class OverflowState {
             this.#shorten(container, "100%");
             this.#fit = undefined;
         }
-        // remember the room in which the same entries fit
+        // fill the row, and remember its room
         else {
-            const length = this.#length(container, overflow);
-            this.#fit = { length, least: length - ROUNDING, next };
+            const shown = this.#length(container, overflow);
+            container.toggleAttribute(FILLED, hidden.size > 0);
+            this.#fit = {
+                length: this.#length(container, overflow),
+                least: shown - ROUNDING,
+                next,
+            };
         }
 
         // tell what reads the others

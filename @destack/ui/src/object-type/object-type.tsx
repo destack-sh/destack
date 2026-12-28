@@ -1,5 +1,6 @@
 import type { ObjectType } from "@destack/object";
 import * as style from "@destack/style";
+import { text } from "@destack/theme/text";
 import { color, icon, space, weight } from "@destack/theme/tokens.stylex";
 import { type JSX, Show, untrack, useContext, useLink, useLocale } from "@destack/view";
 import type { Route, View } from "@destack/view/declare";
@@ -52,7 +53,7 @@ export function ObjectTypeLink(properties: ObjectTypeLinkProperties): JSX.Elemen
     };
 
     return (
-        <span {...style.attrs(styles.type, properties.xstyle)}>
+        <span {...style.attrs(text.xs, styles.type, properties.xstyle)}>
             <Show
                 when={listing()}
                 fallback={
@@ -86,7 +87,7 @@ function ListingLink(properties: {
         <Button
             variant="ghost"
             size="sm"
-            xstyle={styles.link}
+            xstyle={[text.xs, styles.link]}
             render={(attributes) => (
                 <a {...attributes} {...link({ route: properties.route, parameters: {} })} />
             )}

@@ -33,6 +33,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { type Axis, ORIENTATION } from "../position/index.ts";
+import { overflowMarker } from "./marker.stylex.ts";
 import {
     OverflowContext,
     OverflowState,
@@ -151,6 +152,7 @@ export const Overflow = defineComponent({
                                     <div
                                         ref={(element) => state.attach(element)}
                                         {...style.attributes([
+                                            overflowMarker,
                                             styles.content,
                                             orientation() === "vertical"
                                                 ? styles.column
