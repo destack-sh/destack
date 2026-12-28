@@ -1192,14 +1192,19 @@ export class ActionRegistry {
         localization: Localization,
         given: Partial<ValuesOf<Inputs>> = {},
     ): string {
-        // write the title without a sentence, or while an input is missing
+        // write the title without a sentence
+        const { summary } = action;
+        if (summary === undefined) {
+            return this.title(action, localization, given);
+        }
+
+        // write the title while an input is missing
         const { values, asked } = this.#resolve(action, element, JsonValue.object(given));
-        if (action.summary === undefined || asked.some(({ presence }) => presence === "required")) {
+        if (asked.some(({ presence }) => presence === "required")) {
             return this.title(action, localization, given);
         }
 
         // write each value by its kind
-        const { summary } = action;
         const handler = this.#handling(
             DeclarationReference.key(action.reference),
             element,
