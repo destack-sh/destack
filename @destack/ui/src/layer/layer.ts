@@ -68,9 +68,13 @@ export class TopLayer {
 
     /** Show a dialog modally, on top of the modals open before it. */
     showModal(dialog: HTMLDialogElement): void {
-        // show it, focusing the dialog itself where it asks, as Chrome focuses its first button
+        // show it, inert where the dialog itself asks for the focus, as Chrome focuses its first button
+        dialog.inert = dialog.autofocus;
         dialog.showModal();
+
+        // focus the dialog itself
         if (dialog.autofocus) {
+            dialog.inert = false;
             dialog.focus({ preventScroll: true });
         }
 

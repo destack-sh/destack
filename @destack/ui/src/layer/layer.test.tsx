@@ -25,6 +25,27 @@ test("follow the topmost modal", () => {
     expect([tops, layer.top()?.id]).toEqual([["lower", "upper", "upper", undefined], "lower"]);
 });
 
+test("focus an autofocused dialog without its first button", () => {
+    // open a dialog as Chrome does, which focuses the first button of one that is not inert
+    const dialog = document.createElement("dialog");
+    const button = document.createElement("button");
+    const focused: (EventTarget | null)[] = [];
+    dialog.tabIndex = -1;
+    dialog.autofocus = true;
+    dialog.append(button);
+    document.body.append(dialog);
+    onTestFinished(() => dialog.remove());
+    dialog.addEventListener("focusin", (event) => focused.push(event.target));
+    dialog.showModal = () => {
+        if (!dialog.inert) {
+            button.focus();
+        }
+    };
+    new TopLayer().showModal(dialog);
+
+    expect([focused, dialog.inert]).toEqual([[dialog], false]);
+});
+
 test("share one top layer per document", () => {
     const element = document.createElement("div");
 
