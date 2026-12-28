@@ -852,6 +852,36 @@ export class ReplicaSet {
         return stored !== undefined;
     }
 
+    /** List the rows of a table that this database has itself, without copies from another. */
+    static async local<Stored extends Row>(
+        snapshot: Snapshot,
+        table: Table,
+        rows: readonly Stored[],
+    ): Promise<Stored[]> {
+        // find the rows whose keys a replica has
+        const { sqlName } = table[TABLE];
+        const tuples = rows.map((row) => [sqlName, Key.name(table, row)]);
+        const copies = await snapshot.select(replicaKey, ["table", "key"], tuples);
+        const keys = new Set(copies.map(({ key }) => key));
+
+        // find the scopes whose rows of the table a replica has whole
+        const scopes = [...new Set(rows.map((row) => row["scope"]))].filter(
+            (scope) => typeof scope === "string",
+        );
+        const isReplicated = await Promise.all(
+            scopes.map((scope) => ReplicaSet.isReplicated(snapshot, scope, table)),
+        );
+        const homes = new Set<unknown>(
+            scopes.filter((_scope, index) => isReplicated[index] === false),
+        );
+
+        return rows.filter(
+            (row) =>
+                !keys.has(Key.name(table, row)) &&
+                (typeof row["scope"] !== "string" || homes.has(row["scope"])),
+        );
+    }
+
     /** Wait until the replicas including a scope reflect its home up to a position. */
     async wait(scope: string, position: LogPosition, signal: AbortSignal): Promise<void> {
         // read the replicas of the scope
