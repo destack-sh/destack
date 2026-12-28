@@ -593,9 +593,9 @@ export class CommandContext implements AsyncDisposable {
     async #decide(detail: ConsentRequest): Promise<ConsentDecision> {
         // name the package, its address if any, its space and each permission as its package describes it
         const named = detail.installation === undefined ? "" : ` (${detail.installation})`;
-        const lines = detail.permissions.map((permission) =>
-            TERMINAL_SOURCE.render(permission.description),
-        );
+        const { AccessPresentation } = await this.module(() => import("@destack/object"));
+        const access = AccessPresentation.merge(detail.permissions.map((each) => each.access));
+        const lines = access.map((each) => AccessPresentation.write(each, TERMINAL_SOURCE));
 
         // approve a yes, and refuse with --yes once nothing answers
         const answer = await this.terminal.prompt.confirm({
