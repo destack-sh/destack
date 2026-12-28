@@ -83,7 +83,7 @@
             "translation": "{$objects} ingetrokken"
         },
         "35v5ln2hq91tp": {
-            "source": "Space",
+            "source": "Ruimte",
             "context": "action",
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Space"
@@ -96,7 +96,7 @@
         "3ldzcau2fsfqe": {
             "source": "Run a machine: serve the spaces placed on it with their modules (buckets, vaults, connections, messages, observability, audit), route their installations' calls and store their builds.",
             "locations": ["src/package.ts"],
-            "translation": "Draai een machine: bedien de spaces erop met hun modules (buckets, kluizen, verbindingen, berichten, observability, audit), routeer de aanroepen van hun installaties en sla hun builds op."
+            "translation": "Draai een machine: bedien de ruimtes erop met hun modules (buckets, kluizen, verbindingen, berichten, observability, audit), routeer de aanroepen van hun installaties en sla hun builds op."
         },
         "3u7llg40vupbx": {
             "source": "Stop",

@@ -257,7 +257,7 @@ export class Computer implements AsyncDisposable {
     private constructor(
         fields: Omit<
             Computer,
-            "fetch" | "relay" | "machineObjects" | typeof Symbol.asyncDispose
+            "deliver" | "fetch" | "relay" | "machineObjects" | typeof Symbol.asyncDispose
         > & {
             readonly partitionObjects: () => ObjectStore | undefined;
             readonly services: (
@@ -1272,9 +1272,9 @@ export class Computer implements AsyncDisposable {
         await machineProcess.claim(cleanup);
         const directory = await files.realPath(configuration.directory);
 
-        // record the process's telemetry from its start: in its own log, and in its owner's home once enrolled
+        // record the telemetry of the process from its start
         let running: Computer | undefined;
-        const telemetry = await Computer.#startTelemetry(base, () => running?.machine);
+        const telemetry = await Computer.#startTelemetry(base, () => running);
         const instruments = TelemetryScope.of(MACHINE_PACKAGE, telemetry);
         const environment = Environment.instrument(base, telemetry);
 
@@ -1320,11 +1320,13 @@ export class Computer implements AsyncDisposable {
         running = started;
         cleanup.defer(() => telemetry.shutdown());
         cleanup.use(started);
-        cleanup.defer(() => stopping.abort());
 
-        // flush and end the home's export before the machine
+        // deliver the stored telemetry until the machine stops
+        const delivering = started.deliver(stopping.signal);
+        cleanup.defer(() => delivering);
         cleanup.defer(() => {
             running = undefined;
+            stopping.abort();
         });
         cleanup.defer(() => telemetry.flush());
 
@@ -1567,19 +1569,39 @@ export class Computer implements AsyncDisposable {
         });
     }
 
-    /** Start a machine process's telemetry: its own log, and its owner's home once enrolled. */
-    static async #startTelemetry(
-        environment: Environment<"process">,
-        machine: () => Machine | undefined,
-    ): ReturnType<typeof startTelemetry> {
-        // post each export to the telemetry of the owner's home where its machine answers, nothing before it enrolls
+    /** Deliver the device's stored telemetry to the owner's home until aborted. */
+    async deliver(stopping: AbortSignal): Promise<void> {
+        // send each export as the machine
         const target = {
             endpoint: `${OWN_TELEMETRY_ORIGIN}${OriginPath.telemetry}`,
-            fetch: (request: Request) =>
-                present(machine(), "the enrolled machine").observe(request),
-            environment,
+            fetch: (request: Request) => this.machine.observe(request),
+            environment: this.machine.environment,
         };
-        // write every record to the machine's own log too, beside its owner's home, and the export's own failures there alone
+
+        // deliver without a trace
+        const local = await this.device.local();
+        const { telemetry } = this.machine.environment;
+        await telemetry
+            .untraced(() =>
+                local.$deliver(
+                    (signal, body, abort) => OtlpExporter.send(target, signal, body, abort),
+                    stopping,
+                ),
+            )
+            .catch((error: unknown) => {
+                // report a delivery that ends before the machine stops
+                if (!stopping.aborted) {
+                    reportError(error);
+                }
+            });
+    }
+
+    /** Start a machine process's telemetry: its own log, and its device's store once enrolled. */
+    static async #startTelemetry(
+        environment: Environment<"process">,
+        current: () => Computer | undefined,
+    ): ReturnType<typeof startTelemetry> {
+        // write every record to the log of the machine
         const write = (line: string) => environment.process.stderr.writeSync(line);
         const options = LineExporter.options(environment.process.variables);
         const local = new LineExporter(write, options);
@@ -1588,10 +1610,12 @@ export class Computer implements AsyncDisposable {
             local.telemetry(environment.clock, environment.telemetry.context),
         );
         const exporter = new OtlpExporter(
-            async (signal, body, abort) => {
-                const running = machine();
-                if (running !== undefined && (await running.isEnrolled())) {
-                    await OtlpExporter.post(target, signal, body, abort);
+            async (signal, body) => {
+                // store each export for the owner's home
+                const running = current();
+                if (running !== undefined && (await running.machine.isEnrolled())) {
+                    const store = await running.device.local();
+                    await store.$export(signal, body);
                 }
             },
             (error) => own.captureException(error, { isEscaped: true }),

@@ -94,7 +94,9 @@ test("open a second space's shell at its origin", async () => {
         origin: page.origin,
         statuses: [exchanged.status, document.status],
         page: [context.address, context.view],
-        catalogs: context.catalogs.filter((path) => path.includes(BOARD.id)),
+        catalogs: context.catalogs
+            .flatMap(({ paths }) => paths)
+            .filter((path) => path.includes(BOARD.id)),
         failed,
     }).toEqual({
         origin: await spaceOriginOf(opened),

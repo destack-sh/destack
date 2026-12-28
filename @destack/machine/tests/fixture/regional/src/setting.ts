@@ -6,8 +6,6 @@ import { t } from "@destack/locale";
 export const serving = defineSettingGroup({
     name: "serving",
     title: t`Serving`,
-    icon: "globe",
-    color: "gray",
 });
 
 /** The region the fixture serves, which every start reads. */

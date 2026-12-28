@@ -2,6 +2,7 @@ import { Failure } from "@destack/error";
 import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
+import type { PackageFile } from "@destack/package/file";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import {
     InstallationOrigin,
@@ -64,6 +65,7 @@ import {
 import { BuildBundle } from "@destack/build/bundle";
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import {
+    CatalogSet,
     BUILD_PARAMETER,
     EmbeddedMount,
     HOST_PARAMETER,
@@ -116,7 +118,7 @@ const SIGN_IN_SECONDS = 10 * 60;
 const ORIGIN_SCOPES = ["openid", "profile"];
 
 import { LINK_COOKIE, OriginSigner } from "./signer.ts";
-import { BundleFiles, IMMUTABLE } from "./file.ts";
+import { type BundleFile, BundleFiles, IMMUTABLE } from "./file.ts";
 import { OriginView } from "./view.ts";
 export { LINK_COOKIE };
 
@@ -174,7 +176,7 @@ export class Origin {
     /** The assets of the builds each image's map points into, by mount base, indexed once. */
     readonly #assets = new Memo<AssetIndex>();
     /** The catalog paths of each app's build below its package, by build and shell. */
-    readonly #catalogs = new Memo<string[]>();
+    readonly #catalogs = new Memo<Pick<PackageFile, "path" | "digest">[]>();
     /** The reader of each build a served page reaches, opened once, by build. */
     readonly #readers = new Memo<BuildReader>();
 
@@ -882,9 +884,11 @@ export class Origin {
         }
         const base = "";
         const [catalogs, entryHead, mounted] = await Promise.all([
-            this.#views.catalogs(image, shown.entrypoint),
+            this.#views
+                .catalogs(image, shown.entrypoint)
+                .then((files) => CatalogSet.group(files, this.#space.machine.environment.crypto)),
             this.#views.head(image, shown.entrypoint, base, "static"),
-            this.#views.head(image, shown.render.module, base, "static"),
+            this.#views.head(image, shown.render.module, base, "start"),
         ]);
         const context: ViewContext = {
             installation: { id: target.id, name: target.name },
@@ -2147,36 +2151,29 @@ export class Origin {
         };
 
         // serve the catalog of a package the views import, or of an app the space has beside them
+        const revalidated = { "cache-control": headers["cache-control"] };
         const catalog = Catalog.at(pathname.slice(1));
-        if (catalog?.dependency !== undefined) {
-            const { dependency, locale } = catalog;
-            const revalidated = { "cache-control": headers["cache-control"] };
-            const path = BuildBundle.catalog({ package: dependency, locale });
-            const bundled = await this.#views.find(page.image, path);
-            if (bundled !== undefined) {
-                return this.#views.files.answer(request, bundled.file, bundled.load, revalidated);
-            }
-
-            // take the app's own catalog
-            const app = await this.#installed(dependency);
-            const listed = Catalog.path({ package: dependency, locale }, dependency);
-            const served = (await app?.files())?.find((each) => each.path === listed);
-            if (app !== undefined && served !== undefined) {
-                return this.#views.files.answer(
-                    request,
-                    served,
-                    () => app.load(served.path),
-                    revalidated,
+        if (catalog !== undefined) {
+            const served = await this.#catalog(page, pathname.slice(1));
+            if (served === undefined) {
+                throw MachineError.of(
+                    "VIEW_NOT_FOUND",
+                    `catalog of the views at '${pathname}' not found`,
                 );
             }
-        }
 
-        // refuse a catalog neither has
-        if (catalog !== undefined) {
-            throw MachineError.of(
-                "VIEW_NOT_FOUND",
-                `catalog of the views at '${pathname}' not found`,
-            );
+            return this.#views.files.answer(request, served.file, served.load, revalidated);
+        }
+        // serve the catalogs a page asks for together
+        else if (pathname === OriginPath.catalog) {
+            const { searchParams } = url;
+            const together = await this.#catalogsAt(page, searchParams.getAll("path"));
+            const isCurrent = searchParams.get("digest") === together.file.digest;
+
+            // keep the ones the address gives by their digest for good
+            return this.#views.files.answer(request, together.file, together.load, {
+                "cache-control": isCurrent ? IMMUTABLE : revalidated["cache-control"],
+            });
         }
 
         // answer a development build's scenario page at its reserved path
@@ -2386,12 +2383,16 @@ export class Origin {
         const snapshot = this.#space.database.snapshot();
         const space = await accountObject.Space.read(snapshot, this.#space.id);
         const owner = await accountObject.Account.of(snapshot, space.scope);
-        const catalogs = await this.#views.catalogs(page.image, shown.entrypoint);
+        const { crypto } = this.#space.machine.environment;
+        const own = await this.#views.catalogs(page.image, shown.entrypoint);
+        const apps = isShell ? await this.#appCatalogs(found) : [];
+        const files = new Map([...apps, ...own].map((file) => [file.path, file]));
+        const catalogs = await CatalogSet.group([...files.values()], crypto);
 
         // render in the person's language and time zone, else the visitor's in UTC
         const locales = [
             SOURCE_LOCALE,
-            ...catalogs.map((path) => present(Catalog.at(path), `the catalog at '${path}'`).locale),
+            ...own.map(({ path }) => present(Catalog.at(path), `the catalog at '${path}'`).locale),
         ];
         const preferences = Locale.accepted(request.headers.get("accept-language") ?? "");
         const language =
@@ -2412,9 +2413,7 @@ export class Origin {
             base,
             root: isShell ? base : `${base}${ViewDescription.root(name, shown)}`,
             universe: this.#space.universe.origin,
-            catalogs: isShell
-                ? [...new Set([...catalogs, ...(await this.#appCatalogs(found))])]
-                : catalogs,
+            catalogs,
             locale: language.locale,
             timeZone: language.timeZone,
             ...(visitor.kind === "person"
@@ -2461,8 +2460,8 @@ export class Origin {
                 );
             }
 
-            // answer the mount module's head
-            const mounted = await this.#views.head(page.image, shown.module, base, "static");
+            // answer the head of the mount module
+            const mounted = await this.#views.head(page.image, shown.module, base, "start");
             const answer: PageHead = {
                 script: mounted.script,
                 stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
@@ -2590,8 +2589,71 @@ export class Origin {
         return this.#views.files.answer(request, file, load, headers);
     }
 
+    /** Find a catalog of a page: its own, a package's its views import, or an app's beside it. */
+    async #catalog(page: Page, path: string): Promise<BundleFile | undefined> {
+        // take the page's own
+        const at = Catalog.at(path);
+        if (at === undefined) {
+            return undefined;
+        } else if (at.dependency === undefined) {
+            const { reader } = page;
+            const own = (await reader.files()).find((each) => each.path === path);
+
+            return own && { file: own, load: () => reader.load(own.path) };
+        }
+
+        // take a package's from the page's bundle
+        const { dependency, locale } = at;
+        const bundled = await this.#views.find(
+            page.image,
+            BuildBundle.catalog({ package: dependency, locale }),
+        );
+        if (bundled !== undefined) {
+            return bundled;
+        }
+
+        // take an app's own
+        const app = await this.#installed(dependency);
+        const listed = Catalog.path({ package: dependency, locale }, dependency);
+        const served = (await app?.files())?.find((each) => each.path === listed);
+
+        return app && served && { file: served, load: () => app.load(served.path) };
+    }
+
+    /** Write the catalogs a page asks for as one JSON array. */
+    async #catalogsAt(page: Page, paths: readonly string[]): Promise<BundleFile> {
+        // read each catalog
+        const listed = await Promise.all(
+            paths.map(async (path) => ({ path, found: await this.#catalog(page, path) })),
+        );
+        const found = listed.flatMap(({ path, found: each }) =>
+            each === undefined ? [] : [{ ...each, path }],
+        );
+        const decoder = new TextDecoder();
+        const texts = await Promise.all(
+            found.map(async ({ load }) => decoder.decode(await load())),
+        );
+
+        // describe them as one file by the digest its address gives
+        const bytes = new TextEncoder().encode(`[${texts.join(",")}]`);
+        const digest = await CatalogSet.digest(
+            found.map(({ path, file }) => ({ path, digest: file.digest })),
+            this.#space.machine.environment.crypto,
+        );
+        const file = {
+            path: "catalogs.json",
+            mediaType: "application/json",
+            size: bytes.byteLength,
+            digest,
+        };
+
+        return { file, load: async () => bytes };
+    }
+
     /** List the catalogs of the space's apps, whose messages its shell shows. */
-    async #appCatalogs(shell: Pick<Installation, "packageId">): Promise<string[]> {
+    async #appCatalogs(
+        shell: Pick<Installation, "packageId">,
+    ): Promise<Pick<PackageFile, "path" | "digest">[]> {
         // take each app the space serves
         const { database, id } = this.#space;
         const installations = await Installation.read(database.snapshot(), id);
@@ -2613,7 +2675,9 @@ export class Origin {
                         // write its path below the app's package
                         const catalog = { package: each.packageId, locale: at.locale };
 
-                        return [Catalog.path(catalog, shell.packageId)];
+                        return [
+                            { path: Catalog.path(catalog, shell.packageId), digest: file.digest },
+                        ];
                     }),
                 );
             }),

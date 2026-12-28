@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { CLIENT_KEYS, SESSIONS } from "@destack/account/native";
 import { endpoint } from "@destack/account/object";
 import { present, schema } from "@destack/schema";
-import { expect, test, refusal } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
+import { OriginPath } from "@destack/package";
 import machinePackage from "../package.ts";
 import { Computer, MACHINE_KEYS, ROOT_KEYS } from "./computer.ts";
 import { OWNER_EMAIL, TestComputer } from "./test/index.ts";
@@ -248,6 +249,67 @@ test("report a missing machine key", async () => {
     }).toEqual({
         reported: ["NOT_FOUND", "MACHINE_KEY_NOT_FOUND", missing],
         captured: [missing],
+    });
+});
+
+test("stop while the home does not answer", async () => {
+    // enroll a computer, and store an export of its telemetry
+    const laptop = await TestComputer.open();
+    const { world, computer, machine } = laptop;
+    const { simulation } = world;
+    const signedIn = await laptop.signIn(OWNER_EMAIL);
+    await laptop.enroll(signedIn, world.owner.account);
+    const local = await laptop.device.local();
+    await local.$export("logs", new TextEncoder().encode("first"));
+
+    // answer nothing until the request ends
+    const asked = Promise.withResolvers<void>();
+    const observe = vi.spyOn(machine, "observe").mockImplementation((request) => {
+        const { promise, reject } = Promise.withResolvers<Response>();
+        request.signal.addEventListener("abort", () => reject(request.signal.reason), {
+            once: true,
+        });
+        asked.resolve();
+
+        return promise;
+    });
+    onTestFinished(() => observe.mockRestore());
+
+    // stop during the delivery, timing the stop
+    const stopping = new AbortController();
+    const delivering = computer.deliver(stopping.signal);
+    await simulation.wait(asked.promise);
+    const before = simulation.clock.now();
+    stopping.abort();
+    await delivering;
+    const elapsed = simulation.clock.now() - before;
+
+    // take each export once the home answers
+    const received: string[] = [];
+    observe.mockImplementation(async (request) => {
+        received.push(`${new URL(request.url).pathname} ${await request.text()}`);
+
+        return new Response(null, { status: 200 });
+    });
+    const resuming = new AbortController();
+    const resumed = computer.deliver(resuming.signal);
+    await simulation.until(() => received.length === 1);
+    resuming.abort();
+    await resumed;
+
+    // sign the owner out before the second export
+    await local.$export("logs", new TextEncoder().encode("second"));
+    await laptop.device.signOut(signedIn);
+    const ending = new AbortController();
+    const ended = computer.deliver(ending.signal);
+    await simulation.wait(simulation.clock.sleep(1000));
+    ending.abort();
+    await ended;
+
+    // expect the first export after the stop
+    expect({ elapsed, received }).toEqual({
+        elapsed: 0,
+        received: [`${OriginPath.telemetry}/v1/logs first`],
     });
 });
 

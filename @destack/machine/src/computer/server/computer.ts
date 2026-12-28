@@ -557,8 +557,9 @@ export class ComputerServer {
                         context.update({
                             enrollment: { ...context.prepared, status: "revoked" },
                         }),
-                    // revoke the machine at its issuer once revoked here
+                    // forget the telemetry, then revoke the machine
                     confirm: async (_call, prepared) => {
+                        await (await this.device.local()).$forget();
                         await this.machine.revoke(prepared);
                     },
                     // serve again when the revoke did not commit

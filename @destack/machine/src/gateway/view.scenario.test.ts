@@ -618,6 +618,30 @@ test("serve a view's modules and assets", async () => {
         ),
     );
 
+    // read the same German catalogs together
+    const together = new URL("/.destack/catalog", address);
+    for (const path of [
+        "locale/de.json",
+        `locale/${WIDGETS.id}/de.json`,
+        `locale/${BOARD.id}/de.json`,
+        `locale/${WIDGETS.id}/fr.json`,
+    ]) {
+        together.searchParams.append("path", path);
+    }
+    const combined = await page.fetch(new Request(together.href));
+    const catalogs = ServedCatalog.array().parse(await combined.json());
+    expect(catalogs.map((each) => [each.package, each.messages["greeting"]])).toEqual(served);
+
+    // read them again at the address with their digest
+    const digest = header(combined, "etag").replaceAll(/"|-gzip/gu, "");
+    together.searchParams.append("digest", digest);
+    const addressed = await page.fetch(new Request(together.href));
+    await addressed.body?.cancel();
+    expect([combined, addressed].map((each) => header(each, "cache-control"))).toEqual([
+        "no-cache",
+        "public, max-age=31536000, immutable",
+    ]);
+
     // read the French catalogs neither package has
     const missing = await Promise.all(
         ["/locale/fr.json", `/locale/${WIDGETS.id}/fr.json`].map(async (path) => {

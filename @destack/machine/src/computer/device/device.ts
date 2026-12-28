@@ -727,6 +727,9 @@ export class ComputerDevice<
             await local.discovery.delete({ id: each.id });
         }
 
+        // forget the telemetry of the person
+        await local.$forget();
+
         // forget the session and the login
         await this.credential.forget(row);
     }

@@ -52,6 +52,7 @@ import {
     SpaceRequest,
 } from "../space/index.ts";
 import { Attribution } from "./attribution.ts";
+import { PartitionTelemetry } from "./telemetry.ts";
 import { BundleFiles, TraceCount } from "../gateway/index.ts";
 import { DurableObjectSpaceStorage } from "./storage.ts";
 import { MachineError } from "../error/index.ts";
@@ -129,6 +130,8 @@ export class PartitionObject {
     readonly #storage: PartitionStorage;
     /** The Worker's bindings. */
     readonly #bindings: MachineBindings;
+    /** The object's environment, storing its spans in the space it serves. */
+    readonly #environment: WorkerdEnvironment;
     /** The object's one alarm, shared by the directory, the space and each installation's facet. */
     readonly #alarms: AlarmClock;
     /** The managed machine the object runs as, once read. */
@@ -156,8 +159,15 @@ export class PartitionObject {
         this.#state = state;
         this.#storage = state.storage;
         this.#bindings = bindings;
+        this.#environment = PartitionTelemetry.environment(
+            {
+                space: async () => (await this.#space)?.partition,
+                waitUntil: (settled) => state.waitUntil(settled),
+            },
+            WorkerdEnvironment.system,
+        );
         this.#alarms = new AlarmClock(state.storage, state.storage);
-        this.#facets = new FacetHost(state, bindings, WorkerdEnvironment.system, this.#alarms);
+        this.#facets = new FacetHost(state, bindings, this.#environment, this.#alarms);
         this.#storeHibernation = new DurableObjectHibernation(state, STORE_SOCKET_TAG);
         this.#tunnelHibernation = new DurableObjectHibernation(state, TUNNEL_SOCKET_TAG);
 
@@ -172,7 +182,7 @@ export class PartitionObject {
             state.id.toString() === String(machine)
                 ? state.blockConcurrencyWhile(async () => {
                       // ring at once, as only an alarm runs the object between requests
-                      const { clock } = WorkerdEnvironment.system;
+                      const { clock } = this.#environment;
                       await this.#alarms.alarm(DIRECTORY_PARTY).setAlarm(clock.now());
 
                       // start it as the machine
@@ -193,7 +203,7 @@ export class PartitionObject {
 
     /** Serve a request in its span, a thrown failure as a refusal. */
     fetch(request: Request): Promise<Response> {
-        const { handler, telemetry } = WorkerdEnvironment.system;
+        const { handler, telemetry } = this.#environment;
 
         return handler.answer(request, undefined, (traced) =>
             this.#serve(traced).catch((error: unknown) => CallError.response(error, telemetry)),
@@ -211,7 +221,7 @@ export class PartitionObject {
             try {
                 return await this.#relayed(await this.#openRelay(), request);
             } catch (error) {
-                return CallError.response(error, WorkerdEnvironment.system.telemetry);
+                return CallError.response(error, this.#environment.telemetry);
             }
         }
 
@@ -291,7 +301,7 @@ export class PartitionObject {
                     : answer;
             }
         } catch (error) {
-            return CallError.response(error, WorkerdEnvironment.system.telemetry);
+            return CallError.response(error, this.#environment.telemetry);
         }
     }
 
@@ -392,7 +402,7 @@ export class PartitionObject {
 
     /** Wake the directory, the space or each facet whose alarm is due, for at most ten minutes. */
     async alarm(): Promise<void> {
-        await this.#alarms.fire(WorkerdEnvironment.system.clock.now(), async (parties) => {
+        await this.#alarms.fire(this.#environment.clock.now(), async (parties) => {
             for (const party of parties) {
                 await this.#wake(party);
             }
@@ -402,7 +412,7 @@ export class PartitionObject {
     /** Wake one party of the object's alarm: the directory, the space or a facet. */
     async #wake(party: string): Promise<void> {
         // run the directory's controllers for a whole alarm window, then ring again at once
-        const { clock } = WorkerdEnvironment.system;
+        const { clock } = this.#environment;
         if (party === DIRECTORY_PARTY) {
             const directory = await present(this.#directory, "the machine's directory");
             const deadline = clock.now() + ALARM_MILLISECONDS;
@@ -437,9 +447,7 @@ export class PartitionObject {
 
     /** Read the managed machine the object runs as, deriving it again after a failed derivation. */
     #machine(): Promise<CloudflareMachine> {
-        return this.#cloud.get(() =>
-            CloudflareMachine.read(this.#bindings, WorkerdEnvironment.system),
-        );
+        return this.#cloud.get(() => CloudflareMachine.read(this.#bindings, this.#environment));
     }
 
     /** Read the machine's keys, unsealing them again after a failure. */
@@ -457,7 +465,7 @@ export class PartitionObject {
                     "SPACE_UNAVAILABLE",
                     "space is unavailable: no space runs here yet",
                 ),
-                WorkerdEnvironment.system.telemetry,
+                this.#environment.telemetry,
             );
         }
 

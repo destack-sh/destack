@@ -1,6 +1,7 @@
 import { BuildBundle } from "@destack/build/bundle";
 import { copyRequest, type Telemetry } from "@destack/environment";
 import { OriginPath } from "@destack/package";
+import type { PackageFile } from "@destack/package/file";
 import { BuildManifest, type ViewDescription } from "@destack/package/manifest";
 import { InstallationOrigin } from "@destack/account/address";
 import { Failure } from "@destack/error";
@@ -27,8 +28,8 @@ export class OriginView {
     readonly #space: SpacePartition;
     /** The files of the bundles pages load. */
     readonly files: BundleFiles;
-    /** The catalog paths pages load, by image and entry. */
-    readonly #catalogs = new Memo<string[]>();
+    /** The catalogs pages load, by image and entry. */
+    readonly #catalogs = new Memo<Pick<PackageFile, "path" | "digest">[]>();
     /** Memoized page heads by image, base, path and preloaded imports. */
     readonly #heads = new Memo<PageHead>();
 
@@ -101,7 +102,7 @@ export class OriginView {
     }
 
     /** List the catalogs a page loads once, its own package's at their own paths. */
-    catalogs(image: Digest, path: string): Promise<string[]> {
+    catalogs(image: Digest, path: string): Promise<Pick<PackageFile, "path" | "digest">[]> {
         return this.#catalogs.read(`${image} ${path}`, async () => {
             // read the page's entry in its bundle
             const { machine } = this.#space;
@@ -111,7 +112,7 @@ export class OriginView {
 
             return bundle
                 .catalogs(BuildBundle.path(name, path))
-                .map((catalog) => Catalog.path(catalog, id));
+                .map((catalog) => ({ path: Catalog.path(catalog, id), digest: catalog.digest }));
         });
     }
 
