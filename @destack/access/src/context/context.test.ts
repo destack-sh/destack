@@ -48,12 +48,12 @@ test("require current credentials", async () => {
         live: "done",
         lapsed: [
             "UNAUTHORIZED",
-            "SESSION_UNAUTHENTICATED",
+            "CREDENTIAL_UNAUTHENTICATED",
             "authentication required: caller authentication is not current",
         ],
         early: [
             "UNAUTHORIZED",
-            "SESSION_UNAUTHENTICATED",
+            "CREDENTIAL_UNAUTHENTICATED",
             "authentication required: caller authentication is not current",
         ],
         scope: [

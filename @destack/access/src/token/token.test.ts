@@ -226,8 +226,22 @@ test("verify scoped tokens", async () => {
         ),
     ).toEqual([
         "UNAUTHORIZED",
-        "SESSION_UNAUTHENTICATED",
+        "CREDENTIAL_UNAUTHENTICATED",
         "authentication required: caller authentication is not current",
+    ]);
+
+    // refuse another token past the clock tolerance as a lapse too, which a fresh one cures
+    const late = await Jwt.sign(
+        { ...claims, jti: "late" },
+        { alg: "ES256", kid: "current", typ: ACCESS_TOKEN_TYPE },
+        keys.privateKey,
+        world.crypto,
+    );
+    const verification = { audience, now: (issuedAt + 600) * 1000, partition: spaceId };
+    expect(await refusal(verifier.verify(late, verification))).toEqual([
+        "UNAUTHORIZED",
+        "CREDENTIAL_UNAUTHENTICATED",
+        "authentication required: the caller's credential lapsed",
     ]);
 
     // sign and verify workload identity, delegates and their grants

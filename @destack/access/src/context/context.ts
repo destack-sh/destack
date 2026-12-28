@@ -1,6 +1,6 @@
 import { type Identifier, Instant, JsonValue, schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
-import { Scope, Subject, Watermark } from "@destack/sync";
+import { Scope, Subject, SyncError, Watermark } from "@destack/sync";
 import type { Scalar } from "@destack/db";
 import { AccessError } from "../error/index.ts";
 import { ANONYMOUS, principal } from "../declare/principal.ts";
@@ -180,8 +180,8 @@ export const Credential = Object.assign(credentialSchema, {
             credential.verifiedAt > now + CLOCK_TOLERANCE_MILLISECONDS ||
             now >= credential.expiresAt
         ) {
-            throw AccessError.of(
-                "SESSION_UNAUTHENTICATED",
+            throw SyncError.of(
+                "CREDENTIAL_UNAUTHENTICATED",
                 "authentication required: caller authentication is not current",
             );
         }

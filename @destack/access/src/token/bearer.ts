@@ -1,6 +1,7 @@
 import { IdentityError, Jwt } from "@destack/identity";
 import { BearerProtocol } from "@destack/environment";
 import { Failure } from "@destack/error";
+import { SyncError } from "@destack/sync";
 import { AccessError } from "../error/index.ts";
 
 /** The shape of an authorization header with one bearer token, per RFC 6750 2.1. */
@@ -74,6 +75,14 @@ export const Bearer = {
                 {
                     cause: error,
                 },
+            );
+        }
+        // refuse an expired token as a lapse, which a fresh one cures
+        else if (IdentityError.is(error, "EXPIRED_TOKEN_UNAUTHENTICATED")) {
+            return SyncError.of(
+                "CREDENTIAL_UNAUTHENTICATED",
+                "authentication required: the caller's credential lapsed",
+                { cause: error },
             );
         }
         // refuse a token that fails its checks

@@ -125,7 +125,7 @@ export class AssertionVerifier {
             crypto,
         );
         const { claims } = await verifying.catch((error: unknown) => {
-            throw IdentityError.is(error, "TOKEN_UNAUTHENTICATED")
+            throw IdentityError.is(error, "EXPIRED_TOKEN_UNAUTHENTICATED")
                 ? AccessError.of(
                       "ASSERTION_UNAUTHENTICATED",
                       "authentication required: assertion expired",
