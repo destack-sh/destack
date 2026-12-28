@@ -1112,7 +1112,7 @@ test("attach files to the builds of their origin", async () => {
     );
 });
 
-test("pull in one read per round", async () => {
+test("pull in one read", async () => {
     // serve a stored build, recording each path read
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1148,8 +1148,130 @@ test("pull in one read per round", async () => {
         before: false,
         after: true,
         manifest: build.manifest,
-        first: ["attachments/", "read", "read", "read"],
-        second: ["attachments/"],
+        first: ["read"],
+        second: ["read"],
+    });
+});
+
+test("pull an image and later attachments in one read each", async () => {
+    // serve an image with one attachment
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await temporary(files);
+    await using served = await openStore(join(directory, "served"), environment);
+    await using copied = await openStore(join(directory, "copied"), environment);
+    const source = served.store;
+    const target = copied.store;
+    const build = await source.put(await written(SOURCES, crypto));
+    const image = await source.putImage(BuildImage.of(build));
+    const attach = async (path: string, content: string) => {
+        const bytes = new TextEncoder().encode(content);
+        const file = await PackageFile.describe(path, "application/json", bytes, crypto);
+        await source.write(
+            BuildObject.files([{ digest: file.digest, bytes }]),
+            BuildOrigin.machine,
+        );
+        await source.attach(image, [file]);
+
+        return file;
+    };
+    const first = await attach("bundle/one.json", '{"v":1}');
+    const root = { kind: "image", digest: image } as const;
+    const prefix = `/packages/${BuildObject.path(root)}/`;
+    const requests: string[] = [];
+    const client = new RemoteBuildStore(`https://packages.test${prefix}`, async (request) => {
+        requests.push(new URL(request.url).pathname.slice(prefix.length));
+
+        return new BuildStoreServer(source, MOUNT, { pull: async () => {} }).fetch(request);
+    });
+
+    // pull the image with its first attachment, then pull a later attachment without resending earlier blobs
+    await target.pull(client, root, "all", BuildOrigin.machine);
+    const second = await attach("bundle/two.json", '{"v":2}');
+    await target.pull(client, root, "all", BuildOrigin.machine);
+    expect({
+        requests,
+        attachments: await target.attachments(image),
+    }).toEqual({
+        requests: ["read", "read"],
+        attachments: [first, second],
+    });
+});
+
+test("skip unchanged files on an update by naming the current image, ignoring unknown roots", async () => {
+    // serve two releases of an app that share a 64 KB unchanged file and change one small file
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await temporary(files);
+    await using served = await openStore(join(directory, "served"), environment);
+    await using copied = await openStore(join(directory, "copied"), environment);
+    const source = served.store;
+    const target = copied.store;
+    const large = "a".repeat(65_536);
+    const firstBuild = await source.put(
+        await written(
+            {
+                "package.json": "{}\n",
+                "src/large.ts": large,
+                "src/app.ts": "export const v = 1;\n",
+            },
+            crypto,
+        ),
+    );
+    const firstImage = await source.putImage(BuildImage.of(firstBuild));
+    const secondBuild = await source.put(
+        await written(
+            {
+                "package.json": "{}\n",
+                "src/large.ts": large,
+                "src/app.ts": "export const v = 2;\n",
+            },
+            crypto,
+        ),
+    );
+    const secondImage = await source.putImage(BuildImage.of(secondBuild));
+    const unknown = { kind: "image" as const, digest: Digest.parse("0".repeat(64)) };
+
+    // measure trips and tarball bytes for first install, 1-file update, and same version again
+    const measure = async (
+        image: Digest,
+        have: readonly { readonly kind: "image" | "manifest"; readonly digest: Digest }[] = [],
+    ) => {
+        const root = { kind: "image", digest: image } as const;
+        const prefix = `/packages/${BuildObject.path(root)}/`;
+        let trips = 0;
+        let bytes = 0;
+        const client = new RemoteBuildStore(`https://packages.test${prefix}`, async (request) => {
+            trips += 1;
+            const response = await new BuildStoreServer(source, MOUNT, {
+                pull: async () => {},
+            }).fetch(request);
+            const buffer = await response.arrayBuffer();
+            bytes += buffer.byteLength;
+
+            return new Response(buffer, { status: response.status, headers: response.headers });
+        });
+        await target.pull(client, root, "all", BuildOrigin.machine, have);
+
+        return { trips, bytes };
+    };
+    const install = await measure(firstImage);
+    const update = await measure(secondImage, [unknown, { kind: "image", digest: firstImage }]);
+    const again = await measure(secondImage);
+
+    // expect 1 trip each, update far smaller than install (skips the 64 KB file), and 0-entry repeat
+    expect({
+        trips: [install.trips, update.trips, again.trips],
+        isUpdateSmall: update.bytes < 16_384 && install.bytes > 65_536,
+        isRepeatEmpty: again.bytes <= 1024,
+        hasSecond: await target.contains(secondImage),
+    }).toEqual({
+        trips: [1, 1, 1],
+        isUpdateSmall: true,
+        isRepeatEmpty: true,
+        hasSecond: true,
     });
 });
 
@@ -1192,13 +1314,11 @@ test("store an image with its attachments or not at all when a pull ends early",
             left -= 1;
         };
         const ending = {
-            attachments: async (subject: Digest) => {
-                step();
-
-                return await source.attachments(subject);
-            },
-            read: async function* (objects: Parameters<typeof source.read>[0]) {
-                for await (const entry of source.read(objects)) {
+            closure: async function* (
+                targetRoot: Parameters<typeof source.closure>[0],
+                request: Parameters<typeof source.closure>[1],
+            ) {
+                for await (const entry of source.closure(targetRoot, request)) {
                     yield entry;
                     step();
                 }
@@ -1701,7 +1821,7 @@ test("pull one output", async () => {
         ],
         arrived: files.filter((_, index) => stored[index] === true).map((file) => file.path),
     }).toEqual({
-        requested: ["attachments/", "read", "read", "read", "attachments/"],
+        requested: ["read", "read"],
         isComplete: false,
         hasOutput: true,
         isLoadable: [true, false],
@@ -1944,9 +2064,11 @@ test("refuse a pulled file for a build of another origin", async () => {
         BuildOrigin.machine,
     );
     const sending = {
-        attachments: async () => [file],
-        read: async function* (objects: readonly Pick<BuildObject, "kind" | "digest">[]) {
-            yield* source.store.read(objects);
+        closure: async function* (
+            targetRoot: Parameters<typeof source.store.closure>[0],
+            request: Parameters<typeof source.store.closure>[1],
+        ) {
+            yield* source.store.closure(targetRoot, request);
             yield* source.store.read([{ kind: "manifest", digest: foreignDigest }]);
             yield* BuildObject.attachments([{ subject: foreignDigest, file }], crypto);
         },

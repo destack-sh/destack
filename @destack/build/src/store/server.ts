@@ -5,7 +5,7 @@ import { MANIFEST_FORMAT, MANIFEST_PATH } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { BuildStore } from "./store.ts";
 import type { BuildOrigin } from "./origin.ts";
-import { BuildObject } from "./object.ts";
+import { BuildPull, BuildObject } from "./object.ts";
 import { BuildError } from "../error/index.ts";
 
 /** The path prefix of a build or image. */
@@ -248,13 +248,28 @@ export class BuildStoreServer {
         return new Response(body, { status: range ? 206 : 200, headers });
     }
 
-    /** Stream objects of an image or build as a tarball, refusing any outside its objects. */
-    async #objects(
-        root: Pick<BuildObject, "kind" | "digest">,
-        request: Request,
-    ): Promise<Response> {
+    /** Stream objects or a closure of an image or build as a tarball, refusing any outside it. */
+    async #objects(root: BuildPull["has"][number], request: Request): Promise<Response> {
+        // read a closure, refusing it before the first entry
+        const body: unknown = await request.json();
+        if (!Array.isArray(body)) {
+            const asked = BuildPull.parse(body);
+            const iterator = this.#store.closure(root, asked)[Symbol.asyncIterator]();
+            const first = await iterator.next();
+            const entries = (async function* () {
+                if (first.done !== true) {
+                    yield first.value;
+                    yield* { [Symbol.asyncIterator]: () => iterator };
+                }
+            })();
+
+            return new Response(Tarball.stream(entries), {
+                headers: { "content-type": "application/x-tar", "cache-control": "no-store" },
+            });
+        }
+
         // read the asked objects of the root
-        const asked = schema.array(BuildObject.reference).parse(await request.json());
+        const asked = schema.array(BuildObject.reference).parse(body);
         const listed = await BuildObject.of(this.#store, [root]);
         const attached = await this.#store.attachments(root.digest);
         const owned = new Set([...listed, ...attached].map((object) => object.digest));

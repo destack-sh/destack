@@ -183,7 +183,7 @@ export async function packagesOf(store: BuildStore, digest: Digest) {
 }
 ```
 
-`BuildStore.pull` reads an image in one read per round, and a `LocalBuildStore` also lays out run trees and distribution layers.
+`BuildStore.pull` reads an image in one closure read, and a `LocalBuildStore` also lays out run trees and distribution layers.
 
 ```ts excerpt src/store/store.ts
 export class BuildStore {
@@ -197,12 +197,13 @@ export class BuildStore {
     async has(digests: readonly Digest[]): Promise<boolean[]>;
     /** Write the objects of an origin, recording the manifests and images once all have arrived. */
     write(entries: AsyncIterable<TarballEntry>, origin: BuildOrigin): Promise<void>;
-    /** Pull a root's objects and attachments from another store, of an origin that has the root. */
+    /** Pull a root's objects and attachments from another store in one closure read. */
     pull(
-        source: Pick<BuildStore, "read" | "attachments">,
-        root: Pick<BuildObject, "kind" | "digest">,
+        source: Pick<BuildStore, "closure">,
+        root: BuildPull["has"][number],
         runtimes: readonly Runtime[] | "all",
         origin: BuildOrigin,
+        has: BuildPull["has"] = [],
     ): Promise<void>;
     /** Record an image whose blobs the store has, such as a moved space's, its builds first. */
     async record(digest: Digest): Promise<void>;

@@ -605,30 +605,41 @@ test("pull an image once for each runtime", async () => {
     const image = await imageAlone(distributor, build);
     const root = { kind: "image" as const, digest: image };
 
-    // count the reads each pull makes
+    // count the reads and streamed entries each pull makes
     let reads = 0;
+    let entries = 0;
     const source = {
-        attachments: (digest: Digest) => distributor.attachments(digest),
-        read: (objects: Parameters<typeof distributor.read>[0]) => {
+        closure: async function* (
+            targetRoot: Parameters<typeof distributor.closure>[0],
+            request: Parameters<typeof distributor.closure>[1],
+        ) {
             reads += 1;
-
-            return distributor.read(objects);
+            for await (const entry of distributor.closure(targetRoot, request)) {
+                entries += 1;
+                yield entry;
+            }
         },
     };
     const pull = async (runtime: "bun" | "workerd") => {
         reads = 0;
+        entries = 0;
         await store.pull(source, root, [runtime], BuildOrigin.machine);
 
-        return reads;
+        return [reads, entries > 0] as const;
     };
 
-    // read once for each runtime: the image, its manifest, its lists and its files
+    // read once for each runtime, sending entries only on the first pull for each runtime
     expect({
         first: await pull("bun"),
         again: await pull("bun"),
         other: await pull("workerd"),
         last: await pull("workerd"),
-    }).toEqual({ first: 4, again: 0, other: 4, last: 0 });
+    }).toEqual({
+        first: [1, true],
+        again: [1, false],
+        other: [1, true],
+        last: [1, false],
+    });
 });
 
 test("pull partial layers whole", async () => {
@@ -821,7 +832,7 @@ test("rewrite a layer's missing blobs alone", async () => {
 });
 
 test("keep a build's manifest bytes through stores, pools and layers", async () => {
-    // write a build in the oldest manifest format, whose bytes its current reading does not give back
+    // write a build in the oldest manifest format
     const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
@@ -854,7 +865,7 @@ test("keep a build's manifest bytes through stores, pools and layers", async () 
     const root = (await layered.image(image)).root;
     const read = await layered.contents(root);
 
-    // keep the written bytes and their digest at every step, reading the manifest upgraded
+    // keep the written bytes, their digest and the manifest at every step
     expect({
         stored,
         copied,
@@ -870,7 +881,7 @@ test("keep a build's manifest bytes through stores, pools and layers", async () 
         pooled: bytes,
         layered: bytes,
         digest,
-        manifest: current.manifest,
+        manifest: oldest,
     });
 });
 

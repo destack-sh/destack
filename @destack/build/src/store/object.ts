@@ -1,7 +1,7 @@
 import { Digest, type DigestCrypto, found, schema } from "@destack/schema";
 import { BuildImage } from "@destack/package/manifest";
 import { PackageFile } from "@destack/package/file";
-import type { Runtime } from "@destack/package/runtime";
+import { Runtime } from "@destack/package/runtime";
 import { TarballEntry } from "@destack/package/archive";
 import { BuildBundle } from "../bundle/bundle.ts";
 import { BuildError } from "../error/index.ts";
@@ -198,3 +198,13 @@ export const BuildObject = {
         return { kind, digest: digest.data };
     },
 };
+
+/** What a pull asks of a root: what it needs, and what it has already. */
+export const BuildPull = schema.object({
+    /** The runtimes whose files it needs, "all" for every file. */
+    runtimes: schema.union([schema.literal("all"), schema.array(Runtime).readonly()]),
+    /** The files it has, and the builds and images it has whole. */
+    has: schema.array(BuildObject.reference).readonly().default([]),
+});
+/** What a pull asks of a root: what it needs, and what it has already. */
+export type BuildPull = schema.Infer<typeof BuildPull>;

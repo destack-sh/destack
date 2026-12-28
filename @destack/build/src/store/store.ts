@@ -1,5 +1,5 @@
 import { Cache, type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
-import { Digest, found, nth, present, schema, type Version } from "@destack/schema";
+import { Digest, found, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
 import {
@@ -29,7 +29,7 @@ import { BuildBundle, type BuildBundleRuntime } from "../bundle/bundle.ts";
 import { TarballEntry } from "@destack/package/archive";
 import { comparePath } from "../build/serialization.ts";
 import { BuildCache, CACHE_ROOT_PREFIX } from "../cache/cache.ts";
-import { BuildAttachment, BuildObject } from "./object.ts";
+import { BuildAttachment, type BuildPull, BuildObject } from "./object.ts";
 import { BuildOrigin } from "./origin.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import {
@@ -603,11 +603,88 @@ export class BuildStore<
         );
     }
 
+    /** Read what a root reaches and the asker lacks, as tarball entries. */
+    async *closure(
+        root: BuildPull["has"][number],
+        { runtimes, has }: BuildPull,
+    ): AsyncIterable<TarballEntry> {
+        // list what the asker has, leaving out roots this store does not know
+        const known = new Set<Digest>();
+        const builds = new Set<Digest>();
+        for (const each of has) {
+            const isFile = each.kind === "file";
+            if (!isFile && (await this.#head(each.digest)) === undefined) {
+                continue;
+            }
+            const reached = isFile ? [] : await this.#reached(each, runtimes, builds);
+            for (const { kind, digest } of [each, ...reached]) {
+                known.add(digest);
+                if (kind === "manifest") {
+                    builds.add(digest);
+                }
+            }
+
+            // take another root's attachments, as the asker may lack new ones of this root
+            if (!isFile && each.digest !== root.digest) {
+                (await this.attachments(each.digest)).forEach(({ digest }) => known.add(digest));
+            }
+        }
+
+        // list the attachments, files and records it lacks, a root arriving again with new attachments
+        const objects = await this.#reached(root, runtimes, builds);
+        const attachments = (await this.attachments(root.digest))
+            .filter((file) => !known.has(file.digest))
+            .map((file) => ({ subject: root.digest, file }));
+        const digests = [
+            ...objects.filter(({ kind }) => kind === "file").map(({ digest }) => digest),
+            ...attachments.map(({ file }) => file.digest),
+        ];
+        const files = [...new Set(digests)].filter((digest) => !known.has(digest));
+        const records = objects.filter(
+            ({ kind, digest }) =>
+                kind !== "file" &&
+                (!known.has(digest) || (digest === root.digest && attachments.length > 0)),
+        );
+
+        // refuse a missing file before the first entry
+        const stored = await this.has(files);
+        const missing = files.find((_file, index) => stored[index] !== true);
+        if (missing !== undefined) {
+            throw BuildError.of("BLOB_NOT_FOUND", `package file '${missing}' not found`);
+        }
+
+        // send the files before the manifests and images that refer to them
+        yield* this.read(files.map((digest) => ({ kind: "file", digest })));
+        yield* this.read(records.filter(({ kind }) => kind === "manifest"));
+        yield* BuildObject.attachments(attachments, this.environment.crypto);
+        yield* this.read(records.filter(({ kind }) => kind === "image"));
+    }
+
+    /** List the objects some runtimes need of a root, leaving out the builds an asker has. */
+    #reached(
+        root: Pick<BuildObject, "kind" | "digest">,
+        runtimes: BuildPull["runtimes"],
+        builds: ReadonlySet<Digest>,
+    ): Promise<BuildObject[]> {
+        if (runtimes === "all") {
+            return BuildObject.of(this, [root]);
+        }
+        const store = {
+            image: (digest: Digest) => this.image(digest),
+            contents: (build: Digest) => this.contents(build),
+            heads: (digests: readonly Digest[]) => this.heads(digests),
+            isShipped: (build: Digest) => builds.has(build),
+        };
+
+        return BuildObject.runtime(store, [root], runtimes);
+    }
+
     /** Store files in packs up to the write limit, then record the manifests and images. */
     async #pack(
         objects: AsyncIterable<StoredObject>,
         digests: "verify" | "trust",
         origin: BuildOrigin,
+        root?: Pick<BuildObject, "kind" | "digest">,
     ): Promise<void> {
         // store the files as they arrive, and keep the manifests, images and attachments
         let gathered: StoredObject[] = [];
@@ -644,9 +721,12 @@ export class BuildStore<
         }
         await flush();
 
-        // verify the bytes, then refuse files for builds of another origin
+        // verify the bytes, then refuse builds or attachments of another origin
         if (digests === "verify") {
             await this.#verify([...subjects, ...attachments]);
+        }
+        if (root !== undefined) {
+            await this.#requireOrigin(root, subjects, origin);
         }
         const attached = await this.#readAttachments(attachments, subjects, origin);
 
@@ -778,29 +858,83 @@ export class BuildStore<
         }
     }
 
-    /** Pull a root's objects and attachments from another store, of an origin that has the root. */
-    pull(
-        source: Pick<BuildStore, "read" | "attachments">,
+    /** Require the origin of a pulled root from the arriving subjects or stored manifest. */
+    async #requireOrigin(
         root: Pick<BuildObject, "kind" | "digest">,
-        runtimes: readonly Runtime[] | "all",
+        subjects: readonly StoredObject[],
         origin: BuildOrigin,
     ): Promise<void> {
-        return this.scope.span("destack.build.pull", {}, async () => {
-            // list the attachments, none of a root the layer has
-            const isShipped = this.layer.head(root.digest) !== undefined;
-            const attached = isShipped ? [] : await source.attachments(root.digest);
+        // resolve the root build's manifest from arriving subjects when present
+        const buffers = new Map(subjects.map((object) => [object.digest, object]));
+        const arrived = buffers.get(root.digest);
+        if (arrived === undefined) {
+            return;
+        }
+        const build =
+            root.kind === "image"
+                ? BuildImage.parse(BuildStore.#json(arrived.bytes)).root
+                : root.digest;
+        const manifest = buffers.get(build);
+        origin.require(
+            manifest === undefined
+                ? await this.get(build)
+                : BuildStore.#manifest(build, manifest.bytes),
+        );
+    }
 
-            // pull a new root with them, or add those a stored one lacks
+    /** Pull a root's objects and attachments from another store in one closure read. */
+    pull(
+        source: Pick<BuildStore, "closure">,
+        root: BuildPull["has"][number],
+        runtimes: readonly Runtime[] | "all",
+        origin: BuildOrigin,
+        has: BuildPull["has"] = [],
+    ): Promise<void> {
+        return this.scope.span("destack.build.pull", {}, async () => {
+            // require the origin of a known root before reading from the source
+            const isShipped = this.layer.head(root.digest) !== undefined;
             const isKnown = (await this.#head(root.digest)) !== undefined;
             if (isKnown) {
                 const build =
                     root.kind === "image" ? (await this.image(root.digest)).root : root.digest;
                 origin.require(await this.get(build));
             }
-            const added = isKnown ? [] : attached;
-            const read = await this.#pull(source, root, runtimes, added, origin);
-            if (isKnown && attached.length > 0) {
-                await this.#pullAttachments(source, root.digest, attached, origin);
+
+            // skip reading a shipped root that already holds every requested runtime
+            const isComplete = await this.#isPulled(root, runtimes, isKnown);
+            let read = 0;
+            if (!isShipped || !isComplete) {
+                // tell the source what the store has: the layer's builds, and a complete root's files
+                const shipped = runtimes === "all" ? [] : this.layer.builds();
+                const attached = isComplete ? await this.attachments(root.digest) : [];
+                const entries = source.closure(root, {
+                    runtimes,
+                    has: [
+                        ...has,
+                        ...shipped.map((digest) => ({ kind: "manifest" as const, digest })),
+                        ...(isComplete ? [root] : []),
+                        ...attached.map(({ digest }) => ({ kind: "file" as const, digest })),
+                    ],
+                });
+                const counted = (async function* () {
+                    for await (const entry of entries) {
+                        read += 1;
+                        yield entry;
+                    }
+                })();
+                await this.#pack(this.#parsed(counted), "verify", origin, root);
+
+                // record what each runtime loads of an image
+                if (root.kind === "image" && runtimes !== "all" && !isComplete) {
+                    const layer = this.layer.digest ?? null;
+                    await this.database
+                        .insert(buildOutput)
+                        .values(runtimes.map((name) => ({ manifest: root.digest, name, layer })))
+                        .onConflictDoUpdate({
+                            target: [buildOutput.manifest, buildOutput.name],
+                            set: { layer },
+                        });
+                }
             }
 
             // log the root with the objects read from the source, none for a root stored whole
@@ -811,232 +945,34 @@ export class BuildStore<
         });
     }
 
-    /** Pull the attachments of a stored root. */
-    async #pullAttachments(
-        source: Pick<BuildStore, "read">,
-        subject: Digest,
-        files: readonly PackageFile[],
-        origin: BuildOrigin,
-    ): Promise<void> {
-        // read the missing files, then attach
-        const stored = await this.has(files.map((file) => file.digest));
-        const lacking = files
-            .filter((_file, index) => stored[index] !== true)
-            .map((file) => ({ kind: "file", digest: file.digest }) as const);
-        await this.write(source.read(lacking), origin);
-        await this.attach(subject, files);
-    }
-
-    /** Pull a root a round per level, writing what runtimes need, and count the objects read. */
-    async #pull(
-        source: Pick<BuildStore, "read">,
+    /** Report whether this store already holds every object a root needs for the runtimes. */
+    async #isPulled(
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
-        attached: readonly PackageFile[],
-        origin: BuildOrigin,
-    ): Promise<number> {
-        // pull nothing for an image pulled for the runtimes before
+        isKnown: boolean,
+    ): Promise<boolean> {
+        // check recorded runtime outputs for an image pulled by runtime
         if (root.kind === "image" && runtimes !== "all") {
-            const isPulled = await Promise.all(
+            const pulled = await Promise.all(
                 runtimes.map((runtime) => this.#hasOutput(root.digest, runtime)),
             );
-            if (isPulled.every(Boolean)) {
-                return 0;
+            if (pulled.every(Boolean)) {
+                return true;
             }
         }
-
-        // pull nothing for a root the store has with every build whole
-        if ((await this.#head(root.digest)) !== undefined) {
-            const builds =
-                root.kind === "image"
-                    ? BuildImage.builds(await this.image(root.digest))
-                    : [root.digest];
-            const stored = builds.filter((build) => !this.#isShipped(build, runtimes));
-            const complete = await this.#complete(
-                stored,
-                this.#isLayerMounted(buildManifest.layer),
-            );
-            if (stored.every((build) => complete.has(build))) {
-                return 0;
-            }
+        if (!isKnown) {
+            return false;
         }
 
-        // buffer the objects this store lacks, a read per round
-        const buffers = new Map<Digest, Uint8Array<ArrayBuffer>>();
-        const gather = async (objects: readonly Pick<BuildObject, "kind" | "digest">[]) => {
-            for await (const entry of source.read(await this.#lacking(objects))) {
-                buffers.set(BuildObject.parse(entry.path).digest, await TarballEntry.bytes(entry));
-            }
-        };
+        // check whether every non-shipped build of a known root is complete
+        const builds =
+            root.kind === "image"
+                ? BuildImage.builds(await this.image(root.digest))
+                : [root.digest];
+        const stored = builds.filter((build) => !this.#isShipped(build, runtimes));
+        const complete = await this.#complete(stored, this.#isLayerMounted(buildManifest.layer));
 
-        // read the image, from its buffer where pulled
-        if (root.kind === "image") {
-            await gather([root]);
-        }
-        const bytes = buffers.get(root.digest);
-        const image =
-            root.kind !== "image"
-                ? undefined
-                : bytes === undefined
-                  ? await this.image(root.digest)
-                  : BuildImage.parse(BuildStore.#json(bytes));
-
-        // open each build outside the layer, a pulled one over its buffered lists
-        const builds = (image === undefined ? [root.digest] : BuildImage.builds(image)).filter(
-            (build) => !this.#isShipped(build, runtimes),
-        );
-        await gather(builds.map((build) => ({ kind: "manifest", digest: build })));
-
-        // read back a stored build that lacks an output the runtimes need
-        await Promise.all(
-            builds.map(async (build) => {
-                const manifest = { kind: "manifest", digest: build } as const;
-                if (!buffers.has(build) && !(await this.isLoadable(manifest, runtimes))) {
-                    buffers.set(build, await this.#bytesOf(build, buffers));
-                }
-            }),
-        );
-        const readers = new Map<Digest, BuildReader>();
-        const opened = await Promise.all(
-            builds.map((build) => this.#pulledReader(build, buffers, readers)),
-        );
-        for (const [index, build] of builds.entries()) {
-            readers.set(build, nth(opened, index));
-        }
-
-        // refuse a root of another origin before anything is written
-        const main = image?.root ?? root.digest;
-        origin.require(readers.get(main)?.manifest ?? (await this.get(main)));
-
-        // pull the lists, refusing a pulled build whose lists lack their formats
-        const lists = [...readers.values()].flatMap((reader) => reader.lists());
-        await gather(lists.map((file) => ({ kind: "file", digest: file.digest })));
-        for (const [build, reader] of readers) {
-            if (buffers.has(build)) {
-                await reader.check();
-            }
-        }
-
-        // list the objects the runtimes need, the buffered manifests and image among them
-        const view = {
-            image: async () => present(image, `the image ${root.digest}`),
-            isShipped: (build: Digest) => this.#isShipped(build, runtimes),
-            contents: async (build: Digest) => readers.get(build) ?? (await this.contents(build)),
-            references: async (build: Digest) =>
-                (await found(readers, build).references()).map((file): BuildObject => ({
-                    kind: "file",
-                    digest: file.digest,
-                    size: file.size,
-                })),
-            heads: async (digests: readonly Digest[]) => {
-                // take buffered objects in memory, then query any remaining heads in one batch
-                const result = new Map<Digest, PackageFile>();
-                const missing: Digest[] = [];
-                for (const digest of digests) {
-                    const buffer = buffers.get(digest);
-                    if (buffer !== undefined) {
-                        result.set(digest, BuildStore.#manifestFile(digest, buffer.byteLength));
-                    } else {
-                        missing.push(digest);
-                    }
-                }
-                if (missing.length > 0) {
-                    for (const [digest, file] of await this.heads(missing)) {
-                        result.set(digest, file);
-                    }
-                }
-
-                return result;
-            },
-        };
-        const objects =
-            runtimes === "all"
-                ? await BuildObject.of(view, [root])
-                : await BuildObject.runtime(view, [root], runtimes);
-
-        // take the files neither stored nor buffered, the attached ones too, each once
-        const attachedFiles = attached.map(({ digest, size }): BuildObject => ({
-            kind: "file",
-            digest,
-            size,
-        }));
-        const listed = [
-            ...new Map([...attachedFiles, ...objects].map((each) => [each.digest, each])).values(),
-        ];
-        const stored = await this.has(listed.map((object) => object.digest));
-        const files = listed.filter(
-            (object, index) =>
-                object.kind === "file" && stored[index] !== true && !buffers.has(object.digest),
-        );
-
-        // write them, then the buffered objects, the root last with its attachments
-        const buffered = objects.filter((each) => buffers.has(each.digest));
-        const { crypto } = this.environment;
-        const entry = (object: BuildObject) =>
-            TarballEntry.of(BuildObject.path(object), found(buffers, object.digest));
-        await this.write(
-            (async function* () {
-                // send the files and builds before what they are for
-                yield* source.read(files);
-                yield* buffered.filter(({ digest }) => digest !== root.digest).map(entry);
-                yield* BuildObject.attachments(
-                    attached.map((file) => ({ subject: root.digest, file })),
-                    crypto,
-                );
-                yield* buffered.filter(({ digest }) => digest === root.digest).map(entry);
-            })(),
-            origin,
-        );
-
-        // record what each runtime loads of an image
-        if (root.kind === "image" && runtimes !== "all") {
-            const layer = this.layer.digest ?? null;
-            await this.database
-                .insert(buildOutput)
-                .values(runtimes.map((name) => ({ manifest: root.digest, name, layer })))
-                .onConflictDoUpdate({
-                    target: [buildOutput.manifest, buildOutput.name],
-                    set: { layer },
-                });
-        }
-
-        return buffers.size + files.length;
-    }
-
-    /** List the objects the store lacks: unstored files, unrecorded manifests and images. */
-    async #lacking(
-        objects: readonly Pick<BuildObject, "kind" | "digest">[],
-    ): Promise<Pick<BuildObject, "kind" | "digest">[]> {
-        const stored = await this.has(objects.map((object) => object.digest));
-        const isHere = await Promise.all(
-            objects.map(async (object, index) =>
-                object.kind === "file"
-                    ? stored[index] === true
-                    : (await this.#head(object.digest)) !== undefined,
-            ),
-        );
-
-        return objects.filter((_object, index) => isHere[index] !== true);
-    }
-
-    /** Open a pulled build over its buffered lists, else the stored build. */
-    async #pulledReader(
-        build: Digest,
-        buffers: ReadonlyMap<Digest, Uint8Array<ArrayBuffer>>,
-        readers: ReadonlyMap<Digest, BuildReader>,
-    ): Promise<BuildReader> {
-        const bytes = buffers.get(build);
-        const stream = async (path: string) => this.#streamList(buffers, readers, build, path);
-
-        return bytes === undefined
-            ? await this.contents(build)
-            : new BuildReader(
-                  bytes,
-                  stream,
-                  this.environment.crypto,
-                  this.fileCache,
-                  BuildStore.#manifest(build, bytes),
-              );
+        return stored.every((build) => complete.has(build));
     }
 
     /** Store an image once every build it lists is recorded, returning its digest. */

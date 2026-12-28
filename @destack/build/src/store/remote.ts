@@ -14,7 +14,7 @@ import {
 import { BuildBundle } from "../bundle/bundle.ts";
 import { BuildError } from "../error/index.ts";
 import { type BuildStore, FileParts, MAX_WRITE_BYTES, PACK_BYTES } from "./store.ts";
-import { BuildAttachment, BuildObject } from "./object.ts";
+import { BuildAttachment, type BuildPull, BuildObject } from "./object.ts";
 import { FORMAT_HEADER } from "./server.ts";
 
 /** How many independent file uploads push concurrently before recording manifests and images. */
@@ -93,6 +93,21 @@ export class RemoteBuildStore {
                 method: "POST",
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify(objects.map(({ kind, digest }) => ({ kind, digest }))),
+            }),
+        );
+        yield* Tarball.read(present(response.body, "the body of a read"));
+    }
+
+    /** Read the closure of the image or build the URL is below as tarball entries. */
+    async *closure(
+        _root: Pick<BuildObject, "kind" | "digest">,
+        request: BuildPull,
+    ): AsyncIterable<TarballEntry> {
+        const response = await this.#send(
+            new Request(`${this.url}read`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ runtimes: request.runtimes, has: request.has }),
             }),
         );
         yield* Tarball.read(present(response.body, "the body of a read"));
