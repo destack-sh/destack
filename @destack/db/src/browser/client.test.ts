@@ -134,7 +134,7 @@ onSqlite("checkpoint a browser database once its reads and commits rest", async 
     // expect one checkpoint after the read, and none before
     expect({ during, after: checkpoints() }).toEqual({
         during: 0,
-        after: ["PRAGMA wal_checkpoint(PASSIVE)"],
+        after: ["PRAGMA wal_checkpoint(TRUNCATE)"],
     });
 });
 

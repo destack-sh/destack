@@ -420,11 +420,11 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
                 CHECKPOINT_REST_MILLISECONDS - rested,
             );
         }
-        // checkpoint in its own turn
+        // empty the log in its own turn, as a closed tab leaves it to the next open
         else {
             this.#checkpoint = undefined;
             const checkpoint = async () => {
-                this.database.exec("PRAGMA wal_checkpoint(PASSIVE)");
+                this.database.exec("PRAGMA wal_checkpoint(TRUNCATE)");
             };
             this.#queue
                 .run(checkpoint, this.#environment)
