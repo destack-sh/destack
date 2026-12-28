@@ -136,7 +136,7 @@ export const PlatformDefinition = schema.object({
             regionId: RegionCode,
             /** The provider running it. */
             providerCode: ProviderCode,
-            /** The provider location, such as Cloudflare's eu jurisdiction. */
+            /** The provider location, such as eu-central-1. */
             location: schema.string().min(1),
             /** The machine's public key. */
             key: PublicKey,

@@ -21,12 +21,12 @@ test("select standing machines by name, role, runtime, and labels", () => {
             labels: { provider: "hetzner", region: "eu" },
         },
         {
-            name: "cf-eu",
+            name: "aws-eu",
             status: "enabled" as const,
             deletedAt: null,
             roles: ["host" as const],
-            runtimes: ["workerd" as const],
-            labels: { provider: "cloudflare" },
+            runtimes: ["bun" as const],
+            labels: { provider: "aws" },
         },
         {
             name: "draining-box",
@@ -51,16 +51,14 @@ test("select standing machines by name, role, runtime, and labels", () => {
     const hosts = Machine.select(fleet, { role: "host" }).map((row) => row.name);
     const gpuRunners = Machine.select(fleet, { labels: { gpu: "true" } }).map((row) => row.name);
     const named = Machine.select(fleet, { name: "mac-mini" }).map((row) => row.name);
-    const workerdHosts = Machine.select(fleet, { role: "host", runtime: "workerd" }).map(
-        (row) => row.name,
-    );
+    const bunHosts = Machine.select(fleet, { role: "host", runtime: "bun" }).map((row) => row.name);
 
-    expect([runners, hosts, gpuRunners, named, workerdHosts]).toEqual([
+    expect([runners, hosts, gpuRunners, named, bunHosts]).toEqual([
         ["hetzner-1", "mac-mini"],
-        ["cf-eu", "hetzner-1"],
+        ["aws-eu", "hetzner-1"],
         ["mac-mini"],
         ["mac-mini"],
-        ["cf-eu"],
+        ["aws-eu", "hetzner-1"],
     ]);
 });
 

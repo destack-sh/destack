@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { and, eq } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { Jwt, MemoryKeychain } from "@destack/identity";
 import { Bookmark, ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";

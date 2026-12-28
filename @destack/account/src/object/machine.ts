@@ -2,7 +2,7 @@ import { none, permission, principal, relation, through, union } from "@destack/
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type MethodCall, type MethodInput, defineObject, field, trashable } from "@destack/object";
-import { ServerRuntime } from "@destack/package/runtime";
+import { Runtime } from "@destack/package/runtime";
 import { canonicalize, type Identifier, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import type { AssertionKey } from "@destack/access/token";
@@ -64,7 +64,7 @@ const KeyProof = schema.object({
     proof: CompactProof,
 });
 
-/** A provider's code, a lowercase DNS label such as cloudflare or aws. */
+/** A provider's code, a lowercase DNS label such as aws. */
 export const ProviderCode = schema.string().regex(/^[a-z][a-z0-9-]{1,30}$/u);
 /** A provider's code. */
 export type ProviderCode = schema.Infer<typeof ProviderCode>;
@@ -104,7 +104,7 @@ const ManagedMachine = schema.object({
     region: ObjectReference,
     /** The provider running the machine. */
     providerCode: ProviderCode,
-    /** The provider location, such as Cloudflare's eu jurisdiction. */
+    /** The provider location, such as eu-central-1. */
     location: schema.string().min(1),
     /** The size, null for a machine of the platform's shared pool. */
     size: MachineSize.nullable(),
@@ -172,7 +172,7 @@ export const machine = defineObject(
             /** The Destack version the machine last reported. */
             version: field.string().optional(),
             /** The runtimes the machine can execute. */
-            runtimes: field.json(schema.array(ServerRuntime)).default([]),
+            runtimes: field.json(schema.array(Runtime)).default([]),
             /** The operating system version the machine last reported. */
             osVersion: field.string().optional(),
             /** The Destack update state the machine last reported, absent for one updating none. */
@@ -330,7 +330,7 @@ export const machine = defineObject(
                 /** The Destack version the machine runs. */
                 version: schema.string().min(1).nullable(),
                 /** The runtimes the machine can execute. */
-                runtimes: schema.array(ServerRuntime),
+                runtimes: schema.array(Runtime),
                 /** The operating system version, null where none is known. */
                 osVersion: schema.string().min(1).nullable(),
                 /** The Destack update state, null for a machine updating none. */
@@ -379,7 +379,7 @@ export interface MachineSelector {
     /** The role the machine must serve, `"runner"` by default. */
     readonly role?: MachineRole;
     /** The runtime the machine must support. */
-    readonly runtime?: ServerRuntime;
+    readonly runtime?: Runtime;
     /** The labels the machine must carry, every key matching its value. */
     readonly labels?: Readonly<Record<string, string>>;
 }

@@ -259,7 +259,7 @@ test("record a machine's contact", async () => {
     const before = await machines.machine.get({ scope: accountId, id: enrolled.machineId });
     const report: Parameters<typeof Machine.isReported>[1] = {
         version: "2026.9.1",
-        runtimes: ["bun", "workerd"],
+        runtimes: ["bun"],
         osVersion: "25.1.0",
         update: { installed: "2026.9.1", staged: "2026.9.2", status: "staged" },
         host: { platform: "Linux", architecture: "x64" },
@@ -289,7 +289,7 @@ test("record a machine's contact", async () => {
         updatedBy: Subject.object(fixture.as(enrolled).subject),
         revision: before.revision + 1,
         version: "2026.9.1",
-        runtimes: ["bun", "workerd"],
+        runtimes: ["bun"],
         osVersion: "25.1.0",
         update: { installed: "2026.9.1", staged: "2026.9.2", status: "staged" },
         platform: "Linux",
@@ -358,7 +358,7 @@ test("refuse a managed machine's tunnel", async () => {
             .machine.report({
                 ...target,
                 version: "2026.9.1",
-                runtimes: ["workerd"],
+                runtimes: ["bun"],
                 osVersion: null,
                 update: null,
                 host: { platform: "Linux", architecture: "x64" },
