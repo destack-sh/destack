@@ -46,11 +46,6 @@
             "locations": ["src/computer/checkout/object/checkout.ts"],
             "translation": "Listar membros"
         },
-        "25kb0crzmqmqz": {
-            "source": "Could not revoke {$objects}",
-            "locations": ["src/computer/device/object/computer.ts"],
-            "translation": "Não foi possível revogar {$objects}"
-        },
         "2a3bmwf4bebie": {
             "source": [
                 ".input {$count :number}",
@@ -60,12 +55,6 @@
             ],
             "locations": ["src/computer/device/object/sign-in.ts"],
             "translation": ".input {$count :number} .match $count one {{entrada}} * {{entradas}}"
-        },
-        "2meg64w6ug5uj": {
-            "source": "Revoke",
-            "context": "action",
-            "locations": ["src/computer/device/object/computer.ts"],
-            "translation": "Revogar"
         },
         "2omztdz24g9b8": {
             "source": [
@@ -77,10 +66,11 @@
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": ".input {$count :number} .match $count one {{computador}} * {{computadores}}"
         },
-        "30ef68ddg7k0x": {
-            "source": "{$objects} revoked",
+        "3387rlvrdfip9": {
+            "source": "Remove access",
+            "context": "action",
             "locations": ["src/computer/device/object/computer.ts"],
-            "translation": "Revogado: {$objects}"
+            "translation": "Remover acesso"
         },
         "35v5ln2hq91tp": {
             "source": "Space",
@@ -104,6 +94,11 @@
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Parar"
         },
+        "3v7kg83eb53bi": {
+            "source": "Access of {$objects} removed",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Acesso removido: {$objects}"
+        },
         "gp92kgd7bhz0": {
             "source": "Update {$app} to {$version}",
             "locations": ["src/installation/rollout.ts"],
@@ -118,6 +113,11 @@
             "source": "{$objects} stopped",
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Parado: {$objects}"
+        },
+        "uk5ph7ni73fc": {
+            "source": "Could not remove access of {$objects}",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Não foi possível remover o acesso de {$objects}"
         }
     }
 }

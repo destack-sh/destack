@@ -73,9 +73,9 @@ export const computer = defineObject(
             prepared: schema.object({}),
         }),
         revoke: method.mutation({
-            title: t.context("action")`Revoke`,
-            success: t`${argument("objects")} revoked`,
-            failure: t`Could not revoke ${argument("objects")}`,
+            title: t.context("action")`Remove access`,
+            success: t`Access of ${argument("objects")} removed`,
+            failure: t`Could not remove access of ${argument("objects")}`,
             icon: "ban",
             permission: "write",
             prepared: MachineEnrollment,
