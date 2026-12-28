@@ -347,12 +347,14 @@ function routed(
     request: Request,
     route: { readonly scope: string; readonly id: Identifier<"route"> },
 ): SpaceRequest {
-    // mark the request with its route and the client's head
+    // mark the request with its route, client head and space in one copy
+    const space = SPACE_IDENTIFIER.parse(route.scope);
     const headers = new Headers(request.headers);
     headers.set(ROUTE_HEADER, route.id);
     headers.set(CLIENT_HEAD_HEADER, ClientHead.write(request));
+    headers.set(SPACE_HEADER, space);
 
-    return addressed(copyRequest(request, { headers }), SPACE_IDENTIFIER.parse(route.scope));
+    return { space, request: copyRequest(request, { headers }) };
 }
 
 /** Read the space of a request body. */

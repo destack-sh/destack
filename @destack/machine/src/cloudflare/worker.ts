@@ -15,7 +15,7 @@ import {
     Jurisdiction,
     CloudflarePath,
 } from "@destack/db/cloudflare";
-import { Forwarded, Once, WebSocketUpgrade } from "@destack/environment";
+import { copyRequest, Forwarded, Once, Telemetry, WebSocketUpgrade } from "@destack/environment";
 import { WorkerdEnvironment } from "@destack/environment/workerd";
 import { ClaimLookup, claimTable, InstallationMount, Egress, CallError } from "@destack/object";
 import {
@@ -651,7 +651,7 @@ export class MachineWorker {
         // serve the request within its span, answering a thrown failure as a refusal with its trace
         const { handler, telemetry } = WorkerdEnvironment.system;
         const response = await handler.answer(given, WorkerdEnvironment.peer(given), (traced) =>
-            this.#serve(handler.forward(traced), bindings).catch((error: unknown) =>
+            this.#serve(traced, bindings).catch((error: unknown) =>
                 CallError.response(error, telemetry),
             ),
         );
@@ -675,30 +675,29 @@ export class MachineWorker {
 
     /** Serve a request in the object of its space in the region's jurisdiction. */
     async #serve(given: Request, bindings: MachineBindings): Promise<Response> {
-        // take a public request's client from Cloudflare, and the head a service binding hands on as it is
-        const client = WorkerdEnvironment.peer(given);
-        const request = client === undefined ? given : Forwarded.replace(given, { for: client });
-
         // hand the universe its issuer and package mounts at its origin, which it serves behind the machines
-        if (CloudflareMachine.universe(bindings).serves(request.url) !== undefined) {
-            return bindings.UNIVERSE.fetch(request);
+        if (CloudflareMachine.universe(bindings).serves(given.url) !== undefined) {
+            return bindings.UNIVERSE.fetch(MachineWorker.#forward(given));
         }
 
         // answer the machine's probes at its own host
-        const isOwn = new URL(request.url).host === new URL(bindings.DESTACK_ORIGIN).host;
-        if (isOwn && Health.isProbe(request)) {
+        const isOwn = new URL(given.url).host === new URL(bindings.DESTACK_ORIGIN).host;
+        if (isOwn && Health.isProbe(given)) {
             const machine = await this.#machine(bindings);
             const state = await machine.health(machine.replica.snapshot());
 
-            return present(Health.probe(request, state), "the probe's answer");
+            return present(Health.probe(given, state), "the probe's answer");
         }
 
         // answer a chunk of the platform here, leaving the space's one object to its data
-        const isChunk = BundleFiles.path(request) !== undefined;
-        const chunk = isChunk ? await (await this.#machine(bindings)).chunk(request) : undefined;
+        const isChunk = BundleFiles.path(given) !== undefined;
+        const chunk = isChunk ? await (await this.#machine(bindings)).chunk(given) : undefined;
         if (chunk !== undefined) {
             return chunk;
         }
+
+        // mark the request with its trace and its client
+        const request = MachineWorker.#forward(given);
 
         // look up the machine's own spaces, by a request to its own host or a name
         const lookup = async () => {
@@ -749,6 +748,19 @@ export class MachineWorker {
         const name = PartitionName.of({ space: routed.space });
 
         return CloudflareMachine.object(bindings, name).fetch(routed.request);
+    }
+
+    /** Mark a request with its trace, and a public one with its client from Cloudflare. */
+    static #forward(given: Request): Request {
+        // set both in one copy
+        const headers = new Headers(given.headers);
+        Telemetry.inject(headers, WorkerdEnvironment.system.telemetry);
+        const client = WorkerdEnvironment.peer(given);
+        if (client !== undefined) {
+            headers.set("forwarded", Forwarded.format([{ for: client }]));
+        }
+
+        return copyRequest(given, { headers });
     }
 
     /** Read the isolate's managed machine, which requests share once one has read it. */
