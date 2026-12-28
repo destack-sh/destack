@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import {
     ActionRegistry,
     createSignal,
@@ -537,4 +537,61 @@ test("refuse parts outside a pane", () => {
     ));
 
     expect(container.textContent).toBe("TypeError: a pane's elements need a pane around them");
+});
+
+test("keep the content of a tab after a refused change", async () => {
+    // save each selection later, and record what is built and shown
+    stubPopovers();
+    const [layout, setLayout] = createSignal(PaneLayout.of(["a", "b", "c", "d"]), {
+        ownedWrite: true,
+    });
+    const saves: { readonly change: PaneChange; readonly save: PromiseWithResolvers<void> }[] = [];
+    const built: string[] = [];
+    const { container } = render(() => (
+        <PaneGroup
+            layout={layout()}
+            onLayoutChange={async (change) => {
+                const save = Promise.withResolvers<void>();
+                saves.push({ change, save });
+                await save.promise;
+            }}
+            content={(item) => {
+                built.push(item().id);
+
+                return <p>{item().value}</p>;
+            }}
+        />
+    ));
+    flush();
+    const tabs = [...container.querySelectorAll<HTMLElement>("[role=tab]")];
+    const selected = () => container.querySelector("[aria-selected=true]")?.textContent;
+    const reported = vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    onTestFinished(() => reported.mockRestore());
+
+    // select two tabs at once, then a third
+    tabs[1]?.click();
+    tabs[2]?.click();
+    await settled();
+    tabs[3]?.click();
+    await settled();
+    const states = [selected()];
+
+    // save the first two and refuse the third
+    const refusal = new Error("tab refused");
+    for (const [index, { change, save }] of saves.entries()) {
+        if (index === 2) {
+            save.reject(refusal);
+        } else {
+            setLayout((all) => PaneLayout.apply(all, change));
+            save.resolve();
+        }
+        await settled();
+        states.push(selected());
+    }
+
+    expect({ states, built, reported: reported.mock.calls }).toEqual({
+        states: ["d", "d", "d", "c"],
+        built: ["a", "b", "c", "d"],
+        reported: [[refusal]],
+    });
 });

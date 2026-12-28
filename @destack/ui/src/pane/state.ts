@@ -4,11 +4,9 @@ import type { Localization } from "@destack/locale";
 import { isSameList, present } from "@destack/schema";
 import {
     type Accessor,
-    action,
     createContext,
     createEffect,
     createMemo,
-    createOptimistic,
     createSignal,
     createUniqueId,
     flush,
@@ -210,10 +208,10 @@ export class PaneGroupState {
     readonly #setInsets: (
         change: (insets: ReadonlyMap<string, PaneInset>) => ReadonlyMap<string, PaneInset>,
     ) => void;
-    /** Read the owner's layout, or the one asked of it until the owner's write settles. */
-    readonly #shown: Accessor<PaneLayout>;
-    /** Show a layout until the owner's write of it settles. */
-    readonly #show: (next: PaneLayout, settled: Promise<unknown>) => Promise<void>;
+    /** The last request, shown until the owner's write settles. */
+    readonly #request: Accessor<PaneRequest | undefined>;
+    /** Replace the last request. */
+    readonly #setRequest: (request: PaneRequest | undefined) => void;
     /** The last request, at once for the next one, as signals show writes after a flush. */
     #latest: PaneRequest | undefined;
     /** The element of the group. */
@@ -225,13 +223,12 @@ export class PaneGroupState {
         this.options = options;
         this.manager = manager;
         this.prefix = createUniqueId();
-        const [owned, setOwned] = createOptimistic(() => options.layout);
-        this.#shown = owned;
-        this.#show = action(function* (next: PaneLayout, settled: Promise<unknown>) {
-            // show the layout until the owner's write settles
-            setOwned(next);
-            yield settled;
+        const [request, setRequest] = createSignal<PaneRequest | undefined>(undefined, {
+            ownedWrite: true,
         });
+        this.#request = request;
+        this.#setRequest = (each) => void setRequest(each);
+
         // show one pane where they do not fit, none before they are laid out
         const [size, setSize] = createSignal<PaneSize | undefined>(undefined, {
             ownedWrite: true,
@@ -317,7 +314,7 @@ export class PaneGroupState {
 
     /** Read the layout: the owner's, or the one asked of it until the owner's write settles. */
     layout(): PaneLayout {
-        return this.#shown();
+        return this.#request()?.next ?? this.options.layout;
     }
 
     /** Report whether a person changes nothing here, as nothing handles a change. */
@@ -336,15 +333,15 @@ export class PaneGroupState {
             const request = { next };
             this.#latest = request;
             const settled = Promise.resolve(this.options.onLayoutChange?.(change));
+            this.#setRequest(request);
             flush();
-            this.#show(next, settled)
-                .catch(reportError)
-                .finally(() => {
-                    // forget a request once it settles, unless another followed
-                    if (this.#latest === request) {
-                        this.#latest = undefined;
-                    }
-                });
+            settled.catch(reportError).finally(() => {
+                // forget a request once it settles, unless another followed
+                if (this.#latest === request) {
+                    this.#latest = undefined;
+                    this.#setRequest(undefined);
+                }
+            });
         }
     }
 
