@@ -12,7 +12,6 @@ import {
     suspendable,
     presentable,
 } from "@destack/object";
-import type { Risk } from "@destack/resource";
 import { type Identifier, present, schema } from "@destack/schema";
 import { Scope, replica } from "@destack/sync";
 import { Account, account } from "./account.ts";
@@ -56,15 +55,6 @@ const HOSTINGS = {
     dedicated: { title: t.context("option")`Managed computers of your own` },
     self: { title: t.context("option")`Your own computers` },
 } as const satisfies Record<Tenancy | "automatic", { readonly title: Message }>;
-
-/** What waits for approval at each risk. */
-const APPROVALS = {
-    safe: { title: t.context("option")`Every change` },
-    fallible: { title: t.context("option")`Changes that can fail` },
-    "backward-incompatible": { title: t.context("option")`Breaking changes` },
-    destructive: { title: t.context("option")`Changes that delete data` },
-    privileged: { title: t.context("option")`Changes to access` },
-} as const satisfies Record<Risk, { readonly title: Message }>;
 
 /** The roles of a space: a regular one, or a machine's local or sandbox space of an account. */
 export const SPACE_ROLES = ["regular", "local", "sandbox"] as const;
@@ -118,12 +108,6 @@ export const space = defineObject(
             title: field
                 .string(schema.string().min(1).max(TITLE_LENGTH))
                 .labeled(t.context("label")`title`),
-            /** The least risk a resource plan waits for approval at. */
-            approval: field
-                .enum(APPROVALS)
-                .default("destructive")
-                .labeled(t.context("label")`approval`)
-                .described(t`These changes and riskier ones need approval.`),
             /** The packages the space installs at its creation, Home among them. */
             installations: field.json(Installations),
             /** Where the space's apps and data run. */
@@ -253,7 +237,7 @@ export const space = defineObject(
         }),
         update: method.update({
             permission: "manage",
-            fields: ["title", "icon", "color", "approval", "tenancy"],
+            fields: ["title", "icon", "color", "tenancy"],
         }),
 
         /** Move a space to another address within its account. */

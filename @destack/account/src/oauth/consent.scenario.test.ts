@@ -254,12 +254,7 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
     const sessionId = present(signedIn, "the owner's session").id;
 
     // ask for reading clients within a scope, as a delegate's grant detail
-    const description = {
-        package: accountPackage.id,
-        id: "permission.client.read",
-        source: "See devices",
-        values: {},
-    };
+    const access = { title: "See devices", actions: [], asks: [], limits: [] };
     const requested = (
         delegate: typeof notes,
         scope: string,
@@ -271,9 +266,7 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
         package: "@example/app",
         packageId: accountPackage.id,
         space: `@${owner.handle}`,
-        permissions: [
-            { entry: { permission: client.permission("read"), scope }, within, description },
-        ],
+        permissions: [{ entry: { permission: client.permission("read"), scope }, within, access }],
     });
     const asDelegate = (
         [delegate, spaceId]: readonly [typeof notes, Identifier<"space">],
@@ -373,19 +366,14 @@ test("act for a person on the account of its space alone", async () => {
         .where(eq(session.table.userId, owner.id));
     const credential = present(signedIn, "the owner's session").id;
     const exchange = async (entries: readonly GrantPermission[]) => {
-        const description = {
-            package: accountPackage.id,
-            id: "permission.object",
-            source: "Use one object",
-            values: {},
-        };
+        const access = { title: "Use one object", actions: [], asks: [], limits: [] };
         const requested: ConsentRequest = {
             type: GRANT_DETAIL,
             delegate,
             package: "@example/app",
             packageId: accountPackage.id,
             space: "@example",
-            permissions: entries.map((entry) => ({ entry, within: "account", description })),
+            permissions: entries.map((entry) => ({ entry, within: "account", access })),
         };
 
         return await fixture
@@ -431,12 +419,7 @@ test("act as Home without a question in the person's own account alone", async (
             spaceId,
             Identifier.create("installation", fixture.environment),
         );
-        const description = {
-            package: accountPackage.id,
-            id: "permission.wildcard",
-            source: "Act as you",
-            values: {},
-        };
+        const access = { title: "Act as you", actions: [], asks: [], limits: [] };
         const requested: ConsentRequest = {
             type: GRANT_DETAIL,
             delegate,
@@ -447,7 +430,7 @@ test("act as Home without a question in the person's own account alone", async (
             permissions: [person.id, person.home, person.account].map((scope) => ({
                 entry: { permission: "*", scope },
                 within: "home",
-                description,
+                access,
             })),
         };
         const outcome = await refusal(
@@ -502,12 +485,7 @@ test("refuse a delegate to ask for its person", async () => {
             {
                 entry,
                 within: "universe",
-                description: {
-                    package: accountPackage.id,
-                    id: "permission.user.read",
-                    source: "See your name",
-                    values: {},
-                },
+                access: { title: "See your name", actions: [], asks: [], limits: [] },
             },
         ],
     });
@@ -605,12 +583,7 @@ test("act with the person's email through an installation", async () => {
                 {
                     entry: { permission: client.permission("read"), scope: shared.spaceId },
                     within: "space",
-                    description: {
-                        package: accountPackage.id,
-                        id: "permission.client.read",
-                        source: "permission.client.read",
-                        values: {},
-                    },
+                    access: { title: "permission.client.read", actions: [], asks: [], limits: [] },
                 },
             ],
         },
@@ -655,7 +628,7 @@ test("merge a later grant into the live one, keeping its id", async () => {
                     {
                         entry: { permission, scope: shared.spaceId },
                         within: "space",
-                        description: { package: accountPackage.id, id, source: id, values: {} },
+                        access: { title: id, actions: [], asks: [], limits: [] },
                     },
                 ],
             },

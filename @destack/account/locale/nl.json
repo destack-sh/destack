@@ -335,12 +335,6 @@
             "locations": ["src/setting/space.ts"],
             "translation": "Typ work in plaats van work--example."
         },
-        "2acnya6lfrlbk": {
-            "source": "Breaking changes",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Incompatibele wijzigingen"
-        },
         "2aepe6tkxu9bo": {
             "source": "Roles",
             "context": "title",
@@ -351,12 +345,6 @@
             "source": "{$objects} verified",
             "locations": ["src/object/domain.ts"],
             "translation": "{$objects} geverifieerd"
-        },
-        "2aomy95fgq8d1": {
-            "source": "Every change",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Elke wijziging"
         },
         "2ccmx13wun5ip": {
             "source": "Drain",
@@ -556,6 +544,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Controleer je naam, handle en regio."
         },
+        "31e0nyvskrusq": {
+            "source": "Members, spaces, apps and billing",
+            "context": "option",
+            "locations": ["src/object/account.ts"],
+            "translation": "Leden, ruimtes, apps en facturering"
+        },
         "31q4bmuuddzy2": {
             "source": "Allow email",
             "context": "action",
@@ -609,12 +603,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Te veel pogingen. Stuur een nieuwe code."
         },
-        "381nwpoyp0by8": {
-            "source": "Changes to access",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Wijzigingen in de toegang"
-        },
         "38lbrnuz861ja": {
             "source": "Could not verify {$objects}",
             "locations": ["src/object/domain.ts"],
@@ -645,12 +633,6 @@
             "context": "label",
             "locations": ["src/object/account.ts"],
             "translation": "handle"
-        },
-        "3cr200xwdixsf": {
-            "source": "Changes that delete data",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Wijzigingen die gegevens verwijderen"
         },
         "3d9cbimwcfv1p": {
             "source": "This space’s computer is off or offline.",
@@ -725,11 +707,6 @@
             ],
             "locations": ["src/object/machine.ts"],
             "translation": ".input {$count :number} .match $count one {{machine}} * {{machines}}"
-        },
-        "3qsmiqh524u7v": {
-            "source": "These changes and riskier ones need approval.",
-            "locations": ["src/object/space.ts"],
-            "translation": "Deze en riskantere wijzigingen hebben goedkeuring nodig."
         },
         "3rdrnbyh2nu2e": {
             "source": "Last changes",
@@ -824,12 +801,6 @@
             "locations": ["src/object/agent.ts"],
             "translation": "Nieuwe agent"
         },
-        "hz72i4ii2sv0": {
-            "source": "Changes that can fail",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Wijzigingen die kunnen mislukken"
-        },
         "jrqumj4jguui": {
             "source": "Active account",
             "context": "title",
@@ -886,12 +857,6 @@
             "locations": ["src/object/endpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoints}}"
         },
-        "qvemiki3ksk": {
-            "source": "approval",
-            "context": "label",
-            "locations": ["src/object/space.ts"],
-            "translation": "goedkeuring"
-        },
         "s5imdlqjwcgw": {
             "source": "This handle is taken. Choose another.",
             "locations": ["src/error/error.ts"],
@@ -916,12 +881,6 @@
             ],
             "locations": ["src/object/hostname.ts"],
             "translation": ".input {$count :number} .match $count one {{hostnaam}} * {{hostnamen}}"
-        },
-        "uqaxu1k93yih": {
-            "source": "Manage everything in the account: members, spaces, apps and billing",
-            "context": "option",
-            "locations": ["src/object/account.ts"],
-            "translation": "Alles in het account beheren: leden, ruimtes, apps en facturering"
         },
         "v2w60ogtlb6b": {
             "source": "role",

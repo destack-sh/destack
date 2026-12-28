@@ -16,13 +16,13 @@ export const profileGroup = defineSettingGroup({
     fields: ["locale", "timeZone"],
 });
 
-/** The space's picture and title, and when its changes wait for approval. */
+/** The space's picture and title. */
 export const spaceGroup = defineSettingGroup({
     name: "space",
     title: t.context("title")`General`,
     page: "space",
     of: space,
-    fields: ["approval"],
+    fields: [],
 });
 
 /** The roles of a space. */

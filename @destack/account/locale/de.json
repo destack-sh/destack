@@ -335,12 +335,6 @@
             "locations": ["src/setting/space.ts"],
             "translation": "Gib work statt work--example ein."
         },
-        "2acnya6lfrlbk": {
-            "source": "Breaking changes",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Inkompatible Änderungen"
-        },
         "2aepe6tkxu9bo": {
             "source": "Roles",
             "context": "title",
@@ -351,12 +345,6 @@
             "source": "{$objects} verified",
             "locations": ["src/object/domain.ts"],
             "translation": "{$objects} bestätigt"
-        },
-        "2aomy95fgq8d1": {
-            "source": "Every change",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Jede Änderung"
         },
         "2ccmx13wun5ip": {
             "source": "Drain",
@@ -556,6 +544,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Prüfe deinen Namen, Handle und deine Region."
         },
+        "31e0nyvskrusq": {
+            "source": "Members, spaces, apps and billing",
+            "context": "option",
+            "locations": ["src/object/account.ts"],
+            "translation": "Mitglieder, Spaces, Apps und Abrechnung"
+        },
         "31q4bmuuddzy2": {
             "source": "Allow email",
             "context": "action",
@@ -609,12 +603,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Zu viele Versuche. Sende einen neuen Code."
         },
-        "381nwpoyp0by8": {
-            "source": "Changes to access",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Änderungen am Zugriff"
-        },
         "38lbrnuz861ja": {
             "source": "Could not verify {$objects}",
             "locations": ["src/object/domain.ts"],
@@ -645,12 +633,6 @@
             "context": "label",
             "locations": ["src/object/account.ts"],
             "translation": "Kennung"
-        },
-        "3cr200xwdixsf": {
-            "source": "Changes that delete data",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Änderungen, die Daten löschen"
         },
         "3d9cbimwcfv1p": {
             "source": "This space’s computer is off or offline.",
@@ -725,11 +707,6 @@
             ],
             "locations": ["src/object/machine.ts"],
             "translation": ".input {$count :number} .match $count one {{Maschine}} * {{Maschinen}}"
-        },
-        "3qsmiqh524u7v": {
-            "source": "These changes and riskier ones need approval.",
-            "locations": ["src/object/space.ts"],
-            "translation": "Diese und riskantere Änderungen brauchen eine Freigabe."
         },
         "3rdrnbyh2nu2e": {
             "source": "Last changes",
@@ -824,12 +801,6 @@
             "locations": ["src/object/agent.ts"],
             "translation": "Neuer Agent"
         },
-        "hz72i4ii2sv0": {
-            "source": "Changes that can fail",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Änderungen, die fehlschlagen können"
-        },
         "jrqumj4jguui": {
             "source": "Active account",
             "context": "title",
@@ -886,12 +857,6 @@
             "locations": ["src/object/endpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{Endpunkt}} * {{Endpunkte}}"
         },
-        "qvemiki3ksk": {
-            "source": "approval",
-            "context": "label",
-            "locations": ["src/object/space.ts"],
-            "translation": "Freigabe"
-        },
         "s5imdlqjwcgw": {
             "source": "This handle is taken. Choose another.",
             "locations": ["src/error/error.ts"],
@@ -916,12 +881,6 @@
             ],
             "locations": ["src/object/hostname.ts"],
             "translation": ".input {$count :number} .match $count one {{Hostname}} * {{Hostnamen}}"
-        },
-        "uqaxu1k93yih": {
-            "source": "Manage everything in the account: members, spaces, apps and billing",
-            "context": "option",
-            "locations": ["src/object/account.ts"],
-            "translation": "Alles im Konto verwalten: Mitglieder, Spaces, Apps und Abrechnung"
         },
         "v2w60ogtlb6b": {
             "source": "role",

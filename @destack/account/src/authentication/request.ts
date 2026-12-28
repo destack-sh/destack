@@ -20,10 +20,10 @@ import {
     ApprovalReview,
     grant,
     invitation,
-    ObjectDescription,
     type ObjectType,
     relationship,
-    StepText,
+    AccessPresentation,
+    Deletion,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import type { Snapshot, Transaction } from "@destack/db/database";
@@ -64,8 +64,8 @@ export const PermissionPrompt = schema.object({
     entry: GrantPermission.schema,
     /** Where it applies: the space, the person's home, their account, or everywhere. */
     within: PermissionScope,
-    /** What the permission lets the client do, as its declaring package describes it. */
-    description: Message,
+    /** What it lets the client do. */
+    access: AccessPresentation,
 });
 /** A permission a client asks a person for. */
 export type PermissionPrompt = schema.Infer<typeof PermissionPrompt>;
@@ -270,7 +270,7 @@ export const ConsentRequest = Object.assign(consentRequest, {
             .map(({ entry }) => ({
                 entry,
                 within: scopeOf(entry, request.delegate, person),
-                description: describe(entry.permission, find),
+                access: AccessPresentation.of(entry, find),
             }));
 
         return { ...request, permissions };
@@ -370,28 +370,6 @@ function isOnSpace(
         ConsentRequest.onSpace({ scope: account, id: spaceId }).some(
             (each) => canonicalize(each) === canonicalize(entry),
         )
-    );
-}
-
-/** Describe a permission as its type does, one of an unknown type by its name. */
-function describe(
-    permission: GrantPermission["permission"],
-    find: (reference: ObjectTypeReference) => ObjectType | undefined,
-): Message {
-    // write its name for an unknown type
-    const name = GrantPermission.name(permission);
-
-    return (
-        ObjectDescription.explain(permission, (reference) => {
-            const type = find(reference);
-
-            return type === undefined ? undefined : ObjectDescription.of(type);
-        }) ?? {
-            package: setting.package.id,
-            id: `permission.${name}`,
-            source: name,
-            values: {},
-        }
     );
 }
 
@@ -498,16 +476,8 @@ export type ApprovalRequest = schema.Infer<typeof ApprovalRequest>;
 export const ApprovalRequestReview = schema.object({
     /** What it asks, as its space words it. */
     review: ApprovalReview,
-    /** What the plan it asks for lets the application do, none for another approval. */
-    requests: schema.array(StepText),
-    /** What the plan deletes for good. */
-    deletions: schema.array(StepText),
-    /** The plan's other steps, as the database words them. */
-    steps: schema.array(schema.string()),
-    /** The version it asks to run, absent for another approval or a build. */
-    version: schema.string().exactOptional(),
-    /** The version that serves now, absent before one does. */
-    current: schema.string().exactOptional(),
+    /** What the plan deletes for good, empty for another approval. */
+    deletions: schema.array(Deletion),
     /** Where the browser goes back to. */
     location: schema.string(),
 });
