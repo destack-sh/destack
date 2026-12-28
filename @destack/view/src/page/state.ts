@@ -25,6 +25,9 @@ import { type ActionRegistry, useActions } from "./action.ts";
 import { useEnvironment } from "./context.ts";
 import { useLocale } from "./locale.ts";
 
+/** Compute a value only while something reads it. */
+const LAZY = { lazy: true } as const;
+
 /** An action, and where it runs. */
 export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
     /** The action. */
@@ -113,7 +116,7 @@ export function useAction<Inputs extends ActionInputs>(
         const own = place();
 
         return own !== undefined && isEnabled() ? actions.isOn(own.action, own.element) : undefined;
-    });
+    }, LAZY);
 
     // read the one input left
     const input = createMemo<ActionInput | undefined>(() => {
@@ -122,7 +125,7 @@ export function useAction<Inputs extends ActionInputs>(
         return own !== undefined && isEnabled()
             ? actions.single(own.action, own.element, own.given)
             : undefined;
-    });
+    }, LAZY);
     const isListed = createMemo(() => {
         const own = place();
         const asked = input();
@@ -132,17 +135,15 @@ export function useAction<Inputs extends ActionInputs>(
             asked !== undefined &&
             actions.isListed(own.action, asked, own.element)
         );
-    });
+    }, LAZY);
 
     // follow the input's values, and list its choices where it has a list
     const followed = () => {
-        // follow none without an input
+        // follow none unless asked to, and none without an input
         const own = place();
-        const asked = input();
+        const asked = own === undefined || own.isFollowed === false ? undefined : input();
 
-        return own === undefined || asked === undefined || own.isFollowed === false
-            ? undefined
-            : { ...own, input: asked };
+        return own === undefined || asked === undefined ? undefined : { ...own, input: asked };
     };
 
     // list the choices the place's text finds
@@ -226,14 +227,20 @@ export function useAction<Inputs extends ActionInputs>(
     // title each current value
     const titles = createMemo(
         (): readonly Choice[] | Promise<readonly Choice[]> => {
+            // title none without a value
+            const own = place();
+            const listed = values();
+            if (own === undefined || listed.length === 0) {
+                return [];
+            }
+
             // drop an unset value unless the input lists one, such as no priority
             const asked = input();
             const isNoneListed =
                 asked?.type.kind === "choice" &&
                 asked.type.choices.some((choice) => choice.value === null);
-            const set = values().filter((value) => value !== null || isNoneListed);
-            const own = place();
-            if (own === undefined || asked === undefined || set.length === 0) {
+            const set = listed.filter((value) => value !== null || isNoneListed);
+            if (asked === undefined || set.length === 0) {
                 return [];
             }
 
