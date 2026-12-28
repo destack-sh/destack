@@ -1389,7 +1389,7 @@ export class LocalUniverse {
                 providers: deployment.providers(
                     (id) => environment.process.variables[Deployment.providerSecret(id)],
                 ),
-                mailCode: (code) => emails.signIn(code),
+                mail: emails,
                 directory: join(this.directory, "universe"),
                 report: (error) => Computer.capture(environment.telemetry, "universe", error),
                 distribution: DistributionManifest.releases(manifest, target),

@@ -1,4 +1,4 @@
-import type { SignInCode } from "@destack/account/better-auth";
+import type { SignInCode } from "@destack/account/authentication";
 import { argument, t } from "@destack/locale";
 import { Email, EmailCode, EmailLink, EmailText, EmailTitle } from "@destack/ui/email";
 import { useLocale } from "@destack/view/locale";

@@ -7,20 +7,62 @@
             "locations": ["src/email/sign-in.tsx"],
             "translation": "{$code} est ton code pour Destack"
         },
+        "1g1t6sjelbt97": {
+            "source": "Passkey added",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Clé d’accès ajoutée"
+        },
         "1h6zik1opl06s": {
             "source": "Not you? Ignore this email.",
             "locations": ["src/email/sign-in.tsx"],
             "translation": "Ce n’était pas toi ? Ignore cet e-mail."
+        },
+        "1x2nukw61920m": {
+            "source": "Recovery code used",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Code de récupération utilisé"
         },
         "20bihy8rdfvrm": {
             "source": "The code works for 5 minutes.",
             "locations": ["src/email/sign-in.tsx"],
             "translation": "Le code est valable 5 minutes."
         },
+        "2bvzpnuyvnzvo": {
+            "source": "Not you?",
+            "context": "label",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Ce n’était pas toi ?"
+        },
+        "2dq5mczr90fd1": {
+            "source": "Authenticator app removed",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Application d’authentification supprimée"
+        },
+        "2yuuybgb3iqid": {
+            "source": "Passkey removed",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Clé d’accès supprimée"
+        },
         "3iobbo4chauu8": {
             "source": "Sign in on this device",
             "locations": ["src/email/sign-in.tsx"],
             "translation": "Se connecter sur cet appareil"
+        },
+        "3jgmgrgw76qaz": {
+            "source": "Authenticator app added",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Application d’authentification ajoutée"
+        },
+        "mnmhjxwj7dco": {
+            "source": "New recovery codes",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Nouveaux codes de récupération"
         },
         "xfws54cv1ib7": {
             "source": "Sign in to Destack",
