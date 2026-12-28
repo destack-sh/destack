@@ -1082,10 +1082,15 @@ function ActionConfirmMedia(properties: {
         return rest;
     };
 
+    // show no plate for a type without icons
+    const isShown = () => plain()?.icon !== undefined || plain()?.isPortrait === true;
+
     return (
-        <AlertDialogMedia color={appearance()?.color}>
-            <ObjectIcon reference={properties.object} appearance={plain()} />
-        </AlertDialogMedia>
+        <Show when={isShown()}>
+            <AlertDialogMedia color={appearance()?.color}>
+                <ObjectIcon reference={properties.object} appearance={plain()} />
+            </AlertDialogMedia>
+        </Show>
     );
 }
 
