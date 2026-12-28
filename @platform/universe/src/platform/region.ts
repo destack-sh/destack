@@ -1,5 +1,4 @@
 import type { RegionCode } from "@destack/account/object";
-import type { Jurisdiction } from "@destack/db/cloudflare";
 import { type Identifier, schema } from "@destack/schema";
 
 /** A region Destack serves. */
@@ -8,11 +7,9 @@ export interface PlatformRegion {
     readonly code: RegionCode;
     /** The display name. */
     readonly name: string;
-    /** The jurisdiction keeping its objects and files. */
-    readonly jurisdiction: Jurisdiction;
     /** The countries whose people are offered it first when signing up, ISO 3166-1 alpha-2. */
     readonly countries: readonly string[];
-    /** The Durable Object location hint near its data, such as weur. */
+    /** The region location near its data, such as eu-central-1. */
     readonly location: string;
     /** The managed machine serving it: its identifier and its name. */
     readonly machine: {
@@ -26,7 +23,6 @@ export const REGIONS: readonly PlatformRegion[] = [
     {
         code: "eu",
         name: "European Union",
-        jurisdiction: "eu",
         // the European Union and the European Economic Area, with Switzerland and the United Kingdom
         countries: [
             "AT",
@@ -62,7 +58,7 @@ export const REGIONS: readonly PlatformRegion[] = [
             "SI",
             "SK",
         ],
-        location: "weur",
+        location: "eu-central-1",
         machine: {
             id: schema.identifier("machine").parse("machine-01a11e60-7834-77f0-ad65-3470b05f0b39"),
             name: "eu-central",
@@ -71,9 +67,8 @@ export const REGIONS: readonly PlatformRegion[] = [
     {
         code: "us",
         name: "United States",
-        jurisdiction: "us",
         countries: ["US"],
-        location: "enam",
+        location: "us-east-1",
         machine: {
             id: schema.identifier("machine").parse("machine-01a11e60-7834-77f0-ad65-3a267795a630"),
             name: "us-east",

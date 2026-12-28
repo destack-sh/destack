@@ -3,7 +3,6 @@ import { CompilerPool, BuildLinker, Workspace } from "@destack/build";
 import { Toolchain } from "@destack/package/toolchain";
 import type { Environment, HostCapability } from "@destack/environment";
 import { StaticExport } from "@destack/machine";
-import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
 import { type Digest, found, present } from "@destack/schema";
 import { PlatformBuild } from "@platform/distribution";
 import { ACCOUNT_ID, CloudflareCredentials } from "../cloudflare/credential.ts";
@@ -87,7 +86,7 @@ async function writeSite(environment: Environment<HostCapability>): Promise<stri
     const configuration = {
         name: WORKER,
         account_id: ACCOUNT_ID,
-        compatibility_date: WORKERD_COMPATIBILITY_DATE,
+        compatibility_date: "2026-07-30",
         assets: {
             directory: "public",
             html_handling: "auto-trailing-slash",

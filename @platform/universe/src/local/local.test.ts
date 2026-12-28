@@ -13,12 +13,12 @@ test("take one port block per local universe on this computer", async () => {
     const home = await world.files.makeTemporaryDirectory("universes-");
     const environment = { ...world, host: { ...world.host, home } };
 
-    // open a named universe, the default ones of each runtime, then the named one again
+    // open a named universe, the default one, another named one, then the first named one again
     const opened = [];
     for (const arguments_ of [
         ["--universe", "hot"],
         [],
-        ["--runtime", "workerd"],
+        ["--universe", "cold"],
         ["--universe", "hot"],
     ]) {
         const universe = await LocalUniverse.of(arguments_, environment);

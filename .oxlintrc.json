@@ -217,10 +217,7 @@
             "rules": { "destack/no-ambient-effect": "off" }
         },
         {
-            "files": [
-                "@destack/environment/src/workerd/environment.ts",
-                "@destack/environment/src/telemetry/line.ts"
-            ],
+            "files": ["@destack/environment/src/telemetry/line.ts"],
             "rules": { "eslint/no-console": "off" }
         },
         {
@@ -233,10 +230,6 @@
         {
             "files": ["@destack/identity/src/bun/keychain.ts"],
             "rules": { "destack/no-ambient-effect": "off" }
-        },
-        {
-            "files": ["@destack/machine/src/cloudflare/runtime/instance.ts"],
-            "rules": { "destack/prevent-abbreviations": "off" }
         },
         {
             "files": ["@destack/object/src/object/object.ts"],
@@ -364,7 +357,7 @@
                 {
                     "directory": "@destack/bucket",
                     "name": "@destack/bucket",
-                    "description": "Store files in buckets on local disk, Cloudflare R2 or any S3 endpoint."
+                    "description": "Store files in buckets on local disk or any S3 endpoint."
                 },
                 {
                     "directory": "@destack/build",
@@ -439,7 +432,7 @@
                 {
                     "directory": "@destack/git",
                     "name": "@destack/git",
-                    "description": "Declare Git storage in Destack and store its repositories locally or in Cloudflare Artifacts."
+                    "description": "Declare Git storage in Destack and store its repositories locally."
                 },
                 {
                     "directory": "@destack/icon",
@@ -619,7 +612,7 @@
                 {
                     "directory": "@platform/universe",
                     "name": "@platform/universe",
-                    "description": "The universe Destack operates: its organization and regions, deployed on Cloudflare or this computer, and seeded as its operator."
+                    "description": "The universe Destack operates: its organization and regions, deployed on servers or this computer, and seeded as its operator."
                 },
                 {
                     "directory": "@destack/build/tests/fixture/library/source",
@@ -689,17 +682,12 @@
             ],
             "entrypoints": [
                 "@destack/package/src/bun/preload.ts",
-                "@destack/bucket/src/bun/test/open.ts",
+                "@destack/bucket/src/file/test/open.ts",
                 "@destack/bucket/src/s3/test/worker.ts",
-                "@destack/bucket/tests/cloudflare/run.ts",
-                "@destack/bucket/tests/cloudflare/scenario.ts",
-                "@destack/bucket/tests/cloudflare/worker.ts",
                 "@destack/build/src/main.ts",
                 "@destack/check/src/main.ts",
                 "@destack/cli/src/main.ts",
                 "@destack/code/src/grammar/javascript/generate.ts",
-                "@destack/db/src/cloudflare/durable.ts",
-                "@destack/db/src/cloudflare/test/scenario.ts",
                 "@destack/db/src/postgres/test/worker.ts",
                 "@destack/db/src/test/write.ts",
                 "@destack/desktop/src/main.ts",
@@ -708,21 +696,11 @@
                 "@destack/emoji/scripts/emoji.ts",
                 "@destack/icon/src/icon/common.ts",
                 "@destack/icon/src/icon/generate.ts",
-                "@destack/machine/src/cloudflare/worker.ts",
-                "@destack/machine/src/cloudflare/tail.ts",
-                "@destack/machine/src/cloudflare/test/layer.ts",
-                "@destack/machine/src/cloudflare/test/machine.ts",
-                "@destack/machine/src/cloudflare/test/scenario.ts",
-                "@destack/machine/src/cloudflare/runtime/test/partition.ts",
-                "@destack/machine/src/cloudflare/graph.ts",
                 "@destack/machine/src/computer/process/test/ready.ts",
                 "@destack/machine/src/computer/process/test/slow.ts",
                 "@destack/machine/src/computer/process/test/stuck.ts",
                 "@destack/machine/src/computer/process/test/exit.ts",
-                "@destack/object/src/bun/host.ts",
-                "@destack/object/src/cloudflare/host.ts",
-                "@destack/object/src/cloudflare/test/presence.ts",
-                "@destack/object/src/cloudflare/test/trace.ts",
+                "@destack/object/src/workload/host.ts",
                 "@destack/package/src/bun/test/linked.ts",
                 "@destack/sandbox/src/main.ts",
                 "@destack/test/src/bench/main.ts",
@@ -733,8 +711,6 @@
                 "@destack/test/src/setup/abort.ts",
                 "@destack/theme/src/token/generate.ts",
                 "@destack/ui/src/chart/generate.ts",
-                "@destack/universe/src/cloudflare/database.ts",
-                "@destack/universe/src/cloudflare/worker.ts",
                 "@destack/update/src/test/command.ts",
                 "@destack/view/src/build/prerender/program.ts",
                 "@destack/view/src/test/browser.ts",
@@ -746,8 +722,6 @@
                 "@platform/site/build/main.ts",
                 "@platform/site/scripts/generate-pricing.ts",
                 "@platform/universe/src/main.ts",
-                "@platform/universe/src/local/wrangler.ts",
-                "@platform/universe/src/universe/worker.ts",
                 "@destack/view/src/bun/preload.ts"
             ],
             "roles": {

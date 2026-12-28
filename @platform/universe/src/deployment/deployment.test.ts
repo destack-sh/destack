@@ -1,4 +1,3 @@
-import { present } from "@destack/schema";
 import { UniverseDefinition } from "@destack/universe";
 import { expect, test } from "@destack/test";
 
@@ -9,7 +8,6 @@ import { PLATFORM, REGIONS } from "../platform/index.ts";
 import { ProviderId } from "@destack/account/authentication";
 import { Custody, Deployment } from "./index.ts";
 import { LocalPorts } from "../local/ports.ts";
-import { type ScriptTarget, WorkerScript } from "../cloudflare/script.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** List a universe's domains, and the hostnames the platform home's routes serve on. */
@@ -141,20 +139,8 @@ test("charge through Stripe in production alone", () => {
 test("configure social sign-in", async () => {
     // read the applications with every secret, and with none
     const host = testSimulation().environment("deployment");
-    const custody = await Custody.local(
-        REGIONS.map((region) => region.machine.id),
-        host,
-    );
     const production = Deployment.cloudflare("production", host);
     const providers = production.providers((id) => `${id}-secret`);
-    const access = { accessKeyId: "worker", secretAccessKey: "worker-secret" };
-
-    // bind them on the universe's script, and on no machine's
-    const bound = (target: ScriptTarget) =>
-        new WorkerScript(production, target).secrets(custody, access, providers)[
-            "DESTACK_PROVIDERS"
-        ];
-    const region = present(REGIONS[0], "a region");
 
     expect({
         secrets: ["github", "google", "microsoft"].map((id) =>
@@ -162,8 +148,6 @@ test("configure social sign-in", async () => {
         ),
         none: Deployment.local(PORTS, host).providers(() => undefined),
         every: providers,
-        universe: bound({ kind: "universe" }),
-        machine: bound({ kind: "machine", region }) ?? null,
     }).toEqual({
         secrets: ["GH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET", "MICROSOFT_CLIENT_SECRET"],
         none: {},
@@ -179,8 +163,6 @@ test("configure social sign-in", async () => {
                 clientSecret: "microsoft-secret",
             },
         },
-        universe: JSON.stringify(providers),
-        machine: null,
     });
 });
 

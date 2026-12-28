@@ -25,8 +25,6 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "platform publish": Command.load(deployment, "publishPlatform"),
     "platform seed": Command.load(deployment, "seedPlatform"),
 
-    "custody seal": Command.load(deployment, "sealCustody"),
-
     "site export": Command.load(site, "exportSite"),
     "site deploy": Command.load(site, "deploySite"),
 

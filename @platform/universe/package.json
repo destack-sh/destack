@@ -1,7 +1,7 @@
 {
     "name": "@platform/universe",
     "type": "module",
-    "description": "The universe Destack operates: its organization and regions, deployed on Cloudflare or this computer, and seeded as its operator.",
+    "description": "The universe Destack operates: its organization and regions, deployed on servers or this computer, and seeded as its operator.",
     "scripts": {
         "check": "bun run src/main.ts platform validate && bun run src/main.ts platform format-check",
         "fix": "bun run src/main.ts platform format",
@@ -12,12 +12,10 @@
         "local": "bun run src/main.ts local"
     },
     "devDependencies": {
-        "@cloudflare/workers-types": "5.20260917.1",
         "@destack/sandbox": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/test": "workspace:*",
-        "@types/bun": "1.5.0",
-        "miniflare": "4.20260730.0"
+        "@types/bun": "1.5.0"
     },
     "dependencies": {
         "@destack/access": "workspace:*",

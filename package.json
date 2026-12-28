@@ -21,8 +21,7 @@
     },
     "packageManager": "bun@1.5.0",
     "trustedDependencies": [
-        "@parcel/watcher",
-        "workerd"
+        "@parcel/watcher"
     ],
     "engines": {
         "bun": ">=1.5.0",

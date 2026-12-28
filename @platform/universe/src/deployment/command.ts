@@ -4,14 +4,7 @@ import { Bookmark } from "@destack/object/client";
 import { ComputerDevice } from "@destack/machine/device";
 import { MachineHome } from "@destack/machine/home";
 import { Profile } from "@destack/update/release";
-import {
-    CHECKOUT,
-    PlatformBuild,
-    printStatus,
-    readReleaseCommit,
-    releaseVersion,
-} from "@platform/distribution";
-import { Cloudflare } from "../cloudflare/cloudflare.ts";
+import { CHECKOUT, PlatformBuild, readReleaseCommit, releaseVersion } from "@platform/distribution";
 import { ActionsToken } from "../github/oidc.ts";
 import { Deployment } from "./deployment.ts";
 import { Root } from "./root.ts";
@@ -59,20 +52,12 @@ export async function diffPlatform(
     await new Root(arguments_, environment).operate("diff");
 }
 
-/** Apply one root, or deploy a whole environment: its roots in order, then its Workers. */
+/** Apply one deployment root. */
 export async function deployPlatform(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
-    // deploy a whole environment
-    const [name] = arguments_;
-    if (arguments_.length === 1 && name !== undefined && !Root.isShared(name)) {
-        await new Cloudflare(Deployment.cloudflare(name, environment)).deploy();
-    }
-    // apply one root
-    else {
-        await new Root(arguments_, environment).operate("deploy");
-    }
+    await new Root(arguments_, environment).operate("deploy");
 }
 
 /** Publish a deployed universe's releases into the platform accounts' forge, as its workflow. */
@@ -141,21 +126,6 @@ export async function buildPlatform(
         version: releaseVersion(environment),
         mode: "release",
     });
-}
-
-/** Seal the keys a deployed universe's custody record lacks, as the operator does once per key. */
-export async function sealCustody(
-    environment: Environment<HostCapability>,
-    arguments_: readonly string[],
-): Promise<void> {
-    // refuse arguments beyond the universe
-    const [name, ...rest] = arguments_;
-    if (rest.length > 0) {
-        throw new Error(`custody seal takes a universe, then nothing more: '${rest.join(" ")}'`);
-    }
-    await new Cloudflare(Deployment.cloudflare(name, environment)).seal((title, line) =>
-        printStatus(title, line, environment),
-    );
 }
 
 /** Refuse any argument to a command that takes none. */

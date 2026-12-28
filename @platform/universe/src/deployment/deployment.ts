@@ -29,7 +29,6 @@ import { OAUTH_PATH, UNIVERSE_PAGES, UniverseOrigin } from "@destack/account/add
 import { HOME_LOCATION_PATH, ProviderId } from "@destack/account/authentication";
 import type { ProviderClients } from "@destack/account/better-auth";
 import type { PlatformDefinition } from "@destack/account/server";
-import type { Jurisdiction } from "@destack/db/cloudflare";
 import type { Environment, HostCapability } from "@destack/environment";
 import type { LogFormat } from "@destack/environment/line";
 import {
@@ -140,9 +139,7 @@ export class Deployment {
     readonly machines: Readonly<Record<RegionCode, string>>;
     /** Each region's relay origin for machines' tunnels, by region code. */
     readonly relays: Readonly<Record<RegionCode, string>>;
-    /** The jurisdiction keeping each region's objects and files, by region code. */
-    readonly jurisdictions: Readonly<Record<RegionCode, Jurisdiction>>;
-    /** Where the universe's Workers send mail. */
+    /** Where the universe sends mail. */
     readonly mail: MailSender;
     /** The payment provider the platform's home charges through. */
     readonly payments: FinanceProvider;
@@ -162,7 +159,6 @@ export class Deployment {
             | "regions"
             | "machines"
             | "relays"
-            | "jurisdictions"
             | "mail"
             | "payments"
             | "logFormat"
@@ -175,7 +171,6 @@ export class Deployment {
         this.regions = values.regions;
         this.machines = values.machines;
         this.relays = values.relays;
-        this.jurisdictions = values.jurisdictions;
         this.mail = values.mail;
         this.payments = values.payments;
         this.logFormat = values.logFormat;
@@ -193,7 +188,7 @@ export class Deployment {
             throw new Error(`universe '${name}' is not deployed: use '${PRODUCTION}'`);
         }
 
-        // serve at the platform's domains, each region in its own jurisdiction
+        // serve at the platform's domains
         const universe = new UniverseOrigin(PRODUCTION_ORIGIN, PRODUCTION_DOMAINS);
         const { machine } = universe.domains;
 
@@ -208,7 +203,6 @@ export class Deployment {
                 relays: Deployment.#regions(REGIONS, (region) =>
                     universe.url(`relay-${region.code}.${machine}`),
                 ),
-                jurisdictions: Deployment.#regions(REGIONS, (region) => region.jurisdiction),
                 mail: { kind: "ses", region: MAIL_REGION, from: MAIL_FROM },
                 payments: "stripe",
                 logFormat: "json",
@@ -223,7 +217,7 @@ export class Deployment {
         environment: Environment<HostCapability>,
         regions: readonly PlatformRegion[] = REGIONS,
     ): Deployment {
-        // serve on loopback, each relay at its machine's port, no region in a jurisdiction
+        // serve on loopback, each relay at its machine's port
         const port = (region: PlatformRegion) =>
             present(ports.machines[region.code], `the port of ${region.code}`);
 
@@ -244,7 +238,6 @@ export class Deployment {
                     (region) =>
                         `http://relay-${region.code}.${LOCAL_DOMAINS.machine}:${port(region)}`,
                 ),
-                jurisdictions: Deployment.#regions(regions, () => "none"),
                 mail: { kind: "print" },
                 payments: "none",
                 logFormat: "line",
@@ -261,11 +254,6 @@ export class Deployment {
     /** The origin machines open their tunnels at to a region's relay. */
     relayOrigin(region: PlatformRegion): string {
         return present(this.relays[region.code], `the relay of ${region.code}`);
-    }
-
-    /** The jurisdiction keeping a region's objects and files. */
-    jurisdiction(region: PlatformRegion): Jurisdiction {
-        return present(this.jurisdictions[region.code], `the jurisdiction of ${region.code}`);
     }
 
     /** Refuse the issuer of another universe. */

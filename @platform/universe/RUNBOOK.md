@@ -49,7 +49,6 @@ A fresh local universe signs the operator in, accredits the platform's publisher
 | Command                                 | What it does                                                   |
 | --------------------------------------- | -------------------------------------------------------------- |
 | `just local universe`                   | Serve the universe until Ctrl-C.                               |
-| `just local universe --runtime workerd` | Serve it on workerd, as production runs.                       |
 | `just local reset`                      | Drop its database, directory and machine, then serve it fresh. |
 | `just local restart`                    | Restart it on the checkout's code, without publishing.         |
 | `just local publish`                    | Publish the checkout's platform releases to the universe.      |
@@ -63,19 +62,15 @@ Each local universe keeps its own database, directory and block of ports, so sev
 | default             | `destack_local`  | `target/local`  | 4100 universe and eu-central, 4101 this computer, 4102 us-east |
 | `--universe <name>` | `destack_<name>` | `target/<name>` | the next free block: 4110, 4120, …                             |
 
-## Workers
+## Servers
 
-`WorkerScript` deploys the entries: the universe's `@destack/universe/cloudflare/worker`, and per region `@destack/machine/cloudflare/worker` with its Tail Worker `@destack/machine/cloudflare/tail`, which posts each space's traced CPU time and Durable Object fetches to the space's object.
-The universe's Worker and `BunUniverse` are `@destack/universe`'s own hosts; each opens the distribution's releases from its layer, and every other release at its publisher's forge.
-The platform region's machine serves the universe's domain: it hands the universe's paths to the universe, through its binding on Workers and in process on Bun, and serves the rest from the routes of the platform's home, Home's start among them.
+`Universe.open` opens the universe over Postgres, its blobs and its root keys, opening the distribution's releases from its layer and every other release at its publisher's forge.
+The platform region's machine serves the universe's domain: it hands the universe's paths to the universe in process, and serves the rest from the routes of the platform's home, Home's start among them.
 
 ```sh
-# serve the local universe and managed machines as Workers, as production runs them
-just local universe --runtime workerd
 # seal the keys custody/production.json lacks under each root's KMS key, once per key, then commit the record
 bun run --cwd @platform/universe custody seal production
-# apply global, universe, eu and us, and deploy each Worker with the checkout's releases as its
-#  static assets, the record's sealed keys and its KMS access key
+# apply global, universe, eu and us
 bun run --cwd @platform/universe deploy production
 ```
 

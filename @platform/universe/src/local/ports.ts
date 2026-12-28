@@ -15,8 +15,6 @@ export interface LocalPorts {
     readonly machine: number;
     /** Each region's managed machine's port, by region code. */
     readonly machines: Readonly<Record<RegionCode, number>>;
-    /** The port wrangler serves the universe's Worker on under workerd. */
-    readonly worker: number;
     /** The port the local release client's OIDC issuer answers on. */
     readonly publisher: number;
     /** The port of the machine of a packed distribution under check. */
@@ -34,16 +32,15 @@ export const LocalPorts = {
             ...others.map((region, index) => [region.code, universe + 2 + index] as const),
         ]);
 
-        // put the Worker after the regions, then the release client's issuer and the distribution under check
-        const worker = universe + 2 + others.length;
+        // put the release client's issuer and the distribution under check after the regions
+        const next = universe + 2 + others.length;
 
         return {
             universe,
             machine: universe + 1,
             machines,
-            worker,
-            publisher: worker + 1,
-            distribution: worker + 2,
+            publisher: next,
+            distribution: next + 1,
         };
     },
 };

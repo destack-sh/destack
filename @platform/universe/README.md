@@ -1,6 +1,6 @@
 # @platform/universe
 
-The universe Destack operates: its organization and regions, deployed on Cloudflare or this computer, and seeded as its operator.
+The universe Destack operates: its organization and regions, deployed on servers or this computer, and seeded as its operator.
 
 ## Overview
 
@@ -41,16 +41,14 @@ just local universe
 | `reserved`   | platform nouns, staff roles, sign-in words, special-use names and npm scopes |
 | `home`       | the Home every space installs, following its latest release                  |
 
-`REGIONS` lists the jurisdictions people choose for their data, each with one managed machine.
+`REGIONS` lists the regions people choose for their data, each with one managed machine.
 
-| Field          | What it holds                                                  |
-| -------------- | -------------------------------------------------------------- |
-| `code`         | the code people choose, such as `eu`                           |
-| `name`         | the display name                                               |
-| `jurisdiction` | the jurisdiction that keeps its objects and files              |
-| `countries`    | the countries offered it first, in ISO 3166-1 alpha-2 codes    |
-| `location`     | the Durable Object location hint near its data, such as `weur` |
-| `machine`      | the identifier and name of the managed machine serving it      |
+| Field       | What it holds                                               |
+| ----------- | ----------------------------------------------------------- |
+| `code`      | the code people choose, such as `eu`                        |
+| `name`      | the display name                                            |
+| `countries` | the countries offered it first, in ISO 3166-1 alpha-2 codes |
+| `machine`   | the identifier and name of the managed machine serving it   |
 
 ### Seed
 
@@ -94,7 +92,7 @@ bun run custody seal production
 
 ### Local universes
 
-`local` serves a local universe, its managed machines and this computer's machine, on Bun or workerd.
+`local` serves a local universe, its managed machines and this computer's machine on Bun.
 
 ```sh
 just local universe

@@ -51,7 +51,7 @@ How packages are built, tested and published.
 | Package                                  | What it does                                                                                                         | Prior art                      |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | [`@destack/build`](@destack/build)       | Compile Destack packages into one module output per runtime, and store the builds by content.                        | Vite, Rolldown, OCI registries |
-| [`@destack/git`](@destack/git)           | Declare Git storage in Destack and store its repositories locally or in Cloudflare Artifacts.                        | —                              |
+| [`@destack/git`](@destack/git)           | Declare Git storage in Destack and store its repositories locally.                                                   | —                              |
 | [`@destack/registry`](@destack/registry) | Publish and resolve apps, releases and channels, and push builds and Git, through the registry a space installs. | npm registry                   |
 | [`@destack/test`](@destack/test)         | Write and run Destack tests: unit tests on Vitest, simulated worlds, and scenarios played through drivers.           | Vitest, Playwright             |
 | [`@destack/check`](@destack/check)       | Lint, format and check Destack packages and their READMEs with one command.                                          | Oxlint                         |
@@ -88,7 +88,7 @@ Where bytes rest: tables and files.
 | Package                              | What it does                                                               | Prior art         |
 | ------------------------------------ | -------------------------------------------------------------------------- | ----------------- |
 | [`@destack/db`](@destack/db)         | Declare tables, query them on SQLite and PostgreSQL, and log every commit. | Drizzle           |
-| [`@destack/bucket`](@destack/bucket) | Store files in buckets on local disk, Cloudflare R2 or any S3 endpoint.    | Cloudflare R2, S3 |
+| [`@destack/bucket`](@destack/bucket) | Store files in buckets on local disk or any S3 endpoint.                   | S3                |
 
 ## 08 Core
 

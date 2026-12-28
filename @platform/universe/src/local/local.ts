@@ -3,8 +3,6 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Invitation } from "@destack/access";
 import { Directory, IssuerCredential, MachineKey, Session } from "@destack/account/client";
-import { LocalBucket } from "@destack/bucket/bun";
-import { S3Server } from "@destack/bucket/s3";
 import { PostgresPool } from "@destack/db/postgres";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import {
@@ -47,21 +45,12 @@ import { BunDistribution } from "@destack/package/bun";
 import { BuildLayer } from "@destack/package/manifest";
 import { Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
-import { BunUniverse } from "@destack/universe/bun";
+import { Universe } from "@destack/universe";
 import { Profile, Release } from "@destack/update/release";
 import type { PlatformBuild, PlatformBuildOptions } from "@platform/distribution";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
-import { type Supply, WorkerScript, type WranglerConfiguration } from "../cloudflare/script.ts";
 import { Custody } from "../deployment/custody.ts";
 import { Deployment, LOOPBACK } from "../deployment/deployment.ts";
-import {
-    Root,
-    ROOT,
-    type RegionOutputs,
-    type UniverseOutputs,
-    type WorkerOutputs,
-    WRANGLER_VARIABLES,
-} from "../deployment/root.ts";
 import { LocalTransport } from "@destack/email/local";
 import { UniverseMail } from "../email/index.ts";
 import { LocalPublisher } from "./publisher.ts";
@@ -94,7 +83,7 @@ const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
 
 /** The usage of a local universe's flags. */
 export const USAGE =
-    "use local <universe|reset|restart|publish|seed|desktop> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
+    "use local <universe|reset|restart|publish|seed|desktop> [--universe <name>], a name of a-z, 0-9 and _";
 
 /** The default local universe's universe port, followed by its other ports. */
 const UNIVERSE_PORT = 4100;
@@ -120,20 +109,11 @@ export const SUPERVISOR_PID_FILE = "supervisor.pid";
 /** Each local universe's universe port by its stored name, followed by its other services. */
 const Universes = schema.record(schema.string(), schema.number().int().positive());
 
-/** The runtimes of a local universe's managed machines: Bun, or workerd as production. */
-const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
-
-/** Where a local universe's managed machines run. */
-export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
-
-/** The directory of a local universe's run under workerd: its files and storage. */
-const WORKERD_DIRECTORY = "workerd";
-
 /** The directory of the clones of the checkouts' HEADs a fresh universe publishes. */
 const RELEASES_DIRECTORY = "releases";
 
 /** The state directories kept in a seeded snapshot, leaving out throwaway app clones. */
-const SNAPSHOT_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY] as const;
+const SNAPSHOT_DIRECTORIES = ["universe", "machines"] as const;
 
 /** The directories of a local universe's state, removed by a reset. */
 const STATE_DIRECTORIES = [...SNAPSHOT_DIRECTORIES, RELEASES_DIRECTORY] as const;
@@ -227,39 +207,10 @@ const INHERITED = [
     LOG_FORMAT_VARIABLE,
 ] as const;
 
-/** The directory below a local universe's Worker storage where its Workers find each other. */
-const WORKER_REGISTRY = "registry";
-
-/** The identifier a run under workerd binds where a deployment's state has a real one. */
-const PLACEHOLDER_IDENTIFIER = "0".repeat(32);
-
-/** The offset of a script's inspector port from its own port, clear of the loopback ports. */
-const INSPECTOR_OFFSET = 5000;
-
-/** The configuration keys a run under workerd leaves out: routes and tails. */
-const DEPLOYED_KEYS = new Set(["routes", "tail_consumers"]);
-
-/** The password local Hyperdrive requires, ignored by the trusting local server. */
-const HYPERDRIVE_PASSWORD = "local";
-
-/** The prefix of wrangler's own information lines, such as its access log. */
-const WRANGLER_INFO_PREFIX = "[wrangler:info]";
-
-/** The region a run under workerd's files bucket signs for. */
-const PLACEHOLDER_REGION = "local";
-
-/** The access key a local run binds in place of a provisioned one. */
-const PLACEHOLDER_KEY = { accessKeyId: "local", secretAccessKey: "local" };
-
-/** What a local run's roots provision for a Worker, with a local custody envelope of nothing. */
-const PLACEHOLDER_WORKER: WorkerOutputs = { envelope: { kind: "local" }, access: PLACEHOLDER_KEY };
-
 /** A universe on this computer: its state, its loopback ports and its device. */
 export class LocalUniverse {
     /** The universe's name as `--universe` gives it. */
     readonly name: string;
-    /** Where the managed machines run. */
-    readonly runtime: LocalRuntime;
     /** The directory keeping the universe's history and the managed machines' state. */
     readonly directory: string;
     /** The database keeping the account service's tables. */
@@ -275,49 +226,37 @@ export class LocalUniverse {
     /** The universe's telemetry, its records printed as status lines. */
     readonly scope: TelemetryScope;
 
-    /** Lay a local universe out, its workerd state apart from the Bun state of its name. */
-    private constructor(
-        name: string,
-        runtime: LocalRuntime,
-        ports: LocalPorts,
-        environment: Environment<HostCapability>,
-    ) {
-        // keep the default Bun universe's device in its own home directory, any other below its directory
-        const stored = LocalUniverse.#stored(name, runtime);
-        const directory = resolve(CHECKOUT, "target", stored);
+    /** Lay a local universe out on this computer. */
+    private constructor(name: string, ports: LocalPorts, environment: Environment<HostCapability>) {
+        // keep the default universe's device in its own home directory, any other below its directory
+        const directory = resolve(CHECKOUT, "target", name);
         const profile = new Profile("local");
         const origin = `http://${LOCAL_DOMAIN}:${ports.universe}`;
         const user = environment.host.home;
         this.name = name;
-        this.runtime = runtime;
         this.directory = directory;
-        this.database = `destack_${stored}`;
+        this.database = `destack_${name}`;
         this.ports = ports;
         this.home =
-            stored === DEFAULT_NAME
+            name === DEFAULT_NAME
                 ? new MachineHome(profile, origin, user)
                 : new MachineHome(profile, origin, user, resolve(directory, "device"));
 
-        // deploy the platform at the universe's ports, one region on Bun and every region on workerd
-        const regions = runtime === "bun" ? LOCAL_REGIONS : REGIONS;
-        this.deployment = Deployment.local(ports, environment, regions);
+        // deploy the platform at the universe's ports
+        this.deployment = Deployment.local(ports, environment, LOCAL_REGIONS);
         this.environment = environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
 
-    /** Read a local universe from `[--runtime <runtime>] [--universe <name>]`, refusing more. */
+    /** Read a local universe from `[--universe <name>]`, refusing more. */
     static async of(
         arguments_: readonly string[],
         environment: Environment<HostCapability>,
     ): Promise<LocalUniverse> {
-        // read each leading flag and its value, refusing a flag given twice or without a value
+        // read the optional universe flag and its value, refusing a flag given twice or without a value
         const flags = new Map<string, string>();
         let index = 0;
-        for (
-            let flag = arguments_[index];
-            flag === "--runtime" || flag === "--universe";
-            flag = arguments_[index]
-        ) {
+        for (let flag = arguments_[index]; flag === "--universe"; flag = arguments_[index]) {
             const value = arguments_[index + 1];
             if (value === undefined || flags.has(flag)) {
                 throw new Error(USAGE);
@@ -326,25 +265,21 @@ export class LocalUniverse {
             index += 2;
         }
 
-        // refuse a word after the flags, and a runtime or a name outside their sets
-        const runtime = LOCAL_RUNTIMES.find((known) => known === (flags.get("--runtime") ?? "bun"));
+        // refuse a word after the flag, and a name outside the allowed pattern
         const name = flags.get("--universe") ?? DEFAULT_NAME;
-        if (index < arguments_.length || runtime === undefined || !NAME.test(name)) {
+        if (index < arguments_.length || !NAME.test(name)) {
             throw new Error(USAGE);
         }
 
         // lay it out from its universe's port
-        const port = await LocalUniverse.#port(LocalUniverse.#stored(name, runtime), environment);
+        const port = await LocalUniverse.#port(name, environment);
 
-        return new LocalUniverse(name, runtime, LocalPorts.at(port), environment);
+        return new LocalUniverse(name, LocalPorts.at(port), environment);
     }
 
-    /** The flags that select the universe, empty for the default Bun universe. */
+    /** The flags that select the universe, empty for the default universe. */
     get flags(): string {
-        const runtime = this.runtime === "bun" ? "" : ` --runtime ${this.runtime}`;
-        const name = this.name === DEFAULT_NAME ? "" : ` --universe ${this.name}`;
-
-        return `${runtime}${name}`;
+        return this.name === DEFAULT_NAME ? "" : ` --universe ${this.name}`;
     }
 
     /** The directory of the distribution the universe's machines ship. */
@@ -515,7 +450,7 @@ export class LocalUniverse {
         let isFresh = false;
         {
             await using _started = await this.#phase("start", () =>
-                this.#start(definition, custody, mail, signal, build),
+                this.#start(definition, custody, mail, signal),
             );
 
             // set a fresh universe up, then wait until every machine serves
@@ -567,34 +502,24 @@ export class LocalUniverse {
         custody: Custody,
         mail: LocalTransport,
         signal: AbortSignal,
-        build?: PlatformBuild,
     ): Promise<AsyncDisposableStack> {
-        // hold started resources so a partial failure disposes every other one
+        // start the universe and local machine together so the machine boots while the universe binds
         await using stack = new AsyncDisposableStack();
+        const results = await Promise.allSettled([
+            this.#startBun(definition, custody, mail),
+            this.#startMachine(signal),
+        ]);
 
-        // start the Bun universe and local machine together so the machine boots while the universe binds
-        if (this.runtime === "bun") {
-            const results = await Promise.allSettled([
-                this.#startBun(definition, custody, mail),
-                this.#startMachine(signal),
-            ]);
-
-            // register every started resource before rethrowing any failure
-            for (const result of results) {
-                if (result.status === "fulfilled") {
-                    stack.use(result.value);
-                }
-            }
-            for (const result of results) {
-                if (result.status === "rejected") {
-                    throw result.reason;
-                }
+        // register every started resource before rethrowing any failure
+        for (const result of results) {
+            if (result.status === "fulfilled") {
+                stack.use(result.value);
             }
         }
-        // start the workerd universe first, then this computer's machine
-        else {
-            stack.use(await this.#startWorkerd(definition, custody, mail, build));
-            stack.use(await this.#startMachine(signal));
+        for (const result of results) {
+            if (result.status === "rejected") {
+                throw result.reason;
+            }
         }
 
         return stack.move();
@@ -791,11 +716,9 @@ export class LocalUniverse {
         return this.deployment.regions.map((region) => this.deployment.machineOrigin(region));
     }
 
-    /** Describe how this universe builds the platform: browser on Bun, all runtimes on workerd. */
+    /** Describe how this universe builds the platform: browser bundles on Bun. */
     #buildOptions(version: string): Extract<PlatformBuildOptions, { readonly mode: "release" }> {
-        return this.runtime === "bun"
-            ? { version, mode: "release", runtimes: ["browser"] }
-            : { version, mode: "release" };
+        return { version, mode: "release", runtimes: ["browser"] };
     }
 
     /** Read the origin of this computer's machine. */
@@ -842,13 +765,6 @@ export class LocalUniverse {
             }
         }
         this.scope.log.info("platform.universe.restarted", { "file.path": this.distribution });
-    }
-
-    /** Read the version all the distribution's releases share. */
-    async #version(): Promise<string> {
-        const { releases } = await BunDistribution.read(this.distribution, this.environment.files);
-
-        return present(releases[0], "the distribution's first release").package.version;
     }
 
     /** Read the distribution's manifest as written. */
@@ -903,7 +819,7 @@ export class LocalUniverse {
         const { files } = this.environment;
         const refusals = new Map<string, string>();
         for (const region of this.deployment.regions) {
-            // read the spaces the region's machine stores, none on workerd
+            // read the spaces the region's machine stores
             const directory = join(this.directory, "machines", region.code, "spaces");
             const entries = (await files.exists(directory))
                 ? await files.readDirectory(directory)
@@ -1464,7 +1380,7 @@ export class LocalUniverse {
 
         // start the universe
         const universe = stack.use(
-            await BunUniverse.start({
+            await Universe.open({
                 environment,
                 definition,
                 origin: deployment.universe,
@@ -1592,206 +1508,6 @@ export class LocalUniverse {
         return started;
     }
 
-    /** Start the universe and managed machines as Workers under workerd, like production. */
-    async #startWorkerd(
-        definition: UniverseDefinition,
-        custody: Custody,
-        mail: LocalTransport,
-        existing?: PlatformBuild,
-    ): Promise<AsyncDisposableStack> {
-        // reuse the given build, else build the checkout at the versions of the distribution
-        const { deployment, environment } = this;
-        await using owned = new AsyncDisposableStack();
-        let build: PlatformBuild;
-        if (existing !== undefined) {
-            build = existing;
-        } else {
-            const { PlatformBuild } = await import("@platform/distribution");
-            build = owned.use(
-                await PlatformBuild.build(CHECKOUT, environment, {
-                    ...this.#buildOptions(await this.#version()),
-                    latest: await this.#shipped(),
-                }),
-            );
-        }
-
-        // serve the universe's files from a local bucket over S3
-        await using stack = new AsyncDisposableStack();
-        const directory = join(this.directory, WORKERD_DIRECTORY);
-        const files = stack.use(
-            await LocalBucket.open(join(directory, "files"), "universe", environment),
-        );
-        const bucket = `destack-${deployment.name}-files-universe`;
-        const s3 = new S3Server({
-            region: PLACEHOLDER_REGION,
-            credentials: async (id) =>
-                id === PLACEHOLDER_KEY.accessKeyId ? PLACEHOLDER_KEY : undefined,
-            open: async (name) => (name === bucket ? files : undefined),
-            environment,
-        });
-        const listener = environment.server.http({
-            hostname: LOOPBACK,
-            port: 0,
-            fetch: (request) => s3.fetch(request),
-        });
-        stack.defer(() => listener.stop(true));
-
-        // configure the scripts over placeholder outputs, without the tails
-        const releases = await build.writeAssets(join(directory, "assets"));
-        const universe: UniverseOutputs = {
-            account: PLACEHOLDER_IDENTIFIER,
-            server: {
-                host: LOOPBACK,
-                user: PLACEHOLDER_IDENTIFIER,
-                password: PLACEHOLDER_IDENTIFIER,
-                authority: PLACEHOLDER_IDENTIFIER,
-            },
-            maintenance: PLACEHOLDER_IDENTIFIER,
-            files: { endpoint: listener.url, bucket, region: PLACEHOLDER_REGION },
-            ...PLACEHOLDER_WORKER,
-        };
-        const region = (served: PlatformRegion): RegionOutputs => ({
-            account: PLACEHOLDER_IDENTIFIER,
-            bucket: `destack-${deployment.name}-${served.code}`,
-            host: new URL(deployment.machineOrigin(served)).host,
-            ...PLACEHOLDER_WORKER,
-        });
-        const scripts = WorkerScript.all(deployment).filter(
-            (script) => script.target.kind !== "tail",
-        );
-        const supply = await WorkerScript.supply(build, definition);
-
-        // start every script at once, the universe reached through the platform region's machine
-        await Promise.all(
-            scripts.map((script) =>
-                this.#startWorker(
-                    script,
-                    script.configure(universe, PLACEHOLDER_IDENTIFIER, region, releases),
-                    supply,
-                    custody,
-                    mail,
-                    stack,
-                ),
-            ),
-        );
-
-        return stack.move();
-    }
-
-    /** Start a script's local workerd and wait until it answers, recording its start. */
-    async #startWorker(
-        script: WorkerScript,
-        configuration: WranglerConfiguration,
-        supply: Supply,
-        custody: Custody,
-        mail: LocalTransport,
-        stack: AsyncDisposableStack,
-    ): Promise<void> {
-        // start it in a span
-        const { deployment, environment } = this;
-        const storage = join(this.directory, WORKERD_DIRECTORY, "storage");
-        await this.scope.span(
-            "platform.worker.start",
-            { "platform.worker.name": script.service, "url.full": script.origin },
-            async () => {
-                // write the configuration without what only a deployment binds, and placeholder secrets beside it
-                const local = Object.fromEntries(
-                    Object.entries(configuration).filter(([key]) => !DEPLOYED_KEYS.has(key)),
-                );
-
-                // log at this process's level
-                const level = environment.process.variables[LOG_LEVEL_VARIABLE];
-                const vars = schema.record(schema.string(), schema.unknown()).parse(local["vars"]);
-                const leveled =
-                    level === undefined
-                        ? local
-                        : { ...local, vars: { ...vars, [LOG_LEVEL_VARIABLE]: level } };
-                const path = await script.write(leveled, supply);
-                const placeholders = deployment.providers(() => PLACEHOLDER_KEY.secretAccessKey);
-                const secrets = script.secrets(custody, PLACEHOLDER_KEY, placeholders);
-                const variables = Object.entries(secrets).map(
-                    ([name, value]) => `${name}=${value}\n`,
-                );
-                await environment.files.writeTextFile(
-                    resolve(path, "..", ".dev.vars"),
-                    variables.join(""),
-                    { mode: 0o600 },
-                );
-
-                // connect local Hyperdrive to the universe's database, with the password it requires
-                const hyperdrive = new URL(`${SERVER}/${this.database}`);
-                hyperdrive.password ||= HYPERDRIVE_PASSWORD;
-
-                // start local workerd through wrangler, the universe's on its own port, waiting until it serves or exits
-                const port =
-                    script.target.kind === "universe"
-                        ? this.ports.worker
-                        : Number(new URL(script.origin).port);
-                const child = stack.use(
-                    LocalProcess.start(
-                        script.service,
-                        {
-                            command: [
-                                "node",
-                                resolve(ROOT, "src/local/wrangler.ts"),
-                                // keep each Worker's storage in the state between runs, apart from its rebuilt bundle
-                                "--persist-to",
-                                join(storage, script.service),
-                                "--config",
-                                path,
-                                // register the universe's Workers with each other alone, apart from any other universe on this computer
-                                "--registry",
-                                join(storage, WORKER_REGISTRY),
-                                "--ip",
-                                LOOPBACK,
-                                "--port",
-                                String(port),
-                                "--inspector-port",
-                                String(port + INSPECTOR_OFFSET),
-                            ],
-                            directory: ROOT,
-                            variables: {
-                                ...Root.inherited(
-                                    environment.process.variables,
-                                    WRANGLER_VARIABLES,
-                                ),
-                                CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DATABASE:
-                                    hyperdrive.href,
-                                WRANGLER_SEND_METRICS: "false",
-                                X_LOCAL_OBSERVABILITY: "false",
-                            },
-                            print: (name, line) => {
-                                // print every line but wrangler's access log
-                                if (!line.startsWith(WRANGLER_INFO_PREFIX)) {
-                                    this.print(name, line);
-                                }
-
-                                // read the universe's sign-in codes from its lines
-                                if (script.target.kind === "universe") {
-                                    mail.push(line).catch((error: unknown) => {
-                                        this.print(
-                                            name,
-                                            `cannot keep the printed mail: ${String(error)}`,
-                                        );
-                                    });
-                                }
-                            },
-                        },
-                        environment,
-                    ),
-                );
-                const answered = await Promise.race([
-                    script.waitReady(),
-                    child.exited.then(() => undefined),
-                ]);
-                if (answered === undefined) {
-                    throw new Error(`'${script.name}' exited before it served`);
-                }
-            },
-            { level: "info" },
-        );
-    }
-
     /** Start this computer's machine on loopback against the universe, until it answers. */
     async #startMachine(signal: AbortSignal): Promise<LocalProcess> {
         // address the machine of the universe's directory
@@ -1872,9 +1588,7 @@ export class LocalUniverse {
 
             return started === undefined
                 ? undefined
-                : present(started.machine.hibernation, "the machine's sockets").listen((request) =>
-                      started.fetch(request),
-                  );
+                : started.machine.sockets.listen((request) => started.fetch(request));
         };
 
         // take each socket's events where it was accepted
@@ -1970,10 +1684,5 @@ export class LocalUniverse {
         await files.writeTextFile(path, JSON.stringify({ ...universes, [stored]: port }));
 
         return port;
-    }
-
-    /** Join a universe's directory and database suffix: its name, and its runtime unless Bun. */
-    static #stored(name: string, runtime: LocalRuntime): string {
-        return runtime === "bun" ? name : `${name}_${runtime}`;
     }
 }
