@@ -45,7 +45,7 @@ Each entry is `@destack/ui/<entry>`.
 | Overlays               | `alert-dialog`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `floating-panel`, `hover-card`, `menubar`, `popover`, `sheet`, `toast`, `tooltip`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Navigation             | `breadcrumb`, `command`, `navigation-menu`, `overflow`, `pagination`, `palette`, `sidebar`, `tabs`, `toolbar`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Data                   | `avatar`, `badge`, `card`, `carousel`, `chart`, `code-block`, `data-list`, `diff`, `feed`, `file-item`, `filter`, `gallery`, `grid-list`, `highlight`, `item`, `kbd`, `list-box`, `load-more`, `player`, `sort`, `table`, `tree`, `viewer`, `virtual-list`                                                                                                                                                                                                                                                                                                                          |
-| Conversations          | `activity`, `bubble`, `composer`, `markdown`, `marker`, `message`, `message-scroller`, `quote`, `reaction`, `text`                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Conversations          | `activity`, `bubble`, `composer`, `email`, `markdown`, `marker`, `message`, `message-scroller`, `quote`, `reaction`, `text`                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Views                  | `board`, `event-calendar`, `object-display`, `object-group`, `object-list`, `object-properties`, `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Feedback and structure | `accordion`, `alert`, `collapsible`, `empty`, `header`, `meter`, `page`, `pane`, `progress`, `prose`, `relative-time`, `resizable`, `scroll-area`, `separator`, `skeleton`, `spinner`, `status-bar`, `timestamp`, `visually-hidden`                                                                                                                                                                                                                                                                                                                                                 |
 | Layout                 | `stack`, `cluster`, `grid`, `center`, `switcher`, `cover`, `content`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -798,6 +798,33 @@ export function Palette(properties: {
             objects={{ types: properties.types }}
         />
     );
+}
+```
+
+### Write an email
+
+`Email` renders an email's parts on a card, between the header and the footer of its sender.
+`Email.render` answers its subject, its HTML and its text in the language of the person who reads it.
+
+```tsx
+import type { Localization } from "@destack/locale";
+import { Email, EmailLink, type EmailSender, EmailText, EmailTitle } from "@destack/ui/email";
+
+/** The email that a booking is ready. */
+function BookingEmail(properties: { readonly page: URL }) {
+    return (
+        <Email subject="Your bike is ready">
+            <EmailTitle>Your bike is ready</EmailTitle>
+            <EmailText>
+                <EmailLink href={properties.page}>Open the booking</EmailLink>
+            </EmailText>
+        </Email>
+    );
+}
+
+/** Write the email of a booking for a person. */
+export function write(page: URL, sender: EmailSender, localization: Localization) {
+    return Email.render(() => <BookingEmail page={page} />, { sender, localization });
 }
 ```
 

@@ -1,0 +1,27 @@
+import { expect, test } from "@destack/test";
+import { Color } from "@destack/style";
+import { destackTheme } from "@destack/theme/declare";
+import { EMAIL_PALETTE } from "./palette.ts";
+
+test("take the colors of the theme", () => {
+    const colors = (["light", "dark"] as const).map((scheme) => {
+        const card = destackTheme.sample("background", scheme);
+        const line = Color.parse(destackTheme.sample("border", scheme));
+
+        return {
+            card,
+            text: destackTheme.sample("foreground", scheme),
+            muted: destackTheme.sample("mutedForeground", scheme),
+            line: line.composite(Color.parse(card)).toString("hex"),
+        };
+    });
+
+    expect(colors).toEqual(
+        [EMAIL_PALETTE.light, EMAIL_PALETTE.dark].map(({ card, text, muted, line }) => ({
+            card,
+            text,
+            muted,
+            line,
+        })),
+    );
+});
