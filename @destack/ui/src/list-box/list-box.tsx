@@ -323,7 +323,7 @@ export class ListBoxState {
 
     /** Read the value of the option the highlight is on, undefined while none is. */
     activeValue(): string | undefined {
-        const key = this.focus.current();
+        const key = this.focus.active();
 
         return key === undefined ? undefined : this.collection.item(key)?.value();
     }

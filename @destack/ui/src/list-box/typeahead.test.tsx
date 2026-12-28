@@ -1,10 +1,13 @@
 import { expect, test } from "@destack/test";
-import { createRoot, flush } from "@destack/view";
+import { flush } from "@destack/view";
+import { createPageRoot } from "@destack/view/test";
 import { TypeaheadState } from "./typeahead.tsx";
 
 test("reopen a closed trigger once it is typed again", () => {
     // open on a trigger, flushing after each event as the editor does
-    const [typeahead, dispose] = createRoot((end) => [new TypeaheadState("@", null), end] as const);
+    const [typeahead, dispose] = createPageRoot(
+        (end) => [new TypeaheadState("@", null), end] as const,
+    );
     const opened = typeahead.read("@", 1);
     flush();
 
@@ -31,7 +34,7 @@ test("reopen a closed trigger once it is typed again", () => {
 
 test("open only on a name", () => {
     // follow names of two letters or more after a colon
-    const [typeahead, dispose] = createRoot(
+    const [typeahead, dispose] = createPageRoot(
         (end) => [new TypeaheadState(":", null, /[a-z]{2,}/u), end] as const,
     );
     const opens = (before: string): boolean => {

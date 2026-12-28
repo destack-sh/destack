@@ -1,7 +1,8 @@
 import { expect, onTestFinished, test } from "@destack/test";
+import { TEST_START } from "@destack/test/world";
 import type { Direction } from "@destack/locale";
-import { createEffect, createRoot, createSignal, flush } from "@destack/view";
-import { render } from "@destack/view/test";
+import { createEffect, createSignal, flush } from "@destack/view";
+import { createPageRoot, render, testWorld } from "@destack/view/test";
 import { Collection, type CollectionSection } from "../collection/index.ts";
 import { Focus, isTypeaheadKey, type KeyboardDelegate, tabbablesIn } from "./focus.ts";
 import { GridDelegate, gridMoveOf } from "./grid.ts";
@@ -33,7 +34,7 @@ const CELLS: readonly CollectionSection<string>[] = [
 
 /** Run a function inside a reactive root disposed after the test. */
 function rooted<Value>(run: () => Value): Value {
-    return createRoot((dispose) => {
+    return createPageRoot((dispose) => {
         onTestFinished(dispose);
 
         return run();
@@ -242,6 +243,57 @@ test("start on the initial key", () => {
         unavailable: "Bold",
         changes: ["Italic", "Italic", "Strike"],
         ids: [`${focus.prefix}-Bold`, true],
+    });
+});
+
+test("stay on the shown key as keys arrive before it", async () => {
+    // follow the names of a searched list
+    const { simulation } = testWorld();
+    const [names, setNames] = createSignal(["Quote"], { ownedWrite: true });
+    const revealed: string[] = [];
+    const focus = rooted(() => {
+        const list = new Collection<string>({
+            sections: () => [{ key: "names", items: names() }],
+            key: (name) => name,
+            text: (name) => name,
+            isDisabled: () => false,
+        });
+        const delegate = new ListDelegate(list, {
+            orientation: "vertical",
+            isLooping: false,
+            isTypeahead: false,
+        });
+
+        return new Focus({ delegate, mode: "virtual", reveal: (each) => revealed.push(each) });
+    });
+    flush();
+
+    // put a name first before and after a frame
+    const read = () => [focus.active(), focus.current()];
+    setNames(["Link", "Quote"]);
+    flush();
+    const mounting = read();
+    await simulation.run(TEST_START + 20);
+    flush();
+    setNames(["Bold", "Link", "Quote"]);
+    flush();
+    const shown = read();
+
+    // start over, then remove the shown name
+    focus.reset();
+    flush();
+    const searched = read();
+    await simulation.run(TEST_START + 40);
+    flush();
+    setNames(["Italic", "Quote"]);
+    flush();
+
+    expect({ mounting, shown, searched, removed: read(), revealed }).toEqual({
+        mounting: ["Link", "Link"],
+        shown: ["Link", "Link"],
+        searched: ["Bold", "Bold"],
+        removed: ["Italic", "Italic"],
+        revealed: ["Link"],
     });
 });
 

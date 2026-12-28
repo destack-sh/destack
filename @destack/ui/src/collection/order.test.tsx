@@ -1,5 +1,6 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { inDocumentOrder } from "./index.ts";
+import { observeDocumentOrder } from "./order.ts";
 
 /** Append a list of named elements to the document, the last nested in the one before it. */
 function listOf(names: readonly string[]): ReadonlyMap<string, Element> {
@@ -41,4 +42,23 @@ test("place items without elements", () => {
         ["a", "b", "late", "c", "lost"],
         true,
     ]);
+});
+
+test("report a move past removed elements", async () => {
+    // remove one of three elements, move another
+    const elements = listOf(["a", "b", "c"]);
+    const moves: string[] = [];
+    const stop = observeDocumentOrder([...elements.values()], () => moves.push("move"));
+    const [first, middle, last] = [...elements.values()];
+    middle?.remove();
+    await Promise.resolve();
+    const removed = [...moves];
+    if (first !== undefined && last !== undefined) {
+        first.before(last);
+    }
+    await Promise.resolve();
+    stop?.();
+
+    // expect the move alone
+    expect({ removed, moves }).toEqual({ removed: [], moves: ["move"] });
 });

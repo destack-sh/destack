@@ -53,7 +53,8 @@ export function observeDocumentOrder(
         return undefined;
     }
     const observer = new MutationObserver(() => {
-        if (!isInOrder(elements)) {
+        // compare those in the document
+        if (!isInOrder(elements.filter((element) => element.isConnected))) {
             onMove();
         }
     });
