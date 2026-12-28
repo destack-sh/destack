@@ -23,6 +23,9 @@
             "runtimes": ["browser"],
             "internal": true
         },
+        "./bun/preload": {
+            "runtimes": ["bun"]
+        },
         "./static/browser": {
             "runtimes": ["browser"]
         },

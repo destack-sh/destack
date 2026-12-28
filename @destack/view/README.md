@@ -450,6 +450,9 @@ Each part of a page has its own module.
 
 | Module                       | What it gives                                                |
 | ---------------------------- | ------------------------------------------------------------ |
+| `@destack/view/solid`        | Solid without the pages around it, for a server or an email  |
+| `@destack/view/locale`       | the language of the person who reads                         |
+| `@destack/view/bun/preload`  | compiles the views a Bun process renders, from the first one |
 | `@destack/view/document`     | fonts, images, metadata and scripts                          |
 | `@destack/view/setting`      | the standard settings, such as `appearance` and `theme`      |
 | `@destack/view/motion`       | view transitions at the timing of the theme                  |
