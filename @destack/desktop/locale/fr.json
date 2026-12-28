@@ -24,12 +24,6 @@
             "locations": ["src/workload/desktop.ts"],
             "translation": "Quitter"
         },
-        "1e821d4ok0r0p": {
-            "source": "Desktop",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Bureau"
-        },
         "1i7i40raa1d9d": {
             "source": "This computer tries again by itself.",
             "locations": ["src/workload/desktop.ts"],
@@ -101,6 +95,11 @@
             "locations": ["src/object/window.ts"],
             "translation": ".input {$count :number} .match $count one {{fenêtre}} * {{fenêtres}}"
         },
+        "2omk3kqkcxkc2": {
+            "source": "Applies only to this device.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "S’applique uniquement à cet appareil."
+        },
         "2pqe5ksixkqmm": {
             "source": [
                 ".input {$count :number}",
@@ -131,6 +130,12 @@
             "source": "Destack could not check for updates",
             "locations": ["src/workload/desktop.ts"],
             "translation": "Destack n’a pas pu rechercher de mises à jour"
+        },
+        "36kcmwrb3hgkh": {
+            "source": "Opening",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Ouverture"
         },
         "3e6dp60y4hzkx": {
             "source": "{$objects} moved to the front",

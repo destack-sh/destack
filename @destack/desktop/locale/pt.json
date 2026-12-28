@@ -24,12 +24,6 @@
             "locations": ["src/workload/desktop.ts"],
             "translation": "Sair"
         },
-        "1e821d4ok0r0p": {
-            "source": "Desktop",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Desktop"
-        },
         "1i7i40raa1d9d": {
             "source": "This computer tries again by itself.",
             "locations": ["src/workload/desktop.ts"],
@@ -39,7 +33,7 @@
             "source": "Settings…",
             "context": "action",
             "locations": ["src/workload/workbench.ts"],
-            "translation": "Ajustes…"
+            "translation": "Definições…"
         },
         "1o1epfaf5bmp4": {
             "source": [
@@ -101,6 +95,11 @@
             "locations": ["src/object/window.ts"],
             "translation": ".input {$count :number} .match $count one {{janela}} * {{janelas}}"
         },
+        "2omk3kqkcxkc2": {
+            "source": "Applies only to this device.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Aplica-se apenas a este dispositivo."
+        },
         "2pqe5ksixkqmm": {
             "source": [
                 ".input {$count :number}",
@@ -131,6 +130,12 @@
             "source": "Destack could not check for updates",
             "locations": ["src/workload/desktop.ts"],
             "translation": "O Destack não conseguiu procurar atualizações"
+        },
+        "36kcmwrb3hgkh": {
+            "source": "Opening",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Ao abrir"
         },
         "3e6dp60y4hzkx": {
             "source": "{$objects} moved to the front",

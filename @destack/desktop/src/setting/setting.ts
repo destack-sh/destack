@@ -4,19 +4,19 @@ import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { shortcut, start } from "@destack/view/setting";
 import { t } from "@destack/locale";
 
-/** The settings of the desktop app. */
-export const desktopGroup = defineSettingGroup({
-    name: "desktop",
-    title: t.context("title")`Desktop`,
-    icon: "monitor",
-    color: "blue",
+/** The settings of when the desktop opens. */
+export const openingGroup = defineSettingGroup({
+    name: "opening",
+    title: t.context("title")`Opening`,
+    page: "display",
 });
 
 /** Whether the desktop opens at login on this computer. */
 export const autostart = defineSetting({
     name: "autostart",
-    group: desktopGroup,
+    group: openingGroup,
     title: t.context("title")`Open at login`,
+    description: t`Applies only to this device.`,
     schema: schema.boolean(),
     default: true,
     scope: "device",
