@@ -116,13 +116,7 @@ import type { MachineEnrollment } from "./enrollment.ts";
 import { MachineAlarm } from "./alarm.ts";
 import { BuildCache } from "./builds.ts";
 import { type ActivationPolicy, DEFAULT_IDLE_MILLISECONDS, SpaceHost } from "../space/host.ts";
-import {
-    SpaceLookup,
-    SpacePartition,
-    SpaceDatabase,
-    SocketRegistry,
-    SpaceRequest,
-} from "../space/index.ts";
+import { SpaceLookup, Space, SpaceDatabase, SocketRegistry, SpaceRequest } from "../space/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 import { OriginView } from "../gateway/view.ts";
@@ -270,7 +264,7 @@ export class Machine implements AsyncDisposable {
     /** The machine's build, release, image, type and bundle cache. */
     readonly cache: BuildCache;
     /** The host managing active space partitions on this machine. */
-    readonly partitions: SpaceHost<SpacePartition>;
+    readonly partitions: SpaceHost<Space>;
     /** The roles the machine serves: hosting spaces, running placed steps, or both. */
     readonly roles: readonly accountObject.MachineRole[];
     /** Whether the machine hosts spaces. */
@@ -497,7 +491,7 @@ export class Machine implements AsyncDisposable {
                 kind: "on-demand",
                 idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
             },
-            open: (space) => SpacePartition.open(this, space),
+            open: (space) => Space.open(this, space),
             prune: (stored) => this.cache.prune(stored),
             unplaced: (spaces) =>
                 this.scope.log.warn("destack.space.unplaced", { "destack.space.ids": [...spaces] }),
@@ -1138,7 +1132,7 @@ export class Machine implements AsyncDisposable {
     // spaces
 
     /** List the spaces it started, the closing ones too. */
-    spaces(): Promise<SpacePartition[]> {
+    spaces(): Promise<Space[]> {
         return this.partitions.list();
     }
 
@@ -1169,16 +1163,12 @@ export class Machine implements AsyncDisposable {
         const settled = await Promise.all(
             this.partitions
                 .entries()
-                .map(
-                    async ([id, starting]): Promise<
-                        [Identifier<"space">, SpacePartition | undefined]
-                    > => [
-                        id,
-                        await Promise.race([starting, Promise.resolve(undefined)]).catch(
-                            () => undefined,
-                        ),
-                    ],
-                ),
+                .map(async ([id, starting]): Promise<[Identifier<"space">, Space | undefined]> => [
+                    id,
+                    await Promise.race([starting, Promise.resolve(undefined)]).catch(
+                        () => undefined,
+                    ),
+                ]),
         );
 
         // report the first space that does not serve
@@ -1196,12 +1186,12 @@ export class Machine implements AsyncDisposable {
     }
 
     /** Start a space once while serving, trying again after a failed start. */
-    space(space: Identifier<"space">): Promise<SpacePartition> {
+    space(space: Identifier<"space">): Promise<Space> {
         return this.partitions.activate(space);
     }
 
     /** Open a space once while serving, answering before it serves. */
-    open(space: Identifier<"space">): Promise<SpacePartition> {
+    open(space: Identifier<"space">): Promise<Space> {
         return this.partitions.open(space);
     }
 
@@ -1611,10 +1601,7 @@ export class Machine implements AsyncDisposable {
     }
 
     /** Wait a moment for a space a page loads from, then refuse it as starting. */
-    async #awaitStart(
-        id: Identifier<"space">,
-        starting: Promise<SpacePartition>,
-    ): Promise<SpacePartition> {
+    async #awaitStart(id: Identifier<"space">, starting: Promise<Space>): Promise<Space> {
         const deadline = Deadline.after(STARTING_RETRY_MILLISECONDS, this.clock);
 
         return await deadline

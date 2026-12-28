@@ -31,7 +31,7 @@ import {
 } from "@destack/installation/object";
 import type { Gateway } from "./gateway.ts";
 import { InstallationTarget } from "../installation/target.ts";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 import { OriginAccess } from "./access.ts";
 import { PermissionRequest } from "../installation/request.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -155,7 +155,7 @@ const DEFAULT_DEVELOPMENT_PATH = "/development";
 /** Serves an installation origin: assets, view rendering, sessions and dev forwarding. */
 export class Origin {
     /** The space whose installations' origins it serves. */
-    readonly #space: SpacePartition;
+    readonly #space: Space;
     /** The gateway routing a page's calls into the space, exchanging its person's tokens. */
     readonly #gateway: Pick<
         Gateway,
@@ -182,7 +182,7 @@ export class Origin {
 
     /** Serve the origins of a space's installations through its gateway. */
     constructor(
-        space: SpacePartition,
+        space: Space,
         gateway: Pick<
             Gateway,
             "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
@@ -353,7 +353,7 @@ export class Origin {
     }
 
     /** List the images a page's app and the apps it mounts ran, for pages open since then. */
-    async #revisions(page: Page): ReturnType<SpacePartition["revisions"]> {
+    async #revisions(page: Page): ReturnType<Space["revisions"]> {
         // leave out an app no longer trusted, whose code runs in frames of its own
         const { database, id } = this.#space;
         const installations = await Installation.read(database.snapshot(), id);

@@ -5,10 +5,10 @@ import { InstallationError } from "@destack/installation/error";
 import { Scope, Subject } from "@destack/sync";
 import { workflowServer } from "@destack/workflow/server";
 import { Failure } from "@destack/error";
-import type { SpacePartition } from "../space/index.ts";
+import type { Space } from "../space/index.ts";
 
 /** Serve compiles: each run places its build's compile on a runner and records the outcome. */
-export function compileServer(space: SpacePartition) {
+export function compileServer(space: Space) {
     return workflowServer(compile, {
         run: async (step, input) => {
             // compile it on a checkout's own machine, else on the space's runner, refusing a release

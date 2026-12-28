@@ -262,7 +262,7 @@ interface InstallationRun {
 }
 
 /** One start of a space's workload: its role, the store and gateway it serves, and its buckets. */
-export interface SpacePartitionStart {
+export interface SpaceStart {
     /** The space's role on the machine this start serves. */
     readonly role: SpaceRole;
     /** The workload's context of this start. */
@@ -329,7 +329,7 @@ const INSTANCE_GIGABYTES = 0.125;
 const S3_REGION = "local";
 
 /** A space a machine hosts: its database, blobs, events, placement and workload. */
-export class SpacePartition {
+export class Space {
     /** The space. */
     readonly id: Identifier<"space">;
     /** The machine hosting the space. */
@@ -371,16 +371,16 @@ export class SpacePartition {
     /** The current start's installation runs, by installation, revision, image and capabilities. */
     #runs:
         | {
-              readonly start: SpacePartitionStart;
+              readonly start: SpaceStart;
               readonly runs: ReadonlyMap<string, InstallationRun>;
           }
         | undefined;
     /** The last reconciled installation state key for the current start. */
-    #servedState: { readonly start: SpacePartitionStart; readonly key: string } | undefined;
+    #servedState: { readonly start: SpaceStart; readonly key: string } | undefined;
     /** The start of the space's workload, once asked. */
     #starting: Promise<void> | undefined;
     /** The first start the workload prepares, which calls wait for. */
-    readonly #prepared = Promise.withResolvers<SpacePartitionStart>();
+    readonly #prepared = Promise.withResolvers<SpaceStart>();
     /** Why the space cannot start, absent while it may. */
     refusal: Error | undefined;
     /** The gateway routing the space's requests and its installations' calls. */
@@ -390,7 +390,7 @@ export class SpacePartition {
     /** The space store's side of its machine's sockets. */
     readonly #sockets: Sockets;
     /** The workload's current start. */
-    #start: SpacePartitionStart | undefined;
+    #start: SpaceStart | undefined;
     /** Why the start keeps the tables of installations whose new release cannot change them. */
     #refused: ReadonlyMap<Identifier<"installation">, unknown> = new Map();
     /** Each installed server the current start read, by the server. */
@@ -407,7 +407,7 @@ export class SpacePartition {
     /** Host a space over its opened database, blobs and events on a machine. */
     constructor(
         fields: Pick<
-            SpacePartition,
+            Space,
             | "id"
             | "machine"
             | "database"
@@ -453,7 +453,7 @@ export class SpacePartition {
     }
 
     /** Open a space on its machine: its database, blobs, events, keys and gateway. */
-    static open(machine: Machine, id: Identifier<"space">): Promise<SpacePartition> {
+    static open(machine: Machine, id: Identifier<"space">): Promise<Space> {
         // open the space in a span of its own, linked to the pass that asked for it
         const { environment, keyring, databases, schema: spaceSchema } = machine;
 
@@ -502,7 +502,7 @@ export class SpacePartition {
                             ),
                         ];
 
-                        const space = new SpacePartition({
+                        const space = new Space({
                             id,
                             machine,
                             database,
@@ -578,7 +578,7 @@ export class SpacePartition {
     }
 
     /** Prepare a start of the space's workload: its role, buckets, forge, remote and jobs. */
-    prepare(context: WorkloadContext): Promise<SpacePartitionStart> {
+    prepare(context: WorkloadContext): Promise<SpaceStart> {
         return this.machine.scope.span(
             "destack.space.prepare",
             { "destack.space.id": this.id },
@@ -619,7 +619,7 @@ export class SpacePartition {
                 const rates =
                     role === "primary" ? await machine.rates() : new Map<string, string>();
                 const isMetered = rates.size > 0;
-                const start: SpacePartitionStart = {
+                const start: SpaceStart = {
                     role,
                     context,
                     partitions: this.partitions(placed?.scope),
@@ -661,7 +661,7 @@ export class SpacePartition {
                     refused: undefined,
                     rows,
                     failed,
-                    bootstrap: await SpacePartition.#bootstrap(machine),
+                    bootstrap: await Space.#bootstrap(machine),
                     store: Promise.withResolvers(),
                     connections,
                     remotes: new Map(),
@@ -848,8 +848,8 @@ export class SpacePartition {
                         this.#storeServers(servers),
                         handlerClients,
                     );
-                    const started = SpacePartition.#started(serving);
-                    store.setPending(SpacePartition.#pending(start.rows, started));
+                    const started = Space.#started(serving);
+                    store.setPending(Space.#pending(start.rows, started));
                     start.store.resolve(store);
 
                     return {
@@ -1019,7 +1019,7 @@ export class SpacePartition {
 
     /** Read the current start with its store, once it serves. */
     async ready(): Promise<{
-        readonly start: SpacePartitionStart;
+        readonly start: SpaceStart;
         readonly store: ObjectStore;
     }> {
         const start = this.#start ?? (await this.#prepared.promise);
@@ -1829,7 +1829,7 @@ export class SpacePartition {
         };
     }
     /** Open a scope's remote: the start's for the universe and the space's chain, else a home's. */
-    remoteOf(start: SpacePartitionStart, scope: string): ObjectRemote {
+    remoteOf(start: SpaceStart, scope: string): ObjectRemote {
         // follow the universe, its people and organizations, and the chains of the space and its machine through the start's remote
         const isDirectory =
             accountObject.organization.identifies(scope) || accountObject.user.identifies(scope);
@@ -1965,7 +1965,7 @@ export class SpacePartition {
     /** Serve each installation main applied: a trusted one in the store, another in its isolate. */
     async #servers(
         installed: readonly InstallationBuild[],
-        start: SpacePartitionStart,
+        start: SpaceStart,
         serve?: (
             servers: readonly PackageSource[],
             handlerClients: readonly HandlerClient[],
@@ -1981,7 +1981,7 @@ export class SpacePartition {
         const earlier: ReadonlyMap<string, InstallationRun> =
             this.#runs?.start === start ? this.#runs.runs : new Map();
         const keys = installed.map(({ installation: row, revisionId, image }) =>
-            SpacePartition.#key(row.id, revisionId, image),
+            Space.#key(row.id, revisionId, image),
         );
 
         // load the server of each other installation the store runs from its build
@@ -2026,8 +2026,7 @@ export class SpacePartition {
             const earlierOutcome = earlierRun?.outcome;
             const isReusable =
                 earlierOutcome !== undefined &&
-                (earlierOutcome.kind !== "failed" ||
-                    SpacePartition.#isUnsupported(earlierOutcome.error));
+                (earlierOutcome.kind !== "failed" || Space.#isUnsupported(earlierOutcome.error));
             const connections =
                 isReusable && earlierRun !== undefined
                     ? earlierRun.connections
@@ -2068,7 +2067,7 @@ export class SpacePartition {
             return (
                 loaded[index]?.kind === "client" &&
                 (outcome === undefined ||
-                    (outcome.kind === "failed" && !SpacePartition.#isUnsupported(outcome.error)))
+                    (outcome.kind === "failed" && !Space.#isUnsupported(outcome.error)))
             );
         };
         const indexes = installed.map((_entry, index) => index);
@@ -2095,10 +2094,7 @@ export class SpacePartition {
             const previous = [...earlier.values()].filter(({ installationId }) =>
                 pending.union(failed).has(installationId),
             );
-            const current = SpacePartition.#collect([
-                ...rest.map(([, result]) => result),
-                ...previous,
-            ]);
+            const current = Space.#collect([...rest.map(([, result]) => result), ...previous]);
             const ids = rest.flatMap(([, { entry, outcome }]) =>
                 outcome.kind === "failed" ? [] : [entry.installation.id],
             );
@@ -2111,7 +2107,7 @@ export class SpacePartition {
             .map(([, result]) => result);
 
         // collect the started servers and handler clients in installation order
-        const { servers, handlerClients } = SpacePartition.#collect(started);
+        const { servers, handlerClients } = Space.#collect(started);
         const runs = new Map(earlier);
         const serving = new Map<Identifier<"installation">, InstallationOutcome>();
         for (const { entry, key, connections, load, outcome } of started) {
@@ -2255,8 +2251,8 @@ export class SpacePartition {
             transientError ??= deployed.error;
 
             // apply the converged installations to the object store once when the served set moved
-            const mainKey = await SpacePartition.#mainKey(this.database.snapshot(), deployed.main);
-            const serveKey = SpacePartition.#serveKeyOf(deployed.rows, mainKey);
+            const mainKey = await Space.#mainKey(this.database.snapshot(), deployed.main);
+            const serveKey = Space.#serveKeyOf(deployed.rows, mainKey);
             const isServedMoved =
                 this.#servedState?.start !== start || this.#servedState.key !== serveKey;
             if (!isServedMoved) {
@@ -2312,7 +2308,7 @@ export class SpacePartition {
             .findMany({ where: { scope: this.id } });
         const main = await Database.mainMaybe(snapshot, this.id);
 
-        return SpacePartition.#serveKeyOf(rows, await SpacePartition.#mainKey(snapshot, main));
+        return Space.#serveKeyOf(rows, await Space.#mainKey(snapshot, main));
     }
 
     /** Key the main database by the states it applied. */
@@ -2362,7 +2358,7 @@ export class SpacePartition {
         const { scope } = this.machine;
 
         // take the refusals of an unchanged set, serving the builds from before in their place
-        const keys = SpacePartition.#keys(installed);
+        const keys = Space.#keys(installed);
         const isUnchanged = start.refused?.keys.symmetricDifference(keys).size === 0;
         const refusals = new Map(isUnchanged ? start.refused?.refusals : []);
         let served = installed.map((each) =>
@@ -2382,7 +2378,7 @@ export class SpacePartition {
                 {},
                 () =>
                     this.#servers(builds, start, (first, firstIsolates, started) => {
-                        store.setPending(SpacePartition.#pending(rows, started));
+                        store.setPending(Space.#pending(rows, started));
                         start.context.serve(store.apply(this.#storeServers(first), firstIsolates));
                         isInterim = true;
                     }),
@@ -2391,7 +2387,7 @@ export class SpacePartition {
             applied = isInterim ? undefined : applied;
 
             // hand a changed set to the store once no build is left to replace
-            refused = SpacePartition.#replaceable(served, outcomes);
+            refused = Space.#replaceable(served, outcomes);
             if (refused.length === 0) {
                 const started = this.#serving(served);
                 if (applied === undefined || applied.symmetricDifference(started).size > 0) {
@@ -2415,7 +2411,7 @@ export class SpacePartition {
                     const refusal = { reason, message: error.message };
                     outcomes.set(id, { revisionId: null, refusal });
                 }
-                refused = SpacePartition.#replaceable(served, outcomes);
+                refused = Space.#replaceable(served, outcomes);
             }
 
             // take the build from before in place of each refused one
@@ -2430,11 +2426,11 @@ export class SpacePartition {
         for (const [id, refusal] of refusals) {
             outcomes.set(id, { revisionId: outcomes.get(id)?.revisionId ?? null, refusal });
         }
-        const isStarted = [...outcomes.values()].every((each) => SpacePartition.#hasStarted(each));
+        const isStarted = [...outcomes.values()].every((each) => Space.#hasStarted(each));
         start.refused = isStarted ? { keys, refusals } : undefined;
 
         // wait for the live installations it leaves out
-        store.setPending(SpacePartition.#pending(rows, SpacePartition.#started(outcomes)));
+        store.setPending(Space.#pending(rows, Space.#started(outcomes)));
 
         // follow the distribution's image of each installation following the distribution, rolling out a changed one
         const followed = await scope.span("destack.space.serve.follow", {}, () =>
@@ -2470,7 +2466,7 @@ export class SpacePartition {
 
         // forget the last failure of each installation that starts
         for (const [id, outcome] of outcomes) {
-            if (SpacePartition.#hasStarted(outcome)) {
+            if (Space.#hasStarted(outcome)) {
                 this.#failed.delete(id);
             }
         }
@@ -2494,7 +2490,7 @@ export class SpacePartition {
 
         // record the set the start serves, and close the other runs
         start.installed = served;
-        const kept = SpacePartition.#keys(served);
+        const kept = Space.#keys(served);
         const runs = new Map(this.#runs?.runs);
         for (const [key, run] of runs) {
             if (!kept.has(key)) {
@@ -2532,7 +2528,7 @@ export class SpacePartition {
         const runs = this.#runs?.runs ?? new Map<string, InstallationRun>();
 
         return new Set(
-            [...SpacePartition.#keys(installed)].filter((key) => {
+            [...Space.#keys(installed)].filter((key) => {
                 const kind = runs.get(key)?.outcome.kind;
 
                 return kind !== undefined && kind !== "failed";
@@ -2686,7 +2682,7 @@ export class SpacePartition {
     static #keys(installed: readonly InstallationBuild[]): ReadonlySet<string> {
         return new Set(
             installed.map(({ installation: row, revisionId, image }) =>
-                SpacePartition.#key(row.id, revisionId, image),
+                Space.#key(row.id, revisionId, image),
             ),
         );
     }
@@ -3421,7 +3417,7 @@ export class SpacePartition {
 
                     // stop the store's controllers, then the instances they ran, telemetry receivers last
                     const { scope } = this.machine;
-                    const receivers = SpacePartition.#mounts(this.#start?.installed ?? []).filter(
+                    const receivers = Space.#mounts(this.#start?.installed ?? []).filter(
                         (each) => each.name === OTLP_MOUNT,
                     );
                     await scope.span("destack.space.close.controllers", {}, async () =>
@@ -3509,7 +3505,7 @@ export class SpacePartition {
             const rows = await this.#serveInstallations(installed, signal);
             const unsupported = new Set(
                 [...(this.#runs?.runs.values() ?? [])].flatMap(({ installationId, outcome }) =>
-                    outcome.kind === "failed" && SpacePartition.#isUnsupported(outcome.error)
+                    outcome.kind === "failed" && Space.#isUnsupported(outcome.error)
                         ? [installationId]
                         : [],
                 ),
@@ -3666,7 +3662,7 @@ export class SpacePartition {
     ): Promise<Installation> {
         // answer at once, holding only an installation not served yet, from the generation it read
         const generation = this.database.state.commits.generation;
-        const first = await SpacePartition.#attempt(resolve);
+        const first = await Space.#attempt(resolve);
         if ("served" in first) {
             return first.served;
         }
@@ -3684,7 +3680,7 @@ export class SpacePartition {
         const waiting = this.database.log.waitUntil(
             async (changed) => {
                 const attempt = [...changed].some((name) => tables.has(name))
-                    ? await SpacePartition.#attempt(resolve)
+                    ? await Space.#attempt(resolve)
                     : undefined;
                 served = attempt !== undefined && "served" in attempt ? attempt.served : undefined;
 
@@ -3776,7 +3772,7 @@ export class SpacePartition {
     }
 
     /** Reload a start, marking the space down with the cause once the new start fails. */
-    async #restart(start: SpacePartitionStart, cause: string): Promise<void> {
+    async #restart(start: SpaceStart, cause: string): Promise<void> {
         try {
             await start.context.reload();
         }
@@ -3845,7 +3841,7 @@ export class SpacePartition {
 
     /** List the mounts an installation the space serves declares. */
     mounts(installationId: Identifier<"installation">): readonly Mount[] {
-        return SpacePartition.#mounts(this.#current().installed).filter(
+        return Space.#mounts(this.#current().installed).filter(
             (each) => each.installationId === installationId,
         );
     }
@@ -4000,7 +3996,7 @@ export class SpacePartition {
     async observe(signal: OtlpSignal, body: unknown): Promise<void> {
         // read the installations taking exports
         const self = principal.space.reference(Scope.universe.id, this.id);
-        const receivers = SpacePartition.#mounts(this.#current().installed).filter(
+        const receivers = Space.#mounts(this.#current().installed).filter(
             (each) => each.name === OTLP_MOUNT,
         );
         for (const receiver of receivers) {
@@ -4040,16 +4036,13 @@ export class SpacePartition {
     }
 
     /** Read what the current start of the workload serves with, refusing before it serves. */
-    #current(): SpacePartitionStart {
+    #current(): SpaceStart {
         return present(this.#start, `the workload of ${this.id}`);
     }
 }
 
 /** A machine's space, which the process running the machine binds for its workload. */
-export const machineSpace = new ResourceHandle<SpacePartition>(
-    import.meta.destack.package,
-    "space",
-);
+export const machineSpace = new ResourceHandle<Space>(import.meta.destack.package, "space");
 
 /** The workload of one space a machine serves. */
 export const spaceWorkload = defineWorkload({

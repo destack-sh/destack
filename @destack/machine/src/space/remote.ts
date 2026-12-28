@@ -21,14 +21,14 @@ import type { graph, Kind, PackageId } from "@destack/package";
 import type { Digest, JsonValue } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
-import type { SpacePartition, SpacePartitionStart } from "./partition.ts";
+import type { Space, SpaceStart } from "./space.ts";
 
 /** A scope's remote at its home, following as the space or an installation, calling as signers. */
 export class PartitionRemote implements ObjectRemote, Disposable {
     /** The space following and calling the scope. */
-    readonly #space: SpacePartition;
+    readonly #space: Space;
     /** The start whose connections the remote opens. */
-    readonly #start: SpacePartitionStart;
+    readonly #start: SpaceStart;
     /** The followed and called scope. */
     readonly #scope: string;
     /** The scope's home and partition, located once. */
@@ -43,7 +43,7 @@ export class PartitionRemote implements ObjectRemote, Disposable {
     #following: { readonly remote: ObjectRemote; readonly stop: AbortController } | undefined;
 
     /** Open a scope's remote at its home for a space's start. */
-    constructor(space: SpacePartition, start: SpacePartitionStart, scope: string) {
+    constructor(space: Space, start: SpaceStart, scope: string) {
         // follow the scope for the start
         this.#space = space;
         this.#start = start;

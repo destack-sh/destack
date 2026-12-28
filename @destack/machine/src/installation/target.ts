@@ -15,7 +15,7 @@ import {
     PLANNED_CONDITION,
 } from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 import type { ReleaseTypes } from "../space/database.ts";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
@@ -60,7 +60,7 @@ export interface RevisionOptions {
     readonly binder: Binder;
     /** The space whose builds are read, through to its machine's builds and registries. */
     readonly space: Pick<
-        SpacePartition,
+        Space,
         | "builds"
         | "database"
         | "machine"
@@ -674,7 +674,7 @@ export class InstallationTarget {
     /** List the installable builds an image requires, a protocol's by its implementing server. */
     static async dependencies(
         image: Digest,
-        reading: Pick<SpacePartition, "builds" | "machine" | "read">,
+        reading: Pick<Space, "builds" | "machine" | "read">,
     ): Promise<PackageBuild[]> {
         // verify this space holds the image before consulting the isolate-shared cache
         const opened = await reading.builds.image(image);
@@ -693,7 +693,7 @@ export class InstallationTarget {
     static async #dependencies(
         requires: Readonly<Record<string, DependencyRelease>>,
         root: PackageId,
-        reading: Pick<SpacePartition, "machine" | "read">,
+        reading: Pick<Space, "machine" | "read">,
     ): Promise<PackageBuild[]> {
         // list the Destack builds other than the space's own packages
         const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
@@ -723,7 +723,7 @@ export class InstallationTarget {
     static async #requires(
         reader: BuildReader,
         opened: BuildImage,
-        reading: Pick<SpacePartition, "builds" | "machine">,
+        reading: Pick<Space, "builds" | "machine">,
     ): Promise<Record<string, DependencyRelease>> {
         // index the machine's releases by package name and read the root build's direct links
         const { distribution } = reading.machine;
@@ -867,7 +867,7 @@ async function selectBuild(
 async function selectedRelease(
     snapshot: Pick<Snapshot, "read">,
     target: InstallationTarget,
-    served: Pick<SpacePartition, "machine">,
+    served: Pick<Space, "machine">,
 ): Promise<{ readonly version: string; readonly image: Digest } | undefined> {
     // resolve nothing for a source not published yet
     if (target.isPending) {

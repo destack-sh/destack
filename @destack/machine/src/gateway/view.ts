@@ -17,7 +17,7 @@ import {
 } from "@destack/view/declare";
 import { FailurePage } from "@destack/view/static/failure";
 import { MachineError } from "../error/index.ts";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 import { type BundleFile, BundleFiles } from "./file.ts";
 import { Memo } from "./memo.ts";
 import type { ViewMount } from "./origin.ts";
@@ -25,7 +25,7 @@ import type { ViewMount } from "./origin.ts";
 /** Serves view bundle assets, heads and origin path helpers. */
 export class OriginView {
     /** The space whose machine cache and builds back view assets. */
-    readonly #space: SpacePartition;
+    readonly #space: Space;
     /** The files of the bundles pages load. */
     readonly files: BundleFiles;
     /** The catalogs pages load, by image and entry. */
@@ -34,7 +34,7 @@ export class OriginView {
     readonly #heads = new Memo<PageHead>();
 
     /** Create an origin view asset server bound to a space. */
-    constructor(space: SpacePartition) {
+    constructor(space: Space) {
         this.#space = space;
         this.files = new BundleFiles(space.machine.environment);
     }

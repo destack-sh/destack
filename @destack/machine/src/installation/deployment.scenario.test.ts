@@ -13,7 +13,7 @@ import { BucketKind } from "@destack/bucket/declare";
 import { DatabaseKind, eq, isNotNull, sql, Table } from "@destack/db";
 import { ReleaseTypes } from "../space/database.ts";
 import { SpaceStore } from "../space/store.ts";
-import { SpacePartition } from "../space/partition.ts";
+import { Space } from "../space/space.ts";
 import { Sandbox, type DirectoryGrant, PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
@@ -717,10 +717,10 @@ test.each([
 
     // install a second app while reading the build of notes fails for a moment
     // oxlint-disable-next-line typescript/unbound-method -- the spy calls it on each partition
-    const { root } = SpacePartition.prototype;
+    const { root } = Space.prototype;
     let isLost = true;
-    using reading = vi.spyOn(SpacePartition.prototype, "root").mockImplementation(async function (
-        this: SpacePartition,
+    using reading = vi.spyOn(Space.prototype, "root").mockImplementation(async function (
+        this: Space,
         packageId,
         image,
     ) {

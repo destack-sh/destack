@@ -11,7 +11,7 @@ import * as accountObject from "@destack/account/object";
 import { installation, type Installation } from "@destack/installation/object";
 import type { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 
 /** The types whose rows decide who may open an installation. */
 const OPENING_TYPES = [
@@ -27,12 +27,12 @@ const OPENING_TYPES = [
 /** Decides who may open a space's installations by the rows the space has, however old. */
 export class OriginAccess {
     /** The space. */
-    readonly #space: SpacePartition;
+    readonly #space: Space;
     /** The access rules of the types an opening reads. */
     readonly #authorizer: Authorizer;
 
     /** Read the access rules over a space's rows. */
-    constructor(space: SpacePartition) {
+    constructor(space: Space) {
         // compile the rules over the tables the space stores, taking rows of any age
         const { database } = space;
         const { tables } = database;

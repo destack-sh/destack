@@ -7,7 +7,7 @@ import { LINK_SECRET_HEADER } from "@destack/object/server";
 import { present, type schema } from "@destack/schema";
 import { MachineError } from "../error/index.ts";
 import { OriginCookie } from "./cookie.ts";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 
 /** The cookie with the secrets of the links a visitor opened the origin's views by. */
 export const LINK_COOKIE = "destack-link";
@@ -24,14 +24,14 @@ const VISITOR_KEY_BYTES = 16;
 /** The signer of a space's origin tokens. */
 export class OriginSigner {
     /** The space whose keys sign and verify origin cookies. */
-    readonly #space: SpacePartition;
+    readonly #space: Space;
     /** Cached derived HMAC session signing key for this space. */
     #sessionKey: Promise<Uint8Array<ArrayBuffer>> | undefined;
     /** Cached imported HMAC CryptoKey for anonymous visitor keying. */
     #visitorCryptoKey: Promise<CryptoKey> | undefined;
 
     /** Create the signer of a space's origins. */
-    constructor(space: SpacePartition) {
+    constructor(space: Space) {
         this.#space = space;
     }
 

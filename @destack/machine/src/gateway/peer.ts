@@ -5,7 +5,7 @@ import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { Installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 
 /** A call another space signed with its key, as its installation calls one served here. */
 export class PeerCall {
@@ -32,7 +32,7 @@ export class PeerCall {
 
     /** Take a call to an installation the host serves, inside its caller's account chain. */
     async receive(
-        receiving: SpacePartition,
+        receiving: Space,
         installed: { readonly spaceId: string; readonly installation: string },
     ): Promise<{
         readonly installation: Installation;

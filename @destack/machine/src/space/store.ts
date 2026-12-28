@@ -53,7 +53,7 @@ import { transferServer, type TransferOptions, SpaceTransfer } from "../transfer
 import { handoffMount } from "../transfer/handoff.ts";
 import { buildServer, pushMount } from "../installation/build.ts";
 import { compileServer } from "../installation/compile.ts";
-import type { SpacePartition, SpacePartitionStart } from "./partition.ts";
+import type { Space, SpaceStart } from "./space.ts";
 import { handlerMount } from "../installation/handler.ts";
 import type { SocketRegistry } from "./socket.ts";
 import { routeServer } from "../installation/route.ts";
@@ -77,12 +77,12 @@ const PRINCIPALS = [accountObject.user, accountObject.group, accountObject.agent
 /** Assembles the store, system servers and providers for one partition start. */
 export class SpaceStore {
     /** The hosted space partition. */
-    readonly #space: SpacePartition;
+    readonly #space: Space;
     /** The active partition start. */
-    readonly #start: SpacePartitionStart;
+    readonly #start: SpaceStart;
 
     /** Create a store assembler for one partition start. */
-    constructor(space: SpacePartition, start: SpacePartitionStart) {
+    constructor(space: Space, start: SpaceStart) {
         this.#space = space;
         this.#start = start;
     }
@@ -465,10 +465,7 @@ export class SpaceStore {
 }
 
 /** Collect the external types, refusing one under the name of a type the stack stores. */
-function externalObjects(
-    start: SpacePartitionStart,
-    types: readonly ObjectType[],
-): readonly ObjectType[] {
+function externalObjects(start: SpaceStart, types: readonly ObjectType[]): readonly ObjectType[] {
     // refuse an external type under the name of a stored one
     const stored = Object.values(installationPackage.objects).filter(
         (type) => type.storage !== "external",
@@ -485,10 +482,7 @@ function externalObjects(
 }
 
 /** Follow the space's row and residents, and on its primary its people's profiles and grants. */
-function spaceShapes(
-    space: SpacePartition,
-    start: SpacePartitionStart,
-): readonly (Shape | RowShape)[] {
+function spaceShapes(space: Space, start: SpaceStart): readonly (Shape | RowShape)[] {
     // follow the space's row as the machine
     const served = schema.identifier("space").parse(space.principal.id);
     const host = principal.machine.reference(Scope.universe.id, space.machine.id);
@@ -588,7 +582,7 @@ async function placement(view: Snapshot, served: Identifier<"space">) {
 function principalShape(
     subject: Subject,
     placed: Pick<SelectRecord<typeof accountObject.placement.table>, "machine"> | undefined,
-    space: SpacePartition,
+    space: Space,
 ): Shape | undefined {
     // follow principals on the space's machine only
     const type = PRINCIPALS.find((each) => each.identifies(subject.id));

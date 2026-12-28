@@ -12,7 +12,7 @@ import { InstallationError } from "@destack/installation/error";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { MOUNT_ELEMENT } from "@destack/view/declare";
 import objectPackage from "@destack/object/package";
-import { SpacePartition } from "../space/partition.ts";
+import { Space } from "../space/space.ts";
 import {
     ARRIVAL_MILLISECONDS,
     DOCUMENT,
@@ -36,10 +36,10 @@ const LAG_MILLISECONDS = 3 * HEARTBEAT_MILLISECONDS;
 function pauseServing(): () => void {
     // wait in each start until released
     const serving = Promise.withResolvers<void>();
-    const serve = vi.spyOn(SpacePartition.prototype, "serve");
+    const serve = vi.spyOn(Space.prototype, "serve");
     onTestFinished(() => serve.mockRestore());
     const original = present(serve.getMockImplementation(), "the partition's method");
-    serve.mockImplementation(async function (this: SpacePartition, context) {
+    serve.mockImplementation(async function (this: Space, context) {
         await serving.promise;
 
         return await original.call(this, context);
@@ -88,7 +88,7 @@ test("answer a page before the space serves", async () => {
     const { simulation, universe } = served.computer.world;
     const visit = await TestVisit.open(served, OWNER_EMAIL);
     const serve = pauseServing();
-    const idle = vi.spyOn(SpacePartition.prototype, "isIdle").mockReturnValue(true);
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockReturnValue(true);
     onTestFinished(() => idle.mockRestore());
     const isAsleep = await served.computer.machine.partitions.evict(served.spaceId);
 
@@ -184,7 +184,7 @@ test("open the first page of a space an earlier engine stored", async () => {
     );
     const { origin, cookie } = await home.frame("tasks", "/board");
     const serve = pauseServing();
-    const idle = vi.spyOn(SpacePartition.prototype, "isIdle").mockReturnValue(true);
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockReturnValue(true);
     onTestFinished(() => idle.mockRestore());
     await served.computer.machine.partitions.evict(served.spaceId);
 
@@ -229,7 +229,7 @@ test("answer a call to an app and a page while the space starts", async () => {
     const session = await computer.device.session(login);
     const place = accountObject.PlacementEndpoint.host(await computer.device.locate(spaceId));
     const serve = pauseServing();
-    const idle = vi.spyOn(SpacePartition.prototype, "isIdle").mockReturnValue(true);
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockReturnValue(true);
     onTestFinished(() => idle.mockRestore());
     await computer.machine.partitions.evict(spaceId);
 
@@ -249,17 +249,17 @@ test("refuse a page whose space fails to start", async () => {
     const { machine } = served.computer;
     const visit = await TestVisit.open(served, OWNER_EMAIL);
     const failure = Promise.withResolvers<never>();
-    const serve = vi.spyOn(SpacePartition.prototype, "serve").mockReturnValue(failure.promise);
+    const serve = vi.spyOn(Space.prototype, "serve").mockReturnValue(failure.promise);
     onTestFinished(() => serve.mockRestore());
-    const idle = vi.spyOn(SpacePartition.prototype, "isIdle").mockReturnValue(true);
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockReturnValue(true);
     onTestFinished(() => idle.mockRestore());
     await machine.partitions.evict(served.spaceId);
 
     // fail the start while the page reads its space, whose volume then closes
-    const link = vi.spyOn(SpacePartition.prototype, "link");
+    const link = vi.spyOn(Space.prototype, "link");
     onTestFinished(() => link.mockRestore());
     const original = present(link.getMockImplementation(), "the partition's method");
-    link.mockImplementation(async function (this: SpacePartition, image) {
+    link.mockImplementation(async function (this: Space, image) {
         failure.reject(new TypeError("missing workload"));
         await this.start().catch(() => undefined);
 

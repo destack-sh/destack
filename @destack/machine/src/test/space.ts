@@ -105,7 +105,7 @@ import * as object from "@destack/installation/object";
 import { SocketRegistry, type InstallationBuild } from "../index.ts";
 import { MachineAlarm } from "../machine/alarm.ts";
 import { Machine } from "../machine/machine.ts";
-import { SpacePartition } from "../space/partition.ts";
+import { Space } from "../space/space.ts";
 import { Universe } from "@destack/universe";
 import {
     MachineWorld,
@@ -578,7 +578,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     }
 
     /** The space as its machine serves it now. */
-    get space(): Promise<SpacePartition> {
+    get space(): Promise<Space> {
         return this.machine.space(this.id);
     }
 

@@ -28,7 +28,7 @@ import type { Crypto } from "@destack/environment";
 import type { FamilyError } from "@destack/error";
 import { canonicalize, Digest } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 
 /** One plan of a rollout and the object accepting it. */
 type RolloutPlan =
@@ -255,7 +255,7 @@ export class Rollout {
     /** Describe what the waiting plans ask for and delete, as an approver reads them. */
     async describe(
         call: MethodCall,
-        partition: Pick<SpacePartition, "running" | "machine">,
+        partition: Pick<Space, "running" | "machine">,
     ): Promise<Required<Pick<InstallationPlan, "access" | "deletions">>> {
         // describe the access each release asks for, whose steps lie below the release's address
         const find = (reference: ObjectTypeReference) => call.type(reference);
@@ -282,7 +282,7 @@ export class Rollout {
     /** Read the types of the images the installations run. */
     async #types(
         call: MethodCall,
-        partition: Pick<SpacePartition, "running" | "machine">,
+        partition: Pick<Space, "running" | "machine">,
     ): Promise<ObjectType[]> {
         const snapshot: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const declared = await Promise.all(

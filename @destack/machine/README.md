@@ -8,7 +8,7 @@ Run a machine: serve the spaces placed on it with their modules (buckets, vaults
 You run one machine on each computer or server, and the machine serves the spaces placed on it.
 
 1. **Machines**: serve the spaces placed on a host with a `Machine`.
-2. **Spaces**: run the installations of a placed `SpacePartition`, with every call through its `Gateway`.
+2. **Spaces**: run the installations of a placed `Space`, with every call through its `Gateway`.
 3. **Computers**: run a person's machine with `MachineProcess`, and their views with `ComputerDevice`.
 4. **Checkouts**: register a working tree, and push the tree as it is.
 
@@ -62,7 +62,7 @@ export class Machine {
     /** Read the home of this machine's account. */
     async home(): Promise<Identifier<"space">>;
     /** Start a space once while serving, trying again after a failed start. */
-    space(space: Identifier<"space">): Promise<SpacePartition>;
+    space(space: Identifier<"space">): Promise<Space>;
     /** Serve a request at the machine's own hosts, in the space of the host. */
     async serve(request: Request, voucher?: Voucher): Promise<Response>;
 }
@@ -70,25 +70,25 @@ export class Machine {
 
 ### Spaces
 
-`Machine.space` returns the `SpacePartition` of a placed space, and every call to the space goes through the `Gateway`.
+`Machine.space` returns the `Space` of a placed space, and every call to the space goes through the `Gateway`.
 
 ```ts
-import type { SpacePartition } from "@destack/machine";
+import type { Space } from "@destack/machine";
 import { SpaceMount } from "@destack/object";
 import type { Identifier } from "@destack/schema";
 
 /** Ask whether a space partition is ready, once every installation serves its revision. */
-export async function isReady(partition: SpacePartition, spaceId: Identifier<"space">) {
+export async function isReady(partition: Space, spaceId: Identifier<"space">) {
     const url = `${SpaceMount.url("http://127.0.0.1", spaceId)}/readyz`;
 
     return (await partition.fetch(new Request(url))).ok;
 }
 ```
 
-`SpacePartition.fetch` serves the `/livez` and `/readyz` probes; the `Gateway` serves `/mcp` (Streamable HTTP and RFC 9728 metadata) and routes every other call to the deployment that its `Destack-Version` header matches.
+`Space.fetch` serves the `/livez` and `/readyz` probes; the `Gateway` serves `/mcp` (Streamable HTTP and RFC 9728 metadata) and routes every other call to the deployment that its `Destack-Version` header matches.
 
-```ts excerpt src/space/partition.ts
-export class SpacePartition {
+```ts excerpt src/space/space.ts
+export class Space {
     /** Serve a request to the space: its health's probes, else through its gateway. */
     async fetch(request: Request, voucher?: Voucher): Promise<Response>;
 }
@@ -222,7 +222,7 @@ A `Machine` also stores the data of its spaces and routes their calls, so one ma
 | Kubernetes                 | `@destack/machine` | Difference                                        |
 | -------------------------- | ------------------ | ------------------------------------------------- |
 | node                       | `Machine`          | also a person's computer                          |
-| pod                        | `SpacePartition`   | every installation of a space, in one process     |
+| pod                        | `Space`            | every installation of a space, in one process     |
 | binding of a pod to a node | `assignment`       |                                                   |
 | node registration          | `Machine.enroll`   | under an account, with a new key                  |
 | `kubectl drain`            | `Machine.drain`    | closes the spaces instead of moving them          |

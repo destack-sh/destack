@@ -61,7 +61,7 @@ import { grantRequest, ResourceState } from "@destack/object";
 import { setting } from "@destack/setting/object";
 import { Entitlement } from "@destack/finance/object";
 import { Database, database } from "@destack/installation/object";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 import type { Binder } from "../resource/binding.ts";
 import {
     HOST_SANDBOX,
@@ -269,7 +269,7 @@ export class InstallationController {
     }
 
     /** List the watches that wake a primary space's reconcile pass. */
-    static watches(served: SpacePartition, binder: Binder): Watch[] {
+    static watches(served: Space, binder: Binder): Watch[] {
         const sameSpace = { on: { scope: "scope" } };
 
         return [
@@ -358,7 +358,7 @@ export class InstallationController {
 
     /** Plan every installation in a space whose target or bindings moved. */
     static async plan(
-        served: SpacePartition,
+        served: Space,
         store: ObjectStore,
         binder: Binder,
         reconciliation: Reconciliation,
@@ -436,7 +436,7 @@ export class InstallationController {
 
     /** Plan several installations in one mutation, returning false to fall back per row. */
     static async #planBatch(
-        served: SpacePartition,
+        served: Space,
         store: ObjectStore,
         targets: readonly Installation[],
         reconciliation: Reconciliation,
@@ -477,7 +477,7 @@ export class InstallationController {
 
     /** Plan one installation, recording its plan or lasting failure, and answer a transient one. */
     static async #planOne(
-        served: SpacePartition,
+        served: Space,
         target: Installation,
         reconciliation: ObjectReconciliation,
     ): Promise<Error | undefined> {
@@ -551,7 +551,7 @@ export class InstallationController {
 
     /** Report whether an installation's plan is stale. */
     static async #isPlanStale(
-        served: SpacePartition,
+        served: Space,
         binder: Binder,
         snapshot: Pick<Snapshot, "read">,
         row: Installation,
@@ -710,7 +710,7 @@ export class InstallationController {
 
     /** Install the packages a space's installations require, and remove those nothing requires. */
     static async resolveSpace(
-        served: SpacePartition,
+        served: Space,
         store: ObjectStore,
         reconciliation: Reconciliation,
         state?: InstallationState,
@@ -803,7 +803,7 @@ export class InstallationController {
 
     /** Deploy every ready, stale installation in a space until no more become ready. */
     static async deploy(
-        served: SpacePartition,
+        served: Space,
         store: ObjectStore,
         binder: Binder,
         reconciliation: Reconciliation,
@@ -959,7 +959,7 @@ export class InstallationController {
 
     /** Resolve the release each required package runs from already-loaded installations. */
     static async #releasesOf(
-        served: SpacePartition,
+        served: Space,
         snapshot: Pick<Snapshot, "read">,
         rows: readonly Installation[],
         revisions: ReadonlyMap<string, InstallationRevision>,
@@ -1018,7 +1018,7 @@ export class InstallationController {
 
     /** Deploy a wave of installations in one mutation, returning false to fall back per row. */
     static async #deployBatch(
-        served: SpacePartition,
+        served: Space,
         store: ObjectStore,
         ready: readonly { readonly row: Installation; readonly stale: readonly Staleness[] }[],
         reconciliation: Reconciliation,
@@ -1054,7 +1054,7 @@ export class InstallationController {
 
     /** Deploy one planned installation, recording lasting failures. */
     static async #deployOne(
-        served: SpacePartition,
+        served: Space,
         store: ObjectStore,
         row: Installation,
         reconciliation: Reconciliation,
@@ -1123,7 +1123,7 @@ export class InstallationController {
 
     /** List what makes a live installation's deploy stale, none while it runs its target. */
     static async #stale(
-        served: SpacePartition,
+        served: Space,
         snapshot: Pick<Snapshot, "read">,
         row: Installation,
         revisions: InstallationState["revisions"],
@@ -1169,7 +1169,7 @@ export class InstallationController {
 
     /** Read what applied inputs would be now: the target's image, features and requirements. */
     static #current(
-        served: Pick<SpacePartition, "machine">,
+        served: Pick<Space, "machine">,
         applied: InstallationInputs,
         image: Digest,
         releases: Readonly<Record<string, string | null>>,
@@ -1187,13 +1187,13 @@ export class InstallationController {
     }
 
     /** Describe what an image reads of the machine's distribution. */
-    static #image(served: Pick<SpacePartition, "machine">, image: Digest): InstallationImage {
+    static #image(served: Pick<Space, "machine">, image: Digest): InstallationImage {
         return { digest: image, isShipped: served.machine.distribution.images.has(image) };
     }
 
     /** Report whether the space's account is entitled to every feature by its plan now. */
     static async #isEntitled(
-        served: SpacePartition,
+        served: Space,
         snapshot: Pick<Snapshot, "read">,
         features: readonly FeatureReference[],
     ): Promise<boolean> {

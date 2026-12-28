@@ -68,7 +68,7 @@ import {
     HttpMethod,
     WebSocketUpgrade,
 } from "@destack/environment";
-import type { SpacePartition } from "../space/partition.ts";
+import type { Space } from "../space/space.ts";
 import { BucketKind } from "@destack/bucket";
 import { S3_PACKAGE } from "@destack/bucket/s3";
 import { ConnectionKind, ConnectionSpec } from "@destack/connection/declare";
@@ -182,7 +182,7 @@ export class Gateway {
     /** The origins of the space's installations, serving their views' pages. */
     readonly #originServer: Origin;
     /** The space the gateway serves. */
-    readonly #space: SpacePartition;
+    readonly #space: Space;
     /** The runtime running the space's instances. */
     readonly #runtime: Runtime;
     /** How the space acts for its installations' subjects under their grants. */
@@ -194,7 +194,7 @@ export class Gateway {
     >();
 
     /** Serve a space's installations through its machine's runtime. */
-    constructor(space: SpacePartition) {
+    constructor(space: Space) {
         // set the space and its runtime
         this.#space = space;
         this.#runtime = space.machine.runtime;
@@ -212,7 +212,7 @@ export class Gateway {
     }
 
     /** Exchange tokens for the installations' subjects at the universe, reusing live ones. */
-    static #exchange(space: SpacePartition): TokenExchange {
+    static #exchange(space: Space): TokenExchange {
         // reuse the tokens exchanged for installations' subjects while most of their life remains
         const exchanged = new TokenCache();
         const { clock } = space.machine;
