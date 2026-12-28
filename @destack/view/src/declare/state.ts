@@ -28,13 +28,13 @@ export type ViewState =
 /** A refusal for a missing view grant, read for the installation it names. */
 const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
 
-/** How each state reads to the person: its title, and what happened or what to do. */
+/** How each state reads to the person: its title, and what happened or what to do, if anything. */
 const STATES: Readonly<
-    Record<ViewState, { readonly title: Message; readonly description: Message }>
+    Record<ViewState, { readonly title: Message; readonly description: Message | null }>
 > = {
     starting: {
         title: t.context("title")`Starting`,
-        description: t`The app opens in a moment.`,
+        description: null,
     },
     unavailable: {
         title: t.context("title")`Not available right now`,
@@ -264,7 +264,7 @@ export const ViewState = {
     },
 
     /** Read how a state reads to the person: its title and its description. */
-    describe(state: ViewState): { readonly title: Message; readonly description: Message } {
+    describe(state: ViewState): { readonly title: Message; readonly description: Message | null } {
         return STATES[state];
     },
 };

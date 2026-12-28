@@ -125,7 +125,10 @@ export const FailurePage = {
         const isNew = state === "unauthorized" && failure.reason !== "SESSION_UNAUTHENTICATED";
         const described = isNew ? SIGN_IN : ViewState.describe(state);
         const title = localization.render(described.title);
-        const description = localization.render(described.description);
+        const description =
+            described.description === null
+                ? ""
+                : `\n<p>${localization.render(described.description)}</p>`;
 
         // link to what lifts the refusal, returning here
         const asked = FailurePage.request(failure, new URL(request.url));
@@ -150,8 +153,7 @@ export const FailurePage = {
 <body>
 <main role="${state === "starting" ? "status" : "alert"}">
 ${FAILURE_PLANET}
-<h1>${title}</h1>
-<p>${description}</p>${link}
+<h1>${title}</h1>${description}${link}
 </main>
 </body>
 </html>

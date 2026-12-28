@@ -140,11 +140,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Mais"
         },
-        "1ydegyp06b66q": {
-            "source": "The app opens in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "A app abre daqui a pouco."
-        },
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",

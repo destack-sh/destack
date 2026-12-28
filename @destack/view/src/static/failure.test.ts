@@ -10,7 +10,7 @@ test("show a failure's state, loading the page again while it passes", () => {
         language: "en",
         role: "status",
         title: ["Starting", "Starting"],
-        description: "The app opens in a moment.",
+        description: undefined,
         link: [undefined, undefined],
     };
     expect([pageOf({ ...starting, retryAfter: 2500 }), pageOf(starting), pageOf(missing)]).toEqual([
