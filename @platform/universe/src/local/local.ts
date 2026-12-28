@@ -483,11 +483,14 @@ export class LocalUniverse {
         const mail = LocalTransport.file(this.mail, environment.files);
 
         // ship the checkout's build unless the last one is served again, and publish it once it serves
+        await using building = new AsyncDisposableStack();
         let build: PlatformBuild | undefined;
         let latest: ReadonlyMap<string, PackageRelease> = new Map();
         if (!isRestored) {
             latest = await this.#shipped();
-            build = stack.use(await this.#phase("build distribution", () => this.#build(latest)));
+            build = building.use(
+                await this.#phase("build distribution", () => this.#build(latest)),
+            );
             await this.#linkDistribution(build);
         }
 
@@ -498,13 +501,13 @@ export class LocalUniverse {
             signal: AbortSignal.any([signal, watching.signal]),
         });
         const changes = watched[Symbol.asyncIterator]();
-        const shipped = await this.manifest();
+        let shipped = await this.manifest();
 
         // start the universe on the distribution
         let isFresh = false;
         {
             await using _started = await this.#phase("start", () =>
-                this.#start(definition, custody, mail, signal),
+                this.#start(definition, custody, mail, signal, build),
             );
 
             // set a fresh universe up, then wait until every machine serves
@@ -522,11 +525,16 @@ export class LocalUniverse {
                     );
                 }
 
-                // publish the apps, and leave the serving to a worker without the build toolchain
+                // release the build before publishing apps and serving
+                await building.disposeAsync();
+
+                // publish the apps against the serving platform
                 await this.#phase("apps publish", () => this.#publishApps());
+                shipped = await this.manifest();
             }
+
             // serve until a manifest ships other releases, recording the start for publish and restart
-            else if (!isFresh && !signal.aborted) {
+            if (!isFresh && !signal.aborted) {
                 await using _start = await this.recordStart({
                     manifest: shipped,
                     startedAt: this.environment.clock.now(),
@@ -551,6 +559,7 @@ export class LocalUniverse {
         custody: Custody,
         mail: LocalTransport,
         signal: AbortSignal,
+        build?: PlatformBuild,
     ): Promise<AsyncDisposableStack> {
         // hold started resources so a partial failure disposes every other one
         await using stack = new AsyncDisposableStack();
@@ -576,7 +585,7 @@ export class LocalUniverse {
         }
         // start the workerd universe first, then this computer's machine
         else {
-            stack.use(await this.#startWorkerd(definition, custody, mail));
+            stack.use(await this.#startWorkerd(definition, custody, mail, build));
             stack.use(await this.#startMachine(signal));
         }
 
@@ -1588,15 +1597,24 @@ export class LocalUniverse {
         definition: UniverseDefinition,
         custody: Custody,
         mail: LocalTransport,
+        existing?: PlatformBuild,
     ): Promise<AsyncDisposableStack> {
-        // build the checkout at the distribution's version
+        // reuse the build serve() already built, else build the checkout at the distribution's version
         const { deployment, environment } = this;
-        const { PlatformBuild } = await import("@platform/distribution");
-        await using build = await PlatformBuild.build(
-            CHECKOUT,
-            environment,
-            await this.#options(await this.#version()),
-        );
+        await using owned = new AsyncDisposableStack();
+        let build: PlatformBuild;
+        if (existing !== undefined) {
+            build = existing;
+        } else {
+            const { PlatformBuild } = await import("@platform/distribution");
+            build = owned.use(
+                await PlatformBuild.build(
+                    CHECKOUT,
+                    environment,
+                    await this.#options(await this.#version()),
+                ),
+            );
+        }
 
         // serve the universe's files from a local bucket over S3
         await using stack = new AsyncDisposableStack();
