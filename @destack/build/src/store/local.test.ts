@@ -25,6 +25,9 @@ import { hoisted } from "../dependency/test/store.ts";
 import { BuildTree } from "../dependency/tree.ts";
 import { buildLocation } from "./table.ts";
 
+/** Longer than the step of a file system's times, ext4's 4 ms at most. */
+const MTIME_MILLISECONDS = 20;
+
 /** An hour, in milliseconds. */
 const HOUR_MILLISECONDS = 60 * 60_000;
 
@@ -1776,7 +1779,7 @@ test("drop a pooled build's files with its tree", async () => {
 });
 
 test("remove other versions' stores past the size and past a week", async () => {
-    // write stores of two other versions, whose files have the machine's times
+    // write stores of two other versions, the second one later by the machine's clock
     const host = testHost();
     const simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1790,6 +1793,7 @@ test("remove other versions' stores past the size and past a week", async () => 
             join(root, version, "collection.json"),
             JSON.stringify(collection),
         );
+        await host.clock.sleep(MTIME_MILLISECONDS);
     }
 
     // collect within the day, after a day at a size for both and for one, and after a week
