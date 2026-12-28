@@ -6,18 +6,16 @@ import { setting, type SettingValue } from "@destack/setting/object";
 import type { Subject } from "@destack/sync";
 import type { InboxEntry } from "../notification/inbox.ts";
 import type { Notice } from "../object/notice.ts";
-import { DeclarationReference } from "@destack/package/declare";
 import {
-    allowed,
-    delivery,
+    deliveries,
+    Delivery,
+    type DeliveryMode,
     EMAIL_DELAYS,
     email,
     Mute,
     mutes,
-    off,
     quietAllowed,
     quietHours,
-    summaryChannels,
     summaryTimes,
     timeSensitive,
 } from "../setting/setting.ts";
@@ -76,31 +74,24 @@ export type Decision = schema.Infer<typeof Decision>;
 /** The fields of a person's resolved settings. */
 type SettingsFields = Pick<
     Settings,
-    | "isAllowed"
     | "mutes"
-    | "delivery"
+    | "deliveries"
     | "isTimeSensitiveAllowed"
-    | "off"
     | "quietHours"
     | "availability"
     | "isQuietAllowed"
     | "summaryTimes"
-    | "summaryChannels"
     | "emailDelay"
 >;
 
 /** A person's settings, resolved for one package in one space. */
 export class Settings {
-    /** Whether the package's notifications reach the inbox and alert at all. */
-    readonly isAllowed: boolean;
     /** The places the person muted. */
     readonly mutes: readonly Mute[];
-    /** Whether the package's notifications alert at once or in the summary. */
-    readonly delivery: "immediate" | "summary";
-    /** Whether the package's time-sensitive notifications alert during quiet hours. */
+    /** How the person receives each kind of notification that they chose a mode for. */
+    readonly deliveries: readonly Delivery[];
+    /** Whether time-sensitive notifications alert during quiet hours. */
     readonly isTimeSensitiveAllowed: boolean;
-    /** The keys of the kinds of notification the person turned off. */
-    readonly off: ReadonlySet<string>;
 
     /** When the person's notifications wait in the inbox. */
     readonly quietHours: readonly Hours[];
@@ -111,38 +102,28 @@ export class Settings {
 
     /** The times of day the person's scheduled summary goes out. */
     readonly summaryTimes: readonly PlainTime[];
-    /** The summary's channels besides the desktop. */
-    readonly summaryChannels: readonly ("push" | "email")[];
 
     /** The delay before an email for an unread notification, or null for never. */
     readonly emailDelay: Duration | null;
 
     /** Create a person's resolved settings for one notification. */
     constructor(fields: SettingsFields) {
-        // take how the package's notifications alert
-        this.isAllowed = fields.isAllowed;
+        // take how the notifications alert
         this.mutes = fields.mutes;
-        this.delivery = fields.delivery;
+        this.deliveries = fields.deliveries;
         this.isTimeSensitiveAllowed = fields.isTimeSensitiveAllowed;
-        this.off = fields.off;
 
         // take the quiet hours and the summary
         this.quietHours = fields.quietHours;
         this.availability = fields.availability;
         this.isQuietAllowed = fields.isQuietAllowed;
         this.summaryTimes = fields.summaryTimes;
-        this.summaryChannels = fields.summaryChannels;
         this.emailDelay = fields.emailDelay;
     }
 
-    /** Report whether the person turned off a notice or its kind. */
-    isOff(occurrence: Pick<Notice, "packageId" | "name">): boolean {
-        const key = DeclarationReference.key({
-            packageId: occurrence.packageId,
-            name: occurrence.name,
-        });
-
-        return !this.isAllowed || this.off.has(key);
+    /** Read how the person receives a notice of its kind. */
+    mode(occurrence: Pick<Notice, "packageId" | "name" | "interruption">): DeliveryMode {
+        return Delivery.mode(this.deliveries, occurrence, occurrence.interruption);
     }
 
     /** Report whether the person muted a notice's app or space at a time. */
@@ -167,15 +148,12 @@ export class Settings {
     /** Select a person's values of the routing settings. */
     static where(person: Subject) {
         const references = [
-            allowed,
             mutes,
-            delivery,
+            deliveries,
             timeSensitive,
-            off,
             quietHours,
             quietAllowed,
             summaryTimes,
-            summaryChannels,
             email,
         ].map(({ reference }) => ({ packageId: reference.packageId, name: reference.name }));
 
@@ -197,22 +175,13 @@ export class Settings {
         const emailed = email.resolve(selection, placed, []).value;
 
         return new Settings({
-            isAllowed: [occurrence.host.packageId, occurrence.packageId].every(
-                (each) => allowed.resolve({ ...selection, package: each }, placed, []).value,
-            ),
             mutes: mutes.resolve(selection, placed, []).value,
-            delivery: delivery.resolve(selection, placed, []).value,
+            deliveries: deliveries.resolve(selection, placed, []).value,
             isTimeSensitiveAllowed: timeSensitive.resolve(selection, placed, []).value,
-            off: new Set(
-                off
-                    .resolve(selection, placed, [])
-                    .value.map((each) => DeclarationReference.key(each)),
-            ),
             quietHours: quietHours.resolve(selection, placed, []).value,
             availability: chosen,
             isQuietAllowed: quietAllowed.resolve(selection, placed, []).value,
             summaryTimes: summaryTimes.resolve(selection, placed, []).value,
-            summaryChannels: summaryChannels.resolve(selection, placed, []).value,
             emailDelay: emailed === "never" ? null : EMAIL_DELAYS[emailed],
         });
     }
@@ -271,10 +240,9 @@ export class Routing {
         else if (notice.interruption === "critical") {
             return { action: "send" };
         }
-        // skip silent, turned-off and muted notifications, and turned-off emails
+        // skip notifications without an email
         else if (
-            notice.interruption === "silent" ||
-            this.settings.isOff(notice) ||
+            ["inbox", "off"].includes(this.settings.mode(notice)) ||
             this.settings.isMuted(notice, this.now) ||
             (to.channel === "email" && this.settings.emailDelay === null)
         ) {
@@ -284,21 +252,11 @@ export class Routing {
         return undefined;
     }
 
-    /** Decide to send passive and summarized notifications in the summary. */
+    /** Decide to email summarized notifications in the summary. */
     #summarize(to: Destination): Decision | undefined {
-        // summarize passive notifications, and summarized ones below time-sensitive
-        const { interruption } = this.entry.notice;
-        const { settings } = this;
-        const isSummarized =
-            interruption === "passive" ||
-            (settings.delivery === "summary" && interruption !== "timeSensitive");
-
-        // skip channels the summary leaves out
-        if (
-            isSummarized &&
-            (to.channel === "desktop" ||
-                !settings.summaryChannels.some((each) => each === to.channel))
-        ) {
+        // skip the other channels
+        const isSummarized = this.settings.mode(this.entry.notice) === "summary";
+        if (isSummarized && to.channel !== "email") {
             return { action: "skip", reason: "preference" };
         }
         // send in the summary going out now
@@ -309,7 +267,7 @@ export class Routing {
         else if (isSummarized) {
             return {
                 action: "summarize",
-                at: TimeZone.next(this.recipient.timeZone, settings.summaryTimes, this.now),
+                at: TimeZone.next(this.recipient.timeZone, this.settings.summaryTimes, this.now),
             };
         }
 

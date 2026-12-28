@@ -8,7 +8,8 @@ import { document, documentParent, release, remark, edit } from "../test/notes.t
 import { TestNotification } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
 import { message, SENT_CONDITION } from "@destack/message/object";
-import { allowed, off, quietHours } from "../setting/index.ts";
+import { deliveries, Delivery, quietHours } from "../setting/index.ts";
+import { share } from "../object/index.ts";
 import { Subject } from "@destack/sync";
 import { receipt, relationship } from "@destack/object";
 
@@ -300,9 +301,10 @@ function byRecipient(rows: readonly (readonly unknown[])[]): readonly (readonly 
 test("leave out notifications turned off", async () => {
     await using fixture = await TestNotification.open();
 
-    // turn off notes per person
-    await fixture.set("bob", allowed, false, { package: document.package.id });
-    await fixture.set("carol", off, [edit.reference]);
+    // turn off the shares and changes for bob, and the changes for carol
+    const changes = Delivery.choose([], edit.reference, "off");
+    await fixture.set("bob", deliveries, Delivery.choose(changes, share.reference, "off"));
+    await fixture.set("carol", deliveries, changes);
 
     // let all three follow a document they read, then rename it
     const plan = await fixture.call(
@@ -330,7 +332,7 @@ test("leave out notifications turned off", async () => {
     );
     await fixture.simulation.idle();
 
-    // expect nothing of notes in bob's inbox, and the change in dave's alone
+    // expect the change in dave's inbox alone
     const names = await Promise.all(
         people.map(async (person) =>
             (await fixture.inbox(person)).entries.map((entry) => entry.notice.name).toSorted(),

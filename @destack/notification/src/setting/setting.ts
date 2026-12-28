@@ -1,13 +1,9 @@
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { type Duration, Hours, Instant, PlainTime, schema } from "@destack/schema";
-import {
-    defineSetting,
-    defineSettingGroup,
-    type SettingDefinition,
-} from "@destack/setting/declare";
+import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { t } from "@destack/locale";
-import type { Notice } from "../object/notice.ts";
+import type { InterruptionLevel, Notice } from "../object/notice.ts";
 import { PERSONAL_REASONS } from "../object/subscription.ts";
 
 /** The delay of each email choice. */
@@ -16,6 +12,15 @@ export const EMAIL_DELAYS = {
     hour: { hours: 1 },
     day: { days: 1 },
 } as const satisfies Record<string, Duration>;
+
+/** How a person receives a kind that they chose nothing for, by how strongly it interrupts. */
+const DEFAULT_MODES = {
+    silent: "inbox",
+    passive: "summary",
+    active: "immediate",
+    timeSensitive: "immediate",
+    critical: "immediate",
+} as const satisfies Record<InterruptionLevel, string>;
 
 /** The most quiet hours: two spans per day for a week. */
 const HOURS_COUNT = 14;
@@ -63,19 +68,53 @@ export const Mute = Object.assign(MuteShape, {
 /** A mute of an app, a space, or an app in one space. */
 export type Mute = schema.Infer<typeof MuteShape>;
 
+/** How a person receives a kind of notification, from loudest to quietest. */
+export const DELIVERY_MODES = ["immediate", "summary", "inbox", "off"] as const;
+
+/** How a person receives a kind of notification. */
+export type DeliveryMode = (typeof DELIVERY_MODES)[number];
+
+/** The mode a person chose for a kind of notification. */
+const DeliveryShape = DeclarationReference.extend({
+    /** How they receive it. */
+    mode: schema.enum(DELIVERY_MODES),
+});
+
+/** The mode a person chose for a kind of notification. */
+export const Delivery = Object.assign(DeliveryShape, {
+    /** Read how a person receives a kind. */
+    mode(
+        chosen: readonly Delivery[],
+        kind: DeclarationReference,
+        interruption: InterruptionLevel,
+    ): DeliveryMode {
+        const key = DeclarationReference.key(kind);
+        const own = chosen.find((each) => DeclarationReference.key(each) === key);
+
+        return own?.mode ?? DEFAULT_MODES[interruption];
+    },
+
+    /** Choose the mode of a kind among a person's choices. */
+    choose(
+        chosen: readonly Delivery[],
+        kind: DeclarationReference,
+        mode: DeliveryMode,
+    ): Delivery[] {
+        const key = DeclarationReference.key(kind);
+        const others = chosen.filter((each) => DeclarationReference.key(each) !== key);
+
+        return [...others, { packageId: kind.packageId, name: kind.name, mode }];
+    },
+});
+/** The mode a person chose for a kind of notification. */
+export type Delivery = schema.Infer<typeof DeliveryShape>;
+
 /** The settings of notifications. */
 export const notificationsGroup = defineSettingGroup({
     name: "notifications",
     title: t.context("title")`Notifications`,
-    icon: "bell",
-    color: "red",
+    page: "notifications",
 });
-
-/** The scope of a setting of a place: the person, with overrides for an app, a space or both. */
-const PER_PLACE = {
-    scope: "user",
-    overrides: ["package", "space"],
-} satisfies Pick<SettingDefinition, "scope" | "overrides">;
 
 /** Whether this device shows notifications as banners. */
 export const banners = defineSetting({
@@ -86,16 +125,6 @@ export const banners = defineSetting({
     schema: schema.boolean(),
     default: true,
     scope: "device",
-});
-
-/** Whether notifications reach the inbox and alert at all. */
-export const allowed = defineSetting({
-    name: "allowed",
-    group: notificationsGroup,
-    title: t.context("title")`Allow notifications`,
-    schema: schema.boolean(),
-    default: true,
-    ...PER_PLACE,
 });
 
 /** The places a person muted, whose notifications stay in the inbox without alerting. */
@@ -109,38 +138,24 @@ export const mutes = defineSetting({
     isHidden: true,
 });
 
-/** Whether notifications alert at once or in the scheduled summary. */
-export const delivery = defineSetting({
-    name: "delivery",
+/** How a person receives each kind of notification, the kind's own way when absent. */
+export const deliveries = defineSetting({
+    name: "deliveries",
     group: notificationsGroup,
     title: t.context("title")`Delivery`,
-    schema: schema.enum(["immediate", "summary"]),
-    choices: {
-        immediate: { title: t.context("option")`Immediately` },
-        summary: { title: t.context("option")`In the summary` },
-    },
-    default: "immediate",
-    ...PER_PLACE,
+    schema: schema.array(Delivery),
+    default: [],
+    scope: "user",
+    isHidden: true,
 });
 
 /** Whether time-sensitive notifications alert during quiet hours. */
 export const timeSensitive = defineSetting({
     name: "timeSensitive",
     group: notificationsGroup,
-    title: t.context("title")`Time-sensitive alerts`,
-    description: t`Urgent notifications come through during quiet hours.`,
+    title: t.context("title")`Urgent notifications`,
     schema: schema.boolean(),
     default: true,
-    ...PER_PLACE,
-});
-
-/** The kinds of notification a person turned off. */
-export const off = defineSetting({
-    name: "off",
-    group: notificationsGroup,
-    title: t.context("title")`Turned off`,
-    schema: schema.array(DeclarationReference),
-    default: [],
     scope: "user",
     isHidden: true,
 });
@@ -163,7 +178,8 @@ export const quietAllowed = defineSetting({
     title: t.context("title")`Alert during quiet hours`,
     schema: schema.boolean(),
     default: false,
-    ...PER_PLACE,
+    scope: "user",
+    overrides: ["package"],
     isHidden: true,
 });
 
@@ -172,24 +188,9 @@ export const summaryTimes = defineSetting({
     name: "summary.times",
     group: notificationsGroup,
     title: t.context("title")`Summary times`,
-    description: t`Your summary arrives at these times.`,
+    description: t`Destack emails you a summary at these times.`,
     schema: schema.array(PlainTime).min(1).max(SUMMARY_COUNT),
     default: ["08:00", "18:00"],
-    scope: "user",
-});
-
-/** The summary's channels besides the desktop. */
-export const summaryChannels = defineSetting({
-    name: "summary.channels",
-    group: notificationsGroup,
-    title: t.context("title")`Summary delivery`,
-    description: t`Summaries also go to these places.`,
-    schema: schema.array(schema.enum(["push", "email"])),
-    choices: {
-        push: { title: t.context("option")`Push` },
-        email: { title: t.context("option")`Email` },
-    },
-    default: ["email"],
     scope: "user",
 });
 

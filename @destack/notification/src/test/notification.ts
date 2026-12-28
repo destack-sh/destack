@@ -29,13 +29,10 @@ import { notice, Notification, notification, subscription, summary } from "../ob
 import notificationPackage from "../package.ts";
 import { NotificationServer } from "../server/server.ts";
 import {
-    allowed,
-    delivery,
+    deliveries,
     email,
-    off,
     quietAllowed,
     quietHours,
-    summaryChannels,
     summaryTimes,
     timeSensitive,
 } from "../setting/setting.ts";
@@ -263,22 +260,14 @@ export class TestNotification implements AsyncDisposable {
     static build(crypto: Crypto): Promise<BuildReader> {
         return testBuild(notificationPackage, crypto, {
             declared: [
-                ...[
-                    allowed,
-                    delivery,
-                    timeSensitive,
-                    off,
-                    quietHours,
-                    quietAllowed,
-                    summaryTimes,
-                    summaryChannels,
-                    email,
-                ].map((declared) => ({
-                    kind: "setting",
-                    kindPackageId: settingPackage.id,
-                    name: declared.name,
-                    description: describeSetting(declared),
-                })),
+                ...[deliveries, timeSensitive, quietHours, quietAllowed, summaryTimes, email].map(
+                    (declared) => ({
+                        kind: "setting",
+                        kindPackageId: settingPackage.id,
+                        name: declared.name,
+                        description: describeSetting(declared),
+                    }),
+                ),
                 ...ENGINE_RULES.map((declared) => ({
                     kind: "notification",
                     kindPackageId: notificationPackage.id,

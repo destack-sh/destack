@@ -126,7 +126,7 @@
             "source": "Unarchive",
             "context": "action",
             "locations": ["src/object/notification.ts"],
-            "translation": "Dearchivieren"
+            "translation": "Aus dem Archiv holen"
         },
         "1kjqvzhpejwvk": {
             "source": "{$field}: {$before} → {$after}",
@@ -169,12 +169,6 @@
             "context": "title",
             "locations": ["src/setting/setting.ts"],
             "translation": "E-Mail"
-        },
-        "1r0a8fosaxpg0": {
-            "source": "Turned off",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Ausgeschaltet"
         },
         "1r9aqm7nxl3cz": {
             "source": "Act",
@@ -235,12 +229,6 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Person"
         },
-        "1yu2d2eox3zfs": {
-            "source": "Push",
-            "context": "option",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Push"
-        },
         "2043pnz2p73qg": {
             "source": "Something you set a reminder for starts soon.",
             "locations": ["src/object/reminder.ts"],
@@ -279,6 +267,17 @@
             "context": "action",
             "locations": ["src/object/access.ts"],
             "translation": "Nicht erlauben"
+        },
+        "295tuwbk87ggq": {
+            "source": "Urgent notifications",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Dringende Benachrichtigungen"
+        },
+        "29dir46pn91q3": {
+            "source": "Destack emails you a summary at these times.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Destack schickt dir zu diesen Zeiten eine Zusammenfassung per E-Mail."
         },
         "2cdoy5oi5hny": {
             "source": "Reminders",
@@ -404,12 +403,6 @@
                 "* {{{$count} Erinnerungen}}"
             ]
         },
-        "34zp5p7pawyac": {
-            "source": "Email",
-            "context": "option",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "E-Mail"
-        },
         "370b66ex8h2l9": {
             "source": "{$actor} commented on {$title}",
             "locations": ["src/object/thread.ts"],
@@ -430,11 +423,6 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Nach 15 Minuten"
-        },
-        "3c2ajcp6cf3ou": {
-            "source": "Summaries also go to these places.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Zusammenfassungen gehen auch hierhin."
         },
         "3f3097skvq0xl": {
             "source": "{$title}",
@@ -515,12 +503,6 @@
             "locations": ["src/server/state.ts"],
             "translation": "{$permission} bis {$time}"
         },
-        "3oqtoyuytgez4": {
-            "source": "In the summary",
-            "context": "option",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "In der Zusammenfassung"
-        },
         "3pab1cz81zsj1": {
             "source": "Access requests",
             "context": "title",
@@ -561,7 +543,7 @@
         "3ve1bkh07zbun": {
             "source": "Destack emails you the notifications you have not read.",
             "locations": ["src/setting/setting.ts"],
-            "translation": "Destack sendet dir ungelesene Mitteilungen per E-Mail."
+            "translation": "Destack sendet dir ungelesene Benachrichtigungen per E-Mail."
         },
         "3viqqg20455o5": {
             "source": "Can edit",
@@ -578,12 +560,6 @@
             "source": "{$actor} shared {$title} with you",
             "locations": ["src/object/share.ts"],
             "translation": "{$actor} hat {$title} mit dir geteilt"
-        },
-        "7gzit9hh5fvm": {
-            "source": "Immediately",
-            "context": "option",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Sofort"
         },
         "8qf7j4h68nvb": {
             "source": "Alert during quiet hours",
@@ -631,12 +607,6 @@
             "locations": ["src/package.ts"],
             "translation": "Deine Benachrichtigungen per E-Mail, Push und an deinen Desktop senden"
         },
-        "bi8jm8i7aymw": {
-            "source": "Allow notifications",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Mitteilungen erlauben"
-        },
         "eo8j1856vms4": {
             "source": "Someone reacts to something you wrote.",
             "locations": ["src/object/reaction.ts"],
@@ -663,17 +633,6 @@
             "locations": ["src/object/share.ts"],
             "translation": "Mit dir geteilte Spaces"
         },
-        "m1k5gbq9lubi": {
-            "source": "Time-sensitive alerts",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Dringende Benachrichtigungen"
-        },
-        "mp4ow1ch1jtq": {
-            "source": "Your summary arrives at these times.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Deine Zusammenfassung kommt zu diesen Zeiten."
-        },
         "n5wzr2pt5m9q": {
             "source": "{$actor} replied in {$title}",
             "locations": ["src/object/thread.ts"],
@@ -690,21 +649,10 @@
             "locations": ["src/object/mention.ts"],
             "translation": "{$actor} hat dich in {$title} erwähnt"
         },
-        "qkk4ppz1i7w3": {
-            "source": "Urgent notifications come through during quiet hours.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Dringende Mitteilungen kommen auch in Ruhezeiten durch."
-        },
         "u31lcncm8npt": {
             "source": "{$actor} needs your OK for {$title}",
             "locations": ["src/object/approval.ts"],
             "translation": "{$actor} braucht dein Okay für {$title}"
-        },
-        "u35anx08nmcf": {
-            "source": "Summary delivery",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Zustellung der Zusammenfassung"
         },
         "w027yep9y2wp": {
             "source": "Declare notifications, notify recipients, watch objects and deliver them as messages.",

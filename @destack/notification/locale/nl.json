@@ -5,7 +5,7 @@
         "103iz5t11lyb5": {
             "source": "Someone shares a space with you.",
             "locations": ["src/object/share.ts"],
-            "translation": "Iemand deelt een space met je."
+            "translation": "Iemand deelt een ruimte met je."
         },
         "10kh9rddk30ex": {
             "source": "You can view",
@@ -126,7 +126,7 @@
             "source": "Unarchive",
             "context": "action",
             "locations": ["src/object/notification.ts"],
-            "translation": "Dearchiveren"
+            "translation": "Uit archief halen"
         },
         "1kjqvzhpejwvk": {
             "source": "{$field}: {$before} → {$after}",
@@ -169,12 +169,6 @@
             "context": "title",
             "locations": ["src/setting/setting.ts"],
             "translation": "E-mail"
-        },
-        "1r0a8fosaxpg0": {
-            "source": "Turned off",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Uitgeschakeld"
         },
         "1r9aqm7nxl3cz": {
             "source": "Act",
@@ -235,12 +229,6 @@
             "locations": ["src/object/notice.ts"],
             "translation": "persoon"
         },
-        "1yu2d2eox3zfs": {
-            "source": "Push",
-            "context": "option",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Push"
-        },
         "2043pnz2p73qg": {
             "source": "Something you set a reminder for starts soon.",
             "locations": ["src/object/reminder.ts"],
@@ -279,6 +267,17 @@
             "context": "action",
             "locations": ["src/object/access.ts"],
             "translation": "Niet toestaan"
+        },
+        "295tuwbk87ggq": {
+            "source": "Urgent notifications",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Dringende meldingen"
+        },
+        "29dir46pn91q3": {
+            "source": "Destack emails you a summary at these times.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Destack mailt je op deze tijden een samenvatting."
         },
         "2cdoy5oi5hny": {
             "source": "Reminders",
@@ -404,12 +403,6 @@
                 "* {{{$count} herinneringen}}"
             ]
         },
-        "34zp5p7pawyac": {
-            "source": "Email",
-            "context": "option",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "E-mail"
-        },
         "370b66ex8h2l9": {
             "source": "{$actor} commented on {$title}",
             "locations": ["src/object/thread.ts"],
@@ -430,11 +423,6 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Na 15 minuten"
-        },
-        "3c2ajcp6cf3ou": {
-            "source": "Summaries also go to these places.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Samenvattingen gaan ook hierheen."
         },
         "3f3097skvq0xl": {
             "source": "{$title}",
@@ -515,12 +503,6 @@
             "locations": ["src/server/state.ts"],
             "translation": "{$permission} tot {$time}"
         },
-        "3oqtoyuytgez4": {
-            "source": "In the summary",
-            "context": "option",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "In de samenvatting"
-        },
         "3pab1cz81zsj1": {
             "source": "Access requests",
             "context": "title",
@@ -579,12 +561,6 @@
             "locations": ["src/object/share.ts"],
             "translation": "{$actor} heeft {$title} met je gedeeld"
         },
-        "7gzit9hh5fvm": {
-            "source": "Immediately",
-            "context": "option",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Direct"
-        },
         "8qf7j4h68nvb": {
             "source": "Alert during quiet hours",
             "context": "title",
@@ -631,12 +607,6 @@
             "locations": ["src/package.ts"],
             "translation": "Je meldingen versturen per e-mail, push en naar je desktop"
         },
-        "bi8jm8i7aymw": {
-            "source": "Allow notifications",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Meldingen toestaan"
-        },
         "eo8j1856vms4": {
             "source": "Someone reacts to something you wrote.",
             "locations": ["src/object/reaction.ts"],
@@ -661,18 +631,7 @@
             "source": "Spaces shared with you",
             "context": "title",
             "locations": ["src/object/share.ts"],
-            "translation": "Met jou gedeelde spaces"
-        },
-        "m1k5gbq9lubi": {
-            "source": "Time-sensitive alerts",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Dringende meldingen"
-        },
-        "mp4ow1ch1jtq": {
-            "source": "Your summary arrives at these times.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Je samenvatting komt op deze tijden."
+            "translation": "Met jou gedeelde ruimtes"
         },
         "n5wzr2pt5m9q": {
             "source": "{$actor} replied in {$title}",
@@ -690,21 +649,10 @@
             "locations": ["src/object/mention.ts"],
             "translation": "{$actor} heeft je vermeld in {$title}"
         },
-        "qkk4ppz1i7w3": {
-            "source": "Urgent notifications come through during quiet hours.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Dringende meldingen komen door tijdens stille uren."
-        },
         "u31lcncm8npt": {
             "source": "{$actor} needs your OK for {$title}",
             "locations": ["src/object/approval.ts"],
             "translation": "{$actor} heeft je akkoord nodig voor {$title}"
-        },
-        "u35anx08nmcf": {
-            "source": "Summary delivery",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Bezorging van de samenvatting"
         },
         "w027yep9y2wp": {
             "source": "Declare notifications, notify recipients, watch objects and deliver them as messages.",
@@ -714,7 +662,7 @@
         "wst9h7vauufi": {
             "source": "Send notifications in this space",
             "locations": ["src/package.ts"],
-            "translation": "Meldingen in deze space versturen"
+            "translation": "Meldingen in deze ruimte versturen"
         },
         "x7zj6h98bdcp": {
             "source": "After an hour",

@@ -1,4 +1,4 @@
-import { now, Row, TABLE, Table } from "@destack/db";
+import { now, Row, Table } from "@destack/db";
 import { type MethodCallOf, type ObjectServer, type ResultOf, revision } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -153,8 +153,7 @@ async function cover(
     }
 
     // read the reminders set on its parent
-    const table = type.table[TABLE];
-    const host = type.parentReference(table.encode(table.row(Row.parse(row))));
+    const host = type.parentReference(row);
     const sources =
         host === undefined
             ? []

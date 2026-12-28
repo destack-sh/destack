@@ -75,7 +75,7 @@ async function plan(
 
     // skip turned-off notices, except critical ones
     const placed = await view.read(setting.table).findMany({ where: Settings.where(person) });
-    const isOff = Settings.of(placed, person, occurred).isOff(occurred);
+    const isOff = Settings.of(placed, person, occurred).mode(occurred) === "off";
     if (isOff && occurred.interruption !== "critical") {
         return;
     }

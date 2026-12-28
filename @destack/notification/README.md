@@ -423,30 +423,36 @@ export async function read(
 
 ### Settings
 
-A person's settings decide which notifications go to the inbox and how they alert; a value for one package overrides the person's own.
+A person's settings decide how they receive each kind of notification, and when and where it alerts them.
 
-| Setting            | What it decides                                        | Per package |
-| ------------------ | ------------------------------------------------------ | ----------- |
-| `allowed`          | whether notifications go to the inbox and alert at all | yes         |
-| `delivery`         | `"immediate"`, or `"summary"` in the scheduled summary | yes         |
-| `timeSensitive`    | whether time-sensitive ones alert during quiet hours   | yes         |
-| `quiet.allowed`    | whether they alert during quiet hours                  | yes         |
-| `off`              | the kinds of notification turned off                   | no          |
-| `quiet.hours`      | the hours when notifications wait in the inbox         | no          |
-| `summary.times`    | the times of day the summary goes out                  | no          |
-| `summary.channels` | the other channels the summary goes out on             | no          |
-| `email`            | when to email an unread notification                   | no          |
-| `banners`          | whether this device shows banners                      | no          |
+| Setting         | What it decides                                         | Per package |
+| --------------- | ------------------------------------------------------- | ----------- |
+| `deliveries`    | how the person receives a kind, its own way when absent | no          |
+| `quiet.hours`   | the hours when notifications wait in the inbox          | no          |
+| `quiet.allowed` | whether a package's notifications alert in quiet hours  | yes         |
+| `timeSensitive` | whether time-sensitive ones alert during quiet hours    | no          |
+| `summary.times` | the times of day the summary goes out by email          | no          |
+| `email`         | when to email an unread notification                    | no          |
+| `banners`       | whether this device shows banners                       | no          |
 
-`delivery.write` sends a package's notifications to the summary.
+A person receives a kind in one of these modes.
+
+| Mode          | Where it goes                         | Default of the levels                    |
+| ------------- | ------------------------------------- | ---------------------------------------- |
+| `"immediate"` | to the inbox, and it alerts           | `active`, `timeSensitive` and `critical` |
+| `"summary"`   | to the inbox, and the emailed summary | `passive`                                |
+| `"inbox"`     | to the inbox alone                    | `silent`                                 |
+| `"off"`       | nowhere                               |                                          |
+
+`Delivery.choose` writes the mode of one kind among the person's choices.
 
 ```ts
-import { delivery } from "@destack/notification/setting";
-import type { PackageId } from "@destack/package";
+import { deliveries, Delivery } from "@destack/notification/setting";
+import type { DeclarationReference } from "@destack/package/declare";
 
-/** Send a package's notifications to the summary. */
-export function summarize(packageId: PackageId) {
-    return delivery.write("summary", { package: packageId });
+/** Send a kind of notification to the summary. */
+export function summarize(chosen: readonly Delivery[], kind: DeclarationReference) {
+    return deliveries.write(Delivery.choose(chosen, kind, "summary"), {});
 }
 ```
 

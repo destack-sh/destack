@@ -3,14 +3,14 @@ import { expect, test } from "@destack/test";
 import type { Destination } from "@destack/message/object";
 import type * as accountObject from "@destack/account/object";
 import {
-    allowed,
-    delivery,
+    deliveries,
+    Delivery,
+    type DeliveryMode,
     EMAIL_DELAYS,
     Mute,
     mutes,
     quietAllowed,
     quietHours,
-    summaryChannels,
     summaryTimes,
     timeSensitive,
 } from "../setting/index.ts";
@@ -67,26 +67,19 @@ test("route by the first rule", () => {
         locale: "en",
     };
     const settings = {
-        isAllowed: allowed.definition.default,
         mutes: mutes.definition.default,
-        delivery: delivery.definition.default,
+        deliveries: deliveries.definition.default,
         isTimeSensitiveAllowed: timeSensitive.definition.default,
-        off: new Set<string>(),
         quietHours: quietHours.definition.default,
         availability: undefined,
         isQuietAllowed: quietAllowed.definition.default,
         summaryTimes: summaryTimes.definition.default,
-        summaryChannels: summaryChannels.definition.default,
         emailDelay: EMAIL_DELAYS.quarter,
     } satisfies Partial<Settings>;
     const quiet = { availability: { kind: "busy" as const, until: SATURDAY + HOUR } };
     const desktop: Destination = { channel: "desktop", client: LAPTOP };
     const email: Destination = { channel: "email", user: PERSON };
-    const summarized: Changes["settings"] = {
-        delivery: "summary",
-        summaryTimes: ["18:00"],
-        summaryChannels: ["push"],
-    };
+    const summarized: Changes["settings"] = { ...receive("summary"), summaryTimes: ["18:00"] };
     const cases: readonly [string, Changes][] = [
         ["read", { entry: { isUnread: false } }],
         ["unaddressed", { recipient: { browsers: [] } }],
@@ -95,11 +88,19 @@ test("route by the first rule", () => {
             "critical in quiet hours, turned off",
             {
                 notice: { interruption: "critical" },
-                settings: { ...quiet, isAllowed: false },
+                settings: { ...quiet, ...receive("off") },
             },
         ],
-        ["turned off", { settings: { isAllowed: false } }],
-        ["kind turned off", { settings: { off: new Set([`${NOTES.id}/mention`]) } }],
+        ["turned off", { settings: receive("off") }],
+        ["in the inbox alone", { settings: receive("inbox") }],
+        [
+            "passive, chosen at once",
+            { notice: { interruption: "passive" }, settings: receive("immediate") },
+        ],
+        [
+            "silent, chosen at once",
+            { notice: { interruption: "silent" }, settings: receive("immediate") },
+        ],
         [
             "muted",
             { settings: { mutes: [{ space: WORK, until: SATURDAY + HOUR, allows: "nothing" }] } },
@@ -124,21 +125,26 @@ test("route by the first rule", () => {
         ],
         ["email turned off", { to: email, settings: { emailDelay: null } }],
         ["silent in a summary", { notice: { interruption: "silent" }, summaryAt: SATURDAY }],
-        ["passive", { notice: { interruption: "passive" } }],
-        ["summarized", { settings: summarized }],
-        ["summarized in the summary going out", { settings: summarized, summaryAt: SATURDAY }],
+        ["passive on the phone", { notice: { interruption: "passive" } }],
+        ["passive by email", { to: email, notice: { interruption: "passive" } }],
+        ["summarized", { to: email, settings: summarized }],
+        [
+            "summarized in the summary going out",
+            { to: email, settings: summarized, summaryAt: SATURDAY },
+        ],
         [
             "summarized on the desktop",
             {
                 to: desktop,
-                settings: { delivery: "summary" },
+                settings: summarized,
             },
         ],
         [
             "time-sensitive, summarized",
             {
+                to: email,
                 notice: { interruption: "timeSensitive" },
-                settings: { delivery: "summary" },
+                settings: summarized,
             },
         ],
         ["in quiet hours", { settings: quiet }],
@@ -175,18 +181,21 @@ test("route by the first rule", () => {
         ["snoozed", { action: "defer", until: SATURDAY + HOUR }],
         ["critical in quiet hours, turned off", { action: "send" }],
         ["turned off", { action: "skip", reason: "preference" }],
-        ["kind turned off", { action: "skip", reason: "preference" }],
+        ["in the inbox alone", { action: "skip", reason: "preference" }],
+        ["passive, chosen at once", { action: "send" }],
+        ["silent, chosen at once", { action: "send" }],
         ["muted", { action: "skip", reason: "preference" }],
         ["muted earlier", { action: "send" }],
         ["muted always, emailed", { action: "skip", reason: "preference" }],
         ["critical, muted", { action: "send" }],
         ["email turned off", { action: "skip", reason: "preference" }],
         ["silent in a summary", { action: "skip", reason: "preference" }],
-        ["passive", { action: "skip", reason: "preference" }],
+        ["passive on the phone", { action: "skip", reason: "preference" }],
+        ["passive by email", { action: "summarize", at: Date.UTC(2026, 9, 24, 18, 0) }],
         ["summarized", { action: "summarize", at: Date.UTC(2026, 9, 24, 18, 0) }],
         ["summarized in the summary going out", { action: "send" }],
         ["summarized on the desktop", { action: "skip", reason: "preference" }],
-        ["time-sensitive, summarized", { action: "send" }],
+        ["time-sensitive, summarized", { action: "summarize", at: Date.UTC(2026, 9, 24, 18, 0) }],
         ["in quiet hours", { action: "defer", until: SATURDAY + HOUR }],
         ["in quiet hours allowing the package", { action: "send" }],
         ["time-sensitive in quiet hours", { action: "send" }],
@@ -248,4 +257,9 @@ interface Changes {
     readonly summaryAt?: number;
     /** The changed time of the decision. */
     readonly now?: number;
+}
+
+/** Write the settings of a person who receives mentions in a mode. */
+function receive(mode: DeliveryMode): Pick<Settings, "deliveries"> {
+    return { deliveries: Delivery.choose([], { packageId: NOTES.id, name: "mention" }, mode) };
 }

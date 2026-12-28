@@ -1,11 +1,11 @@
 import { Role } from "@destack/access";
 import { present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
-import { notification, subscription, notice } from "../object/index.ts";
+import { notification, subscription, notice, share } from "../object/index.ts";
 import { document, documentParent, remark, review, edit } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 import { message } from "@destack/message/object";
-import { delivery } from "../setting/index.ts";
+import { deliveries, Delivery } from "../setting/index.ts";
 import { receipt, relationship } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { auditedCalls } from "@destack/object/test";
@@ -244,9 +244,10 @@ test("encrypt emailed content", async () => {
 test("collect summaries", async () => {
     await using fixture = await TestNotification.open();
 
-    // send erin's notes notifications in an email summary at 08:00 and 18:00 Zurich time
+    // send erin the shares and edits in an email summary at 08:00 and 18:00 Zurich time
     await fixture.contact("erin", { timeZone: "Europe/Zurich" });
-    await fixture.set("erin", delivery, "summary", { package: edit.reference.packageId });
+    const shares = Delivery.choose([], share.reference, "summary");
+    await fixture.set("erin", deliveries, Delivery.choose(shares, edit.reference, "summary"));
 
     // subscribe erin to two documents bob edits
     const plan = await fixture.call(
@@ -379,8 +380,8 @@ test("translate emails and summaries", async () => {
     await fixture.simulation.idle();
     await fixture.wait(16);
 
-    // take the notes' later notifications in the summary, and change the plan again for 18:00 UTC
-    await fixture.set("erin", delivery, "summary", { package: edit.reference.packageId });
+    // take the later edits in the summary, and change the plan again for 18:00 UTC
+    await fixture.set("erin", deliveries, Delivery.choose([], edit.reference, "summary"));
     await fixture.call(
         "bob",
         document.call("update", { ...fixture.scope, id: plan.id, title: "Added a timeline" }),
