@@ -284,6 +284,8 @@ const styles = style.create({
         boxShadow: `0 0 0 ${stroke.mark} ${surfaces.ground}`,
         cursor: "default",
     },
+    // fill the dot with a color
+    dot: (fill: string) => ({ backgroundColor: fill }),
     // tone the dot as the status asks
     statusWarning: {
         backgroundColor: swatch.warningMark,
@@ -717,6 +719,20 @@ export function RailStatusItem(properties: RailStatusProperties): JSX.Element {
 /** Render a small mark on a tile's corner, such as the space of an app apart from it. */
 export function RailBadge(properties: RailElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "rail-badge", properties, styles.badge);
+}
+
+/** The properties of a dot on a tile's corner. */
+export type RailDotProperties = RailElementProperties<HTMLSpanElement> & {
+    /** The color of the dot. */
+    readonly color: SwatchName;
+};
+
+/** Render a dot on a tile's corner, such as a person's status. */
+export function RailDot(properties: RailDotProperties): JSX.Element {
+    return renderElement("span", "rail-dot", omit(properties, "color"), () => [
+        styles.status,
+        styles.dot(swatches[properties.color].solid),
+    ]);
 }
 
 /** The properties of a tile's status: its statuses, and their panels the caller renders. */
