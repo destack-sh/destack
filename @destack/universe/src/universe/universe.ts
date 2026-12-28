@@ -1,4 +1,10 @@
+import { join } from "node:path";
 import { AccessContext } from "@destack/access";
+import { LocalBlobStorage } from "@destack/bucket/file";
+import { connectPostgres } from "@destack/db/postgres";
+import { LocalKeyring } from "@destack/identity";
+import type { HostListening } from "@destack/object/workload";
+import type { ProviderClients } from "@destack/account/better-auth";
 import { type TokenVerifier } from "@destack/access/token";
 import { McpServer } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
@@ -51,7 +57,7 @@ import type { Keyring } from "@destack/identity";
 import {
     call,
     CallError,
-    type CallKey,
+    CallKey,
     type Fetch,
     LATEST_CHANNEL,
     PackageMount,
@@ -197,6 +203,32 @@ const UNIVERSE_CATALOGUE = [registryPackage];
 /** The objects the universe follows: entitlements, public packages, reviews and stars. */
 const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject, review, favorite];
 
+/** What a process opens a universe over its database and blobs with. */
+export interface UniverseOpenOptions {
+    /** The universe's definition. */
+    readonly definition: UniverseDefinition;
+    /** The environment the universe runs in. */
+    readonly environment: Environment<"files">;
+    /** The universe's address, such as http://destack.localhost:4100 with its domains. */
+    readonly origin: UniverseOrigin;
+    /** The PostgreSQL URL of the migrated account database. */
+    readonly database: string;
+    /** The universe's root keys, as `LocalKeyring.generate` writes them. */
+    readonly rootKey: string;
+    /** Mail a sign-in code. */
+    readonly mailCode: (code: SignInCode) => Promise<void>;
+    /** The applications at the sign-in providers whose secrets the operator's environment holds. */
+    readonly providers: ProviderClients;
+    /** The directory of the universe's blobs. */
+    readonly directory: string;
+    /** Report a failure that no caller receives. */
+    readonly report: (error: unknown) => void;
+    /** The releases the universe's distribution has, which it opens before any forge's. */
+    readonly distribution: readonly PackageRelease[];
+    /** The builds of the distribution's releases. */
+    readonly layer: BuildLayer;
+}
+
 /** A running universe: its packages over one store, each below its mount. */
 export class Universe implements AsyncDisposable {
     /** The universe's database: the packages its store serves. */
@@ -223,6 +255,16 @@ export class Universe implements AsyncDisposable {
     readonly issuer: Server;
     /** The servers' connections, whose sockets the universe's listener keeps through it. */
     readonly connections: ObjectConnectionHost;
+    /** The universe's database. */
+    get database(): DatabaseConnection {
+        return this.store.database;
+    }
+    /** The universe's requests and sockets, which a listener serves. */
+    get listening(): HostListening {
+        return this.connections.listen((request) => this.fetch(request));
+    }
+    /** Owned resources opened by `Universe.open`, closed after the universe drains. */
+    #owned: AsyncDisposableStack | undefined;
     /** Aborts the store's loop. */
     readonly #stopping: AbortController;
     /** The store's running loop. */
@@ -545,7 +587,7 @@ export class Universe implements AsyncDisposable {
                 implementation.package.id,
                 Server.start({
                     ...implementation,
-                    hibernation: connections.hibernation,
+                    sockets: connections.sockets,
                     environment: options.environment,
                     health: new Health(implementation.package.name, options.environment.telemetry),
                     resources: new ResourceContext(),
@@ -607,6 +649,46 @@ export class Universe implements AsyncDisposable {
             authenticator: await signIn.promise,
         });
         serving.resolve(universe);
+
+        return universe;
+    }
+
+    /** Open a universe over its Postgres database, blobs and root keys, ready to serve. */
+    static async open(options: UniverseOpenOptions): Promise<Universe> {
+        // open the database, the blobs and the root keys
+        await using stack = new AsyncDisposableStack();
+        const database = stack.use(
+            await connectPostgres(options.database, Universe.database, {
+                environment: options.environment,
+                schema: UNIVERSE_SCHEMA,
+            }),
+        );
+        const blobs = await LocalBlobStorage.open(
+            join(options.directory, "universe-blobs"),
+            options.environment,
+            { synchronous: "full" },
+        );
+        const keyring = await LocalKeyring.read(options.rootKey, options.environment);
+        const key = CallKey.of(keyring, options.environment.crypto);
+
+        // start the universe's packages and wait until every server serves
+        const universe = await Universe.start({
+            distribution: options.distribution,
+            layer: options.layer,
+            definition: options.definition,
+            origin: options.origin,
+            database,
+            keyring,
+            callKey: () => key,
+            mailCode: options.mailCode,
+            providers: options.providers,
+            blobs,
+            ipAddress: { disableIpTracking: true },
+            environment: options.environment,
+            report: (error) => options.report(error),
+        });
+        await Promise.all([...universe.servers.values()].map((server) => server.ready()));
+        universe.#owned = stack.move();
 
         return universe;
     }
@@ -943,8 +1025,9 @@ export class Universe implements AsyncDisposable {
         await this.#running;
         await Promise.all([...this.servers.values()].map((server) => server.close()));
 
-        // close the publishers the store followed through
+        // close the publishers the store followed through, then any owned database
         this.#publishers.dispose();
+        await this.#owned?.disposeAsync();
     }
 }
 

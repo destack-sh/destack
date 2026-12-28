@@ -6,9 +6,6 @@
     "description": "Run a universe: the account, object, setting and universe packages over one store at one origin.",
     "exports": {
         ".": "./src/index.ts",
-        "./bun": "./src/bun/index.ts",
-        "./cloudflare/database": "./src/cloudflare/database.ts",
-        "./cloudflare/worker": "./src/cloudflare/worker.ts",
         "./error": "./src/error/index.ts",
         "./package": "./src/package.ts",
         "./test": "./src/test/index.ts",
@@ -41,7 +38,6 @@
         "reflect-metadata": "0.2.2"
     },
     "devDependencies": {
-        "@cloudflare/workers-types": "5.20260917.1",
         "@destack/test": "workspace:*",
         "@types/bun": "1.5.0"
     }
