@@ -543,7 +543,9 @@ export class Origin {
         const asked = Origin.#readAsk(query);
         const launched = InstallationName.safeParse(query["installation"]);
         if (asked.requested.length > 0 || asked.stepUp !== undefined) {
-            return this.#signIn(url.origin, back.data, page, asked);
+            const [, name] = new URL(back.data, url).pathname.split("/");
+
+            return this.#signIn(url.origin, back.data, page, { ...asked, app: name });
         }
         // request the grant an installation's view asks its person for
         else if (launched.success && page.visitor.kind === "person") {
@@ -635,6 +637,7 @@ export class Origin {
             return this.#signIn(url.origin, `${again.pathname}${again.search}`, page, {
                 requested: [],
                 stepUp,
+                app: name,
             });
         }
 
@@ -902,6 +905,7 @@ export class Origin {
             locale: language.locale,
             timeZone: language.timeZone,
             user: visitor.subject,
+            ...Origin.#sessionOf(visitor),
             home: accountObject.Account.home(
                 accountObject.Account.personal(schema.identifier("user").parse(visitor.subject.id)),
             ),
@@ -914,6 +918,13 @@ export class Origin {
             ...(mounted.imports === undefined ? {} : { imports: mounted.imports }),
             context,
         };
+    }
+
+    /** Read a person's session at the space for their page, none while a device's client acts. */
+    static #sessionOf({ credential }: VisitorPerson): Pick<ViewContext, "session"> {
+        return accountObject.spaceSession.identifies(credential)
+            ? { session: accountObject.spaceSession.identifier(credential) }
+            : {};
     }
 
     /** Read the permission or the fresh sign-in a request's query asks for. */
@@ -964,6 +975,8 @@ export class Origin {
             readonly requested: readonly PermissionReference[];
             /** The fresh sign-in a call requests. */
             readonly stepUp?: StepUp;
+            /** The name of the installation whose call requests it, which the issuer shows. */
+            readonly app?: string | undefined;
             /** The app's ask to sign in without a page (OpenID Connect `prompt`). */
             readonly prompt?: "none";
         },
@@ -977,7 +990,7 @@ export class Origin {
         }
 
         // return to the callback with the frame's host
-        const { grant, requested, stepUp, prompt } = requesting;
+        const { grant, requested, stepUp, app, prompt } = requesting;
         const { environment } = this.#space.machine;
         const state = Uuid.v4(environment.random);
         const callback = new URL(OriginPath.callback, origin);
@@ -992,7 +1005,11 @@ export class Origin {
             const issuer = this.#issuer();
             const own = principal.installation.reference(this.#space.id, page.installation.id);
             const identity = this.#space.identityOf(grant?.delegate ?? own);
-            const details = grant === undefined ? {} : { authorization_details: [grant] };
+            const asking = stepUp === undefined ? undefined : await this.#asking(app);
+            const details = {
+                ...(grant === undefined ? {} : { authorization_details: [grant] }),
+                ...(asking === undefined ? {} : { app: asking }),
+            };
             authorization = await issuer.authorizeSigned(
                 origin,
                 callback.href,
@@ -1047,6 +1064,21 @@ export class Origin {
             status: 302,
             headers: [["location", authorization.url], ...headers],
         });
+    }
+
+    /** Read the package of an app that requests a fresh sign-in, none for Home or another path. */
+    async #asking(name: string | undefined): Promise<PackageId | undefined> {
+        // leave a name no installation has
+        const asking = InstallationName.safeParse(name);
+        if (!asking.success || asking.data === accountObject.HOME_INSTALLATION) {
+            return undefined;
+        }
+
+        // read the package the installation runs
+        const { database, id } = this.#space;
+        const found = await Installation.find(database, id, asking.data, "launchable");
+
+        return found === undefined ? undefined : PackageId.parse(found.packageId);
     }
 
     /** Answer a page that clears what the browser stored at an origin, then opens an address. */
@@ -2416,6 +2448,7 @@ export class Origin {
             ...(visitor.kind === "person"
                 ? {
                       user: visitor.subject,
+                      ...Origin.#sessionOf(visitor),
                       home: accountObject.Account.home(
                           accountObject.Account.personal(
                               schema.identifier("user").parse(visitor.subject.id),

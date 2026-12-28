@@ -101,6 +101,12 @@ test("launch a view", async () => {
     const policy = document.headers.get("permissions-policy");
     const context = await contextOf(document);
 
+    // read the sessions the launch opened at the space
+    const opening = await database
+        .snapshot()
+        .read(accountObject.spaceSession.table)
+        .findMany({ where: { scope: owner.id } });
+
     // open the origin's root, the main view
     const port = new URL(await device.origin()).port;
     const root = await listener.fetch(
@@ -183,7 +189,9 @@ test("launch a view", async () => {
         asked,
         ambiguous,
         unpresented,
+        opening: opening.length,
     }).toEqual({
+        opening: 1,
         granted: { id: "grant", scope: owner.id, permissions },
         url: `http://${notesLabel(opened.address)}.space.localhost:${port}/?token=…`,
         target: installation.id,
@@ -209,6 +217,10 @@ test("launch a view", async () => {
             locale: "en-GB",
             timeZone: "Europe/London",
             user: person,
+            session: nth(
+                opening.map(({ id }) => id),
+                0,
+            ),
         },
         // let the page use the camera its capability declares
         policy: Sandbox.policy({ camera: {} }),

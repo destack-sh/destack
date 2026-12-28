@@ -86,6 +86,45 @@ test("require the sign-in's assurance of a page's calls", async () => {
     });
 });
 
+test("tell the issuer which app asks for a fresh sign-in", async () => {
+    // open an app of the owner's space
+    const served = await openHome();
+    const { computer } = served;
+    const build = await tasksBuild(computer.environment.crypto, delegatedTasksPackage);
+    await install(served, build, "tasks");
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    const app = await originOf(served, "tasks");
+    await visit.navigate(`${app}${OriginPath.request}?installation=tasks&return=/board`);
+
+    // ask from the app's origin, from the app in Home, and from Home itself
+    const review = async (origin: string, back: string) => {
+        const query = new URLSearchParams({ assurance: "2", return: back });
+        let next = `${origin}${OriginPath.request}?${query.toString()}`;
+        while (!next.includes("request_uri")) {
+            const answer = await visit.fetch(new Request(next, { headers: DOCUMENT }));
+            await answer.body?.cancel();
+            next = new URL(header(answer, "location"), next).href;
+        }
+        const uri = present(new URL(next).searchParams.get("request_uri"), "the request");
+        const { app: asking, space } = await visit.browser.issuer.authorization(uri).review();
+
+        return [asking, space];
+    };
+    const { title } = await computer.world.owner.client(accountPackage).space.get({
+        scope: accountObject.Account.personal(computer.world.owner.id),
+        id: served.spaceId,
+    });
+    expect([
+        await review(app, "/board"),
+        await review(visit.origin, "/tasks/board"),
+        await review(visit.origin, "/home/settings"),
+    ]).toEqual([
+        [delegatedTasksPackage.id, title],
+        [delegatedTasksPackage.id, title],
+        [null, title],
+    ]);
+});
+
 test("refuse a page of a suspended account", async () => {
     // open Home, then suspend the person whose account the space belongs to
     const served = await openHome();

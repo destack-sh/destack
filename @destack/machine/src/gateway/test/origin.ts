@@ -5,13 +5,7 @@ import { type Crypto, type Environment, WebSocketUpgrade } from "@destack/enviro
 import { KeyPair, Proof, PROOF_HEADER, type ProofRequest } from "@destack/identity";
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import accountPackage from "@destack/account/package";
-import {
-    APPROVING,
-    authenticatorCode,
-    Enrollment,
-    TestBrowser,
-    type TestPerson,
-} from "@destack/account/test";
+import { APPROVING, authenticatorCode, TestBrowser, type TestPerson } from "@destack/account/test";
 import { space } from "@destack/account/object";
 import {
     type PermissionReference,
@@ -955,12 +949,7 @@ export class TestVisit {
 
     /** Enroll an authenticator in the browser's session. */
     async enroll(): Promise<void> {
-        // enable it, and verify the code it showed a step ago
-        const enabled = Enrollment.parse(
-            await (await this.browser.fetch("/two-factor/enable", {})).json(),
-        );
-        this.#authenticator = enabled.totpURI;
-        await this.browser.fetch("/two-factor/verify-totp", { code: await this.#factor(-1) });
+        this.#authenticator = (await this.browser.enroll()).uri;
     }
 
     /** Load a page, following each redirect and answering the issuer's pages. */
@@ -1086,13 +1075,12 @@ export class TestVisit {
     }
 
     /** Read the code the person's authenticator shows some steps from now. */
-    #factor(steps = 0): Promise<string> {
+    #factor(): Promise<string> {
         const { environment } = this.#served.computer.world.universe;
 
         return authenticatorCode(
             present(this.#authenticator, "the person's authenticator"),
             environment,
-            steps,
         );
     }
 }

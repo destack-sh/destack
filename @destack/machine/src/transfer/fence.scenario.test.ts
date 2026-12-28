@@ -48,7 +48,9 @@ test("authorize a move by step-up", async () => {
     const peer = await TestComputer.open({ world, relay: { kind: "url", url: relay.url } });
     await peer.enroll(await peer.signIn(OWNER_EMAIL), world.owner.account);
 
-    // challenge the owner's token without a second factor for a step-up
+    // challenge the token of an owner who has a factor but signed in without it
+    await world.universe.elevate(world.owner);
+    await world.simulation.run(world.simulation.clock.now() + 2 * 60_000);
     const { credential: user } = await computer.device.session(served.login.id);
     const challenge = await served.computer
         .stack(space, await user.token(installationPackage.id, { partition: space }))
