@@ -135,9 +135,9 @@ Email.show = (
 
     // put the parts into the card, between the header and the footer
     const rendering = new EmailRendering("html", localization);
-    const parts = children(() => rendering.provide(component));
+    const parts = children(() => rendering.provide(component)).toArray();
     const fill = (page: HTMLElement) => {
-        const rows = parts.toArray().filter((part) => part instanceof Node);
+        const rows = parts.filter((part) => part instanceof Node);
         page.querySelectorAll(".card > tbody")
             .item(1)
             .append(...rows);
