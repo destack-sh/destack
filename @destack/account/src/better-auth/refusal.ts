@@ -5,6 +5,7 @@ import {
     FailureReason,
     type ReasonOf,
 } from "@destack/error";
+import { AccessError } from "@destack/access";
 import { schema } from "@destack/schema";
 import { APIError } from "better-auth/api";
 import { AccountError } from "../error/error.ts";
@@ -36,8 +37,10 @@ export async function refusing<Result>(work: () => Promise<Result>): Promise<Res
     try {
         return await work();
     } catch (error) {
-        // answer an account failure as a Better Auth refusal
-        throw AccountError.is(error) ? BetterAuthRefusal.answer(error) : error;
+        // answer an account or access failure as a Better Auth refusal
+        throw AccountError.is(error) || AccessError.is(error)
+            ? BetterAuthRefusal.answer(error)
+            : error;
     }
 }
 

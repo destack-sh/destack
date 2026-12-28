@@ -100,7 +100,7 @@ export function refreshGrant(options: RefreshOptions): GrantType {
             {
                 userId: consent.scope,
                 clientId: party.clientId,
-                assurance: row.assurance ?? undefined,
+                assurance: await RefreshToken.assurance(row, database),
                 contacts: await User.contacts(database, consent.scope),
             },
             row.expiresAt,

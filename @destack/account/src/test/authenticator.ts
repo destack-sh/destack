@@ -1,20 +1,20 @@
 import type { Environment } from "@destack/environment";
+import type {
+    PasskeyAssertion,
+    PasskeyCreation,
+    PasskeyRegistration,
+} from "../authentication/request.ts";
 import { Totp } from "../authentication/totp.ts";
-import { present, schema } from "@destack/schema";
+import { present } from "@destack/schema";
+
+/** The signature counter of a synced passkey, which stays zero (WebAuthn 6.1.1). */
+const COUNTER = new Uint8Array(4);
 
 /** The RFC 4648 base32 alphabet otpauth URIs encode secrets in. */
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 /** The bytes of a passkey's credential identifier, WebAuthn's least of 16. */
 const CREDENTIAL_BYTES = 16;
-
-/** An authenticator enrollment: its TOTP URI and backup codes. */
-export const Enrollment = schema.looseObject({
-    /** The URI an authenticator app enrolls from. */
-    totpURI: schema.string(),
-    /** The single-use recovery codes. */
-    backupCodes: schema.array(schema.string()),
-});
 
 /** Generate the RFC 6238 code an authenticator shows some steps from now on a clock. */
 export async function authenticatorCode(
@@ -46,21 +46,25 @@ export class PasskeyAuthenticator {
     readonly id: Uint8Array<ArrayBuffer>;
     /** The origin the browser reports. */
     readonly origin: string;
+    /** The host name of the relying party the device signs for. */
+    readonly host: string;
     /** The crypto the passkey signs and hashes with. */
     readonly crypto: Environment["crypto"];
-    /** The signature counter, advanced by every assertion. */
-    #counter = 0;
+    /** The identifier of the person the passkey was created for, as base64url. */
+    #person: string | undefined;
 
     /** Store a generated passkey for an origin. */
     private constructor(
         keys: CryptoKeyPair,
         origin: string,
         environment: Pick<Environment, "crypto" | "random">,
+        host: string,
     ) {
-        // store the keys, a fresh credential identifier, the origin and the WebCrypto
+        // store the keys, a fresh credential identifier, the origin, the host and the WebCrypto
         this.keys = keys;
         this.id = environment.random.bytes(CREDENTIAL_BYTES);
         this.origin = origin;
+        this.host = host;
         this.crypto = environment.crypto;
     }
 
@@ -68,6 +72,7 @@ export class PasskeyAuthenticator {
     static async generate(
         origin: string,
         environment: Pick<Environment, "crypto" | "random">,
+        host = new URL(origin).hostname,
     ): Promise<PasskeyAuthenticator> {
         const keys = await environment.crypto.generateKeyPair(
             { name: "ECDSA", namedCurve: "P-256" },
@@ -75,11 +80,14 @@ export class PasskeyAuthenticator {
             ["sign", "verify"],
         );
 
-        return new PasskeyAuthenticator(keys, origin, environment);
+        return new PasskeyAuthenticator(keys, origin, environment, host);
     }
 
     /** Answer registration options with a none attestation of the passkey, verified by the user. */
-    async register(options: { challenge: string }): Promise<object> {
+    async register(options: PasskeyCreation): Promise<PasskeyRegistration> {
+        // remember the person
+        this.#person = options.user.id;
+
         // encode the public key as a COSE EC2 ES256 key
         const jwk = await this.crypto.exportKey("jwk", this.keys.publicKey);
         const key = cbor(
@@ -120,27 +128,30 @@ export class PasskeyAuthenticator {
             ]),
         );
 
+        // answer with every field a browser writes
+        const spki = await this.crypto.exportKey("spki", this.keys.publicKey);
+
         return {
             id: encode(this.id),
             rawId: encode(this.id),
-            type: "public-key",
+            type: "public-key" as const,
             response: {
                 clientDataJSON: this.#clientData("webauthn.create", options.challenge),
                 attestationObject: encode(attestation),
+                authenticatorData: encode(data),
+                publicKey: encode(new Uint8Array(spki)),
+                publicKeyAlgorithm: -7,
                 transports: ["internal"],
             },
             clientExtensionResults: {},
-            authenticatorAttachment: "platform",
+            authenticatorAttachment: "platform" as const,
         };
     }
 
     /** Answer authentication options with an assertion by the passkey, verified by the user. */
-    async authenticate(options: { challenge: string }): Promise<object> {
+    async authenticate(options: { readonly challenge: string }): Promise<PasskeyAssertion> {
         // sign the authenticator data and the client data hash
-        this.#counter += 1;
-        const counter = new Uint8Array(4);
-        new DataView(counter.buffer).setUint32(0, this.#counter);
-        const data = concat(await this.#rpHash(), new Uint8Array([0x05]), counter);
+        const data = concat(await this.#rpHash(), new Uint8Array([0x05]), COUNTER);
         const client = this.#clientData("webauthn.get", options.challenge);
         const hash = await this.crypto.digest(
             "SHA-256",
@@ -155,20 +166,21 @@ export class PasskeyAuthenticator {
         return {
             id: encode(this.id),
             rawId: encode(this.id),
-            type: "public-key",
+            type: "public-key" as const,
             response: {
                 clientDataJSON: client,
                 authenticatorData: encode(data),
                 signature: encode(der(new Uint8Array(signature))),
+                ...(this.#person === undefined ? {} : { userHandle: this.#person }),
             },
             clientExtensionResults: {},
-            authenticatorAttachment: "platform",
+            authenticatorAttachment: "platform" as const,
         };
     }
 
-    /** Hash the relying party identifier, the origin's host. */
+    /** Hash the relying party identifier, the host. */
     async #rpHash(): Promise<Uint8Array<ArrayBuffer>> {
-        const host = new TextEncoder().encode(new URL(this.origin).hostname);
+        const host = new TextEncoder().encode(this.host);
 
         return new Uint8Array(await this.crypto.digest("SHA-256", host));
     }

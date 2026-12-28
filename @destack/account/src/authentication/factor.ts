@@ -1,12 +1,28 @@
 import type { Environment } from "@destack/environment";
 import type { Keyring } from "@destack/identity";
-import { Digest } from "@destack/schema";
+import { CallError, Limits } from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
+import type { DatabaseConnection, Transaction } from "@destack/db/database";
+import { Digest, type Identifier, schema } from "@destack/schema";
+import { type Call, RequestId } from "@destack/sync";
 import { AccountError } from "../error/error.ts";
-import type { Select } from "@destack/db";
+import { and, eq, type Select, Table } from "@destack/db";
 import type { challenge } from "../object/challenge.ts";
-import type { factor } from "../object/factor.ts";
+import {
+    type AuthenticatorCredential,
+    type Factor,
+    factor,
+    type FactorCredential,
+} from "../object/factor.ts";
+import { recoveryCode } from "../object/recovery-code.ts";
+import { type SecurityEvent, securityEvent } from "../object/security-event.ts";
+import { Session } from "../object/session.ts";
+import { user } from "../object/user.ts";
 import { Totp } from "./totp.ts";
 import { Credential } from "../credential/credential.ts";
+import { ANSWER_MILLISECONDS, VerificationStore } from "./verification.ts";
+import { refusal, type RelyingParty } from "./passkey.ts";
+import type { FactorAnswer, FactorRegistration, PasskeyAssertion } from "./request.ts";
 
 /** The label the keyring seals each factor's secret under, with its user as context. */
 const FACTOR_LABEL = "@destack/account/factor";
@@ -15,7 +31,7 @@ const FACTOR_LABEL = "@destack/account/factor";
 const SECRET_BYTES = 20;
 
 /** The recovery codes an enrollment issues, each usable once. */
-const RECOVERY_CODES = 10;
+const RECOVERY_CODE_COUNT = 10;
 
 /** The base32 characters of each half of a recovery code. */
 const RECOVERY_HALF = 5;
@@ -29,108 +45,350 @@ const BASE32_BITS = 5;
 /** The issuer authenticator apps list a factor under. */
 const ISSUER = "Destack";
 
-/** The milliseconds a sign-in's second-factor challenge lasts: ten minutes. */
-const CHALLENGE_MILLISECONDS = 10 * 60_000;
+/** The codes a person tries over all factors: 5 per 15 minutes, 480 a day of a million. */
+const CODE_RATE = { count: 5, every: { minutes: 15 } } as const;
 
-/** The codes a factor tries before it locks, as Better Auth's two-factor lockout counts them. */
-export const MAX_FAILURES = 5;
+/** The name of the limit on tried codes. */
+const CODE_LIMIT = "factor-code";
 
-/** How long a factor stays locked once its failures run out: 5 codes per 15 minutes, 480 a day. */
-export const LOCKOUT_MILLISECONDS = 15 * 60_000;
+/** What a new factor's first answer is checked against, stored until it arrives. */
+export const FactorEnrollment = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** A new passkey. */
+        kind: schema.literal("passkey"),
+        /** The challenge its device answers. */
+        challenge: schema.string(),
+    }),
+    schema.object({
+        /** A new authenticator app. */
+        kind: schema.literal("authenticator"),
+        /** The sealed secret the app shows codes of. */
+        secret: schema.string(),
+    }),
+]);
+/** What a new factor's first answer is checked against. */
+export type FactorEnrollment = schema.Infer<typeof FactorEnrollment>;
 
-/** A new enrollment: its row, and what its person copies into an authenticator app. */
-export interface Enrollment {
-    /** The row's sealed secret, recovery code digests, pending status and zeroed counters. */
-    readonly row: Pick<
-        Select<typeof factor.table>,
-        "secret" | "recoveryCodes" | "status" | "lastStep" | "failures" | "lockedUntil"
-    >;
-    /** The otpauth URI an authenticator app enrolls from. */
-    readonly uri: string;
-    /** The recovery codes, shown once. */
-    readonly recoveryCodes: readonly string[];
+/** What factors are read, checked and written with. */
+export interface FactorOptions {
+    /** The account database with the factors. */
+    readonly database: DatabaseConnection;
+    /** The account objects, which write factors and recovery codes. */
+    readonly objects: Pick<ObjectStore, "mutate" | "as">;
+    /** The keyring sealing the secrets of authenticator apps. */
+    readonly keyring: Keyring;
+    /** The universe as passkeys know it. */
+    readonly party: RelyingParty;
+    /** The clock, WebCrypto and randomness of codes. */
+    readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
 }
 
-/** A user's authenticator: enrolled once, then checked at each sign-in and step-up. */
-export const Factor = {
-    /** Enroll a user's authenticator, sealing its secret and digesting its recovery codes. */
-    async enroll(
-        user: { readonly id: string; readonly email: string },
-        keyring: Keyring,
-        environment: Pick<Environment, "crypto" | "random">,
-    ): Promise<Enrollment> {
-        // draw the secret and the recovery codes
-        const { crypto, random } = environment;
-        const secret = random.bytes(SECRET_BYTES);
-        const recoveryCodes = Array.from({ length: RECOVERY_CODES }, () => recoveryCode(random));
+/** One person's factors and recovery codes. */
+export class FactorStore {
+    /** The person. */
+    readonly userId: Identifier<"user">;
+    /** What the factors are read, checked and written with. */
+    readonly #options: FactorOptions;
+    /** The used challenges. */
+    readonly #verifications: VerificationStore;
 
-        // seal the secret under the user, and digest each recovery code
-        const sealed = await keyring.encrypt(secret, { label: FACTOR_LABEL, context: user.id });
-        const digests = await Promise.all(recoveryCodes.map((code) => Digest.of(code, crypto)));
+    /** Open a person's factors. */
+    constructor(userId: string, options: FactorOptions) {
+        this.userId = user.identifier(userId);
+        this.#options = options;
+        this.#verifications = new VerificationStore(options.database, options.environment);
+    }
 
-        // describe the enrollment an authenticator app reads (Key Uri Format)
-        const uri = new URL(`otpauth://totp/${encodeURIComponent(`${ISSUER}:${user.email}`)}`);
-        uri.searchParams.set("secret", base32(secret));
+    /** List the factors, of one kind if given. */
+    async list(kind?: Factor["kind"]): Promise<Factor[]> {
+        const { scope, kind: column } = factor.table;
+        const rows = await this.#options.database
+            .select()
+            .from(factor.table)
+            .where(and(eq(scope, this.userId), kind === undefined ? undefined : eq(column, kind)));
+
+        return rows.map((row) => Table.record(factor.table, row));
+    }
+
+    /** Draw a secret for a new authenticator app, answering it sealed and as the app reads it. */
+    async secret(email: string): Promise<{ readonly secret: string; readonly uri: string }> {
+        // seal a drawn secret under the person
+        const { environment, keyring } = this.#options;
+        const drawn = environment.random.bytes(SECRET_BYTES);
+        const secret = await keyring.encrypt(drawn, this.#label());
+
+        // describe it as authenticator apps read it (Key Uri Format)
+        const uri = new URL(`otpauth://totp/${encodeURIComponent(`${ISSUER}:${email}`)}`);
+        uri.searchParams.set("secret", base32(drawn));
         uri.searchParams.set("issuer", ISSUER);
 
-        return {
-            row: {
-                secret: sealed,
-                recoveryCodes: digests,
-                status: "pending",
-                lastStep: 0,
-                failures: 0,
-                lockedUntil: 0,
-            },
-            uri: uri.href,
-            recoveryCodes,
-        };
-    },
+        return { secret, uri: uri.href };
+    }
 
-    /** Accept a code of a factor's authenticator, answering its step to store as the last. */
-    async verify(
-        row: Pick<Select<typeof factor.table>, "userId" | "secret" | "lastStep">,
-        code: string,
-        keyring: Keyring,
-        environment: Pick<Environment, "clock" | "crypto">,
-    ): Promise<number> {
-        const secret = await keyring.decrypt(row.secret, {
-            label: FACTOR_LABEL,
-            context: row.userId,
-        });
-        const totp = await Totp.of(secret, environment.crypto);
+    /** Check the first answer of a new factor. */
+    async register(
+        registration: FactorRegistration,
+        enrollment: FactorEnrollment,
+    ): Promise<Pick<Factor, "credentialId" | "credential">> {
+        // check a new passkey against its challenge
+        if (registration.kind === "passkey" && enrollment.kind === "passkey") {
+            return this.#options.party.register(registration.registration, enrollment.challenge);
+        }
+        // check a new app's code against its secret
+        else if (registration.kind === "authenticator" && enrollment.kind === "authenticator") {
+            const { secret } = enrollment;
+            const enrolled = { kind: "authenticator", secret, lastStep: 0 } as const;
 
-        return totp.verify(code, row.lastStep, environment);
-    },
-
-    /** Refuse a factor locked after too many failures. */
-    requireUnlocked(row: Pick<Select<typeof factor.table>, "lockedUntil">, now: number): void {
-        if (row.lockedUntil > now) {
+            return {
+                credentialId: null,
+                credential: await this.#step(enrolled, registration.code),
+            };
+        }
+        // refuse the answer of another kind
+        else {
             throw AccountError.of(
-                "FACTOR_EXHAUSTED",
-                "the wrong code count exceeds its limit: try again later",
+                "CHALLENGE_UNAUTHENTICATED",
+                `authentication required: missing enrollment of a new ${registration.kind}`,
             );
         }
-    },
+    }
 
-    /** Spend a recovery code, answering the digests left. */
-    async recover(
-        row: Pick<Select<typeof factor.table>, "recoveryCodes">,
-        code: string,
-        crypto: Environment["crypto"],
-    ): Promise<string[]> {
-        // refuse a code that is no unused recovery code
-        const digest = await Digest.of(code, crypto);
-        if (!row.recoveryCodes.includes(digest)) {
+    /** Add a checked factor, answering the recovery codes issued with the first one. */
+    async add(
+        title: string,
+        checked: Pick<Factor, "credentialId" | "credential">,
+        signIn: Session,
+    ): Promise<readonly string[] | undefined> {
+        // describe the factor
+        const { database, environment } = this.#options;
+        const now = environment.clock.now();
+        const { credentialId, credential } = checked;
+        const added = factor.call("create", {
+            ...factor.in(this.userId),
+            kind: credential.kind,
+            title,
+            ...(credentialId === null ? {} : { credentialId }),
+            credential,
+            usedAt: now,
+        });
+
+        // add it, with recovery codes for the first one
+        return database
+            .commit(async (transaction) => {
+                // issue recovery codes, or require the confirmation a person with a factor needs
+                const known = await transaction
+                    .read(factor.table)
+                    .findFirst({ where: { scope: this.userId } });
+                if (known !== undefined) {
+                    const assurance = Session.assurance(signIn, true);
+                    Session.requireSudo({ session: signIn, assurance }, now);
+                }
+                const issued = known === undefined ? await this.#issue(transaction) : undefined;
+                await this.#mutate([added, ...(issued?.calls ?? [])], transaction);
+
+                return issued?.codes;
+            })
+            .catch((error: unknown) => {
+                throw CallError.of(error)?.code === "CONFLICT"
+                    ? AccountError.of("FACTOR_EXISTS", `the ${credential.kind} already exists`)
+                    : error;
+            });
+    }
+
+    /** Replace the recovery codes, refusing a person without a factor. */
+    async renew(): Promise<readonly string[]> {
+        // require a factor the codes stand in for
+        if ((await this.list()).length === 0) {
+            throw AccountError.of("FACTOR_NOT_FOUND", "the person's factor not found");
+        }
+
+        // issue new codes in place of the old ones
+        return this.#options.database.commit(async (transaction) => {
+            const { codes, calls } = await this.#issue(transaction);
+            await this.#mutate([...calls, this.#event("recovery-codes-renewed")], transaction);
+
+            return codes;
+        });
+    }
+
+    /** Accept an answer once, naming the method it proves. */
+    async accept(
+        answer: FactorAnswer,
+        challenge: string | undefined,
+    ): Promise<"webauthn" | "totp" | "recovery"> {
+        // check a passkey, which nobody guesses
+        if (answer.kind === "passkey") {
+            await this.#assert(answer.assertion, challenge);
+
+            return "webauthn";
+        }
+
+        // count a code before checking it
+        await this.#count();
+
+        // check an app's code
+        if (answer.kind === "authenticator") {
+            const [row] = await this.list("authenticator");
+            if (row?.credential.kind !== "authenticator") {
+                throw AccountError.of("FACTOR_NOT_FOUND", "the person's authenticator not found");
+            }
+            await this.#use(row, await this.#step(row.credential, answer.code));
+
+            return "totp";
+        }
+        // spend a recovery code
+        else {
+            await this.#recover(answer.code);
+
+            return "recovery";
+        }
+    }
+
+    /** Accept an answer by one of the person's passkeys. */
+    async #assert(assertion: PasskeyAssertion, challenge: string | undefined): Promise<void> {
+        // find the person's passkey, refusing one of somebody else
+        const passkeys = await this.list("passkey");
+        const row = passkeys.find(({ credentialId }) => credentialId === assertion.id);
+        if (row?.credential.kind !== "passkey" || challenge === undefined) {
+            throw refusal();
+        }
+
+        // check the answer, use up its challenge, then record it
+        const { party } = this.#options;
+        const credential = await party.authenticate(assertion, row.credential, challenge);
+        await this.#verifications.spend(challenge);
+        await this.#use(row, credential);
+    }
+
+    /** Check an app's code, answering the credential after it. */
+    async #step(credential: AuthenticatorCredential, code: string) {
+        // open the secret
+        const { environment, keyring } = this.#options;
+        const secret = await keyring.decrypt(credential.secret, this.#label());
+
+        // accept a step after the last one
+        const totp = await Totp.of(secret, environment.crypto);
+        const lastStep = await totp.verify(code, credential.lastStep, environment);
+
+        return { ...credential, lastStep };
+    }
+
+    /** Record an accepted answer, refusing it when another was accepted since the row was read. */
+    async #use(row: Factor, credential: FactorCredential): Promise<void> {
+        const used = factor.call("use", {
+            ...factor.target(row),
+            revision: row.revision,
+            credential,
+            usedAt: this.#options.environment.clock.now(),
+        });
+        await this.#mutate([used]).catch((error: unknown) => {
+            throw CallError.of(error)?.code === "CONFLICT"
+                ? AccountError.of(
+                      "ATTEMPT_CONFLICT",
+                      "cannot check the answer: another one was accepted at the same time",
+                  )
+                : error;
+        });
+    }
+
+    /** Spend a recovery code by deleting it. */
+    async #recover(code: string): Promise<void> {
+        // find the person's code
+        const { database, environment } = this.#options;
+        const digest = await Digest.of(code, environment.crypto);
+        const { table } = recoveryCode;
+        const [found] = await database
+            .select()
+            .from(table)
+            .where(and(eq(table.scope, this.userId), eq(table.digest, digest)))
+            .limit(1);
+
+        // delete it, refusing one that another answer spent
+        const isSpent =
+            found === undefined ||
+            (await this.#mutate([
+                recoveryCode.call("delete", recoveryCode.target(Table.record(table, found))),
+                this.#event("recovery-code-used"),
+            ]).then(
+                () => false,
+                (error: unknown) => {
+                    // pass on any other failure
+                    if (CallError.of(error)?.code !== "NOT_FOUND") {
+                        throw error;
+                    }
+
+                    return true;
+                },
+            ));
+        if (isSpent) {
             throw AccountError.of(
                 "CODE_UNAUTHENTICATED",
                 "authentication required: the recovery code is wrong or used",
             );
         }
+    }
 
-        return row.recoveryCodes.filter((each) => each !== digest);
-    },
-};
+    /** Count a tried code, refusing one past the person's rate. */
+    async #count(): Promise<void> {
+        // take one of the person's tries
+        const { database, environment } = this.#options;
+        const now = environment.clock.now();
+        const retryAfter = await Limits.take(database, CODE_LIMIT, this.userId, CODE_RATE, now);
+
+        // refuse a try past them
+        if (retryAfter !== undefined) {
+            throw AccountError.of(
+                "FACTOR_EXHAUSTED",
+                `person '${this.userId}' exceeds the limit of ${CODE_RATE.count} codes per 15 minutes`,
+                { retryAfter },
+            );
+        }
+    }
+
+    /** Draw new recovery codes, with the calls that store them in place of the old ones. */
+    async #issue(transaction: Transaction) {
+        // draw the codes and digest them
+        const { environment } = this.#options;
+        const codes = Array.from({ length: RECOVERY_CODE_COUNT }, () =>
+            drawCode(environment.random),
+        );
+        const digests = await Promise.all(codes.map((code) => Digest.of(code, environment.crypto)));
+
+        // replace the old ones
+        const old = await transaction
+            .read(recoveryCode.table)
+            .findMany({ where: { scope: this.userId } });
+        const calls = [
+            ...old.map((row) => recoveryCode.call("delete", recoveryCode.target(row))),
+            ...digests.map((digest) =>
+                recoveryCode.call("create", { ...recoveryCode.in(this.userId), digest }),
+            ),
+        ];
+
+        return { codes, calls };
+    }
+
+    /** Record a change to the recovery codes, which the person has an email about. */
+    #event(kind: SecurityEvent["kind"]): Call {
+        return securityEvent.call("create", { ...securityEvent.in(this.userId), kind });
+    }
+
+    /** Write factors or recovery codes as the account, in a transaction if given. */
+    async #mutate(calls: readonly Call[], transaction?: Transaction): Promise<void> {
+        const { objects, environment } = this.#options;
+        const mutation = { id: RequestId.create(environment), calls };
+        await objects.mutate(
+            objects.as(factor),
+            mutation,
+            transaction === undefined ? {} : { transaction },
+        );
+    }
+
+    /** Label the person's sealed secrets. */
+    #label() {
+        return { label: FACTOR_LABEL, context: this.userId };
+    }
+}
 
 /** A sign-in's pending second-factor step, stored as its token's digest. */
 export const Challenge = {
@@ -139,7 +397,7 @@ export const Challenge = {
         environment: Pick<Environment, "clock" | "crypto" | "random">,
     ): Promise<{ readonly token: string; readonly digest: string; readonly expiresAt: number }> {
         const drawn = await Credential.create("challenge", environment);
-        const expiresAt = environment.clock.now() + CHALLENGE_MILLISECONDS;
+        const expiresAt = environment.clock.now() + ANSWER_MILLISECONDS;
 
         return { token: drawn.secret, digest: drawn.digest, expiresAt };
     },
@@ -161,8 +419,8 @@ export const Challenge = {
 };
 
 /** Draw a recovery code: two halves of base32 characters joined by a hyphen. */
-function recoveryCode(random: Environment["random"]): string {
-    // draw a byte per character, keeping its lowest five bits
+function drawCode(random: Environment["random"]): string {
+    // draw a byte per character, using its lowest five bits
     const half = () =>
         Array.from(random.bytes(RECOVERY_HALF), (byte) => BASE32.charAt(byte & 31)).join("");
 

@@ -105,12 +105,12 @@ export function emailGrant(options: EmailOptions): GrantType {
             .findFirst({ where: { email: email.toLowerCase() } });
         const person = found ?? (await signUp(context, asked, database));
 
-        // leave a person with a second factor to the browser
-        const verified = await database
+        // leave a person with an authenticator app to the browser
+        const authenticator = await database
             .snapshot()
             .read(factor.table)
-            .findFirst({ where: { user: { id: person.id }, status: "verified" } });
-        if (verified !== undefined) {
+            .findFirst({ where: { scope: user.identifier(person.id), kind: "authenticator" } });
+        if (authenticator !== undefined) {
             throw OAuthError.of(
                 "AUTHENTICATION_INVALID",
                 "grant is invalid: a person with a second factor signs in in the browser",

@@ -2,6 +2,7 @@ import { ConsentRequest } from "../authentication/request.ts";
 import { none } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
+import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expiring } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
@@ -39,6 +40,8 @@ export const authorizationRequest = defineObject(
             maxAge: field.integer().optional(),
             /** The lowest assurance level the person's sign-in meets, from its acr_values. */
             assurance: field.integer().optional(),
+            /** The app whose call the sign-in confirms, absent for a sign-in alone. */
+            app: field.string(PackageId).optional(),
             /** The grant its client asks for, absent for none. */
             grant: field.json(ConsentRequest).optional(),
             /** When the request lapses. */
@@ -64,6 +67,7 @@ export const authorizationRequest = defineObject(
                 "prompts",
                 "maxAge",
                 "assurance",
+                "app",
                 "grant",
                 "expiresAt",
             ],

@@ -162,7 +162,9 @@ export class Issuer {
     /** Sign the browser's person out, ending its session, and list the origins it signed in to. */
     async signOut(): Promise<readonly string[]>;
     /** Read the person the browser's session signs in, undefined for a signed-out browser. */
-    async person(): Promise<Identifier<"user"> | undefined>;
+    async person(): Promise<
+        { readonly id: Identifier<"user">; readonly email: string } | undefined
+    >;
 }
 ```
 
@@ -298,7 +300,7 @@ const { accountId, spaceId } = await accounts.createSpace(owner);
 
 ### Better Auth
 
-Sign-in methods, sessions, passkeys and second factors follow Better Auth, which the issuer runs.
+Sign-in methods and sessions follow Better Auth, which the issuer runs, passkeys WebAuthn and authenticator apps RFC 6238.
 A session calls each package with a token exchanged for that package.
 
 | Better Auth             | `@destack/account`      | Difference                         |

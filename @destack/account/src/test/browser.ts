@@ -10,14 +10,11 @@ import {
 import { PackageMount } from "@destack/object";
 import accountPackage from "../package.ts";
 import { present, schema } from "@destack/schema";
-import {
-    AUTHORIZATION_REQUEST_PATH,
-    AUTHORIZATION_PATH,
-    DEVICE_REQUEST_PATH,
-} from "../authentication/path.ts";
+import { AUTHORIZATION_REQUEST_PATH, DEVICE_REQUEST_PATH } from "../authentication/path.ts";
 import type { SignUp } from "../better-auth/sign-up.ts";
 import { UniverseOrigin } from "../address/address.ts";
 import { Issuer } from "../client/issuer.ts";
+import { authenticatorCode } from "./authenticator.ts";
 import { requestCode } from "./code.ts";
 
 /** The redirects a browser follows at most, the Fetch standard's limit. */
@@ -34,6 +31,8 @@ export class TestBrowser {
     readonly send: Fetch;
     /** The languages the browser asks for, as its Accept-Language header. */
     readonly language: string;
+    /** The environment the browser's authenticator app reads time in. */
+    readonly environment: Environment;
     /** The simulation, which moves its time while a sign-in waits for a code. */
     readonly simulation: Pick<Simulation, "sleep">;
     /** Cookies received from the base's origin. */
@@ -55,6 +54,7 @@ export class TestBrowser {
         this.base = base;
         this.send = send;
         this.language = language;
+        this.environment = environment;
         this.simulation = simulation;
         this.issuer = new Issuer(
             base,
@@ -187,6 +187,21 @@ export class TestBrowser {
         return (await this.issuer.signIn(email, await code())) === "second-factor";
     }
 
+    /** Add an authenticator app by its last code, leaving the current one unused. */
+    async enroll(): Promise<{ readonly uri: string; readonly recoveryCodes: readonly string[] }> {
+        // begin the app
+        const begun = await this.issuer.enroll("authenticator");
+        if (begun.kind !== "authenticator") {
+            throw new TypeError(`the issuer began a ${begun.kind}`);
+        }
+
+        // add it by its first code
+        const code = await authenticatorCode(begun.uri, this.environment, -1);
+        const codes = await this.issuer.addFactor("Phone", { kind: "authenticator", code });
+
+        return { uri: begun.uri, recoveryCodes: codes ?? [] };
+    }
+
     /** Sign a new person up by a mailed code as the views do. */
     async signUp(email: string, code: () => Promise<string>, signUp: SignUp): Promise<void> {
         // mail a code, then sign up with it
@@ -218,6 +233,8 @@ export class TestBrowser {
             const page = new URL(next);
             if (page.pathname.endsWith(UniverseOrigin.page("signIn"))) {
                 next = await this.#continue(page, person);
+            } else if (page.pathname.endsWith(UniverseOrigin.page("confirm"))) {
+                next = await this.#confirm(page, person);
             } else if (page.pathname.endsWith(UniverseOrigin.page("consent"))) {
                 next = await this.consent(next, "approve");
             } else {
@@ -230,21 +247,32 @@ export class TestBrowser {
 
     /** Sign in on a sign-in view, answering the stored request it continues. */
     async #continue(view: URL, person: Parameters<TestBrowser["authorize"]>[1]): Promise<string> {
-        // continue the stored request the view carries, as the sign-in view does
-        const continuation = new URL(`${this.base}${AUTHORIZATION_PATH}`);
-        for (const name of ["client_id", "request_uri"]) {
-            continuation.searchParams.set(
-                name,
-                present(view.searchParams.get(name), `the view's ${name}`),
-            );
-        }
-
         // sign in by the mailed code, answering the second step with the authenticator's code where due
         const isChallenged = await this.signIn(person.email, person.code);
         if (isChallenged && person.authenticator !== undefined) {
-            await this.issuer.verify(await person.authenticator(), "authenticator");
+            const code = await person.authenticator();
+            await this.issuer.verify({ kind: "authenticator", code });
         }
 
-        return continuation.href;
+        return this.issuer.continuation(view.searchParams);
+    }
+
+    /** Confirm the person on a confirm view, by their authenticator or else a mailed code. */
+    async #confirm(view: URL, person: Parameters<TestBrowser["authorize"]>[1]): Promise<string> {
+        // read whether they have an authenticator
+        const { id: scope } = present(await this.issuer.person(), "the session's person");
+        const factors = await this.objects.factor.findMany({ scope });
+        const isEnrolled = factors.some(({ kind }) => kind === "authenticator");
+
+        // answer with its code, else with a mailed one
+        if (isEnrolled && person.authenticator !== undefined) {
+            const code = await person.authenticator();
+            await this.issuer.verify({ kind: "authenticator", code });
+        } else {
+            await requestCode(() => this.issuer.sendCode(person.email), this.simulation);
+            await this.issuer.verify({ kind: "email", code: await person.code() });
+        }
+
+        return this.issuer.continuation(view.searchParams);
     }
 }

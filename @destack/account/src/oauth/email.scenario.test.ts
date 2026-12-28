@@ -86,7 +86,7 @@ test("sign in by mailed code", async () => {
                 credential: {
                     kind: "session",
                     id: nth(signedIn, 0).id,
-                    assurance: { level: 1, authenticatedAt: fixture.clock.now() },
+                    assurance: { level: 2, authenticatedAt: fixture.clock.now() },
                     watermarks: await fixture.watermarks(),
                 },
             },
@@ -121,8 +121,10 @@ test("mail a sign-in code in the language of the browser", async () => {
     const locales: string[] = [];
     await using fixture = await TestAccount.open({
         signIn: {
-            mailCode: async ({ locale }) => {
-                locales.push(locale);
+            mail: {
+                signIn: async ({ locale }) => {
+                    locales.push(locale);
+                },
             },
         },
     });
@@ -147,8 +149,10 @@ test("fail a sign-in whose email is invalid", async () => {
     const message = "email markup is invalid: '<a>' stays open";
     await using fixture = await TestAccount.open({
         signIn: {
-            mailCode: async () => {
-                throw MailError.of("MARKUP_INVALID", message);
+            mail: {
+                signIn: async () => {
+                    throw MailError.of("MARKUP_INVALID", message);
+                },
             },
         },
     });
@@ -168,8 +172,10 @@ test("refuse a sign-in code that did not send", async () => {
     // open a sign-in whose mail provider refuses every message
     await using fixture = await TestAccount.open({
         signIn: {
-            mailCode: async () => {
-                throw MailError.of("PROVIDER_UNREACHABLE", "could not reach SES at 'ses.test'");
+            mail: {
+                signIn: async () => {
+                    throw MailError.of("PROVIDER_UNREACHABLE", "could not reach SES at 'ses.test'");
+                },
             },
         },
     });

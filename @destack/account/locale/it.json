@@ -17,20 +17,15 @@
             "locations": ["src/native/setting.ts"],
             "translation": "I comandi usano questo spazio, a meno che tu non ne scelga un altro."
         },
+        "10kuzsucjannj": {
+            "source": "{$objects} removed",
+            "locations": ["src/object/factor.ts"],
+            "translation": "Rimosso: {$objects}"
+        },
         "11dvcz007mirn": {
             "source": "Too many tries with this email. Wait a minute, then try again.",
             "locations": ["src/error/error.ts"],
             "translation": "Troppi tentativi con questa email. Attendi un minuto, poi riprova."
-        },
-        "12mb7956yx5ma": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{passkey}}",
-                "* {{passkeys}}"
-            ],
-            "locations": ["src/object/passkey.ts"],
-            "translation": ".input {$count :number} .match $count one {{passkey}} * {{passkey}}"
         },
         "12unbcgyhiyq2": {
             "source": "Default space",
@@ -105,6 +100,11 @@
             "context": "action",
             "locations": ["src/object/machine.ts"],
             "translation": "Disattivare"
+        },
+        "1dgls4tadfdcd": {
+            "source": "Could not remove {$objects}",
+            "locations": ["src/object/factor.ts"],
+            "translation": "Impossibile rimuovere {$objects}"
         },
         "1f7c92fadf6f": {
             "source": "Accounts",
@@ -183,11 +183,6 @@
             "source": [".input {$count :number}", ".match $count", "one {{key}}", "* {{keys}}"],
             "locations": ["src/object/key.ts"],
             "translation": ".input {$count :number} .match $count one {{chiave}} * {{chiavi}}"
-        },
-        "1n89krmoqf9qk": {
-            "source": "Other sessions signed out",
-            "locations": ["src/object/session.ts"],
-            "translation": "Altre sessioni disconnesse"
         },
         "1nn7044d02895": {
             "source": "Suggest handle",
@@ -286,11 +281,6 @@
             "locations": ["src/object/client.ts", "src/object/session.ts"],
             "translation": "Esci"
         },
-        "23y3vyaidb2a0": {
-            "source": "Could not sign out the other sessions",
-            "locations": ["src/object/session.ts"],
-            "translation": "Impossibile disconnettere le altre sessioni"
-        },
         "244z42goce4ya": {
             "source": "New group",
             "context": "action",
@@ -388,7 +378,7 @@
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",
-            "locations": ["src/object/space.ts"],
+            "locations": ["src/object/factor.ts", "src/object/space.ts"],
             "translation": "titolo"
         },
         "2i7gbltcgq67y": {
@@ -505,7 +495,7 @@
         "2usdb0syea1e5": {
             "source": "kind",
             "context": "label",
-            "locations": ["src/object/organization.ts"],
+            "locations": ["src/object/factor.ts", "src/object/organization.ts"],
             "translation": "tipo"
         },
         "2vkeewyjsodqa": {
@@ -529,6 +519,12 @@
             "locations": ["src/object/space.ts"],
             "translation": "Avvio"
         },
+        "2yu7wi6dvbroo": {
+            "source": "Authenticator app",
+            "context": "option",
+            "locations": ["src/object/factor.ts"],
+            "translation": "App di autenticazione"
+        },
         "2zanzv0wubw4e": {
             "source": [".input {$count :number}", ".match $count", "one {{space}}", "* {{spaces}}"],
             "locations": ["src/object/space.ts"],
@@ -543,6 +539,16 @@
             "source": "Check your name, handle and region.",
             "locations": ["src/error/error.ts"],
             "translation": "Controlla nome, handle e regione."
+        },
+        "31dxkwszq0t6a": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{security event}}",
+                "* {{security events}}"
+            ],
+            "locations": ["src/object/security-event.ts"],
+            "translation": ".input {$count :number} .match $count one {{evento di sicurezza}} * {{eventi di sicurezza}}"
         },
         "31e0nyvskrusq": {
             "source": "Members, spaces, apps and billing",
@@ -665,6 +671,12 @@
             "locations": ["src/object/machine.ts"],
             "translation": "Attivato: {$objects}"
         },
+        "3j5kmy5qi6c80": {
+            "source": "last used",
+            "context": "label",
+            "locations": ["src/object/factor.ts"],
+            "translation": "ultimo utilizzo"
+        },
         "3jh2o6pdzbbw8": {
             "source": "logo",
             "context": "label",
@@ -720,6 +732,11 @@
             "locations": ["src/setting/space.ts"],
             "translation": "Nomi brevi"
         },
+        "3tksjvt4t9hv4": {
+            "source": "Other devices signed out",
+            "locations": ["src/object/session.ts"],
+            "translation": "Altri dispositivi disconnessi"
+        },
         "3tpimw76ug99f": {
             "source": "Shared computers",
             "context": "option",
@@ -736,10 +753,20 @@
             "locations": ["src/object/client.ts", "src/object/session.ts"],
             "translation": "Impossibile disconnettere {$objects}"
         },
+        "3vz4bf12cwnv2": {
+            "source": "Wrong passkey. Try another.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Passkey errata. Provane un’altra."
+        },
         "3yz7e061w69y": {
             "source": "Manage accounts, roles and machines",
             "locations": ["src/package.ts"],
             "translation": "Gestire account, ruoli e macchine"
+        },
+        "5ijwns8n0md2": {
+            "source": "Remove {$objects}?",
+            "locations": ["src/object/factor.ts"],
+            "translation": "Rimuovere {$objects}?"
         },
         "6jhnv5xv4ytn": {
             "source": "Apps show times in this zone.",
@@ -801,6 +828,12 @@
             "locations": ["src/object/agent.ts"],
             "translation": "Nuovo agente"
         },
+        "jcwrye8q41h8": {
+            "source": "Passkey",
+            "context": "option",
+            "locations": ["src/object/factor.ts"],
+            "translation": "Passkey"
+        },
         "jrqumj4jguui": {
             "source": "Active account",
             "context": "title",
@@ -857,6 +890,16 @@
             "locations": ["src/object/endpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoint}}"
         },
+        "pinjb1jzo4yq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{recovery code}}",
+                "* {{recovery codes}}"
+            ],
+            "locations": ["src/object/recovery-code.ts"],
+            "translation": ".input {$count :number} .match $count one {{codice di recupero}} * {{codici di recupero}}"
+        },
         "s5imdlqjwcgw": {
             "source": "This handle is taken. Choose another.",
             "locations": ["src/error/error.ts"],
@@ -871,6 +914,12 @@
             ],
             "locations": ["src/object/factor.ts"],
             "translation": ".input {$count :number} .match $count one {{fattore}} * {{fattori}}"
+        },
+        "u3wuxywryzd1": {
+            "source": "Remove",
+            "context": "action",
+            "locations": ["src/object/factor.ts"],
+            "translation": "Rimuovi"
         },
         "u8kdtajqpzdk": {
             "source": [
@@ -887,6 +936,11 @@
             "context": "label",
             "locations": ["src/object/space.ts"],
             "translation": "ruolo"
+        },
+        "v3t38oexnsho": {
+            "source": "Could not sign out the other devices",
+            "locations": ["src/object/session.ts"],
+            "translation": "Impossibile disconnettere gli altri dispositivi"
         },
         "vd0wf6ynxjdd": {
             "source": "General",

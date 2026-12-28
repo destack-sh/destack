@@ -138,7 +138,10 @@ test("read the person from a session answer", async () => {
     expect({
         signedIn: await issuer(signedIn).person(),
         signedOut: await issuer(session(null)).person(),
-    }).toEqual({ signedIn: USER, signedOut: undefined });
+    }).toEqual({
+        signedIn: { id: USER, email: "florian@destack.test" },
+        signedOut: undefined,
+    });
 });
 
 test("fail once the issuer does not answer", async () => {

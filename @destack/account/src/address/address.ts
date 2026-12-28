@@ -81,6 +81,8 @@ export const UNIVERSE_PAGES = {
     start: "start",
     connect: "connect",
     signIn: "sign-in",
+    confirm: "confirm",
+    factor: "factor",
     signUp: "sign-up",
     signOut: "sign-out",
     consent: "consent",
@@ -88,6 +90,7 @@ export const UNIVERSE_PAGES = {
     approval: "approval",
     grants: "grants",
     stop: "stop",
+    security: "security",
 } as const;
 
 /** The query parameter for the Home address a universe page goes back to. */

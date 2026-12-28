@@ -4,27 +4,23 @@ import { Session } from "../object/session.ts";
 import type { BetterAuthPlugin } from "better-auth";
 import type { Clock } from "@destack/environment";
 import { refusing } from "./refusal.ts";
-import { AUTHENTICATOR_PATH, CODE_SIGN_IN_PATH, RECOVERY_PATH } from "../authentication/path.ts";
+import {
+    CALLBACK_PATH,
+    CODE_SIGN_IN_PATH,
+    FACTOR_ENROLLMENT_PATH,
+    FACTOR_PATH,
+    RECOVERY_CODES_PATH,
+} from "../authentication/path.ts";
 
 /** Authentication changes requiring a recent ceremony. */
 const SENSITIVE_PATHS = new Set([
-    "/two-factor/enable",
-    "/two-factor/disable",
-    "/passkey/generate-register-options",
-    "/passkey/verify-registration",
-    "/passkey/delete-passkey",
+    FACTOR_ENROLLMENT_PATH,
+    FACTOR_PATH,
+    RECOVERY_CODES_PATH,
     "/link-social",
     "/unlink-account",
     "/change-email",
 ]);
-
-/** Completed authentication protocols and their verified methods. */
-const METHOD_PATHS: Readonly<Record<string, NonNullable<Session["authenticationMethod"]>>> = {
-    [CODE_SIGN_IN_PATH]: "email-otp",
-    [AUTHENTICATOR_PATH]: "totp",
-    [RECOVERY_PATH]: "recovery",
-    "/passkey/verify-authentication": "webauthn",
-};
 
 /** Apply session policy after credential plugins resolve native and browser credentials. */
 export function betterAuthSessionPolicy(
@@ -60,18 +56,18 @@ function requireLiveSession(database: DatabaseConnection, clock: Clock) {
         // cache the resolved session for the endpoint
         context.context.session = current;
 
-        // check authoritative revocation, and require the enrolled factor for a sensitive change
+        // check authoritative revocation, and a confirmed person for a sensitive change
         const now = clock.now();
         await refusing(async () => {
             const live = await Session.read(current.session.id, database, now);
             if (path !== undefined && SENSITIVE_PATHS.has(path)) {
-                await Session.requireAuthentication(live.session, database, now);
+                Session.requireSudo(live, now);
             }
         });
     });
 }
 
-/** Record the method only after the authentication protocol succeeds. */
+/** Record a first factor's method only after its protocol succeeds. */
 function recordAuthenticationMethod(clock: Clock) {
     return createAuthMiddleware(async (context) => {
         // ignore registration, failures and challenges without a session
@@ -81,20 +77,18 @@ function recordAuthenticationMethod(clock: Clock) {
         }
 
         // take the verified method of a completed protocol
-        const method = path.startsWith("/callback/")
+        const method = path.startsWith(CALLBACK_PATH)
             ? "oauth"
-            : Object.hasOwn(METHOD_PATHS, path)
-              ? METHOD_PATHS[path]
+            : path === CODE_SIGN_IN_PATH
+              ? "email-otp"
               : undefined;
         const result = context.context.returned;
         if (method === undefined || (isAPIError(result) && result.statusCode >= 400)) {
             return;
         }
 
-        // find the session the ceremony created or verified
-        const current = Session.isEnrolledFactor(method)
-            ? (context.context.newSession ?? context.context.session)
-            : context.context.newSession;
+        // find the session the protocol created
+        const current = context.context.newSession;
         if (current === null || current === undefined) {
             return;
         }

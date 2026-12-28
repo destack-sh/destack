@@ -17,20 +17,15 @@
             "locations": ["src/native/setting.ts"],
             "translation": "Opdrachten gebruiken deze ruimte, tenzij je een andere kiest."
         },
+        "10kuzsucjannj": {
+            "source": "{$objects} removed",
+            "locations": ["src/object/factor.ts"],
+            "translation": "{$objects} verwijderd"
+        },
         "11dvcz007mirn": {
             "source": "Too many tries with this email. Wait a minute, then try again.",
             "locations": ["src/error/error.ts"],
             "translation": "Te veel pogingen met dit e-mailadres. Wacht een minuut en probeer het dan opnieuw."
-        },
-        "12mb7956yx5ma": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{passkey}}",
-                "* {{passkeys}}"
-            ],
-            "locations": ["src/object/passkey.ts"],
-            "translation": ".input {$count :number} .match $count one {{passkey}} * {{passkeys}}"
         },
         "12unbcgyhiyq2": {
             "source": "Default space",
@@ -105,6 +100,11 @@
             "context": "action",
             "locations": ["src/object/machine.ts"],
             "translation": "Uitschakelen"
+        },
+        "1dgls4tadfdcd": {
+            "source": "Could not remove {$objects}",
+            "locations": ["src/object/factor.ts"],
+            "translation": "{$objects} kon niet worden verwijderd"
         },
         "1f7c92fadf6f": {
             "source": "Accounts",
@@ -183,11 +183,6 @@
             "source": [".input {$count :number}", ".match $count", "one {{key}}", "* {{keys}}"],
             "locations": ["src/object/key.ts"],
             "translation": ".input {$count :number} .match $count one {{sleutel}} * {{sleutels}}"
-        },
-        "1n89krmoqf9qk": {
-            "source": "Other sessions signed out",
-            "locations": ["src/object/session.ts"],
-            "translation": "Andere sessies afgemeld"
         },
         "1nn7044d02895": {
             "source": "Suggest handle",
@@ -286,11 +281,6 @@
             "locations": ["src/object/client.ts", "src/object/session.ts"],
             "translation": "Afmelden"
         },
-        "23y3vyaidb2a0": {
-            "source": "Could not sign out the other sessions",
-            "locations": ["src/object/session.ts"],
-            "translation": "De andere sessies konden niet worden afgemeld"
-        },
         "244z42goce4ya": {
             "source": "New group",
             "context": "action",
@@ -388,7 +378,7 @@
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",
-            "locations": ["src/object/space.ts"],
+            "locations": ["src/object/factor.ts", "src/object/space.ts"],
             "translation": "titel"
         },
         "2i7gbltcgq67y": {
@@ -505,7 +495,7 @@
         "2usdb0syea1e5": {
             "source": "kind",
             "context": "label",
-            "locations": ["src/object/organization.ts"],
+            "locations": ["src/object/factor.ts", "src/object/organization.ts"],
             "translation": "soort"
         },
         "2vkeewyjsodqa": {
@@ -529,6 +519,12 @@
             "locations": ["src/object/space.ts"],
             "translation": "Start"
         },
+        "2yu7wi6dvbroo": {
+            "source": "Authenticator app",
+            "context": "option",
+            "locations": ["src/object/factor.ts"],
+            "translation": "Authenticator-app"
+        },
         "2zanzv0wubw4e": {
             "source": [".input {$count :number}", ".match $count", "one {{space}}", "* {{spaces}}"],
             "locations": ["src/object/space.ts"],
@@ -543,6 +539,16 @@
             "source": "Check your name, handle and region.",
             "locations": ["src/error/error.ts"],
             "translation": "Controleer je naam, handle en regio."
+        },
+        "31dxkwszq0t6a": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{security event}}",
+                "* {{security events}}"
+            ],
+            "locations": ["src/object/security-event.ts"],
+            "translation": ".input {$count :number} .match $count one {{beveiligingsgebeurtenis}} * {{beveiligingsgebeurtenissen}}"
         },
         "31e0nyvskrusq": {
             "source": "Members, spaces, apps and billing",
@@ -665,6 +671,12 @@
             "locations": ["src/object/machine.ts"],
             "translation": "{$objects} ingeschakeld"
         },
+        "3j5kmy5qi6c80": {
+            "source": "last used",
+            "context": "label",
+            "locations": ["src/object/factor.ts"],
+            "translation": "laatst gebruikt"
+        },
         "3jh2o6pdzbbw8": {
             "source": "logo",
             "context": "label",
@@ -720,6 +732,11 @@
             "locations": ["src/setting/space.ts"],
             "translation": "Korte namen"
         },
+        "3tksjvt4t9hv4": {
+            "source": "Other devices signed out",
+            "locations": ["src/object/session.ts"],
+            "translation": "Andere apparaten afgemeld"
+        },
         "3tpimw76ug99f": {
             "source": "Shared computers",
             "context": "option",
@@ -736,10 +753,20 @@
             "locations": ["src/object/client.ts", "src/object/session.ts"],
             "translation": "{$objects} kon niet worden afgemeld"
         },
+        "3vz4bf12cwnv2": {
+            "source": "Wrong passkey. Try another.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Verkeerde passkey. Probeer een andere."
+        },
         "3yz7e061w69y": {
             "source": "Manage accounts, roles and machines",
             "locations": ["src/package.ts"],
             "translation": "Accounts, rollen en machines beheren"
+        },
+        "5ijwns8n0md2": {
+            "source": "Remove {$objects}?",
+            "locations": ["src/object/factor.ts"],
+            "translation": "{$objects} verwijderen?"
         },
         "6jhnv5xv4ytn": {
             "source": "Apps show times in this zone.",
@@ -801,6 +828,12 @@
             "locations": ["src/object/agent.ts"],
             "translation": "Nieuwe agent"
         },
+        "jcwrye8q41h8": {
+            "source": "Passkey",
+            "context": "option",
+            "locations": ["src/object/factor.ts"],
+            "translation": "Passkey"
+        },
         "jrqumj4jguui": {
             "source": "Active account",
             "context": "title",
@@ -857,6 +890,16 @@
             "locations": ["src/object/endpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoints}}"
         },
+        "pinjb1jzo4yq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{recovery code}}",
+                "* {{recovery codes}}"
+            ],
+            "locations": ["src/object/recovery-code.ts"],
+            "translation": ".input {$count :number} .match $count one {{herstelcode}} * {{herstelcodes}}"
+        },
         "s5imdlqjwcgw": {
             "source": "This handle is taken. Choose another.",
             "locations": ["src/error/error.ts"],
@@ -871,6 +914,12 @@
             ],
             "locations": ["src/object/factor.ts"],
             "translation": ".input {$count :number} .match $count one {{factor}} * {{factoren}}"
+        },
+        "u3wuxywryzd1": {
+            "source": "Remove",
+            "context": "action",
+            "locations": ["src/object/factor.ts"],
+            "translation": "Verwijderen"
         },
         "u8kdtajqpzdk": {
             "source": [
@@ -887,6 +936,11 @@
             "context": "label",
             "locations": ["src/object/space.ts"],
             "translation": "rol"
+        },
+        "v3t38oexnsho": {
+            "source": "Could not sign out the other devices",
+            "locations": ["src/object/session.ts"],
+            "translation": "Kon de andere apparaten niet afmelden"
         },
         "vd0wf6ynxjdd": {
             "source": "General",

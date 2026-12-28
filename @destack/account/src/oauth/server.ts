@@ -89,8 +89,8 @@ export interface AuthorizationServerOptions {
     readonly context: Promise<
         Pick<AuthContext, "internalAdapter" | "sessionConfig" | "isTrustedOrigin">
     >;
-    /** The pages a person signs in, consents and approves devices on. */
-    readonly pages: { readonly signIn: URL; readonly consent: URL; readonly verification: URL };
+    /** The pages a person signs in, confirms it is them, consents and approves devices on. */
+    readonly pages: Readonly<Record<"signIn" | "confirm" | "consent" | "verification", URL>>;
 }
 
 /** An endpoint of the server. */

@@ -8,13 +8,12 @@ import type { ConsentRequest } from "../authentication/request.ts";
 import { type Fetch, PackageMount } from "@destack/object";
 import type { StepUp } from "@destack/access";
 import { PackageId } from "@destack/package";
-import { type Digest, type Identifier, schema } from "@destack/schema";
+import { type Digest, type Identifier, present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { Bookmark, BOOKMARK_HEADER, ObjectCollection } from "@destack/object/client";
 import { type PartitionId, type PersonCredential, Pkce } from "@destack/access/token";
 import {
     APPROVAL_REQUEST_PATH,
-    AUTHENTICATOR_PATH,
     AUTHORIZATION_PATH,
     AUTHORIZATION_REQUEST_PATH,
     CODE_PATH,
@@ -22,13 +21,17 @@ import {
     SIGN_OUT_PATH,
     DEVICE_AUTHORIZATION_PATH,
     DEVICE_REQUEST_PATH,
+    FACTOR_ENROLLMENT_PATH,
+    FACTOR_PATH,
+    FACTOR_REQUEST_PATH,
+    FACTOR_VERIFICATION_PATH,
     HANDLE_CHECK_PATH,
     STOP_PATH,
     HOME_LOCATION_PATH,
     METADATA_PATHS,
     PROVIDER_SIGN_IN_PATH,
     PUSHED_AUTHORIZATION_PATH,
-    RECOVERY_PATH,
+    RECOVERY_CODES_PATH,
     SESSION_PATH,
     SIGN_IN_PROVIDERS_PATH,
     TOKEN_PATH,
@@ -44,7 +47,13 @@ import {
     type DeviceRequestDecision,
     DeviceRequestOutcome,
     DeviceRequestReview,
+    type EmailAnswer,
+    type FactorAnswer,
+    type FactorRegistration,
+    FactorOutcome,
+    FactorStart,
     HandleCheck,
+    PasskeyChallenge,
     StopReview,
     HomeLocation,
     type ProviderId,
@@ -201,7 +210,7 @@ const IssuerMetadata = schema.looseObject({
 });
 
 /** A code sign-in's answer: whether the person's second factor comes next. */
-const CodeSignedIn = schema.looseObject({ twoFactorRedirect: schema.boolean().exactOptional() });
+const CodeSignedIn = schema.looseObject({ isFactorDue: schema.boolean().exactOptional() });
 
 /** A provider sign-in's answer: the provider's page the browser goes to. */
 const ProviderRedirect = schema.looseObject({ url: schema.string() });
@@ -567,7 +576,7 @@ export class Issuer {
     async signIn(email: string, code: string): Promise<SignInStep> {
         const answer = await this.#call(CODE_SIGN_IN_PATH, CodeSignedIn, { email, otp: code });
 
-        return answer.twoFactorRedirect === true ? "second-factor" : "signed-in";
+        return answer.isFactorDue === true ? "second-factor" : "signed-in";
     }
 
     /** Start a sign-in through a provider, answering the provider's page the browser goes to. */
@@ -591,15 +600,45 @@ export class Issuer {
         return origins;
     }
 
-    /** Verify a sign-in's second factor with an authenticator's code or a recovery code. */
-    async verify(code: string, kind: "authenticator" | "recovery"): Promise<void> {
-        const path = kind === "authenticator" ? AUTHENTICATOR_PATH : RECOVERY_PATH;
-        await this.#call(path, schema.unknown(), { code });
+    /** Begin a new factor of the browser's person. */
+    async enroll(kind: FactorStart["kind"]): Promise<FactorStart> {
+        return await this.#call(FACTOR_ENROLLMENT_PATH, FactorStart, { kind });
+    }
+
+    /** Add the begun factor by its first answer, answering the codes issued with a first one. */
+    async addFactor(
+        title: string,
+        answer: FactorRegistration,
+    ): Promise<readonly string[] | undefined> {
+        const added = await this.#call(FACTOR_PATH, FactorOutcome, { title, answer });
+
+        return added.recoveryCodes;
+    }
+
+    /** Replace the browser's person's recovery codes, answering the new ones. */
+    async renewRecoveryCodes(): Promise<readonly string[]> {
+        const { recoveryCodes } = await this.#call(RECOVERY_CODES_PATH, FactorOutcome, {});
+
+        return present(recoveryCodes, "the new recovery codes");
+    }
+
+    /** Ask for a passkey's answer. */
+    async requestPasskey(): Promise<schema.Infer<typeof PasskeyChallenge>> {
+        return await this.#call(FACTOR_REQUEST_PATH, PasskeyChallenge, {});
+    }
+
+    /** Confirm the person of a session or sign-in by a factor or a recovery code. */
+    async verify(answer: FactorAnswer | EmailAnswer): Promise<void> {
+        await this.#call(FACTOR_VERIFICATION_PATH, schema.unknown(), answer);
     }
 
     /** Read the person the browser's session signs in, undefined for a signed-out browser. */
-    async person(): Promise<Identifier<"user"> | undefined> {
-        return (await this.#call(SESSION_PATH, SessionUser))?.user.id;
+    async person(): Promise<
+        { readonly id: Identifier<"user">; readonly email: string } | undefined
+    > {
+        const user = (await this.#call(SESSION_PATH, SessionUser))?.user;
+
+        return user === undefined ? undefined : { id: user.id, email: user.email };
     }
 
     /** Open an application's stored authorization request, which a consent page decides. */

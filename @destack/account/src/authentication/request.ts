@@ -410,6 +410,10 @@ export const AuthorizationRequestReview = schema.object({
     isLoginDue: schema.boolean(),
     /** What the person must consent to, null without a grant. */
     grant: ConsentRequest.nullable(),
+    /** The app whose call the sign-in confirms, null for a sign-in alone. */
+    app: PackageId.nullable(),
+    /** The title of the space asking, null for another client or a signed-out person. */
+    space: schema.string().nullable(),
 });
 /** A stored authorization request as a consent page reviews it. */
 export type AuthorizationRequestReview = schema.Infer<typeof AuthorizationRequestReview>;
@@ -543,6 +547,150 @@ export const SessionUser = schema
         user: schema.looseObject({
             /** The person's identifier, the scope of their own objects. */
             id: schema.identifier("user"),
+            /** The person's email address, which codes go to. */
+            email: schema.string(),
         }),
     })
     .nullable();
+
+/** The fields read of a WebAuthn answer, to which browsers add (PublicKeyCredential). */
+const answer = {
+    /** The credential's identifier, as base64url. */
+    id: schema.string(),
+    /** The credential's identifier again, as browsers write it. */
+    rawId: schema.string(),
+    /** The type of the credential. */
+    type: schema.literal("public-key"),
+    /** Whether the device is part of the computer, or moves between computers. */
+    authenticatorAttachment: schema.enum(["platform", "cross-platform"]).exactOptional(),
+    /** The results of extensions, of which a sign-in asks none. */
+    clientExtensionResults: schema.looseObject({}),
+};
+
+/** A browser's answer to a passkey's creation (WebAuthn RegistrationResponseJSON). */
+export const PasskeyRegistration = schema.looseObject({
+    ...answer,
+    /** The device's response. */
+    response: schema.looseObject({
+        /** What the browser saw: the challenge and the origin. */
+        clientDataJSON: schema.string(),
+        /** The new credential, attested by its device. */
+        attestationObject: schema.string(),
+        /** The transports a browser reaches the passkey over. */
+        transports: schema.array(schema.string()).exactOptional(),
+    }),
+});
+/** A browser's answer to a passkey's creation. */
+export type PasskeyRegistration = schema.Infer<typeof PasskeyRegistration>;
+
+/** A browser's answer by a passkey (WebAuthn AuthenticationResponseJSON). */
+export const PasskeyAssertion = schema.looseObject({
+    ...answer,
+    /** The device's response. */
+    response: schema.looseObject({
+        /** What the browser saw: the challenge and the origin. */
+        clientDataJSON: schema.string(),
+        /** What the device saw: the relying party, the person's presence and the counter. */
+        authenticatorData: schema.string(),
+        /** The signature over both. */
+        signature: schema.string(),
+        /** The identifier of the passkey's person, as base64url. */
+        userHandle: schema.base64url().exactOptional(),
+    }),
+});
+/** A browser's answer by a passkey. */
+export type PasskeyAssertion = schema.Infer<typeof PasskeyAssertion>;
+
+/** An answer that a person is who they say, by one of their factors or a recovery code. */
+export const FactorAnswer = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** An answer by a passkey. */
+        kind: schema.literal("passkey"),
+        /** What the browser answers. */
+        assertion: PasskeyAssertion,
+    }),
+    schema.object({
+        /** An answer by an authenticator app or a recovery code. */
+        kind: schema.enum(["authenticator", "recovery"]),
+        /** The code. */
+        code: schema.string().min(1),
+    }),
+]);
+/** An answer that a person is who they say. */
+export type FactorAnswer = schema.Infer<typeof FactorAnswer>;
+
+/** An answer that a signed-in person without a factor is who they say, by a mailed code. */
+export const EmailAnswer = schema.object({
+    /** An answer by a mailed code. */
+    kind: schema.literal("email"),
+    /** The code. */
+    code: schema.string().min(1),
+});
+/** An answer by a mailed code. */
+export type EmailAnswer = schema.Infer<typeof EmailAnswer>;
+
+/** The first answer of a new factor. */
+export const FactorRegistration = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** A new passkey. */
+        kind: schema.literal("passkey"),
+        /** What the browser answers. */
+        registration: PasskeyRegistration,
+    }),
+    schema.object({
+        /** A new authenticator app. */
+        kind: schema.literal("authenticator"),
+        /** The app's first code. */
+        code: schema.string().min(1),
+    }),
+]);
+/** The first answer of a new factor. */
+export type FactorRegistration = schema.Infer<typeof FactorRegistration>;
+
+/** What a browser asks a passkey with, whose challenge the answer signs (WebAuthn 5.5). */
+export const PasskeyChallenge = schema.looseObject({
+    /** The challenge, as base64url. */
+    challenge: schema.string(),
+});
+
+/** What a browser creates a passkey with (WebAuthn 5.4). */
+export const PasskeyCreation = PasskeyChallenge.extend({
+    /** The relying party the passkey belongs to. */
+    rp: schema.object({ id: schema.string(), name: schema.string() }),
+    /** The person the passkey signs in. */
+    user: schema.object({
+        id: schema.string(),
+        name: schema.string(),
+        displayName: schema.string(),
+    }),
+    /** The algorithms the passkey may sign with, the preferred first. */
+    pubKeyCredParams: schema.array(
+        schema.object({ type: schema.literal("public-key"), alg: schema.number().int() }),
+    ),
+});
+/** What a browser creates a passkey with. */
+export type PasskeyCreation = schema.Infer<typeof PasskeyCreation>;
+
+/** What a person's device needs to begin a new factor. */
+export const FactorStart = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** A new passkey. */
+        kind: schema.literal("passkey"),
+        /** What its creation is asked with. */
+        creation: PasskeyCreation,
+    }),
+    schema.object({
+        /** A new authenticator app. */
+        kind: schema.literal("authenticator"),
+        /** The address the app enrolls from, shown as a QR code. */
+        uri: schema.string(),
+    }),
+]);
+/** What a person's device needs to begin a new factor. */
+export type FactorStart = schema.Infer<typeof FactorStart>;
+
+/** What a new factor or a renewal answers. */
+export const FactorOutcome = schema.object({
+    /** The recovery codes issued, absent for a person who already has some. */
+    recoveryCodes: schema.array(schema.string()).exactOptional(),
+});

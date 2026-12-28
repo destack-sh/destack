@@ -21,7 +21,6 @@ import { ErrorResponse } from "../authentication/token.ts";
 const READS = new Set([
     "/get-session",
     "/list-accounts",
-    "/passkey/list-user-passkeys",
     "/oauth2/userinfo",
     ...METADATA_PATHS,
     "/ok",

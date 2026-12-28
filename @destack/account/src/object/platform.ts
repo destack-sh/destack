@@ -26,13 +26,6 @@ export const Platform = Object.assign(schema.enum(PLATFORMS), {
     ofNode(name: string): (typeof PLATFORMS)[number] | undefined {
         return Object.hasOwn(NODE_PLATFORMS, name) ? NODE_PLATFORMS[name] : undefined;
     },
-
-    /** Read an operating system a browser hints, absent for one outside the list. */
-    ofHint(hinted: string): (typeof PLATFORMS)[number] | undefined {
-        const parsed = Platform.safeParse(hinted);
-
-        return parsed.success ? parsed.data : undefined;
-    },
 });
 /** An operating system, as User-Agent Client Hints name it. */
 export type Platform = schema.Infer<typeof Platform>;

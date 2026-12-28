@@ -51,9 +51,17 @@ export const CODE_SIGN_IN_PATH = "/sign-in/email-otp";
 export const SIGN_OUT_PATH = "/sign-out";
 /** The path of a sign-in through a provider, below the issuer's URL. */
 export const PROVIDER_SIGN_IN_PATH = "/sign-in/social";
-/** The path of a second factor's authenticator code, below the issuer's URL. */
-export const AUTHENTICATOR_PATH = "/two-factor/verify-totp";
-/** The path of a second factor's recovery code, below the issuer's URL. */
-export const RECOVERY_PATH = "/two-factor/verify-backup-code";
+/** The path below which a provider's sign-in returns, below the issuer's URL. */
+export const CALLBACK_PATH = "/callback/";
+/** The path that begins a new factor of the signed-in person, below the issuer's URL. */
+export const FACTOR_ENROLLMENT_PATH = "/factor/enroll";
+/** The path that adds the begun factor by its first answer, below the issuer's URL. */
+export const FACTOR_PATH = "/factor/create";
+/** The path that asks for a passkey's answer, below the issuer's URL. */
+export const FACTOR_REQUEST_PATH = "/factor/request";
+/** The path that confirms a person by a factor or a recovery code, below the issuer's URL. */
+export const FACTOR_VERIFICATION_PATH = "/factor/verify";
+/** The path that replaces a person's recovery codes, below the issuer's URL. */
+export const RECOVERY_CODES_PATH = "/recovery-code/renew";
 /** The path of the browser's current session below the issuer's URL. */
 export const SESSION_PATH = "/get-session";

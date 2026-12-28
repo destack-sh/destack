@@ -41,6 +41,9 @@ const VERSION_LENGTH = 64;
 /** The kinds of clients: programs with keys, tokens, and programs an issuer vouches for. */
 export const CLIENT_KINDS = ["native", "browser", "mobile", "token", "federated"] as const;
 
+/** The kinds of clients that run on a person's device, which signing out ends. */
+export const DEVICE_CLIENT_KINDS = ["native", "browser", "mobile"] as const;
+
 /** The managers of the account a client acts for, none for a person's client. */
 const MANAGERS = through("account", "manage");
 

@@ -180,7 +180,7 @@ export class DeviceAuthorizationEndpoint {
         headers: Headers,
         decision: DeviceRequestDecision["decision"],
     ): Promise<void> {
-        // require a recent sign-in with the person's enrolled factor
+        // require a person confirmed lately
         const { database, objects, environment } = this.#options;
         const now = environment.clock.now();
         const sessionId = await this.#options.session(headers);
@@ -190,8 +190,9 @@ export class DeviceAuthorizationEndpoint {
                 "authentication required: the person is not signed in",
             );
         }
-        const { session } = await Session.read(sessionId, database, now);
-        await Session.requireAuthentication(session, database, now);
+        const live = await Session.read(sessionId, database, now);
+        const { session } = live;
+        Session.requireSudo(live, now);
 
         // refuse a decided sign-in
         const { row, party, decision: reviewed } = await this.review(userCode);

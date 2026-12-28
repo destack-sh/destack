@@ -1,5 +1,6 @@
 import type { ObjectReconciliation, ObjectServer } from "@destack/object";
 import { present } from "@destack/schema";
+import { factor } from "../object/factor.ts";
 import { session } from "../object/session.ts";
 import { SpaceSession, spaceSession } from "../object/space-session.ts";
 import { user } from "../object/user.ts";
@@ -17,13 +18,14 @@ export const spaceSessionServer: ObjectServer<typeof spaceSession> = {
                     fields: ["authenticatedAt", "authenticationMethod", "expiresAt"],
                     on: { sessionId: "id" },
                 },
+                { table: factor.table, fields: ["kind"], on: { scope: "scope" } },
             ],
             reconcile: renew,
         },
     ],
 };
 
-/** Renew sessions at spaces whose person changed their address or signed in again. */
+/** Renew sessions at spaces whose person changed their address or factors, or signed in again. */
 async function renew({
     rows,
     database,

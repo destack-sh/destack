@@ -158,7 +158,11 @@ export const SpaceSession = {
 
         return {
             email: person.emailVerified ? person.email : null,
-            assurance: (current === undefined ? undefined : Session.assurance(current)) ?? null,
+            assurance:
+                current === undefined
+                    ? null
+                    : (Session.assurance(current, await Session.isEnrolled(reader, userId)) ??
+                      null),
             expiresAt: current?.expiresAt ?? null,
         };
     },

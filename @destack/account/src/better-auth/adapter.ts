@@ -12,10 +12,8 @@ import { RegionCode } from "../object/region.ts";
 import { Account } from "../object/account.ts";
 import { rateLimit, verification } from "../authentication/table.ts";
 import { userLogin } from "../object/user-login.ts";
-import { passkey } from "../object/passkey.ts";
 import { Session, session } from "../object/session.ts";
 import { challenge } from "../object/challenge.ts";
-import { factor } from "../object/factor.ts";
 import { BetterAuthWhere } from "./where.ts";
 import { AccountError } from "../error/error.ts";
 import { BetterAuthRefusal } from "./refusal.ts";
@@ -25,8 +23,6 @@ const TABLES: Readonly<Record<string, Table>> = {
     user: user.table,
     userLogin: userLogin.table,
     session: session.table,
-    passkey: passkey.table,
-    factor: factor.table,
     challenge: challenge.table,
     verification,
     rateLimit,
@@ -34,7 +30,7 @@ const TABLES: Readonly<Record<string, Table>> = {
 
 /** The object types of the tables Better Auth writes references in by identifier. */
 const OBJECTS: ReadonlyMap<Table, ObjectType> = new Map(
-    [user, userLogin, session, passkey, factor, challenge].map((object) => [object.table, object]),
+    [user, userLogin, session, challenge].map((object) => [object.table, object]),
 );
 
 /** The user Better Auth writes. */
@@ -49,8 +45,6 @@ const NewUser = schema.looseObject({
 const USER_SCOPED_TABLES: ReadonlySet<Table> = new Set([
     userLogin.table,
     session.table,
-    passkey.table,
-    factor.table,
     challenge.table,
 ]);
 
@@ -58,16 +52,9 @@ const USER_SCOPED_TABLES: ReadonlySet<Table> = new Set([
 type BetterAuthModel = NonNullable<BetterAuthPlugin["schema"]>[string];
 
 /** The Better Auth field type of each object field type the account's plugin models use. */
-const BETTER_AUTH_TYPES: Partial<Record<string, "string" | "number" | "boolean" | "json">> = {
+const BETTER_AUTH_TYPES: Partial<Record<string, "string" | "number">> = {
     string: "string",
-    enum: "string",
-    state: "string",
-    text: "string",
-    integer: "number",
-    number: "number",
     time: "number",
-    boolean: "boolean",
-    json: "json",
 };
 
 /** Describe an account object as the Better Auth plugin model its adapter writes. */

@@ -25,7 +25,6 @@
     },
     "dependencies": {
         "@better-auth/core": "1.7.25",
-        "@better-auth/passkey": "1.7.25",
         "@destack/access": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
@@ -41,6 +40,7 @@
         "@destack/style": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
+        "@simplewebauthn/server": "13.3.3",
         "better-auth": "1.7.25"
     },
     "peerDependencies": {
@@ -61,7 +61,6 @@
     },
     "devDependencies": {
         "@better-auth/core": "1.7.25",
-        "@better-auth/passkey": "1.7.25",
         "@destack/bucket": "workspace:*",
         "@destack/email": "workspace:*",
         "@destack/event": "workspace:*",

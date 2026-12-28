@@ -7,6 +7,7 @@ import type { ObjectStore } from "@destack/object/server";
 import { Digest, present, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { Credential } from "../credential/credential.ts";
+import { factor } from "./factor.ts";
 import { type OAuthConsent, oauthConsent } from "./oauth-consent.ts";
 import { user } from "./user.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -192,6 +193,27 @@ export const RefreshToken = {
             .findFirst({ where: { id: row.consent.id } });
 
         return { row, consent: present(consent, `the consent of refresh token ${row.id}`) };
+    },
+
+    /** Read how the person authenticated, without a mailed code once they have a factor. */
+    async assurance(
+        row: RefreshToken,
+        database: DatabaseConnection,
+    ): Promise<AuthenticationAssurance | undefined> {
+        // leave a token without a sign-in
+        const { assurance } = row;
+        if (assurance === null) {
+            return undefined;
+        }
+
+        // lower a sign-in older than the person's first factor
+        const first = await database
+            .snapshot()
+            .read(factor.table)
+            .findFirst({ where: { scope: row.scope }, orderBy: { createdAt: "asc" } });
+        const isBefore = first !== undefined && first.createdAt > assurance.authenticatedAt;
+
+        return isBefore ? { ...assurance, level: 1 } : assurance;
     },
 
     /** Report whether a spent token's successor is unused, so its client may ask again. */

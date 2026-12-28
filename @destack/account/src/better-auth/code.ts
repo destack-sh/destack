@@ -1,4 +1,4 @@
-import type { BetterAuthPlugin } from "better-auth";
+import type { AuthContext, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Bucket } from "@destack/db";
@@ -6,7 +6,7 @@ import type { Clock, Environment } from "@destack/environment";
 import { Digest, type DigestCrypto, schema } from "@destack/schema";
 import { CODE_PATH, CODE_SIGN_IN_PATH } from "../authentication/path.ts";
 import { AccountError } from "../error/error.ts";
-import { BetterAuthRefusal } from "./refusal.ts";
+import { refusing } from "./refusal.ts";
 
 /** The codes one email gets, and the tries it has: three a minute each, Better Auth's own rate. */
 const EMAIL_RATE = { rate: { count: 3, every: 60_000 }, burst: 3 } as const;
@@ -67,6 +67,61 @@ export const EmailCode = {
         );
     },
 
+    /** Use up the live code mailed to an email, counting a wrong try. */
+    async take(
+        { email, code }: { readonly email: string; readonly code: string },
+        adapter: Pick<
+            AuthContext["internalAdapter"],
+            | "findVerificationValue"
+            | "updateVerificationByIdentifier"
+            | "deleteVerificationByIdentifier"
+        >,
+        environment: Pick<Environment, "clock" | "crypto">,
+    ): Promise<void> {
+        // end the right code
+        const find = (identifier: string) => adapter.findVerificationValue(identifier);
+        const identifier = `sign-in-otp-${email.toLowerCase()}`;
+        if (await EmailCode.isLive({ email, otp: code }, find, environment)) {
+            await adapter.deleteVerificationByIdentifier(identifier);
+
+            return;
+        }
+
+        // count the wrong try as Better Auth does
+        const stored = await find(identifier);
+        if (stored !== null) {
+            const [digest, tries = "0"] = stored.value.split(":");
+            const value = `${digest}:${Number(tries) + 1}`;
+            await adapter.updateVerificationByIdentifier(identifier, { value });
+        }
+        throw AccountError.of(
+            "CODE_UNAUTHENTICATED",
+            "authentication required: the code is wrong or expired",
+        );
+    },
+
+    /** Take one of the codes or tries an email has on a path. */
+    async count(
+        path: string,
+        email: string,
+        database: DatabaseConnection,
+        clock: Pick<Clock, "now">,
+    ): Promise<void> {
+        const outcome = await Bucket.take(database, {
+            ...EMAIL_RATE,
+            name: `@destack/account${path}`,
+            key: email.toLowerCase(),
+            now: clock.now(),
+        });
+        if (outcome.kind === "limited") {
+            throw AccountError.of(
+                "CODE_RATE_EXHAUSTED",
+                `path '${path}' exceeds its rate per email`,
+                { retryAfter: outcome.retryAfter },
+            );
+        }
+    },
+
     /** Limit the codes and tries of an email, and refuse a code that did not send. */
     plugin(database: DatabaseConnection, clock: Pick<Clock, "now">): BetterAuthPlugin {
         return {
@@ -99,21 +154,9 @@ export const EmailCode = {
                             }
 
                             // take one of the email's codes or tries
-                            const outcome = await Bucket.take(database, {
-                                ...EMAIL_RATE,
-                                name: `@destack/account${context.path}`,
-                                key: email.toLowerCase(),
-                                now: clock.now(),
-                            });
-                            if (outcome.kind === "limited") {
-                                throw BetterAuthRefusal.answer(
-                                    AccountError.of(
-                                        "CODE_RATE_EXHAUSTED",
-                                        `path '${context.path}' exceeds its rate per email`,
-                                        { retryAfter: outcome.retryAfter },
-                                    ),
-                                );
-                            }
+                            await refusing(() =>
+                                EmailCode.count(context.path, email, database, clock),
+                            );
                         }),
                     },
                 ],

@@ -6,9 +6,11 @@ import type { Watch } from "@destack/db/database";
 import type { Identifier } from "@destack/schema";
 import type { Entitlement } from "./entitlement.ts";
 import type { DnsResolver } from "./dns-resolver.ts";
+import type { AccountMail } from "../authentication/mail.ts";
 import type { Installations } from "../object/installations.ts";
 import authorizationCodeHandler from "../object/authorization-code.handler.ts";
 import clientHandler from "../object/client.handler.ts";
+import factorHandler from "../object/factor.handler.ts";
 import keyHandler from "../object/key.handler.ts";
 import machineHandler from "../object/machine.handler.ts";
 import refreshTokenHandler from "../object/refresh-token.handler.ts";
@@ -32,6 +34,7 @@ import { accreditationServer } from "./accreditation.ts";
 import { placementServer } from "./placement.ts";
 import { claimServer } from "./claim.ts";
 import { regionServer } from "./region.ts";
+import { securityEventServer } from "./security-event.ts";
 import { spaceServer } from "./space.ts";
 import { spaceSessionServer } from "./space-session.ts";
 import { userServer } from "./user.ts";
@@ -52,6 +55,8 @@ export interface AccountOptions {
     readonly entitlement: (accountId: Identifier<"account">) => Entitlement;
     /** The rows the plans derive from, each keyed to its account by the watched row's `scope`. */
     readonly entitlementWatches: readonly Watch[];
+    /** The emails of the account. */
+    readonly mail: Pick<AccountMail, "security">;
 }
 
 /** Serve the account package in the universe's store, its oauth mount answering sign-in. */
@@ -60,6 +65,7 @@ export function serveAccount(options: AccountOptions): PackageServer {
         handlers: [
             authorizationCodeHandler,
             clientHandler,
+            factorHandler,
             keyHandler,
             machineHandler,
             refreshTokenHandler,
@@ -89,6 +95,7 @@ export function serveAccount(options: AccountOptions): PackageServer {
             // apply the stages an account's stack declares
             stage: { declaration: {} },
             claim: claimServer,
+            securityEvent: securityEventServer(options),
         },
         mounts: { oauth: async (request) => (await options.signIn).handler(request) },
         responseHeaders: { "Cache-Control": "no-store" },

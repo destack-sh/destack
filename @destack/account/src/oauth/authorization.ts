@@ -1,4 +1,4 @@
-import type { UniverseOrigin } from "../address/address.ts";
+import type { SpaceAddress, UniverseOrigin } from "../address/address.ts";
 import type { AuthContext } from "better-auth";
 import { type AssertionVerifier, Pkce } from "@destack/access/token";
 import { Grant, type GrantPermission, principal } from "@destack/access";
@@ -9,6 +9,7 @@ import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { Failure } from "@destack/error";
 import type { ObjectStore } from "@destack/object/server";
+import { PackageId } from "@destack/package";
 import { present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
@@ -21,7 +22,7 @@ import {
     ConsentRequest,
 } from "../authentication/request.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
-import { Session } from "../object/session.ts";
+import { Session, type UserSession } from "../object/session.ts";
 import { SpaceSession } from "../object/space-session.ts";
 import { user } from "../object/user.ts";
 import { AccountError } from "../error/error.ts";
@@ -81,6 +82,8 @@ const AuthorizationQuery = schema.looseObject({
     resource: schema.string().min(1).exactOptional(),
     /** The prompts, space separated. */
     prompt: schema.string().exactOptional(),
+    /** The app whose call the sign-in confirms, absent for a sign-in alone. */
+    app: PackageId.exactOptional(),
     /** The assurance levels the sign-in meets, NIST's aal1 to aal3 (OIDC Core 3.1.2.1). */
     acr_values: schema.string().exactOptional(),
     /** The longest age of the person's sign-in, in seconds, at most a year. */
@@ -123,6 +126,8 @@ export interface AuthorizationOptions {
     };
     /** The sign-in page, which continues a request once the person signs in. */
     readonly signIn: URL;
+    /** Where a signed-in person confirms it is them. */
+    readonly confirm: URL;
     /** The consent page, which decides a request. */
     readonly consent: URL;
     /** Read the session a browser's request signs in, none for a signed-out browser. */
@@ -143,6 +148,8 @@ export interface AuthorizationReview {
     readonly isLoginDue: boolean;
     /** What the person must consent to, null without a grant asked. */
     readonly due: ConsentRequest | null;
+    /** The title of the space asking, null for another client or a signed-out person. */
+    readonly space: string | null;
 }
 
 /** The authorization endpoint: send a person to sign in and consent, then back (RFC 6749 3.1). */
@@ -185,22 +192,44 @@ export class AuthorizationEndpoint {
             this.#options.universe,
             this.#options.environment.network,
         );
-        const session = await this.#session(headers);
+        const live = await this.#session(headers);
+        const session = live?.session;
         const standing =
             session === undefined || request.grant === null
                 ? undefined
                 : await this.#standing(session, request.grant.delegate);
 
+        // find the space asking, which only a signed-in person reads
+        const { registration } = party;
+        const asking =
+            session === undefined || registration.kind !== "installation"
+                ? null
+                : await this.#titled(registration.space);
+
         return {
             request,
             party,
             session,
-            isLoginDue: session === undefined || this.#isLoginDue(request, session),
+            space: asking,
+            isLoginDue: live === undefined || this.#isLoginDue(request, live),
             due:
                 request.grant === null
                     ? null
                     : await this.#due(request.grant, session, standing?.permissions ?? []),
         };
+    }
+
+    /** Read the title of the space at an address, null for none. */
+    async #titled(address: SpaceAddress): Promise<string | null> {
+        // find the space, then read its row
+        const snapshot = this.#options.database.snapshot();
+        const reference = await new Directory(snapshot).find(space, address);
+        const row =
+            reference === undefined
+                ? undefined
+                : await snapshot.read(space.table).findFirst({ where: { id: reference.id } });
+
+        return row?.title ?? null;
     }
 
     /** Read what a grant asked needs a person's consent for, beyond what they granted. */
@@ -497,7 +526,8 @@ export class AuthorizationEndpoint {
         headers: Headers,
     ): Promise<Response> {
         // read the person's session and their consent to the client
-        const session = await this.#session(headers);
+        const live = await this.#session(headers);
+        const session = live?.session;
         const consent =
             session === undefined
                 ? undefined
@@ -507,7 +537,7 @@ export class AuthorizationEndpoint {
                       .findFirst({ where: { clientId: party.clientId, scope: session.user.id } });
 
         // decide what the request still needs
-        const isLoginDue = session === undefined || this.#isLoginDue(stored, session);
+        const isLoginDue = live === undefined || this.#isLoginDue(stored, live);
 
         // read what the standing grant lacks
         const standing =
@@ -539,7 +569,7 @@ export class AuthorizationEndpoint {
         if (isUnreachable) {
             throw OAuthError.of(
                 "AUTHENTICATION_INVALID",
-                "authentication is invalid: add a second factor or a passkey to sign in this strongly",
+                "authentication is invalid: add a passkey to sign in this strongly",
             );
         }
         // refuse to interact when the client asked for no prompt (OIDC Core 3.1.2.6)
@@ -557,8 +587,12 @@ export class AuthorizationEndpoint {
             );
         }
         // send the person to sign in, then back to the request
-        else if (isLoginDue || session === undefined) {
+        else if (session === undefined || (isLoginDue && stored.assurance === null)) {
             return found(this.#page(this.#options.signIn, stored));
+        }
+        // send a signed-in person to confirm it is them at the level asked for
+        else if (isLoginDue) {
+            return found(this.#page(this.#options.confirm, stored));
         }
         // send the person to consent to the request
         else if (isConsentDue) {
@@ -670,6 +704,7 @@ export class AuthorizationEndpoint {
                     maxAge:
                         asked.max_age === undefined ? null : asked.max_age * SECOND_MILLISECONDS,
                     assurance,
+                    app: party.registration.kind === "installation" ? (asked.app ?? null) : null,
                     grant: requested ?? null,
                     expiresAt: environment.clock.now() + REQUEST_MILLISECONDS,
                 }),
@@ -743,7 +778,7 @@ export class AuthorizationEndpoint {
     }
 
     /** Read the live session a browser's request signs in. */
-    async #session(headers: Headers): Promise<Session | undefined> {
+    async #session(headers: Headers): Promise<UserSession | undefined> {
         // read the browser's session, none while signed out
         const id = await this.#options.session(headers);
         if (id === undefined) {
@@ -751,7 +786,7 @@ export class AuthorizationEndpoint {
         }
         const { database, environment } = this.#options;
 
-        return (await Session.read(id, database, environment.clock.now())).session;
+        return await Session.read(id, database, environment.clock.now());
     }
 
     /** Log a refusal with its reason. */
@@ -779,7 +814,7 @@ export class AuthorizationEndpoint {
     }
 
     /** Report whether a person signed in before the request must sign in again. */
-    #isLoginDue(stored: AuthorizationRequest, session: Session): boolean {
+    #isLoginDue(stored: AuthorizationRequest, { session, assurance }: UserSession): boolean {
         const { authenticatedAt } = session;
         const now = this.#options.environment.clock.now();
         // require a sign-in of a session that never completed one
@@ -787,10 +822,7 @@ export class AuthorizationEndpoint {
             return true;
         }
         // require a sign-in below the level the request asks
-        else if (
-            stored.assurance !== null &&
-            (Session.assurance(session)?.level ?? 0) < stored.assurance
-        ) {
+        else if (stored.assurance !== null && (assurance?.level ?? 0) < stored.assurance) {
             return true;
         }
         // accept any sign-in after the request arrived, however short its longest age
@@ -925,6 +957,8 @@ export class AuthorizationRequestEndpoint {
                     scopes: review.request.scopes,
                     isLoginDue: review.isLoginDue,
                     grant: review.due,
+                    app: review.request.app,
+                    space: review.space,
                 }),
             );
         }

@@ -675,7 +675,8 @@ class TokenExchange {
         // lapse with the person's session
         if (session.identifies(credential)) {
             const found = await this.#session(transaction, session.identifier(credential), person);
-            const assurance = Session.assurance(found);
+            const isEnrolled = await Session.isEnrolled(transaction.snapshot(), found.user.id);
+            const assurance = Session.assurance(found, isEnrolled);
 
             return {
                 lapse: found.expiresAt,

@@ -1,5 +1,13 @@
-import { AccessContext, accessGrant, type AuthenticationAssurance, Caller } from "@destack/access";
-import { and, eq, gt, isNotNull, isNull, or, type SelectRecord, Table } from "@destack/db";
+import {
+    AccessContext,
+    AccessError,
+    accessGrant,
+    type AuthenticationAssurance,
+    Caller,
+    Elevation,
+    PermissionReference,
+} from "@destack/access";
+import { and, eq, gt, isNotNull, isNull, or, type SelectRecord, sql, Table } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineAuditAction, defineObject, field, grant } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -8,9 +16,8 @@ import type { ObjectStore } from "@destack/object/server";
 import { client } from "./client.ts";
 import { User, user } from "./user.ts";
 import { factor } from "./factor.ts";
-import { passkey } from "./passkey.ts";
 import { AccountError } from "../error/error.ts";
-import { SUDO_MILLISECONDS } from "../authentication/sudo.ts";
+import { sudo } from "../authentication/sudo.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The verified methods of an authentication ceremony. */
@@ -49,10 +56,6 @@ export const session = defineObject(
             ipAddress: field.string().optional(),
             /** The reported client user agent. */
             userAgent: field.string().optional(),
-            /** The approximate country inferred from the observed address. */
-            country: field.string().optional(),
-            /** The approximate city inferred from the observed address. */
-            city: field.string().optional(),
             /** The last completed authentication ceremony. */
             authenticatedAt: field.time().optional(),
             /** The verified method used in the last authentication ceremony. */
@@ -80,10 +83,11 @@ export const session = defineObject(
             },
         },
         access: {
-            permissions: ["read", "write", "revoke"],
+            permissions: ["read", "list", "write", "revoke"],
         },
     },
     (method) => ({
+        list: method.list(),
         revoke: method.mutation({
             title: t.context("action")`Sign out`,
             success: t`${argument("objects")} signed out`,
@@ -93,8 +97,8 @@ export const session = defineObject(
         }),
         revokeOthers: method.mutation({
             title: t.context("action")`Sign out others`,
-            success: t`Other sessions signed out`,
-            failure: t`Could not sign out the other sessions`,
+            success: t`Other devices signed out`,
+            failure: t`Could not sign out the other devices`,
             icon: "ban",
             permission: "revoke",
         }),
@@ -104,24 +108,33 @@ export const session = defineObject(
 /** A persisted session record. */
 export type Session = SelectRecord<typeof session.table>;
 
-/** A live session with its user's email, as `Session.read` reads it. */
+/** A live session with its user's email and assurance, as `Session.read` reads it. */
 export interface UserSession {
     /** The session. */
     readonly session: Session;
     /** The email of the session's user, and whether they verified it. */
     readonly user: { readonly email: string; readonly isEmailVerified: boolean };
+    /** How strongly and how recently the person was confirmed, absent before a ceremony. */
+    readonly assurance: AuthenticationAssurance | undefined;
 }
 
 /** A person's sign-in, which ends the grants they gave for it alone. */
 export const Session = {
     /** Read a live sign-in and its user's email, refusing an ended one. */
     async read(id: string, database: DatabaseConnection, now: number): Promise<UserSession> {
+        // count the user's factors with the session
+        const factors = database
+            .select({ count: sql<number>`count(*)` })
+            .from(factor.table)
+            .where(eq(factor.table.scope, session.table.userId));
+
         // read the session, its user and its client together
         const [found] = await database
             .select({
                 session: session.table,
                 email: user.table.email,
                 emailVerified: user.table.emailVerified,
+                factors: sql<number>`(${factors})`.mapWith(Number),
             })
             .from(session.table)
             .innerJoin(user.table, eq(user.table.id, session.table.userId))
@@ -155,9 +168,13 @@ export const Session = {
             );
         }
 
+        // rate its last ceremony
+        const signIn = Table.record(session.table, found.session);
+
         return {
-            session: Table.record(session.table, found.session),
+            session: signIn,
             user: { email, isEmailVerified: emailVerified },
+            assurance: Session.assurance(signIn, found.factors > 0),
         };
     },
 
@@ -169,65 +186,51 @@ export const Session = {
     /** Rate a sign-in's last ceremony from 1 to 3, none before one completed. */
     assurance(
         signIn: Pick<Session, "authenticatedAt" | "authenticationMethod">,
+        isEnrolled: boolean,
     ): AuthenticationAssurance | undefined {
         // rate only a completed ceremony
-        const { authenticatedAt, authenticationMethod } = signIn;
-        if (authenticatedAt === null || authenticationMethod === null) {
+        const { authenticatedAt, authenticationMethod: method } = signIn;
+        if (authenticatedAt === null || method === null) {
             return undefined;
         }
 
-        return { level: ASSURANCE_LEVELS[authenticationMethod], authenticatedAt };
+        // let a mailed code confirm a person until they have a factor
+        const isConfirmed = method === "email-otp" && !isEnrolled;
+
+        return { level: isConfirmed ? sudo.assurance : ASSURANCE_LEVELS[method], authenticatedAt };
     },
 
-    /** Read the highest assurance a sign-in's person reaches with their enrolled methods. */
-    async reachable(signIn: Session, database: DatabaseConnection): Promise<1 | 2 | 3> {
-        // read an enrolled passkey and a verified factor
-        const [credential] = await database
-            .select({ id: passkey.table.id })
-            .from(passkey.table)
-            .where(eq(passkey.table.userId, signIn.user.id))
-            .limit(1);
-        const [verified] = await database
-            .select({ id: factor.table.id })
-            .from(factor.table)
-            .where(
-                and(eq(factor.table.userId, signIn.user.id), eq(factor.table.status, "verified")),
-            )
-            .limit(1);
+    /** Read whether a person has a factor. */
+    async isEnrolled(reader: Pick<Snapshot, "read">, userId: User["id"]): Promise<boolean> {
+        const found = await reader.read(factor.table).findFirst({ where: { scope: userId } });
 
-        return credential !== undefined
-            ? ASSURANCE_LEVELS.webauthn
-            : verified !== undefined
-              ? ASSURANCE_LEVELS.totp
-              : ASSURANCE_LEVELS["email-otp"];
+        return found !== undefined;
     },
 
-    /** Report whether a method proves an enrolled factor. */
-    isEnrolledFactor(method: (typeof AUTHENTICATION_METHODS)[number]): boolean {
-        return ASSURANCE_LEVELS[method] >= 2;
+    /** Read the highest assurance a sign-in's person reaches: 3 with a passkey, 2 without. */
+    async reachable(signIn: Session, database: DatabaseConnection): Promise<number> {
+        const passkey = await database
+            .snapshot()
+            .read(factor.table)
+            .findFirst({ where: { scope: signIn.user.id, kind: "passkey" } });
+
+        return passkey === undefined ? sudo.assurance : ASSURANCE_LEVELS.webauthn;
     },
 
-    /** Require a sign-in's recent ceremony with its person's enrolled factor. */
-    async requireAuthentication(
-        signIn: Session,
-        database: DatabaseConnection,
+    /** Require that a sign-in's person was confirmed lately, as sensitive changes ask. */
+    requireSudo(
+        { session: signIn, assurance }: Pick<UserSession, "session" | "assurance">,
         now: number,
-    ): Promise<void> {
-        // require a completed ceremony within the sensitive-operation window
-        const { authenticatedAt: time, authenticationMethod: method } = signIn;
-        if (method === null || time === null || time > now || now - time > SUDO_MILLISECONDS) {
-            throw AccountError.of(
-                "REAUTHENTICATION_DENIED",
-                "this call is forbidden: recent authentication is required",
+    ): void {
+        if (!Elevation.meets(sudo, assurance, now)) {
+            const denial = PermissionReference.denial(
+                session.permission("write"),
+                Session.reference(signIn),
             );
-        }
-
-        // require an enrolled factor
-        const isEnrolled = (await Session.reachable(signIn, database)) >= ASSURANCE_LEVELS.totp;
-        if (isEnrolled && !Session.isEnrolledFactor(method)) {
-            throw AccountError.of(
-                "REAUTHENTICATION_DENIED",
-                "this call is forbidden: recent authentication with an enrolled factor is required",
+            throw AccessError.of(
+                "ASSURANCE_UNAUTHENTICATED",
+                "authentication required: authentication assurance is too low",
+                { data: { ...denial, ...sudo } },
             );
         }
     },

@@ -4,13 +4,13 @@ import type { CallKey, Fetch } from "@destack/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { EventStore } from "@destack/event/store";
 import { emailOTP } from "better-auth/plugins";
-import { passkey } from "@better-auth/passkey";
 import type { IdentityKeystore } from "../identity/index.ts";
 import type { Keyring, KeySet } from "@destack/identity";
 import { Scope } from "@destack/sync";
 import { betterAuthAdapter } from "./adapter.ts";
 import { betterAuthSessionPolicy } from "./session-policy.ts";
-import { betterAuthSecondFactor } from "./second-factor.ts";
+import { RelyingParty } from "../authentication/passkey.ts";
+import { betterAuthFactor } from "./factor.ts";
 import { APIError, isAPIError } from "better-auth/api";
 import { BetterAuthAudit } from "./audit.ts";
 import { HomeLocator } from "./home.ts";
@@ -30,6 +30,7 @@ import { AuthorizationServer } from "../oauth/server.ts";
 import { Session, type UserSession } from "../object/session.ts";
 import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
+import type { AccountMail, SignInCode } from "../authentication/mail.ts";
 import { CODE_ROUTES, CODE_TRIES, EmailCode, NETWORK_RATE } from "./code.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
 import { Identifier, type UuidEnvironment } from "@destack/schema";
@@ -88,8 +89,6 @@ const MODEL_PREFIXES: Readonly<Record<string, string>> = {
     session: "session",
     verification: "verification",
     rateLimit: "rate-limit",
-    passkey: "passkey",
-    factor: "factor",
     challenge: "challenge",
 };
 
@@ -129,18 +128,6 @@ const MODELS = {
     verification: { modelName: "verification", disableCleanup: true },
 } satisfies Pick<BetterAuthOptions, "user" | "account" | "session" | "verification">;
 
-/** A code that signs a person in, which the universe mails. */
-export interface SignInCode {
-    /** The email address of the person. */
-    readonly address: string;
-    /** The language the person reads. */
-    readonly locale: LocaleTag;
-    /** The code. */
-    readonly code: string;
-    /** The page that enters the code. */
-    readonly link: URL;
-}
-
 /** Deployment inputs for Destack platform sign-in. */
 export interface BetterAuthAuthenticatorOptions {
     /** The universe, whose issuer the oauth adapter answers below. */
@@ -171,8 +158,8 @@ export interface BetterAuthAuthenticatorOptions {
     >;
     /** The event log the journal stores audited calls in. */
     events: EventStore;
-    /** Mail a person a sign-in code. */
-    mailCode: (code: SignInCode) => Promise<void>;
+    /** The emails of the account. */
+    mail: Pick<AccountMail, "signIn">;
 }
 
 /** The universe's sign-in through Better Auth, answering below the issuer's URL. */
@@ -279,6 +266,7 @@ export class BetterAuthAuthenticator {
             context: auth.$context,
             pages: {
                 signIn: pages.signIn,
+                confirm: pages.confirm,
                 consent: pages.consent,
                 verification: pages.verification,
             },
@@ -510,6 +498,8 @@ async function sessionSecrets(keyring: Keyring) {
 interface Pages {
     /** Where a person signs in. */
     readonly signIn: URL;
+    /** Where a signed-in person confirms it is them. */
+    readonly confirm: URL;
     /** Where a new person signs up. */
     readonly signUp: URL;
     /** Where a person consents to a client. */
@@ -527,6 +517,7 @@ function resolvePages(universe: UniverseOrigin): Pages {
 
     return {
         signIn: universe.page("signIn"),
+        confirm: universe.page("confirm"),
         signUp: universe.page("signUp"),
         consent: universe.page("consent"),
         verification: universe.page("verification"),
@@ -622,15 +613,17 @@ function settings(
 /** Build the sign-in plugins. */
 function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit, pages: Pages) {
     return [
-        passkeys(options),
         SignInProvider.plugin(options.providers, options.objects.environment),
         // count a try before anything reads its code
         EmailCode.plugin(options.database, options.objects.environment.clock),
         SignUp.plugin(options.database, options.objects.environment),
         HomeLocator.plugin(options.database, options.objects.environment.clock, options.universe),
-        betterAuthSecondFactor({
+        betterAuthFactor({
             challengeUri: pages.secondFactor.href,
+            database: options.database,
+            objects: options.objects,
             keyring: options.keystore.keyring,
+            party: new RelyingParty(options.universe, options.objects.environment.random),
             environment: options.objects.environment,
         }),
         emailOTP({
@@ -659,7 +652,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
                         ? SignUp.locale(context.request?.headers ?? new Headers())
                         : LocaleTag.parse(Reflect.get(person.user, "locale"));
                 await refusing(() =>
-                    mail(options, audit, { address: email, locale, code: otp, link }),
+                    sendCode(options, audit, { address: email, locale, code: otp, link }),
                 );
             },
         }),
@@ -667,36 +660,6 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
         betterAuthSignOut(options.database),
         audit.plugin(),
     ];
-}
-
-/** Build the passkey plugin for the platform origin. */
-function passkeys(options: BetterAuthAuthenticatorOptions) {
-    return passkey({
-        rpID: new URL(options.universe.issuer).hostname,
-        rpName: "Destack",
-        origin: [options.universe.origin],
-        authenticatorSelection: { userVerification: "required" },
-        registration: {
-            afterVerification: ({ verification }) => {
-                // refuse a registration without user verification
-                if (verification.registrationInfo?.userVerified !== true) {
-                    throw new APIError("UNAUTHORIZED", {
-                        message: "passkey user verification is required",
-                    });
-                }
-            },
-        },
-        authentication: {
-            afterVerification: ({ verification }) => {
-                // refuse a sign-in without user verification
-                if (!verification.authenticationInfo.userVerified) {
-                    throw new APIError("UNAUTHORIZED", {
-                        message: "passkey user verification is required",
-                    });
-                }
-            },
-        },
-    });
 }
 
 /** Read the session a request presents, none without credentials or for a revoked one. */
@@ -737,12 +700,12 @@ function generateIdentifier(model: string, environment: UuidEnvironment): string
 }
 
 /** Mail a code, refusing one its provider did not send. */
-async function mail(
-    { mailCode }: Pick<BetterAuthAuthenticatorOptions, "mailCode">,
+async function sendCode(
+    { mail }: Pick<BetterAuthAuthenticatorOptions, "mail">,
     audit: BetterAuthAudit,
     code: SignInCode,
 ): Promise<void> {
-    await mailCode(code).catch((error: unknown) => {
+    await mail.signIn(code).catch((error: unknown) => {
         // refuse what the provider answered or failed at, as an invalid email is a fault of ours
         const isRefused =
             MailError.is(error) && (error.code !== "BAD_REQUEST" || error.data !== undefined);

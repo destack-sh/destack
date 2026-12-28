@@ -37,6 +37,7 @@ import accountPackage from "../package.ts";
 import objectPackage from "@destack/object/package";
 import settingPackage from "@destack/setting/package";
 import {
+    client,
     Account,
     DEVICE_CLIENT_NAME,
     HOME_SPACE,
@@ -44,8 +45,6 @@ import {
     session,
     Session,
     account,
-    factor,
-    passkey,
     userLogin,
     space,
 } from "../object/index.ts";
@@ -58,11 +57,7 @@ import {
     TestBrowser,
     TestDirectory,
     UNIVERSE,
-    authenticatorCode,
-    Enrollment,
-    PasskeyAuthenticator,
     SIGN_UP,
-    requestCode,
     TestJwt,
 } from "../test/index.ts";
 import { DeviceGrant, Redirect } from "../test/fixture.ts";
@@ -70,7 +65,6 @@ import { Failure } from "@destack/error";
 import { AuditCaller, type ObjectType, relationship } from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
 import { user } from "../object/user.ts";
-import { Ciphertext } from "@destack/identity";
 
 /** The notes package. */
 const NOTES_PACKAGE = PackageId.parse("package-019f7480-0000-7000-8000-00000000e004");
@@ -107,7 +101,7 @@ test("ask for the requested level", async () => {
     await using fixture = await TestAccount.open();
     const { person: owner, browser: owned } = await fixture.signInBrowser("ada@example.com");
     const redirect = "https://notes.test/callback";
-    const client = await owner.client(accountPackage).application.create({
+    const application = await owner.client(accountPackage).application.create({
         scope: owner.id,
         name: "Notes",
         redirectUris: [redirect],
@@ -117,7 +111,7 @@ test("ask for the requested level", async () => {
     const authorize = async (acr: string) => {
         const query = new URLSearchParams({
             response_type: "code",
-            client_id: client.clientId,
+            client_id: application.clientId,
             redirect_uri: redirect,
             scope: "openid",
             state: "state-1",
@@ -132,8 +126,14 @@ test("ask for the requested level", async () => {
         return [`${location.origin}${location.pathname}`, location.searchParams.get("error")];
     };
 
-    // meet the code's level, refuse a factor's she never enrolled, and refuse an unknown value
-    expect([await authorize("aal1"), await authorize("aal2"), await authorize("gold")]).toEqual([
+    // meet the levels of a mailed code, refuse a passkey's, and refuse an unknown value
+    expect([
+        await authorize("aal1"),
+        await authorize("aal2"),
+        await authorize("aal3"),
+        await authorize("gold"),
+    ]).toEqual([
+        [`${ORIGIN}/consent`, null],
         [`${ORIGIN}/consent`, null],
         [redirect, "unmet_authentication_requirements"],
         [redirect, "invalid_request"],
@@ -147,7 +147,7 @@ test("approve a client at the issuer", async () => {
 
     // register a client and authorize it, signed out and signed in
     const redirect = "https://notes.test/callback";
-    const client = await owner.client(accountPackage).application.create({
+    const application = await owner.client(accountPackage).application.create({
         scope: owner.id,
         name: "Notes",
         redirectUris: [redirect],
@@ -156,7 +156,7 @@ test("approve a client at the issuer", async () => {
     });
     const authorize = `/oauth2/authorize?${new URLSearchParams({
         response_type: "code",
-        client_id: client.clientId,
+        client_id: application.clientId,
         redirect_uri: redirect,
         scope: "openid email",
         state: "state-1",
@@ -193,13 +193,15 @@ test("approve a client at the issuer", async () => {
             callback.searchParams.has("code"),
         ],
     }).toEqual({
-        signIn: [`${ORIGIN}/sign-in`, client.clientId],
+        signIn: [`${ORIGIN}/sign-in`, application.clientId],
         consent: `${ORIGIN}/consent`,
         read: {
-            client: { id: client.clientId, name: "Notes" },
+            client: { id: application.clientId, name: "Notes" },
             scopes: ["openid", "email"],
             isLoginDue: false,
             grant: null,
+            app: null,
+            space: null,
         },
         forgery: [
             403,
@@ -529,6 +531,15 @@ test("grant signed installation requests", async () => {
         await askGrant(fixture);
     const requestUri = present(consent.searchParams.get("request_uri"), "the request's reference");
 
+    // read the title of the space it belongs to
+    const { title } = present(
+        await fixture.database
+            .snapshot()
+            .read(space.table)
+            .findFirst({ where: { id: space.identifier(notes.scope) } }),
+        "the space with notes",
+    );
+
     // review it, then approve it for this sign-in alone
     const read: unknown = await (
         await browser.fetch(
@@ -599,6 +610,8 @@ test("grant signed installation requests", async () => {
                 space: `@${owner.handle}`,
                 permissions: [{ entry: asked, within: "home", access }],
             },
+            app: null,
+            space: title,
         },
         callback: [`${origin}/.destack/callback`, "state-1", true],
         granted: [[asked], true],
@@ -1038,12 +1051,6 @@ const CurrentSession = schema.object({
         .strip(),
 });
 
-/** The options a WebAuthn ceremony starts with. */
-const CeremonyOptions = schema.looseObject({
-    /** The challenge the authenticator signs. */
-    challenge: schema.string(),
-});
-
 /** Order rows by their identifiers. */
 function byId(left: { readonly id: string }, right: { readonly id: string }): number {
     return left.id.localeCompare(right.id);
@@ -1057,40 +1064,6 @@ async function answered(response: Response): Promise<readonly [number, JsonValue
 /** Read the session a browser's cookie holds. */
 async function current(browser: TestBrowser) {
     return CurrentSession.parse(await (await browser.fetch("/get-session")).json());
-}
-
-/** Verify a wrong authenticator code in a browser's sign-in. */
-async function verifyWrongCode(browser: TestBrowser) {
-    return answered(await browser.fetch("/two-factor/verify-totp", { code: "000000" }));
-}
-
-/** Sign a browser in by the person's mailed code, answering whether the second factor is due. */
-async function signInByCode(fixture: TestAccount, browser: TestBrowser): Promise<unknown> {
-    await requestCode(() => browser.issuer.sendCode(EMAIL), fixture.simulation);
-    const signedIn = await browser.fetch("/sign-in/email-otp", {
-        email: EMAIL,
-        otp: await fixture.code(),
-    });
-
-    return await signedIn.json();
-}
-
-/** Enroll an authenticator in a browser a mailed code signs in, then sign the browser out. */
-async function enroll(fixture: TestAccount, browser: TestBrowser) {
-    // sign in with a mailed code
-    const person = await fixture.signIn(EMAIL);
-    await browser.fetch("/email-otp/send-verification-otp", { email: EMAIL, type: "sign-in" });
-    await browser.fetch("/sign-in/email-otp", { email: EMAIL, otp: await fixture.code() });
-
-    // enable an authenticator and verify the code it showed a step ago
-    const enrollment = await browser.fetch("/two-factor/enable", { method: "totp" });
-    const enrolled = Enrollment.parse(await enrollment.json());
-    await browser.fetch("/two-factor/verify-totp", {
-        code: await authenticatorCode(enrolled.totpURI, fixture.environment, -1),
-    });
-    await browser.fetch("/sign-out", {});
-
-    return { ...enrolled, userId: person.id };
 }
 
 /** Serve the GitHub and Google endpoints Better Auth calls in callbacks, at the fixture's time. */
@@ -1580,182 +1553,6 @@ test("accept the latest mailed code", async () => {
     ]);
 });
 
-test("recover a second factor", async () => {
-    // enroll an authenticator, storing its secret sealed and its recovery codes digested
-    await using fixture = await TestAccount.open();
-    const { backupCodes, userId } = await enroll(fixture, fixture.browser());
-    const factorOf = async () =>
-        single(
-            await fixture.database
-                .select()
-                .from(factor.table)
-                .where(eq(factor.table.userId, userId)),
-        );
-    const enrolled = await factorOf();
-
-    // stop a mailed code at the second factor
-    const browser = fixture.browser();
-    const challenge = await signInByCode(fixture, browser);
-    const unfinished: unknown = await (await browser.fetch("/get-session")).json();
-
-    // complete the sign-in with a recovery code, spending it
-    await browser.fetch("/two-factor/verify-backup-code", { code: backupCodes[0] });
-    const consumed = await factorOf();
-
-    // refuse the spent code in another sign-in
-    const second = fixture.browser();
-    await signInByCode(fixture, second);
-    const replay = await second.fetch("/two-factor/verify-backup-code", { code: backupCodes[0] });
-    const replaySession: unknown = await (await second.fetch("/get-session")).json();
-
-    expect({
-        sealed: Ciphertext.safeParse(enrolled.secret).success,
-        codes: [enrolled.recoveryCodes.length, consumed.recoveryCodes.length],
-        challenge,
-        unfinished,
-        session: (await current(browser)).user.email,
-        replay: await answered(replay),
-        replaySession,
-    }).toEqual({
-        sealed: true,
-        codes: [10, 9],
-        challenge: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
-        unfinished: null,
-        session: EMAIL,
-        replay: [
-            401,
-            {
-                code: "UNAUTHORIZED",
-                reason: "CODE_UNAUTHENTICATED",
-                domain: "@destack/account",
-                message: "authentication required: the recovery code is wrong or used",
-            },
-        ],
-        replaySession: null,
-    });
-});
-
-test("lock a factor after wrong codes", async () => {
-    // try three wrong codes in one sign-in and two in another
-    await using fixture = await TestAccount.open();
-    const { totpURI } = await enroll(fixture, fixture.browser());
-    const first = fixture.browser();
-    await signInByCode(fixture, first);
-    const tried = [
-        await verifyWrongCode(first),
-        await verifyWrongCode(first),
-        await verifyWrongCode(first),
-    ];
-    const second = fixture.browser();
-    await signInByCode(fixture, second);
-    tried.push(await verifyWrongCode(second), await verifyWrongCode(second));
-
-    // refuse the sixth code and then a right one while locked
-    const locked = await verifyWrongCode(second);
-    const right = async (browser: TestBrowser) =>
-        answered(
-            await browser.fetch("/two-factor/verify-totp", {
-                code: await authenticatorCode(totpURI, fixture.environment, 0),
-            }),
-        );
-    const refusedAuthentication = await right(second);
-
-    // accept a right code in a new sign-in once the lock lifted
-    await fixture.simulation.jump(fixture.clock.now() + 15 * 60_000);
-    const third = fixture.browser();
-    await signInByCode(fixture, third);
-    const [status] = await right(third);
-    const wrongCode = [
-        401,
-        {
-            code: "UNAUTHORIZED",
-            reason: "CODE_UNAUTHENTICATED",
-            domain: "@destack/account",
-            message: "authentication required: the code is wrong or expired",
-        },
-    ];
-    const lockedOut = [
-        429,
-        {
-            code: "TOO_MANY_REQUESTS",
-            reason: "FACTOR_EXHAUSTED",
-            domain: "@destack/account",
-            message: "the wrong code count exceeds its limit: try again later",
-        },
-    ];
-    expect({ tried, locked, refused: refusedAuthentication, status }).toEqual({
-        tried: Array.from({ length: 5 }, () => wrongCode),
-        locked: lockedOut,
-        refused: lockedOut,
-        status: 200,
-    });
-});
-
-test("accept one of two concurrent codes", async () => {
-    // answer one sign-in's challenge with two right codes at once
-    await using fixture = await TestAccount.open();
-    const { totpURI, userId } = await enroll(fixture, fixture.browser());
-    const sessionsOf = async () =>
-        fixture.database
-            .select({ id: session.table.id })
-            .from(session.table)
-            .where(and(eq(session.table.userId, userId), isNull(session.table.revokedAt)));
-    const before = await sessionsOf();
-    const browser = fixture.browser();
-    await signInByCode(fixture, browser);
-    const code = await authenticatorCode(totpURI, fixture.environment, 0);
-    const answers = await Promise.all(
-        [0, 1].map(async () => answered(await browser.fetch("/two-factor/verify-totp", { code }))),
-    );
-
-    // sign in through one alone, refusing the other however it interleaves
-    const accepted = answers.filter(([status]) => status === 200).length;
-    const created = (await sessionsOf()).length - before.length;
-    expect([accepted, created]).toEqual([1, 1]);
-});
-
-test("disable an authenticator", async () => {
-    // sign in through the factor, and refuse enrolling another
-    await using fixture = await TestAccount.open();
-    const { totpURI, userId } = await enroll(fixture, fixture.browser());
-    const browser = fixture.browser();
-    await signInByCode(fixture, browser);
-    const code = async (offset: number) => authenticatorCode(totpURI, fixture.environment, offset);
-    await browser.fetch("/two-factor/verify-totp", { code: await code(0) });
-    const second = await answered(await browser.fetch("/two-factor/enable", { method: "totp" }));
-
-    // refuse a wrong code, then disable with the next one
-    await fixture.simulation.jump(fixture.clock.now() + 30_000);
-    const wrong = await answered(await browser.fetch("/two-factor/disable", { code: "000000" }));
-    const disabled = await browser.fetch("/two-factor/disable", { code: await code(0) });
-    const left = await fixture.database
-        .select({ id: factor.table.id })
-        .from(factor.table)
-        .where(eq(factor.table.userId, userId));
-    expect({ second, wrong, disabled: disabled.status, left }).toEqual({
-        second: [
-            409,
-            {
-                code: "CONFLICT",
-                reason: "FACTOR_EXISTS",
-                domain: "@destack/account",
-                message: "the person's authenticator already exists: disable it first",
-            },
-        ],
-        wrong: [
-            401,
-            {
-                code: "UNAUTHORIZED",
-                reason: "CODE_UNAUTHENTICATED",
-                domain: "@destack/account",
-                message: "authentication required: the code is wrong or expired",
-            },
-        ],
-        disabled: 200,
-        left: [],
-    });
-});
-
 test("refuse a revoked device's refresh", async () => {
     // sign a device's new client in by a device code the person approves
     await using fixture = await TestAccount.open();
@@ -1852,7 +1649,7 @@ test("list and revoke sessions", async () => {
         ],
     ]);
 
-    // revoke every other session of the user except the calling one
+    // sign out every other device of the user
     const { browser: thirdBrowser } = await fixture.signInBrowser(EMAIL);
     const calling = (await current(ownerBrowser)).session.id;
     await sessions.revokeOthers({
@@ -1875,6 +1672,15 @@ test("list and revoke sessions", async () => {
         ],
     ]);
 
+    // sign out the native clients beside the browsers too
+    const clients = await fixture.database
+        .select({ kind: client.table.kind, revokedAt: client.table.revokedAt })
+        .from(client.table)
+        .where(eq(client.table.scope, owner.id));
+    expect(clients).toEqual(
+        Array.from({ length: 3 }, () => ({ kind: "native", revokedAt: fixture.clock.now() })),
+    );
+
     // close Better Auth's endpoints the session objects replace
     const closed = await Promise.all([
         ownerBrowser.fetch("/list-sessions"),
@@ -1882,46 +1688,6 @@ test("list and revoke sessions", async () => {
         ownerBrowser.fetch("/update-user", { name: "Renamed" }),
     ]);
     expect(closed.map((response) => response.status)).toEqual([404, 404, 404]);
-});
-
-test("sign in with a passkey", async () => {
-    // register the passkey through the browser ceremony
-    await using fixture = await TestAccount.open();
-    const { person: owner, browser: ownerBrowser } = await fixture.signInBrowser(EMAIL);
-    const authenticator = await PasskeyAuthenticator.generate(ORIGIN, fixture.environment);
-    const creation = await ownerBrowser.fetch("/passkey/generate-register-options");
-    const registered = await ownerBrowser.fetch("/passkey/verify-registration", {
-        response: await authenticator.register(CeremonyOptions.parse(await creation.json())),
-        name: "laptop",
-    });
-
-    // sign in with the passkey in another browser
-    const browser = fixture.browser();
-    const request = await browser.fetch("/passkey/generate-authenticate-options");
-    const signedIn = await browser.fetch("/passkey/verify-authentication", {
-        response: await authenticator.authenticate(CeremonyOptions.parse(await request.json())),
-    });
-    const signed = await current(browser);
-    const { session: active } = await Session.read(
-        signed.session.id,
-        fixture.database,
-        fixture.clock.now(),
-    );
-
-    // store the passkey, and record it as the session's ceremony
-    expect({
-        statuses: [registered.status, signedIn.status],
-        passkeys: await fixture.database
-            .select({ name: passkey.table.name, userId: passkey.table.userId })
-            .from(passkey.table),
-        user: signed.user,
-        method: active.authenticationMethod,
-    }).toEqual({
-        statuses: [200, 200],
-        passkeys: [{ name: "laptop", userId: owner.id }],
-        user: { id: owner.id, email: EMAIL, emailVerified: true },
-        method: "webauthn",
-    });
 });
 
 test("sign up with social providers", async () => {

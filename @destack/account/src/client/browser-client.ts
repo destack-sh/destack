@@ -5,7 +5,6 @@ import { Scope, type Subject } from "@destack/sync";
 import type { Environment } from "@destack/environment";
 import type { ClientRegistration } from "../object/client.ts";
 import { KeyRegistration } from "../object/key.ts";
-import { Platform } from "../object/platform.ts";
 import { AccountError } from "../error/error.ts";
 
 /** The IndexedDB database and object store of the browser's client. */
@@ -28,24 +27,6 @@ const CREATED = 201;
 
 /** The status a host answers a registered key with, RFC 9110 15.3.1. */
 const OK = 200;
-
-/** The browsers in a user agent string without client hints, the more specific first. */
-const USER_AGENT_BRANDS: readonly (readonly [RegExp, string])[] = [
-    [/Firefox\//u, "Firefox"],
-    [/Edg\//u, "Edge"],
-    [/Chrome\//u, "Chrome"],
-    [/Safari\//u, "Safari"],
-];
-
-/** The platforms in a user agent string without client hints, the more specific first. */
-const USER_AGENT_PLATFORMS: readonly (readonly [RegExp, Platform])[] = [
-    [/iPhone|iPad/u, "iOS"],
-    [/Android/u, "Android"],
-    [/Mac OS X/u, "macOS"],
-    [/Windows/u, "Windows"],
-    [/CrOS/u, "Chrome OS"],
-    [/Linux/u, "Linux"],
-];
 
 /** The browser's client as its keystore stores it. */
 export const ClientRecord = schema.object({
@@ -107,27 +88,6 @@ export class BrowserClient {
         this.#store = options.store ?? BrowserClient.indexedStore();
         this.#origin = options.origin;
         this.#environment = options.environment;
-    }
-
-    /** Describe a browser by its User-Agent Client Hints, else its user agent. */
-    static describe(
-        navigator: Pick<Navigator, "userAgent"> & { readonly userAgentData?: UserAgentData },
-    ): Omit<ClientRegistration, "id"> {
-        // read the leading brand and the platform from the hints
-        const hints = navigator.userAgentData;
-        const hinted = hints?.brands.find(
-            (entry) => !/not.?a.?brand|chromium/iu.test(entry.brand),
-        )?.brand;
-
-        // read them from the user agent of a browser without hints
-        const agent = navigator.userAgent;
-        const brand = hinted ?? USER_AGENT_BRANDS.find(([pattern]) => pattern.test(agent))?.[1];
-        const platform =
-            (hints === undefined ? undefined : Platform.ofHint(hints.platform)) ??
-            USER_AGENT_PLATFORMS.find(([pattern]) => pattern.test(agent))?.[1];
-        const name = [brand ?? "Browser", platform].filter(Boolean).join(" on ");
-
-        return { name, ...(platform === undefined ? {} : { platform }) };
     }
 
     /** Store the client in the browser's IndexedDB. */
@@ -330,14 +290,6 @@ export class BrowserClient {
 
         return response.json();
     }
-}
-
-/** The User-Agent Client Hints a Chromium browser exposes to script. */
-export interface UserAgentData {
-    /** The browser's brands, such as Google Chrome. */
-    readonly brands: readonly { readonly brand: string; readonly version: string }[];
-    /** The operating system, such as macOS. */
-    readonly platform: string;
 }
 
 /** Run one transaction on the client's object store. */

@@ -1,4 +1,5 @@
 import { TokenResponse } from "../authentication/index.ts";
+import { sudo } from "../authentication/sudo.ts";
 import { expect, test, refusal, single } from "@destack/test";
 import { Identifier, present, schema } from "@destack/schema";
 import {
@@ -365,7 +366,8 @@ test("issue and revoke a token client", async () => {
         expiresAt,
     };
 
-    // challenge a single factor
+    // challenge an old sign-in
+    await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
     expect(await refusal(owner.client(accountPackage).client.issue(issuing))).toEqual([
         "UNAUTHORIZED",
         "ASSURANCE_UNAUTHENTICATED",

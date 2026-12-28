@@ -3,6 +3,7 @@ import { defineHandler, type MethodCall } from "@destack/object";
 import { AccessContext, Caller } from "@destack/access";
 import type { Table } from "@destack/db";
 import { Revocation } from "../credential/revocation.ts";
+import { client, DEVICE_CLIENT_KINDS } from "./client.ts";
 import { session, Session } from "./session.ts";
 import { SpaceSession } from "./space-session.ts";
 
@@ -27,7 +28,7 @@ export default defineHandler(session, {
         return revoked;
     },
     revokeOthers: async (call) => {
-        await revokeOthers(call, call.target.id);
+        await revokeOthers(call, call.target);
 
         return call.target;
     },
@@ -39,20 +40,27 @@ export default defineHandler(session, {
     },
 });
 
-/** End every active session of the target's user but the target. */
-async function revokeOthers(context: MethodCall, current: Session["id"]): Promise<void> {
-    // read the other active sessions
-    const others = await context.read(session).findMany({
-        where: {
-            scope: schema.identifier("user").parse(context.scope),
-            id: { ne: current },
-            revokedAt: { isNull: true },
-        },
+/** End every active session and device client of the target's user but the target's own. */
+async function revokeOthers(context: MethodCall, current: Session): Promise<void> {
+    // read the other device clients, whose revocation ends their sessions
+    const scope = schema.identifier("user").parse(context.scope);
+    const clients = await context.read(client).findMany({
+        where: { scope, kind: { in: DEVICE_CLIENT_KINDS }, revokedAt: { isNull: true } },
     });
+    const devices = clients.filter((each) => each.id !== current.client?.id);
+    const ending = new Set(devices.map((each) => each.id));
+
+    // read the other active sessions
+    const sessions = await context.read(session).findMany({
+        where: { scope, id: { ne: current.id }, revokedAt: { isNull: true } },
+    });
+    const others = sessions.filter(
+        (each) => each.client === null || !ending.has(client.identifier(each.client.id)),
+    );
 
     // revoke them in one mutation
-    await context.mutate(
-        context.caller,
-        others.map((other) => session.call("revoke", session.target(other))),
-    );
+    await context.mutate(context.caller, [
+        ...devices.map((each) => client.call("revoke", client.target(each))),
+        ...others.map((each) => session.call("revoke", session.target(each))),
+    ]);
 }

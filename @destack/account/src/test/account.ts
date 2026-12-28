@@ -61,9 +61,10 @@ import { UniverseOrigin } from "../address/address.ts";
 import { serveAccount, Platform, PlatformDefinition } from "../server/index.ts";
 import { TestBrowser } from "./browser.ts";
 import { TestDns } from "./dns.ts";
+import { TestAccountMail } from "./mail.ts";
 import type { DnsResolver } from "../server/dns-resolver.ts";
 import { freshHandle, TestPerson, type TestSignIn } from "./person.ts";
-import { authenticatorCode, Enrollment } from "./authenticator.ts";
+import { authenticatorCode } from "./authenticator.ts";
 import { sudo } from "../authentication/sudo.ts";
 import { LocalTransport } from "@destack/email/local";
 import {
@@ -735,16 +736,11 @@ export class TestAccount implements AsyncDisposable {
         // sign the browser in by the person's code
         await browser.signIn(person.email, () => this.code());
 
-        // enable an authenticator and verify the code it showed a step ago, leaving the current code to sign in with
-        const enabled = Enrollment.parse(
-            await (await browser.fetch("/two-factor/enable", {})).json(),
-        );
-        await browser.fetch("/two-factor/verify-totp", {
-            code: await authenticatorCode(enabled.totpURI, this.environment, -1),
-        });
-        this.#authenticators.set(person.id, enabled.totpURI);
+        // add an authenticator app
+        const { uri } = await browser.enroll();
+        this.#authenticators.set(person.id, uri);
 
-        return enabled.totpURI;
+        return uri;
     }
 
     /** Open another sign-in over the database, the universe's root key rotated, for browsers. */
@@ -772,6 +768,11 @@ export class TestAccount implements AsyncDisposable {
     /** Read the one-use codes mailed so far, oldest first. */
     codes(): ReturnType<LocalTransport["codes"]> {
         return this.#mail.codes();
+    }
+
+    /** Read the emails the account sent, oldest first. */
+    mails(): ReturnType<LocalTransport["mails"]> {
+        return this.#mail.mails();
     }
 
     /** Read the last one-use code the issuer mailed. */
@@ -1144,6 +1145,8 @@ export class TestAccount implements AsyncDisposable {
         const entitlement = new TestEntitlement();
         const events = await testEvents(database, environment);
         const keyring = await LocalKeyring.open(keys.universe, "account", environment);
+        const mail = LocalTransport.memory();
+        const emails = new TestAccountMail(mail, environment);
         const opening = options.openRelease ?? TestAccount.#opening(releases);
         const store = new ObjectStore({
             servers: [
@@ -1156,6 +1159,7 @@ export class TestAccount implements AsyncDisposable {
                     signIn: signIn.promise,
                     entitlement: (accountId) => entitlement.of(accountId),
                     entitlementWatches: [],
+                    mail: emails,
                 }),
                 serveSetting({ after: [] }),
             ].map((implementation) => testLocal(implementation)),
@@ -1179,8 +1183,7 @@ export class TestAccount implements AsyncDisposable {
             await new Platform(store, platform).apply(clock.now());
         }
 
-        // sign in with the universe's identity, mailing links and codes to the test mail
-        const mail = LocalTransport.memory();
+        // sign in with the universe's identity, mailing over the test mail
         const authenticate = async (root: Keyring) =>
             BetterAuthAuthenticator.create({
                 keystore: await IdentityKeystore.universe(
@@ -1197,14 +1200,7 @@ export class TestAccount implements AsyncDisposable {
                 providers: {},
                 objects: store,
                 events,
-                mailCode: async ({ address, code, link }) =>
-                    await mail.send({
-                        to: address,
-                        subject: "Sign in",
-                        text: `${code}\n${link.href}`,
-                        key: code,
-                        date: environment.clock.now(),
-                    }),
+                mail: emails,
                 ...options.signIn,
             });
         const authenticator = await authenticate(keyring);

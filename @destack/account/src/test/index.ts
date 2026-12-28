@@ -7,3 +7,4 @@ export * from "./person.ts";
 export * from "./authenticator.ts";
 export * from "./dns.ts";
 export * from "./jwt.ts";
+export * from "./mail.ts";

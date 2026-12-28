@@ -47,8 +47,7 @@ export const AccountAuthentication = {
     /** Authenticate a person signed in through a live session, with its assurance and email. */
     session(live: UserSession, audience: PackageId, now: number): Authentication {
         // authenticate the session, with its ceremony's assurance and its user's verified email
-        const { session, user: person } = live;
-        const assurance = Session.assurance(session);
+        const { session, user: person, assurance } = live;
         const { caller, credential } = authenticationOf(
             "session",
             session.id,

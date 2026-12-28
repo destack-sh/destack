@@ -1,4 +1,5 @@
 import { region, account, agent, group, user } from "../object/index.ts";
+import { sudo } from "../authentication/sudo.ts";
 import { Scope, Subject, type ObjectReference } from "@destack/sync";
 import { Account } from "../object/account.ts";
 import { Animal } from "../object/animal.ts";
@@ -274,7 +275,8 @@ test("exchange tokens as a user", async () => {
     };
     const acting = (who: TestPerson) => [member.subject, [who.subject]];
 
-    // let the administrator act as the member only once elevated
+    // let the administrator act as the member only once confirmed again
+    await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
     const refused = [
         "BAD_REQUEST",
         "CLIENT_INVALID",
