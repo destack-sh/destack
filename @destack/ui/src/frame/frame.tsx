@@ -496,8 +496,6 @@ function FramePanels(properties: {
             )}
         </For>
     );
-    const isEmpty = (region: PanelRegion) =>
-        placed(region).every((panel) => frames.get(panel.name)?.isEmpty() === true);
     const regions = {
         start: ShellStart,
         end: ShellEnd,
@@ -508,7 +506,7 @@ function FramePanels(properties: {
             {(region) => {
                 const Region = regions[region];
 
-                return <Region isEmpty={isEmpty(region)}>{framed(region)}</Region>;
+                return <Region>{framed(region)}</Region>;
             }}
         </For>
     );

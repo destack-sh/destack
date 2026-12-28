@@ -100,6 +100,9 @@ export function ShellMapRegion(
             ],
             {
                 type: "button" as const,
+                get disabled() {
+                    return !shell.has(properties.region);
+                },
                 get "aria-pressed"() {
                     return isFolded() ? "false" : "true";
                 },
