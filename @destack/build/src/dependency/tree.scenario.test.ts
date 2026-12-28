@@ -357,7 +357,7 @@ test("link the engine packages an engine app imports", async () => {
     const workspace = await Workspace.open(directory, compilers, {
         resolver,
         selection: "account",
-        host: [builtin],
+        host: async (name) => (name === "@destack/lamp" ? builtin : undefined),
     });
     const app = await workspace.package(workspace.directory, "release");
     const image = await store.image(

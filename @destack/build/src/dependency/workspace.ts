@@ -140,8 +140,8 @@ export interface WorkspaceOptions {
     readonly pull?: (dependency: PackageVersion) => Promise<Digest>;
     /** Which members a build compiles from source, all by default. */
     readonly selection?: WorkspaceSelection;
-    /** The images of the builtins the host provides, none by default. */
-    readonly host?: readonly BuildImage[];
+    /** Resolve a builtin the host provides by package name, absent when not a builtin. */
+    readonly host?: (name: string) => Promise<BuildImage | undefined>;
     /** The version every member is stamped at. */
     readonly version?: Version;
 }
@@ -167,8 +167,8 @@ export class Workspace {
     readonly resolver: Resolver;
     /** Pull a release from outside the workspace into the store, absent without a registry. */
     readonly pull: ((dependency: PackageVersion) => Promise<Digest>) | undefined;
-    /** The images of the builtins the host provides. */
-    readonly host: readonly BuildImage[];
+    /** Resolve a builtin the host provides by package name, absent when not a builtin. */
+    readonly host: ((name: string) => Promise<BuildImage | undefined>) | undefined;
     /** The version every member is stamped at, absent where each build gives its own. */
     readonly version: Version | undefined;
     /** The real directories of the workspace's members. */
@@ -213,7 +213,7 @@ export class Workspace {
         // store the resolver, host, version, links and selection
         this.resolver = shared.resolver;
         this.pull = options.pull;
-        this.host = options.host ?? [];
+        this.host = options.host;
         this.version = options.version;
         this.#selection = options.selection ?? "all";
     }
@@ -1048,57 +1048,86 @@ export class WorkspacePackage {
         return this.#releases;
     }
 
-    /** Resolve each required release and host builtin to its image. */
+    /** Resolve each required release and host builtin to its image on demand. */
     async #resolveReleases(): Promise<ReadonlyMap<string, WorkspaceRelease>> {
-        // take the host's builtins
+        // resolve one host builtin by name, recording its image and root once
         const releases = new Map<string, WorkspaceRelease>();
-        const versions = new Map<string, string>();
-        for (const image of this.workspace.host) {
-            const { name, version } = (await this.workspace.manifest(image.root)).package;
+        const { host, pull } = this.workspace;
+        const resolveHost = async (name: string): Promise<WorkspaceRelease | undefined> => {
+            // reuse a host builtin already resolved in this pass
+            const existing = releases.get(name);
+            if (existing !== undefined) {
+                return existing;
+            }
+            const image = host === undefined ? undefined : await host(name);
+            if (image === undefined) {
+                return undefined;
+            }
             const root = present((await this.#store.entriesOf(image))[name], `the root of ${name}`);
-            releases.set(name, { image, root, source: "host" });
-            versions.set(name, version);
-        }
+            const resolved: WorkspaceRelease = { image, root, source: "host" };
+            releases.set(name, resolved);
 
-        // refuse a host builtin outside a member's range or tag
+            return resolved;
+        };
+
+        // resolve every direct release required by workspace members: host builtin first, else registry
+        const queue: string[] = [];
+        const missing: string[] = [];
+        const direct = new Map<string, PackageVersion>();
         for (const member of this.members) {
             const ranges = PackageJson.ranges(member.packageJson);
-            for (const release of member.releases) {
-                const version = versions.get(release.name);
-                const range = ranges[release.name] ?? "*";
-                if (version !== undefined && !Version.meets(version, range)) {
-                    throw BuildError.of(
-                        "DEPENDENCY_INVALID",
-                        `dependency '${release.name}' of '${member.name}' is invalid: requires '${range}' and the host provides '${version}'`,
-                    );
+            for (const dependency of member.releases) {
+                const resolved = await resolveHost(dependency.name);
+                if (resolved !== undefined) {
+                    const { version } = (await this.workspace.manifest(resolved.image.root))
+                        .package;
+                    const range = ranges[dependency.name] ?? "*";
+                    if (!Version.meets(version, range)) {
+                        throw BuildError.of(
+                            "DEPENDENCY_INVALID",
+                            `dependency '${dependency.name}' of '${member.name}' is invalid: requires '${range}' and the host provides '${version}'`,
+                        );
+                    }
+                    queue.push(...resolved.image.builtins);
+                    continue;
+                }
+                if (!direct.has(dependency.name)) {
+                    direct.set(dependency.name, dependency);
+                    if (pull === undefined) {
+                        missing.push(dependency.name);
+                    }
                 }
             }
         }
-
-        // refuse other releases without a registry to pull them from
-        const pull = this.workspace.pull;
-        const required = new Map(
-            this.members
-                .flatMap((member) => member.releases)
-                .filter((each) => !releases.has(each.name))
-                .map((each) => [each.name, each] as const),
-        );
-        if (required.size > 0 && pull === undefined) {
-            const names = [...required.keys()].toSorted().join(", ");
+        if (missing.length > 0) {
+            const names = missing.toSorted().join(", ");
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
                 `workspace is invalid: missing registry for Destack packages '${names}'`,
             );
         }
 
-        // resolve each other release to its image and root build
-        for (const dependency of required.values()) {
+        // resolve each non-host release to its image and root build
+        for (const dependency of direct.values()) {
             const image = await this.#store.image(
                 await present(pull, "the registry pull")(dependency),
             );
             const entries = await this.#store.entriesOf(image);
             const root = present(entries[dependency.name], `the root of ${dependency.name}`);
             releases.set(dependency.name, { image, root, source: "registry" });
+            queue.push(...image.builtins);
+        }
+
+        // expand transitive host builtins required by resolved images
+        while (queue.length > 0) {
+            const name = present(queue.pop(), "queued builtin name");
+            if (releases.has(name)) {
+                continue;
+            }
+            const resolved = await resolveHost(name);
+            if (resolved !== undefined) {
+                queue.push(...resolved.image.builtins);
+            }
         }
 
         return releases;
