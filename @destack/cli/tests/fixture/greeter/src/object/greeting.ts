@@ -24,6 +24,7 @@ export const greeting = defineObject(
         create: method.create({ permission: "manage", fields: [] }),
         say: method.mutation({
             title: t`Say`,
+            isHidden: true,
             permission: "read",
             input: schema.object({}),
             output: schema.string(),
