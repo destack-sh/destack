@@ -122,6 +122,7 @@ import {
     type VariableInput,
 } from "../declare/variable.ts";
 import { ModuleMetadata, type PackageId, type PackageVersion } from "@destack/package";
+import { DeclarationReference } from "@destack/package/declare";
 import { type Delivery, EventKind, EventTable } from "@destack/event";
 import {
     ContributedValue,
@@ -3563,9 +3564,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         declared: readonly Action[],
         context: ActionContext,
     ): Action[] {
-        // take the declared calls applying to every row
-        const setters = this.setters();
-        const known = declared.filter((action) => !setters.includes(action));
+        // take the declared calls applying to every row, its setters by key as a view has another copy
+        const setters = new Set(
+            this.setters().map(({ reference }) => DeclarationReference.key(reference)),
+        );
+        const known = declared.filter(
+            ({ reference }) => !setters.has(DeclarationReference.key(reference)),
+        );
         const own = known.filter(
             (action) =>
                 action.call !== undefined &&

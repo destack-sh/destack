@@ -20,7 +20,7 @@ import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { testSimulation } from "../test/world.ts";
 import { field } from "../field/index.ts";
-import { defineObject, device } from "../object/index.ts";
+import { defineObject, device, ObjectType } from "../object/index.ts";
 import { timed } from "../trait/index.ts";
 import type { ShortcutText } from "@destack/locale";
 import { Action, defineAction } from "./action.ts";
@@ -46,7 +46,6 @@ import {
 } from "./variable.ts";
 import type { CallInput } from "../method/index.ts";
 import type { ConditionOf } from "../query/index.ts";
-import type { ObjectType } from "../object/index.ts";
 import { definePackage } from "./package.ts";
 import {
     archivable,
@@ -54,6 +53,7 @@ import {
     nested,
     orderable,
     presentable,
+    shareable,
     templated,
     trashable,
 } from "../index.ts";
@@ -1586,6 +1586,37 @@ test("offer no setter that a menu cannot ask for", () => {
     );
     const offered = shop.actions([{ id: "shop-1" }], [], PERSON).map(({ name }) => name);
     expect([offered, shop.setter("hours").name]).toEqual([[], "shop.setHours"]);
+});
+
+test("offer the same setters on a composed type", () => {
+    // attach relationships to a shop, as a store does, which copies the type
+    const shop = defineObject(
+        {
+            name: "shop",
+            plural: "shops",
+            title: t`${plural(argument("count"), { one: "shop", other: "shops" })}`,
+            scope: [principal.space],
+            fields: {
+                title: field.string().labeled(t`title`),
+                status: field.enum(["open", "closed"]).labeled(t`status`, "contrast"),
+            },
+            traits: [shareable({ access: "private" })],
+        },
+        (method) => ({ update: method.update({ fields: ["title", "status"] }) }),
+    );
+    const [composed] = ObjectType.compose([shop, relationship]);
+
+    // offer its actions while the view declares the setters of the first copy
+    const offered = (declared: readonly Action[]) =>
+        present(composed, "the composed shop")
+            .actions([{ id: "shop-1" }], declared, PERSON)
+            .map(({ name }) => name)
+            .filter((name) => name.startsWith("shop.set"));
+    expect({
+        isCopy: composed !== shop,
+        alone: offered([]),
+        declared: offered(shop.setters()),
+    }).toEqual({ isCopy: true, alone: ["shop.setStatus"], declared: ["shop.setStatus"] });
 });
 
 test("read variables by name", async () => {
