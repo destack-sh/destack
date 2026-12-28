@@ -1579,7 +1579,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         );
     }
 
-    /** Whether the values have an order: states, numbered choices or references to ordered objects. */
+    /** Whether the values have an order: states, numbered choices or ordered objects. */
     get isOrdered(): boolean {
         const isNumbered = this.type === "integer" && this.choices !== undefined;
 
