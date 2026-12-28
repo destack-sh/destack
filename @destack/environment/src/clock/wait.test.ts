@@ -24,6 +24,32 @@ test("wait for an abort", async () => {
     expect(isDone).toBe(true);
 });
 
+test("detach remaining signals on first abort", async () => {
+    // count abort listeners on a long-lived signal across repeated short aborts
+    const longLived = new AbortController();
+    let listeners = 0;
+    const add = longLived.signal.addEventListener.bind(longLived.signal);
+    const remove = longLived.signal.removeEventListener.bind(longLived.signal);
+    longLived.signal.addEventListener = (...entry: Parameters<AbortSignal["addEventListener"]>) => {
+        listeners += 1;
+        add(...entry);
+    };
+    longLived.signal.removeEventListener = (
+        ...entry: Parameters<AbortSignal["removeEventListener"]>
+    ) => {
+        listeners -= 1;
+        remove(...entry);
+    };
+    for (let i = 0; i < 100; i += 1) {
+        const round = new AbortController();
+        const waiting = waitAborted(longLived.signal, round.signal);
+        round.abort();
+        await waiting;
+    }
+
+    expect(listeners).toBe(0);
+});
+
 test("yield to waiting tasks", async () => {
     // go on only after the task waiting before the turn ran
     vi.useRealTimers();

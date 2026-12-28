@@ -7,16 +7,24 @@ const SET_IMMEDIATE = loadSetImmediate();
 /** The longest a machine that slept past a time goes on waiting for it, in milliseconds. */
 const LONGEST_LATENESS = 60_000;
 
-/** Wait until the signal aborts, resolving at once for an aborted signal. */
-export function waitAborted(signal: AbortSignal): Promise<void> {
+/** Wait until any of the signals aborts, resolving at once if one already did. */
+export function waitAborted(...signals: readonly AbortSignal[]): Promise<void> {
     return new Promise((resolve) => {
-        // resolve at once for an aborted signal
-        if (signal.aborted) {
+        // resolve at once when any signal already aborted
+        if (signals.some((signal) => signal.aborted)) {
             resolve();
         }
-        // resolve once it aborts
+        // resolve on the first abort and remove every remaining listener
         else {
-            signal.addEventListener("abort", () => resolve(), { once: true });
+            const done = () => {
+                for (const signal of signals) {
+                    signal.removeEventListener("abort", done);
+                }
+                resolve();
+            };
+            for (const signal of signals) {
+                signal.addEventListener("abort", done, { once: true });
+            }
         }
     });
 }
