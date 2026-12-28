@@ -11,8 +11,8 @@ const OWNER = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-/** Make a view of the app. */
-function view(name: string): DeclarationDescription {
+/** Make a view of the app that opens some of its object types. */
+function view(name: string, opens: readonly string[] = []): DeclarationDescription {
     return {
         name,
         kind: "view",
@@ -27,7 +27,7 @@ function view(name: string): DeclarationDescription {
             routes: [],
             panels: [],
             actions: [],
-            opens: [],
+            opens: opens.map((type) => ({ packageId: OWNER.id, type })),
             categories: [name === "main" ? "main" : "home"],
             audience: "person",
             packages: [],
@@ -101,5 +101,13 @@ test("locate only the views a package offers", async () => {
             "VIEW_INVALID",
             "view 'command' is invalid: definePackage does not offer it",
         ],
+    ]);
+});
+
+test("refuse a view of an object type the package does not export", async () => {
+    expect(await refusal(() => located([view("main", ["wish"])]))).toEqual([
+        "BAD_REQUEST",
+        "VIEW_INVALID",
+        "view 'main' is invalid: object wish has no export in package.json",
     ]);
 });

@@ -25,7 +25,7 @@ import {
     WorkloadDescription,
 } from "@destack/package/manifest";
 import { WorkloadModule } from "@destack/object/workload";
-import { ACTION_KIND, ActionDescription, PACKAGE_KIND } from "@destack/object";
+import { ACTION_KIND, ActionDescription, OBJECT_KIND, PACKAGE_KIND } from "@destack/object";
 import { OBJECTS_ENTRYPOINT, OBJECTS_MODULE } from "@destack/object/build";
 import { present } from "@destack/schema";
 import { DEFAULT_DISPLAY, ThemeDescription } from "@destack/theme";
@@ -433,6 +433,25 @@ export function locate(compilation: ViewPackage): LocatedView[] {
             "VIEW_INVALID",
             `view '${unoffered.name}' is invalid: definePackage does not offer it`,
         );
+    }
+
+    // refuse an object type of the package that no export declares, as a device imports each
+    const { id } = compilation.package;
+    const objects = new Set(
+        compilation.declarations.flatMap((each) =>
+            OBJECT_KIND.is(each.kind, each.package.id) && each.symbol.package.id === id
+                ? [each.name]
+                : [],
+        ),
+    );
+    for (const { name, opens } of views) {
+        const unexported = opens.find((each) => each.packageId === id && !objects.has(each.type));
+        if (unexported !== undefined) {
+            throw ViewError.of(
+                "VIEW_INVALID",
+                `view '${name}' is invalid: object ${unexported.type} has no export in package.json`,
+            );
+        }
     }
 
     return views;
