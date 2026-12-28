@@ -7,6 +7,7 @@ import { Bookmark } from "@destack/object/client";
 import { UpdateError } from "@destack/update";
 import { TEST_TIERS, TestCode, type TestTier } from "@destack/test/config";
 import { PackageName } from "@destack/package";
+import { DirectoryTransformCache } from "@destack/package/bun";
 import { present } from "@destack/schema";
 import { ScenarioSpace } from "@destack/view/scenario";
 import { launchBrowser, ScenarioOrigin } from "@destack/view/scenario/origin";
@@ -170,9 +171,10 @@ export const testCommand: CommandBody = {
                 : {}),
         });
 
-        // collect the person's build store once a day, now that every test closed it
+        // collect the person's builds and transformed modules, now that every test closed them
         const { environment } = context;
         await LocalBuildStore.collect(await LocalBuildStore.userRoot(environment), environment);
+        await (await DirectoryTransformCache.user(environment)).collect();
 
         // refuse a pattern without a test, and a run with failures
         if (code === TestCode.unmatched && grep !== undefined) {
