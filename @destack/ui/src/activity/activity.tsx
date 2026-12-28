@@ -32,7 +32,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { type ElementProperties, renderElement } from "../render/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -484,10 +484,12 @@ export function ActivityVerb(properties: ActivityElementProperties<HTMLSpanEleme
 export function ActivityMore(
     properties: ActivityElementProperties<HTMLButtonElement>,
 ): JSX.Element {
-    return renderElement("button", "activity-more", { type: "button", ...properties }, [
-        styles.more,
-        state.focus,
-    ]);
+    return renderElement(
+        "button",
+        "activity-more",
+        mergeProperties({ type: "button" }, properties),
+        [styles.more, state.focus],
+    );
 }
 
 /** Render a value in a line, such as the state a change picked. */
