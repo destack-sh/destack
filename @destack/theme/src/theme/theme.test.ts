@@ -57,6 +57,7 @@ const SPACE = {
     "8": 48,
     "9": 64,
     "surface-inset": 20,
+    "row-block": 2,
 };
 
 /** The control and row heights of tokens.json, by their custom property's name. */
@@ -758,7 +759,7 @@ test("emit custom properties", () => {
         "--destack-space-9": "64px",
         "--destack-space-row-inset": "var(--destack-space-3)",
         "--destack-space-row-gap": "var(--destack-space-2)",
-        "--destack-space-row-block": "var(--destack-space-1)",
+        "--destack-space-row-block": "2px",
         "--destack-space-popup-inset": "var(--destack-space-1)",
         "--destack-space-control-sm": "var(--destack-space-2)",
         "--destack-space-control-base": "var(--destack-space-3)",
