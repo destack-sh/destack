@@ -114,7 +114,7 @@ test("serve views live", async () => {
     const client = await (await fetch(`${DEVELOPMENT}/@vite/client`)).text();
     const token = present(TOKEN_PATTERN.exec(client)?.[1], "the hot update token");
     const socketUrl = `${url.replace(/^http/u, "ws")}${DEVELOPMENT}/?token=${token}`;
-    const host = present(listener.machine.hibernation, "the computer's sockets");
+    const host = listener.machine.sockets;
     const open = (request: Request) => {
         // open it as the page's browser does
         const headers = new Headers(request.headers);
