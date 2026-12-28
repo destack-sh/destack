@@ -184,6 +184,47 @@ test("reinspect edited modules", async () => {
     });
 });
 
+test("list the provided types", async () => {
+    // let the thing kind provide the type of each thing's name
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await thingPackage(
+        'import { defineThing } from "@example/owner";\n\nexport const greeting = defineThing({ name: "greeting" });\n',
+        environment,
+    );
+    const owner = join(directory, "../owner");
+    const definition = join(owner, "destack.json");
+    const text = await files.readTextFile(definition);
+    const describe = '"function":"./inspect#describe"';
+    await files.writeTextFile(
+        definition,
+        text.replace(describe, `${describe},"provides":"./inspect#provides"`),
+    );
+    const inspect = join(owner, "inspect.ts");
+    await files.writeTextFile(
+        inspect,
+        `${await files.readTextFile(inspect)}
+/** List the type of a thing. */
+export function provides(thing: { name: string }) {
+    return [{ packageId: "package-01996ab0-0000-7000-8000-0000000000aa", name: thing.name }];
+}
+`,
+    );
+
+    // read them from the built declaration
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
+    const build = await workspacePackage.build({ outputs: OUTPUTS });
+    const declarations = await build.declarations();
+    expect(declarations.map(({ provides }) => provides)).toEqual([
+        [{ packageId: "package-01996ab0-0000-7000-8000-0000000000aa", name: "greeting" }],
+    ]);
+});
+
 test("refuse unexported kinds", async () => {
     // declare the thing kind's vocabulary at an export its module lacks
     await using simulation = testSimulation();

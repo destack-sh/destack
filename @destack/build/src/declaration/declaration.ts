@@ -30,6 +30,8 @@ export interface Inspector {
     readonly vocabulary?: FunctionExport;
     /** The function listing the symbols a declaration derives, exported by the kind's package. */
     readonly symbols?: FunctionExport;
+    /** The function listing what a declaration provides, exported by the kind's package. */
+    readonly provides?: FunctionExport;
 }
 
 /** Select package declarations and dependency declarations parsed by this compilation. */

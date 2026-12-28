@@ -207,5 +207,6 @@ function describe(declaration: DeclarationDescription): graph.Declaration {
         description: declaration.description,
         ...(declaration.provisioned === undefined ? {} : { provisioned: declaration.provisioned }),
         ...(declaration.vocabulary === undefined ? {} : { vocabulary: declaration.vocabulary }),
+        ...(declaration.provides === undefined ? {} : { provides: declaration.provides }),
     });
 }

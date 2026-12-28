@@ -74,6 +74,7 @@ const EvaluatedEntry = schema.object({
             describe: schema.unknown(),
             vocabulary: schema.unknown(),
             symbols: schema.unknown(),
+            provides: schema.unknown(),
         }),
     ),
 });
@@ -96,6 +97,9 @@ const Terms = schema.record(schema.string(), schema.unknown());
 
 /** The symbols a kind derives for a declaration. */
 const Symbols = schema.array(graph.MemberSymbol);
+
+/** What a kind's declaration provides to other packages. */
+const Provided = DeclarationDescription.shape.provides.unwrap();
 
 /** A package's export of a declaration, described by one of its constructor's kinds. */
 export const DeclarationExport = schema.object({
@@ -448,8 +452,10 @@ function generateEntry(entries: readonly string[], kinds: readonly CatalogedKind
         const describe = locate(inspector.describe);
         const vocabulary = inspector.vocabulary && locate(inspector.vocabulary);
         const symbols = inspector.symbols && locate(inspector.symbols);
+        const provides = inspector.provides && locate(inspector.provides);
 
-        return `{ describe: ${describe}, vocabulary: ${vocabulary ?? "undefined"}, symbols: ${symbols ?? "undefined"} }`;
+        // write them as one object
+        return `{ describe: ${describe}, vocabulary: ${vocabulary ?? "undefined"}, symbols: ${symbols ?? "undefined"}, provides: ${provides ?? "undefined"} }`;
     });
 
     // import the recorder first, then the entries and the inspecting modules
@@ -766,10 +772,17 @@ async function describeDeclaration(
             ? Symbols.parse(Reflect.apply(functions.symbols, undefined, [value]))
             : undefined;
 
+    // list what the declaration provides to other packages
+    const provides =
+        typeof functions.provides === "function"
+            ? Provided.parse(Reflect.apply(functions.provides, undefined, [value]))
+            : undefined;
+
     return {
         ...parsed,
         ...(terms === undefined ? {} : { vocabulary }),
         ...(symbols === undefined ? {} : { symbols }),
+        ...(provides === undefined ? {} : { provides }),
     };
 }
 

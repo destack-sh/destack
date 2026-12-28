@@ -173,12 +173,14 @@ export class ConstructorCatalog {
         const compare = await this.#locateOptional(location, kind.compare);
         const vocabulary = await this.#locateOptional(location, kind.vocabulary);
         const symbols = await this.#locateOptional(location, kind.symbols);
+        const provides = await this.#locateOptional(location, kind.provides);
 
         return {
             describe,
             ...(compare === undefined ? {} : { compare }),
             ...(vocabulary === undefined ? {} : { vocabulary }),
             ...(symbols === undefined ? {} : { symbols }),
+            ...(provides === undefined ? {} : { provides }),
         };
     }
 
