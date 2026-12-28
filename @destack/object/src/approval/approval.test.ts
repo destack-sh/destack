@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
 import { RequestId, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { approval, Approval, ApprovalQuorum, ObjectDescription } from "../index.ts";
+import { approval, Approval, ApprovalQuorum } from "../index.ts";
 import objectPackage from "../package.ts";
 import {
     agentOf,
@@ -255,7 +255,7 @@ test("review what an approval asks", async () => {
         title: "Plan",
         object: titled,
         requester: { subject: alice, title: "Alice" },
-        permissions: [],
+        access: [],
     };
     expect([
         await review(Caller.of(bob), direct.id),
@@ -271,9 +271,12 @@ test("review what an approval asks", async () => {
             title: t`Publish the plan`,
             object: titled,
             requester: { subject: carol, title: "Carol" },
-            permissions: [
+            access: [
                 {
-                    description: ObjectDescription.describe(ObjectDescription.of(note), "publish"),
+                    title: { ...note.title, values: { count: 2 } },
+                    actions: ["publish"],
+                    asks: [],
+                    limits: [t.context("label")`One item`],
                     until,
                 },
             ],

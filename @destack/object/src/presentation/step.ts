@@ -1,45 +1,91 @@
 import { PermissionScope, PRESENT, WILDCARD } from "@destack/access";
 import { TABLE } from "@destack/db";
-import { argument, Message, t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
 import { PackageId, SandboxName } from "@destack/package";
 import { Address, type Step } from "@destack/resource";
-import { canonicalize, schema } from "@destack/schema";
+import { canonicalize, present, schema } from "@destack/schema";
 import type { ObjectTypeReference } from "@destack/sync";
-import { ObjectDescription } from "../object/description.ts";
+import { AccessPresentation, type Deletion, thingsOf } from "./access.ts";
 import type { ObjectType } from "../object/object.ts";
 
-/** What a step does in the reader's words, or its own text without any. */
-export const StepText = schema.union([Message, schema.string()]);
-/** What a step does in the reader's words, or its own text without any. */
-export type StepText = schema.Infer<typeof StepText>;
+/** What an ability of the sandbox lets an app use. */
+type Ability = Pick<AccessPresentation, "title" | "icon" | "actions">;
 
-/** What each ability of the sandbox lets an app do, but those listing what they allow. */
-const ABILITIES: { readonly [Name in SandboxName]?: Message } = {
-    process: t`Run as a program on the computer`,
-    server: t`Receive connections on the computer`,
-    camera: t`Use your camera`,
-    microphone: t`Use your microphone`,
-    geolocation: t`See your location`,
-    "display-capture": t`Record your screen`,
-    "clipboard-read": t`Read your clipboard`,
-    fullscreen: t`Fill your screen`,
-    midi: t`Use your MIDI devices`,
-    usb: t`Use your USB devices`,
-    hid: t`Use your input devices, such as game controllers`,
-    serial: t`Use your serial ports`,
-    bluetooth: t`Use your Bluetooth devices`,
-    "screen-wake-lock": t`Keep your screen on`,
-    "idle-detection": t`See when you are away`,
-    "local-fonts": t`See the fonts on your device`,
-    "window-management": t`Place windows on all your screens`,
-    "xr-spatial-tracking": t`Use your virtual and augmented reality devices`,
+/** What each ability of the sandbox lets an app use, but those listing what they allow. */
+const ABILITIES: { readonly [Name in SandboxName]?: Ability } = {
+    process: {
+        title: t.context("label")`Programs on the computer`,
+        icon: "terminal",
+        actions: ["run"],
+    },
+    server: {
+        title: t.context("label")`Connections to the computer`,
+        icon: "plug",
+        actions: ["receive"],
+    },
+    camera: { title: t.context("label")`Your camera`, icon: "camera", actions: ["use"] },
+    microphone: { title: t.context("label")`Your microphone`, icon: "mic", actions: ["use"] },
+    geolocation: { title: t.context("label")`Your location`, icon: "map-pin", actions: ["read"] },
+    "display-capture": {
+        title: t.context("label")`Your screen`,
+        icon: "monitor",
+        actions: ["record"],
+    },
+    "clipboard-read": {
+        title: t.context("label")`Your clipboard`,
+        icon: "clipboard",
+        actions: ["read"],
+    },
+    fullscreen: {
+        title: t.context("label")`Your whole screen`,
+        icon: "maximize",
+        actions: ["use"],
+    },
+    midi: { title: t.context("label")`Your MIDI devices`, icon: "piano", actions: ["use"] },
+    usb: { title: t.context("label")`Your USB devices`, icon: "usb", actions: ["use"] },
+    hid: {
+        title: t.context("label")`Your input devices, such as game controllers`,
+        icon: "gamepad-2",
+        actions: ["use"],
+    },
+    serial: { title: t.context("label")`Your serial ports`, icon: "cable", actions: ["use"] },
+    bluetooth: {
+        title: t.context("label")`Your Bluetooth devices`,
+        icon: "bluetooth",
+        actions: ["use"],
+    },
+    "screen-wake-lock": {
+        title: t.context("label")`Keeps your screen on`,
+        icon: "sun",
+        actions: [],
+    },
+    "idle-detection": {
+        title: t.context("label")`Sees when you are away`,
+        icon: "clock",
+        actions: [],
+    },
+    "local-fonts": {
+        title: t.context("label")`Fonts on your device`,
+        icon: "type",
+        actions: ["read"],
+    },
+    "window-management": {
+        title: t.context("label")`Places windows on all your screens`,
+        icon: "app-window",
+        actions: [],
+    },
+    "xr-spatial-tracking": {
+        title: t.context("label")`Your virtual and augmented reality devices`,
+        icon: "glasses",
+        actions: ["use"],
+    },
 };
 
 /** Where a permission outside the app's own space applies. */
 const SCOPES: { readonly [Scope in PermissionScope]?: Message } = {
-    account: t`${argument("permission")}, across the account`,
-    universe: t`${argument("permission")}, everywhere in Destack`,
-    home: t`${argument("permission")}, in the home space`,
+    account: t`In the whole account`,
+    universe: t`Everywhere in Destack`,
+    home: t`In the home space`,
 };
 
 /** The path of an access step's permission: its package, type and name. */
@@ -51,78 +97,67 @@ const ColumnType = schema.looseObject({ type: schema.string() }).nullable();
 /** What the steps of a plan ask for and delete, as an approver reads them. */
 export const StepDescription = {
     /** Describe what a step of a package's release asks for. */
-    request(
+    access(
         step: Step,
         find: (reference: ObjectTypeReference) => ObjectType | undefined,
-    ): StepText {
+    ): AccessPresentation {
         const [kind, ...path] = Address.split(step.target);
-        const text =
-            kind === "access"
-                ? describeAccess(step, path, find)
-                : kind === "sandbox"
-                  ? describeAbility(path)
-                  : undefined;
 
-        return text ?? describeStep(step);
+        // describe a permission or an ability
+        if (kind === "access") {
+            return describeAccess(step, path, find);
+        } else if (kind === "sandbox") {
+            return { ...describeAbility(path), asks: [] };
+        }
+        // write any other as it is
+        else {
+            return { title: describeStep(step), actions: [], asks: [], limits: [] };
+        }
     },
 
-    /** Describe what a step of a resource deletes: a table, or values of its fields. */
-    deletions(step: Step, types: readonly ObjectType[]): StepText[] {
+    /** Describe what a step of a resource deletes. */
+    deletions(step: Step, types: readonly ObjectType[]): Deletion[] {
         // find the type whose rows the table stores
         const [kind, table, part] = Address.split(step.target);
         const type = types.find((each) => each.table[TABLE].sqlName === table);
         if (kind !== "table" || type === undefined) {
-            return [describeStep(step)];
+            return [{ title: describeStep(step), isPartial: false }];
         }
-        const objects = { ...type.title, values: { count: 2 } };
+        const things = thingsOf(type);
 
         // delete every object with its table, whose constraints go first
         if (step.action === "delete" && (part === undefined || part === "constraint")) {
-            return [{ ...t`Delete all ${argument("objects")}`, values: { objects } }];
+            return [{ ...things, isPartial: false }];
         }
 
         // delete each removed column's values, and convert those of another type
-        const texts = Object.entries(step.fields ?? {}).flatMap(([column, value]): StepText[] => {
+        const deletions = Object.entries(step.fields ?? {}).flatMap(([column, value]) => {
             // skip a column that is new or of the same type
             const before = ColumnType.parse(value.before);
             const after = ColumnType.parse(value.after);
-            if (before === null || before.type === after?.type) {
-                return [];
-            }
 
-            // name the field by its label
-            const values = { field: labelOf(type, column), objects };
-
-            return after === null
-                ? [
-                      {
-                          ...t`Delete the field “${argument("field")}” of all ${argument("objects")}`,
-                          values,
-                      },
-                  ]
-                : [
-                      {
-                          ...t`Convert the field “${argument("field")}” of all ${argument("objects")}, which can lose values`,
-                          values,
-                      },
-                  ];
+            return before === null || before.type === after?.type
+                ? []
+                : [{ ...things, field: labelOf(type, column), isPartial: after !== null }];
         });
 
-        return texts.length === 0 ? [describeStep(step)] : texts;
+        return deletions.length === 0
+            ? [{ title: describeStep(step), isPartial: false }]
+            : deletions;
     },
 
-    /** Keep each text once, in order. */
-    distinct(texts: readonly StepText[]): StepText[] {
-        return [...new Map(texts.map((text) => [canonicalize(text), text])).values()];
+    /** List each deletion once, in order. */
+    distinct(deletions: readonly Deletion[]): Deletion[] {
+        return [...new Map(deletions.map((each) => [canonicalize(each), each])).values()];
     },
 };
 
-/** Describe a permission a step asks for, absent for an unknown type. */
+/** Describe a permission a step asks for. */
 function describeAccess(
     step: Step,
     [delegator, scope, ...path]: readonly string[],
     find: (reference: ObjectTypeReference) => ObjectType | undefined,
-): StepText | undefined {
+): AccessPresentation {
     // read the permission from the address
     const parsed = PermissionPath.safeParse(path);
     const permission = parsed.success
@@ -130,57 +165,48 @@ function describeAccess(
         : path[1] === PRESENT
           ? PRESENT
           : WILDCARD;
-    const described = ObjectDescription.explain(permission, (reference) => {
-        const type = find(reference);
-
-        return type === undefined ? undefined : ObjectDescription.of(type);
-    });
-    if (described === undefined) {
-        return undefined;
-    }
+    const described = AccessPresentation.of({ permission }, find);
 
     // limit it by its condition, each person and its scope
     const condition = step.fields?.["where"]?.after;
+    const place = SCOPES[PermissionScope.parse(scope)];
     const limits = [
-        condition === undefined
-            ? undefined
-            : {
-                  ...t`${argument("permission")}, where ${argument("condition")}`,
-                  values: { condition: canonicalize(condition) },
-              },
-        delegator === "user" && typeof permission !== "string"
-            ? t`${argument("permission")}, for each person`
-            : undefined,
-        SCOPES[PermissionScope.parse(scope)],
+        ...(condition === undefined ? [] : [t`Where ${canonicalize(condition)}`]),
+        ...(delegator === "user" && typeof permission !== "string" ? [t`For each person`] : []),
+        ...(place === undefined ? [] : [place]),
     ];
 
-    return limits.reduce<Message>(
-        (text, limit) =>
-            limit === undefined
-                ? text
-                : { ...limit, values: { ...limit.values, permission: text } },
-        described,
-    );
+    return { ...described, limits: [...described.limits, ...limits] };
 }
 
 /** Describe an ability a step asks for: a listed one with what it allows. */
-function describeAbility([ability, allowed = ""]: readonly string[]): StepText | undefined {
+function describeAbility([ability, allowed = ""]: readonly string[]): Omit<
+    AccessPresentation,
+    "asks"
+> {
     // describe a host, a variable, a command or the directories
     const name = SandboxName.parse(ability);
     if (name === "network") {
-        return allowed === WILDCARD ? t`Connect to any address` : t`Connect to ${allowed}`;
+        const title = allowed === WILDCARD ? t.context("label")`Any address` : allowed;
+
+        return { title, icon: "globe", actions: ["connect"], limits: [] };
     } else if (name === "env") {
-        return t`Read the environment variable ${allowed}`;
+        const limits = [t.context("label")`Environment variable`];
+
+        return { title: allowed, icon: "variable", actions: ["read"], limits };
     } else if (name === "run") {
-        return t`Run the command ${allowed}`;
+        const limits = [t.context("label")`Command`];
+
+        return { title: allowed, icon: "terminal", actions: ["run"], limits };
     } else if (name === "files") {
-        return allowed === "write"
-            ? t`Read and change the folders you choose`
-            : t`Read the folders you choose`;
+        const title = t.context("label")`The folders you choose`;
+        const actions = allowed === "write" ? ["read", "write"] : ["read"];
+
+        return { title, icon: "folder", actions, limits: [] };
     }
     // describe any other by its name
     else {
-        return ABILITIES[name];
+        return { ...present(ABILITIES[name], `the description of '${name}'`), limits: [] };
     }
 }
 
@@ -190,7 +216,7 @@ function describeStep(step: Step): string {
 }
 
 /** Read the label of the field a column stores, else the column's name. */
-function labelOf(type: ObjectType, name: string): StepText {
+function labelOf(type: ObjectType, name: string): Message | string {
     // read the label of the column's property, or of the reference it stores the identifier of
     const [property = name] =
         type.table[TABLE].entries.find(([, column]) => column.definition.name === name) ?? [];

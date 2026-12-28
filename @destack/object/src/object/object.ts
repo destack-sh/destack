@@ -772,7 +772,7 @@ export interface ObjectDefinition<
     readonly elevated?: Readonly<Partial<Record<NoInfer<Granted>, Elevation>>>;
     /** The permission every column but the identity and the shown columns needs. */
     readonly guard?: ObjectGuard<NoInfer<Granted>>;
-    /** How a person reads a permission someone asks them to grant, for one its name says badly. */
+    /** What a permission covers, for one that its name does not say. */
     readonly descriptions?: Readonly<Partial<Record<NoInfer<Granted>, Message>>>;
     /** Permissions available while the object's scope is suspended. */
     readonly suspended?: readonly NoInfer<Granted>[];
@@ -7647,7 +7647,7 @@ export interface ObjectAccess {
     readonly guard?: NonNullable<ObjectDefinition["guard"]>;
     /** The open relations of other types the objects, or sets of their members, join. */
     readonly contributes?: NonNullable<ObjectDefinition["contributes"]>;
-    /** How a person reads a permission someone asks them to grant, for one its name says badly. */
+    /** What a permission covers, for one that its name does not say. */
     readonly descriptions?: NonNullable<ObjectDefinition["descriptions"]>;
     /** The permissions still granted while the object's scope is suspended. */
     readonly suspended?: NonNullable<ObjectDefinition["suspended"]>;

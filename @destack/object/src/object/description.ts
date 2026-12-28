@@ -1,8 +1,7 @@
-import { Message, t } from "@destack/locale";
 import { IconDeclaration } from "@destack/icon/declare";
 import * as accessExports from "@destack/access";
 import * as objectExports from "./exports.ts";
-import { GrantPermission, Policy, PolicySubject, PRESENT, WILDCARD } from "@destack/access";
+import { Policy, PolicySubject } from "@destack/access";
 import { TABLE, Table, DatabaseState, Placeholder } from "@destack/db";
 import {
     defineKind,
@@ -23,25 +22,15 @@ import {
     JsonValue,
 } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
-import type { GrantRequest } from "../access/request.ts";
-import type { AskedPermission } from "../approval/approval.ts";
 import { ObjectError } from "../error/error.ts";
 import { field, Field, FIELD_MODIFIERS } from "../field/field.ts";
-import type { MethodCall } from "../method/call.ts";
 import { Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
 import { PackageDescription, SERVER_EXPORT } from "../declare/description.ts";
 import { InstallationKind } from "../declare/binding.ts";
 import { MethodDescription, ObjectType, type ObjectDefinition } from "./object.ts";
-import { TEXT_READ } from "../text/policy.ts";
 import { SYSTEM_TABLES } from "../stack/db.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
-
-/** The description of a wildcard. */
-const WILDCARD_DESCRIPTION = t`See and change everything that you can`;
-
-/** The description of PRESENT. */
-const PRESENT_DESCRIPTION = t`See the titles of everything that you can see`;
 
 /** The key with a described object's keys in written order, which sorted keys alone would lose. */
 const ORDER_KEY = "$order";
@@ -183,28 +172,6 @@ const objectDescription = schema.object({
     schemas: schema.record(schema.string().min(1), schema.jsonObject()),
 });
 
-/** How a person reads each permission every type may take, with the objects at `{}`. */
-const PERMISSION_PHRASES: Readonly<Record<string, string>> = {
-    read: "See {}",
-    list: "See {}",
-    create: "Create {}",
-    write: "Change {}",
-    manage: "Manage {}",
-    delete: "Delete {}",
-    comment: "Comment on {}",
-    react: "React to {}",
-    tag: "Tag {}",
-    link: "Link {}",
-    assign: "Assign {}",
-    subscribe: "Subscribe to {}",
-    activity: "See the activity of {}",
-    member: "Act as a member of {}",
-    [TEXT_READ]: "Read the text of {}",
-};
-
-/** The descriptions a type declares of its permissions, by permission. */
-const DeclaredDescriptions = schema.record(schema.string(), Message);
-
 /** The kind of the declarations `defineObject` makes, which object defines. */
 export const OBJECT_KIND = defineKind({ name: "object", description: objectDescription });
 
@@ -297,76 +264,6 @@ export const ObjectDescription = Object.assign(objectDescription, {
                 return reference?.packageId === packageId && reference.type === name;
             })
         );
-    },
-
-    /** Describe a granted permission as a person reads it, absent where its type is unknown. */
-    explain(
-        permission: GrantPermission["permission"],
-        find: (reference: ObjectTypeReference) => ObjectDescription | undefined,
-    ): Message | undefined {
-        // explain a wildcard
-        if (permission === WILDCARD) {
-            return WILDCARD_DESCRIPTION;
-        }
-        // explain PRESENT
-        else if (permission === PRESENT) {
-            return PRESENT_DESCRIPTION;
-        }
-        // describe one type's permission
-        else {
-            const { packageId, type, name } = permission;
-            const description = find({ packageId, type });
-
-            return description === undefined
-                ? undefined
-                : ObjectDescription.describe(description, name);
-        }
-    },
-
-    /** Describe a permission a request asks for, by its type, else by its name. */
-    asked(
-        { permission, until }: GrantRequest["row"]["permissions"][number],
-        call: Pick<MethodCall, "type">,
-    ): AskedPermission {
-        const description = ObjectDescription.explain(permission, (reference) => {
-            const type = call.type(reference);
-
-            return type === undefined ? undefined : ObjectDescription.of(type);
-        });
-
-        return {
-            description: description ?? GrantPermission.name(permission),
-            ...(until === undefined ? {} : { until }),
-        };
-    },
-
-    /** Describe a type's permission as a person reads it: as declared, else from its phrase. */
-    describe(description: ObjectDescription, permission: string): Message {
-        // take the type's own description of the permission
-        const raw = description.definition["descriptions"];
-        const declared =
-            raw === undefined ? undefined : DeclaredDescriptions.parse(readOrdered(raw));
-        const own = declared?.[permission];
-        if (own !== undefined) {
-            return own;
-        }
-        // write one from the permission's phrase, else its name, and the plural, split into words
-        else {
-            const plural = schema
-                .string()
-                .parse(description.definition["plural"])
-                .replaceAll(/([a-z])([A-Z])/gu, "$1 $2")
-                .toLowerCase();
-            const named = `${permission.charAt(0).toUpperCase()}${permission.slice(1)} {}`;
-            const phrase = PERMISSION_PHRASES[permission] ?? named;
-
-            return {
-                package: description.package.id,
-                id: `permission.${description.name}.${permission}`,
-                source: phrase.replace("{}", plural),
-                values: {},
-            };
-        }
     },
 
     /** Read the object descriptions a build declares. */
@@ -1008,22 +905,6 @@ function readDefinition(decoded: unknown): unknown {
     schema.looseObject({ name: schema.string(), plural: schema.string() }).parse(decoded);
 
     return decoded;
-}
-
-/** Read described JSON as plain JSON, each object's keys in written order without the order key. */
-function readOrdered(value: JsonValue): JsonValue {
-    // take plain values as they are, and each entry of a list
-    if (value === null || typeof value !== "object") {
-        return value;
-    } else if (isList(value)) {
-        return value.map((entry) => readOrdered(entry));
-    }
-
-    // order an object's entries as written
-    const { [ORDER_KEY]: order, ...entries } = value;
-    const keys = order === undefined ? Object.keys(entries) : KeyOrder.parse(order);
-
-    return Object.fromEntries(keys.map((key) => [key, readOrdered(entries[key] ?? null)]));
 }
 
 /** Decide whether a JSON value is a list. */

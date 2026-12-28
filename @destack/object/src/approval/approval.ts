@@ -18,6 +18,7 @@ import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
 import { defineObject } from "../object/object.ts";
 import { nested } from "../trait/index.ts";
+import { AccessPresentation } from "../presentation/access.ts";
 import { Icon } from "../trait/presentable.ts";
 import { SwatchName } from "@destack/style";
 import { argument, Message, plural, t } from "@destack/locale";
@@ -30,16 +31,6 @@ export const APPROVAL_STATES = ["requested", "approved", "rejected", "withdrawn"
 
 /** The state of an approval, and the decision of several. */
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
-
-/** A permission an approval asks for, as its approver reads it. */
-export const AskedPermission = schema.object({
-    /** What it allows, its name where its type is unknown. */
-    description: schema.union([Message, schema.string()]),
-    /** When it ends, in UTC epoch milliseconds, absent while it lasts until revoked. */
-    until: schema.number().exactOptional(),
-});
-/** A permission an approval asks for, as its approver reads it. */
-export type AskedPermission = schema.Infer<typeof AskedPermission>;
 
 /** What an approval asks, as its approver reads it. */
 export const ApprovalReview = schema.object({
@@ -69,8 +60,8 @@ export const ApprovalReview = schema.object({
         /** Its title. */
         title: schema.string(),
     }),
-    /** The permissions it asks for, empty for another decision. */
-    permissions: schema.array(AskedPermission),
+    /** The access it asks for, empty for another decision. */
+    access: schema.array(AccessPresentation),
 });
 /** What an approval asks, as its approver reads it. */
 export type ApprovalReview = schema.Infer<typeof ApprovalReview>;

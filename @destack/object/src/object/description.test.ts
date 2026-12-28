@@ -116,42 +116,7 @@ function misdescribedNotes() {
     }).requireValid();
 }
 
-test("describe permissions", () => {
-    // define note cards whose share permission the type describes itself
-    const cards = defineObject({
-        name: "card",
-        plural: "noteCards",
-        title: t`${plural(argument("count"), { one: "card", other: "note cards" })}`,
-        fields: { title: field.string(schema.string()) },
-        access: {
-            permissions: {
-                read: relation("owner"),
-                manage: relation("owner"),
-                archive: relation("owner"),
-                comment: relation("owner"),
-                publish: relation("owner"),
-            },
-            descriptions: { publish: t`Publish your notes` },
-        },
-    });
-    const described = ObjectDescription.of(cards);
-
-    // read the standard phrases, a custom permission's own name, and the declared message's source
-    expect({
-        sources: ["read", "manage", "comment", "archive", "publish"].map(
-            (name) => ObjectDescription.describe(described, name).source,
-        ),
-        id: ObjectDescription.describe(described, "read").id,
-    }).toEqual({
-        sources: [
-            "See note cards",
-            "Manage note cards",
-            "Comment on note cards",
-            "Archive note cards",
-            "Publish your notes",
-        ],
-        id: "permission.card.read",
-    });
+test("refuse a description without its permission", () => {
     expect(misdescribedNotes).toThrow(
         new TypeError("object 'note' describes no permission 'delete'"),
     );

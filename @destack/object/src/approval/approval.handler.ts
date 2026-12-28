@@ -5,7 +5,7 @@ import { SOURCE_LOCALIZATION, t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { grantRequest, GrantRequest } from "../access/request.ts";
-import { ObjectDescription } from "../object/description.ts";
+import { AccessPresentation } from "../presentation/access.ts";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ObjectHeading } from "../presentation/heading.ts";
 import { approval, Approval } from "./approval.ts";
@@ -99,8 +99,10 @@ export default defineHandler(approval, {
                 ...(color === undefined ? {} : { color }),
             },
             requester: { subject, title: requester ?? SOURCE_LOCALIZATION.render(SOMEONE) },
-            permissions: (request?.row.permissions ?? []).map((entry) =>
-                ObjectDescription.asked(entry, context),
+            access: AccessPresentation.merge(
+                (request?.row.permissions ?? []).map((entry) =>
+                    AccessPresentation.of(entry, (type) => context.type(type)),
+                ),
             ),
         };
     },

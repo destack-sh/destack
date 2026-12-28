@@ -2,6 +2,8 @@ export * from "./layout.ts";
 export * from "./stored.ts";
 export * from "./appearance.ts";
 export * from "./heading.ts";
+export * from "./access.ts";
+export * from "./level.ts";
 export * from "./step.ts";
 export * from "./choice.ts";
 export * from "./value.ts";
