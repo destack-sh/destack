@@ -67,6 +67,7 @@ export const distribution = defineObject(
         /** Begin to download and verify the feed's latest release, which the machine does. */
         stage: method.mutation({
             title: t.context("action")`Stage`,
+            isHidden: true,
             success: t`Checking for updates`,
             failure: t`Could not check for updates`,
             permission: "write",
@@ -74,6 +75,7 @@ export const distribution = defineObject(
         /** Restart the distribution into the staged release. */
         activate: method.mutation({
             title: t.context("action")`Activate`,
+            isHidden: true,
             success: t.context("label")`Update installed`,
             failure: t`Could not install the update`,
             permission: "write",
