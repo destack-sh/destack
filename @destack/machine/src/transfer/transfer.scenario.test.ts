@@ -12,7 +12,7 @@ import { expect, refusal, test } from "@destack/test";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import { JWS_ALGORITHMS, Jwks, Jwt } from "@destack/identity";
 import { join } from "node:path";
-import { ObjectDescription } from "@destack/object";
+import { ObjectDescription, tag } from "@destack/object";
 import { ReleaseTypes, SpaceTransfer } from "../index.ts";
 import { note } from "../test/schema.ts";
 import { fixtureBuild, ids, insertState, TestSpace } from "../test/index.ts";
@@ -165,6 +165,39 @@ test("move a space between computers", async () => {
     // close the caller's computer with the moved bucket open, without a failure
     await caller.computer.close();
     expect(caller.computer.captured()).toEqual([]);
+});
+
+test("follow rows of more than one message through a relay", async () => {
+    // store tags of 4 MB in the source space, which its first page has
+    const { source, caller } = await openComputers();
+    const { database } = await source.computer.machine.space(source.space);
+    const { environment } = source.computer.machine;
+    const titles = Array.from({ length: 1000 }, (_, index) => `${index} `.padEnd(2000, "ä"));
+    const now = environment.clock.now();
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(tag.table).values(
+                titles.map((name) => ({
+                    id: tag.generateId(environment),
+                    scope: source.space,
+                    name,
+                    createdAt: now,
+                    updatedAt: now,
+                })),
+            ),
+    );
+
+    // follow them on the owner's other computer
+    await using stack = new AsyncDisposableStack();
+    const { device } = caller.computer;
+    const client = await device.open(
+        await device.session(caller.login.id),
+        { space: source.space },
+        { tag },
+        stack,
+    );
+    const followed = await client.tag.findMany();
+    expect(followed.map(({ name }) => name).toSorted()).toEqual(titles.toSorted());
 });
 
 test("move a space and back", async () => {

@@ -9,6 +9,15 @@ export type JsonValue = string | number | boolean | null | readonly JsonValue[] 
 /** A JSON object, each of its keys present or absent. */
 export type JsonObject = { readonly [Key in string]?: JsonValue };
 
+/** The most bytes of a UTF-16 code unit in UTF-8, beside one JSON escapes. */
+const CHARACTER_BYTES = 3;
+
+/** The most bytes of a number, by its shortest form that reads back (ECMA-262 6.1.6.1.20). */
+const NUMBER_BYTES = 25;
+
+/** The most bytes of a word such as false, or of the marks around a value or a name. */
+const MARK_BYTES = 6;
+
 /** Tell JSON values apart, and read values in their JSON form. */
 export const JsonValue = {
     /** Report whether a JSON value is an object, neither an array nor a scalar. */
@@ -19,6 +28,30 @@ export const JsonValue = {
     /** Report whether a JSON value is an array. */
     isArray(value: JsonValue): value is readonly JsonValue[] {
         return Array.isArray(value);
+    },
+
+    /**
+     * Count the bytes of a value's JSON text by its lengths alone, without writing it.
+     *
+     * The text has at most as many, but for escaped characters, which have twice the count.
+     */
+    bytes(value: JsonValue | undefined): number {
+        // count a scalar as the longest of its kind
+        if (typeof value === "string") {
+            return MARK_BYTES + value.length * CHARACTER_BYTES;
+        } else if (typeof value === "number") {
+            return MARK_BYTES + NUMBER_BYTES;
+        } else if (typeof value !== "object" || value === null) {
+            return MARK_BYTES;
+        }
+
+        // count each member with its name
+        let bytes = MARK_BYTES;
+        for (const [name, member] of Object.entries(value)) {
+            bytes += MARK_BYTES + name.length * CHARACTER_BYTES + JsonValue.bytes(member);
+        }
+
+        return bytes;
     },
 
     /** Report whether two JSON values are structurally equal, ignoring undefined object fields. */

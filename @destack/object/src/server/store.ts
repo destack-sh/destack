@@ -2768,6 +2768,7 @@ export class ObjectStore {
             return this.#storeProcedures;
         }
         const store = implement(objectStoreProcedures).$context<RequestContext>();
+        const { source } = this;
 
         // build the store's connection router once
         this.#storeProcedures = store.router({
@@ -2864,7 +2865,12 @@ export class ObjectStore {
 
                 return {};
             }),
-            stream: store.stream.handler(({ input, context }) => this.source.relay(input, context)),
+            stream: store.stream.handler(async function* ({ input, context }) {
+                // send each page in messages that hosts and tunnels take
+                for await (const page of source.relay(input, context)) {
+                    yield* sync.Page.split(page);
+                }
+            }),
             apply: store.apply.handler(async ({ input, context }) => {
                 // publish as the request's caller, refusing one reading alone
                 const { subscription, pages } = input;

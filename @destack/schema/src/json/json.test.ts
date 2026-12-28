@@ -1,6 +1,30 @@
 import { expect, test } from "@destack/test";
 import { canonicalize, JsonValue } from "./json.ts";
 
+test("count the bytes of JSON text", () => {
+    // count at least the bytes of values without escaped characters
+    const values: JsonValue[] = [
+        null,
+        false,
+        -1.7976931348623157e308,
+        "",
+        "ä€😀",
+        [],
+        {},
+        [[1, 2], ["a"]],
+        { title: "Bread", rows: [{ "a€": null }, { rank: 0 }] },
+    ];
+    const sizes = values.map((value) => [
+        JsonValue.bytes(value),
+        new TextEncoder().encode(JSON.stringify(value)).length,
+    ]);
+    expect(sizes.filter(([counted = 0, written = 0]) => counted < written)).toEqual([]);
+
+    // count half of an escaped character
+    const escaped = "\u0001".repeat(1000);
+    expect([JsonValue.bytes(escaped), JSON.stringify(escaped).length]).toEqual([3006, 6002]);
+});
+
 test("serialize canonical JSON", () => {
     // sort keys at every depth and leave out undefined fields
     const value = { beta: [1, { delta: true, gamma: null }], alpha: "x", skipped: undefined };

@@ -108,6 +108,8 @@ interface ApplyProgress {
     readonly rows: number;
     /** The pages spilled to the stage table for the current run. */
     readonly spilled: number;
+    /** The mutations the current run confirms. */
+    readonly mutations: readonly string[];
     /** Whether the current run is a snapshot. */
     readonly isSnapshot: boolean;
     /** The parameters the stream reflects from its last reshaped page on. */
@@ -984,7 +986,7 @@ export class Replica {
         progress: ApplyProgress,
     ): Promise<ApplyProgress> {
         // take the apply's progress so far
-        let { pages, rows, spilled, isSnapshot, parameters, record, reached } = progress;
+        let { pages, rows, spilled, mutations, isSnapshot, parameters, record, reached } = progress;
         const attributed = {
             "destack.replica.name": this.name,
             "destack.replica.scope": this.scope,
@@ -1008,14 +1010,20 @@ export class Replica {
             pages = [];
             rows = 0;
             spilled = 0;
+            mutations = [];
         }
         if (pages.length === 0 && spilled === 0) {
             isSnapshot = page.reset;
         }
 
+        // collect the mutations the run confirms
+        mutations = [...mutations, ...(page.mutations ?? [])];
+
         // apply the run a page completes in its span, timed by whether it is a snapshot
         if (page.complete) {
             const run: Stage = { pages, spilled, isSnapshot };
+            const completing =
+                mutations.length === 0 ? page : { ...page, mutations: [...mutations] };
             const kind = { "destack.replica.snapshot": isSnapshot };
             const recorded = record;
             const active =
@@ -1027,7 +1035,7 @@ export class Replica {
                 .span(
                     "destack.replica.apply",
                     { ...attributed, ...kind, "destack.replica.pages": pages.length + spilled + 1 },
-                    () => active.#complete(database, page, run, recorded, reflected),
+                    () => active.#complete(database, completing, run, recorded, reflected),
                     { duration: { attributes: kind } },
                 ));
 
@@ -1039,6 +1047,7 @@ export class Replica {
             pages = [];
             rows = 0;
             spilled = 0;
+            mutations = [];
         }
         // buffer an incomplete page in memory while the run fits within the memory budget
         else if (spilled === 0 && rows + page.changes.length <= STAGED_MEMORY_ROWS) {
@@ -1069,7 +1078,7 @@ export class Replica {
             spilled += batch.length;
         }
 
-        return { pages, rows, spilled, isSnapshot, parameters, record, reached };
+        return { pages, rows, spilled, mutations, isSnapshot, parameters, record, reached };
     }
 
     /** Apply one stream of pages, staging each run until it completes. */
@@ -1084,6 +1093,7 @@ export class Replica {
             pages: [],
             rows: 0,
             spilled: 0,
+            mutations: [],
             isSnapshot: false,
             parameters: options.subscription?.parameters,
             record: await this.#record(database),

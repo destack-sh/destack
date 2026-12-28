@@ -3,7 +3,7 @@ import { asc, defineTable, eq, json, TABLE, type Table, text } from "@destack/db
 import type { DatabaseConnection } from "@destack/db/database";
 import { Replica } from "../replica/replica.ts";
 import { replicaTables } from "../replica/table.ts";
-import type { Page } from "../query/page.ts";
+import { Page, PAGE_BYTES } from "../query/page.ts";
 import type { Query } from "../query/query.ts";
 import { first, note, open, replicate, tag, START } from "../test/fixture.ts";
 import type { Call, Mutation } from "../call/index.ts";
@@ -947,7 +947,10 @@ test("settle a mutation that writes a followed table and an unfollowed table", a
     });
 });
 
-test("drop committed pending mutations carried on a snapshot without re-predicting them", async () => {
+test.for([
+    ["one page", PAGE_BYTES],
+    ["a page for each item", 1],
+] as const)("drop the committed mutations of a snapshot in %s", async ([, limit]) => {
     // predict two offline inserts before a snapshot carrying the first mutation arrives
     const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({
@@ -972,7 +975,12 @@ test("drop committed pending mutations carried on a snapshot without re-predicti
     await replicate(
         notes,
         client,
-        [page(5, [{ id: "first", title: "first" }], { reset: true, mutations: [IDS[0]] })],
+        Array.from(
+            Page.split(
+                page(5, [{ id: "first", title: "first" }], { reset: true, mutations: [IDS[0]] }),
+                limit,
+            ),
+        ),
         prediction,
     );
 
@@ -991,6 +999,33 @@ test("drop committed pending mutations carried on a snapshot without re-predicti
         pending: [IDS[1]],
         layers: 1,
     });
+});
+
+test("wait for a mutation of a run that a snapshot replaces", async () => {
+    // predict a note
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const prediction = predicting([note]);
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    await prediction.predict(client, IDS[0], "tab-1", async (transaction) => {
+        await transaction.insert(note).values({ ...first, id: "first", title: "first" });
+
+        return { kind: "add", calls: [noteCall("first")], result: undefined };
+    });
+
+    // confirm it in a run that never completes, then send a snapshot without it
+    const started = { ...page(3, [], { mutations: [IDS[0]] }), complete: false };
+    await replicate(notes, client, [started, page(2, [], { reset: true })], prediction);
+
+    // expect the note and its mutation to wait still
+    expect({
+        notes: await client.select({ id: note.id }).from(note),
+        pending: (await prediction.pending(client)).map((entry) => entry.id),
+    }).toEqual({ notes: [{ id: "first" }], pending: [IDS[0]] });
 });
 
 test("confirm in place a page whose rows differ when no higher layer reads its tables", async () => {
