@@ -88,6 +88,7 @@
         "destack/no-system-environment": "error",
         "destack/no-test-timeout": "error",
         "destack/no-universe-publish": "error",
+        "destack/menu-media": "error",
         "destack/method-icon": "error",
         "destack/permission-name": "error",
         "destack/padding-before-return": "error",

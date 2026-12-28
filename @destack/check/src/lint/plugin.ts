@@ -6,6 +6,7 @@ import { deterministicHandler } from "./deterministic-handler.ts";
 import { errorMessageStyle } from "./error-message-style.ts";
 import { exactOptional } from "./exact-optional.ts";
 import { jsdocSentence } from "./jsdoc-sentence.ts";
+import { menuMedia } from "./menu-media.ts";
 import { methodIcon } from "./method-icon.ts";
 import { methodSignatureStyle } from "./method-signature-style.ts";
 import { noAmbientEffect } from "./no-ambient-effect.ts";
@@ -61,6 +62,7 @@ export const rules = {
     "exact-optional": exactOptional,
     "format-declaration": formatDeclaration,
     "jsdoc-sentence": jsdocSentence,
+    "menu-media": menuMedia,
     "method-icon": methodIcon,
     "method-signature-style": methodSignatureStyle,
     "no-class-name": noClassName,

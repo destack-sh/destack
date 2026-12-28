@@ -22,6 +22,9 @@ const SETTINGS = {
     },
 };
 
+/** A part of the kit. */
+const PART = "/workspace/@destack/ui/src/card/card.tsx";
+
 /** The module this package's bin runs. */
 const ENTRYPOINT = new URL("../../src/main.ts", import.meta.url).pathname;
 
@@ -1214,6 +1217,50 @@ tester.run("no-universe-publish", rules["no-universe-publish"], {
     ],
 });
 
+tester.run("menu-media", rules["menu-media"], {
+    valid: [
+        {
+            code: '<DropdownMenuItem><DropdownMenuMedia><Icon icon="lock" /></DropdownMenuMedia>Lock</DropdownMenuItem>;',
+            filename: PART,
+            settings: SETTINGS,
+        },
+        {
+            code: '<ContextMenuItem>Lock<Button><Icon icon="plus" /></Button></ContextMenuItem>;',
+            filename: PART,
+            settings: SETTINGS,
+        },
+        {
+            code: '<PanelMenuItem><Icon icon="lock" />Lock</PanelMenuItem>;',
+            filename: PART,
+            settings: SETTINGS,
+        },
+    ],
+    invalid: [
+        {
+            code: '<DropdownMenuRadioItem value="lock"><Icon icon="lock" />Lock</DropdownMenuRadioItem>;',
+            filename: PART,
+            settings: SETTINGS,
+            errors: [
+                {
+                    message:
+                        "icon of 'DropdownMenuRadioItem' is invalid: put it into 'DropdownMenuMedia', which aligns the rows of a menu",
+                },
+            ],
+        },
+        {
+            code: "<ContextMenuSubTrigger><Show when={icon}>{(shown) => <Icon icon={shown()} />}</Show>Lock</ContextMenuSubTrigger>;",
+            filename: PART,
+            settings: SETTINGS,
+            errors: [
+                {
+                    message:
+                        "icon of 'ContextMenuSubTrigger' is invalid: put it into 'ContextMenuMedia', which aligns the rows of a menu",
+                },
+            ],
+        },
+    ],
+});
+
 tester.run("method-icon", rules["method-icon"], {
     valid: [
         {
@@ -1460,9 +1507,6 @@ tester.run("style-focus", rules["style-focus"], {
         },
     ],
 });
-
-/** A part of the kit. */
-const PART = "/workspace/@destack/ui/src/card/card.tsx";
 
 tester.run("no-content-properties", rules["no-content-properties"], {
     valid: [
