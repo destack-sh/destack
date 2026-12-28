@@ -74,8 +74,14 @@ import {
 import type { JsonValue } from "@destack/schema";
 import { isCalendarType, ValueCalendar, ValueField, ValueInput } from "../value-field/index.ts";
 
+/** The properties of the list of actions on what a menu opened on. */
+export interface MenuActionListProperties {
+    /** Tell which actions to list, every one by default. */
+    readonly filter?: (action: Action) => boolean;
+}
+
 /** Render a search and the actions on what the menu opened on, by group, or why there are none. */
-export function MenuActionList(): JSX.Element {
+export function MenuActionList(properties: MenuActionListProperties): JSX.Element {
     // read those the rows of the objects allow, a failure where the list renders
     const actions = useActions();
     const state = useMenu();
@@ -86,7 +92,9 @@ export function MenuActionList(): JSX.Element {
         actions.on(element).then(
             (found) => {
                 // list those beside the one that opens this menu, or close it without any
-                const others = found.filter((action) => action !== openMenu);
+                const others = found.filter(
+                    (action) => action !== openMenu && properties.filter?.(action) !== false,
+                );
                 if (others.length > 0) {
                     setRead({ element, actions: () => others });
                 } else if (state.root().isOpen() && state.origin() === element) {
@@ -134,9 +142,9 @@ export function MenuActionList(): JSX.Element {
         <Show when={listed()} keyed fallback={<Loader />}>
             {/* Mount the list anew for each read, so a retry shows what it finds */}
             <AsyncBoundary
-                failure={(properties) => (
+                failure={(caught) => (
                     <BoundaryFailure
-                        failure={properties.failure}
+                        failure={caught.failure}
                         retry={() => load(untrack(() => state.origin()))}
                     />
                 )}
@@ -425,6 +433,16 @@ function isDeletion({ call }: Action): boolean {
     return call?.object.method(call.method).kind === "delete";
 }
 
+/** Report whether an action renames an object. */
+function isRename(action: Action): boolean {
+    const rename = action.call?.object.rename;
+
+    return (
+        rename !== undefined &&
+        DeclarationReference.key(rename.reference) === DeclarationReference.key(action.reference)
+    );
+}
+
 /** Find the place of the main property an action sets, absent for none and for personal data. */
 function propertyOf(action: Action): number | undefined {
     const type = action.call?.object;
@@ -462,7 +480,7 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     <ActionMenuHidden />
-                    <MenuActionList />
+                    <MenuActionList filter={(action) => !isRename(action)} />
                 </DropdownMenuContent>
             </DropdownMenu>
         </Autocomplete>
