@@ -317,14 +317,106 @@ test("keep an app that shows while its update waits for a lost server", async ()
         isSame: container.querySelector("[role=region]") === region,
     };
 
-    // open the revision once the server is back
+    // settle the revision while keeping the mounted build
     await simulation.jump(tab.clock.now() + OUTAGE_RETRY.maximumInterval);
-    await load("next.js");
+    await expect.poll(() => frame.wait()).toBe(null);
     expect({ waiting, isShown: frame.isShown(), attached }).toEqual({
         waiting: { isShown: true, failure: null, isSame: true },
-        isShown: false,
-        attached: [`${origin}/board.js`, `${origin}/next.js`],
+        isShown: true,
+        attached: [`${origin}/board.js`],
     });
+});
+
+/** Create a frame whose shell does nothing. */
+function emptyFrame(): Frame {
+    return new Frame({
+        isOwn: false,
+        add: async () => await Promise.resolve(false),
+        page: null,
+        navigate: () => {},
+        update: () => {},
+        traverse: () => {},
+        leave: () => {},
+        open: () => {},
+        show: () => {},
+        run: () => {},
+        blur: () => {},
+        prompt: async () => null,
+        actions: async () => ({ actions: [], objects: [] }),
+        principals: async () => [],
+        start: () => {},
+        toast: () => {},
+        dismiss: () => {},
+        close: () => {},
+        type: () => {},
+    });
+}
+
+test("frame a fresh view at a newer build of a mounted origin", async () => {
+    // mount the board at its first build
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+    const attached: string[] = [];
+    const answer = (script: string, build: string) => {
+        const digest = Digest.parse(build.repeat(64));
+        const context = { ...CONTEXT, view: "board", build: digest, link: digest };
+        const head = { script: `${origin}/${script}`, stylesheets: [], preloads: [], context };
+
+        return Response.json({ access_token: "session", head });
+    };
+    const [showSecond, setShowSecond] = createSignal(false);
+    const answers = [answer("board-1.js", "a"), answer("board-2.js", "b")];
+    let calls = 0;
+    const mount: ViewMount = {
+        context: CONTEXT,
+        signal: new AbortController().signal,
+        clients: () => new Map(),
+        relations: new RelationGraph([]),
+        packages: new Map(),
+        open: unreached,
+        describe: () => unreached("describe"),
+        origin: (path) => ({
+            url: `${ORIGIN}${path}`,
+            fetch: async () => answers[calls++] ?? unreached("token"),
+        }),
+        consent: () => false,
+        connect: unreached,
+        host: null,
+        attach: async (script) => void attached.push(script),
+    };
+    const first = emptyFrame();
+    const second = emptyFrame();
+    const { container } = render(() => (
+        <MountRoot mount={mount}>
+            <FrameElement
+                address={BOARD}
+                category="main"
+                title="Tasks 1"
+                installation={{ trust: "trusted", revision: "revision-1" }}
+                frame={first}
+            />
+            {showSecond() && (
+                <FrameElement
+                    address={BOARD}
+                    category="main"
+                    title="Tasks 2"
+                    installation={{ trust: "trusted", revision: "revision-2" }}
+                    frame={second}
+                />
+            )}
+        </MountRoot>
+    ));
+    await expect
+        .poll(() => document.head.querySelector(`link[href="${origin}/board-1.js"]`))
+        .not.toBe(null);
+    document.head
+        .querySelector(`link[href="${origin}/board-1.js"]`)
+        ?.dispatchEvent(new Event("load"));
+    await expect.poll(() => attached).toEqual([`${origin}/board-1.js`]);
+
+    // open a fresh element at a newer build
+    setShowSecond(true);
+    await expect.poll(() => container.querySelectorAll("iframe").length).toBe(1);
+    expect(attached).toEqual([`${origin}/board-1.js`]);
 });
 
 test("frame another space's view through its universe", async () => {

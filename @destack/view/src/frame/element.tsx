@@ -478,18 +478,16 @@ async function show(
         return { kind: "frame", location: at };
     }
 
-    // use a server-preloaded mount head only on initial load when the document embedded one
-    const embedded = reason === "start" ? readEmbeddedMount(at) : undefined;
-    if (embedded !== undefined) {
-        return { kind: "mount", location: at, session: embedded.session, head: embedded.head };
-    }
-
-    // deduplicate concurrent or repeated token exchanges per path and revision, at any query
+    // deduplicate exchanges per path and replace older revisions
     const { pathname } = new URL(at);
-    const key = `${new URL(pathname, origin).href}\0${installation?.revision ?? ""}`;
+    const path = new URL(pathname, origin).href;
+    const embedded = reason === "start" ? readEmbeddedMount(at) : undefined;
     const shown = await frames.mount(
-        key,
-        () => exchangeMount(mount, at, context.link, network, signal),
+        path,
+        installation?.revision ?? "",
+        embedded === undefined
+            ? () => exchangeMount(mount, at, context.link, network, signal)
+            : () => Promise.resolve({ kind: "mount", ...embedded }),
         reason === "retry",
     );
 

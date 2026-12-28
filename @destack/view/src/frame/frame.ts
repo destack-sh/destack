@@ -889,8 +889,13 @@ export class FrameRegistry {
     readonly #preview: SettingPreview;
     /** The window around the view, whose size class each frame takes. */
     readonly #window: PageWindow;
-    /** The mounted views resolved for this page, deduplicated by target URL. */
-    readonly #mounts = new Map<string, Promise<FrameShown>>();
+    /** The mounted views resolved for this page, replaced when an installation revises. */
+    readonly #mounts = new Map<
+        string,
+        { readonly revision: string; readonly loading: Promise<FrameShown> }
+    >();
+    /** The first build imported into this realm for each app origin. */
+    readonly #builds = new Map<string, string>();
     /** The files the page loads for its mounted views, by relation and address. */
     readonly #files = new Map<string, FrameFile>();
     /** What each frame shows. */
@@ -1109,25 +1114,44 @@ export class FrameRegistry {
         }
     }
 
-    /** Deduplicate a mounted view's token exchange and head lookup by key. */
-    mount(key: string, load: () => Promise<FrameShown>, isFresh = false): Promise<FrameShown> {
-        // drop any cached entry on an explicit retry
-        if (isFresh) {
-            this.#mounts.delete(key);
+    /** Deduplicate a mounted view's exchange by path and limit each origin to one build. */
+    mount(
+        path: string,
+        revision: string,
+        load: () => Promise<FrameShown>,
+        isFresh = false,
+    ): Promise<FrameShown> {
+        // return an in-flight or resolved mount for this path and revision unless retrying
+        const existing = this.#mounts.get(path);
+        if (!isFresh && existing !== undefined && existing.revision === revision) {
+            return existing.loading;
         }
 
-        // return an in-flight or resolved mount for this key, clearing on failure
-        const existing = this.#mounts.get(key);
-        if (existing !== undefined) {
-            return existing;
-        }
-        const loading = load().catch((error: unknown) => {
-            if (this.#mounts.get(key) === loading) {
-                this.#mounts.delete(key);
-            }
-            throw error;
-        });
-        this.#mounts.set(key, loading);
+        // resolve the exchange, framing any newer build of an origin already in this realm
+        const origin = new URL(path).origin;
+        const loading = load()
+            .then((shown): FrameShown => {
+                if (shown.kind !== "mount") {
+                    return shown;
+                }
+                const build =
+                    shown.head.context?.link ?? shown.head.context?.build ?? shown.head.script;
+                const first = this.#builds.get(origin);
+                if (first === undefined) {
+                    this.#builds.set(origin, build);
+
+                    return shown;
+                }
+
+                return first === build ? shown : { kind: "frame", location: shown.location };
+            })
+            .catch((error: unknown) => {
+                if (this.#mounts.get(path)?.loading === loading) {
+                    this.#mounts.delete(path);
+                }
+                throw error;
+            });
+        this.#mounts.set(path, { revision, loading });
 
         return loading;
     }
