@@ -77,6 +77,8 @@ export function useOutlet(): readonly [
 export interface OutletProperties<State extends schema.Object> {
     /** The view whose routes the outlet shows. */
     readonly view: View<State>;
+    /** The styles of the route's element. */
+    readonly xstyle?: style.Styles;
 }
 
 /** Show the view's route for the page's location, acting on the objects it opens. */
@@ -246,7 +248,7 @@ export function Outlet<State extends schema.Object>(
                     ref={(created) => void (root = created)}
                     data-slot="outlet"
                     tabindex="-1"
-                    {...style.attrs(styles.route)}
+                    {...style.attrs(styles.route, properties.xstyle)}
                 >
                     {createComponent(ViewBoundary, {
                         explain,

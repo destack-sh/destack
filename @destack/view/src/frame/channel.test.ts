@@ -33,6 +33,7 @@ function openPair(run: (action: DeclarationReference) => void) {
     const shell = new FrameChannel<"shell">(
         port1,
         {
+            "installation.add": () => ({ isAdded: false }),
             "navigation.navigate": ignore,
             "navigation.traverse": ignore,
             "navigation.update": ignore,
@@ -41,11 +42,15 @@ function openPair(run: (action: DeclarationReference) => void) {
             "object.open": ignore,
             "location.show": ignore,
             "actions.set": ignore,
+            "action.follow": ignore,
+            "action.unfollow": ignore,
+            "action.set": ignore,
             "action.run": () => null,
             "focus.leave": ignore,
             "keys.forward": ignore,
             "keys.escape": ignore,
             "cover.set": ignore,
+            "panel.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
@@ -78,6 +83,9 @@ function openPair(run: (action: DeclarationReference) => void) {
             "setting.preview": ignore,
             "window.set": ignore,
             "navigation.entry": ignore,
+            "action.follow": ignore,
+            "action.unfollow": ignore,
+            "action.set": ignore,
             "action.run": ({ action }) => {
                 run(action);
 
@@ -89,6 +97,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "menu.follow": ignore,
             "menu.run": ignore,
             "menu.preview": ignore,
+            "menu.create": () => null,
             "menu.command": () => "",
             "lifecycle.set": ignore,
             "header.set": ignore,

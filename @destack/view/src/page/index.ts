@@ -34,7 +34,6 @@ export { useDisplay, useTheme } from "./theme.ts";
 export { PageWindow, PageWindowContext, usePageWindow, WindowSize } from "./window.ts";
 export {
     type ActionPrompt,
-    type ActionForm,
     type ActionQuestions,
     type ActionEvent,
     type ActionChange,

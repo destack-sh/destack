@@ -2,6 +2,7 @@ import { Failure } from "@destack/error";
 import { Message } from "@destack/locale";
 import { Glyph, Icon, Keybinding, ObjectAppearance, ObjectSync } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
+import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
 import { ViewPath } from "@destack/package/manifest";
@@ -16,7 +17,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 50, oldest: 50 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 53, oldest: 53 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -326,6 +327,12 @@ export const FRAME_METHODS = {
             value: schema.json().nullable(),
         }),
     }),
+    /** Create an object with a title for an entry of the app's open menu, null once canceled. */
+    "menu.create": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ action: DeclarationReference, title: schema.string() }),
+        result: schema.json().nullable(),
+    }),
     /** Write the command that runs an entry of the app's open menu, with its input's value. */
     "menu.command": FrameMethod.define({
         from: "shell",
@@ -360,6 +367,21 @@ export const FRAME_METHODS = {
             input: schema.jsonObject(),
         }),
         result: schema.null(),
+    }),
+    /** Follow whether the other side runs an action. */
+    "action.follow": FrameMethod.define({
+        from: "both",
+        parameters: schema.object({ action: DeclarationReference }),
+    }),
+    /** Stop following whether the other side runs an action. */
+    "action.unfollow": FrameMethod.define({
+        from: "both",
+        parameters: schema.object({ action: DeclarationReference }),
+    }),
+    /** Set whether an action the other side follows runs here. */
+    "action.set": FrameMethod.define({
+        from: "both",
+        parameters: schema.object({ action: DeclarationReference, isEnabled: schema.boolean() }),
     }),
     /** Prompt the person for an action's inputs where they work, null once they cancel. */
     "action.prompt": FrameMethod.define({
@@ -434,6 +456,11 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({ isCovered: schema.boolean() }),
     }),
+    /** Set whether a panel is empty. */
+    "panel.set": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ isEmpty: schema.boolean() }),
+    }),
     /** Set the height of the app's content, which an embedding frame takes. */
     "size.set": FrameMethod.define({
         from: "frame",
@@ -455,7 +482,7 @@ export const FRAME_METHODS = {
     }),
     /** Set the app's sync. */
     "sync.set": FrameMethod.define({ from: "frame", parameters: FrameSync }),
-    /** Show the app's content once its first render settles, which the shell hides until then. */
+    /** Show the app's content. */
     "content.show": FrameMethod.define({ from: "frame", parameters: schema.object({}) }),
     /** Show why the app's view failed, which the shell draws in its place. */
     "failure.show": FrameMethod.define({ from: "frame", parameters: Failure }),
@@ -473,6 +500,12 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({}),
         result: schema.object({ principals: schema.array(MenuChoice) }),
+    }),
+    /** Ask to add a package to the space, false when the person declines. */
+    "installation.add": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ package: PackageId }),
+        result: schema.object({ isAdded: schema.boolean() }),
     }),
     /** Follow how an object appears to the person, the shell setting each change. */
     "appearance.follow": FrameMethod.define({

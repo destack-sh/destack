@@ -106,6 +106,13 @@ export class FrameMenu implements MenuSource {
         this.#channel.notify("menu.preview", { action: entry.action, value: value ?? null });
     }
 
+    /** Create an object with a title in the app for a pick entry. */
+    async create(entry: MenuEntry, title: string): Promise<JsonValue | undefined> {
+        const value = await this.#channel.request("menu.create", { action: entry.action, title });
+
+        return value ?? undefined;
+    }
+
     /** Write the command that runs an entry in the app. */
     async command(entry: MenuEntry, value: JsonValue | undefined): Promise<string> {
         return await this.#channel.request("menu.command", {

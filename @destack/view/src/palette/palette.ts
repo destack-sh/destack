@@ -229,26 +229,23 @@ export class Palette {
         );
     }
 
-    /** List the key combinations at a focus: its handled actions', then the package's offered. */
+    /** List the key combinations at a focus: its handled actions', then the package's. */
     keybindings(focus: Element | null): Keybinding[] {
-        // bind each handled action, and each declared one while offered
+        // bind each handled action, then each declared one
         const overrides = this.#actions.shortcuts();
-        const isOffered = this.#actions.isOffered();
         const actions = this.#actions.around(focus).flatMap((each) =>
             each
                 .actions(focus)
                 .filter(({ reference }) => this.#at(reference, focus) === each)
                 .flatMap((action) => each.keybindings(action)),
         );
-        const declared = isOffered
-            ? this.#declared.flatMap((action) => {
-                  // bind them outside fields alone, since they open the palette
-                  const { keybindings = [] } = action.description;
-                  const outside = keybindings.map((each) => ({ ...each, focus: "page" as const }));
+        const declared = this.#declared.flatMap((action) => {
+            // bind them outside fields
+            const { keybindings = [] } = action.description;
+            const outside = keybindings.map((each) => ({ ...each, focus: "page" as const }));
 
-                  return Keybinding.choose(action, "page", outside, overrides);
-              })
-            : [];
+            return Keybinding.choose(action, "page", outside, overrides);
+        });
 
         return [...actions, ...declared];
     }

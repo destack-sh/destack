@@ -14,7 +14,7 @@ import { Subscription } from "@destack/object/client";
 import type { schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
 import { type SettingChain, setting, SettingValue } from "@destack/setting/object";
-import { keybindings, sources } from "../palette/setting.ts";
+import { keybindings } from "../palette/setting.ts";
 import { ViewContext } from "../declare/context.ts";
 import { useReplica } from "../scope/replica.ts";
 import {
@@ -61,8 +61,6 @@ export interface PersonStyle {
     readonly display: Accessor<Display>;
     /** The person's custom action shortcuts. */
     readonly keybindings: Accessor<ReturnType<typeof keybindings.resolve>["value"]>;
-    /** The person's per-package action offer toggles. */
-    readonly sources: Accessor<ReturnType<typeof sources.resolve>["value"]>;
 }
 
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
@@ -108,13 +106,12 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         if (inherited !== undefined) {
             const actions = useActions();
             actions.setShortcuts(inherited.keybindings);
-            actions.setOffered(() => inherited.sources()[properties.package.id] !== false);
             current = inherited.theme;
             display = inherited.display;
         }
         // query the person's style on a top-level view
         else if (isPerson) {
-            const own = usePersonStyle(properties.package, telemetry);
+            const own = usePersonStyle(telemetry);
             properties.onPersonStyle?.(own);
             current = own.theme;
             display = own.display;
@@ -193,11 +190,10 @@ const PERSON_SETTINGS = [
     textSize.reference,
     typeface.reference,
     keybindings.reference,
-    sources.reference,
 ] as const;
 
 /** Read the person's theme and display, and run their key combinations for the package. */
-function usePersonStyle(version: PackageVersion, telemetry: TelemetryScope): PersonStyle {
+function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
     // follow all person style and palette settings through one shared query
     const view = useView();
     const selection = createMemo(() => {
@@ -275,14 +271,12 @@ function usePersonStyle(version: PackageVersion, telemetry: TelemetryScope): Per
         typeface: previewed.typeface(),
     }));
 
-    // run the person's key combinations, and the package's actions while they offer them
+    // run the person's key combinations
     const actions = useActions();
     const shortcuts = read(keybindings);
-    const offered = read(sources);
     actions.setShortcuts(shortcuts);
-    actions.setOffered(() => offered()[version.id] !== false);
 
-    return { theme: current, display, keybindings: shortcuts, sources: offered };
+    return { theme: current, display, keybindings: shortcuts };
 }
 
 /** Draw a view's root inside its boundary. */

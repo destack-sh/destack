@@ -1,17 +1,18 @@
 import { Keyboard, t } from "@destack/locale";
 import {
-    type Action,
-    type ActionInputs,
     type Choice,
     currentObject,
     defineAction,
     type ObjectAppearance,
+    ObjectConnectionState,
 } from "@destack/object";
+import type { PackageId } from "@destack/package";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, JsonValue, present } from "@destack/schema";
+import { type JsonObject, type JsonValue, present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type ActionRegistry, handle, useActions } from "../page/action.ts";
+import { type ActionRegistry, useActions } from "../page/action.ts";
 import { palette } from "../declare/action.ts";
+import { Timeout } from "../primitives/timer.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { ViewContext } from "../declare/context.ts";
 import { Failure } from "@destack/error";
@@ -28,6 +29,7 @@ import {
     createEffect,
     createRoot,
     createSignal,
+    until,
     getOwner,
     onCleanup,
     onSettled,
@@ -44,6 +46,7 @@ import { ObjectPath } from "../declare/address.ts";
 import { writeClipboard } from "../primitives/clipboard.ts";
 import { isEscapeTaken } from "../primitives/escape.ts";
 import type { ActionEntry } from "../palette/entry.ts";
+import { FrameActions } from "./actions.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
 import type { FrameLocation, FrameResult, HeaderInset } from "./method.ts";
@@ -60,6 +63,9 @@ import type {
     FrameRect,
     FrameToast,
 } from "./method.ts";
+
+/** How long an app loads before it shows as it is: 2.5 s, the Web Vitals' bound of a good LCP. */
+const CONTENT_WAIT = 2500;
 
 /** The room no controls take from a header. */
 const NO_INSET: HeaderInset = { start: 0, end: 0 };
@@ -79,7 +85,7 @@ const TABBABLE = [
 /** Open the one object the person is on in the shell's peek, beside the app. */
 export const peek = defineAction({
     name: "peek",
-    title: t.context("action")`Open in Peek`,
+    title: t.context("action")`Open in peek`,
     icon: "panel-right-open",
 });
 
@@ -87,6 +93,7 @@ export const peek = defineAction({
 export const copyLink = defineAction({
     name: "link.copy",
     title: t.context("action")`Copy link`,
+    category: t.context("title")`Edit`,
     icon: "link",
     keybinding: "mod+l",
     focus: "any",
@@ -117,6 +124,12 @@ export class Shell {
     readonly #readers = new Map<string, number>();
     /** How the followed objects appear as the shell last set them, or why it failed, by key. */
     readonly #appearances: Accessor<ReadonlyMap<string, ObjectAppearance | Error | null>>;
+    /** Whether the app's first content is there. */
+    readonly #hasContent: Accessor<boolean>;
+    /** Set that the app's first content is there. */
+    readonly #setContent: (isThere: boolean) => void;
+    /** The number of parts of the app that load, the first render among them. */
+    #loads = 1;
     /** Change how the followed objects appear. */
     readonly #setAppearances: (
         change: (
@@ -129,6 +142,8 @@ export class Shell {
     #menu: ShellMenu | null = null;
     /** The number of open dialogs and sheets covering the app. */
     #covers = 0;
+    /** The key of the last entry with a filled panel, null before one. */
+    #filled: string | null = null;
     /** The early keys waiting for a field. */
     #typed = "";
     /** Stop waiting for an element to focus. */
@@ -173,6 +188,12 @@ export class Shell {
         const [appearances, setAppearances] = createSignal<
             ReadonlyMap<string, ObjectAppearance | Error | null>
         >(new Map(), { ownedWrite: true, name: "shell appearances" });
+        const [hasContent, setContent] = createSignal(false, {
+            ownedWrite: true,
+            name: "shell content",
+        });
+        this.#hasContent = hasContent;
+        this.#setContent = (isThere) => void setContent(isThere);
         this.#appearances = appearances;
         this.#setAppearances = (change) => void setAppearances(change);
         this.keybindings = keybindings;
@@ -180,6 +201,13 @@ export class Shell {
         this.headerInset = headerInset;
         this.app = app;
         this.badges = badges;
+
+        // follow the actions of the other side
+        const followed = new FrameActions({
+            notify: (method, parameters) => this.#channel.notify(method, parameters),
+            isEnabled: (action) => actions.isEnabled(action),
+        });
+        followed.open(signal);
 
         // answer the shell's calls: move, run actions, take focus, follow its keybindings, lifecycle and previews
         const handlers: FrameHandlers<"frame"> = {
@@ -203,9 +231,16 @@ export class Shell {
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
             "navigation.entry": (entry) => this.navigation.show(entry),
             "action.prompt": async (question) => await actions.ask(question),
+            "action.follow": ({ action }) => followed.follow(action),
+            "action.unfollow": ({ action }) => followed.unfollow(action),
+            "action.set": ({ action, isEnabled }) => followed.set(action, isEnabled),
             "action.run": ({ action, input }) => {
-                // start it with its input where the person last was, the app telling them where it fails
-                actions.start(actions.require(action), actions.last(), input);
+                // wait for the page of an action that takes an object from it
+                const isReady = () => this.#hasContent() || actions.isComplete(action, input);
+                const start = () =>
+                    // start it where the person last was
+                    actions.start(actions.require(action), actions.last(), input);
+                until(isReady).then(start).catch(reportError);
 
                 return null;
             },
@@ -215,6 +250,8 @@ export class Shell {
             "menu.follow": ({ action, text }) => this.#menu?.follow(action, text),
             "menu.run": ({ action, value }) => this.#menu?.run(action, value),
             "menu.preview": ({ action, value }) => this.#menu?.preview(action, value ?? undefined),
+            "menu.create": async ({ action, title }) =>
+                (await present(this.#menu, "the app's open menu").create(action, title)) ?? null,
             "menu.command": async ({ action, value }) =>
                 await present(this.#menu, "the app's open menu").command(action, value),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
@@ -267,8 +304,10 @@ export class Shell {
             environment.navigation,
         );
 
-        // prompt where the person works from a panel, whose dialogs stay out of its column
+        // run and prompt on the page from a panel
         if (host.panel !== null) {
+            const isEnabled = (action: DeclarationReference) => followed.isEnabled(action);
+            actions.relay({ isEnabled, run: (action, input) => this.run(action, input) }, signal);
             const stop = actions.prompt(async (question) => {
                 const answer = await this.#channel.request("action.prompt", {
                     action: question.action.reference,
@@ -393,12 +432,21 @@ export class Shell {
         this.#channel.notify("keys.escape", {});
     }
 
-    /** Cover the app with a dialog or sheet until the returned function uncovers it. */
+    /** Tell the shell whether a panel is empty. */
+    setEmpty(entry: string, isEmpty: boolean): void {
+        if (!isEmpty) {
+            this.#filled = entry;
+        }
+        this.#channel.notify("panel.set", { isEmpty: isEmpty && this.#filled !== entry });
+    }
+
+    /** Cover the app with a dialog until the returned function uncovers it. */
     cover(): () => void {
         // tell the shell about the first one alone
         this.#covers += 1;
         if (this.#covers === 1) {
             this.#channel.notify("cover.set", { isCovered: true });
+            this.showContent();
         }
 
         return () => {
@@ -477,6 +525,13 @@ export class Shell {
         return principals;
     }
 
+    /** Ask the shell to add a package to the space, false once the person declines. */
+    async add(id: PackageId): Promise<boolean> {
+        const { isAdded } = await this.#channel.request("installation.add", { package: id });
+
+        return isAdded;
+    }
+
     /** Ask the shell to start one of its actions where the person is. */
     start(action: DeclarationReference): void {
         this.#channel.notify("action.start", { action });
@@ -518,9 +573,28 @@ export class Shell {
         this.#channel.notify("failure.show", failure);
     }
 
-    /** Tell the shell the app's first render settled. */
+    /** Hold the app's first content back until the current owner goes. */
+    startLoading(): void {
+        this.#loads += 1;
+        onCleanup(() => this.endLoading());
+    }
+
+    /** End a load, showing the app's first content after the last one. */
+    endLoading(): void {
+        this.#loads -= 1;
+        queueMicrotask(() => {
+            if (this.#loads === 0) {
+                this.showContent();
+            }
+        });
+    }
+
+    /** Tell the shell once that the app's first content is there. */
     showContent(): void {
-        this.#channel.notify("content.show", {});
+        if (!untrack(this.#hasContent)) {
+            this.#setContent(true);
+            this.#channel.notify("content.show", {});
+        }
     }
 
     /** Tell the shell the height of the app's content. */
@@ -753,14 +827,14 @@ class ShellMenu {
         }
     }
 
+    /** Create an object with a title for an entry, refusing one the app no longer lists. */
+    async create(action: DeclarationReference, title: string): Promise<JsonValue | undefined> {
+        return await this.#source.create(this.#listed(action), title);
+    }
+
     /** Write the command that runs an entry, refusing one the app no longer lists. */
     async command(action: DeclarationReference, value: JsonValue | undefined): Promise<string> {
-        const entry = present(
-            this.#entry(action),
-            `the menu entry '${DeclarationReference.key(action)}'`,
-        );
-
-        return await this.#source.command(entry, value);
+        return await this.#source.command(this.#listed(action), value);
     }
 
     /** Stop serving the menu and every input it follows; closing it again does nothing more. */
@@ -770,6 +844,11 @@ class ShellMenu {
         }
         this.#follows.clear();
         this.#dispose();
+    }
+
+    /** Read the entry of an action, refusing one the app no longer lists. */
+    #listed(action: DeclarationReference): MenuEntry {
+        return present(this.#entry(action), `the menu entry '${DeclarationReference.key(action)}'`);
     }
 
     /** Read the entry of an action, undefined once the app no longer lists it. */
@@ -788,19 +867,6 @@ export const ShellContext = createContext<Shell | null>(null);
 /** Read the shell around the framed app, null for an app no shell frames. */
 export function useShell(): Shell | null {
     return useContext(ShellContext);
-}
-
-/** Run an action of the page around a panel from the element this is the `ref` of. */
-export function relay<Inputs extends ActionInputs>(
-    action: Action<Inputs>,
-    isEnabled: () => boolean = () => true,
-): (element: Element) => void {
-    const shell = present(useShell(), "the shell around a panel");
-
-    return handle(action, {
-        isEnabled,
-        run: ({ values }) => shell.run(action.reference, JsonValue.object(values)),
-    });
 }
 
 /** The app as the person sees it around the view, from its shell or its scenario, null unknown. */
@@ -847,9 +913,21 @@ export function ShellRoot(properties: {
         signal,
     );
 
-    // connect the app to its shell, showing it once its first render settles
-    connect(shell, host, signal);
-    onSettled(() => shell.showContent());
+    // connect the app to its shell
+    const sync = useSync();
+    connect(shell, host, sync, signal);
+
+    // show the app with its first content
+    onSettled(() => shell.endLoading());
+    createEffect(
+        () => ObjectConnectionState.isOffline(sync.sync().connection),
+        (isOffline) => {
+            if (isOffline) {
+                shell.showContent();
+            }
+        },
+    );
+    new Timeout().set(() => shell.showContent(), CONTENT_WAIT);
 
     // give the app the shell's presentation and navigation, and tell the shell a failure
     return createComponent(ShellContext, {
@@ -880,12 +958,11 @@ export function ShellRoot(properties: {
 }
 
 /** Tell a shell the app's statuses, sync, actions, focus and height until the signal aborts. */
-function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
-    // read the app's statuses, actions, localization and sync
+function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSignal): void {
+    // read the app's statuses, actions and localization
     const statuses = useStatuses();
     const actions = useActions();
     const localization = useLocale();
-    const sync = useSync();
 
     // show each changed status and hide each gone one
     let shown = new Map<DeclarationKey, StatusEntry>();

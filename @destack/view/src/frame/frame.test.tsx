@@ -1,4 +1,5 @@
 import { t } from "@destack/locale";
+import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { ObjectReference } from "@destack/sync";
 import { Failure } from "@destack/error";
@@ -6,12 +7,13 @@ import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
 import { type JsonObject, present } from "@destack/schema";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
-import { createMemo, createSignal, flush } from "../solid/reactive.ts";
+import { createEffect, createMemo, createRoot, createSignal, flush } from "../solid/reactive.ts";
 import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
 import { PageWindow, type WindowSize } from "../page/window.ts";
 import { SettingPreview } from "../setting/preview.ts";
-import { ActionRegistry } from "../page/action.ts";
+import { palette } from "../declare/action.ts";
+import { type ActionPage, ActionRegistry } from "../page/action.ts";
 import type { LocationChange, LocationState } from "../location/location.ts";
 import { useSync, type SyncState } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
@@ -89,6 +91,9 @@ const QUESTION: FrameQuestion = {
     isAgain: false,
 };
 
+/** A package that the person declines. */
+const DECLINED = PackageId.parse("package-01996ab0-0000-7000-8000-00000000000d");
+
 /** What the frame shows: the routes of the tasks. */
 const ROUTES: FrameSource = { installation: "tasks", panel: null };
 
@@ -96,7 +101,7 @@ const ROUTES: FrameSource = { installation: "tasks", panel: null };
 const ANSWER = { values: { title: "Plan" }, again: null };
 
 /** Frame an app, recording what the shell does for it, until the test ends. */
-function frameApp() {
+function frameApp(page: ActionPage | null = null) {
     const element = document.createElement("iframe");
     document.body.append(element);
     const closing = new AbortController();
@@ -114,8 +119,27 @@ function frameApp() {
     const blurred: FrameDirection[] = [];
     const prompted: FrameQuestion[] = [];
     const typed: string[] = [];
-    const shell = { navigated, updated, traversed, opened, shown, ran, blurred, prompted, typed };
+    const added: PackageId[] = [];
+    const shell = {
+        added,
+        navigated,
+        updated,
+        traversed,
+        opened,
+        shown,
+        ran,
+        blurred,
+        prompted,
+        typed,
+    };
     const frame = new Frame({
+        isOwn: false,
+        add: async (id) => {
+            shell.added.push(id);
+
+            return id !== DECLINED;
+        },
+        page,
         navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
         update: (key, change) => void shell.updated.push({ key, change }),
         traverse: (delta) => void shell.traversed.push(delta),
@@ -179,6 +203,8 @@ function connect(
     const typed: string[] = [];
     const apps: FrameApp[] = [];
     const badges: Readonly<Record<string, FrameBadge>>[] = [];
+    const running: Record<string, boolean>[] = [];
+    const asked: string[] = [];
     const called = {
         keys,
         lifecycles,
@@ -191,6 +217,8 @@ function connect(
         typed,
         apps,
         badges,
+        running,
+        asked,
     };
     const channel = new FrameChannel<"frame">(
         port1,
@@ -200,12 +228,17 @@ function connect(
             "setting.preview": () => {},
             "window.set": ({ size }) => void called.sizes.push(size),
             "navigation.entry": (entry) => void called.entries.push(entry),
+            "action.follow": ({ action }) => void called.asked.push(`follow ${action.name}`),
+            "action.unfollow": ({ action }) => void called.asked.push(`unfollow ${action.name}`),
+            "action.set": ({ action, isEnabled }) =>
+                void called.running.push({ [action.name]: isEnabled }),
             "action.run": () => null,
             "focus.enter": ({ edge }) => void called.entered.push(edge),
             "focus.type": ({ text }) => void called.typed.push(text),
             "menu.follow": () => undefined,
             "menu.run": () => undefined,
             "menu.preview": () => undefined,
+            "menu.create": () => null,
             "menu.command": () => "",
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "header.set": (inset) => void called.insets.push(inset),
@@ -232,8 +265,9 @@ function connect(
 }
 
 test("follow what a frame's own app says, and do what it asks of the shell", async () => {
-    // connect the frame's app, and another window's
+    // connect the frame's focused app, and another window's
     const { element, frame, shell, closing } = frameApp();
+    element.focus();
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     const other = connect(window, APP_ORIGIN, closing.signal);
 
@@ -316,6 +350,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             size: 480,
             isCovered: true,
             shell: {
+                added: [],
                 navigated: [
                     {
                         path: "/task-1",
@@ -351,8 +386,152 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 typed: [],
                 apps: [],
                 badges: [{}],
+                running: [],
+                asked: [],
             },
         });
+});
+
+test("add a package through the shell", async () => {
+    // ask for an added and a declined package
+    const { element, shell, closing } = frameApp();
+    const { channel } = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    const wanted = PackageId.parse(TASK.packageId);
+    const answers = await Promise.all(
+        [wanted, DECLINED].map((id) => channel.request("installation.add", { package: id })),
+    );
+
+    // expect the shell to decide each
+    expect({ answers, added: shell.added }).toEqual({
+        answers: [{ isAdded: true }, { isAdded: false }],
+        added: [wanted, DECLINED],
+    });
+});
+
+test("follow the page's actions from a panel", async () => {
+    // run one action on the page around the panel
+    const [enabled, setEnabled] = createSignal("go", { ownedWrite: true });
+    const page = {
+        isEnabled: ({ name }: DeclarationReference) => name === enabled(),
+        run: vi.fn(),
+    };
+    const { element, closing } = frameApp(page);
+    const [go, stop] = ["go", "stop"].map((name) => ({
+        ...DeclarationReference.of(cursor),
+        name,
+    }));
+    const follow = (panel: ReturnType<typeof connect>) => {
+        panel.channel.notify("action.follow", { action: present(go, "go") });
+        panel.channel.notify("action.follow", { action: present(stop, "stop") });
+    };
+
+    // follow both, run the other on the page
+    const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    follow(first);
+    await vi.waitFor(() => expect(first.called.running).toEqual([{ go: true }, { stop: false }]));
+    setEnabled("stop");
+    await vi.waitFor(() =>
+        expect(first.called.running.slice(2)).toEqual([{ go: false }, { stop: true }]),
+    );
+    first.channel.notify("action.unfollow", { action: present(stop, "stop") });
+    await first.channel.request("action.run", {
+        action: present(stop, "stop"),
+        input: { step: 1 },
+    });
+    setEnabled("go");
+    await vi.waitFor(() => expect(first.called.running.slice(4)).toEqual([{ go: true }]));
+
+    // follow again after a reload
+    const second = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    follow(second);
+    await vi.waitFor(() => expect(second.called.running).toEqual([{ go: true }, { stop: false }]));
+    expect(page.run.mock.calls).toEqual([[stop, { step: 1 }]]);
+});
+
+test("follow an app's action on a new channel", async () => {
+    // read an action before the app connects
+    const { element, frame, closing } = frameApp();
+    const action = { ...DeclarationReference.of(cursor), name: "go" };
+    const read: boolean[] = [];
+    const [isRead, setRead] = createSignal(true, { ownedWrite: true });
+    const dispose = createRoot((stop) => {
+        createEffect(
+            () => isRead() && frame.isEnabled(action),
+            (isEnabled) => void read.push(isEnabled),
+        );
+
+        return stop;
+    });
+    onTestFinished(dispose);
+    flush();
+
+    // answer it on two channels, the first one's answer forgotten
+    const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    first.channel.notify("action.set", { action, isEnabled: true });
+    await vi.waitFor(() => expect(read).toEqual([false, true]));
+    const second = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    await vi.waitFor(() => expect(read).toEqual([false, true, false]));
+    await vi.waitFor(() => expect(second.called.asked).toEqual(["follow go"]));
+
+    // stop with the last reader
+    setRead(false);
+    await vi.waitFor(() => expect(second.called.asked).toEqual(["follow go", "unfollow go"]));
+});
+
+/** The refusal of an action that an app cannot run in the shell. */
+function denial(action: DeclarationReference | undefined): string {
+    const key = DeclarationReference.key(present(action, "the action"));
+
+    return `action '${key}' is forbidden: the app cannot run it in the shell`;
+}
+
+test("refuse an action of the shell to another app", async () => {
+    // forward a keybinding, run an action on the page
+    const [bound, own, other] = ["bound", "own", "other"].map((name) => ({
+        ...DeclarationReference.of(cursor),
+        name,
+    }));
+    const page = {
+        isEnabled: ({ name }: DeclarationReference) => name === "own",
+        run: vi.fn<ActionPage["run"]>(),
+    };
+    const { element, frame, shell, closing } = frameApp(page);
+    frame.forward([{ ...PALETTE, action: present(bound, "bound"), input: { step: 1 } }]);
+    const { channel } = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    const run = async (action: DeclarationReference | undefined, input: JsonObject) =>
+        await channel
+            .request("action.run", { action: present(action, "the action"), input })
+            .catch((error: unknown) => Failure.of(error).message);
+
+    // run each from a hidden tab
+    const hidden = [
+        await run(own, { step: 2 }),
+        await run(bound, { step: 1 }),
+        await run(palette.reference, {}),
+    ];
+
+    // run each in the focused app
+    element.focus();
+    const focused = [
+        await run(bound, { step: 1 }),
+        await run(bound, { step: 2 }),
+        await run(palette.reference, {}),
+        await run(other, {}),
+    ];
+    const read = await channel
+        .request("actions.read", {})
+        .catch((error: unknown) => Failure.of(error).message);
+
+    expect({ hidden, focused, read, own: page.run.mock.calls, ran: shell.ran }).toEqual({
+        hidden: [null, denial(bound), denial(palette.reference)],
+        focused: [null, denial(bound), null, denial(other)],
+        read: "action 'actions.read' is forbidden: the app cannot run it in the shell",
+        own: [[own, { step: 2 }]],
+        ran: [
+            { action: bound, input: { step: 1 } },
+            { action: palette.reference, input: {} },
+        ],
+    });
 });
 
 test("prompt across the frame both ways, its trigger's box moving with it", async () => {
@@ -687,6 +866,8 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
                 { title: "Launch", icon: { emoji: "🚀" } },
             ],
             badges: [{}],
+            running: [],
+            asked: [],
         });
 });
 
@@ -707,6 +888,16 @@ test("fail an action of an app that does not open", async () => {
 test("enter the app at once when shown, else once it shows", async () => {
     // ask for the focus before the app connects, then connect it and show it
     const { element, frame, shell, closing } = frameApp();
+    const registry = new FrameRegistry(
+        new ActionRegistry(),
+        new SettingPreview(),
+        new PageWindow(
+            () => "expanded",
+            () => 0,
+        ),
+        testHost(),
+    );
+    renderHook(() => registry.adopt(frame, ROUTES, closing.signal));
     frame.focus("first");
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await expect.poll(() => app.called.lifecycles).toEqual(["active"]);
@@ -775,6 +966,54 @@ test("list a view's frames until they go", () => {
     expect({ before, after: registry.frames() }).toEqual({
         before: [going, staying],
         after: [staying],
+    });
+});
+
+test("show the parts of an app together", () => {
+    // show an app in three parts beside another app
+    const registry = new FrameRegistry(
+        new ActionRegistry(),
+        new SettingPreview(),
+        new PageWindow(
+            () => "expanded",
+            () => 0,
+        ),
+        testHost(),
+    );
+    const parts = ["routes", "navigation", "inspector"].map(() => frameApp().frame);
+    const [routes, navigation, inspector] = parts;
+    const { frame: other } = frameApp();
+    const { signal } = new AbortController();
+    renderHook(() => {
+        parts.forEach((frame, index) =>
+            registry.adopt(frame, { ...ROUTES, panel: index === 0 ? null : "panel" }, signal),
+        );
+        registry.adopt(other, { installation: "pages", panel: null }, signal);
+    });
+    const read = () => {
+        flush();
+
+        return [...parts, other].map((frame) => frame.isShown());
+    };
+
+    // reveal the parts one by one, the last failing
+    const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+    routes?.reveal();
+    other.reveal();
+    const first = read();
+    navigation?.reveal();
+    const second = read();
+    inspector?.fail(Failure.http("FORBIDDEN", "view is forbidden"), log);
+    const all = read();
+
+    // open one again
+    navigation?.hide();
+    const again = read();
+    expect({ first, second, all, again }).toEqual({
+        first: [false, false, false, true],
+        second: [false, false, false, true],
+        all: [true, true, false, true],
+        again: [true, false, false, true],
     });
 });
 

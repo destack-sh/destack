@@ -41,6 +41,7 @@ export const ViewError = defineErrorFamily({
         SHELL_REQUIRED: {},
 
         // denied
+        ACTION_DENIED: {},
         NOTIFICATION_DENIED: {},
 
         // unauthenticated

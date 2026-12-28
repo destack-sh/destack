@@ -4,13 +4,6 @@ import { ObjectTypeReference } from "@destack/sync";
 import { Shortcut } from "@destack/locale";
 import { IconName } from "@destack/icon";
 
-/** The packages whose actions a person turns on or off, every other one on. */
-export const PaletteSources = schema
-    .record(PackageId, schema.boolean())
-    .meta({ id: "view.paletteSources", title: "Results" });
-/** The packages whose actions a person turns on or off. */
-export type PaletteSources = schema.Infer<typeof PaletteSources>;
-
 /** An action as the palette offers it. */
 export const ActionEntry = schema.object({
     /** The package declaring it. */

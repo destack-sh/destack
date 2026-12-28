@@ -526,16 +526,16 @@ export const ActionQuestion = {
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
 export type ActionPrompt = (question: ActionQuestion) => Promise<ActionAnswer | undefined>;
 
-/** The form a part of the page asks one action's questions with. */
-export interface ActionForm {
-    /** The action. */
-    readonly action: Action;
-    /** The title the page shows for the action while it has the form. */
-    readonly title: Message;
-}
+/** The questions a prompt answers: all, those beside a control, or those of one action. */
+export type ActionQuestions = "all" | "beside" | Action;
 
-/** The questions a prompt answers: all, those beside a control, or those of one action's form. */
-export type ActionQuestions = "all" | "beside" | ActionForm;
+/** The page around a panel. */
+export interface ActionPage {
+    /** Report whether the page runs an action now. */
+    readonly isEnabled: (action: DeclarationReference) => boolean;
+    /** Run an action with an input on the page. */
+    readonly run: (action: DeclarationReference, input: JsonObject) => void;
+}
 
 /** What a person answers a question with. */
 export const ActionAnswer = schema.object({
@@ -613,7 +613,7 @@ export class ActionRegistry {
     readonly #counts = new Map<string, number>();
     /** The count of times each action's handlers changed, which readers of one action follow. */
     readonly #versions = new Map<string, Signal<number>>();
-    /** The count of times any action was added or dropped, which listings of the actions follow. */
+    /** The number of changes to the handlers of all actions. */
     readonly #listing = createSignal(0, { ownedWrite: true });
     /** What the page itself gives the actions. */
     readonly #page = new ActionElement(undefined);
@@ -666,8 +666,6 @@ export class ActionRegistry {
     #questions = 0;
     /** Read the person's shortcuts by binding, null for an unbound one. */
     #shortcuts: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
-    /** Read whether the person offers the package's actions. */
-    #isOffered: Accessor<boolean> = () => true;
     /** The keys the view binds to actions, by action name, over the actions' own. */
     readonly #keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, which spans each run, absent off a page. */
@@ -685,6 +683,8 @@ export class ActionRegistry {
               readonly run: (keybinding: Keybinding) => void;
           }
         | undefined;
+    /** The page around a panel, undefined on a page itself. */
+    #around: ActionPage | undefined;
     /** The person's keyboard, Control's until keys are listened to, so a server's render agrees. */
     readonly keyboard: Accessor<Keyboard>;
     /** Replace the person's keyboard. */
@@ -791,17 +791,31 @@ export class ActionRegistry {
     has(action: Action, focus: Element | null, given: JsonObject = {}): boolean {
         // take a handled action, else one calling a method on a type a scope of the page opens
         const key = DeclarationReference.key(action.reference);
-        const handled = this.#action(key);
         const places = this.places(focus);
         this.#revision();
 
         return (
-            (handled !== undefined &&
-                this.#handling(key, focus) !== undefined &&
-                isGiven(handled, places, given)) ||
+            (this.#handling(key, focus) !== undefined && isGiven(action, places, given)) ||
             (action.call !== undefined &&
                 this.#client(action.call) !== undefined &&
                 isGiven(action, places, given))
+        );
+    }
+
+    /** Report whether an action runs with all its objects given. */
+    isComplete(reference: DeclarationReference, given: JsonObject): boolean {
+        // wait for a part that asks for the other values
+        this.#revision();
+        const action = this.find(reference);
+        const isWhole = action?.inputs.every(
+            (input) => input.objects === undefined || given[input.name] !== undefined,
+        );
+
+        return (
+            action !== undefined &&
+            isWhole === true &&
+            this.#prompts.length > 0 &&
+            this.has(action, this.last(), given)
         );
     }
 
@@ -814,7 +828,7 @@ export class ActionRegistry {
         const [listing] = this.#listing;
         listing();
         const handled = [...this.#actions].flatMap(([key, action]) => {
-            const handling = this.#handling(key, focus, path);
+            const handling = this.#find(key, focus, path);
 
             return handling === undefined || !isGiven(action, places, {})
                 ? []
@@ -1095,7 +1109,7 @@ export class ActionRegistry {
             isDestructive: action.isDestructive,
             isRemoval: action.isRemoval,
             origin: ActionRegistry.#origin(action, localization),
-            state: this.#state(action, element, given),
+            state: this.#state(action, element, localization, given),
         };
     }
 
@@ -1122,23 +1136,21 @@ export class ActionRegistry {
         localization: Localization,
         given: Partial<ValuesOf<Inputs>> = {},
     ): string {
-        // follow the forms of the page
+        // title a creation inside its own type
         const { call } = action;
-        this.#revision();
-        const title = this.#form(action)?.title ?? action.title;
 
-        // title a creation under an object of its own type as adding one inside
         return call !== undefined && ActionRegistry.#isInside(call, given)
             ? localization.render(t.context("action")`Add ${argument("type")} inside`, {
                   type: localization.render(call.object.declared.title, { count: 1 }),
               })
-            : localization.render(title);
+            : localization.render(action.title);
     }
 
     /** Read what a menu does with an action: pick or enter its one input, turn it on, or run it. */
     #state<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         element: Element | null,
+        localization: Localization,
         given: Partial<ValuesOf<Inputs>>,
     ): MenuEntryState {
         // read the one input left, and whether what it turns on is on
@@ -1147,7 +1159,17 @@ export class ActionRegistry {
 
         // pick a listed input from its choices
         if (single !== undefined && this.isListed(action, single, element)) {
-            return { kind: "pick", input: single.describe(), isRepeated: action.isRepeated };
+            const creation = this.creation(action, single, element, JsonValue.object(given));
+
+            return {
+                kind: "pick",
+                input: single.describe(),
+                isRepeated: action.isRepeated,
+                creation:
+                    creation === undefined || !this.has(creation, element)
+                        ? null
+                        : localization.render(creation.title),
+            };
         }
         // enter a day or field in place
         else if (single !== undefined && ENTER_KINDS.has(single.type.kind)) {
@@ -1243,6 +1265,50 @@ export class ActionRegistry {
         }
 
         return object.parents(client.$objects.value).map((each) => each.typeReference);
+    }
+
+    /** Find the action creating what an input picks: an object of its one type, by a title. */
+    creation(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        given: JsonObject,
+    ): Action | undefined {
+        // take the one type the input lists
+        if (input.type.kind !== "object") {
+            return undefined;
+        }
+        const types = this.objectTypes(action, input, element, given);
+        const [only, ...others] = types === "any" ? [] : types;
+        const client = this.clientOf(action, input, element);
+        if (only === undefined || others.length > 0 || client === undefined) {
+            return undefined;
+        }
+
+        // take its creation where a title is among the inputs
+        const creation = client.$objects.value.find((each) => each.isTypeOf(only))?.creation();
+
+        return creation?.call?.title === undefined ? undefined : creation;
+    }
+
+    /** Run a creation, answering the object it made with its row, none once canceled. */
+    async create(
+        creation: Action,
+        element: Element | null,
+        values: JsonObject,
+    ): Promise<{ readonly reference: ObjectReference; readonly row: JsonObject } | undefined> {
+        // run it
+        const results = await this.run(creation, element, values);
+        const [created] = results ?? [];
+        if (created === undefined) {
+            return undefined;
+        }
+
+        // read what it made
+        const row = schema.jsonObject().parse(created);
+        const [reference] = present(creation.call, "the creation's call").created([row]);
+
+        return { reference: present(reference, "the created object"), row };
     }
 
     /** Report whether a person picks an input from a list at an element. */
@@ -2274,15 +2340,16 @@ export class ActionRegistry {
         };
     }
 
-    /** Find the latest prompt with a form of its own for an action. */
-    #form(action: Action): { readonly prompt: ActionPrompt; readonly title: Message } | undefined {
+    /** Find the latest prompt of an action's own. */
+    #form(action: Action): ActionPrompt | undefined {
         // compare the references
         const key = DeclarationReference.key(action.reference);
-        const forms = this.#prompts.flatMap(({ prompt, questions }) =>
-            typeof questions === "object" ? [{ ...questions, prompt }] : [],
-        );
 
-        return forms.findLast((form) => DeclarationReference.key(form.action.reference) === key);
+        return this.#prompts.findLast(
+            ({ questions }) =>
+                typeof questions === "object" &&
+                DeclarationReference.key(questions.reference) === key,
+        )?.prompt;
     }
 
     /** Answer a question through the page's latest prompt, refusing without a part that prompts. */
@@ -2293,7 +2360,7 @@ export class ActionRegistry {
         const shared = this.#prompts.findLast(
             ({ questions }) => questions === "all" || (questions === "beside" && isBeside),
         );
-        const prompt = (this.#form(question.action) ?? shared)?.prompt;
+        const prompt = this.#form(question.action) ?? shared?.prompt;
         if (prompt === undefined) {
             const key = DeclarationReference.key(question.action.reference);
             throw new TypeError(
@@ -2477,24 +2544,24 @@ export class ActionRegistry {
 
     /** Count the handlers of an action, adding it with the first and dropping it with the last. */
     #count(key: string, action: Action, step: 1 | -1): void {
-        // drop the action with its last handler, which listings follow
+        // drop the action with its last handler
         const count = (this.#counts.get(key) ?? 0) + step;
         if (count === 0) {
             this.#counts.delete(key);
             this.#actions.delete(key);
-            this.#invalidate(key, "listing");
         }
         // add it with its first handler
         else if (count === 1 && step === 1) {
             this.#counts.set(key, count);
             this.#actions.set(key, action);
-            this.#invalidate(key, "listing");
         }
-        // tell only its readers of another handler
+        // count another handler
         else {
             this.#counts.set(key, count);
-            this.#invalidate(key, "action");
         }
+
+        // tell the readers
+        this.#invalidate(key);
     }
 
     /** Read the action under a key, following its handlers. */
@@ -2519,18 +2586,16 @@ export class ActionRegistry {
         return version;
     }
 
-    /** Tell readers of an action its handlers changed, and listings when it comes or goes. */
-    #invalidate(key: string, scope: "action" | "listing"): void {
+    /** Notify the readers of an action and of the listing. */
+    #invalidate(key: string): void {
         // write no signal on a server, which renders once
         if (isServer) {
             return;
         }
         const [, setVersion] = this.#version(key);
         setVersion((count) => count + 1);
-        if (scope === "listing") {
-            const [, setListed] = this.#listing;
-            setListed((count) => count + 1);
-        }
+        const [, setListed] = this.#listing;
+        setListed((count) => count + 1);
     }
 
     /** List the key combinations that run an action: the person's, else the view's or its own. */
@@ -2626,7 +2691,7 @@ export class ActionRegistry {
         const bindings = this.actions(focus).flatMap((action) => {
             // take one handled in the part, where its focus may be
             const key = DeclarationReference.key(action.reference);
-            const handler = this.#handling(key, focus, path)?.element;
+            const handler = this.#find(key, focus, path)?.element;
             const isOwn = part === undefined || (handler !== undefined && part.contains(handler));
             const isBound =
                 isOwn && (action.focus === "any" || !isField) && this.allows(action, event);
@@ -2763,6 +2828,20 @@ export class ActionRegistry {
         );
     }
 
+    /** Report whether the page runs an action where the person last was, for its panels. */
+    isEnabled(action: DeclarationReference): boolean {
+        const key = DeclarationReference.key(action);
+        this.#revision();
+
+        return this.#isCalled(key) || this.#handling(key, this.last()) !== undefined;
+    }
+
+    /** Run the actions a panel lacks on the page around it, until aborted. */
+    relay(page: ActionPage, signal: AbortSignal): void {
+        this.#around = page;
+        signal.addEventListener("abort", () => (this.#around = undefined), { once: true });
+    }
+
     /** Create the registry of a view mounted in an element until aborted. */
     adopt(
         element: HTMLElement,
@@ -2856,19 +2935,9 @@ export class ActionRegistry {
         this.#shortcuts = shortcuts;
     }
 
-    /** Follow whether the person offers the package's actions. */
-    setOffered(isOffered: Accessor<boolean>): void {
-        this.#isOffered = isOffered;
-    }
-
     /** Read the person's shortcuts by binding, null for an unbound one. */
     shortcuts(): Readonly<Record<KeybindingKey, Shortcut | null>> {
         return this.#shortcuts();
-    }
-
-    /** Report whether the person offers the package's actions. */
-    isOffered(): boolean {
-        return this.#isOffered();
     }
 
     /** Report whether the person holds Option, which turns actions into their commands. */
@@ -3871,15 +3940,17 @@ export class ActionRegistry {
         return [...own, ...around];
     }
 
-    /** Choose who handles an action, the innermost on the path first. */
-    #handling(
-        key: string,
-        focus: Element | null,
-        path = this.#focusPath(focus),
-    ): Handling | undefined {
-        // take the first enabled handler of the innermost element that has one, the page's latest
+    /** Choose who handles an action, following its handlers. */
+    #handling(key: string, focus: Element | null): Handling | undefined {
         const [version] = this.#version(key);
         version();
+
+        return this.#find(key, focus);
+    }
+
+    /** Choose who handles an action, the innermost on the path first. */
+    #find(key: string, focus: Element | null, path = this.#focusPath(focus)): Handling | undefined {
+        // take the innermost enabled handler
         for (const given of path) {
             const enabled = (given.handlers.get(key) ?? []).filter(
                 ({ handler }) => handler.isEnabled?.(focus) ?? true,
@@ -3890,7 +3961,23 @@ export class ActionRegistry {
             }
         }
 
-        return undefined;
+        // run it on the page around a panel
+        const page = this.#around;
+        const action = DeclarationReference.ofKey(key);
+
+        return page === undefined || this.#isCalled(key) || !page.isEnabled(action)
+            ? undefined
+            : {
+                  element: undefined,
+                  handler: { run: ({ values }) => page.run(action, JsonValue.object(values)) },
+              };
+    }
+
+    /** Report whether an action calls a method on a type that a scope of the page opens. */
+    #isCalled(key: string): boolean {
+        const call = this.#offers.get(key)?.call;
+
+        return call !== undefined && this.#client(call) !== undefined;
     }
 }
 

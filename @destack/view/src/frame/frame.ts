@@ -1,6 +1,7 @@
 import { type Clock, type Environment, Outage } from "@destack/environment";
 import { Failure } from "@destack/error";
-import type { DeclarationReference } from "@destack/package/declare";
+import type { PackageId } from "@destack/package";
+import { DeclarationReference } from "@destack/package/declare";
 import type { ViewPath } from "@destack/package/manifest";
 import { ObjectReference } from "@destack/sync";
 import { canonicalize, type JsonObject, type JsonValue, present } from "@destack/schema";
@@ -17,18 +18,20 @@ import {
     until,
 } from "../solid/reactive.ts";
 import { useObjectAppearance } from "../scope/appearance.ts";
-import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
+import type { ActionAnswer, ActionPage, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
 import type { PageWindow, WindowSize } from "../page/window.ts";
-import { type Choice, type Keybinding, ObjectSync } from "@destack/object";
+import { type Choice, Keybinding, ObjectSync } from "@destack/object";
 import { MenuChoice } from "../page/menu.ts";
 import type { LocationChange, LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import type { ActionEntry } from "../palette/entry.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
+import { FrameActions } from "./actions.ts";
 import { FrameMenu } from "./menu.ts";
 import type { PageHead } from "../declare/render.ts";
+import { palette } from "../declare/action.ts";
 import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import type {
@@ -52,6 +55,10 @@ import type { FrameBadge } from "./badge.ts";
 
 /** What a shell does for a framed app: move its entries, open objects, handle keys and focus. */
 export interface FrameShell {
+    /** Whether the app is the shell's own. */
+    readonly isOwn: boolean;
+    /** The page around the app's panel, null for the page itself. */
+    readonly page: ActionPage | null;
     /** Move the app's entries to a path below its view, adding or replacing an entry. */
     readonly navigate: (
         path: ViewPath,
@@ -78,6 +85,8 @@ export interface FrameShell {
     readonly actions: () => Promise<FrameResult<"actions.read">>;
     /** Read the principals the person may mention. */
     readonly principals: () => Promise<readonly Choice[]>;
+    /** Add a package that the app needs to the space, false once the person declines. */
+    readonly add: (id: PackageId) => Promise<boolean>;
     /** Show a toast of the app where the person is, its button running an action in the app. */
     readonly toast: (toast: FrameToast, run: (action: DeclarationReference) => void) => void;
     /** Dismiss a toast of the app. */
@@ -115,10 +124,16 @@ export class Frame {
     readonly kind: Accessor<FrameKind | null>;
     /** How often the person asked to load the app again. */
     readonly retries: Accessor<number>;
-    /** Whether the app painted its first content since it last opened a channel. */
+    /** Whether the app's first content is there. */
+    readonly hasContent: Accessor<boolean>;
+    /** Whether the frame has its content, failed or waits for its server. */
+    readonly isReady: Accessor<boolean>;
+    /** Whether the frame shows its content. */
     readonly isShown: Accessor<boolean>;
     /** Whether a dialog or sheet of the app covers it. */
     readonly isCovered: Accessor<boolean>;
+    /** Whether a panel has nothing to show. */
+    readonly isEmpty: Accessor<boolean>;
     /** The menu the app opened over the window, null while none is open. */
     readonly menu: Accessor<FrameMenu | null>;
     /** What the shell does for the app. */
@@ -132,9 +147,12 @@ export class Frame {
         readonly failure: (failure: Failure | null) => void;
         readonly wait: (failure: Failure | null) => void;
         readonly kind: (kind: FrameKind | null) => void;
+        readonly connected: () => void;
         readonly retries: (retries: number) => void;
-        readonly isShown: (isShown: boolean) => void;
+        readonly hasContent: (hasContent: boolean) => void;
+        readonly isTogether: (isTogether: Accessor<boolean>) => void;
         readonly isCovered: (isCovered: boolean) => void;
+        readonly isEmpty: (isEmpty: boolean) => void;
         readonly menu: (menu: FrameMenu | null) => void;
     };
     /** The app as the person's space presents it, sent to each new channel once set. */
@@ -169,8 +187,12 @@ export class Frame {
     readonly #owner = getOwner();
     /** What ends the following of each object the app shows, by key. */
     readonly #followed = new Map<string, () => void>();
+    /** The actions that the app's page runs, and those of the page around its panel. */
+    readonly #running: FrameActions;
     /** Whether the app opened a channel since it last loaded. */
     #isOpen = false;
+    /** Follow whether the app opened a channel, for what waits on the first. */
+    readonly #isConnected: Accessor<boolean>;
     /** The app's failures since it last showed, null before the page adopts the frame. */
     #outage: Outage | null = null;
     /** The edge the focus enters the app at once it shows, none while nothing waits. */
@@ -180,6 +202,14 @@ export class Frame {
     constructor(shell: FrameShell) {
         // know nothing of the app until it says, connecting and active
         this.#shell = shell;
+        this.#running = new FrameActions({
+            notify: (method, parameters) => {
+                this.#channel.promise
+                    .then((channel) => channel.notify(method, parameters))
+                    .catch(reportError);
+            },
+            isEnabled: (action) => shell.page?.isEnabled(action) ?? false,
+        });
         const [document, setDocument] = createSignal<FrameDocument | null>(
             null,
             frameSignal("document"),
@@ -193,9 +223,15 @@ export class Frame {
         const [failure, setFailure] = createSignal<Failure | null>(null, frameSignal("failure"));
         const [wait, setWait] = createSignal<Failure | null>(null, frameSignal("wait"));
         const [kind, setKind] = createSignal<FrameKind | null>(null, frameSignal("kind"));
+        const [isConnected, setConnected] = createSignal(false, frameSignal("isConnected"));
         const [retries, setRetries] = createSignal(0, frameSignal("retries"));
-        const [isShown, setShown] = createSignal(false, frameSignal("isShown"));
+        const [hasContent, setContent] = createSignal(false, frameSignal("hasContent"));
+        const [isTogether, setTogether] = createSignal<Accessor<boolean>>(
+            () => () => true,
+            frameSignal("isTogether"),
+        );
         const [isCovered, setCovered] = createSignal(false, frameSignal("isCovered"));
+        const [isEmpty, setEmpty] = createSignal(false, frameSignal("isEmpty"));
         const [menu, setMenu] = createSignal<FrameMenu | null>(null, frameSignal("menu"));
         this.document = document;
         this.actions = actions;
@@ -204,9 +240,13 @@ export class Frame {
         this.failure = failure;
         this.wait = wait;
         this.kind = kind;
+        this.#isConnected = isConnected;
         this.retries = retries;
-        this.isShown = isShown;
+        this.isReady = () => hasContent() || failure() !== null || wait() !== null;
+        this.hasContent = hasContent;
+        this.isShown = () => hasContent() && isTogether()();
         this.isCovered = isCovered;
+        this.isEmpty = isEmpty;
         this.menu = menu;
         this.#set = {
             document: (next) => void setDocument(next),
@@ -216,9 +256,12 @@ export class Frame {
             failure: (next) => void setFailure(next),
             wait: (next) => void setWait(next),
             kind: (next) => void setKind(next),
+            connected: () => void setConnected(true),
             retries: (next) => void setRetries(next),
-            isShown: (next) => void setShown(next),
+            hasContent: (next) => void setContent(next),
+            isTogether: (next) => void setTogether(() => next),
             isCovered: (next) => void setCovered(next),
+            isEmpty: (next) => void setEmpty(next),
             menu: (next) => void setMenu(next),
         };
     }
@@ -277,8 +320,19 @@ export class Frame {
                 readonly action: DeclarationReference;
                 readonly input: JsonObject;
             }) => {
+                // run a panel's action on its page
+                const { page } = this.#shell;
+                const key = DeclarationReference.key(action);
+                if (page !== null && untrack(() => page.isEnabled(action))) {
+                    page.run(action, input);
+                }
                 // start it in the shell
-                this.#shell.run(action, input);
+                else {
+                    if (!this.#isForwarded(key, input)) {
+                        this.#requireOwn(key);
+                    }
+                    this.#shell.run(action, input);
+                }
 
                 return null;
             },
@@ -295,6 +349,7 @@ export class Frame {
             },
             "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
                 this.#shell.blur(direction),
+            "panel.set": ({ isEmpty }: { readonly isEmpty: boolean }) => this.#set.isEmpty(isEmpty),
             "cover.set": ({ isCovered }: { readonly isCovered: boolean }) =>
                 this.#set.isCovered(isCovered),
             "size.set": ({ height }: { readonly height: number }) => this.#set.size(height),
@@ -311,13 +366,6 @@ export class Frame {
                 // show the app and log it
                 this.reveal();
                 log.info("destack.frame.shown", this.#attributes());
-
-                // enter the app at the edge the focus waits at
-                const edge = this.#entering;
-                this.#entering = null;
-                if (edge !== null) {
-                    this.#enter(edge);
-                }
             },
             "failure.show": (failure: Failure) => this.fail(failure, log),
             "action.prompt": (question: FrameQuestion) =>
@@ -325,16 +373,28 @@ export class Frame {
                     ...question,
                     anchor: question.anchor === null ? null : this.#toWindow(question.anchor),
                 }),
-            "actions.read": async () => await this.#shell.actions(),
+            "actions.read": async () => {
+                this.#requireOwn("actions.read");
+
+                return await this.#shell.actions();
+            },
             "principals.read": async () => ({
                 principals: (await this.#shell.principals()).map((each) =>
                     MenuChoice.of(each, null),
                 ),
             }),
+            "installation.add": async ({ package: id }) => ({
+                isAdded: await this.#shell.add(id),
+            }),
+            "action.follow": ({ action }) => this.#running.follow(action),
+            "action.unfollow": ({ action }) => this.#running.unfollow(action),
+            "action.set": ({ action, isEnabled }) => this.#running.set(action, isEnabled),
             "appearance.follow": ({ object }) => this.#follow(object),
             "appearance.unfollow": ({ object }) => this.#unfollow(object),
-            "action.start": ({ action }: { readonly action: DeclarationReference }) =>
-                this.#shell.start(action),
+            "action.start": ({ action }: { readonly action: DeclarationReference }) => {
+                this.#requireOwn(DeclarationReference.key(action));
+                this.#shell.start(action);
+            },
             "frame.close": () => this.#shell.close(),
             "overlay.show": async ({ anchor, overlay }) => {
                 // close the menu before, as an app has one menu at a time
@@ -417,18 +477,32 @@ export class Frame {
         this.#set.kind(null);
     }
 
-    /** Mark the app as shown, its server back. */
+    /** Show the content first once the other parts of its app are ready too. */
+    join(isTogether: Accessor<boolean>): void {
+        this.#set.isTogether(isTogether);
+    }
+
+    /** Move focus into the shown app at the edge the focus waits at, if any. */
+    enter(): void {
+        const edge = this.#entering;
+        this.#entering = null;
+        if (edge !== null) {
+            this.#enter(edge);
+        }
+    }
+
+    /** Mark the content as there, its server back. */
     reveal(): void {
         // forget the wait and the failure
         this.#outage?.reset();
         this.#set.wait(null);
         this.#set.failure(null);
-        this.#set.isShown(true);
+        this.#set.hasContent(true);
     }
 
     /** Mark the app as hidden once its element takes it away or replaces it. */
     hide(): void {
-        this.#set.isShown(false);
+        this.#set.hasContent(false);
     }
 
     /** Set how the page shows the app. */
@@ -491,8 +565,9 @@ export class Frame {
         }
         this.#followed.clear();
         this.#set.failure(null);
-        this.#set.isShown(false);
+        this.#set.hasContent(false);
         this.#set.isCovered(false);
+        this.#set.isEmpty(false);
         this.statuses.clear();
         this.#set.actions([]);
         this.#set.menu(null);
@@ -519,6 +594,8 @@ export class Frame {
         }
         this.#channel.resolve(channel);
         this.#isOpen = true;
+        this.#set.connected();
+        this.#running.open(channel.signal);
     }
 
     /** Follow how an object the app shows appears, setting each change on its latest channel. */
@@ -594,13 +671,13 @@ export class Frame {
         await channel.request("sync.retry", { id });
     }
 
-    /** Start an action of the app with input values where the person is, once the app shows. */
+    /** Start an action of the app with input values, once the app connects. */
     async run(action: DeclarationReference, input: JsonObject): Promise<void> {
         // move the focus into the app, whose form the browser lets take it from there alone
         this.#element?.focus();
 
-        // wait until the page it acts on is there, failing with an app that does not open
-        const failure = await until(() => this.failure() ?? this.isShown());
+        // wait for the app, failing with one that does not open
+        const failure = await until(() => this.failure() ?? this.#isConnected());
         if (failure !== true) {
             throw Failure.error(failure);
         }
@@ -659,6 +736,34 @@ export class Frame {
                 )
                 .catch(reportError);
         }
+    }
+
+    /** Require the shell's own app for an action of the shell. */
+    #requireOwn(action: string): void {
+        if (!this.#shell.isOwn) {
+            throw ViewError.of(
+                "ACTION_DENIED",
+                `action '${action}' is forbidden: the app cannot run it in the shell`,
+            );
+        }
+    }
+
+    /** Report whether the focused app opens the palette or runs a forwarded action. */
+    #isForwarded(key: string, input: JsonObject): boolean {
+        const isFocused = this.#isMounted || document.activeElement === this.#element;
+        const isListed =
+            key === DeclarationReference.key(palette.reference) ||
+            this.#keybindings.some(
+                (each) =>
+                    DeclarationReference.key(each.action) === key && Keybinding.isFor(each, input),
+            );
+
+        return isFocused && isListed;
+    }
+
+    /** Report whether the app's page runs an action now, following it while the caller lives. */
+    isEnabled(action: DeclarationReference): boolean {
+        return this.#running.isEnabled(action);
     }
 
     /** Show the app the setting values the shell previews, once it opens a channel. */
@@ -825,6 +930,20 @@ export class FrameRegistry {
         this.#sources.set(frame, source);
         frame.follow(this.#environment.clock);
 
+        // show the parts of an app together, leaving one that shows
+        const isTogether = createMemo(
+            (wasTogether: boolean | undefined) =>
+                frame.hasContent() &&
+                (wasTogether === true ||
+                    this.#parts(source.installation).every((part) => part.isReady())),
+        );
+        frame.join(isTogether);
+        createEffect(frame.isShown, (isShown) => {
+            if (isShown) {
+                frame.enter();
+            }
+        });
+
         // forward the keybindings as they change
         createEffect(this.#keybindings, {
             effect: (keybindings) => frame.forward(keybindings),
@@ -855,6 +974,15 @@ export class FrameRegistry {
         );
     }
 
+    /** List the frames that show parts of an app, none for a view at a plain location. */
+    #parts(installation: FrameSource["installation"]): Frame[] {
+        return installation === null
+            ? []
+            : this.frames().filter(
+                  (frame) => this.#sources.get(frame)?.installation === installation,
+              );
+    }
+
     /** Report whether a frame shows a panel of an app whose routes all wait hidden or failed. */
     isBesideFailure(panel: Frame): boolean {
         // leave a frame that shows no panel
@@ -864,11 +992,9 @@ export class FrameRegistry {
         }
 
         // find the frames showing the app's routes
-        const routes = this.frames().filter((frame) => {
-            const source = this.#sources.get(frame);
-
-            return source?.installation === shown.installation && source.panel === null;
-        });
+        const routes = this.#parts(shown.installation).filter(
+            (frame) => this.#sources.get(frame)?.panel === null,
+        );
 
         return (
             routes.length > 0 &&

@@ -486,12 +486,13 @@ export class Screen {
     /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
     async settle(): Promise<void> {
         // drain reactive work and tracked tasks before waiting on any loading boundary
+        const page = this.container.ownerDocument;
         await this.#idle();
 
         // wait for any loading boundary via DOM mutations, advancing paused time only while still loading
         for (
             let waited = 0;
-            this.container.querySelector(LOADING) !== null && waited < WAIT_TIMEOUT;
+            page.querySelector(LOADING) !== null && waited < WAIT_TIMEOUT;
             waited += FRAME_INTERVAL
         ) {
             await this.#waitForLoadingChange();
@@ -499,7 +500,7 @@ export class Screen {
         }
 
         // refuse to go on while a boundary still loads, listing what each shows meanwhile
-        const loading = [...this.container.querySelectorAll(LOADING)].map((element) =>
+        const loading = [...page.querySelectorAll(LOADING)].map((element) =>
             Screen.#loading(element),
         );
         if (loading.length > 0) {
@@ -509,11 +510,11 @@ export class Screen {
         }
     }
 
-    /** Wait for a DOM change inside the container or one frame tick on paused time. */
+    /** Wait for a DOM change of the page or one frame tick on paused time. */
     #waitForLoadingChange(): Promise<void> {
         // wake immediately when a loading boundary mutates instead of waiting out the full frame
         return new Promise<void>((resolve) => {
-            // resolve once when either the container mutates or a frame elapses
+            // resolve with the first of both
             let isDone = false;
             const finish = () => {
                 if (!isDone) {
@@ -523,10 +524,10 @@ export class Screen {
                 }
             };
 
-            // observe container mutations and race with one paused frame tick
+            // wait for a mutation or a frame
             const observer =
                 typeof MutationObserver === "function" ? new MutationObserver(finish) : undefined;
-            observer?.observe(this.container, {
+            observer?.observe(this.container.ownerDocument, {
                 childList: true,
                 subtree: true,
                 attributes: true,

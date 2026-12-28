@@ -6,7 +6,7 @@ import {
     type ObjectType,
     ScopePath,
 } from "@destack/object";
-import { Subscription } from "@destack/object/client";
+import { Observable, Subscription } from "@destack/object/client";
 import { canonicalize, present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
@@ -22,7 +22,6 @@ import {
     createMemo,
     createRoot,
     getOwner,
-    NotReadyError,
     onCleanup,
     type Owner,
     runWithOwner,
@@ -279,7 +278,7 @@ class LookupGroup {
     /** The one read of each followed object, with what ends it. */
     readonly #reads = new Map<
         string,
-        { readonly read: Accessor<LookupObject | undefined>; readonly dispose: () => void }
+        { readonly read: Accessor<LookupAnswer>; readonly dispose: () => void }
     >();
 
     /** Follow the objects of a type and scope through a mount's replicas. */
@@ -320,28 +319,38 @@ class LookupGroup {
         query?.ids.delete(id);
         if (query !== undefined && query.ids.size === 0) {
             query.dispose();
+
+            // start a new query for the next object
+            if (query === this.#open) {
+                this.#open = undefined;
+            }
         }
     }
 
     /** Find a followed object as its type presents it, undefined when missing to the reader. */
     find(id: string): LookupObject | undefined {
+        return this.#answer(id).object;
+    }
+
+    /** Report whether the read of a followed object is complete. */
+    isComplete(id: string): boolean {
+        return this.#answer(id).isComplete;
+    }
+
+    /** Read what a followed object's query has for it, pending until it is there or missing. */
+    #answer(id: string): LookupAnswer {
         // read it through its one read, starting that for the first reader
         let entry = this.#reads.get(id);
         if (entry === undefined) {
             const query = present(this.#queries.get(id), `the query of object '${id}'`);
             entry = runWithOwner(this.#owner, () =>
                 createRoot((dispose) => {
-                    // read this object as soon as it is present locally, suspending only if this id is still pending
+                    // wait for this object alone, present or settled as missing
                     const read = createMemo(() => {
-                        // return present rows or settled misses immediately
-                        const { objects, isComplete } = query.read();
-                        const found = objects.get(id);
-                        if (found !== undefined || isComplete) {
-                            return found;
-                        }
+                        const stop = new AbortController();
+                        onCleanup(() => stop.abort());
 
-                        // suspend only this missing id until the query completes
-                        throw new NotReadyError(null);
+                        return settled(query.states, id, stop.signal);
                     });
 
                     return { read, dispose };
@@ -351,11 +360,6 @@ class LookupGroup {
         }
 
         return entry.read();
-    }
-
-    /** Report whether the read of a followed object is complete. */
-    isComplete(id: string): boolean {
-        return present(this.#queries.get(id), `the query of object '${id}'`).read().isComplete;
     }
 
     /** Open a query for the objects joining in this task, which starts once the task ends. */
@@ -370,21 +374,20 @@ class LookupGroup {
         });
 
         // follow the joined objects until the query ends or the view does
+        const stop = new AbortController();
+        const signal = AbortSignal.any([stop.signal, this.#mount.signal]);
+        const states = new Observable<LookupState>({ kind: "pending" });
+        const reads = followJoined(this.#mount, this.#type, ids, started, signal, (object) =>
+            this.#reuse(object),
+        );
+        publish(reads, states).catch(reportError);
+
+        // stop it with its root or the view
         const query = runWithOwner(this.#owner, () =>
             createRoot((dispose) => {
-                const read = createMemo(() => {
-                    // stop the query with its root or the view
-                    const stop = new AbortController();
-                    onCleanup(() => stop.abort());
-                    const signal = AbortSignal.any([stop.signal, this.#mount.signal]);
+                onCleanup(() => stop.abort());
 
-                    // read the objects that joined
-                    return followJoined(this.#mount, this.#type, ids, started, signal, (object) =>
-                        this.#reuse(object),
-                    );
-                });
-
-                return { ids, read, dispose };
+                return { ids, states, dispose };
             }),
         );
         this.#open = query;
@@ -411,8 +414,8 @@ class LookupGroup {
 interface LookupQuery {
     /** The ids it follows that readers still follow. */
     readonly ids: Set<string>;
-    /** Its latest read, pending until the first. */
-    readonly read: Accessor<LookupRead>;
+    /** How far it is, with its latest read. */
+    readonly states: Observable<LookupState>;
     /** End the query. */
     readonly dispose: () => void;
 }
@@ -423,6 +426,61 @@ interface LookupRead {
     readonly objects: ReadonlyMap<string, LookupObject>;
     /** Whether the replica has the whole query or is offline, so absent ids are settled. */
     readonly isComplete: boolean;
+}
+
+/** How far a query is: before its first read, with its latest, or failed. */
+type LookupState =
+    | { readonly kind: "pending" }
+    | ({ readonly kind: "read" } & LookupRead)
+    | { readonly kind: "failed"; readonly error: unknown };
+
+/** Publish each read of a query, and its failure, to those waiting for its objects. */
+async function publish(
+    reads: AsyncIterable<LookupRead>,
+    states: Observable<LookupState>,
+): Promise<void> {
+    try {
+        for await (const read of reads) {
+            states.set({ kind: "read", ...read });
+        }
+    } catch (error) {
+        states.set({ kind: "failed", error });
+    }
+}
+
+/** What a query's read has for one object. */
+interface LookupAnswer {
+    /** The object, absent when missing to the reader. */
+    readonly object: LookupObject | undefined;
+    /** Whether the read is complete. */
+    readonly isComplete: boolean;
+}
+
+/** Yield each change of a query's object after its first answer. */
+async function* settled(
+    states: Observable<LookupState>,
+    id: string,
+    signal: AbortSignal,
+): AsyncGenerator<LookupAnswer> {
+    let last: LookupAnswer | undefined;
+    for await (const state of states.watch(signal)) {
+        // throw the query's failure to the reader
+        if (state.kind === "failed") {
+            throw state.error;
+        }
+
+        // yield each settled answer
+        const answer =
+            state.kind === "read"
+                ? { object: state.objects.get(id), isComplete: state.isComplete }
+                : undefined;
+        const isSettled = answer?.object !== undefined || answer?.isComplete === true;
+        const isSame = answer?.object === last?.object && answer?.isComplete === last?.isComplete;
+        if (answer !== undefined && isSettled && !isSame) {
+            last = answer;
+            yield answer;
+        }
+    }
 }
 
 /** Follow the objects that joined a query once it starts, until the signal aborts. */

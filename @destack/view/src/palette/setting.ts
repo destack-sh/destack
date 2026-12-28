@@ -1,7 +1,6 @@
 import { Keybindings } from "@destack/object";
 import { schema } from "@destack/schema";
 import { defineSetting } from "@destack/setting/declare";
-import { PaletteSources } from "./entry.ts";
 import { Shortcut, t } from "@destack/locale";
 import { keyboardGroup, searchGroup } from "../setting/group.ts";
 
@@ -23,18 +22,6 @@ export const keybindings = defineSetting({
     group: keyboardGroup,
     title: t.context("title")`Shortcuts`,
     schema: Keybindings,
-    default: {},
-    scope: "user",
-    merge: "key",
-});
-
-/** The packages whose actions the palette offers, merged key by key from every scope. */
-export const sources = defineSetting({
-    name: "palette.sources",
-    group: searchGroup,
-    title: t.context("title")`Results`,
-    description: t`The command palette searches these.`,
-    schema: PaletteSources,
     default: {},
     scope: "user",
     merge: "key",

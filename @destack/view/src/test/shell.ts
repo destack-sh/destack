@@ -8,7 +8,7 @@ import { ActionRegistry } from "../page/action.ts";
 import { PageWindow } from "../page/window.ts";
 import { SettingPreview } from "../setting/preview.ts";
 
-/** Frame a view's shell at a path, recording the documents and locations the app sends it. */
+/** Frame a view's shell at a path, recording the documents, locations and contents it sends. */
 export async function frameShell(path: string) {
     // take the port the shell sends its parent, closing both ends after the test
     const closing = new AbortController();
@@ -39,9 +39,11 @@ export async function frameShell(path: string) {
     // answer as the shell, keeping each document the app describes
     const documents: FrameDocument[] = [];
     const locations: { location: FrameLocation; placement: FramePlacement }[] = [];
+    const contents: (string | null)[] = [];
     const channel = new FrameChannel<"shell">(
         await connected.promise,
         {
+            "installation.add": () => ({ isAdded: false }),
             "navigation.navigate": ignore,
             "navigation.traverse": ignore,
             "navigation.update": ignore,
@@ -50,18 +52,22 @@ export async function frameShell(path: string) {
             "object.open": ignore,
             "location.show": (asked) => void locations.push(asked),
             "actions.set": ignore,
+            "action.follow": ignore,
+            "action.unfollow": ignore,
+            "action.set": ignore,
             "action.run": () => null,
             "focus.leave": ignore,
             "keys.forward": ignore,
             "keys.escape": ignore,
             "cover.set": ignore,
+            "panel.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
             "toast.show": ignore,
             "toast.dismiss": ignore,
             "sync.set": ignore,
-            "content.show": ignore,
+            "content.show": () => void contents.push(document.body.textContent),
             "failure.show": ignore,
             "actions.read": () => ({ actions: [], objects: [] }),
             "principals.read": () => ({ principals: [] }),
@@ -77,7 +83,7 @@ export async function frameShell(path: string) {
         closing.signal,
     );
 
-    return { shell, channel, documents, locations };
+    return { shell, channel, documents, locations, contents };
 }
 
 /** Ignore a call of the shell the test does not follow. */

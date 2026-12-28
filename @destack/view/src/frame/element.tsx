@@ -40,7 +40,7 @@ const styles = style.create({
         display: "block",
         inlineSize: "100%",
     },
-    // leave the shell's ground until the app's first render settles
+    // leave the shell's ground until the app shows
     hidden: {
         visibility: "hidden",
     },
@@ -189,7 +189,13 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                                 ref={setElement}
                                 role="region"
                                 aria-label={properties.title}
-                                {...style.attrs([styles.frame, properties.xstyle])}
+                                data-slot={frame.isShown() ? undefined : "loading"}
+                                aria-busy={frame.isShown() ? undefined : "true"}
+                                {...style.attrs([
+                                    styles.frame,
+                                    !frame.isShown() && styles.hidden,
+                                    properties.xstyle,
+                                ])}
                             />
                         }
                     >

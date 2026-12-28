@@ -7,6 +7,7 @@ import { PackageId, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
+import { createRoot } from "solid-js";
 import { ViewContext } from "../declare/context.ts";
 import { ObjectLookup } from "./lookup.ts";
 
@@ -158,6 +159,34 @@ test("address a mounted view's file at the shell's origin", () => {
     expect(lookup.address({ type: project, row: PROJECT }, "icon", file)).toBe(
         `${SHELL}/.destack/${PROJECT.scope}/${NOTES.id}/store/file/${PROJECT.scope}/project/${PROJECT.id}/icon?v=a`,
     );
+});
+
+test("follow an object again within one task", async () => {
+    // count the scopes opened by queries still wanted
+    const opened: string[] = [];
+    const mount = ViewMount.of({
+        context: CONTEXT,
+        clients: () => new Map(),
+        signal: new AbortController().signal,
+        open: async (scope, signal) => {
+            if (!signal.aborted) {
+                opened.push(scope);
+            }
+
+            return await new Promise<never>(() => {});
+        },
+    });
+    const lookup = createRoot(() => new ObjectLookup(mount));
+
+    // replace the only reader of the project within one task
+    const reference = project.reference(PROJECT.scope, PROJECT.id);
+    createRoot((dispose) => {
+        lookup.follow(reference);
+        dispose();
+    });
+    createRoot(() => lookup.follow(reference));
+
+    await expect.poll(() => opened).toEqual([PROJECT.scope]);
 });
 
 test("reference an identifier without reading it", async () => {

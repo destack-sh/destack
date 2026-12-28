@@ -101,6 +101,9 @@ function showBoard(options: {
     const [address, move] = createSignal(options.address ?? BOARD);
     const [revision, revise] = createSignal<string | undefined>(undefined);
     const frame = new Frame({
+        isOwn: false,
+        add: async () => await Promise.resolve(false),
+        page: null,
         navigate: () => {},
         update: () => {},
         traverse: () => {},

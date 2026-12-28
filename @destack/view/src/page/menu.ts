@@ -13,7 +13,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { SwatchName } from "@destack/style";
 import { JsonValue, present, schema } from "@destack/schema";
 import { type Accessor, createMemo, latest, mapArray } from "solid-js";
-import type { ActionRegistry } from "./action.ts";
+import { ActionRegistry } from "./action.ts";
 import { useLocale } from "./locale.ts";
 import { useAction } from "./state.ts";
 
@@ -36,6 +36,8 @@ export const MenuEntryState = schema.union([
         input: ActionInputDescription,
         /** Whether a person picks several in a row, the menu staying open. */
         isRepeated: schema.boolean(),
+        /** The title of creating an object to pick, null where a person cannot. */
+        creation: schema.string().nullable(),
     }),
     schema.object({
         /** Enter the input's value in place, as a day or in a field. */
@@ -146,6 +148,8 @@ export interface MenuSource {
     readonly run: (entry: MenuEntry, value: JsonValue | undefined) => void;
     /** Show what an entry would do with a value of its input, or stop showing it at undefined. */
     readonly preview: (entry: MenuEntry, value: JsonValue | undefined) => void;
+    /** Create an object with a title for a pick entry, answering its value, none once canceled. */
+    readonly create: (entry: MenuEntry, title: string) => Promise<JsonValue | undefined>;
     /** Write the command that runs an entry, with its input's value where it asks for one. */
     readonly command: (entry: MenuEntry, value: JsonValue | undefined) => Promise<string>;
 }
@@ -258,6 +262,32 @@ export class PageMenu implements MenuSource {
         if (value !== undefined) {
             const action = this.#action(entry);
             this.#stop = this.#actions.preview(action, this.#element(), this.#values(entry, value));
+        }
+    }
+
+    /** Create an object with a title for a pick entry, answering its reference. */
+    async create(entry: MenuEntry, title: string): Promise<JsonValue | undefined> {
+        // find the creation of what the entry picks
+        const action = this.#action(entry);
+        const element = this.#element();
+        const input = present(
+            this.#actions.single(action, element, this.#given),
+            "the input of a pick entry",
+        );
+        const creation = present(
+            this.#actions.creation(action, input, element, JsonValue.object(this.#given)),
+            "the creation of a pick entry",
+        );
+
+        // run it, telling the person where it fails
+        try {
+            const made = await this.#actions.create(creation, element, creation.titleValues(title));
+
+            return made?.reference;
+        } catch (error) {
+            this.#actions.fail(ActionRegistry.change(creation, {}, null), error);
+
+            return undefined;
         }
     }
 

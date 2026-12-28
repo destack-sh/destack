@@ -15,14 +15,14 @@ import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
 import type { FramePlacement, FrameQuestion, FrameToast } from "./method.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
-import { peek, Shell, ShellContext } from "./shell.tsx";
+import { copyLink, peek, Shell, ShellContext } from "./shell.tsx";
 import { ViewBoundary } from "../page/mount.ts";
 import { ViewErroredContext } from "../page/context.ts";
 import { Errored } from "../solid/flow.ts";
 import { render } from "../test/index.ts";
 import { PageWindow } from "../page/window.ts";
 import { SettingPreview } from "../setting/preview.ts";
-import { createMemo, createRoot, NotReadyError } from "../solid/reactive.ts";
+import { createEffect, createMemo, createRoot, flush, NotReadyError } from "../solid/reactive.ts";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
 const BESIDE: FramePlacement = "beside";
@@ -52,6 +52,12 @@ const write = defineAction({
     icon: "circle",
     input: { title: schema.string() },
 });
+
+/** Mark a task. */
+const mark = defineAction({ name: "mark", title: t`Mark`, icon: "circle" });
+
+/** Inspect a task. */
+const inspect = defineAction({ name: "inspect", title: t`Inspect`, icon: "circle" });
 
 /** The answer the shell gives each prompt. */
 const ANSWER = { values: { title: "Plan" }, again: null };
@@ -124,10 +130,12 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     const failed: Failure[] = [];
     const forwarded: string[] = [];
     const followed: ObjectReference[] = [];
+    const asked: string[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
         {
+            "installation.add": () => ({ isAdded: false }),
             "navigation.navigate": (move) => void navigated.push(move),
             "navigation.traverse": ({ delta }) => void traversed.push(delta),
             "navigation.update": () => undefined,
@@ -139,6 +147,9 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
                 isOpened.resolve();
             },
             "actions.set": ignore,
+            "action.follow": ({ action }) => void asked.push(action.name),
+            "action.unfollow": ignore,
+            "action.set": ignore,
             "action.run": (run) => {
                 ran.push(run);
 
@@ -148,6 +159,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "keys.forward": ({ text }) => void forwarded.push(text),
             "keys.escape": ignore,
             "cover.set": ignore,
+            "panel.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
@@ -179,6 +191,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     );
 
     return {
+        asked,
         shell,
         channel,
         opened,
@@ -195,6 +208,28 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         isOpened: isOpened.promise,
     };
 }
+
+test("run the shell's action with its objects", async () => {
+    // mark at once, copy the link of an object
+    const actions = new ActionRegistry();
+    const ran: string[] = [];
+    actions.handle(mark, { run: () => void ran.push(mark.name) });
+    actions.handle(copyLink, { run: () => {} });
+    const stop = actions.prompt(async ({ action }) => {
+        ran.push(action.name);
+
+        return await Promise.resolve(undefined);
+    });
+    onTestFinished(stop);
+    const { shell, channel } = await connect(actions);
+
+    // run both before the app shows its content, then show it
+    await channel.request("action.run", { action: copyLink.reference, input: {} });
+    await channel.request("action.run", { action: mark.reference, input: {} });
+    await vi.waitFor(() => expect(ran).toEqual(["mark"]));
+    onTestFinished(shell.cover());
+    await vi.waitFor(() => expect(ran).toEqual(["mark", copyLink.name]));
+});
 
 test("follow an appearance once", async () => {
     const { shell, followed } = await connect(new ActionRegistry());
@@ -414,7 +449,7 @@ test("peek the one object the person is on", async () => {
 
 test("run the shell's keys in the shell after the app's own", async () => {
     // bind mod+k in the app, and mod+k and g i in the shell
-    const mark = defineAction({
+    const bound = defineAction({
         name: "mark",
         title: t`Mark`,
         icon: "circle",
@@ -422,7 +457,7 @@ test("run the shell's keys in the shell after the app's own", async () => {
     });
     const marked: string[] = [];
     const actions = new ActionRegistry();
-    actions.handle(mark, { run: () => void marked.push("mark") });
+    actions.handle(bound, { run: () => void marked.push("mark") });
     const { shell, channel, ran } = await connect(actions);
     const inbox = shellKey("g i", "inbox");
     channel.notify("keybindings.forward", { keybindings: [shellKey("mod+k", "palette"), inbox] });
@@ -460,6 +495,46 @@ test("open the shell's palette from the app, forwarding the keys typed until foc
         ran: [{ action: palette.reference, input: {} }],
         forwarded: ["o", "f"],
         taken: [false, false, true],
+    });
+});
+
+test("run the page's actions from its panel", async () => {
+    // handle one of the page's actions in the panel too
+    const actions = new ActionRegistry();
+    const own: string[] = [];
+    actions.handle(mark, { run: () => void own.push(mark.name) });
+    const { channel, ran, asked } = await connect(actions, "navigation");
+    const states = () => [mark, write, inspect].map((action) => actions.has(action, null));
+    const before = states();
+
+    // run an action of the panel, the page and neither
+    const dispose = createRoot((stop) => {
+        createEffect(states, () => {});
+
+        return stop;
+    });
+    onTestFinished(dispose);
+    flush();
+    await vi.waitFor(() => expect(asked).toEqual(["write", "inspect"]));
+    channel.notify("action.set", { action: write.reference, isEnabled: true });
+    await vi.waitFor(() => expect(actions.has(write, null, { title: "Plan" })).toBe(true));
+    const enabled = states();
+    await actions.run(mark, null);
+    await actions.run(write, null, { title: "Plan" });
+    await expect(actions.run(inspect, null)).rejects.toThrow(
+        `the page runs no action '${DeclarationReference.key(inspect.reference)}' now`,
+    );
+    await vi.waitFor(() => expect(ran).toHaveLength(1));
+
+    // disable it again once the page does not run it
+    channel.notify("action.set", { action: write.reference, isEnabled: false });
+    await vi.waitFor(() => expect(actions.has(write, null)).toBe(false));
+
+    expect({ before, enabled, own, ran }).toEqual({
+        before: [true, false, false],
+        enabled: [true, true, false],
+        own: ["mark"],
+        ran: [{ action: write.reference, input: { title: "Plan" } }],
     });
 });
 
@@ -530,6 +605,9 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
     onTestFinished(() => void [closing.abort(), element.remove()]);
     const { port1, port2 } = new MessageChannel();
     const frame = new Frame({
+        isOwn: false,
+        add: async () => await Promise.resolve(false),
+        page: null,
         navigate: ignore,
         update: ignore,
         traverse: ignore,
@@ -636,6 +714,9 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const forwarded: string[] = [];
     const actions = new ActionRegistry();
     const frame = new Frame({
+        isOwn: false,
+        add: async () => await Promise.resolve(false),
+        page: null,
         navigate: ignore,
         update: ignore,
         traverse: ignore,

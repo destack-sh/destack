@@ -8,6 +8,7 @@ import {
     type ValuesOf,
 } from "@destack/object";
 import { Moment } from "@destack/db";
+import type { Clock } from "@destack/environment";
 import { canonicalize, JsonValue, mapValues } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -19,6 +20,7 @@ import {
     untrack,
 } from "../solid/reactive.ts";
 import { createEffect } from "../solid/effect.ts";
+import { LOADING_DELAY } from "../solid/loading.ts";
 import { type ActionRegistry, useActions } from "./action.ts";
 import { useEnvironment } from "./context.ts";
 import { useLocale } from "./locale.ts";
@@ -45,7 +47,7 @@ export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
 export interface ActionState {
     /** Report whether it runs. */
     readonly isEnabled: Accessor<boolean>;
-    /** Report whether the person may run it, undefined until it is known. */
+    /** Report whether the person may run it, undefined without a place or a decision in time. */
     readonly isPermitted: Accessor<boolean | undefined>;
     /** Report whether what it turns on is on, undefined for nothing. */
     readonly isOn: Accessor<boolean | undefined>;
@@ -103,7 +105,7 @@ export function useAction<Inputs extends ActionInputs>(
             equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
         },
     );
-    const isPermitted = followChecks(actions, checks);
+    const isPermitted = followChecks(actions, environment.clock, checks);
 
     // read whether what it turns on is on
     const isOn = createMemo(() => {
@@ -329,7 +331,7 @@ function sameJsonValues(
     return true;
 }
 
-/** Follow whether the person may read a field of an object, undefined until decided. */
+/** Follow whether the person may read a field, undefined without a decision in time. */
 export function useReadable(
     object: ObjectType,
     id: Accessor<{ readonly scope: string; readonly id: string }>,
@@ -337,6 +339,7 @@ export function useReadable(
 ): Accessor<boolean | undefined> {
     // check the field's guard, nothing without one
     const actions = useActions();
+    const { clock } = useEnvironment();
     const guard = object.guards[field];
     const checks = createMemo(
         () =>
@@ -344,16 +347,17 @@ export function useReadable(
         { equals: (one, other) => canonicalize(one) === canonicalize(other) },
     );
 
-    return followChecks(actions, checks);
+    return followChecks(actions, clock, checks);
 }
 
-/** Follow whether the person passes every check, undefined until decided. */
+/** Follow whether the person passes every check, undefined without a decision in time. */
 function followChecks(
     actions: ActionRegistry,
+    clock: Clock,
     checks: Accessor<readonly PermissionCheck[] | false | undefined>,
 ): Accessor<boolean | undefined> {
     // decide them once something reads them, and anew as they change
-    const decide = (): boolean | undefined | AsyncGenerator<boolean> => {
+    const decide = (): boolean | undefined | AsyncGenerator<boolean | undefined> => {
         // answer at once without checks
         const current = checks();
         if (current === undefined || current === false) {
@@ -366,10 +370,37 @@ function followChecks(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return actions.permits(current, stopping.signal);
+        return decisions(actions.permits(current, stopping.signal), clock, stopping.signal);
     };
-    const decided = createMemo(decide, { lazy: true });
 
-    // show the last decision while the next one loads
-    return createDeferred(decided, { loadingValue: undefined, lazy: true });
+    return createMemo(decide, { lazy: true });
+}
+
+/** Follow a check's decisions, undefined before a late first one. */
+async function* decisions(
+    decided: AsyncGenerator<boolean>,
+    clock: Clock,
+    signal: AbortSignal,
+): AsyncGenerator<boolean | undefined> {
+    // wait a moment for the first one
+    const waiting = new AbortController();
+    const first = decided.next();
+    const late = clock
+        .sleep(LOADING_DELAY, AbortSignal.any([signal, waiting.signal]))
+        .then(() => true)
+        .catch(() => false);
+    const isLate = await Promise.race([first.then(() => false), late]);
+    waiting.abort();
+
+    // show what waits on it as undecided meanwhile
+    if (isLate) {
+        yield undefined;
+    }
+
+    // follow the decisions
+    const decision = await first;
+    if (decision.done !== true) {
+        yield decision.value;
+        yield* decided;
+    }
 }

@@ -60,7 +60,8 @@ import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
 import { frame } from "../test/dom.ts";
-import { render } from "../test/index.ts";
+import { LOADING_DELAY } from "../solid/loading.ts";
+import { render, wait } from "../test/index.ts";
 import { type SearchState, useSearch } from "../scope/index.ts";
 import { useAction } from "./state.ts";
 
@@ -759,6 +760,7 @@ test("describe actions as menu entries at an element", () => {
                     kind: "pick",
                     input: present(direction, "the direction").describe(),
                     isRepeated: false,
+                    creation: null,
                 },
             },
             {
@@ -1368,7 +1370,7 @@ const card = defineObject(
             status: field
                 .enum(["open", "done"])
                 .default("open")
-                .labeled(t`status`),
+                .labeled(t`status`, "contrast"),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
@@ -1597,13 +1599,30 @@ test("follow whether the person may run an action", async () => {
             useAction(() => ({ action: bold, element: null })).isPermitted,
         );
 
-        return <p>{states.map((state) => String(state())).join(" ")}</p>;
+        return (
+            <p>
+                {states.map((state) => (
+                    <span>{`${String(state())} `}</span>
+                ))}
+            </p>
+        );
     };
-    const { container } = render(() => <Followed />, { actions });
+    const { container } = render(
+        () => (
+            <Loading fallback="undecided">
+                <Followed />
+            </Loading>
+        ),
+        { actions },
+    );
     flush();
     const shown = () => container.textContent;
     await expect.poll(() => answers.size).toBe(2);
-    const unknown = shown();
+    const undecided = shown();
+
+    // show both undecided once the decision takes long
+    await wait(LOADING_DELAY);
+    await expect.poll(shown).toBe("undefined undefined true ");
 
     // allow one and refuse the other, then the reverse as the access changes
     const answer = async (creation: boolean, change: boolean) => {
@@ -1611,12 +1630,12 @@ test("follow whether the person may run an action", async () => {
         await answers.get(apples.id)?.write(change);
     };
     await answer(true, false);
-    await expect.poll(shown).toBe("true false true");
+    await expect.poll(shown).toBe("true false true ");
     await answer(false, true);
-    await expect.poll(shown).toBe("false true true");
+    await expect.poll(shown).toBe("false true true ");
 
-    expect({ unknown, asked }).toEqual({
-        unknown: "undefined undefined true",
+    expect({ undecided, asked }).toEqual({
+        undecided: "undecided",
         asked: [
             ["card", null, card.method("create").permission],
             ["card", apples.id, card.method("update").permission],
@@ -2002,15 +2021,7 @@ test("call across spaces", async () => {
         // the page undoes the cards' creation everywhere
         names: ["undo", "reload", "card.finish", "card.follow", "card.add"],
         // the finished cards offer no finish, and their setters cover the edit, beside the declared action
-        listed: [
-            "undo",
-            "reload",
-            "card.add",
-            "card.follow",
-            "card.delete",
-            "card.setTitle",
-            "card.setStatus",
-        ],
+        listed: ["undo", "reload", "card.add", "card.follow", "card.delete", "card.setStatus"],
         again: `FamilyError: cannot call 'card.update': does not apply to card '${apples?.id}'`,
         nowhere: ["undo", "reload", "card.add"],
         bread: first.$scope,
@@ -2354,7 +2365,7 @@ test("ask for the fields the caller may write", async () => {
                 stage: field
                     .enum(["idea", "draft"])
                     .default("idea")
-                    .labeled(t`stage`),
+                    .labeled(t`stage`, "contrast"),
                 level: field
                     .enum(["low", "high"])
                     .optional()
@@ -2451,7 +2462,7 @@ test("list an attached creation to those who may create it", async () => {
                 stage: field
                     .enum(["idea", "draft"])
                     .default("idea")
-                    .labeled(t`stage`),
+                    .labeled(t`stage`, "contrast"),
             },
             attachments: [remark.attach({ by: "write" })],
             access: {
@@ -2635,7 +2646,7 @@ test("write a command for each target or parent", async () => {
                 stage: field
                     .enum(["idea", "draft"])
                     .default("idea")
-                    .labeled(t`stage`),
+                    .labeled(t`stage`, "contrast"),
             },
             attachments: [remark.attach({ by: "read" })],
             access: {
@@ -2807,19 +2818,15 @@ test("ask for missing values", async () => {
     });
 });
 
-test("ask one action with a form of its own, titled by it", async () => {
+test("ask an action by its own prompt", async () => {
     // give adding a card its own form, before the form of every action
     const { actions } = await openPage();
-    const localization = Localization.of("en", [], { timeZone: "UTC" });
     const asked: [string, string][] = [];
-    const stop = actions.prompt(
-        async ({ action }: ActionQuestion) => {
-            asked.push(["own", action.name]);
+    const stop = actions.prompt(async ({ action }: ActionQuestion) => {
+        asked.push(["own", action.name]);
 
-            return await Promise.resolve(undefined);
-        },
-        { action: add, title: t`Import a card` },
-    );
+        return await Promise.resolve(undefined);
+    }, add);
     actions.prompt(async ({ action }: ActionQuestion) => {
         asked.push(["shared", action.name]);
 
@@ -2827,22 +2834,16 @@ test("ask one action with a form of its own, titled by it", async () => {
     });
 
     // add a card and follow one, then add one without the form
-    const titles = () => [actions.title(add, localization), actions.title(follow, localization)];
-    const titled = titles();
     await actions.run(add, null);
     await actions.run(follow, null);
     stop();
     await actions.run(add, null);
 
-    expect({ asked, titled, after: titles() }).toEqual({
-        asked: [
-            ["own", "card.add"],
-            ["shared", "card.follow"],
-            ["shared", "card.add"],
-        ],
-        titled: ["Import a card", "Put after…"],
-        after: ["New card", "Put after…"],
-    });
+    expect(asked).toEqual([
+        ["own", "card.add"],
+        ["shared", "card.follow"],
+        ["shared", "card.add"],
+    ]);
 });
 
 test("ask a run with given values only for missing required ones", async () => {
