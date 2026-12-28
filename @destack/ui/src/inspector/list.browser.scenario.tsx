@@ -1,6 +1,17 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, type FindResult, Layout, presentable } from "@destack/object";
+import {
+    authored,
+    defineObject,
+    field,
+    type FindResult,
+    Layout,
+    presentable,
+    revision,
+    tag,
+    tagging,
+    tracked,
+} from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { type JSX, LayoutCatalog, LayoutQuery, Outlet, useClient } from "@destack/view";
@@ -25,6 +36,7 @@ const chore = defineObject(
         icon: "square-check",
         title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
         scope: [principal.space],
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
         fields: {
             /** What to do. */
             title: field.string().labeled(t.context("label")`title`),
@@ -50,6 +62,8 @@ const chore = defineObject(
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
         traits: [
+            authored({ by: "write" }),
+            tracked({ by: "write" }),
             presentable({
                 properties: ["status", "start", "due"],
                 layouts: [
@@ -70,7 +84,7 @@ const chore = defineObject(
 const chores = defineView({
     name: "chores",
     title: t.context("title")`Chores`,
-    objects: [chore],
+    objects: [chore, tag, tagging, revision],
     routes: [
         defineRoute("/chores", {
             collection: chore,
@@ -83,7 +97,10 @@ const chores = defineView({
 /** The values of the status with how many chores have each. */
 const VALUES = { css: "[data-slot=item]", within: { css: "[data-slot=inspector]" } } as const;
 
-/** Count the chores a page lists by their status, and filter the list by one. */
+/** The changes of the chores. */
+const CHANGES = { role: "listitem", within: { role: "list", name: "Activity" } } as const;
+
+/** Count the chores a page lists by status and tag, and filter the list by one. */
 export const inspectorList = defineScenario({
     of: chores,
     interaction: viewInteraction,
@@ -97,16 +114,37 @@ export const inspectorList = defineScenario({
             call: "chore.create",
             as: "owner",
             input: { title: "Take out glass", status: "done" },
-            then: [{ texts: VALUES, is: ["Open2", "Done1"] }],
+        },
+        { call: "tag.create", as: "owner", input: { name: "Home", color: "blue" }, bind: "home" },
+        {
+            call: "chore.create",
+            as: "owner",
+            input: { title: "Mop", status: "open", taggings: [{ id: "$home.id" }] },
+            then: [
+                { texts: VALUES, is: ["Open3", "Done1", "Home1"] },
+                {
+                    texts: CHANGES,
+                    is: ["Examplecreated 4 choresnowMopSweepWater plants1 more"],
+                },
+            ],
         },
         {
-            click: { role: "button", name: "Open 2" },
+            click: { role: "button", name: "1 more" },
+            then: [
+                {
+                    texts: CHANGES,
+                    is: ["Examplecreated 4 choresnowMopSweepWater plantsTake out glassShow less"],
+                },
+            ],
+        },
+        {
+            click: { role: "button", name: "Open 3" },
             then: [{ count: { css: "[data-slot=inspector] [aria-current=true]" }, is: 1 }],
         },
     ],
 });
 
-/** Say that nothing is selected beside chores that share every value. */
+/** Show an empty inspector beside equal chores. */
 export const inspectorListNone = defineScenario({
     of: chores,
     interaction: viewInteraction,
@@ -118,7 +156,7 @@ export const inspectorListNone = defineScenario({
             call: "chore.create",
             as: "owner",
             input: { title: "Buy milk", status: "open" },
-            then: [{ count: { text: "Nothing selected" }, is: 1 }],
+            then: [{ count: { css: "[data-slot=facet]" }, is: 0 }],
         },
     ],
 });

@@ -754,6 +754,12 @@
             "locations": ["src/position/position.ts"],
             "translation": "Waar het langs de trigger uitlijnt."
         },
+        "1b71ksy47l5u5": {
+            "source": "{$count} more",
+            "context": "action",
+            "locations": ["src/activity/revision.tsx"],
+            "translation": "nog {$count}"
+        },
         "1b85ophoqiwy": {
             "source": "Year",
             "context": "label",
@@ -5293,7 +5299,7 @@
         "30y2mwr34l3rp": {
             "source": "Show more",
             "context": "action",
-            "locations": ["src/facet/facet.tsx"],
+            "locations": ["src/activity/revision.tsx", "src/facet/facet.tsx"],
             "translation": "Meer tonen"
         },
         "311shrzquzx3q": {
@@ -6786,7 +6792,11 @@
         "3kd5ueym4eodu": {
             "source": "Activity",
             "context": "title",
-            "locations": ["src/inspector/inspector.tsx", "src/object-activity/object-activity.tsx"],
+            "locations": [
+                "src/activity/revision.tsx",
+                "src/inspector/inspector.tsx",
+                "src/object-activity/object-activity.tsx"
+            ],
             "translation": "Activiteit"
         },
         "3kd6p42hustow": {
@@ -7004,6 +7014,12 @@
             ],
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} filter}} * {{{$p0} filters}}"
+        },
+        "3njg646gzvray": {
+            "source": "tags",
+            "context": "label",
+            "locations": ["src/inspector/list.browser.scenario.tsx"],
+            "translation": "tags"
         },
         "3nov4o6dgh1do": {
             "source": "Open row menu",
@@ -9403,7 +9419,7 @@
         "qhhm076xk385": {
             "source": "Show less",
             "context": "action",
-            "locations": ["src/facet/facet.tsx"],
+            "locations": ["src/activity/revision.tsx", "src/facet/facet.tsx"],
             "translation": "Minder tonen"
         },
         "qimmhspbdnaq": {

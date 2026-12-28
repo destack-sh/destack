@@ -13,7 +13,7 @@ import {
     type ObjectType,
 } from "@destack/object";
 import { comment } from "@destack/object";
-import { canonicalize, present } from "@destack/schema";
+import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { icon, size, space } from "@destack/theme/tokens.stylex";
@@ -40,7 +40,7 @@ import {
     useObjects,
     useQuery,
     useDocument,
-    useEmptyPanel,
+    useLocation,
     useSelection,
 } from "@destack/view";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
@@ -92,6 +92,7 @@ import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTypeLink } from "../object-type/index.ts";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
+import { useFrame } from "../frame/context.ts";
 import { InspectorList } from "./list.tsx";
 import { contentMarker } from "../card/marker.stylex.ts";
 
@@ -150,8 +151,7 @@ export function InspectorHeader(properties: {
     /** The objects. */
     readonly objects: readonly ObjectReference[];
 }): JSX.Element {
-    // show the selected objects
-    useEmptyPanel(() => false);
+    // read the objects
     const locale = useLocale();
     const found = useObjects(() => properties.objects);
 
@@ -373,13 +373,15 @@ export function InspectorSections(properties: {
     );
 }
 
-/** Render an inspector of the selection, else of the page's list or object. */
+/** Render an inspector of the selection, else of the page's object or list. */
 export function InspectorPanel(properties: {
     /** The content for the objects of each type, by default all their sections. */
     readonly children?: (
         objects: Accessor<readonly ObjectReference[]>,
         type: ObjectTypeReference,
     ) => JSX.Element;
+    /** The content on a page without an object and a list, by default a line. */
+    readonly fallback?: JSX.Element;
 }): JSX.Element {
     // read the selection, else the page's object
     const selection = useSelection();
@@ -390,20 +392,26 @@ export function InspectorPanel(properties: {
         return selection.items().length > 0 || object === null ? selection.items() : [object];
     };
 
-    // load anew for other objects
-    const shown = createMemo(() => canonicalize(objects()));
-
     // group the objects by type, each type where its first object stands
     const groups = () => [
         ...Map.groupBy(objects(), (each) => ObjectTypeReference.key(each)).values(),
     ];
 
     return (
-        <AsyncBoundary on={shown()} delay={LOADING_DELAY}>
+        <AsyncBoundary>
             <Show
                 when={objects().length > 0}
                 fallback={
-                    <Show when={document().list !== null} fallback={<InspectorEmpty />}>
+                    <Show
+                        when={document().list !== null}
+                        fallback={
+                            <InspectorPage>
+                                {contentOr({ children: properties.fallback }, () => (
+                                    <InspectorEmpty />
+                                ))}
+                            </InspectorPage>
+                        }
+                    >
                         <InspectorList />
                     </Show>
                 }
@@ -437,10 +445,21 @@ export function InspectorPanel(properties: {
     );
 }
 
+/** Render the inspector of a page, once the page needs no object or list. */
+function InspectorPage(properties: { readonly children: JSX.Element }): JSX.Element {
+    const [location] = useLocation(useFrame());
+    const isPending = () => {
+        const { route } = location();
+
+        return route.collection !== null || route.types.length > 0;
+    };
+
+    return <Show when={!isPending()}>{properties.children}</Show>;
+}
+
 /** Render an inspector without a selection. */
 export function InspectorEmpty(): JSX.Element {
     const locale = useLocale();
-    useEmptyPanel(() => true);
 
     return (
         <Empty status="complete">
@@ -639,7 +658,7 @@ function InspectorLinksOf(properties: { readonly object: LookupObject }): JSX.El
 }
 
 /** Render an object as a row of its icon and title, linking its page, nothing unread. */
-function InspectorItem(properties: { readonly reference: ObjectReference }): JSX.Element {
+export function InspectorItem(properties: { readonly reference: ObjectReference }): JSX.Element {
     // read how the object shows, and where it opens
     const appearance = useObjectAppearance(() => properties.reference);
     const navigation = useContext(ObjectNavigationContext);

@@ -105,7 +105,7 @@ const HEADER = {
 /** The box that selects a chore. */
 const SWEEP = { role: "checkbox", name: "Sweep" } as const;
 
-/** Open the folded inspector for a selection. */
+/** Leave the inspector as the person has it while a chore is selected and not. */
 export const inspectorPanelFold = defineScenario({
     of: chores,
     interaction: viewInteraction,
@@ -114,21 +114,17 @@ export const inspectorPanelFold = defineScenario({
     render: () => <ViewContent view={chores} />,
     when: [
         { call: "chore.create", as: "owner", input: { title: "Sweep" } },
-        { pointerMove: { text: "Sweep" }, then: [{ count: FOLDED, is: 1 }] },
+        { pointerMove: { text: "Sweep" }, then: [{ count: FOLDED, is: 0 }] },
         { click: SWEEP, then: [{ count: FOLDED, is: 0 }] },
         { click: SWEEP, then: [{ count: FOLDED, is: 0 }] },
-    ],
-});
-
-/** Open the empty inspector by its button, and fold it again. */
-export const inspectorPanelOpen = defineScenario({
-    of: chores,
-    interaction: viewInteraction,
-    name: "open",
-    layout: "fullscreen",
-    render: () => <ViewContent view={chores} />,
-    when: [
-        { call: "chore.create", as: "owner", input: { title: "Sweep" } },
+        {
+            press: "ControlOrMeta+Alt+b",
+            then: [
+                { count: FOLDED, is: 1 },
+                { count: TOGGLE, is: 1 },
+            ],
+        },
+        { click: SWEEP, then: [{ count: FOLDED, is: 1 }] },
         { click: TOGGLE, then: [{ count: FOLDED, is: 0 }] },
         { press: "ControlOrMeta+Alt+b", then: [{ count: FOLDED, is: 1 }] },
     ],

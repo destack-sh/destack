@@ -1,3 +1,4 @@
+import type { JsonCondition } from "@destack/db";
 import type { IconName } from "@destack/icon";
 import { t } from "@destack/locale";
 import {
@@ -35,6 +36,7 @@ import {
     ObjectPropertiesHeader,
     ObjectPropertiesTitle,
 } from "../object-properties/index.ts";
+import { ObjectTag, type ObjectTagRow } from "../object-tags/index.ts";
 import { contentOr } from "../render/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import { row } from "./marker.stylex.ts";
@@ -349,38 +351,68 @@ export function FacetValue(properties: {
     );
 }
 
-/** Render a quick filter with how many objects it finds, which a click adds to the filter. */
+/** Render a condition with how many objects it finds, which a click adds to the filter. */
 export function FacetQuickFilter(properties: {
-    /** The quick filter. */
-    readonly filter: QuickFilter;
+    /** The condition. */
+    readonly where: JsonCondition;
     /** How many objects it finds. */
     readonly count: number;
     /** How many objects there are without it. */
     readonly total: number;
+    /** The count that fills the bar, by default the total. */
+    readonly most?: number | undefined;
+    /** What it is called, as an icon and a label. */
+    readonly children: JSX.Element;
 }): JSX.Element {
     // read whether the filter has it
     const filter = useObjectFilter();
-    const locale = useLocale();
-    const isIncluded = () => filter.has(properties.filter.where);
+    const isIncluded = () => filter.has(properties.where);
 
     return (
         <FacetItem
             count={properties.count}
-            most={properties.total}
+            most={properties.most ?? properties.total}
             total={properties.total}
             choice={isIncluded() ? "included" : undefined}
         >
-            <FacetButton onClick={() => filter.toggle(properties.filter.where)}>
-                <ItemMedia xstyle={styles.icon}>
-                    <Icon icon={properties.filter.icon} />
-                </ItemMedia>
-                <ItemContent xstyle={[styles.label, isIncluded() && styles.included]}>
-                    {locale().render(properties.filter.title)}
-                </ItemContent>
+            <FacetButton onClick={() => filter.toggle(properties.where)}>
+                {properties.children}
                 <FacetBar />
                 <FacetCount />
             </FacetButton>
         </FacetItem>
+    );
+}
+
+/** Render the icon and the title of a type's quick filter. */
+export function FacetQuickLabel(properties: {
+    /** The quick filter. */
+    readonly filter: QuickFilter;
+}): JSX.Element {
+    const locale = useLocale();
+    const state = useFacetItem();
+
+    return (
+        <>
+            <ItemMedia xstyle={styles.icon}>
+                <Icon icon={properties.filter.icon} />
+            </ItemMedia>
+            <ItemContent xstyle={[styles.label, state.choice === "included" && styles.included]}>
+                {locale().render(properties.filter.title)}
+            </ItemContent>
+        </>
+    );
+}
+
+/** Render the pill of a tag, its count beside it. */
+export function FacetTag(properties: {
+    /** The tag. */
+    readonly tag: ObjectTagRow;
+}): JSX.Element {
+    return (
+        <ItemContent xstyle={styles.label}>
+            <ObjectTag tag={properties.tag} />
+        </ItemContent>
     );
 }
 

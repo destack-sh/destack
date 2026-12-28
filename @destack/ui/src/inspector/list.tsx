@@ -1,9 +1,16 @@
 import type { JsonCondition } from "@destack/db";
 import { BoundaryFailure } from "../boundary/index.ts";
-import type { Layout, ObjectType, QueryPhase, QuickFilter } from "@destack/object";
-import { isSameList, present } from "@destack/schema";
+import {
+    type Layout,
+    type ObjectType,
+    type QueryPhase,
+    revision,
+    tag,
+    tagging,
+} from "@destack/object";
+import { isSameList, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import {
     Boundary,
     type Accessor,
@@ -17,7 +24,7 @@ import {
     type LocationList,
     Show,
     useClient,
-    useEmptyPanel,
+    useLocale,
     useContext,
     useLocationState,
     useLocation,
@@ -26,14 +33,21 @@ import {
     useRelations,
     useView,
 } from "@destack/view";
-import { Facet, FacetQuickFilter } from "../facet/index.ts";
+import { Facet, FacetQuickFilter, FacetQuickLabel, FacetTag } from "../facet/index.ts";
 import { useFrame } from "../frame/context.ts";
-import { CollectionBuilder } from "../collection/index.ts";
 import { contentOr } from "../render/index.ts";
 import { ItemGroup } from "../item/index.ts";
 import { ObjectFilter, useObjectFilter } from "../object-filter/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
-import { Inspector, InspectorEmpty } from "./inspector.tsx";
+import {
+    ObjectFieldLabel,
+    ObjectProperties,
+    ObjectPropertiesTitle,
+} from "../object-properties/index.ts";
+import type { ObjectTagRow } from "../object-tags/index.ts";
+import { RevisionList } from "../activity/index.ts";
+import { SectionEmpty } from "../section/index.ts";
+import { Inspector } from "./inspector.tsx";
 
 /** The styles of a list's inspector. */
 const styles = style.create({
@@ -43,13 +57,17 @@ const styles = style.create({
     },
 });
 
-/** A quick filter or a facet of a list's inspector. */
-interface InspectorListPart {
-    /** Whether it shows. */
-    readonly isShown: Accessor<boolean>;
-    /** Whether it opens the inspector: a facet with values, or a quick filter the person picked. */
-    readonly isOpening: Accessor<boolean>;
-}
+/** The field of who created an object. */
+const AUTHOR = "createdBy";
+
+/** The most tags, as many as a facet shows before the person asks for all. */
+const FEW_TAGS = 6;
+
+/** The most objects whose changes show, as many as fit below the facets. */
+const FEW_CHANGED = 10;
+
+/** The most revisions read, two for each object. */
+const FEW_REVISIONS = 20;
 
 /** The list a page shows, which its inspector's parts share. */
 export class InspectorListState {
@@ -65,8 +83,6 @@ export class InspectorListState {
     readonly phase: Accessor<QueryPhase | undefined>;
     /** How many objects the filter leaves. */
     readonly count: Accessor<number>;
-    /** The parts. */
-    readonly #parts = new CollectionBuilder<InspectorListPart>();
 
     /** Follow the list of a type in the page around. */
     constructor(object: ObjectType, list: Accessor<LocationList>) {
@@ -94,21 +110,6 @@ export class InspectorListState {
             });
         });
         this.count = createDeferred(() => totals().count());
-    }
-
-    /** Add a part until its component unmounts. */
-    add(part: InspectorListPart): void {
-        this.#parts.add(part);
-    }
-
-    /** Report whether no part shows. */
-    isEmpty(): boolean {
-        return this.#parts.items().every(({ isShown }) => !isShown());
-    }
-
-    /** Report whether a part opens the inspector. */
-    isOpening(): boolean {
-        return this.#parts.items().some(({ isOpening }) => isOpening());
     }
 
     /** Read the part of a query that finds the list's objects under some conditions. */
@@ -168,9 +169,25 @@ export function InspectorList(properties: {
                                 >
                                     {contentOr(properties, () => (
                                         <Inspector>
+                                            <InspectorListEmpty />
                                             <InspectorListQuickFilters />
                                             <InspectorListFacets />
-                                            <InspectorListEmpty />
+                                            <Show when={object.attaches(tagging)}>
+                                                <Boundary
+                                                    ungranted="ask"
+                                                    fallback={BoundaryFailure}
+                                                >
+                                                    <ListTags />
+                                                </Boundary>
+                                            </Show>
+                                            <Show when={object.attaches(revision)}>
+                                                <Boundary
+                                                    ungranted="ask"
+                                                    fallback={BoundaryFailure}
+                                                >
+                                                    <ListActivity />
+                                                </Boundary>
+                                            </Show>
                                         </Inspector>
                                     ))}
                                 </InspectorListRoot>
@@ -210,24 +227,21 @@ function InspectorListRoot(properties: {
     );
 }
 
-/** Render an inspector without a selection, filter or facet. */
+/** Render the line of a list without any object. */
 export function InspectorListEmpty(): JSX.Element {
+    // read whether it has none without a filter
+    const locale = useLocale();
+    const state = useInspectorList();
+    const isEmpty = () => state.count() === 0 && Object.keys(state.list().filter).length === 0;
+
     return (
         <Boundary ungranted="ask" fallback={() => null}>
-            <InspectorListNone />
+            <Show when={isEmpty()}>
+                <SectionEmpty status="complete">
+                    {locale().render(state.object.empty("none"))}
+                </SectionEmpty>
+            </Show>
         </Boundary>
-    );
-}
-
-/** Render the words of an empty list, telling the shell whether a part opens the inspector. */
-function InspectorListNone(): JSX.Element {
-    const state = useInspectorList();
-    useEmptyPanel(() => !state.isOpening());
-
-    return (
-        <Show when={state.isEmpty()}>
-            <InspectorEmpty />
-        </Show>
     );
 }
 
@@ -240,7 +254,9 @@ export function InspectorListQuickFilters(): JSX.Element {
             <For each={object.quickFilters()}>
                 {(quick) => (
                     <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                        <InspectorListQuickFilter filter={quick} />
+                        <InspectorListQuickFilter where={quick.where}>
+                            <FacetQuickLabel filter={quick} />
+                        </InspectorListQuickFilter>
                     </Boundary>
                 )}
             </For>
@@ -250,20 +266,24 @@ export function InspectorListQuickFilters(): JSX.Element {
 
 /** Render a quick filter that finds some of the list's objects, or that the filter has. */
 function InspectorListQuickFilter(properties: {
-    /** The quick filter. */
-    readonly filter: QuickFilter;
+    /** The condition of the quick filter. */
+    readonly where: JsonCondition;
+    /** The count that fills its bar, by default the list's. */
+    readonly most?: number | undefined;
+    /** What it is called. */
+    readonly children: JSX.Element;
 }): JSX.Element {
     // count the objects with it where the list's filter lacks it, else without it
     const state = useInspectorList();
     const client = useClient({ object: state.object });
     const filter = useObjectFilter();
-    const isPicked = () => filter.has(properties.filter.where);
+    const isPicked = () => filter.has(properties.where);
     const other = useQuery(() =>
         client.object.aggregate({
             layout: state.layout(),
             ...state.where(
-                filter.beside(properties.filter.where),
-                ...(isPicked() ? [] : [properties.filter.where]),
+                filter.beside(properties.where),
+                ...(isPicked() ? [] : [properties.where]),
             ),
             values: { count: { function: "count" } },
         }),
@@ -274,11 +294,17 @@ function InspectorListQuickFilter(properties: {
 
     // leave out one that finds nothing or everything, unless the filter has it
     const isShown = () => isPicked() || (found() > 0 && found() < all());
-    state.add({ isShown, isOpening: isPicked });
 
     return (
         <Show when={isShown()}>
-            <FacetQuickFilter filter={properties.filter} count={found()} total={all()} />
+            <FacetQuickFilter
+                where={properties.where}
+                count={found()}
+                total={all()}
+                most={properties.most}
+            >
+                {properties.children}
+            </FacetQuickFilter>
         </Show>
     );
 }
@@ -300,12 +326,13 @@ export function InspectorListFacets(): JSX.Element {
             .map((each) => each.name)
             .toSorted((one, other) => rank(one) - rank(other));
 
-    // count by the layout's facets, else by those fields, without the ones every object shares
+    // count by the layout's facets, else by those fields, then the author, without the ones every object shares
     const counted = createMemo(
         () =>
-            (state.layout().facets ?? groupings()).filter(
-                (name) => !Object.hasOwn(state.list().within, name),
-            ),
+            [
+                ...(state.layout().facets ?? groupings()),
+                ...(object.field(AUTHOR) === undefined ? [] : [AUTHOR]),
+            ].filter((name) => !Object.hasOwn(state.list().within, name)),
         { equals: isSameList },
     );
 
@@ -339,11 +366,113 @@ function InspectorListFacet(properties: {
 
     // leave out a field whose value all the objects share
     const isShown = () => facet().values.length > 1;
-    state.add({ isShown, isOpening: isShown });
 
     return (
         <Show when={isShown()}>
             <Facet facet={facet()} />
         </Show>
     );
+}
+
+/** A tag of a list's objects with how many have it. */
+export interface InspectorListTag {
+    /** The tag. */
+    readonly tag: ObjectTagRow;
+    /** How many objects have it. */
+    readonly count: number;
+}
+
+/** Render tags as filters of the list, nothing without any. */
+export function InspectorListTags(properties: {
+    /** The tags, the most common first. */
+    readonly tags: readonly InspectorListTag[];
+}): JSX.Element {
+    const state = useInspectorList();
+
+    return (
+        <Show when={properties.tags.length > 0}>
+            <ObjectProperties>
+                <ObjectPropertiesTitle>
+                    <ObjectFieldLabel object={state.object} name={tagging.plural} />
+                </ObjectPropertiesTitle>
+                <ItemGroup>
+                    <For each={properties.tags} keyed={(each) => each.tag.id}>
+                        {(each) => (
+                            <InspectorListQuickFilter
+                                most={properties.tags[0]?.count}
+                                where={{ [tagging.plural]: { tag: { id: each().tag.id } } }}
+                            >
+                                <FacetTag tag={each().tag} />
+                            </InspectorListQuickFilter>
+                        )}
+                    </For>
+                </ItemGroup>
+            </ObjectProperties>
+        </Show>
+    );
+}
+
+/** Read the most common tags of the list's type. */
+function ListTags(): JSX.Element {
+    // count the type's taggings by tag
+    const { object } = useInspectorList();
+    const { packageId, type } = object.typeReference;
+    const client = useClient({ tagging, tag });
+    const counted = useQuery(() =>
+        client.tagging.aggregate({
+            where: { parent: { packageId, type } },
+            groupBy: ["tag"],
+            values: { count: { function: "count" } },
+        }),
+    );
+
+    // read the most common
+    const common = createMemo(() =>
+        counted()
+            .map(({ group, values }) => ({
+                id: tag.identifier(ObjectReference.parse(group.tag).id),
+                count: values["count"],
+            }))
+            .toSorted((one, other) => other.count - one.count)
+            .slice(0, FEW_TAGS),
+    );
+    const ids = createMemo(() => common().map(({ id }) => id), { equals: isSameList });
+    const rows = useQuery(() => client.tag.findMany({ where: { id: { in: [...ids()] } } }));
+    const tags = () =>
+        common().flatMap(({ id, count }) => {
+            const row = rows().find((each) => each.id === id);
+
+            return row === undefined ? [] : [{ tag: row, count }];
+        });
+
+    return <InspectorListTags tags={tags()} />;
+}
+
+/** Read the last revisions of the list's objects. */
+function ListActivity(): JSX.Element {
+    // find the objects changed last, the same while their order stays
+    const state = useInspectorList();
+    const client = useClient({ object: state.object, revision });
+    const changed = useQuery(() =>
+        client.object.findMany({
+            layout: state.layout(),
+            ...state.where(state.list().filter),
+            orderBy: { updatedAt: "desc" },
+            limit: FEW_CHANGED,
+        }),
+    );
+    const ids = createMemo(() => changed().map(({ id }) => schema.string().parse(id)), {
+        equals: isSameList,
+    });
+
+    // read their revisions
+    const revisions = useQuery(() =>
+        client.revision.findMany({
+            where: { parent: { id: { in: [...ids()] } } },
+            orderBy: { endedAt: "desc" },
+            limit: FEW_REVISIONS,
+        }),
+    );
+
+    return <RevisionList rows={revisions()} hasMore={revisions().length === FEW_REVISIONS} />;
 }
