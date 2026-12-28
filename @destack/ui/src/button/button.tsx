@@ -170,8 +170,7 @@ const styles = style.create({
         // dim it while disabled as every control does, but not while its action runs
         opacity: {
             default: null,
-            ":is(:disabled, [aria-disabled=true])": 0.5,
-            ":is([aria-busy=true])": 1,
+            ":is(:disabled, [aria-disabled=true]):not([aria-busy=true])": 0.5,
         },
     },
     label: {

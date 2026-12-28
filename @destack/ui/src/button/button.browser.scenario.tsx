@@ -11,8 +11,9 @@ export const buttonLoading = defineScenario({
     when: [
         {
             set: { loading: true },
-            // switch the label to the spinner after the loading delay
+            // switch the label to the spinner after the loading delay, in full color
             then: [
+                { style: "opacity", of: { css: "[data-slot=button]" }, is: "1" },
                 {
                     style: "animation-delay",
                     of: { css: "[data-slot=button] > span:first-child" },
