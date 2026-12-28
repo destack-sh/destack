@@ -288,6 +288,33 @@ export const misplacedTasksPackage = definePackage(
     { package: tasks },
 );
 
+/** The tasks package asking each user to change its own settings, as every built view asks. */
+export const configuredTasksPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [task],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: {
+                    user: {
+                        space: "*",
+                        home: [
+                            {
+                                permission: setting.permission("write"),
+                                where: { installation: { placeholder: "installation" } },
+                            },
+                        ],
+                    },
+                },
+            },
+        ],
+    },
+    { package: tasks },
+);
+
 /** The tasks package asking each user for every permission they have in the space. */
 export const delegatedTasksPackage = definePackage(
     {

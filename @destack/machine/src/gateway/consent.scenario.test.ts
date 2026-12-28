@@ -50,7 +50,7 @@ import { Scope } from "@destack/sync";
 import installationPackage from "@destack/installation/package";
 import { TaskGroup } from "@destack/environment";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
-import { ViewAddress } from "@destack/view/declare";
+import { MOUNT_ELEMENT, ViewAddress } from "@destack/view/declare";
 import { OWNER_EMAIL } from "../computer/test/index.ts";
 import { OriginCookie } from "./cookie.ts";
 import { LINK_COOKIE } from "./origin.ts";
@@ -58,6 +58,7 @@ import {
     MEMBER_EMAIL,
     task,
     misplacedTasksPackage,
+    configuredTasksPackage,
     Identified,
     Titled,
     notesBuild,
@@ -558,6 +559,37 @@ test("manage an organization's space from its Home", async () => {
         admin: manager,
         member: { ...reader, rename: "PERMISSION_DENIED", delete: "PERMISSION_DENIED" },
         guest: { ...reader, rename: "OBJECT_NOT_FOUND", delete: "OBJECT_NOT_FOUND" },
+    });
+});
+
+test("open Home at an app that its guest has not consented to", async () => {
+    // install a trusted app that asks each person to change its settings in a shared space
+    const opened = await openShared(await openHome());
+    const { computer, spaceId } = opened;
+    const build = await tasksBuild(computer.environment.crypto, configuredTasksPackage);
+    const { id } = await install(opened, build, "tasks");
+    const { installation } = await computer.installations(opened.login, spaceId);
+    await installation.update({ scope: spaceId, id, trust: "trusted" });
+
+    // open the app at the space's address as the guest
+    const guest = await computer.world.universe.signIn(MEMBER_EMAIL);
+    const home = await TestHome.signIn(opened, guest);
+    const document = await home.fetch("/tasks/board", { headers: DOCUMENT });
+    const page = await document.text();
+
+    // expect Home's page without the app in it, which the app's frame asks for
+    expect({
+        status: document.status,
+        mounts: page.split(`id="${MOUNT_ELEMENT}">`).length - 1,
+        exchange: await refusal(home.exchange("tasks", "/board")),
+    }).toEqual({
+        status: 200,
+        mounts: 0,
+        exchange: [
+            "FORBIDDEN",
+            "VIEW_GRANT_DENIED",
+            "view of 'tasks' is forbidden: its person has not granted it",
+        ],
     });
 });
 

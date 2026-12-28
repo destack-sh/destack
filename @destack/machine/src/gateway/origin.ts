@@ -841,11 +841,11 @@ export class Origin {
                 page.linkSecrets,
             );
         } catch (error: unknown) {
-            // skip embedding when access is refused, rethrowing unexpected internal failures
-            const { code } = Failure.of(error);
-            if (code === "UNAUTHORIZED" || code === "FORBIDDEN" || code === "NOT_FOUND") {
+            // leave a refusal, such as a consent to ask for, to the frame's own sign-in
+            if (Failure.isRefusal(error)) {
                 return undefined;
             }
+
             throw error;
         }
         const [session, head] = await Promise.all([
