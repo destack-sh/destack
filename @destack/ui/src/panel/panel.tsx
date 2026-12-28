@@ -138,7 +138,6 @@ const styles = style.create({
     menu: {
         display: "flex",
         flexDirection: "column",
-        gap: stroke.border,
     },
     menuItem: { position: "relative" },
     // lay out a row's icon and words, the icon at the theme's size
@@ -228,7 +227,6 @@ const styles = style.create({
     // start the children's icons under the parent's title, their fill as wide as the parent's
     menuNest: {
         [nest.inset]: `calc(${icon.base} + ${space.rowGap})`,
-        paddingBlockStart: stroke.border,
     },
 });
 

@@ -43,11 +43,9 @@ const TreeParentContext = createContext<string | null>(null);
 
 /** The styles of a tree and its items. */
 const styles = style.create({
-    // part the rows by a line's width, as a panel's menu parts its rows
     tree: {
         display: "flex",
         flexDirection: "column",
-        gap: stroke.border,
         outlineStyle: "none",
     },
     item: {
