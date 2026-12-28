@@ -525,12 +525,13 @@ test("refuse copied values", async () => {
 });
 
 test("refuse reveals until allowed", async () => {
-    // store a secret as the owner, and read it on a sign-in without a fresh second factor, then stepped up
+    // store a secret as the owner, and read it stepped up and on a sign-in without the second factor
     const fixture = await TestVault.open();
     const { key } = await fixture.createSecret(fixture.owner);
     const metadata = await fixture.owner.client(vaultPackage).secret.get(key);
-    const unelevated = await refusal(fixture.owner.client(vaultPackage).secret.access(key));
     const owner = (await fixture.elevated()).client(vaultPackage);
+    await fixture.space.simulation.run(fixture.clock.now() + Duration.milliseconds({ minutes: 2 }));
+    const unelevated = await refusal(fixture.owner.client(vaultPackage).secret.access(key));
     const revealed = await owner.secret.access(key);
 
     // read as a member who may see the secret but not its value, then a missing version before and after reading is allowed
