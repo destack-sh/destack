@@ -186,6 +186,8 @@ export class PaneGroupState {
     readonly manager: DragManager;
     /** The drags of its tabs and panes, and where they land. */
     readonly drag: PaneDrag;
+    /** Read the layout: the owner's, or the one asked of it until the owner's write settles. */
+    readonly layout: Accessor<PaneLayout>;
     /** Read the panes' places, in the order they are read. */
     readonly placements: Accessor<readonly PanePlacement[]>;
     /** Read the lines between panes. */
@@ -208,8 +210,6 @@ export class PaneGroupState {
     readonly #setInsets: (
         change: (insets: ReadonlyMap<string, PaneInset>) => ReadonlyMap<string, PaneInset>,
     ) => void;
-    /** The last request, shown until the owner's write settles. */
-    readonly #request: Accessor<PaneRequest | undefined>;
     /** Replace the last request. */
     readonly #setRequest: (request: PaneRequest | undefined) => void;
     /** The last request, at once for the next one, as signals show writes after a flush. */
@@ -226,8 +226,8 @@ export class PaneGroupState {
         const [request, setRequest] = createSignal<PaneRequest | undefined>(undefined, {
             ownedWrite: true,
         });
-        this.#request = request;
         this.#setRequest = (each) => void setRequest(each);
+        this.layout = createMemo(() => request()?.next ?? options.layout);
 
         // show one pane where they do not fit, none before they are laid out
         const [size, setSize] = createSignal<PaneSize | undefined>(undefined, {
@@ -310,11 +310,6 @@ export class PaneGroupState {
         windowSize: Accessor<WindowSize>,
     ): ((element: Element) => void)[] {
         return handlePanes(this, locale, windowSize);
-    }
-
-    /** Read the layout: the owner's, or the one asked of it until the owner's write settles. */
-    layout(): PaneLayout {
-        return this.#request()?.next ?? this.options.layout;
     }
 
     /** Report whether a person changes nothing here, as nothing handles a change. */
