@@ -85,7 +85,7 @@ import { InstallationError, type InstallationReason } from "../error/index.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
 import { Database } from "./database.ts";
 import { MAIN_DATABASE } from "../declare/definition.ts";
-import { argument, Message, plural, t } from "@destack/locale";
+import { argument, Catalog, LocaleTag, Message, plural, t } from "@destack/locale";
 import { CatalogIconName, type IconName } from "@destack/icon";
 import { Hue } from "@destack/style";
 
@@ -440,6 +440,8 @@ export const installation = defineObject(
             routes: field.json(schema.array(ViewRoute)).default([]),
             /** The main view's actions that run without a selection, offered in its app's menu. */
             actions: field.json(schema.array(DeclarationReference)).default([]),
+            /** The languages the installed build has catalogs of. */
+            locales: field.json(schema.array(LocaleTag)).default([]),
         },
         attachments: [grantRequest.attach({ by: "control" })],
         identify: InstallationId.identify,
@@ -535,6 +537,7 @@ export const installation = defineObject(
                     "view",
                     "panels",
                     "routes",
+                    "locales",
                     "revision",
                     "trust",
                 ],
@@ -770,16 +773,19 @@ export interface InstallationPresentation {
     readonly routes: readonly ViewRoute[];
     /** The actions of the main view that run without a selection. */
     readonly actions: readonly DeclarationReference[];
+    /** The languages the build has catalogs of. */
+    readonly locales: readonly LocaleTag[];
 }
 
 /** How an installation's package presents itself. */
 export const InstallationPresentation = {
-    /** Present a package by its description and its views, by name. */
+    /** Present a package by its description, its views by name and its languages. */
     from(
         description: Pick<PackageDescription, "title" | "icon" | "color">,
         views: Readonly<
             Record<string, Pick<ViewDescription, "categories" | "panels" | "routes" | "actions">>
         >,
+        locales: readonly LocaleTag[] = [],
     ): InstallationPresentation {
         // take its main view, and that view's panels, routes and actions, none for a service
         const { title, icon, color } = description;
@@ -794,6 +800,7 @@ export const InstallationPresentation = {
             panels: main?.panels ?? [],
             routes: main?.routes ?? [],
             actions: main?.actions ?? [],
+            locales,
         };
     },
 
@@ -801,10 +808,24 @@ export const InstallationPresentation = {
     async of(build: BuildReader): Promise<InstallationPresentation | null> {
         // read the package's own declaration, absent from some platform service builds
         const declared = await PackageDescription.of(build);
+        if (declared === undefined) {
+            return null;
+        }
 
-        return declared === undefined
-            ? null
-            : InstallationPresentation.from(declared, ViewDescription.list(build.manifest));
+        // read the languages of its own catalogs
+        const locales = (await build.files()).flatMap((file) => {
+            const catalog = Catalog.at(file.path);
+
+            return catalog === undefined || catalog.dependency !== undefined
+                ? []
+                : [catalog.locale];
+        });
+
+        return InstallationPresentation.from(
+            declared,
+            ViewDescription.list(build.manifest),
+            locales,
+        );
     },
 };
 
