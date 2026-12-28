@@ -167,11 +167,6 @@
             "locations": ["src/object/deployment.ts", "src/object/installation.ts"],
             "translation": "statut"
         },
-        "1ydegyp06b66q": {
-            "source": "The app opens in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "L'app s'ouvre dans un instant."
-        },
         "1z7nkampdhvyw": {
             "source": "current",
             "context": "label",
@@ -429,6 +424,11 @@
             "context": "label",
             "locations": ["src/object/deployment.ts"],
             "translation": "charge de travail"
+        },
+        "3jcjx92raklft": {
+            "source": "The app is starting.",
+            "locations": ["src/error/error.ts"],
+            "translation": "L’app démarre."
         },
         "3likbb8dq1bo2": {
             "source": [

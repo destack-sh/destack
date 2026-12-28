@@ -109,7 +109,7 @@ export const InstallationError = defineErrorFamily({
         BUILD_UNAVAILABLE: {},
         CAPTURE_UNAVAILABLE: {},
         FOLLOW_UNAVAILABLE: {},
-        INSTALLATION_UNAVAILABLE: { description: t`The app opens in a moment.` },
+        INSTALLATION_UNAVAILABLE: { description: t`The app is starting.` },
         INSTANCE_UNAVAILABLE: {},
         RELEASE_UNAVAILABLE: { description: t`The app has no release yet.` },
         RESOURCE_UNAVAILABLE: {},
