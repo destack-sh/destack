@@ -5,10 +5,28 @@ import { Recording } from "@destack/test/scenario";
 import { TelemetryScope } from "@destack/telemetry";
 import { TestDatabase } from "@destack/db/test";
 import type { FamilyError } from "@destack/error";
-import { defineTable, eq, Table, text, integer, defineDatabase, asc, type Row } from "@destack/db";
+import {
+    defineTable,
+    eq,
+    Table,
+    TABLE,
+    text,
+    integer,
+    defineDatabase,
+    asc,
+    Key,
+    type Row,
+} from "@destack/db";
 import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
-import { type ObjectReference, replica, replicaPosition, Scope, Subject } from "@destack/sync";
+import {
+    type ObjectReference,
+    replica,
+    replicaKey,
+    replicaPosition,
+    Scope,
+    Subject,
+} from "@destack/sync";
 import {
     AccessError,
     type AccessExpression,
@@ -1816,11 +1834,42 @@ databaseTest("remove a space's delegated grants when the space goes", async ({ f
         );
     await grant("space-gone");
     await grant("space-remaining");
+    const [gone] = await database
+        .select()
+        .from(accessGrant)
+        .where(eq(accessGrant.delegateScope, "space-gone"));
 
-    // remove the first space
-    await database.commit((transaction) =>
-        authorizer.cascade(transaction, principal.space.reference(Scope.universe.id, "space-gone")),
+    // keep the grant while it is the row of a replica, which only its home ends
+    const row = present(gone, "the grant to the first space's installation");
+    const copy = {
+        name: "durable",
+        scope: Scope.universe.id,
+        table: accessGrant[TABLE].sqlName,
+        key: Key.name(accessGrant, row),
+        concealed: [],
+    };
+    const cascade = () =>
+        database.commit((transaction) =>
+            authorizer.cascade(
+                transaction,
+                principal.space.reference(Scope.universe.id, "space-gone"),
+            ),
+        );
+    await database.transaction((transaction) =>
+        transaction.insert(replicaKey).values(copy).execute(),
     );
+    await cascade();
+    const kept = await database
+        .select({ delegateScope: accessGrant.delegateScope })
+        .from(accessGrant)
+        .orderBy(asc(accessGrant.delegateScope));
+    expect(kept).toEqual([{ delegateScope: "space-gone" }, { delegateScope: "space-remaining" }]);
+
+    // remove the first space at the home of the grants
+    await database.transaction((transaction) =>
+        transaction.delete(replicaKey).where(eq(replicaKey.key, copy.key)).execute(),
+    );
+    await cascade();
 
     // leave only the grant to the remaining space's installation
     const remaining = await database

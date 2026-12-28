@@ -1501,7 +1501,11 @@ export class Authorizer {
             .map((relationship) => relationship.subject);
     }
 
-    /** Delete the rows whose cascading relation has a deleted subject, as ON DELETE CASCADE. */
+    /**
+     * Delete the rows whose cascading relation has a deleted subject, as ON DELETE CASCADE.
+     *
+     * A row of a replica stays, as only its home ends it.
+     */
     cascade(transaction: Transaction, subject: Subject): Promise<void> {
         return this.scope(transaction.database).span("destack.access.cascade", {}, () =>
             this.#cascade(transaction, subject),
@@ -1518,7 +1522,8 @@ export class Authorizer {
                 ["subjectPackageId", "subjectType", "subjectScope", "subjectId"],
                 [[subject.packageId, subject.type, subject.scope, subject.id]],
             );
-        const ended = named
+        const related = await ReplicaSet.local(transaction.view(), accessRelationship, named);
+        const ended = related
             .map((row) => Table.record(accessRelationship, row))
             .filter((row) => !this.isRequired(Relationship.decode(row)));
         await transaction.write(
@@ -1553,8 +1558,9 @@ export class Authorizer {
             const rows = await transaction.read(mapping.table).findMany({
                 where: { AND: compared },
             });
+            const local = await ReplicaSet.local(transaction.view(), mapping.table, rows);
             await transaction.write(
-                ...rows.map((row) => ({ table: mapping.table, before: row, after: null })),
+                ...local.map((row) => ({ table: mapping.table, before: row, after: null })),
             );
         }
     }
