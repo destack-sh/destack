@@ -177,7 +177,7 @@ An override is another value for one package, space or installation.
 | Scope      | Set by               | Example       | Overrides                                |
 | ---------- | -------------------- | ------------- | ---------------------------------------- |
 | `"user"`   | each person          | theme         | `"package"`, `"space"`, `"installation"` |
-| `"space"`  | the space's managers | approvals     | `"installation"`                         |
+| `"space"`  | the space's managers | language      | `"installation"`                         |
 | `"device"` | each person          | open at login | none                                     |
 
 ### Values

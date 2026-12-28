@@ -20,7 +20,7 @@ export const SettingGroupContent = schema.discriminatedUnion("kind", [
         /** The type the group is about: a user, a space or an account. */
         of: ObjectTypeReference,
         /** The fields' names, in order. */
-        fields: schema.array(schema.string().min(1)).min(1),
+        fields: schema.array(schema.string().min(1)),
     }),
 ]);
 /** What a group shows beside its settings: a type's objects, or fields of what it is about. */
