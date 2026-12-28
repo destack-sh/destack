@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import type { Connector, Lease, LeaseMode } from "@destack/resource";
 import { found, Uuid, zip } from "@destack/schema";
-import { type GitListing, GitReference, type GitStorage } from "../storage/index.ts";
+import { type GitListing, GitReference } from "../storage/index.ts";
 import { Git } from "./git.ts";
 import { GitError } from "../error/index.ts";
 
@@ -44,21 +44,21 @@ interface ListedReference {
 }
 
 /** The host capabilities local storage runs git and moves its directories with. */
-export type LocalGitEnvironment = Environment<"files" | "process" | "host">;
+export type GitEnvironment = Environment<"files" | "process" | "host">;
 
 /** Bare repositories in a host directory, run by the git command line. */
-export class LocalGitStorage implements GitStorage {
+export class GitStorage {
     /** The name of the provider that repositories stored here record. */
     readonly provider = LOCAL_PROVIDER;
     /** The directory with one bare repository per name. */
     readonly directory: string;
     /** The host's files and processes. */
-    readonly environment: LocalGitEnvironment;
+    readonly environment: GitEnvironment;
     /** The spans and durations of the storage's verbs. */
     readonly #scope: TelemetryScope;
 
     /** Store repositories in a directory of a host. */
-    constructor(directory: string, environment: LocalGitEnvironment) {
+    constructor(directory: string, environment: GitEnvironment) {
         // keep the storage's place and transport, instrumenting on the host's telemetry
         this.directory = directory;
         this.environment = environment;
@@ -66,16 +66,13 @@ export class LocalGitStorage implements GitStorage {
     }
 
     /** Open storages at their references below a host directory, as the local provider does. */
-    static connector(directory: string, environment: LocalGitEnvironment): Connector<GitStorage> {
+    static connector(directory: string, environment: GitEnvironment): Connector<GitStorage> {
         return {
             code: LOCAL_PROVIDER,
             connect: async (binding) =>
-                Object.assign(
-                    new LocalGitStorage(join(directory, binding.reference), environment),
-                    {
-                        [Symbol.asyncDispose]: async () => {},
-                    },
-                ),
+                Object.assign(new GitStorage(join(directory, binding.reference), environment), {
+                    [Symbol.asyncDispose]: async () => {},
+                }),
         };
     }
 
@@ -163,7 +160,7 @@ export class LocalGitStorage implements GitStorage {
             const rows = listed
                 .split("\n")
                 .filter((line) => line !== "")
-                .map((line) => LocalGitStorage.#row(line));
+                .map((line) => GitStorage.#row(line));
 
             // peel tags of tags in one batch
             const nested = rows.filter((row) => row.taggedType === "tag").map((row) => row.name);
@@ -194,7 +191,7 @@ export class LocalGitStorage implements GitStorage {
             const references: GitReference[] = rows.map((row) => ({
                 name: row.name,
                 object: row.object,
-                commit: LocalGitStorage.#commit(row, commits),
+                commit: GitStorage.#commit(row, commits),
             }));
             const head = symbolic.trim();
 
@@ -244,7 +241,7 @@ export class LocalGitStorage implements GitStorage {
                 request.body === null ? child.stdin.close() : Pipe.to(request.body, child.stdin);
             written.catch(() => child.kill());
 
-            return LocalGitStorage.#respond(child.stdout);
+            return GitStorage.#respond(child.stdout);
         });
     }
 
@@ -259,8 +256,8 @@ export class LocalGitStorage implements GitStorage {
             if (done) {
                 throw GitError.of("COMMAND_BROKEN", "git http-backend ended before its headers");
             }
-            buffered = LocalGitStorage.#concat(buffered, value);
-            end = LocalGitStorage.#find(buffered, CGI_HEADERS_END);
+            buffered = GitStorage.#concat(buffered, value);
+            end = GitStorage.#find(buffered, CGI_HEADERS_END);
         }
 
         // read the status and the headers

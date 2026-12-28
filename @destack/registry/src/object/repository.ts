@@ -172,7 +172,7 @@ export const repository = defineObject(
                 .reference(principal.machine)
                 .optional()
                 .labeled(t.context("label")`machine`),
-            /** A platform repository's storage provider, such as local or cloudflare-artifacts. */
+            /** A platform repository's storage provider, such as local. */
             provider: field
                 .string()
                 .optional()

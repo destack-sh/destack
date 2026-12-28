@@ -3,18 +3,14 @@
     "id": "package-01a1a0cf-c560-74bd-a05a-01e5dfcf9e34",
     "role": "library",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
+    "runtimes": ["browser", "bun"],
     "exports": {
         "./inspect": {
             "runtimes": ["bun"],
             "internal": true
         },
-        "./local": {
+        "./host": {
             "runtimes": ["bun"],
-            "internal": true
-        },
-        "./cloudflare": {
-            "runtimes": ["bun", "workerd"],
             "internal": true
         }
     },

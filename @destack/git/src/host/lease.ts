@@ -2,7 +2,7 @@ import type { Lease } from "@destack/resource";
 import { type GitAuthor, GitReference } from "../storage/index.ts";
 import { GitError } from "../error/index.ts";
 import { Git, type GitOptions, type GitSetting } from "./git.ts";
-import type { LocalGitEnvironment } from "./storage.ts";
+import type { GitEnvironment } from "./storage.ts";
 
 /** The commits fetched from a leased repository: one commit, without its history. */
 const FETCH_DEPTH = 1;
@@ -17,7 +17,7 @@ export const GitLease = {
         lease: Lease,
         commit: string,
         directory: string,
-        environment: LocalGitEnvironment,
+        environment: GitEnvironment,
         signal: AbortSignal,
     ): Promise<void> {
         // fetch the commit, then check it out
@@ -33,7 +33,7 @@ export const GitLease = {
         lease: Lease,
         commit: string,
         directory: string,
-        environment: LocalGitEnvironment,
+        environment: GitEnvironment,
         signal: AbortSignal,
     ): Promise<void> {
         // start a repository in the directory, or reuse the one there
@@ -54,7 +54,7 @@ export const GitLease = {
         lease: Lease,
         branch: string,
         directory: string,
-        environment: LocalGitEnvironment,
+        environment: GitEnvironment,
         signal: AbortSignal,
     ): Promise<string> {
         // check the branch's head out alone
@@ -67,7 +67,7 @@ export const GitLease = {
     async isEmpty(
         lease: Lease,
         directory: string,
-        environment: LocalGitEnvironment,
+        environment: GitEnvironment,
         signal: AbortSignal,
     ): Promise<boolean> {
         const options = GitLease.options(lease, signal);
@@ -86,7 +86,7 @@ export const GitLease = {
             readonly author: GitAuthor;
             readonly paths: readonly string[];
         },
-        environment: LocalGitEnvironment,
+        environment: GitEnvironment,
         signal: AbortSignal,
     ): Promise<string> {
         // commit the changed paths as the author
@@ -125,7 +125,7 @@ export const GitLease = {
         directory: string,
         branch: string,
         commit: string,
-        environment: LocalGitEnvironment,
+        environment: GitEnvironment,
         signal: AbortSignal,
     ): Promise<boolean> {
         // push without force, which git refuses where the branch has other commits
@@ -153,7 +153,7 @@ export const GitLease = {
         directory: string,
         reference: string,
         commit: string,
-        environment: LocalGitEnvironment,
+        environment: GitEnvironment,
         signal: AbortSignal,
     ): Promise<void> {
         await Git.run(

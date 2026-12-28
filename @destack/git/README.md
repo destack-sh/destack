@@ -1,15 +1,15 @@
 # @destack/git
 
-Declare Git storage in Destack and store its repositories locally or in Cloudflare Artifacts.
+Declare Git storage in Destack and store its repositories locally.
 
 ## Overview
 
 `@destack/git` is Git storage as a resource, served over the smart HTTP protocol of Git with short-lived leases.
-You store bare repositories in a local directory or in Cloudflare Artifacts, and lease Git clients access to them.
+You store bare repositories in a local directory, and lease Git clients access to them.
 
 1. **Repositories**: declare storage with `defineGitStorage`, then create, list and delete repositories through `GitStorage`.
 2. **Leases**: give a Git client short-lived access to a repository with a `Lease`, or check out one commit with `GitLease`.
-3. **Backends**: store repositories in a directory with `LocalGitStorage`, or in Cloudflare Artifacts with `ArtifactsStorage`.
+3. **Backends**: store repositories in a directory with `GitStorage`.
 
 For example, this is how you declare a storage, create a repository, lease it for a push, and list its branches.
 
@@ -49,23 +49,23 @@ export async function removeSite(storage: GitStorage) {
 }
 ```
 
-`GitStorage.provider` is `"local"` or `"cloudflare-artifacts"`.
+`GitStorage.provider` is `"local"`.
 
-```ts excerpt src/storage/storage.ts
-/** Storage for the repositories the platform hosts, supplied by the host like a bucket. */
-export interface GitStorage {
+```ts excerpt src/host/storage.ts
+/** Bare repositories in a host directory, run by the git command line. */
+export class GitStorage {
     /** The name of the provider that repositories stored here record. */
-    readonly provider: string;
-    /** Create an empty repository, or leave an existing one, and return its remote. */
-    readonly create: (id: string) => Promise<string>;
-    /** Delete a repository and its history, accepting one already gone. */
-    readonly delete: (id: string) => Promise<void>;
-    /** List a repository's branches and tags, and its default branch. */
-    readonly references: (id: string) => Promise<GitListing>;
-    /** Lease a Git client access to a repository for a checkout. */
-    readonly open: (id: string, mode: LeaseMode) => Promise<Lease>;
-    /** Serve a smart HTTP request below a repository, such as `/info/refs`, through a lease. */
-    readonly serve: (lease: Lease, path: string, request: Request) => Promise<Response>;
+    readonly provider = LOCAL_PROVIDER;
+    /** Create an empty bare repository with HEAD at main, or leave an existing one. */
+    create(id: string): Promise<string>;
+    /** Delete a repository's directory after moving it away in one rename. */
+    delete(id: string): Promise<void>;
+    /** List the branches, tags and checkouts with HEAD. */
+    references(id: string): Promise<GitListing>;
+    /** Lease a repository through its local path, which needs no credential and never lapses. */
+    open(id: string, mode: LeaseMode): Promise<Lease>;
+    /** Answer a smart HTTP request below a leased repository with git http-backend. */
+    serve(lease: Lease, path: string, request: Request): Promise<Response>;
 }
 ```
 
@@ -126,11 +126,10 @@ export function gitArguments(lease: Lease): string[] {
 
 `GitLease.checkout(lease, commit, directory, environment, signal)` fetches one commit without history.
 
-| Storage                                         | Lease                                                                  |
-| ----------------------------------------------- | ---------------------------------------------------------------------- |
-| `LocalGitStorage`                               | the repository's `file://` URL, without headers or expiry              |
-| `ArtifactsStorage`                              | the Artifacts remote with a bearer token of the mode, lasting one hour |
-| `GitCredential.lease(credential, remote, mode)` | a remote with a basic credential, lapsing with it                      |
+| Storage                                         | Lease                                                     |
+| ----------------------------------------------- | --------------------------------------------------------- |
+| `GitStorage`                                    | the repository's `file://` URL, without headers or expiry |
+| `GitCredential.lease(credential, remote, mode)` | a remote with a basic credential, lapsing with it         |
 
 ### Backends
 
@@ -138,18 +137,17 @@ Each backend is a `GitStorage` with its resource provider.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
-import { LocalGitStorage } from "@destack/git/local";
+import { GitStorage } from "@destack/git/host";
 
 // keep repositories below a directory
-export const storage = new LocalGitStorage("/var/destack/git", BunEnvironment.system);
+export const storage = new GitStorage("/var/destack/git", BunEnvironment.system);
 ```
 
 Each entry also exports the resource provider that creates its storages.
 
-| Storage                                          | Entry                     | Provider                                                   |
-| ------------------------------------------------ | ------------------------- | ---------------------------------------------------------- |
-| `new LocalGitStorage(directory, environment)`    | `@destack/git/local`      | `localGitProvider`: a directory per resource               |
-| `new ArtifactsStorage(namespace, prefix, fetch)` | `@destack/git/cloudflare` | `artifactsProvider`: names below the resource's identifier |
+| Storage                                  | Entry               | Provider                                |
+| ---------------------------------------- | ------------------- | --------------------------------------- |
+| `new GitStorage(directory, environment)` | `@destack/git/host` | `gitProvider`: a directory per resource |
 
 ## Examples
 
@@ -159,14 +157,14 @@ Each entry also exports the resource provider that creates its storages.
 
 ```ts
 import type { GitStorage } from "@destack/git";
-import { GitLease, type LocalGitEnvironment } from "@destack/git/local";
+import { GitLease, type GitEnvironment } from "@destack/git/host";
 
 /** Check a commit of the site out into a directory to build it. */
 export async function checkOutSite(
     storage: GitStorage,
     commit: string,
     directory: string,
-    environment: LocalGitEnvironment,
+    environment: GitEnvironment,
     signal: AbortSignal,
 ) {
     // fetch the commit through a read lease
@@ -182,7 +180,7 @@ export async function checkOutSite(
 
 ```ts
 import { GitReference } from "@destack/git";
-import { GitLease, type LocalGitEnvironment } from "@destack/git/local";
+import { GitLease, type GitEnvironment } from "@destack/git/host";
 import type { Lease } from "@destack/resource";
 
 /** Point a checkout's reference at a local commit. */
@@ -190,7 +188,7 @@ export async function pushCheckout(
     lease: Lease,
     root: string,
     commit: string,
-    environment: LocalGitEnvironment,
+    environment: GitEnvironment,
     signal: AbortSignal,
 ) {
     await GitLease.set(
