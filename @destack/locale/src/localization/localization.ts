@@ -208,6 +208,9 @@ export const Localization = {
             catalogs.map((catalog) => [`${catalog.package}\u0000${catalog.locale}`, catalog]),
         );
         const chain = Locale.fallback(tag, source);
+        const directions = new Map(
+            [...chain, source].map((each) => [each, Locale.direction(each)]),
+        );
         const runs = direction ?? Locale.direction(tag);
         const week = Locale.week(tag);
 
@@ -287,7 +290,7 @@ export const Localization = {
             const text = format(compiled, values, lead);
 
             // keep text of a language that runs the other way in its own order
-            return Locale.direction(locale) === runs || bidiIsolation === "none"
+            return directions.get(locale) === runs || bidiIsolation === "none"
                 ? text
                 : isolate(text);
         };
