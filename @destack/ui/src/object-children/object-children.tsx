@@ -1,6 +1,7 @@
 import { argument, type Message, t } from "@destack/locale";
 import { type Action, type ObjectRow, type ObjectType, Place } from "@destack/object";
 import { present } from "@destack/schema";
+import type * as style from "@destack/style";
 import {
     createContext,
     createUniqueId,
@@ -110,13 +111,17 @@ export function ObjectChildren(properties: ObjectChildrenProperties): JSX.Elemen
 export function ObjectChildrenHeader(properties: {
     /** The objects. */
     readonly rows: readonly ObjectRow[];
+    /** The styles of the heading's title, those of a section's by default. */
+    readonly xstyle?: style.Styles;
 }): JSX.Element {
     const { title } = useObjectChildren();
     const locale = useLocale();
 
     return (
         <SectionHeader>
-            <SectionTitle>{locale().capitalize(locale().render(title, { count: 2 }))}</SectionTitle>
+            <SectionTitle xstyle={properties.xstyle}>
+                {locale().capitalize(locale().render(title, { count: 2 }))}
+            </SectionTitle>
             <ObjectChildrenCount rows={properties.rows} />
             <SectionActions>
                 <ObjectChildrenAdd isIconOnly />
@@ -231,14 +236,16 @@ export function ObjectChildrenList(properties: {
 export interface ObjectChildrenItemProperties {
     /** The object. */
     readonly row: ObjectRow;
-    /** What shows after its title, the fields of its card its parent lacks by default. */
+    /** What shows after its title, such as its fields, nothing by default. */
     readonly children?: JSX.Element;
+    /** The styles of its row, those of a list by default. */
+    readonly xstyle?: style.Styles;
 }
 
-/** Render one object: its icon and title, linking its page, then its fields. */
+/** Render one object: its icon and title, linking its page. */
 export function ObjectChildrenItem(properties: ObjectChildrenItemProperties): JSX.Element {
     // open the object where a frame around opens objects
-    const { object, parent, addition, sorting } = useObjectChildren();
+    const { object, addition, sorting } = useObjectChildren();
     const isOrdered = object.order !== undefined && object.movement() !== undefined;
     const appearance = useAppearance(object);
     const navigation = useContext(ObjectNavigationContext);
@@ -255,19 +262,23 @@ export function ObjectChildrenItem(properties: ObjectChildrenItemProperties): JS
             <LinkListItem
                 ref={place(() => Place.current(reference()))}
                 choice={{ value: properties.row.id, ...appearance(properties.row) }}
+                xstyle={properties.xstyle}
             >
                 <LinkListItemTitle link={navigation?.link(reference())}>
                     <LineText text={appearance(properties.row).title} />
                 </LinkListItemTitle>
-                <Show
-                    when={properties.children}
-                    fallback={
-                        <ObjectItemFields object={object} row={properties.row} parent={parent()} />
-                    }
-                >
-                    {(children) => children()}
-                </Show>
+                {properties.children}
             </LinkListItem>
         </SortableItem>
     );
+}
+
+/** Render the fields of an object's card that tell something its parent does not. */
+export function ObjectChildrenItemFields(properties: {
+    /** The object. */
+    readonly row: ObjectRow;
+}): JSX.Element {
+    const { object, parent } = useObjectChildren();
+
+    return <ObjectItemFields object={object} row={properties.row} parent={parent()} />;
 }

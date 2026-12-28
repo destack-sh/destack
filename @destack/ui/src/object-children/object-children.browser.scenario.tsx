@@ -19,6 +19,7 @@ import {
     ObjectChildrenAdd,
     ObjectChildrenHeader,
     ObjectChildrenItem,
+    ObjectChildrenItemFields,
     ObjectChildrenList,
 } from "./object-children.tsx";
 
@@ -200,7 +201,11 @@ function Steps(properties: {
                 <ObjectChildrenHeader rows={steps()} />
                 <ObjectChildrenList>
                     <For each={steps()} keyed={(row) => row.id}>
-                        {(row) => <ObjectChildrenItem row={row()} />}
+                        {(row) => (
+                            <ObjectChildrenItem row={row()}>
+                                <ObjectChildrenItemFields row={row()} />
+                            </ObjectChildrenItem>
+                        )}
                     </For>
                 </ObjectChildrenList>
             </Show>
