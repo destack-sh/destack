@@ -859,20 +859,20 @@ export class ObjectSource {
         // resume only under the access that decided the replica's rows, else start over
         const { access, isResumed } = await this.#resume(audience, subscription);
 
-        // compile a request's queries over the scope's chain, marking a partial one
-        let isPartial = false;
-        const types = new Set<string>();
+        // compile a request's queries over the scope's chain, recording the types it has and lacks
+        const known = new Set<string>();
+        const missing = new Set<string>();
         const compile = (parameters: JsonObject): Compilation => {
             // take the queries of types the store has here
             const request = DurableParameters.parse(parameters).queries;
             const queries = this.#queries(request, isHome);
-            isPartial ||= Object.keys(queries ?? {}).length < Object.keys(request ?? {}).length;
 
-            // collect the compiled types
-            for (const query of Object.values(queries ?? {})) {
-                types.add(
-                    sync.ObjectTypeReference.key({ packageId: query.package, type: query.object }),
-                );
+            // record each query's type
+            for (const [name, { package: packageId, object: type }] of Object.entries(
+                request ?? {},
+            )) {
+                const types = queries?.[name] === undefined ? missing : known;
+                types.add(sync.ObjectTypeReference.key({ packageId, type }));
             }
 
             // leave out each ungranted listing with its refusal
@@ -892,18 +892,16 @@ export class ObjectSource {
             return { queries: granted, refusals };
         };
 
-        // end the stream once the store serves other types
+        // end the stream once a missing type arrives or a known one is gone
         const recompile = new AbortController();
         let serving = this.store.serving;
         const onServing = () => {
-            // end it when partial or a type is gone
             const followed = new Set(
                 this.store.followed.objects.map((object) =>
                     sync.ObjectTypeReference.key(object.typeReference),
                 ),
             );
-            const isGone = [...types].some((key) => !followed.has(key));
-            if (isPartial || isGone) {
+            if (!missing.isDisjointFrom(followed) || !known.isSubsetOf(followed)) {
                 recompile.abort();
             } else {
                 serving = this.store.serving;

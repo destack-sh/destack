@@ -1043,6 +1043,176 @@ test("keep a stream through a newly served type", async () => {
     expect(next.done === false && next.value.changes.length).toEqual(1);
 });
 
+test("keep a partial stream when an unrelated type arrives", async () => {
+    // store memos while absent and jot are not yet served
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const world = simulation.environment("test");
+    const readable = { permissions: { read: through("scope", "read"), write: none() } };
+    const memo = defineObject({
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: readable,
+    });
+    const absent = defineObject({
+        name: "absent",
+        plural: "absents",
+        title: t`${plural(argument("count"), { one: "absent", other: "absents" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: readable,
+    });
+    const jot = defineObject({
+        name: "jot",
+        plural: "jots",
+        title: t`${plural(argument("count"), { one: "jot", other: "jots" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: readable,
+    });
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, memo }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, memo]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow memos and the missing absent type
+    const alice = principal.user.reference("universe", users.alice);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relay(
+        {
+            name: DURABLE_PUBLICATION,
+            publication: store.source.durablePublication.name,
+            scope: spaceId,
+            target: spaceId,
+            parameters: schema.jsonObject().parse({
+                queries: { memos: memo.query({}), absents: absent.query({}) },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(alice, spaceId, { signal: following.signal, environment: world }),
+    );
+    await pages.next();
+
+    // serve the unrelated jot type, then write a memo and expect the stream to stay open
+    store.apply(serversOf([mention, memo, jot]), []);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(memo.table).values(
+                Table.completeRow(
+                    memo.table,
+                    Table.values(memo.table, {
+                        id: "memo-01996ab0-0000-7000-8000-000000000002",
+                        scope: spaceId,
+                        text: "kept",
+                        createdAt: world.clock.now(),
+                        updatedAt: world.clock.now(),
+                    }),
+                ),
+            ),
+    );
+    const next = await pages.next();
+
+    expect(next.done === false && next.value.changes.length).toEqual(1);
+});
+
+test("end a stream when a new type contributes an access rule to a followed type", async () => {
+    // open a stream over a target type with an open relation before any contributor arrives
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const world = simulation.environment("test");
+    const target = defineObject({
+        name: "target",
+        plural: "targets",
+        title: t`${plural(argument("count"), { one: "target", other: "targets" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: {
+            relations: { parent: { subjects: [], open: true } },
+            permissions: {
+                read: union(through("scope", "read"), through("parent", "read")),
+                write: none(),
+            },
+        },
+    });
+    const contributor = defineObject({
+        name: "contributor",
+        plural: "contributors",
+        title: t`${plural(argument("count"), { one: "contributor", other: "contributors" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: {
+            permissions: { read: through("scope", "read"), write: none() },
+            contributes: [
+                {
+                    object: () => target,
+                    relation: "parent",
+                },
+            ],
+        },
+    });
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, target }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, target]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow target as alice
+    const alice = principal.user.reference("universe", users.alice);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relay(
+        {
+            name: DURABLE_PUBLICATION,
+            publication: store.source.durablePublication.name,
+            scope: spaceId,
+            target: spaceId,
+            parameters: schema.jsonObject().parse({ queries: { targets: target.query({}) } }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(alice, spaceId, { signal: following.signal, environment: world }),
+    );
+    await pages.next();
+
+    // serve the contributor that adds a permission term to target and expect the stream to end
+    store.apply(serversOf([mention, target, contributor]), []);
+    const ended = await pages.next();
+
+    expect(ended.done).toBe(true);
+});
+
 test("refuse replicated calls without a home", async () => {
     // store a realm's row as a replica of a home it has no route to
     const world = testSimulation().environment("test");
