@@ -1,7 +1,6 @@
 import { CODE_PATH, TokenResponse } from "../authentication/index.ts";
 import { eq } from "@destack/db";
 import { MailError } from "@destack/email/error";
-import type { MailTransport } from "@destack/email/transport";
 import { expect, test } from "@destack/test";
 import { client } from "../object/client.ts";
 import { session } from "../object/session.ts";
@@ -118,12 +117,13 @@ const unavailable = (email: string) => ({
 
 test("refuse a sign-in code that did not send", async () => {
     // open a sign-in whose mail provider refuses every message
-    const mail: MailTransport = {
-        send: async () => {
-            throw MailError.of("PROVIDER_UNREACHABLE", "could not reach SES at 'ses.test'");
+    await using fixture = await TestAccount.open({
+        signIn: {
+            mailCode: async () => {
+                throw MailError.of("PROVIDER_UNREACHABLE", "could not reach SES at 'ses.test'");
+            },
         },
-    };
-    await using fixture = await TestAccount.open({ signIn: { mail } });
+    });
     const browser = fixture.browser();
     const send = async (email: string, type: string) =>
         await answered(await browser.fetch(CODE_PATH, { email, type }));

@@ -769,7 +769,7 @@ export class TestAccount implements AsyncDisposable {
         return this.#mail.links();
     }
 
-    /** Read the one-use codes mailed so far with what each is for, oldest first. */
+    /** Read the one-use codes mailed so far, oldest first. */
     codes(): ReturnType<LocalTransport["codes"]> {
         return this.#mail.codes();
     }
@@ -1195,7 +1195,14 @@ export class TestAccount implements AsyncDisposable {
                 providers: {},
                 objects: store,
                 events,
-                mail,
+                mailCode: async ({ address, code, link }) =>
+                    await mail.send({
+                        to: address,
+                        subject: "Sign in",
+                        text: `${code}\n${link.href}`,
+                        key: code,
+                        date: environment.clock.now(),
+                    }),
                 ...options.signIn,
             });
         const authenticator = await authenticate(

@@ -13,12 +13,10 @@ import { betterAuthSessionPolicy } from "./session-policy.ts";
 import { betterAuthSecondFactor } from "./second-factor.ts";
 import { APIError, isAPIError } from "better-auth/api";
 import { BetterAuthAudit } from "./audit.ts";
-import { AccountMail, type MailContent } from "./account-mail.ts";
 import { HomeLocator } from "./home.ts";
 import { betterAuthSignOut } from "./sign-out.ts";
 import { BetterAuthRefusal, refusing } from "./refusal.ts";
 import { MailError } from "@destack/email/error";
-import type { MailTransport } from "@destack/email/transport";
 import {
     CODE_PATH,
     CODE_SIGN_IN_PATH,
@@ -34,7 +32,8 @@ import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
 import { CODE_ROUTES, CODE_TRIES, EmailCode, NETWORK_RATE } from "./code.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
-import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
+import { Identifier, type UuidEnvironment } from "@destack/schema";
+import { LocaleTag } from "@destack/locale";
 import {
     type Clock,
     type Environment,
@@ -130,6 +129,18 @@ const MODELS = {
     verification: { modelName: "verification", disableCleanup: true },
 } satisfies Pick<BetterAuthOptions, "user" | "account" | "session" | "verification">;
 
+/** A code that signs a person in, which the universe mails. */
+export interface SignInCode {
+    /** The email address of the person. */
+    readonly address: string;
+    /** The language the person reads. */
+    readonly locale: LocaleTag;
+    /** The code. */
+    readonly code: string;
+    /** The page that enters the code. */
+    readonly link: URL;
+}
+
 /** Deployment inputs for Destack platform sign-in. */
 export interface BetterAuthAuthenticatorOptions {
     /** The universe, whose issuer the oauth adapter answers below. */
@@ -160,8 +171,8 @@ export interface BetterAuthAuthenticatorOptions {
     >;
     /** The event log the journal stores audited calls in. */
     events: EventStore;
-    /** The transport mailing sign-in links and codes. */
-    mail: MailTransport;
+    /** Mail a person a sign-in code. */
+    mailCode: (code: SignInCode) => Promise<void>;
 }
 
 /** The universe's sign-in through Better Auth, answering below the issuer's URL. */
@@ -641,7 +652,13 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
                 const link = new URL(person === null ? pages.signUp : pages.signIn);
                 link.searchParams.set("email", email);
                 link.searchParams.set("code", otp);
-                await refusing(() => mail(options, email, AccountMail.signIn(otp, link)));
+
+                // mail it in the person's language, else in one their browser asks for
+                const locale =
+                    person === null
+                        ? SignUp.locale(context.request?.headers ?? new Headers())
+                        : LocaleTag.parse(Reflect.get(person.user, "locale"));
+                await refusing(() => mail(options, { address: email, locale, code: otp, link }));
             },
         }),
         betterAuthSessionPolicy(options.database, options.objects.environment.clock),
@@ -717,24 +734,16 @@ function generateIdentifier(model: string, environment: UuidEnvironment): string
     return Identifier.create(prefix, environment);
 }
 
-/** Mail a code to an address, refusing a message the transport did not send. */
+/** Mail a code, refusing one the transport did not send. */
 async function mail(
-    options: Pick<BetterAuthAuthenticatorOptions, "mail" | "objects">,
-    address: string,
-    content: MailContent,
+    { mailCode }: Pick<BetterAuthAuthenticatorOptions, "mailCode">,
+    code: SignInCode,
 ): Promise<void> {
-    // send the content to the address under a fresh key, refusing a mail the transport refused
-    const sent = {
-        ...content,
-        to: address,
-        key: Uuid.v4(options.objects.environment.random),
-        date: options.objects.environment.clock.now(),
-    };
-    await options.mail.send(sent).catch((error: unknown) => {
+    await mailCode(code).catch((error: unknown) => {
         if (MailError.is(error)) {
             throw AccountError.of(
                 "MAIL_UNAVAILABLE",
-                `sign-in mail to '${address}' is unavailable: its provider refused it`,
+                `sign-in mail to '${code.address}' is unavailable: its provider refused it`,
                 { cause: error },
             );
         }
