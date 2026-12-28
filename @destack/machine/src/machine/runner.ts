@@ -17,9 +17,6 @@ import type { Machine } from "./machine.ts";
 import { MachineError } from "../error/index.ts";
 import type { Builder } from "../computer/build.ts";
 
-/** The placed jobs this machine runs at once, two beside a laptop's other work. */
-const RUN_CONCURRENCY = 2;
-
 /** What a placed job handler runs with on this machine. */
 export interface JobContext {
     /** The machine running it. */
@@ -121,7 +118,7 @@ export class MachineRunner {
                 name: "destack.runner.job",
                 table: job.table,
                 when: { completedAt: { isNull: true } },
-                concurrency: RUN_CONCURRENCY,
+                concurrency: this.#context.environment.process.availableParallelism(),
                 reconcile: (
                     rows: readonly Select<typeof job.table>[],
                     reconciliation: Reconciliation,
