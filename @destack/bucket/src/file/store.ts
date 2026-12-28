@@ -8,6 +8,7 @@ import {
     FileSystemError,
     type Random,
 } from "@destack/environment";
+import { createDurably } from "@destack/environment/bun";
 import {
     BlobPack,
     type BlobBody,
@@ -18,7 +19,6 @@ import {
 import { Digest, Uuid } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { BucketError } from "../error/index.ts";
-import { createDurably, syncDirectory } from "./directory.ts";
 
 /** The bytes one read of a blob file takes: 64 KiB, about 10 µs from the page cache. */
 const READ_BYTES = 64 * 1024;
@@ -29,7 +29,7 @@ const WRITE_BYTES = 1024 * 1024;
 /** The files of a blob store, the randomness naming its writes, and its telemetry. */
 export type BlobEnvironment = Pick<Environment<"files">, "files" | "random" | "telemetry">;
 
-/** How a blob store syncs its writes, as SQLite's `synchronous`: fully, or off for a cache. */
+/** How a blob store syncs its writes: fully to the device, or off for a cache. */
 export type BlobSynchronous = "full" | "off";
 
 /** A bucket's blobs as files: runs of a write's small blobs in packs, large blobs alone. */
@@ -136,7 +136,7 @@ export class LocalBlobStorage implements BlobStorage {
 
         // sync the directory once for the files renamed into it
         if (placements.length > 0 && this.#synchronous === "full") {
-            await syncDirectory(this.directory, this.#files);
+            await this.#files.sync(this.directory, "device");
         }
 
         return { placements, lockedUntil };
@@ -271,7 +271,7 @@ export class LocalBlobStorage implements BlobStorage {
         }
         await writer.close();
         if (this.#synchronous === "full") {
-            await opened.sync();
+            await opened.sync("device");
         }
 
         return blobs;

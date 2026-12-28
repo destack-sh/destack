@@ -2,7 +2,10 @@ import { testSimulation } from "@destack/test/world";
 import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
 import { Digest, present } from "@destack/schema";
-import { gathered } from "@destack/db/database";
+import { BlobStore, gathered } from "@destack/db/database";
+import { BLOB_TABLES, blobTable } from "@destack/db";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
+import type { FileHandle, FileSyncTarget, OpenOptions } from "@destack/environment";
 import type { BlobPlacement } from "@destack/resource";
 import { LocalBlobStorage } from "./store.ts";
 import { exerciseBlobStorage } from "../../tests/scenario/store.ts";
@@ -47,6 +50,69 @@ test("store bodies once by digest", async () => {
         listed: await Array.fromAsync(store.packs()),
         files: (await world.files.readDirectory(directory)).map((entry) => entry.name),
     }).toEqual({ again: kept, listed: [kept], files: [kept] });
+});
+
+test("write a blob to the device before its row", async () => {
+    // record each sync and rename with the rows at that moment
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const directory = await world.files.makeTemporaryDirectory("order-");
+    await using database = await connectBunSqlite(":memory:", BLOB_TABLES, { environment: world });
+    await database.migrate(BLOB_TABLES, { scope: "space-test" });
+    const steps: { readonly step: string; readonly rows: number }[] = [];
+    const record = async (step: string) => {
+        steps.push({ step, rows: (await database.select().from(blobTable)).length });
+    };
+    const files = new Proxy(world.files, {
+        get: (target, name): unknown => {
+            // record a flush of a directory
+            if (name === "sync") {
+                return async (path: string, to?: FileSyncTarget) => {
+                    await record(`sync ${path === directory ? "directory" : path} to ${to}`);
+                    await target.sync(path, to);
+                };
+            }
+            // record a flush of an open file
+            else if (name === "open") {
+                return async (path: string, options: OpenOptions): Promise<FileHandle> => {
+                    const file = await target.open(path, options);
+
+                    return {
+                        ...file,
+                        sync: async (to) => {
+                            await record(`sync file to ${to}`);
+                            await file.sync(to);
+                        },
+                    };
+                };
+            }
+            // record a file taking its name
+            else if (name === "rename") {
+                return async (from: string, to: string) => {
+                    await record("rename file");
+                    await target.rename(from, to);
+                };
+            }
+            // pass on everything else
+            else {
+                return Reflect.get(target, name);
+            }
+        },
+    });
+
+    // write a blob through a store over that directory
+    const environment = { ...world, files };
+    const storage = await LocalBlobStorage.open(directory, environment, SYNCED);
+    const store = new BlobStore({ storage, database, environment });
+    await store.write(bytesOf("photo"));
+    await record("end");
+
+    expect(steps).toEqual([
+        { step: "sync file to device", rows: 0 },
+        { step: "rename file", rows: 0 },
+        { step: "sync directory to device", rows: 0 },
+        { step: "end", rows: 1 },
+    ]);
 });
 
 test("read unaligned ranges", async () => {

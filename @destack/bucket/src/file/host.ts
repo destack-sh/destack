@@ -4,7 +4,6 @@ import { CatalogueBucketHost } from "../catalogue/host.ts";
 import type { CatalogueProvider } from "../catalogue/storage.ts";
 import type { BucketReference, S3Credentials } from "../s3/index.ts";
 import { LocalBucket, type LocalBucketEnvironment } from "./bucket.ts";
-import { syncDirectory } from "./directory.ts";
 
 /** The file in a bucket's directory marking it fenced while a transfer copies it. */
 const FENCE_FILE = "fence";
@@ -71,7 +70,7 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
         const opened = await this.open(bucket);
         const { files } = this.#environment;
         await files.writeFile(join(this.path(bucket), FENCE_FILE), new Uint8Array());
-        await syncDirectory(this.path(bucket), files);
+        await files.sync(this.path(bucket), "device");
 
         return await opened.fence();
     }
@@ -82,7 +81,7 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
         const opened = await this.open(bucket);
         const { files } = this.#environment;
         await files.remove(join(this.path(bucket), FENCE_FILE), { force: true });
-        await syncDirectory(this.path(bucket), files);
+        await files.sync(this.path(bucket), "device");
         await opened.lift();
     }
 

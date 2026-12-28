@@ -9,7 +9,6 @@ import { BucketKey } from "../bucket/index.ts";
 import { BucketError } from "../error/index.ts";
 import { CatalogueBucket } from "../catalogue/bucket.ts";
 import { CatalogueStorage } from "../catalogue/storage.ts";
-import { syncDirectory } from "./directory.ts";
 import { LocalBlobStorage } from "./store.ts";
 
 /** The effects a local bucket runs on: its files, and its catalogue's clock, random and network. */
@@ -156,7 +155,7 @@ async function prepare(
     await database.migrate(CatalogueStorage.database.tables, { scope });
 
     // persist the initial catalogue and lock entries before accepting writes
-    await syncDirectory(directory, environment.files);
+    await environment.files.sync(directory, "device");
     preparing.move();
 
     return { database, scope };
