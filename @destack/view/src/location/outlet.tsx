@@ -20,6 +20,7 @@ import {
 } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import type { Route, View } from "../declare/view.ts";
+import { LOADING_DELAY, LoadingDelayContext } from "../solid/loading.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
@@ -226,16 +227,28 @@ export function Outlet<State extends schema.Object>(
                     const component = routeComponent(untrack(location).route.component);
                     log.info("destack.view.route.show", { "url.path": path });
 
+                    // show the route with its content
+                    let isSettled = false;
+                    const delay = () => (isSettled ? undefined : LOADING_DELAY);
+
                     return createComponent(RouteFocus, {
                         restore: () => {
                             // log the route settled, then move a lost focus into it
+                            isSettled = true;
                             log.info("destack.view.route.settle", { "url.path": path });
                             if (isMoved) {
                                 restoreFocus(present(root, "the outlet's route"));
                             }
                         },
                         get children() {
-                            return createComponent(component, { parameters: parameters() });
+                            return createComponent(LoadingDelayContext, {
+                                value: delay,
+                                get children() {
+                                    return createComponent(component, {
+                                        parameters: parameters(),
+                                    });
+                                },
+                            });
                         },
                     });
                 });

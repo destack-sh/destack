@@ -4,6 +4,7 @@ import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createMemo, createSignal } from "../solid/reactive.ts";
 import { For, Show } from "../solid/flow.ts";
+import { Loading } from "../solid/loading.ts";
 import { defineRoute, defineView } from "../declare/view.ts";
 import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
@@ -73,6 +74,80 @@ test("hold the shown route while the next one loads", async () => {
 
     // keep the start route while the archive waits, never the loading fallback
     expect(waiting).toBe("Start");
+});
+
+test("show the next route with the content of its loading boundaries", async () => {
+    // show a start route, and an archive that loads its rows in a boundary
+    const rows = Promise.withResolvers<string>();
+    let isArchiveRendered = false;
+    const archive = defineRoute("/archive", {
+        title: t`Archive`,
+        component: async () => ({
+            default: () => {
+                isArchiveRendered = true;
+                const loaded = createMemo(async () => await rows.promise);
+
+                return (
+                    <Loading fallback={<p>Loading</p>}>
+                        <p>{loaded()}</p>
+                    </Loading>
+                );
+            },
+        }),
+    });
+    const notes = defineView({
+        name: "notes",
+        title: t`Notes`,
+        routes: [
+            defineRoute("/", {
+                title: t`Start`,
+                component: async () => ({ default: () => <p>Start</p> }),
+            }),
+            archive,
+        ],
+        component: async () => ({
+            default: () => {
+                const link = useLink(notes);
+
+                return (
+                    <>
+                        <a {...link({ route: archive, parameters: {} })}>Archive</a>
+                        <Outlet view={notes} />
+                    </>
+                );
+            },
+        }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({ paths: ["/", "/archive"] }),
+        },
+    });
+    await notes.preload();
+    const { container } = render(() => <ViewContent view={notes} />, {
+        environment: testBrowser(),
+    });
+    const shown = () => container.querySelector("p")?.textContent;
+    await expect.poll(shown).toBe("Start");
+
+    // record what each change shows
+    const seen = [shown()];
+    const observer = new MutationObserver(() => {
+        if (shown() !== seen.at(-1)) {
+            seen.push(shown());
+        }
+    });
+    observer.observe(container, { childList: true, subtree: true, characterData: true });
+
+    // move to the archive, then release its rows
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    container.querySelector("a")?.dispatchEvent(click);
+    await expect.poll(() => isArchiveRendered).toBe(true);
+    rows.resolve("Archived");
+    await expect.poll(shown).toBe("Archived");
+
+    observer.disconnect();
+    expect(seen).toEqual(["Start", "Archived"]);
 });
 
 test("say an object is gone inside the outlet, keeping the frame around it", async () => {
