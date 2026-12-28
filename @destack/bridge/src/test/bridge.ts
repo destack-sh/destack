@@ -16,6 +16,7 @@ import bridgePackage from "../package.ts";
 import type { RecordType } from "../record/index.ts";
 import { controlSource } from "../server/control.ts";
 import { Provider } from "../server/provider.ts";
+import { SourceWebhook } from "../server/webhook.ts";
 import recordHandler from "../object/record.handler.ts";
 import sourceHandler from "../object/source.handler.ts";
 import { sourceServer } from "../server/source.ts";
@@ -72,27 +73,34 @@ export class TestBridge {
         return {
             handle: bridgePackage,
             build: await testBuild(bridgePackage, crypto),
-            server: defineServer(bridgePackage, ({ environment }) => ({
-                handlers: [recordHandler, sourceHandler],
-                objects: {
-                    source: sourceServer({
-                        network: environment.network,
-                        clock: environment.clock,
-                        crypto: environment.crypto,
-                        telemetry: environment.telemetry,
-                        lease: async (...given) => await Provider.lease(...given),
-                        run: async (_packageId, _reference, input) =>
-                            await list(nth(input, 0), async () => await Promise.resolve(null)),
-                    }),
-                },
-                kinds: [
-                    {
-                        kind: SOURCE_KIND,
-                        controllers: (store, description) =>
-                            controlSource(store, SourceDescription.parse(description)),
+            server: defineServer(bridgePackage, (context) => {
+                const { environment } = context;
+                const webhook = new SourceWebhook(context);
+
+                return {
+                    mounts: { webhooks: webhook.fetch },
+                    handlers: [recordHandler, sourceHandler],
+                    objects: {
+                        source: sourceServer({
+                            network: environment.network,
+                            clock: environment.clock,
+                            crypto: environment.crypto,
+                            telemetry: environment.telemetry,
+                            webhook,
+                            lease: async (...given) => await Provider.lease(...given),
+                            run: async (_packageId, _reference, input) =>
+                                await list(nth(input, 0), async () => await Promise.resolve(null)),
+                        }),
                     },
-                ],
-            })),
+                    kinds: [
+                        {
+                            kind: SOURCE_KIND,
+                            controllers: (store, description) =>
+                                controlSource(store, SourceDescription.parse(description)),
+                        },
+                    ],
+                };
+            }),
             connectors: [],
             providers: [],
         };

@@ -14,6 +14,12 @@
             "locations": ["src/object/source.ts"],
             "translation": "Interrompi sincronizzazione"
         },
+        "17jitbd79kxkr": {
+            "source": "List bridges to add",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Elenca i bridge da aggiungere"
+        },
         "1alxy8vnrsq76": {
             "source": "Could not update {$objects}",
             "locations": ["src/object/source.ts"],

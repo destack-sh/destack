@@ -1,4 +1,4 @@
-import type { ObjectType } from "@destack/object";
+import type { Action, ObjectType } from "@destack/object";
 import { defineKind, ModuleMetadata, PackageVersion } from "@destack/package";
 import { type Declaration, DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
@@ -27,6 +27,8 @@ export const SourceDescription = MappingDescription.extend({
     package: PackageVersion,
     /** The name, unique in the package. */
     name: schema.string().min(1),
+    /** The action that opens the dialog to follow one, absent for an earlier release. */
+    action: DeclarationReference.exactOptional(),
     /** The mappings, parents first. */
     inside: schema.array(MappingDescription),
 });
@@ -62,13 +64,16 @@ export class SourceType<Object extends ObjectType = ObjectType> implements Decla
     readonly name: string;
     /** The object type that a source fills. */
     readonly object: Object;
+    /** The action that opens the dialog to follow one. */
+    readonly action: Action;
     /** The description for manifests. */
     readonly description: SourceDescription;
 
-    /** Create a source of an object type from its description. */
-    constructor(object: Object, description: SourceDescription) {
+    /** Create a source of an object type from its action and description. */
+    constructor(object: Object, action: Action, description: SourceDescription) {
         // read the identity from the description
         this.object = object;
+        this.action = action;
         this.package = description.package;
         this.name = description.name;
         this.description = description;
@@ -89,6 +94,8 @@ export function defineSource<
     definition: MappingDefinition<Values, Object> & {
         /** The name, unique in the package. */
         readonly name: string;
+        /** The action that opens the dialog to follow one, the object's creation by default. */
+        readonly action?: Action;
         /** The mappings of nested objects, parents first. */
         readonly inside?: {
             readonly [Index in keyof Inside]: MappingDefinition<Inside[Index]>;
@@ -100,13 +107,17 @@ export function defineSource<
     const owner = ModuleMetadata.require(module, "defineSource").package;
     const { name } = definition;
     const inside: readonly MappingDefinition[] = definition.inside ?? [];
+    const mapping = describe(name, definition);
+    const action = definition.action ?? definition.object.action("create");
 
     return new SourceType(
         definition.object,
+        action,
         SourceDescription.parse({
             package: owner,
             name,
-            ...describe(name, definition),
+            action: action.reference,
+            ...mapping,
             inside: inside.map((each) => describe(name, each)),
         }),
     );

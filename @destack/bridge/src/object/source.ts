@@ -12,10 +12,17 @@ import {
     suspendable,
     SYNCED,
 } from "@destack/object";
+import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { CollectionAccount, CollectionRecord, Listing, Refusal } from "../declare/collection.ts";
+import {
+    CollectionAccount,
+    CollectionRecord,
+    Listing,
+    Refusal,
+    Watch,
+} from "../declare/collection.ts";
 import type { SourceProblem } from "./problem.ts";
 
 /** Whether a source is up to date. */
@@ -47,6 +54,20 @@ export type SourceReason = SourceProblem | typeof LOADING | typeof BUSY | typeof
 /** The shortest time between two listings: a public file changes a few times a day. */
 export const SHORTEST_INTERVAL = 15 * 60_000;
 
+/**
+ * The time after which a source gets one wake back.
+ *
+ * A provider that reports without end causes 288 listings a day and the burst.
+ * An account without reports costs the same, as it is listed every five minutes.
+ */
+export const WAKE_INTERVAL = 5 * 60_000;
+
+/** The listings that reports start at once, enough for a new email every minute over 25 minutes. */
+export const WAKE_BURST = 20;
+
+/** The shortest time between two listings of a watched source. */
+export const WATCHED_INTERVAL = 6 * 60 * 60_000;
+
 /** The appearance of a provider. */
 export const ProviderAppearance = ObjectAppearance.schema.pick({ icon: true, color: true }).extend({
     /** The installation of the bridge. */
@@ -59,6 +80,8 @@ export type ProviderAppearance = schema.Infer<typeof ProviderAppearance>;
 
 /** A provider that a space can use. */
 export const ProviderDescription = ProviderAppearance.extend({
+    /** The package of the bridge. */
+    packageId: PackageId,
     /** The installation that borrows an account. */
     borrower: ObjectReference,
     /** The installation of the app. */
@@ -91,6 +114,20 @@ export const ProviderDescription = ProviderAppearance.extend({
 /** A provider that a space can use. */
 export type ProviderDescription = schema.Infer<typeof ProviderDescription>;
 
+/** A bridge that a space can add for an app's records. */
+export const BridgePackage = ProviderAppearance.omit({ installation: true }).extend({
+    /** The package of the bridge. */
+    package: ObjectReference,
+    /** The handle of the publisher. */
+    publisher: schema.string().min(1),
+    /** What it does in one sentence, absent where the package does not say. */
+    description: Message.or(schema.string().min(1)).exactOptional(),
+    /** Whether it reads public addresses alone. */
+    isPublic: schema.boolean(),
+});
+/** A bridge that a space can add for an app's records. */
+export type BridgePackage = schema.Infer<typeof BridgePackage>;
+
 /** The progress of a listing. */
 export const SourceListing = schema.object({
     /** The cursor of the next page, null for the first page. */
@@ -111,10 +148,36 @@ export const SourceListing = schema.object({
 /** The progress of a listing. */
 export type SourceListing = schema.Infer<typeof SourceListing>;
 
+/** How a provider reports the changes of a source. */
+export const SourceWatch = Object.assign(
+    schema.object({
+        /** What ends the watch, null where the provider refused one. */
+        state: Watch.shape.state.nullable(),
+        /** The end of the watch or of the refusal, in UTC epoch milliseconds. */
+        endsAt: schema.number().int(),
+        /** The loan whose account watches, null for a public address. */
+        loanId: schema.string().nullable(),
+    }),
+    {
+        /** Report whether the provider reports changes at a time. */
+        isLive(watch: SourceWatch | null, now: number): boolean {
+            return watch !== null && watch.state !== null && watch.endsAt > now;
+        },
+    },
+);
+/** How a provider reports the changes of a source. */
+export type SourceWatch = schema.Infer<typeof SourceWatch>;
+
 /** The providers for an app's records. */
 const Providers = schema.object({
     /** The providers. */
     providers: schema.array(ProviderDescription),
+});
+
+/** The bridges that a space can add for an app's records. */
+const Bridges = schema.object({
+    /** The bridges, by name. */
+    bridges: schema.array(BridgePackage),
 });
 
 /** A calendar or list at a provider that a person follows. */
@@ -176,6 +239,12 @@ export const source = defineObject(
                 .time()
                 .optional()
                 .labeled(t.context("label")`last update`),
+            /** The watch at the provider, absent for none. */
+            watch: field.json(SourceWatch).optional().guard({ read: "write" }).hidden(),
+            /** The time when the provider last reported a change, absent before the first. */
+            wokenAt: field.time().optional().hidden(),
+            /** The time when all wakes are free again, absent before the first listing. */
+            refilledAt: field.time().optional().hidden(),
             /** The time of the next run, absent for none. */
             dueAt: field
                 .time()
@@ -269,6 +338,12 @@ export const source = defineObject(
             permission: "read",
             isPredicted: false,
         }),
+        /** Synchronize after a report of the provider. */
+        wake: method.mutation({
+            permission: "control",
+            visibility: "package",
+            isPredicted: false,
+        }),
         /** Delete the objects of missing records. */
         prune: method.mutation({
             title: t.context("action")`Remove here too`,
@@ -313,6 +388,21 @@ export const source = defineObject(
             output: Providers,
             prepared: Providers,
         }),
+        /** List the bridges that the space can add for an app, by verified publishers. */
+        bridges: method.query({
+            title: t.context("action")`List bridges to add`,
+            permission: "preview",
+            target: "scope",
+            authorization: "server",
+            input: schema.object({
+                /** The parent, absent for a new object. */
+                parent: ObjectReference.exactOptional(),
+                /** The app's source declaration. */
+                definition: DeclarationReference,
+            }),
+            output: Bridges,
+            prepared: Bridges,
+        }),
         /** Read the first records of an address. */
         preview: method.query({
             title: t.context("action")`Preview`,
@@ -350,3 +440,8 @@ export const source = defineObject(
 );
 /** A row of the source table. */
 export type Source = SelectRecord<typeof source.table>;
+
+/** Find when a provider's report lists a source. */
+export function wakeAt({ refilledAt }: Pick<Source, "refilledAt">, now: number): number {
+    return Math.max(now, (refilledAt ?? now) - (WAKE_BURST - 1) * WAKE_INTERVAL);
+}

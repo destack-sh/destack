@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { definePackage } from "@destack/object";
+import { defineMount, definePackage } from "@destack/object";
 import { BridgeError } from "./error/error.ts";
 import { source, record } from "./object/index.ts";
 
@@ -13,6 +13,7 @@ export default definePackage({
     icon: "app/connection",
     color: "cyan",
     objects: [source, record],
+    mounts: [defineMount({ name: "webhooks", path: "/webhooks" })],
     capabilities: [
         {
             name: FOLLOW_CAPABILITY,

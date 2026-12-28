@@ -1,22 +1,32 @@
 import { Caller, principal } from "@destack/access";
-import { Account } from "@destack/account/object";
+import accountPackage from "@destack/account/package";
+import { Account, accreditation } from "@destack/account/object";
 import { type Loan, loan } from "@destack/connection/object";
 import type { Snapshot } from "@destack/db/database";
 import type { Clock, Crypto, Network, Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Installation, installation } from "@destack/installation/object";
-import type { FindResult, MethodCall, MethodCallOf } from "@destack/object";
+import {
+    type CallInput,
+    EVERY_SCOPE,
+    type FindResult,
+    ListPage,
+    MAX_PAGE_LIMIT,
+    type MethodCall,
+    type MethodCallOf,
+} from "@destack/object";
 import { TelemetryScope } from "@destack/telemetry";
 import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
-import { type Call, type ObjectReference, Subject } from "@destack/sync";
+import { packageObject } from "@destack/registry/object";
+import { type Call, type ObjectReference, Scope, Subject } from "@destack/sync";
 import {
-    CollectionAccount,
     ANSWER,
     BatchAnswer,
     Busy,
     COLLECTION_KIND,
+    CollectionAccount,
     type CollectionDescription,
     Expired,
     FETCH,
@@ -24,18 +34,32 @@ import {
     type ListInput,
     ProviderRequest,
     type RecordWrite,
+    Watch,
+    type WatchInput,
     type Write,
 } from "../declare/collection.ts";
 import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
 import type { SourceProblem } from "../object/problem.ts";
-import type { ProviderAppearance, ProviderDescription, source } from "../object/source.ts";
+import type {
+    ProviderAppearance,
+    ProviderDescription,
+    BridgePackage,
+    source,
+} from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { SourceAccount } from "./account.ts";
 import { problemOf, unavailable } from "./problem.ts";
+import type { SourceWebhook } from "./webhook.ts";
 
 /** A minute in milliseconds. */
 const MINUTE = 60_000;
+
+/** The accounts that publish bridges. */
+const { account: publisher } = accountPackage.objects;
+
+/** The most rows of a page. */
+const PAGE = { limit: MAX_PAGE_LIMIT };
 
 /** The environment that connects to providers. */
 export interface ProviderEnvironment {
@@ -51,6 +75,8 @@ export interface ProviderEnvironment {
     readonly run: NonNullable<ServerContext["run"]>;
     /** Lease the account of a loan. */
     readonly lease: typeof Provider.lease;
+    /** The webhooks that providers call after changes. */
+    readonly webhook: Pick<SourceWebhook, "address">;
 }
 
 /** A collection of an installed bridge. */
@@ -169,9 +195,37 @@ export class Provider {
         await this.#run("write", { changes: JsonValue.of(changes) }, take);
     }
 
+    /** Watch the address, absent where the provider refuses it now. */
+    async watch(input: Omit<WatchInput, "address">): Promise<Watch | undefined> {
+        // ask the provider
+        const answer = await this.#run("watch", input).catch((error: unknown) => {
+            if (BridgeError.is(error, "SOURCE_UNAVAILABLE")) {
+                return undefined;
+            }
+            throw error;
+        });
+        if (answer === undefined) {
+            return undefined;
+        }
+
+        // take a busy provider as one that refuses
+        const watch = schema.union([Watch, Busy]).parse(answer);
+
+        return "kind" in watch ? undefined : watch;
+    }
+
+    /** End a watch. */
+    async unwatch(state: Watch["state"]): Promise<void> {
+        await this.#run("unwatch", { state }).catch((error: unknown) => {
+            if (!BridgeError.is(error, "SOURCE_UNAVAILABLE")) {
+                throw error;
+            }
+        });
+    }
+
     /** Run an export of the collection, throwing a problem on errors. */
     async #run(
-        name: "list" | "write",
+        name: "list" | "write" | "watch" | "unwatch",
         input: JsonObject,
         take?: (
             input: JsonObject,
@@ -334,6 +388,7 @@ export class Provider {
             const account = need === null ? null : { ...need, scopes };
             providers.set(bridge.id, {
                 ...appearance,
+                packageId: description.package.id,
                 borrower,
                 app,
                 publisher: nth(description.package.name.slice(1).split("/"), 0),
@@ -362,6 +417,95 @@ export class Provider {
         }
 
         return [...providers.values()];
+    }
+
+    /** List the bridges of accredited publishers that a space can add for an app, by name. */
+    static async bridges(
+        call: MethodCallOf<typeof source, "bridges", unknown>,
+    ): Promise<BridgePackage[]> {
+        // read the accredited accounts
+        const scope = Scope.universe.id;
+        const accredited = await Array.fromAsync(
+            ListPage.all(
+                (input: CallInput<typeof accreditation, "list">) =>
+                    call.queryRemote(accreditation.call("list", input), {
+                        scope,
+                        object: accreditation,
+                    }),
+                PAGE,
+            ),
+        );
+        const accounts = accredited.map((each) => each.account.id);
+
+        // read their public bridges as the installation
+        const [bridges, publishers] = await Promise.all([
+            Array.fromAsync(
+                ListPage.all(
+                    (input: CallInput<typeof packageObject, "list">) =>
+                        call.queryRemote(packageObject.call("list", input), {
+                            scope,
+                            object: packageObject,
+                        }),
+                    {
+                        ...PAGE,
+                        spaceId: EVERY_SCOPE,
+                        where: {
+                            role: "bridge",
+                            visibility: "public",
+                            account: { id: { in: accounts } },
+                        },
+                        orderBy: { name: "asc" },
+                    },
+                ),
+            ),
+            Array.fromAsync(
+                ListPage.all(
+                    (input: CallInput<typeof publisher, "list">) =>
+                        call.queryRemote(publisher.call("list", input), {
+                            scope,
+                            object: publisher,
+                        }),
+                    { ...PAGE, scope: EVERY_SCOPE, where: { id: { in: accounts } } },
+                ),
+            ),
+        ]);
+        const handles = new Map(publishers.map((each) => [each.id, each.handle]));
+
+        // take those the space lacks
+        const types = await Provider.#types(call, call.input.definition);
+        const installed = await call
+            .read(installation.table)
+            .findMany({ where: { scope: call.scope, deletedAt: { isNull: true } } });
+        const added = new Set<string>(installed.map(({ packageId }) => packageId));
+        const fitting = bridges
+            .filter(({ id }) => !added.has(id))
+            .map((bridge) => ({
+                bridge,
+                provides: bridge.provides.filter((each) =>
+                    types.has(DeclarationReference.key(each)),
+                ),
+            }))
+            .filter(({ provides }) => provides.length > 0);
+
+        // leave out a bridge whose publisher the space cannot read
+        return fitting.flatMap(({ bridge, provides }) => {
+            const { scope: home, id, name, title, description, icon, color } = bridge;
+            const handle = handles.get(bridge.account.id);
+
+            return handle === undefined
+                ? []
+                : [
+                      {
+                          package: packageObject.reference(home, id),
+                          title: title ?? name,
+                          publisher: handle,
+                          isPublic: provides.every((each) => each.isPublic === true),
+                          ...(description === null ? {} : { description }),
+                          ...(icon === null || "file" in icon ? {} : { icon }),
+                          ...(color === null ? {} : { color }),
+                      },
+                  ];
+        });
     }
 
     /** Find the installation of the app that declares a source, undefined without it. */
@@ -417,21 +561,28 @@ export class Provider {
         return principal.user.is(sender) || (app !== undefined && Subject.same(sender, app));
     }
 
+    /** Read the keys of the record types that an app's source reads. */
+    static async #types(
+        call: Pick<MethodCall, "declarations">,
+        { packageId, name }: DeclarationReference,
+    ): Promise<ReadonlySet<string>> {
+        const declared = await call.declarations(SOURCE_KIND, packageId);
+
+        return new Set(
+            declared
+                .filter((each) => each.name === name)
+                .flatMap(({ description }) => description.inside)
+                .map(({ type }) => DeclarationReference.key(type)),
+        );
+    }
+
     /** Find the installed collections for an app's source. */
     static async collections(
         call: Pick<MethodCall, "read" | "declarations" | "scope">,
         definition: DeclarationReference,
     ): Promise<BridgeCollection[]> {
-        // read the record types of the app
-        const declared = await call.declarations(SOURCE_KIND, definition.packageId);
-        const types = new Set(
-            declared
-                .filter(({ name }) => name === definition.name)
-                .flatMap(({ description }) => description.inside)
-                .map(({ type }) => DeclarationReference.key(type)),
-        );
-
-        // find the collections with these types
+        // find the collections with the record types of the app
+        const types = await Provider.#types(call, definition);
         const installed = await call.read(installation.table).findMany({
             where: { scope: call.scope },
             orderBy: { packageId: "asc" },

@@ -73,12 +73,13 @@ const redirect = (location: string): Response =>
     new Response(null, { status: 302, headers: { location } });
 
 test("parse an address", async () => {
-    // accept https, calendar links, spaces and fragments
+    // accept each written form of an address
     expect([
         PublicFile.address(ADDRESS),
         PublicFile.address(`  webcal://${HOST}/holidays.ics#top `),
         PublicFile.address(`WEBCAL://${HOST}:443/holidays.ics?key=a`),
-    ]).toEqual([ADDRESS, ADDRESS, `${ADDRESS}?key=a`]);
+        PublicFile.address(`${HOST}/holidays.ics`),
+    ]).toEqual([ADDRESS, ADDRESS, `${ADDRESS}?key=a`, ADDRESS]);
 
     // refuse other schemes, ports, passwords and text
     const refused = [
@@ -91,7 +92,8 @@ test("parse an address", async () => {
         `https://ada@${HOST}/`,
         `https://ada:secret@${HOST}/`,
         "https://",
-        "holidays.ics",
+        `${HOST}:8443/holidays.ics`,
+        "New holidays",
         "",
         `https://${HOST}/${"a".repeat(2048)}`,
     ];

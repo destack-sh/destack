@@ -22,7 +22,8 @@
             "describes": [
                 {
                     "kind": "collection",
-                    "function": "./inspect#describeCollection"
+                    "function": "./inspect#describeCollection",
+                    "provides": "./inspect#describeRecord"
                 }
             ]
         },

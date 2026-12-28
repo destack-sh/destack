@@ -12,6 +12,7 @@ A bridge connects one provider, and an app maps its records to objects.
 3. **Sources**: map records to objects with `defineSource`, and follow a calendar with `source`.
 
 For example, this source fills calendars and events from any provider.
+Its `action` opens the dialog to follow a calendar, and is the creation of the object by default.
 
 ```ts
 import { defineSource } from "@destack/bridge/declare";
@@ -147,6 +148,7 @@ The server sends the changes, and refuses a change of any other path before it a
 | `create` | new objects become records           |
 | `update` | changes of `fields` go to the record |
 | `delete` | deleted objects delete their records |
+| `watch`  | the provider reports each change     |
 
 For example, people can change the title and time of these events.
 
@@ -179,6 +181,43 @@ The history of the object shows both values.
 | at the provider, or at the same time | the provider's value |
 | unknown, without an `updatedAt`      | the provider's value |
 
+#### Reports
+
+A provider with `watch` calls a [webhook](../object#webhooks) after each change, so the space lists the source at once.
+For example, this provider sends the `token` of each source's path back in a header.
+
+```ts
+import { defineWebhook, TokenSignature } from "@destack/object";
+
+// declare the webhook, and the headers with the token and the identifier of a report
+export const shifts = defineWebhook({
+    name: "shifts",
+    template: "/{source}",
+    signature: new TokenSignature({
+        header: "x-goog-channel-token",
+        id: ["x-goog-channel-id", "x-goog-message-number"],
+    }),
+});
+
+// watch the collection
+export const watchedShift = defineCollection(
+    { name: "watched-shift", record: EventRecord },
+    (method) => ({
+        list: method.list(),
+        watch: method.watch({ webhook: shifts }),
+    }),
+);
+```
+
+A lost report is found by the next listing, and a provider without watches is listed as before.
+
+| What the server does   | When                                                        |
+| ---------------------- | ----------------------------------------------------------- |
+| lists the source       | after a report, up to 20 at once and one every five minutes |
+| lists it by itself     | every six hours while it is watched                         |
+| renews the watch       | in its last day                                             |
+| asks for a watch again | a day after a refusal                                       |
+
 ### Sources
 
 #### defineSource
@@ -205,6 +244,7 @@ Its records stay after `unfollow`, so a later `follow` or `add` of the same acco
 | `follow`    | starts or continues a source                           |
 | `refresh`   | synchronizes now                                       |
 | `poll`      | synchronizes within 30 seconds, for an open view       |
+| `wake`      | synchronizes now, for the provider                     |
 | `prune`     | accepts the deletion of most records                   |
 | `connect`   | continues with the caller's access                     |
 | `suspend`   | pauses the source until `resume`                       |

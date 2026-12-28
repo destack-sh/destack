@@ -76,6 +76,7 @@ test("describe a collection and a source of one record type", () => {
         filled: {
             package: event.package,
             name: "calendar",
+            action: calendar.action("create").reference,
             object: calendar.typeReference,
             type: CalendarRecord.reference,
             fields: { name: "same" },

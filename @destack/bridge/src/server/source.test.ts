@@ -19,6 +19,7 @@ import { Failure } from "@destack/error";
 import { InstallationError } from "@destack/installation/error";
 import installationPackage from "@destack/installation/package";
 import { Markdown } from "@destack/object/markdown";
+import { describeWebhook } from "@destack/object/inspect";
 import objectPackage from "@destack/object/package";
 import { argument, plural, t } from "@destack/locale";
 import {
@@ -26,14 +27,18 @@ import {
     CallError,
     comment,
     defineObject,
+    defineWebhook,
     field,
     nested,
     type ObjectType,
     Package,
+    PackageMount,
     RICH_TEXT,
     shareable,
     TextSpan,
+    TokenSignature,
     trashable,
+    WEBHOOK_KIND,
 } from "@destack/object";
 import { defineServer } from "@destack/object/server";
 import {
@@ -61,10 +66,12 @@ import {
     type Write,
 } from "../declare/index.ts";
 import { source, record } from "../object/index.ts";
+import { WAKE_BURST, WAKE_INTERVAL, WATCHED_INTERVAL } from "../object/source.ts";
 import bridgePackage from "../package.ts";
 import { defineRecord, RecordKey } from "../record/index.ts";
 import { controlSource } from "./control.ts";
 import { Provider } from "./provider.ts";
+import { SourceWebhook } from "./webhook.ts";
 import recordHandler from "../object/record.handler.ts";
 import sourceHandler from "../object/source.handler.ts";
 import { sourceServer } from "./source.ts";
@@ -375,16 +382,27 @@ const OTHER_LOAN = loan.reference(HOME, "loan-01996ab0-0000-7000-8000-0000000004
 /** One byte more than the server reads of an answer. */
 const HUGE_BYTES = 8 * 1024 * 1024 + 1;
 
+/** The reports of the items' provider. */
+const reports = defineWebhook(
+    {
+        name: "report",
+        template: "/{source}",
+        signature: new TokenSignature({ header: "x-token", id: ["x-report"] }),
+    },
+    FILES,
+);
+
 /** The items of an account, changed on both sides. */
 const items = defineCollection(
     {
         name: "item",
         record: EventRecord,
         account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
-        paths: ["/items/*"],
+        paths: ["/items/*", "/watch", "/watch/*"],
     },
     (method) => ({
         list: method.list(),
+        watch: method.watch({ webhook: reports }),
         create: method.create(),
         update: method.update({ fields: ["title", "notes", "topic", "follows"] }),
         delete: method.delete(),
@@ -430,6 +448,9 @@ const writeOf = ({ status, body }: ProviderResponse): Write | Busy => {
     }
 };
 
+/** What a provider was asked to call. */
+const Watched = schema.object({ url: schema.string(), token: schema.string() });
+
 /** The code for items. */
 const itemHandler = items.handle({
     list: async ({ cursor }, { fetch }) => {
@@ -472,6 +493,18 @@ const itemHandler = items.handle({
             hasMore: next !== undefined,
             interval: null,
         };
+    },
+    watch: async ({ id, url, token }, { fetch }) => {
+        const body = JSON.stringify({ id, url, token });
+        const answer = await fetch(`${API}/watch`, { method: "POST", body });
+        if (answer.status !== 200) {
+            throw new TypeError(`cannot watch: '${answer.status}'`);
+        }
+
+        return { state: { id }, endsAt: schema.number().parse(JSON.parse(answer.body)) };
+    },
+    unwatch: async ({ state }, { fetch }) => {
+        await fetch(`${API}/watch/${schema.string().parse(state["id"])}`, { method: "DELETE" });
     },
     create: async ({ key, values }, { fetch }) =>
         writeOf(
@@ -690,6 +723,14 @@ async function open() {
         isExpired: boolean | "always";
         /** An item that some listings miss. */
         missed: { readonly key: string; listings: number } | undefined;
+        /** Whether the provider can call the space. */
+        isReached: boolean;
+        /** The number of watches made. */
+        made: number;
+        /** The number of watches to refuse. */
+        refusals: number;
+        /** What each watch was asked with, by its identifier. */
+        watches: Map<string, unknown>;
         /** A hook for each page, by its first key. */
         onPage: ((at: string) => Promise<void>) | undefined;
         /** A hook for each change. */
@@ -710,6 +751,10 @@ async function open() {
         pages: 0,
         isExpired: false,
         missed: undefined,
+        isReached: false,
+        made: 0,
+        refusals: 0,
+        watches: new Map(),
         onPage: undefined,
         onWrite: undefined,
     };
@@ -717,9 +762,29 @@ async function open() {
         hostname: "api.example.org",
         port: 443,
         fetch: async (request) => {
-            const key = new URL(request.url).pathname.split("/")[3];
+            const { pathname } = new URL(request.url);
+            const key = pathname.split("/")[3];
             if (request.headers.get("authorization") !== "key-of-ada") {
                 return new Response(null, { status: 401 });
+            }
+            // start a watch of a week, or end one
+            else if (pathname.includes("/watch")) {
+                if (request.method === "DELETE") {
+                    lost.watches.delete(present(pathname.split("/").at(-1), "the watch"));
+
+                    return new Response(null, { status: 204 });
+                } else if (lost.refusals > 0) {
+                    lost.refusals -= 1;
+
+                    return new Response(null, { status: 403 });
+                }
+                const { id, ...rest } = schema
+                    .looseObject({ id: schema.string() })
+                    .parse(await request.json());
+                lost.watches.set(id, rest);
+                lost.made += 1;
+
+                return Response.json(simulation.clock.now() + 7 * 24 * HOUR);
             } else if (lost.limited === "all" || (lost.limited === "writes" && key !== undefined)) {
                 return new Response(null, { status: 403 });
             } else if (key === undefined) {
@@ -823,35 +888,40 @@ async function open() {
     const environment = simulation.environment("store");
     const app = await testServerContext(PackageVersion.of(agendaPackage), SPACE.id, environment);
     const host = await testServerContext(PackageVersion.of(bridgePackage), SPACE.id, environment);
-    const kindPackageId = bridgePackage.id;
     const declared = [
         {
             owner: agenda.package,
-            kind: SOURCE_KIND.name,
+            kind: SOURCE_KIND,
             name: "agenda",
             description: agendaSource.description,
         },
         {
             owner: FILES.package,
-            kind: SOURCE_KIND.name,
+            kind: SOURCE_KIND,
             name: "mirror",
             description: mirrorSource.description,
         },
         {
             owner: FILES.package,
-            kind: COLLECTION_KIND.name,
+            kind: COLLECTION_KIND,
             name: "event",
             description: events.description,
         },
         {
             owner: FILES.package,
-            kind: COLLECTION_KIND.name,
+            kind: COLLECTION_KIND,
             name: "item",
             description: items.description,
         },
         {
             owner: FILES.package,
-            kind: COLLECTION_KIND.name,
+            kind: WEBHOOK_KIND,
+            name: "report",
+            description: describeWebhook(reports),
+        },
+        {
+            owner: FILES.package,
+            kind: COLLECTION_KIND,
             name: "list",
             description: lists.description,
         },
@@ -867,8 +937,7 @@ async function open() {
                             declared
                                 .filter((each) => each.owner === owner)
                                 .map(({ kind, name, description }) => ({
-                                    kind,
-                                    kindPackageId,
+                                    ...kind.identity,
                                     name,
                                     description,
                                 })),
@@ -880,6 +949,7 @@ async function open() {
     );
     const appBuild = present(builds.get(agendaPackage.id), "the build of the app");
     const { network, clock, crypto, telemetry } = environment;
+    const webhook = new SourceWebhook(host);
     const objects = await TestObjectStore.open({
         simulation,
         release: async (_view, _scope, packageId) => builds.get(packageId),
@@ -896,6 +966,7 @@ async function open() {
             ...testInstalled(host, [
                 testLocal(
                     defineServer(bridgePackage, {
+                        mounts: { webhooks: webhook.fetch },
                         handlers: [recordHandler, sourceHandler],
                         objects: {
                             source: sourceServer({
@@ -908,6 +979,12 @@ async function open() {
                                         read,
                                         query: answersOf(options.personId, () => lost),
                                     }),
+                                webhook: {
+                                    address: async (...given) =>
+                                        lost.isReached
+                                            ? await webhook.address(...given)
+                                            : undefined,
+                                },
                                 run: async (_packageId, reference, input, imports) => {
                                     if (!served.isInstalled) {
                                         throw InstallationError.of(
@@ -3433,6 +3510,235 @@ test("poll an open source", async () => {
     await settle();
     const later = (await read()).entries.map(([title]) => title);
     expect([early, later]).toEqual([["One"], ["Two"]]);
+});
+
+test("wait for the calls of a watched provider", async () => {
+    // watch an account
+    const { running, connect, settle, simulation, api, lost, objects, ada, scope, read } =
+        await open();
+    await using _ = running;
+    lost.isReached = true;
+    put(api, ["a"]);
+    await connect();
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const started = { pages: lost.pages, wait: (await read()).wait };
+    const [first] = [...lost.watches];
+
+    // ignore the polls of an open view
+    await simulation.jump(simulation.clock.now() + HOUR / 2);
+    await sources.poll({ spaceId: scope, id });
+    await settle();
+    const polled = lost.pages;
+
+    // list again once the provider calls, several calls together
+    const wake = async () => {
+        const { store } = objects;
+        const calls = [source.call("wake", source.target({ scope, id }))];
+        const mutation = { id: RequestId.create(store.environment), calls };
+        await store.mutate(store.as(source, simulation.clock.now()), mutation, { scope });
+    };
+    put(api, ["b"]);
+    await wake();
+    await wake();
+    await settle();
+    await wake();
+    await settle();
+    const called = { pages: lost.pages, entries: (await read()).entries.length };
+
+    // list again after a call during a listing
+    lost.onPage = async () => {
+        lost.onPage = undefined;
+        await wake();
+    };
+    await simulation.jump(simulation.clock.now() + WATCHED_INTERVAL);
+    await settle();
+    const during = { pages: lost.pages, wait: (await read()).wait };
+
+    // find a change whose call was lost
+    put(api, ["c"]);
+    await simulation.jump(simulation.clock.now() + WATCHED_INTERVAL);
+    await settle();
+    const found = (await read()).entries.length;
+
+    // renew the watch in its last day, and end it with the source
+    await simulation.jump(simulation.clock.now() + 6.5 * 24 * HOUR);
+    await settle();
+    const renewed = [...lost.watches.keys()];
+    await sources.unfollow({ spaceId: scope, id });
+    await settle();
+    expect({ started, first, polled, called, during, found }).toEqual({
+        started: { pages: 2, wait: WATCHED_INTERVAL / MINUTE },
+        first: [expect.any(String), Watched.parse(first?.[1])],
+        polled: 2,
+        called: { pages: 4, entries: 2 },
+        during: { pages: 6, wait: WATCHED_INTERVAL / MINUTE },
+        found: 3,
+    });
+    expect({ renewed: renewed.length, isOther: renewed[0] !== first?.[0] }).toEqual({
+        renewed: 1,
+        isOther: true,
+    });
+    expect([...lost.watches]).toEqual([]);
+});
+
+test("list a source without a watch", async () => {
+    // refuse the first watch, and accept the one a day later
+    const { running, connect, settle, simulation, lost, read } = await open();
+    await using _ = running;
+    lost.isReached = true;
+    lost.refusals = 1;
+    await connect();
+    const refused = await read();
+    await simulation.jump(simulation.clock.now() + 24 * HOUR);
+    await settle();
+    expect({ synced: refused.synced, wait: refused.wait, watches: lost.watches.size }).toEqual({
+        synced: ["true", "Synced"],
+        wait: 60,
+        watches: 1,
+    });
+});
+
+test("watch the next account", async () => {
+    // watch an account, then disconnect it
+    const { running, connect, settle, lost, ada, scope, read } = await open();
+    await using _ = running;
+    lost.isReached = true;
+    lost.subject = "1";
+    await connect();
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const pass = async () => {
+        await sources.refresh({ spaceId: scope, id });
+        await settle();
+
+        return {
+            reason: (await read()).synced[1],
+            made: lost.made,
+        };
+    };
+    lost.isTaken = true;
+    const gone = await pass();
+
+    // replace its loan during the first watch
+    Object.assign(lost, { isTaken: false, loan: NEW_LOAN });
+    const again = await pass();
+    lost.loan = OTHER_LOAN;
+    const replaced = await pass();
+
+    expect({ gone, again, replaced }).toEqual({
+        gone: { reason: "Unauthorized", made: 1 },
+        again: { reason: "Synced", made: 2 },
+        replaced: { reason: "Synced", made: 3 },
+    });
+});
+
+test("refuse a report without the token", async () => {
+    // watch an account beside another source
+    const { running, connect, follow, settle, simulation, objects, lost, ada, scope } =
+        await open();
+    await using _ = running;
+    lost.isReached = true;
+    await connect();
+    const file = await follow();
+    await settle();
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope, where: { address: "mine" } }), 0);
+    const { url, token } = Watched.parse([...lost.watches.values()][0]);
+
+    // send reports to the bridge's mount
+    const server = objects.server(bridgePackage);
+    const report = async (to: string, sent: string | undefined, method = "POST") => {
+        const path = present(PackageMount.parse(new URL(url).pathname), "the mount").path;
+        const request = new Request(`https://bridge.test${path.replace(id, to)}`, {
+            method,
+            headers: { "x-report": "1", ...(sent === undefined ? {} : { "x-token": sent }) },
+        });
+        const { status } = await simulation.wait(
+            server.fetch(request).then(async (response) => {
+                await response.arrayBuffer();
+
+                return response;
+            }),
+        );
+        await settle();
+
+        return { status, pages: lost.pages };
+    };
+    await simulation.jump(simulation.clock.now() + HOUR / 2);
+    const { pages } = lost;
+    const answers = {
+        read: await report(id, token, "GET"),
+        unsigned: await report(id, undefined),
+        wrong: await report(id, "0".repeat(64)),
+        other: await report(file.id, token),
+        unknown: await report("source-01996ab0-0000-7000-8000-00000000f000", token),
+        signed: await report(id, token),
+    };
+
+    // list the reports of a burst
+    await simulation.jump(simulation.clock.now() + 20 * WAKE_INTERVAL);
+    await settle();
+    const calm = lost.pages;
+    const burst: number[] = [];
+    for (let sent = 0; sent < 40; sent += 1) {
+        burst.push((await report(id, token)).pages - calm);
+    }
+    await simulation.jump(simulation.clock.now() + WAKE_INTERVAL);
+    await settle();
+    const free = lost.pages - calm;
+    await simulation.jump(simulation.clock.now() + WAKE_INTERVAL);
+    await settle();
+    const quiet = lost.pages - calm;
+
+    // refuse the reports of an ended source
+    await sources.unfollow({ spaceId: scope, id });
+    await settle();
+    expect({
+        url,
+        ...answers,
+        burst,
+        free,
+        quiet,
+        ended: (await report(id, token)).status,
+    }).toEqual({
+        url: `https://fixture--${scope}.test/${bridgePackage.id}/webhooks/${FILES.package.id}/report/${id}`,
+        read: { status: 405, pages },
+        unsigned: { status: 401, pages },
+        wrong: { status: 401, pages },
+        other: { status: 401, pages },
+        unknown: { status: 401, pages },
+        signed: { status: 202, pages: pages + 1 },
+        burst: burst.map((_each, sent) => Math.min(sent + 1, WAKE_BURST)),
+        free: WAKE_BURST + 1,
+        quiet: WAKE_BURST + 1,
+        ended: 404,
+    });
+});
+
+test("commit one row for a pass without changes", async () => {
+    // synchronize a few items, and let the search index them
+    const { running, connect, settle, simulation, api, objects } = await open();
+    await using _ = running;
+    put(api, ["a", "b", "c"]);
+    await connect();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const { database } = objects;
+
+    // read everything again, and list the changes committed since
+    const { sequence: after } = await database.log.position();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const { changes, transactions } = await database.log.read({
+        after,
+        tables: database.state.tables,
+        limit: 100,
+    });
+    expect({
+        commits: transactions?.size,
+        changed: changes.map(({ table }) => table[TABLE].sqlName),
+    }).toEqual({ commits: 1, changed: ["destack__bridge__source"] });
 });
 
 test("send corrected and restored entries", async () => {

@@ -1,3 +1,4 @@
+import type { Webhook } from "@destack/object";
 import { defineKind, ModuleMetadata, PackageVersion } from "@destack/package";
 import { type Declaration, DeclarationReference } from "@destack/package/declare";
 import { Duration, type JsonObject, JsonValue, schema } from "@destack/schema";
@@ -123,6 +124,43 @@ export const DeleteInput = UpdateInput.omit({ values: true });
 /** The input of `delete`. */
 export type DeleteInput = schema.Infer<typeof DeleteInput>;
 
+/** What a watch needs to end at the provider, such as the identifier of a channel. */
+const WatchState = schema.jsonObject();
+
+/** The input of `watch`. */
+export const WatchInput = schema.object({
+    /** The address of the calendar or list. */
+    address: schema.string().min(1),
+    /** The identifier of the new watch, unique for the provider. */
+    id: schema.string().min(1),
+    /** The URL that the provider calls after a change. */
+    url: schema.url({ protocol: /^https$/u }),
+    /** The secret that the provider sends back. */
+    token: schema.string().min(1),
+});
+/** The input of `watch`. */
+export type WatchInput = schema.Infer<typeof WatchInput>;
+
+/** The input of `unwatch`. */
+export const UnwatchInput = schema.object({
+    /** The address of the calendar or list. */
+    address: schema.string().min(1),
+    /** The state of the watch. */
+    state: WatchState,
+});
+/** The input of `unwatch`. */
+export type UnwatchInput = schema.Infer<typeof UnwatchInput>;
+
+/** The answer of `watch`. */
+export const Watch = schema.object({
+    /** What `unwatch` needs. */
+    state: WatchState,
+    /** The time when the provider ends the watch, in UTC epoch milliseconds. */
+    endsAt: schema.number().int(),
+});
+/** The answer of `watch`. */
+export type Watch = schema.Infer<typeof Watch>;
+
 /** Why a change is not at the provider. */
 export const RefusalReason = schema.enum([
     /** The person may only read there. */
@@ -182,6 +220,13 @@ const CollectionMethods = schema.object({
         .exactOptional(),
     /** Delete a record. */
     delete: schema.object({}).exactOptional(),
+    /** Report each change. */
+    watch: schema
+        .object({
+            /** The webhook that the provider calls, with the source in its path. */
+            webhook: DeclarationReference,
+        })
+        .exactOptional(),
 });
 /** A change in a batch. */
 export const RecordWrite = schema.discriminatedUnion("method", [
@@ -276,6 +321,10 @@ export interface CollectionHandler {
     readonly update?: (input: UpdateInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Delete a record, or confirm that it is gone. */
     readonly delete?: (input: DeleteInput, context: CollectionContext) => Promise<Write | Busy>;
+    /** Ask the provider to report each change, until a time. */
+    readonly watch?: (input: WatchInput, context: CollectionContext) => Promise<Watch | Busy>;
+    /** End a watch, but none that another space may share. */
+    readonly unwatch?: (input: UnwatchInput, context: CollectionContext) => Promise<void>;
 }
 
 /** A method that a module exports. */
@@ -365,16 +414,25 @@ export class CollectionType<Values extends schema.Schema = schema.Schema> implem
         // require code for exactly the declared methods
         const { name, description } = this;
         const refuse = () => Promise.reject(new TypeError(`'${name}' does not have the method`));
-        for (const method of ["create", "update", "delete"] as const) {
+        for (const method of ["create", "update", "delete", "watch"] as const) {
             if ((description.methods[method] === undefined) !== (methods[method] === undefined)) {
                 throw new TypeError(
                     `handler of '${name}' is invalid: '${method}' must be declared`,
                 );
             }
         }
+        if ((methods.watch === undefined) !== (methods.unwatch === undefined)) {
+            throw new TypeError(`handler of '${name}' is invalid: 'watch' must have an 'unwatch'`);
+        }
 
         // connect each method to the provider
-        const { list, create = refuse, update = refuse } = methods;
+        const {
+            list,
+            create = refuse,
+            update = refuse,
+            watch = refuse,
+            unwatch = refuse,
+        } = methods;
         const writes = { create, update, delete: methods.delete ?? refuse };
 
         return {
@@ -385,12 +443,23 @@ export class CollectionType<Values extends schema.Schema = schema.Schema> implem
                         .parse(await list(ListInput.parse(given), contextOf(call))),
                 ),
             write: async (given, call) => await writeBatch(writes, BatchInput.parse(given), call),
+            watch: async (given, call) =>
+                JsonValue.of(
+                    schema
+                        .union([Watch, Busy])
+                        .parse(await watch(WatchInput.parse(given), contextOf(call))),
+                ),
+            unwatch: async (given, call) => {
+                await unwatch(UnwatchInput.parse(given), contextOf(call));
+
+                return null;
+            },
         };
     }
 }
 
 /** The exported code of a collection. */
-type CollectionExports = Readonly<Record<"list" | "write", CollectionExport>>;
+type CollectionExports = Readonly<Record<"list" | "write" | "watch" | "unwatch", CollectionExport>>;
 
 /** Create the context of a method from the caller's imports. */
 function contextOf(
@@ -460,6 +529,19 @@ const METHODS = {
     update: (options: NonNullable<CollectionMethods["update"]>) => options,
     /** Delete a record. */
     delete: () => ({}),
+    /** Report each change. */
+    watch: ({ webhook }: { readonly webhook: Webhook }) => {
+        // require a path for each source, with its own secret
+        const { name, template, secret } = webhook;
+        const [parameter, ...others] = template.parameters;
+        if (parameter !== "{source}" || others.length > 0 || secret !== null) {
+            throw new TypeError(
+                `webhook '${name}' is invalid: must have '{source}' in its path and no secret`,
+            );
+        }
+
+        return { webhook: DeclarationReference.of(webhook) };
+    },
 };
 
 /** Declare a collection of records at a provider. */

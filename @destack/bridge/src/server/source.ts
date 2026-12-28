@@ -1,13 +1,19 @@
 import { loan } from "@destack/connection/object";
 import { now, Table } from "@destack/db";
-import type { MethodCall, MethodCallOf, ObjectServer, ObjectType } from "@destack/object";
+import {
+    type MethodCall,
+    type MethodCallOf,
+    type ObjectServer,
+    type ObjectType,
+    Report,
+} from "@destack/object";
 import type { DeclarationReference } from "@destack/package/declare";
 import { canonicalize, present, schema } from "@destack/schema";
 import { installation } from "@destack/installation/object";
 import { ObjectReference } from "@destack/sync";
 import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
-import { type Source, source, SYNCED_CONDITION } from "../object/source.ts";
+import { type Source, source, SYNCED_CONDITION, wakeAt } from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
@@ -147,20 +153,38 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     ...(call.target.endedAt === null ? {} : { ...again, ...none }),
                 });
             },
+            bridges: {
+                authorize: requireReader,
+                prepare: async (call) => ({ bridges: await Provider.bridges(call) }),
+                handle: async (call) => await Promise.resolve(call.prepared),
+            },
             providers: {
-                authorize: async (call) => {
-                    // require the app, or a reader of its installation
-                    const app = await Provider.app(call, call.input.definition);
-                    const isReader =
-                        app !== undefined &&
-                        (await call.check(installation.permission("read"), app)).isAllowed;
-                    if (!isReader) {
-                        await requireApp(call, call.input.definition);
-                    }
-                    await requireTarget(call);
-                },
+                authorize: requireReader,
                 prepare: async (call) => ({ providers: await Provider.all(call) }),
                 handle: async (call) => call.prepared,
+            },
+            wake: {
+                handle: async (call) => {
+                    // skip a stopped or scheduled source
+                    const { target } = call;
+                    const { dueAt, endedAt, suspendedAt, conditions } = target;
+                    const at = wakeAt(target, call.now);
+                    const isStopped = endedAt !== null || suspendedAt !== null;
+                    const isFailing = conditions[SYNCED_CONDITION]?.status === "false";
+                    const isLater = dueAt === null || dueAt > at;
+                    const isWaiting = dueAt !== null && dueAt > call.now && !isLater;
+                    if (isStopped || isWaiting || (isFailing && isLater)) {
+                        return target;
+                    }
+
+                    // note a report during a listing
+                    const fields = { wokenAt: call.now, ...(isLater ? { dueAt: at } : {}) };
+                    await call.mutate(call.self, [
+                        Report.call(source, target, { fields }, SYNCED_CONDITION),
+                    ]);
+
+                    return target;
+                },
             },
             preview: {
                 authorize: async (call) => {
@@ -212,6 +236,22 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
     };
 }
 
+/** Require the app of a source or a reader of its installation, and the target. */
+async function requireReader(
+    call: MethodCallOf<typeof source, "providers" | "bridges", unknown>,
+): Promise<void> {
+    // require the app or a reader
+    const app = await Provider.app(call, call.input.definition);
+    const isReader =
+        app !== undefined && (await call.check(installation.permission("read"), app)).isAllowed;
+    if (!isReader) {
+        await requireApp(call, call.input.definition);
+    }
+
+    // require the parent, or the creation of one
+    await requireTarget(call);
+}
+
 /** Refuse a source of another app. */
 async function requireApp(
     call: Pick<MethodCall, "read" | "scope" | "caller">,
@@ -225,7 +265,7 @@ async function requireApp(
 
 /** Require the parent of a source, else the creation of the object that it fills. */
 async function requireTarget(
-    call: MethodCallOf<typeof source, "providers" | "preview", unknown>,
+    call: MethodCallOf<typeof source, "providers" | "bridges" | "preview", unknown>,
 ): Promise<void> {
     // require the parent
     const { parent, definition } = call.input;

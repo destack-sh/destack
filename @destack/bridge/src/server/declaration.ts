@@ -1,5 +1,7 @@
 import type { ObjectType } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
+import type { Kind, PackageVersion } from "@destack/package";
+import { BuildManifest } from "@destack/package/manifest";
 import { DeclarationReference } from "@destack/package/declare";
 import { Duration, present } from "@destack/schema";
 import { COLLECTION_KIND, CollectionDescription } from "../declare/collection.ts";
@@ -35,26 +37,34 @@ export class SourceDeclaration {
         this.#mappings = mappings;
     }
 
+    /** Find a declaration in the manifest of a package's installed release. */
+    static async find(
+        store: ObjectStore,
+        scope: string,
+        kind: Kind,
+        { packageId, name }: DeclarationReference,
+    ): Promise<{ readonly package: PackageVersion; readonly description: unknown }> {
+        // read the installed build
+        const release = present(store.release, "the releases of the store");
+        const build = await release(store.database.snapshot(), scope, packageId);
+        const found = (await build?.declarations())?.find(
+            (each) => kind.has(each) && each.name === name,
+        );
+        if (build === undefined || found === undefined) {
+            throw unavailable("Uninstalled");
+        }
+
+        return { package: BuildManifest.package(build.manifest), description: found.description };
+    }
+
     /** Read the declarations from the installed releases. */
     static async open(store: ObjectStore, row: Source): Promise<SourceDeclaration> {
-        // find a declaration in a package's manifest
-        const release = present(store.release, "the releases of the store");
-        const find = async (kind: string, { packageId, name }: DeclarationReference) => {
-            // read the installed build
-            const build = await release(store.database.snapshot(), row.scope, packageId);
-            const found = (await build?.declarations())?.find(
-                (each) => each.kind === kind && each.name === name,
-            );
-            if (found === undefined) {
-                throw unavailable("Uninstalled");
-            }
-
-            return found.description;
-        };
-        const collection = CollectionDescription.parse(
-            await find(COLLECTION_KIND.name, row.collection),
-        );
-        const description = SourceDescription.parse(await find(SOURCE_KIND.name, row.definition));
+        // find the collection and the app's fields
+        const { scope } = row;
+        const found = await SourceDeclaration.find(store, scope, COLLECTION_KIND, row.collection);
+        const collection = CollectionDescription.parse(found.description);
+        const app = await SourceDeclaration.find(store, scope, SOURCE_KIND, row.definition);
+        const description = SourceDescription.parse(app.description);
 
         // map each record type to an object type
         const writable = collection.methods.update?.fields ?? [];

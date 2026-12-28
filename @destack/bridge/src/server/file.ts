@@ -1,11 +1,6 @@
 import { abortable, type Clock, Deadline, HttpTransport, type Network } from "@destack/environment";
 import { BridgeError } from "../error/error.ts";
-
-/** The scheme of calendar links, which means https. */
-const CALENDAR_SCHEME = /^webcal:/iu;
-
-/** The maximum address length, as in common browsers and servers. */
-const ADDRESS_LENGTH = 2048;
+import { PublicAddress } from "../object/address.ts";
 
 /** The maximum number of redirects. */
 const MAX_REDIRECTS = 5;
@@ -35,24 +30,13 @@ const RESPONSE_HEADERS = ["content-type", "etag", "last-modified", "retry-after"
 export const PublicFile = {
     /** Parse an address, refusing private ones. */
     address(text: string): string {
-        // convert a calendar link to https
-        const written = text.trim().replace(CALENDAR_SCHEME, "https:");
-        const url = written.length > ADDRESS_LENGTH ? null : URL.parse(written);
-
-        // require https on its own port, without a password
-        const isAllowed =
-            url !== null &&
-            url.protocol === "https:" &&
-            url.port === "" &&
-            url.username === "" &&
-            url.password === "";
-        if (!isAllowed) {
+        const url = PublicAddress.parse(text);
+        if (url === null) {
             throw BridgeError.of(
                 "ADDRESS_INVALID",
                 "address is invalid: must be https at the default port, without a name and password",
             );
         }
-        url.hash = "";
 
         return url.href;
     },

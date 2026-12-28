@@ -5,6 +5,9 @@ import { SourceProblem } from "../object/problem.ts";
 /** The errors of the bridge package. */
 export const BridgeError = defineErrorFamily({
     reasons: {
+        // not found
+        SOURCE_NOT_FOUND: {},
+
         // unavailable
         SOURCE_UNAVAILABLE: { data: schema.object({ problem: SourceProblem }) },
         FILE_UNAVAILABLE: {},

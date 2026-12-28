@@ -5,7 +5,7 @@ import type { Snapshot, Transaction } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { type Condition, type ObjectReconciliation, Report, SYNCED } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import { type JsonObject, nth } from "@destack/schema";
+import { type JsonObject, nth, Uuid } from "@destack/schema";
 import { type Call, ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import { type CollectionRecord, type Listing, RecordWrite } from "../declare/collection.ts";
 import { BridgeError } from "../error/error.ts";
@@ -15,10 +15,14 @@ import {
     BUSY,
     LOADING,
     SHORTEST_INTERVAL,
+    WAKE_INTERVAL,
+    wakeAt,
+    WATCHED_INTERVAL,
     type Source,
     source,
     type SourceListing,
     type SourceReason,
+    SourceWatch,
     SYNCED_CONDITION,
 } from "../object/source.ts";
 import { SourceDeclaration } from "./declaration.ts";
@@ -52,6 +56,9 @@ const MAX_REFUSALS = 50;
 /** The default time between two listings. */
 const INTERVAL = 60 * 60_000;
 
+/** The time before the end of a watch at which it is renewed, the longest between two listings. */
+const RENEWAL_MILLISECONDS = 24 * 60 * 60_000;
+
 /** The longest time between two listings. */
 const LONGEST_INTERVAL = 24 * 60 * 60_000;
 
@@ -66,6 +73,8 @@ interface PageResult {
     readonly fields: SourceFields & Pick<Source, "listing" | "cursor">;
     /** The milliseconds until the next listing. */
     readonly interval: number;
+    /** Whether a watched provider may keep the source waiting longer. */
+    readonly isWaiting: boolean;
     /** The milliseconds that a busy provider needs, absent otherwise. */
     readonly wait?: number;
 }
@@ -83,8 +92,10 @@ type SourceFields = Partial<
         | "title"
         | "subject"
         | "loan"
+        | "watch"
         | "provider"
         | "readAt"
+        | "refilledAt"
         | "dueAt"
     >
 >;
@@ -103,6 +114,8 @@ export class SourceReconciliation {
     readonly #environment: ProviderEnvironment;
     /** The records that wait for another record. */
     readonly #waiting = new Set<RecordRow["id"]>();
+    /** The loan that the run reads with, null for a public address. */
+    #loanId: string | null;
 
     /** Reconcile a due source. */
     constructor(
@@ -116,6 +129,7 @@ export class SourceReconciliation {
         this.now = reconciliation.now;
         this.#reconciliation = reconciliation;
         this.#environment = environment;
+        this.#loanId = row.loan?.id ?? null;
     }
 
     /** Synchronize the source, or store its problem. */
@@ -123,7 +137,8 @@ export class SourceReconciliation {
         // release the objects of an ended source
         if (this.row.endedAt !== null) {
             await this.#release();
-            await this.#observe(undefined, { dueAt: null });
+            await this.#unwatch();
+            await this.#observe(undefined, { dueAt: null, watch: null });
 
             return;
         }
@@ -145,10 +160,10 @@ export class SourceReconciliation {
             }
 
             // stop where the source or its parent changed
-            const isCurrent = await this.store.database.commit((transaction) =>
-                this.#isCurrent(transaction),
+            const current = await this.store.database.commit((transaction) =>
+                this.#current(transaction),
             );
-            if (!isCurrent || (await this.#parent()) === undefined) {
+            if (current === undefined || (await this.#parent()) === undefined) {
                 return;
             }
 
@@ -203,10 +218,16 @@ export class SourceReconciliation {
         const page = await this.#receive(declaration, provider, values);
         const sent = page.wait === undefined ? await this.#send(declaration, provider) : page;
 
+        // watch the provider once everything is read
+        const isRead = page.fields.listing === null && sent.wait === undefined;
+        const watch = isRead ? await this.#watch(declaration, provider) : this.row.watch;
+        const isNew = watch !== this.row.watch && SourceWatch.isLive(watch, this.now);
+
         // store the progress
         await this.store.database.commit(async (transaction) => {
             // skip a source that a person changed
-            if (!(await this.#isCurrent(transaction))) {
+            const current = await this.#current(transaction);
+            if (current === undefined) {
                 return;
             }
             const { fields } = page;
@@ -215,16 +236,22 @@ export class SourceReconciliation {
             const changed = await this.#changed(this.#waiting.size + 1, transaction);
             const isLeft = changed.some(({ id }) => !this.#waiting.has(id));
 
-            // continue at once with the next page or batch
+            // continue with the next page or batch
             const next = Math.max(this.store.clock.now(), this.now) + 1;
+            const { refilledAt } = { ...this.row, ...fields };
             const dueAt = isBusy
                 ? next + this.#pause(sent.wait ?? 0)
-                : fields.listing !== null || isLeft
+                : fields.listing !== null || isLeft || isNew
                   ? next
-                  : this.now + page.interval;
-            const isRead = this.row.readAt !== null || fields.readAt !== undefined;
+                  : this.#isWoken(current)
+                    ? wakeAt({ refilledAt }, next)
+                    : this.now +
+                      (page.isWaiting && SourceWatch.isLive(watch, this.now)
+                          ? Math.max(page.interval, WATCHED_INTERVAL)
+                          : page.interval);
+            const isKnown = this.row.readAt !== null || fields.readAt !== undefined;
             const reason = isBusy ? BUSY : fields.listing === null ? SYNCED : undefined;
-            const status = isRead ? ("true" as const) : ("unknown" as const);
+            const status = isKnown ? ("true" as const) : ("unknown" as const);
 
             // store the progress with the current appearance of the provider
             const read: Snapshot["read"] = (table) => transaction.view().read(table);
@@ -236,10 +263,69 @@ export class SourceReconciliation {
                         ? undefined
                         : { status: "unknown", reason: LOADING }
                     : { status, reason },
-                { ...fields, dueAt, ...(appearance && { provider: appearance }) },
+                { ...fields, dueAt, watch, ...(appearance && { provider: appearance }) },
                 transaction,
             );
         });
+    }
+
+    /** Watch the address, or renew its watch before the end. */
+    async #watch(declaration: SourceDeclaration, provider: Provider): Promise<Source["watch"]> {
+        // keep a live watch of the account
+        const { now, row } = this;
+        const { watch } = row;
+        const loanId = this.#loanId;
+        const isOwn = watch !== null && watch.loanId === loanId;
+        const left = isOwn ? watch.endsAt - now : 0;
+        if (watch !== null && left > (watch.state === null ? 0 : RENEWAL_MILLISECONDS)) {
+            return watch;
+        }
+
+        // read the address the provider reports to
+        const { webhook } = declaration.methods.watch ?? {};
+        const address =
+            webhook && (await this.#environment.webhook.address(this.store, row.id, webhook));
+        if (address === undefined) {
+            return null;
+        }
+
+        // watch the address in place of the account
+        const id = Uuid.v4(this.store.environment.random);
+        const made = await provider.watch({ ...address, id });
+        const earlier = isOwn ? watch.state : null;
+        if (made !== undefined && earlier !== null) {
+            await provider.unwatch(earlier);
+        }
+
+        // keep the earlier watch to its end
+        if (made === undefined && earlier !== null && left > 0) {
+            return watch;
+        }
+
+        return made === undefined
+            ? { state: null, endsAt: now + RENEWAL_MILLISECONDS, loanId }
+            : { ...made, loanId };
+    }
+
+    /** End the watch of an ended source. */
+    async #unwatch(): Promise<void> {
+        // skip a source without a watch
+        const state = this.row.watch?.state ?? null;
+        if (state === null) {
+            return;
+        }
+
+        // end it with the account
+        try {
+            const declaration = await SourceDeclaration.open(this.store, this.row);
+            const provider = await this.#provider(declaration);
+            await provider.unwatch(state);
+        } catch (error) {
+            // throw internal errors
+            if (SourceReconciliation.#problemOf(error) === undefined) {
+                throw error;
+            }
+        }
     }
 
     /** Send the refused objects again once the person may create records. */
@@ -285,11 +371,13 @@ export class SourceReconciliation {
                 ? {
                       fields: { listing: row.listing, cursor: row.cursor },
                       interval: 0,
+                      isWaiting: false,
                       wait: page.wait ?? 0,
                   }
                 : {
                       fields: { listing: this.#restart(listing), cursor: null, count: 0 },
                       interval: 0,
+                      isWaiting: false,
                   };
         }
 
@@ -357,6 +445,7 @@ export class SourceReconciliation {
             return {
                 fields: { ...fields, listing: { ...next, cursor, page: listing.page + 1 } },
                 interval: 0,
+                isWaiting: false,
             };
         }
 
@@ -375,6 +464,7 @@ export class SourceReconciliation {
                     count: 0,
                 },
                 interval: 0,
+                isWaiting: false,
             };
         }
         // refuse a record that still waits
@@ -411,9 +501,12 @@ export class SourceReconciliation {
                 listing: null,
                 count: null,
                 readAt: now,
+                // take one wake for the listing
+                refilledAt: Math.max(this.row.refilledAt ?? now, now) + WAKE_INTERVAL,
                 prunedAt: null,
             },
             interval: isUnsure ? Math.min(wait, SHORTEST_INTERVAL) : wait,
+            isWaiting: !isUnsure,
         };
     }
 
@@ -742,7 +835,7 @@ export class SourceReconciliation {
         const type = this.store.requireType(parent);
         const object = await readRow(transaction.view(), type, parent.id);
         const isStopped = object === undefined || isTrashed(object);
-        if (isStopped || !(await this.#isCurrent(transaction))) {
+        if (isStopped || (await this.#current(transaction)) === undefined) {
             throw unavailable("Missing");
         }
 
@@ -777,15 +870,23 @@ export class SourceReconciliation {
         return caller;
     }
 
-    /** Report whether the source is unchanged since the run began. */
-    async #isCurrent(transaction: Transaction): Promise<boolean> {
+    /** Report whether the provider reported a change since the listing began. */
+    #isWoken(current: Source): boolean {
+        const { listing, wokenAt } = this.row;
+        const isBefore = listing !== null && wokenAt !== null && wokenAt > listing.startedAt;
+
+        return isBefore || current.wokenAt !== wokenAt;
+    }
+
+    /** Read the source, absent once a person changed it since the run began. */
+    async #current(transaction: Transaction): Promise<Source | undefined> {
         const { id, generation } = this.row;
         const row = await transaction
             .view()
             .read(source.table)
             .findFirst({ where: { id: source.identifier(id) } });
 
-        return row !== undefined && row.generation === generation;
+        return row?.generation === generation ? row : undefined;
     }
 
     /** Open the provider with the source's account, or without one. */
@@ -818,6 +919,7 @@ export class SourceReconciliation {
 
         // store who the account is, and go on with a new loan of it
         const id = loan.identifier(leased.loan.id);
+        this.#loanId = id;
         if (id !== lent.id || title !== leased.lent.title) {
             await this.#observe(undefined, { ...leased.lent, loan: { ...leased.loan, id } });
         }
@@ -832,12 +934,16 @@ export class SourceReconciliation {
         const last = this.#failure();
         const since = last?.reason === problem ? last.changedAt : at;
 
+        // forget the watch of an account without access
+        const isLost = problem === "Unauthorized" || problem === "Forbidden";
+
         // schedule the next try
         const isOver = problem === "Invalid" || problem === "Emptied";
         await this.#observe(
             { status: "false", reason: problem },
             {
                 dueAt: at + interval(at - since),
+                ...(isLost ? { watch: null } : {}),
                 // restart a broken listing
                 ...(isOver ? { listing: null, count: null } : {}),
             },
