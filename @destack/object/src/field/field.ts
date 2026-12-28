@@ -1579,9 +1579,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         );
     }
 
-    /** Whether the values have an order: a state's, or that of the objects a reference reads. */
+    /** Whether the values have an order: states, numbered choices or references to ordered objects. */
     get isOrdered(): boolean {
-        return this.machine !== undefined || this.target?.().order !== undefined;
+        const isNumbered = this.type === "integer" && this.choices !== undefined;
+
+        return isNumbered || this.machine !== undefined || this.target?.().order !== undefined;
     }
 
     /** The marks and nodes a text field allows beside characters, absent for other fields. */
