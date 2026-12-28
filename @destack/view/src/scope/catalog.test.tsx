@@ -19,11 +19,18 @@ import {
     Layout,
     ObjectConnectionState,
     type ObjectTotals,
+    type ObjectType,
     Place,
     property,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { ObjectQuery, ObjectRemote, Observable, Subscription } from "@destack/object/client";
+import {
+    ObjectConnection,
+    ObjectQuery,
+    ObjectRemote,
+    Observable,
+    Subscription,
+} from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import type { ObjectReplica } from "@destack/object/client";
 import { testIdentity, TestObjectStore, worldTelemetry } from "@destack/object/test";
@@ -44,7 +51,7 @@ import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
 import { For } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
-import { createSignal } from "../solid/reactive.ts";
+import { createMemo, createSignal } from "../solid/reactive.ts";
 import { LayoutCatalog, LayoutQuery, useClient, useQuery } from "./index.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
@@ -699,9 +706,7 @@ function renderPage(
 }
 
 /** Open a space's objects offline, predicting every change locally. */
-async function openClient<
-    const Objects extends Readonly<Record<string, typeof card | typeof layout | typeof property>>,
->(
+async function openClient<const Objects extends Readonly<Record<string, ObjectType>>>(
     environment: ReturnType<ReturnType<typeof testWorld>["simulation"]["environment"]>,
     objects: Objects,
     scope: string,
@@ -787,4 +792,107 @@ test("split cards by their day, moving on at midnight", async () => {
     // move the groups on a day later
     await simulation.jump(simulation.clock.now() + DAY_MILLISECONDS);
     await expect.poll(() => element.textContent).toBe('"yesterday":30 "last-7-days":40 ');
+});
+
+/** Show each layout as a component of its own, whose state an earlier component reads. */
+function Tabs(): JSX.Element {
+    const catalog = new LayoutCatalog(card);
+    const [read, setRead] = createSignal<(() => { readonly kind: string }) | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const shown = createMemo(() => read()?.().kind);
+    const Tab = (properties: { readonly layout: Layout }): JSX.Element => {
+        // join the tabs with state of its own
+        const own = createMemo(() => ({ kind: properties.layout.display.kind }));
+        setRead(() => own);
+
+        return <b>{properties.layout.name}</b>;
+    };
+
+    return (
+        <>
+            <For each={catalog.layouts()}>{(each) => <Tab layout={each} />}</For>
+            <output>{shown()}</output>
+            <button
+                type="button"
+                onClick={() =>
+                    void catalog.arrange({
+                        ...catalog.layout("open"),
+                        display: { kind: "board" },
+                        groupBy: [{ field: "state", by: "value" }],
+                    })
+                }
+            />
+        </>
+    );
+}
+
+test("keep the arranged layout and its component until the setting arrives", async () => {
+    // show the declared layout
+    const environment = testWorld().simulation.environment("view");
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID);
+    const element = await renderSpace(() => <Tabs />, space);
+    const output = () => element.querySelector("output")?.textContent;
+    await expect.poll(output).toBe("list");
+
+    // record what each change shows
+    const seen = [output()];
+    const observer = new MutationObserver(() => {
+        if (output() !== seen.at(-1)) {
+            seen.push(output());
+        }
+    });
+    observer.observe(element, { childList: true, subtree: true, characterData: true });
+
+    // arrange it, then let its setting arrive
+    element.querySelector("button")?.click();
+    await expect.poll(output).toBe("board");
+    for (let turn = 0; turn < 50; turn += 1) {
+        await environment.clock.sleep(0);
+    }
+    observer.disconnect();
+    expect(seen).toEqual(["list", "board"]);
+});
+
+test("share an arranged layout before its home answers", async () => {
+    // follow the person's settings from a home that answers late
+    const { simulation, tab } = testWorld();
+    const environment = simulation.environment("view");
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID);
+    await using served = await openSettingStore({
+        settings: [arrangements],
+        scope: USER,
+        simulation,
+    });
+    const answered = Promise.withResolvers<void>();
+    const push = Reflect.get(ObjectConnection.prototype, "push");
+    const held = vi.spyOn(ObjectConnection.prototype, "push").mockImplementation(async function (
+        this: ObjectConnection,
+        ...change: Parameters<ObjectConnection["push"]>
+    ) {
+        await answered.promise;
+
+        return await push.apply(this, change);
+    });
+    onTestFinished(() => held.mockRestore());
+    const person = await served.replicate(
+        { setting, deviceSetting },
+        { scope: USER.id, caller: USER },
+    );
+    const clients = new Map<string, ObjectReplica>([
+        [SPACE_ID, space],
+        [USER.id, person],
+    ]);
+    const element = renderPage(() => <Layouts />, new ActionRegistry(), clients, tab);
+    const output = () => element.querySelector("output")?.textContent;
+    await expect.poll(output).toBe("open:list:");
+
+    // arrange the layout, then share it
+    element.querySelector<HTMLButtonElement>('button[name="board"]')?.click();
+    await expect.poll(output).toBe("*open:board:state");
+    element.querySelector<HTMLButtonElement>('button[name="share"]')?.click();
+    await expect.poll(output).toBe("open:board:state");
+
+    // let the home answer both
+    answered.resolve();
 });

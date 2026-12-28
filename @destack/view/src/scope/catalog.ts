@@ -19,15 +19,20 @@ import {
 import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
-import { canonicalize, MergePatch, present, type TimeScale, TimeZone } from "@destack/schema";
+import {
+    canonicalize,
+    JsonValue,
+    MergePatch,
+    present,
+    type TimeScale,
+    TimeZone,
+} from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import {
     type Accessor,
-    action,
     createDeferred,
     createEffect,
     createMemo,
-    createOptimistic,
     createSignal,
     onCleanup,
     untrack,
@@ -68,6 +73,19 @@ type LayoutRow = FindResult<typeof layout, typeof layout>;
 /** A property the space defines, as its queries find it. */
 type PropertyRow = FindResult<typeof property, typeof property>;
 
+/** How a person arranges layouts, by key. */
+type LayoutArrangements = Readonly<Record<string, LayoutArrangement>>;
+
+/** A change of a person's arrangements on its way to the setting. */
+interface ArrangementChange {
+    /** The arrangements the setting takes. */
+    readonly next: LayoutArrangements;
+    /** The arrangements shown until then. */
+    readonly shown: LayoutArrangements;
+    /** Whether the device has written them. */
+    readonly isWritten: boolean;
+}
+
 /** The layouts a space keeps of a type, declared, saved and arranged, and its properties. */
 export class LayoutCatalog {
     /** The type whose layouts it keeps. */
@@ -81,11 +99,9 @@ export class LayoutCatalog {
     /** The type's key, which saved layouts and arrangements refer to it by. */
     readonly #key: string;
     /** How the person arranges each layout, by key. */
-    readonly #arrangements: Accessor<Readonly<Record<string, LayoutArrangement>>>;
-    /** Set the person's arrangements in the page's installation. */
-    readonly #set: (next: Readonly<Record<string, LayoutArrangement>>) => Submission<unknown>;
-    /** Set the person's arrangements and show them at once. */
-    readonly #show: (next: Readonly<Record<string, LayoutArrangement>>) => Submission<unknown>;
+    readonly #arrangements: Accessor<LayoutArrangements>;
+    /** Set the person's arrangements in the page's installation, showing some until it arrives. */
+    readonly #set: (next: LayoutArrangements, shown: LayoutArrangements) => Submission<unknown>;
     /** The randomness new properties draw their keys from. */
     readonly #random: Random;
     /** The space's properties of the type, archived ones too, each at its revision. */
@@ -121,21 +137,39 @@ export class LayoutCatalog {
         // follow the person's arrangement of them
         const [kept, set] = useSetting(arrangements);
         const context = useView();
-        const [shown, setShown] = createOptimistic(() => kept());
-        const show = action(function* (
-            next: Readonly<Record<string, LayoutArrangement>>,
-            written: Promise<unknown>,
-        ) {
-            // show them until their write settles
-            setShown(() => next);
-            yield written;
+        const [change, setChange] = createSignal<ArrangementChange | undefined>(undefined, {
+            ownedWrite: true,
         });
-        this.#arrangements = shown;
-        this.#set = (next) => set(next, { installation: context().installation.id });
-        this.#show = (next) => {
-            // leave a refusal to the submission's caller
-            const submission = this.#set(next);
-            show(next, submission.predicted).catch(() => undefined);
+        const arrived = createMemo((earlier: ArrangementChange | undefined) => {
+            // find the change the setting has, or had once
+            const current = change();
+            const isArrived =
+                current !== undefined &&
+                (current === earlier ||
+                    (current.isWritten && JsonValue.equals(kept(), current.next)));
+
+            return isArrived ? current : undefined;
+        });
+        this.#arrangements = () => {
+            const current = change();
+
+            return current === undefined || current === arrived() ? kept() : current.shown;
+        };
+        this.#set = (next, shown) => {
+            // show some until the setting arrives or its home answers
+            const submission = set(next, { installation: context().installation.id });
+            const sent: ArrangementChange = { next, shown, isWritten: false };
+            const written: ArrangementChange = { ...sent, isWritten: true };
+            setChange(sent);
+            submission.predicted.then(
+                () => setChange((current) => (current === sent ? written : current)),
+                () => undefined,
+            );
+            const end = () =>
+                setChange((current) =>
+                    current === sent || current === written ? undefined : current,
+                );
+            submission.then(end, end);
 
             return submission;
         };
@@ -204,16 +238,18 @@ export class LayoutCatalog {
         const kept = this.#arrangements();
         const next = { ...kept, [this.#keyOf(changed.name)]: LayoutArrangement.of(changed) };
 
-        return this.#show(next);
+        return this.#set(next, next);
     }
 
     /** Drop the person's arrangement of a layout, showing it as the space keeps it again. */
     reset(name: string): Submission<unknown> {
-        return this.#show(this.#without(name));
+        const next = this.#without(name);
+
+        return this.#set(next, next);
     }
 
     /** List the person's arrangements of the other layouts. */
-    #without(name: string): Readonly<Record<string, LayoutArrangement>> {
+    #without(name: string): LayoutArrangements {
         const key = this.#keyOf(name);
 
         return Object.fromEntries(
@@ -245,7 +281,7 @@ export class LayoutCatalog {
                   });
 
         // drop the person's own, answered once the home took both
-        const reset = this.#set(this.#without(name));
+        const reset = this.#set(this.#without(name), this.#arrangements());
 
         return new Submission(
             Promise.all([saved.predicted, reset.predicted]),
@@ -270,7 +306,7 @@ export class LayoutCatalog {
             title,
             layout: shown,
         });
-        const reset = this.#set(this.#without(name));
+        const reset = this.#set(this.#without(name), this.#arrangements());
 
         // answer the new name once the home took both
         return new Submission(
