@@ -11,7 +11,6 @@
         "./sdk": "./src/sdk/index.ts",
         "./bun": "./src/bun/index.ts",
         "./browser": "./src/browser/index.ts",
-        "./worker": "./src/worker/index.ts",
         "./otlp": "./src/otlp/index.ts",
         "./meter": "./src/meter/index.ts",
         "./declare": "./src/declare/index.ts",
