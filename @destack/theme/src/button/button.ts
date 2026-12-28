@@ -92,6 +92,7 @@ export const buttonColors = style.create({
     },
     outline: {
         color: color.foreground,
+        fontWeight: weight.regular,
         borderColor: color.input,
     },
     secondary: {
@@ -103,9 +104,11 @@ export const buttonColors = style.create({
             },
         },
         color: color.foreground,
+        fontWeight: weight.regular,
     },
     ghost: {
         color: color.foreground,
+        fontWeight: weight.regular,
     },
     quiet: {
         color: color.mutedForeground,
