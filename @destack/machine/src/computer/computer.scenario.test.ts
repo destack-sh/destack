@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLIENT_KEYS, SESSIONS } from "@destack/account/native";
 import { endpoint } from "@destack/account/object";
@@ -17,6 +17,7 @@ import { UniverseOrigin } from "@destack/account/address";
 import { journalHome } from "../scenario/index.ts";
 import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
+import { Recording } from "@destack/test/scenario";
 
 /** The fixture stack package, used as a registered checkout. */
 const startFixture = fileURLToPath(new URL("../../tests/fixture/start/", import.meta.url));
@@ -76,6 +77,24 @@ test("restart as the machine its database belongs to", async () => {
 
     // expect the machine the database belongs to
     expect(second.machine.id).toEqual(machineId);
+});
+
+test("sync each commit of a computer to the device", async () => {
+    // start a computer, and list the databases in its directory
+    const computer = await TestComputer.open();
+    const { world, directory, environment } = computer;
+    const entries = await environment.files.readDirectory(directory, { recursive: true });
+    const files = new Set(entries.map(({ name }) => basename(name)));
+
+    // read how each of them opened
+    const { spans } = await Recording.read(world.simulation.telemetry);
+    const opened = spans
+        .filter(({ name }) => name === "destack.database.configure")
+        .map(({ attributes }) => attributes)
+        .filter((each) => files.has(String(each["db.namespace"])))
+        .map((each) => [each["db.namespace"], each["destack.database.synchronous"]].join(" "));
+
+    expect([...new Set(opened)].toSorted()).toEqual(["device.db full", "machine.db full"]);
 });
 
 test("refuse a device record of another machine", async () => {
