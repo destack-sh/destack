@@ -1366,7 +1366,9 @@ function ActionCreation(
         inputs.find(({ presence, type }) => presence === "required" && type.kind === "text");
     const glyph = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
     const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
-    const chips = inputs.filter((input) => input !== tint && CHIP_KINDS.has(input.type.kind));
+    const chips = inputs.filter(
+        (input) => input !== glyph && input !== tint && CHIP_KINDS.has(input.type.kind),
+    );
     const notes = inputs.filter(
         (input) => input !== heading && richTextOf(input.type) !== undefined,
     );
