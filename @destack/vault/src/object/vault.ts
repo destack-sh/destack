@@ -30,6 +30,7 @@ export const vault = defineObject(
         /** Read a version of the vault's secret of a name, as the secret's readers. */
         read: method.query({
             title: t.context("action")`Read`,
+            isHidden: true,
             permission: "read",
             input: VaultSelection,
             output: SecretReading,

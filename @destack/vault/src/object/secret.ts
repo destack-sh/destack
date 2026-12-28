@@ -131,6 +131,7 @@ export const secret = defineObject(
         list: method.list(),
         access: method.query({
             title: t.context("action")`Access`,
+            isHidden: true,
             permission: "access",
             input: SecretSelection,
             output: SecretReading,
@@ -139,6 +140,7 @@ export const secret = defineObject(
         /** Read the selected version and the earlier ones still retiring, newest first. */
         versions: method.query({
             title: t.context("action")`List versions`,
+            isHidden: true,
             permission: "access",
             input: SecretSelection,
             output: schema.tuple([SecretReading], SecretReading),
@@ -225,6 +227,7 @@ export const secretVersion = defineObject(
         /** Set when the version's reads end, as a rotation retires it. */
         expire: method.mutation({
             title: t.context("action")`Expire`,
+            isHidden: true,
             success: t`Expiry of ${argument("objects")} changed`,
             failure: t`Could not change the expiry of ${argument("objects")}`,
             permission: "rotate",
