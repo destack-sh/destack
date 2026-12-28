@@ -3,7 +3,6 @@ import { MessageFormat, parseMessage, validate } from "messageformat";
 import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
 import { Message } from "../message/message.ts";
-import type { PackageId } from "@destack/package";
 import {
     type JsonValue,
     nth,
@@ -67,8 +66,6 @@ const FRACTION_BELOW = 10;
 
 /** How an instant is written relative to now. */
 export interface RelativeFormat {
-    /** How long the words are, long by default, such as 3 days ago, 3 days ago or 3d ago. */
-    readonly style?: Intl.RelativeTimeFormatStyle;
     /** The smallest unit written, below which it is now, seconds by default. */
     readonly precision?: Intl.RelativeTimeFormatUnitSingular;
 }
@@ -140,7 +137,7 @@ export interface Localization {
         items: readonly (Message | string)[],
         options?: Intl.ListFormatOptions,
     ) => string;
-    /** Write an instant relative to now in its largest whole unit, such as 3 days ago. */
+    /** Write an instant relative to now in its largest whole unit, such as 5 min. ago. */
     readonly relative: (time: number, now: number, format?: RelativeFormat) => string;
     /** Write an instant in the fewest words from now: its clock time, weekday, day or date. */
     readonly timestamp: (time: number, now: number) => string;
@@ -168,8 +165,6 @@ export interface LocalizationOptions {
     readonly timeZone: TimeZone;
     /** Whether values and opposing text are isolated, as MessageFormat 2 does, or not at all. */
     readonly bidiIsolation?: "default" | "none";
-    /** Load the catalog of a package that has none yet, called while rendering its message. */
-    readonly onMissing?: (packageId: PackageId) => void;
 }
 
 /** The language messages are written in when a localization names none. */
@@ -206,7 +201,6 @@ export const Localization = {
             direction,
             timeZone,
             bidiIsolation = "default",
-            onMissing,
         }: LocalizationOptions,
     ): Localization {
         // index the translations by package and locale, and walk the fallback chain once
@@ -230,8 +224,7 @@ export const Localization = {
             (options?: Intl.ListFormatOptions) => new Intl.ListFormat(tag, options),
         );
         const relatives = cached(
-            (options?: Intl.RelativeTimeFormatOptions) =>
-                new Intl.RelativeTimeFormat(tag, { numeric: "auto", ...options }),
+            () => new Intl.RelativeTimeFormat(tag, { numeric: "auto", style: "short" }),
         );
         let graphemeSegmenter: Intl.Segmenter | undefined;
         const graphemes = (): Intl.Segmenter => {
@@ -259,16 +252,9 @@ export const Localization = {
             return found;
         };
 
-        // read a message's nearest translation, and report a package without a catalog
-        const translated = new Set(catalogs.map((catalog) => catalog.package));
-        const isTranslating = chain.some((each) => each !== source);
-        const translation = (message: Message) => {
-            if (isTranslating && !translated.has(message.package)) {
-                onMissing?.(message.package);
-            }
-
-            return translate(message, chain, source, translations, compile);
-        };
+        // read a message's nearest translation
+        const translation = (message: Message) =>
+            translate(message, chain, source, translations, compile);
 
         // render a message, writing the phrase it starts with through the lead
         const write = (
@@ -373,8 +359,8 @@ export const Localization = {
                         typeof item === "string" ? item : write(item, undefined, (text) => text),
                     ),
                 ),
-            relative: (time, now, { style = "long", precision = "second" } = {}) =>
-                relative(time, now, relatives({ style }), precision),
+            relative: (time, now, { precision = "second" } = {}) =>
+                relative(time, now, relatives(), precision),
             timestamp: (time, now) =>
                 dates(timestampFormat(time, now, { timeZone, week })).format(time),
             relativeDay: (day, today) => relatives().format(PlainDate.daysUntil(today, day), "day"),

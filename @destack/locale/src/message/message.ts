@@ -142,6 +142,11 @@ export const Message = Object.assign(definition.Message.extend({}), {
         return { package: module.package.id, id, source, values };
     },
 
+    /** Report whether the text of a message varies with a value other than a count. */
+    selects({ source }: definition.Message, name: string): boolean {
+        return source.includes(`.input {$${name} :string}`);
+    },
+
     /** Write a template's text and interpolations as a message's source and values. */
     template(
         strings: readonly string[],
