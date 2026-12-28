@@ -154,8 +154,7 @@ async function registerDomTransforms(): Promise<void> {
     });
 
     // cache transformed Solid/StyleX modules on disk by mode, transforms, source version, path and content
-    const cacheDirectory = join(await environment.files.cacheDirectory(), "destack", "dom-modules");
-    const cache = new DirectoryTransformCache(cacheDirectory, environment);
+    const cache = await DirectoryTransformCache.user(environment);
     const transforms = await digestTransforms(resolver, environment);
     const after: AfterTransform = async (code, path) => {
         // skip plain TypeScript files that use neither JSX, StyleX, nor browser import.meta.url assets
