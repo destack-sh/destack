@@ -11,6 +11,7 @@ import {
     UniverseOrigin,
 } from "@destack/account/address";
 import { ApprovalRequestEndpoint } from "./approval.ts";
+import { SuppressionEndpoint } from "./suppression.ts";
 import { UniverseMcpBackend } from "./mcp.ts";
 import { Directory, Issuer, Session } from "@destack/account/client";
 import { defineDatabase, defineTable, eq, text } from "@destack/db";
@@ -238,6 +239,8 @@ export class Universe implements AsyncDisposable {
     readonly #authenticator: BetterAuthAuthenticator;
     /** Answers the approval view's reads and decisions. */
     readonly #approvals: ApprovalRequestEndpoint;
+    /** The endpoint that stops a space's emails to an address. */
+    readonly #suppressions: SuppressionEndpoint;
 
     /** Create a started universe. */
     private constructor(started: {
@@ -253,6 +256,7 @@ export class Universe implements AsyncDisposable {
         readonly publishers: DisposableStack;
         readonly exchanger: Issuer;
         readonly send: Fetch;
+        readonly keyring: Keyring;
         readonly verifier: TokenVerifier;
         readonly authenticator: BetterAuthAuthenticator;
     }) {
@@ -277,6 +281,7 @@ export class Universe implements AsyncDisposable {
             authenticator: started.authenticator,
             send: started.send,
         });
+        this.#suppressions = new SuppressionEndpoint(started);
     }
 
     /** Migrate the universe's database to this release, then start its packages over it. */
@@ -390,6 +395,7 @@ export class Universe implements AsyncDisposable {
             objectServer,
             serveAccount({
                 universe: options.origin,
+                keyring,
                 resolver: new DnsOverHttps((request) => network.fetch(request)),
                 installations: definition.platform.installations,
                 signIn: signIn.promise,
@@ -596,6 +602,7 @@ export class Universe implements AsyncDisposable {
             publishers: following,
             exchanger,
             send: identity.send,
+            keyring,
             verifier,
             authenticator: await signIn.promise,
         });
@@ -635,6 +642,8 @@ export class Universe implements AsyncDisposable {
             return this.issuer.fetch(request);
         } else if (path === "approval") {
             return this.#approvals.fetch(request);
+        } else if (path === "stop") {
+            return this.#suppressions.fetch(request);
         } else if (link !== undefined) {
             return this.#open(link, request);
         } else if (object !== undefined) {

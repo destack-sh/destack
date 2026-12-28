@@ -25,7 +25,8 @@ import { assignment, placement, Placement } from "../object/placement.ts";
 import { PackageVersion } from "@destack/package";
 import { endpoint } from "../object/endpoint.ts";
 import accountPackage from "../package.ts";
-import { INSTALLATIONS } from "./account.ts";
+import { LocalKeyring } from "@destack/identity";
+import { INSTALLATIONS, UNIVERSE } from "./account.ts";
 import type { Clock, Environment } from "@destack/environment";
 
 /** The universe's claims, placements and machines as a test writes them. */
@@ -66,6 +67,8 @@ export const TestDirectory = {
         // serve placements, assignments and spaces under plans allowing nothing, acting as the store's principal
         const { clock } = environment;
         const entitlement = new TestEntitlement();
+        const text = LocalKeyring.generate(environment);
+        const keyring = await LocalKeyring.read(text, environment);
         const store = new ObjectStore({
             chain: async () => undefined,
             environment,
@@ -74,7 +77,12 @@ export const TestDirectory = {
                 placement.implement(placementServer((accountId) => entitlement.of(accountId), [])),
                 assignment,
                 space.implement(
-                    spaceServer(INSTALLATIONS, (accountId) => entitlement.of(accountId)),
+                    spaceServer({
+                        installations: INSTALLATIONS,
+                        entitlement: (accountId) => entitlement.of(accountId),
+                        universe: UNIVERSE,
+                        keyring,
+                    }),
                 ),
                 relationship,
             ]),

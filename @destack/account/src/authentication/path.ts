@@ -35,6 +35,8 @@ export const AUTHORIZATION_REQUEST_PATH = "/oauth2/requests/authorization";
 export const DEVICE_REQUEST_PATH = "/oauth2/requests/device";
 /** The path of the approvals an approval view reads and decides, answered by the universe. */
 export const APPROVAL_REQUEST_PATH = "/oauth2/requests/approval";
+/** The path that stops a space's emails to an address, answered by the universe. */
+export const STOP_PATH = "/email/stop";
 /** The path of a sign-up's handle check below the issuer's URL. */
 export const HANDLE_CHECK_PATH = "/sign-up/handle";
 /** The path of where a signed-in person's Home answers, below the issuer's URL. */

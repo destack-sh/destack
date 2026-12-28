@@ -48,6 +48,16 @@
             "locations": ["src/object/notarization.ts"],
             "translation": ".input {$count :number} .match $count one {{notarización}} * {{notarizaciones}}"
         },
+        "14omccw8eqk8q": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{suppression}}",
+                "* {{suppressions}}"
+            ],
+            "locations": ["src/object/suppression.ts"],
+            "translation": ".input {$count :number} .match $count one {{baja}} * {{bajas}}"
+        },
         "163zt1wmn2471": {
             "source": "List invitations",
             "context": "action",
@@ -546,6 +556,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Revisa tu nombre, identificador y región."
         },
+        "31q4bmuuddzy2": {
+            "source": "Allow email",
+            "context": "action",
+            "locations": ["src/object/space.ts"],
+            "translation": "Permitir correo"
+        },
         "323l0t4d8hi80": {
             "source": "Apps and emails use this language.",
             "locations": ["src/object/user.ts"],
@@ -577,6 +593,11 @@
             "source": "Could not send the code. Try again in a few minutes.",
             "locations": ["src/error/error.ts"],
             "translation": "No se pudo enviar el código. Inténtalo de nuevo en unos minutos."
+        },
+        "35tbb1t17acpw": {
+            "source": "This link no longer works. Use the link in a newer email.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Este enlace ya no funciona. Usa el enlace de un correo más reciente."
         },
         "36hvpp5211wvm": {
             "source": "Choose the computer that runs it.",

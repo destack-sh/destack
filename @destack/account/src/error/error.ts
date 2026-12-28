@@ -27,6 +27,7 @@ export const AccountError = defineErrorFamily({
         PROVIDER_NOT_FOUND: {},
         REGION_NOT_FOUND: {},
         REGION_SPACE_NOT_FOUND: {},
+        SPACE_NOT_FOUND: {},
         USER_NOT_FOUND: {},
 
         // exists
@@ -56,6 +57,9 @@ export const AccountError = defineErrorFamily({
         PROOF_INVALID: {},
         REGION_INVALID: {},
         SCOPE_UNUSABLE_INVALID: {},
+        STOP_TOKEN_INVALID: {
+            description: t`This link no longer works. Use the link in a newer email.`,
+        },
         SIGN_UP_INVALID: { description: t`Check your name, handle and region.` },
         SUBJECT_INVALID: {},
         TIME_ZONE_INVALID: {},
@@ -110,6 +114,7 @@ export const AccountError = defineErrorFamily({
         USER_DENIED: {},
 
         // blocked
+        ADDRESS_BLOCKED: {},
         CHALLENGE_BLOCKED: {},
         CREDENTIAL_BLOCKED: {},
         DEVICE_AUTHORIZATION_BLOCKED: {},
@@ -129,6 +134,7 @@ export const AccountError = defineErrorFamily({
             description: t`Too many tries with this email. Wait a minute, then try again.`,
         },
         CUSTOM_DOMAIN_EXHAUSTED: {},
+        EMAIL_EXHAUSTED: {},
         ENTITLEMENT_EXHAUSTED: {},
         FACTOR_EXHAUSTED: { description: t`Too many wrong codes. Try again in a moment.` },
         RATE_EXHAUSTED: {

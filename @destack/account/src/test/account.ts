@@ -1143,12 +1143,14 @@ export class TestAccount implements AsyncDisposable {
         const signIn = Promise.withResolvers<BetterAuthAuthenticator>();
         const entitlement = new TestEntitlement();
         const events = await testEvents(database, environment);
+        const keyring = await LocalKeyring.open(keys.universe, "account", environment);
         const opening = options.openRelease ?? TestAccount.#opening(releases);
         const store = new ObjectStore({
             servers: [
                 objectServer,
                 serveAccount({
                     universe: UNIVERSE,
+                    keyring,
                     resolver: options.resolver ?? new TestDns(),
                     installations: options.installations,
                     signIn: signIn.promise,
@@ -1179,10 +1181,10 @@ export class TestAccount implements AsyncDisposable {
 
         // sign in with the universe's identity, mailing links and codes to the test mail
         const mail = LocalTransport.memory();
-        const authenticate = async (keyring: Keyring) =>
+        const authenticate = async (root: Keyring) =>
             BetterAuthAuthenticator.create({
                 keystore: await IdentityKeystore.universe(
-                    keyring,
+                    root,
                     database,
                     IdentityRegistry.of(store),
                     environment,
@@ -1205,9 +1207,7 @@ export class TestAccount implements AsyncDisposable {
                     }),
                 ...options.signIn,
             });
-        const authenticator = await authenticate(
-            await LocalKeyring.open(keys.universe, "account", environment),
-        );
+        const authenticator = await authenticate(keyring);
         signIn.resolve(authenticator);
 
         // act as the declared managed machines with their keys

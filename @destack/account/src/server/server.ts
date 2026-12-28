@@ -1,3 +1,4 @@
+import type { Keyring } from "@destack/identity";
 import type { UniverseOrigin } from "../address/address.ts";
 import { defineServer, type PackageServer } from "@destack/object/server";
 import type { BetterAuthAuthenticator } from "../better-auth/authenticator.ts";
@@ -39,6 +40,8 @@ import { userServer } from "./user.ts";
 export interface AccountOptions {
     /** The universe, below whose domains machines' names answer. */
     readonly universe: UniverseOrigin;
+    /** The universe's root keys, which encrypt the links that stop emails and digest addresses. */
+    readonly keyring: Pick<Keyring, "encrypt" | "derive">;
     /** The resolver reading domains' challenge records. */
     readonly resolver: DnsResolver;
     /** The packages every space installs at its creation, Home among them. */
@@ -72,7 +75,7 @@ export function serveAccount(options: AccountOptions): PackageServer {
             client: clientServer,
             key: keyServer,
             application: applicationServer,
-            space: spaceServer(options.installations, options.entitlement),
+            space: spaceServer(options),
             spaceSession: spaceSessionServer,
             domain: domainServer({ resolver: options.resolver, entitlement: options.entitlement }),
             hostname: hostnameServer,

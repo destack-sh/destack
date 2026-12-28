@@ -194,10 +194,11 @@ export const space = defineObject(
                 reveal: permission("manage"),
                 serve: union(relation("machine"), relation("home")),
                 control: union(self(), permission("serve")),
+                email: self(),
             },
             guard: { read: "read", except: ["name", "title", "icon", "color", "revision"] },
             relationships: { read: "members" },
-            reserved: ["replicate", "receive", "serve", "provision"],
+            reserved: ["replicate", "receive", "serve", "provision", "email"],
             elevated: { delete: sudo, rotate: sudo },
             suspended: ["read", "list", "manage"],
         },
@@ -269,6 +270,26 @@ export const space = defineObject(
         }),
 
         delete: method.delete(),
+
+        /** Count an email to an address, and answer the links that stop the space's emails. */
+        allowEmail: method.mutation({
+            title: t.context("action")`Allow email`,
+            isHidden: true,
+            permission: "email",
+            input: schema.object({
+                /** The address. */
+                address: schema.sensitive(schema.email(), "personal"),
+            }),
+            output: schema.object({
+                /** The title of the space. */
+                title: schema.string(),
+                /** The page on which a person stops them. */
+                page: schema.url(),
+                /** The address at which a mail program stops them (RFC 8058). */
+                post: schema.url(),
+            }),
+            isPredicted: false,
+        }),
 
         /** Locate the space's placement and its machine's URL. */
         locate: method.query({

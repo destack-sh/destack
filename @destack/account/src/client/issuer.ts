@@ -23,6 +23,7 @@ import {
     DEVICE_AUTHORIZATION_PATH,
     DEVICE_REQUEST_PATH,
     HANDLE_CHECK_PATH,
+    STOP_PATH,
     HOME_LOCATION_PATH,
     METADATA_PATHS,
     PROVIDER_SIGN_IN_PATH,
@@ -44,6 +45,7 @@ import {
     DeviceRequestOutcome,
     DeviceRequestReview,
     HandleCheck,
+    StopReview,
     HomeLocation,
     type ProviderId,
     SessionUser,
@@ -658,6 +660,16 @@ export class Issuer {
     /** Read where the signed-in person's Home answers, starting while no machine serves it. */
     async home(): Promise<HomeLocation> {
         return await this.#call(HOME_LOCATION_PATH, HomeLocation);
+    }
+
+    /** Read whose emails the token of an email stops. */
+    async emails(token: string): Promise<StopReview> {
+        return await this.#call(`${STOP_PATH}?${new URLSearchParams({ token })}`, StopReview);
+    }
+
+    /** Stop the emails the token of an email stops. */
+    async stop(token: string): Promise<StopReview> {
+        return await this.#call(`${STOP_PATH}?${new URLSearchParams({ token })}`, StopReview, {});
     }
 
     /** Read whether a handle is free to take. */

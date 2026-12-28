@@ -1,9 +1,10 @@
 import { ObjectPermalink, UniverseOrigin } from "@destack/account/address";
 import { accessInvitation, INVITATION_LIFETIME_MILLISECONDS } from "@destack/access";
 import { Identifier, schema, present } from "@destack/schema";
-import { principal } from "@destack/access";
+import { AccessContext, Caller, principal } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { Scope } from "@destack/sync";
+import { bucket } from "@destack/db";
+import { RequestId, Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestUniverse, type TestUniverseOptions, UNIVERSE_NODE } from "../test/index.ts";
@@ -16,7 +17,7 @@ import objectPackage from "@destack/object/package";
 import registryPackage from "@destack/registry/package";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { MCP_PATH } from "@destack/mcp/http";
-import { Account, Placement, space } from "@destack/account/object";
+import { Account, Placement, space, suppression } from "@destack/account/object";
 import { Failure } from "@destack/error";
 import { FailurePage } from "@destack/view/static/failure";
 import { ViewError } from "@destack/view/error";
@@ -664,3 +665,123 @@ test("redirect an object permalink for a person who may list its space", async (
         framed: ["FORBIDDEN", "ORIGIN_DENIED", "request is forbidden: it is not a page load"],
     });
 });
+
+test("stop the emails of a space", async () => {
+    // sign two people up, whose homes email the same address
+    await using started = await TestUniverse.open();
+    const { universe, origin, simulation } = started;
+    const ada = await started.signIn("ada@example.test");
+    const grace = await started.signIn("grace@example.test");
+    const [home, other] = [Account.home(ada.account), Account.home(grace.account)];
+
+    // count an email as a space
+    const allow = async (caller: Identifier<"space">, address: string, sender = caller) => {
+        const now = simulation.clock.now();
+        const reference = principal.space.reference(Scope.universe.id, caller);
+        const row = await universe.store.database
+            .snapshot()
+            .read(space.table)
+            .findFirst({ where: { id: sender } });
+        const { scope } = present(row, "the space");
+        const [links] = await universe.store.mutate(AccessContext.of(Caller.of(reference), now), {
+            id: RequestId.create(universe.store.environment),
+            calls: [space.call("allowEmail", { ...space.target({ scope, id: sender }), address })],
+        });
+
+        return links;
+    };
+    const links = await allow(home, "Guest@Example.test");
+
+    // write the same token into the page and the endpoint, without the address
+    const { page, post } = links;
+    const token = present(new URL(page).searchParams.get("token"), "the token");
+    expect([page, post, page.includes("example")]).toEqual([
+        `${origin}/stop?token=${token}`,
+        `${origin}/oauth/email/stop?token=${token}`,
+        false,
+    ]);
+
+    // refuse another space's allowance, and a fourth email to the address in a day
+    await allow(home, "guest@example.test");
+    await allow(home, "guest@example.test");
+    expect([
+        await refusal(allow(other, "guest@example.test", home)),
+        await refusal(allow(home, "guest@example.test")),
+    ]).toEqual([
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${home}' not found`],
+        [
+            "TOO_MANY_REQUESTS",
+            "EMAIL_EXHAUSTED",
+            "email exceeds the limit of 3 a day per 'address'",
+        ],
+    ]);
+
+    // count without the address
+    const stored = async () => {
+        const { address, spaceId } = suppression.table;
+
+        return await universe.store.database.select({ address, spaceId }).from(suppression.table);
+    };
+    const counted = await universe.store.database.select().from(bucket);
+    expect([JSON.stringify(counted).includes("guest"), await stored()]).toEqual([false, []]);
+
+    // leave the emails on for a GET, as mail scanners open links, then stop them twice
+    const ask = async (url: string, method: string) => {
+        const answer = await universe.fetch(new Request(url, { method }));
+
+        return [answer.status, schema.json().parse(await answer.json())];
+    };
+    const { title } = present(
+        await universe.store.database
+            .snapshot()
+            .read(space.table)
+            .findFirst({ where: { id: home } }),
+        "the home",
+    );
+    expect([
+        await ask(post, "GET"),
+        ...(await Promise.all([ask(post, "POST"), ask(post, "POST")])),
+        await ask(post, "GET"),
+    ]).toEqual([
+        [200, { title, isStopped: false }],
+        [200, { title, isStopped: true }],
+        [200, { title, isStopped: true }],
+        [200, { title, isStopped: true }],
+    ]);
+    expect(await stored()).toEqual([{ address: "guest@example.test", spaceId: home }]);
+
+    // refuse the space for years, leave other spaces alone, and refuse a changed token
+    await simulation.jump(simulation.clock.now() + 3 * 365 * 24 * 60 * 60_000);
+    expect([
+        await refusal(allow(home, "guest@example.test")),
+        new URL((await allow(other, "guest@example.test")).page).pathname,
+        await ask(post, "GET"),
+        await ask(`${origin}/oauth/email/stop`, "POST"),
+        await ask(post.slice(0, -4), "POST"),
+    ]).toEqual([
+        [
+            "PRECONDITION_FAILED",
+            "ADDRESS_BLOCKED",
+            "cannot email the address: it stopped the emails",
+        ],
+        "/stop",
+        [200, { title, isStopped: true }],
+        invalid("not a ciphertext"),
+        invalid("changed"),
+    ]);
+});
+
+/** The answer to a stop with an invalid token. */
+function invalid(reason: string) {
+    return [
+        400,
+        {
+            code: "BAD_REQUEST",
+            defined: false,
+            domain: "@destack/account",
+            message: `stop token is invalid: ${reason}`,
+            reason: "STOP_TOKEN_INVALID",
+            status: 400,
+        },
+    ];
+}

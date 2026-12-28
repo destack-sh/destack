@@ -9,7 +9,7 @@ import {
     MemoryStorageArea,
 } from "@destack/environment/browser";
 import { BuildReader } from "@destack/package/manifest";
-import { InstallationOrigin } from "@destack/account/address";
+import { InstallationOrigin, UniverseOrigin } from "@destack/account/address";
 import { AccessContext, Caller, principal } from "@destack/access";
 import {
     Account,
@@ -361,6 +361,12 @@ export class MemorySpace {
         relay: "https://relay.destack.test",
         countries: [],
     };
+    /** The universe's address. */
+    static readonly #origin = new UniverseOrigin("https://destack.test", {
+        space: "space.destack.test",
+        machine: "machine.destack.test",
+        site: "site.destack.test",
+    });
     /** The person's name, after the fixtures' handle. */
     static readonly #name = "Example";
     /** The step name of the signed-in person. */
@@ -1686,11 +1692,18 @@ export class MemorySpace {
     }
 
     /** Serve accounts, organizations and spaces as the platform does. */
-    static #accounts(): readonly ObjectType[] {
+    static #accounts(keyring: LocalKeyring): readonly ObjectType[] {
         return [
             account.implement(accountServer),
             organization.implement(organizationServer),
-            space.implement(spaceServer([], () => MemorySpace.#unentitled)),
+            space.implement(
+                spaceServer({
+                    installations: [],
+                    entitlement: () => MemorySpace.#unentitled,
+                    universe: MemorySpace.#origin,
+                    keyring,
+                }),
+            ),
         ];
     }
 
@@ -1757,13 +1770,17 @@ export class MemorySpace {
             readonly keyringText: string;
         };
     }> {
+        // open its keyring, reusing the snapshot's text when restoring
+        const keyringText = restored?.keyringText ?? LocalKeyring.generate(environment);
+        const keyring = await LocalKeyring.read(keyringText, environment);
+
         // serve at the universe the provisioned types that spaces replicate
         const served = packages.flatMap((each) => Object.values(each.objects));
         const replicated = served.filter(
             (type) => type.provisioned !== undefined && type.propagated !== undefined,
         );
         const implemented = [
-            ...MemorySpace.#accounts(),
+            ...MemorySpace.#accounts(keyring),
             ...(objectServer.definition(undefined).objects ?? []),
             ...(scope === Scope.universe.id ? replicated : []),
         ];
@@ -1801,9 +1818,7 @@ export class MemorySpace {
         await database.migrate(declared.tables, { scope });
         lifetime.resources.defer(async () => stored.close());
 
-        // key its sensitive columns, reusing the snapshot's keyring text when restoring
-        const keyringText = restored?.keyringText ?? LocalKeyring.generate(environment);
-        const keyring = await LocalKeyring.read(keyringText, environment);
+        // key its sensitive columns
         const cipher = await AesColumnCipher.derive(keyring, environment.random);
         database.key(cipher);
 

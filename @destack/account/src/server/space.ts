@@ -1,6 +1,7 @@
 import { Hue } from "@destack/style";
 import {
     type Decision,
+    Limits,
     type MethodCallOf,
     type NextOf,
     type ObjectReconciliation,
@@ -9,7 +10,7 @@ import {
     type ResultOf,
     SYNCED,
 } from "@destack/object";
-import { accessRelationship, principal } from "@destack/access";
+import { accessRelationship, Contact, principal } from "@destack/access";
 import { type Call, Scope } from "@destack/sync";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
@@ -29,7 +30,16 @@ import {
     type SpaceRole,
 } from "../object/space.ts";
 import type { Installations } from "../object/installations.ts";
+import { Suppression } from "../object/suppression.ts";
+import { STOP_PATH } from "../authentication/path.ts";
+import type { AccountOptions } from "./server.ts";
 import { AccountError } from "../error/error.ts";
+
+/** The emails a space sends one address a day: a booking, its change and its reminder. */
+const EMAILS_PER_ADDRESS = 3;
+
+/** The emails a space sends addresses a day: the 30 bookings of a small shop, three each. */
+const EMAILS_PER_SPACE = 100;
 
 /** The readiness of a space its machine serves. */
 const SERVING: Decision = { status: "true", reason: SYNCED, message: "" };
@@ -42,9 +52,10 @@ const STARTING: Decision = {
 };
 /** Serve spaces, each installing the platform's installations. */
 export function spaceServer(
-    installations: Installations,
-    entitlement: (accountId: Identifier<"account">) => Entitlement,
+    options: Pick<AccountOptions, "installations" | "entitlement" | "universe" | "keyring">,
 ): ObjectServer<typeof space> {
+    const { installations, entitlement } = options;
+
     return {
         methods: {
             create: {
@@ -57,6 +68,7 @@ export function spaceServer(
                 handle: (context, next) => create(context, next, installations, entitlement),
             },
             update: { handle: update },
+            allowEmail: (context) => allowEmail(context, options),
             locate,
         },
         controllers: [
@@ -109,6 +121,49 @@ export function spaceServer(
                 reconcile: ready,
             },
         ],
+    };
+}
+
+/** Count an email to an address, and answer the links that stop the space's emails. */
+async function allowEmail(
+    context: MethodCallOf<typeof space, "allowEmail">,
+    { universe, keyring }: Pick<AccountOptions, "universe" | "keyring">,
+): Promise<ResultOf<typeof space, "allowEmail">> {
+    // refuse an address that stopped the space's emails
+    const { database } = context.transaction;
+    const { address } = Contact.email(context.input.address);
+    const correspondence = { address, space: space.identifier(context.target.id) };
+    if (await Suppression.has(database, correspondence)) {
+        throw AccountError.of("ADDRESS_BLOCKED", "cannot email the address: it stopped the emails");
+    }
+
+    // count the email for the address, by its digest, then for the space
+    const digest = await Suppression.digest(correspondence, keyring);
+    const limits = [
+        { name: "address", key: digest, count: EMAILS_PER_ADDRESS },
+        { name: "space", key: correspondence.space, count: EMAILS_PER_SPACE },
+    ];
+    for (const { name, key, count } of limits) {
+        const label = `@destack/account/email/${name}`;
+        const rate = { count, every: { days: 1 } };
+        const retryAfter = await Limits.take(database, label, key, rate, context.now);
+        if (retryAfter !== undefined) {
+            throw AccountError.of(
+                "EMAIL_EXHAUSTED",
+                `email exceeds the limit of ${count} a day per '${name}'`,
+                { retryAfter },
+            );
+        }
+    }
+
+    // write the token into the address of the page and of the endpoint
+    const token = await Suppression.token(correspondence, keyring);
+    const query = new URLSearchParams({ token });
+
+    return {
+        title: context.target.title,
+        page: `${universe.page("stop").href}?${query}`,
+        post: `${universe.issuer}${STOP_PATH}?${query}`,
     };
 }
 

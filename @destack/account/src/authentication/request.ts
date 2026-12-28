@@ -540,6 +540,16 @@ export const HandleCheck = schema.object({
 /** A sign-up's check of a typed handle. */
 export type HandleCheck = schema.Infer<typeof HandleCheck>;
 
+/** Whether an address gets the emails of a space. */
+export const StopReview = schema.object({
+    /** The title of the space. */
+    title: schema.string(),
+    /** Whether the address stopped them. */
+    isStopped: schema.boolean(),
+});
+/** Whether an address gets the emails of a space. */
+export type StopReview = schema.Infer<typeof StopReview>;
+
 /** Where a signed-in person's Home answers: starting while no machine serves their home yet. */
 export const HomeLocation = schema.discriminatedUnion("status", [
     schema.object({

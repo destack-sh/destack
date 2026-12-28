@@ -8,7 +8,7 @@ import { InstallationName, PackageMount } from "@destack/object";
 import { RepositoryName } from "@destack/package";
 import { ObjectReference } from "@destack/sync";
 import { Label } from "./label.ts";
-import { APPROVAL_REQUEST_PATH } from "../authentication/path.ts";
+import { APPROVAL_REQUEST_PATH, STOP_PATH } from "../authentication/path.ts";
 
 /** The longest DNS label, which one wildcard certificate covers (RFC 1035 2.3.4). */
 const LABEL_LENGTH = 63;
@@ -87,6 +87,7 @@ export const UNIVERSE_PAGES = {
     verification: "verification",
     approval: "approval",
     grants: "grants",
+    stop: "stop",
 } as const;
 
 /** The query parameter for the Home address a universe page goes back to. */
@@ -120,6 +121,7 @@ export const ObjectPermalink = {
 export type UniversePath =
     | "issuer"
     | "approval"
+    | "stop"
     | "link"
     | "object"
     | "npm"
@@ -193,9 +195,11 @@ export class UniverseOrigin {
 
     /** Read what a path addresses below a universe's origin. */
     static path(pathname: string): UniversePath | undefined {
-        // read the approvals' path before the issuer's, which it is below
+        // read the paths the universe answers before the issuer's, which they are below
         if (pathname === `${OAUTH_PATH}${APPROVAL_REQUEST_PATH}`) {
             return "approval";
+        } else if (pathname === `${OAUTH_PATH}${STOP_PATH}`) {
+            return "stop";
         } else if (pathname === OAUTH_PATH || pathname.startsWith(`${OAUTH_PATH}/`)) {
             return "issuer";
         } else if (UniverseOrigin.link(pathname) !== undefined) {
