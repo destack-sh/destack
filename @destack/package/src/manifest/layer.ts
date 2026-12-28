@@ -11,7 +11,6 @@ import { BuildHost } from "./host.ts";
 import { BuildImage } from "./image.ts";
 import { BuildManifest } from "./manifest.ts";
 import type { PackageOutput } from "./output.ts";
-import { ViewDescription } from "./view.ts";
 import { Runtime } from "../runtime/index.ts";
 import { BuildReader, MANIFEST_PATH } from "./reader.ts";
 import { BuildFileCache } from "./cache.ts";
@@ -34,9 +33,8 @@ export const LAYER_REFERENCES = "references.bin";
  *
  * A computer compiles against builds as well as running them, so it ships them whole.
  * An application ships what runs on a computer, and leaves what only compiles to the toolchain.
- * A cloud machine serves browser pages, public files and stylesheets alone, without source maps.
  */
-const LAYER_MACHINES = ["computer", "application", "cloud"] as const;
+const LAYER_MACHINES = ["computer", "application"] as const;
 
 /** The machine a layer ships builds to. */
 export type BuildLayerMachine = (typeof LAYER_MACHINES)[number];
@@ -44,8 +42,7 @@ export type BuildLayerMachine = (typeof LAYER_MACHINES)[number];
 /** The runtimes whose outputs each machine's layer ships. */
 const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> = {
     computer: Runtime.options,
-    application: ["bun", "browser"],
-    cloud: ["browser"],
+    application: Runtime.options,
 };
 
 /** A native library: a Node addon, or a system's shared library. */
@@ -224,40 +221,20 @@ function compareDigest(bytes: Uint8Array, offset: number, wanted: Uint8Array): n
     return 0;
 }
 
-/** The origin a Worker reads its static assets at through their binding, which ignores the host. */
-const ASSETS_ORIGIN = "https://assets.invalid";
-
 /** The files a layer leaves to the toolchain. */
 export interface ExternalFiles {
     /** Find where a file lies by its digest, absent for one the toolchain lacks. */
     readonly file: (digest: Digest) => string | undefined;
 }
 
-/** Where a layer's files lie: a directory on disk, or the static assets a Worker version ships. */
-type BuildLayerSource =
-    | {
-          /** A directory on disk. */
-          readonly kind: "directory";
-          /** The directory. */
-          readonly directory: string;
-          /** The files reading it, and the crypto verifying what they read. */
-          readonly environment: Pick<Environment<"files">, "files" | "crypto">;
-          /** Read the toolchain with the layer's external files, absent for a layer without any. */
-          readonly toolchain: (() => Promise<ExternalFiles>) | undefined;
-      }
-    | {
-          /** The static assets a Worker version ships, a layer finding files by digest. */
-          readonly kind: "assets";
-          /** The assets' binding. */
-          readonly assets: AssetBinding;
-          /** The crypto verifying what it answers. */
-          readonly crypto: Environment["crypto"];
-      };
-
-/** The binding of a Worker's static assets, answering a file by its URL's path. */
-export interface AssetBinding {
-    /** Fetch a file. */
-    readonly fetch: (input: string) => Promise<Response>;
+/** Where a layer's files lie: a directory on disk. */
+interface BuildLayerSource {
+    /** The directory. */
+    readonly directory: string;
+    /** The files reading it, and the crypto verifying what they read. */
+    readonly environment: Pick<Environment<"files">, "files" | "crypto">;
+    /** Read the toolchain with the layer's external files, absent for a layer without any. */
+    readonly toolchain: (() => Promise<ExternalFiles>) | undefined;
 }
 
 /** Read-only builds a store reads in place, as Nix substituters and OCI layers lend theirs. */
@@ -366,31 +343,6 @@ export class BuildLayer {
         );
     }
 
-    /** Open the layer a Worker version ships as its static assets, through their binding. */
-    static async assets(
-        assets: AssetBinding,
-        environment: Pick<Environment, "crypto" | "telemetry">,
-    ): Promise<BuildLayer> {
-        // read the index and the two tables
-        const { crypto, telemetry } = environment;
-        const [text, table, references] = await Promise.all([
-            BuildLayer.#fetch(assets, LAYER_INDEX).then((response) => response.text()),
-            BuildLayer.#fetch(assets, LAYER_FILES).then((response) => response.arrayBuffer()),
-            BuildLayer.#fetch(assets, LAYER_REFERENCES).then((response) => response.arrayBuffer()),
-        ]);
-        const index = BuildLayerIndex.parse(JSON.parse(text));
-
-        return new BuildLayer(
-            { kind: "assets", assets, crypto },
-            index,
-            new BuildLayerTable(new Uint8Array(table)),
-            new BuildLayerTable(new Uint8Array()),
-            new Uint8Array(references),
-            await Digest.of(text, crypto),
-            BuildFileCache.of(telemetry),
-        );
-    }
-
     /** Open the layer in a directory by its index, opening no build, over a toolchain. */
     static async open(
         directory: string,
@@ -408,7 +360,7 @@ export class BuildLayer {
         const index = BuildLayerIndex.parse(JSON.parse(text));
 
         return new BuildLayer(
-            { kind: "directory", directory, environment, toolchain },
+            { directory, environment, toolchain },
             index,
             new BuildLayerTable(table),
             new BuildLayerTable(external),
@@ -534,7 +486,7 @@ export class BuildLayer {
         const output = Object.values(manifest.outputs).find((each) =>
             path.startsWith(`${each.directory}/`),
         );
-        if (output !== undefined && !BuildLayer.ships(machine, output, path)) {
+        if (output !== undefined && !BuildLayer.ships(machine, output)) {
             throw PackageError.of(
                 "OUTPUT_NOT_FOUND",
                 `output file '${path}' not found: layer of machine '${machine}' drops it`,
@@ -547,21 +499,10 @@ export class BuildLayer {
         return NATIVE_FILE.test(path);
     }
 
-    /** Report whether a machine's layer ships an output's file. */
-    static ships(
-        machine: BuildLayerMachine,
-        output: Pick<PackageOutput, "runtime" | "directory" | "views">,
-        path: string,
-    ): boolean {
-        // ship no output of another runtime, an application's pages from its bundles alone, and a
-        //  cloud machine's served files
-        if (!BuildLayer.runtimes(machine).includes(output.runtime)) {
-            return false;
-        } else if (machine === "application") {
-            return output.runtime !== "browser";
-        } else {
-            return machine !== "cloud" || ViewDescription.isServed(output, path);
-        }
+    /** Report whether a machine's layer ships an output's files. */
+    static ships(machine: BuildLayerMachine, output: Pick<PackageOutput, "runtime">): boolean {
+        // ship an application's browser pages from its bundles alone
+        return machine !== "application" || output.runtime !== "browser";
     }
 
     /** List the runtimes whose outputs a machine's layer ships. */
@@ -628,9 +569,9 @@ export class BuildLayer {
 
     /** List the real directories the layer's files lie in: its own and its blobs'. */
     async directories(): Promise<readonly string[]> {
-        // read none for a layer off disk
+        // read none for an empty layer
         const source = this.#source;
-        if (source?.kind !== "directory") {
+        if (source === undefined) {
             return [];
         }
 
@@ -680,9 +621,9 @@ export class BuildLayer {
 
     /** Find where a layered file lies on disk, absent outside the layer or off disk. */
     async file(digest: Digest): Promise<string | undefined> {
-        // take a file of a layer on disk alone
+        // take a file of a non-empty layer
         const source = this.#source;
-        if (source?.kind !== "directory") {
+        if (source === undefined) {
             return undefined;
         }
 
@@ -801,7 +742,7 @@ export class BuildLayer {
     async #open(digest: Digest, missing: BuildReader["stream"] | undefined): Promise<BuildReader> {
         // open the build through its manifest
         const source = present(this.#source, "the files of an empty layer");
-        const crypto = source.kind === "directory" ? source.environment.crypto : source.crypto;
+        const { crypto } = source.environment;
         const stored = this.hasBuild(digest) ? this.#build(digest) : undefined;
         const reader: BuildReader = new BuildReader(
             await present(stored, `the layered build ${digest}`),
@@ -835,34 +776,12 @@ export class BuildLayer {
 
     /** Read a blob below the layer whole, by its digest. */
     async #read(digest: Digest): Promise<Uint8Array<ArrayBuffer>> {
+        // read from the toolchain if external, else from the layer's blobs directory
         const source = present(this.#source, "the files of an empty layer");
         const path = `${LAYER_BLOBS}/${digest}`;
+        const { files } = source.environment;
+        const file = this.hasBuild(digest) ? undefined : await this.file(digest);
 
-        // fetch an asset
-        if (source.kind === "assets") {
-            const answer = await BuildLayer.#fetch(source.assets, path);
-
-            return new Uint8Array(await answer.arrayBuffer());
-        }
-        // read a manifest or a file where it lies
-        else {
-            const { files } = source.environment;
-            const file = this.hasBuild(digest) ? undefined : await this.file(digest);
-
-            return await files.readFile(file ?? files.join(source.directory, path));
-        }
-    }
-
-    /** Fetch a file of a layer in assets, refusing one they lack. */
-    static async #fetch(assets: AssetBinding, path: string): Promise<Response> {
-        const response = await assets.fetch(`${ASSETS_ORIGIN}/${path}`);
-        if (!response.ok) {
-            throw PackageError.of(
-                "LAYER_FILE_BROKEN",
-                `the layer has no file '${path}': its assets answered ${response.status}`,
-            );
-        }
-
-        return response;
+        return await files.readFile(file ?? files.join(source.directory, path));
     }
 }

@@ -3,5 +3,5 @@
     "id": "package-019b1e60-7a00-7000-8000-000000000042",
     "role": "library",
     "language": "typescript",
-    "runtimes": ["bun", "workerd"]
+    "runtimes": ["bun"]
 }

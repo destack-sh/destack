@@ -1,6 +1,6 @@
 import { schema } from "@destack/schema";
 import { Language } from "./language.ts";
-import { Runtime, SERVER_RUNTIMES } from "../runtime/index.ts";
+import { HOST_RUNTIME, Runtime } from "../runtime/index.ts";
 import { TemplateDefinition } from "../template/index.ts";
 import { DependencyName, PackageId, PackageName } from "./package.ts";
 import {
@@ -117,7 +117,7 @@ const definition = schema.object({
     template: TemplateDefinition.exactOptional(),
     /** The runtimes the package's exports compile for. */
     runtimes: schema.array(Runtime).min(1).exactOptional(),
-    /** The modules a host starts beside the bin, such as Worker scripts. */
+    /** The modules a host starts beside the bin. */
     entrypoints: schema.array(PackagePath).min(1).exactOptional(),
     /** The packages shared as one instance with the code the package loads, beyond the builtins. */
     singletons: schema.array(DependencyName).min(1).exactOptional(),
@@ -210,10 +210,8 @@ export const PackageDefinition = Object.assign(definition, {
             );
         }
 
-        // refuse a comparison its export leaves off a server runtime, as machines compare on theirs
-        const servers = (value.runtimes ?? []).filter((runtime) =>
-            SERVER_RUNTIMES.some((server) => server === runtime),
-        );
+        // refuse a comparison its export leaves off Bun, where machines compare releases
+        const servers = (value.runtimes ?? []).filter((runtime) => runtime === HOST_RUNTIME);
         for (const { kind, compare } of PackageDefinition.comparisons(value)) {
             const [subpath = ""] = compare.split("#");
             const compiled = PackageDefinition.runtimes(value, subpath);

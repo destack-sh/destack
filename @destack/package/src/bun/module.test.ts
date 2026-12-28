@@ -13,14 +13,13 @@ test("supply host modules per runtime", () => {
     ];
     expect(
         Object.fromEntries(
-            (["bun", "workerd", "browser"] as const).map((runtime) => [
+            (["bun", "browser"] as const).map((runtime) => [
                 runtime,
                 specifiers.filter((specifier) => isRuntimeModule(specifier, runtime)),
             ]),
         ),
     ).toEqual({
         bun: specifiers,
-        workerd: ["node:crypto", "crypto", "node:stream/web", "node:fs", "node:tty", "node:sqlite"],
         browser: [],
     });
 });

@@ -7,13 +7,11 @@ test("compile to baseline or current syntax", () => {
     expect({
         browser: runtimeTarget("browser"),
         bun: runtimeTarget("bun"),
-        workerd: runtimeTarget("workerd"),
         css: runtimeCss("browser"),
         serverCss: runtimeCss("bun"),
     }).toEqual({
         browser: ["chrome124", "edge124", "firefox125", "safari17.4"],
         bun: ["esnext"],
-        workerd: ["esnext"],
         // each version as Lightning CSS packs it, the major in the third byte and the minor in the second
         css: {
             transformer: "lightningcss",

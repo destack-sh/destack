@@ -23,7 +23,6 @@
         "./bun": "./src/bun/index.ts",
         "./bun/plugin": "./src/bun/plugin.ts",
         "./bun/preload": "./src/bun/preload.ts",
-        "./workerd": "./src/workerd/index.ts",
         "./declare": "./src/declare/index.ts",
         "./build": "./src/build/index.ts",
         "./toolchain": "./src/toolchain/index.ts",

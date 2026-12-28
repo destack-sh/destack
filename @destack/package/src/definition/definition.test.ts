@@ -184,7 +184,7 @@ test("refuse invalid subpaths", () => {
         bridge: outcome("bridge", ["./package", "./server"]),
         bare: outcome("bridge", ["./server"]),
         library: outcome("library", [".", "./package"]),
-        builtin: outcome("builtin", [".", "./package", "./cloudflare"]),
+        builtin: outcome("builtin", [".", "./package", "./bun"]),
     }).toEqual({
         app: "allowed",
         unpackaged: "app '@example/notes' is invalid: missing ./package export",
@@ -198,13 +198,13 @@ test("refuse invalid subpaths", () => {
 });
 
 test("refuse runtime-incomplete exports", () => {
-    // declare a builtin on Bun and workerd defining the object kind, its comparison in ./inspect
+    // declare a builtin on browser and Bun defining the object kind, its comparison in ./inspect
     const objects = PackageDefinition.parse({
         $schema: "https://destack.app/schemas/destack.json",
         id: "package-01996ab0-0000-7000-8000-000000000a02",
         role: "builtin",
         language: "typescript",
-        runtimes: ["bun", "workerd"],
+        runtimes: ["browser", "bun"],
         declarations: {
             defineSetting: {
                 describes: [
@@ -237,14 +237,15 @@ test("refuse runtime-incomplete exports", () => {
         }
     };
 
-    // allow the comparisons on every server runtime, and refuse them on Bun alone, the declaration's first
+    // allow the comparisons on Bun, and refuse them on browser alone
     expect({
         inherited: outcome(undefined),
-        both: outcome(["bun", "workerd"]),
-        bun: outcome(["bun"]),
+        both: outcome(["browser", "bun"]),
+        browser: outcome(["browser"]),
     }).toEqual({
         inherited: "allowed",
         both: "allowed",
-        bun: "package '@example/objects' is invalid: './inspect' compares setting declarations without 'workerd', where machines compare releases",
+        browser:
+            "package '@example/objects' is invalid: './inspect' compares setting declarations without 'bun', where machines compare releases",
     });
 });

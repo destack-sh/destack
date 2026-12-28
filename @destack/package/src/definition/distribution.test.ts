@@ -33,8 +33,8 @@ const ARM: DistributionManifest = {
 };
 
 test("refuse releases without images", () => {
-    expect(() => DistributionManifest.releases(ARM, "workerd")).toThrow(
-        new TypeError("'the workerd image of @destack/vault' is missing"),
+    expect(() => DistributionManifest.releases(ARM, "linux-x64")).toThrow(
+        new TypeError("'the linux-x64 image of @destack/vault' is missing"),
     );
 });
 

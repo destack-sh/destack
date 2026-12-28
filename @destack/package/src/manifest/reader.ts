@@ -26,14 +26,8 @@ const PackageEngines = schema.looseObject({
     engines: PackageJson.shape.engines.exactOptional(),
 });
 
-/** The runtimes that load a build's modules by import from the store. */
-export const LOADED_RUNTIMES: ReadonlySet<Runtime> = new Set<Runtime>(["workerd", "browser"]);
-
 /** A specifier naming a package by name: no relative or absolute path, and no URL scheme. */
 const BARE_SPECIFIER = /^(?![./]|[a-z][a-z0-9+.-]*:)/u;
-
-/** The path of a JavaScript module. */
-const MODULE_PATH = /\.m?js$/u;
 
 /** The media type of a JavaScript module, which a runtime loads by import. */
 const MODULE_MEDIA_TYPE = "text/javascript";
@@ -150,33 +144,6 @@ export class BuildReader {
         return [...modules].filter((name) =>
             running.some((directory) => name.startsWith(`${build}/${directory}`)),
         );
-    }
-
-    /** List the files of the build no entry imports: its unused modules and their source maps. */
-    async unused(
-        files: readonly PackageFile[],
-        modules: ReadonlySet<string>,
-    ): Promise<Set<Digest>> {
-        // take the build's output directories on the runtimes loading modules by import
-        const build = await this.digest();
-        const directories = Object.values(this.manifest.outputs)
-            .filter((output) => LOADED_RUNTIMES.has(output.runtime))
-            .map((output) => `${output.directory}/`);
-
-        // leave out each module below them that no root reaches
-        const isLeft = (file: PackageFile) => {
-            const isModule =
-                MODULE_PATH.test(file.path) &&
-                directories.some((directory) => file.path.startsWith(directory));
-
-            return isModule && !modules.has(`${build}/${file.path}`);
-        };
-
-        // keep bytes a kept file shares, such as a reached module copied for two runtimes
-        const kept = new Set(files.filter((file) => !isLeft(file)).map((file) => file.digest));
-        const left = files.filter((file) => isLeft(file) && !kept.has(file.digest));
-
-        return new Set(left.map((file) => file.digest));
     }
 
     /** Read one distributed file whole by its relative path and verify its exact bytes. */

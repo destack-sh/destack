@@ -61,8 +61,7 @@
                         "type": "string",
                         "enum": [
                             "browser",
-                            "bun",
-                            "workerd"
+                            "bun"
                         ]
                     }
                 },
@@ -611,8 +610,7 @@
                                     "type": "string",
                                     "enum": [
                                         "browser",
-                                        "bun",
-                                        "workerd"
+                                        "bun"
                                     ]
                                 }
                             },

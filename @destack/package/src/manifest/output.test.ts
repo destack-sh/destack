@@ -1,6 +1,6 @@
 import { testSimulation } from "@destack/test/world";
 import { expect, refusal, test } from "@destack/test";
-import { type Digest, found } from "@destack/schema";
+import { type Digest } from "@destack/schema";
 import { MemoryBuild } from "./memory.ts";
 import { ImportMap, type ModuleImports, parseImports } from "./output.ts";
 
@@ -16,7 +16,7 @@ test("rewrite mapped specifiers", async () => {
         'import { view } from "@example/view";',
         'export * from "@example/kit/button.js";',
         'const later = import("@example/view");',
-        'import { env } from "cloudflare:workers";',
+        'import { randomUUID } from "node:crypto";',
         'import "./local.js";',
         "const pattern = import(`@example/kit/${name}.js`);",
         'const text = "import x from \\"@example/view\\"";',
@@ -31,7 +31,7 @@ test("rewrite mapped specifiers", async () => {
             'import { view } from "/view-1/index.js";',
             'export * from "/kit/src/button.js";',
             'const later = import("/view-1/index.js");',
-            'import { env } from "cloudflare:workers";',
+            'import { randomUUID } from "node:crypto";',
             'import "./local.js";',
             "const pattern = import(`@example/kit/${name}.js`);",
             'const text = "import x from \\"@example/view\\"";',
@@ -45,7 +45,7 @@ test("list module imports", async () => {
     const code = [
         'import { view } from "@example/view";',
         'export * from "@example/kit/button.js";',
-        'import { env } from "cloudflare:workers";',
+        'import { randomUUID } from "node:crypto";',
         'import "./local.js";',
         'const later = import("../shared/chunk.js");',
         "const here = import.meta.url;",
@@ -83,7 +83,7 @@ test("reach modules across builds", async () => {
     // write an app importing one module of a kit, and a kit whose loader imports by a computed name
     const { crypto } = testSimulation().environment("test");
     const output = {
-        runtime: "workerd",
+        runtime: "browser",
         emit: true,
         workloads: {},
         views: {},
@@ -93,36 +93,36 @@ test("reach modules across builds", async () => {
     const app = await MemoryBuild.write(
         new Map([
             [
-                "output/workerd/main.js",
+                "output/browser/main.js",
                 moduleBytes('import "@example/kit/used";\nimport "./local.js";'),
             ],
-            ["output/workerd/local.js", moduleBytes("export const local = 1;")],
-            ["output/workerd/stray.js", moduleBytes("export const stray = 1;")],
+            ["output/browser/local.js", moduleBytes("export const local = 1;")],
+            ["output/browser/stray.js", moduleBytes("export const stray = 1;")],
         ]),
         {
             role: "app",
             package: { name: "@example/app", version: "1.0.0", integrity: "sha512-app" },
-            outputs: { workerd: { ...output, directory: "output/workerd" } },
+            outputs: { browser: { ...output, directory: "output/browser" } },
         },
         crypto,
     );
     const kit = await MemoryBuild.write(
         new Map([
-            ["output/workerd/used.js", moduleBytes('import "./chunk.js";')],
-            ["output/workerd/chunk.js", moduleBytes("export const chunk = 1;")],
-            ["output/workerd/unused.js", moduleBytes("export const unused = 1;")],
+            ["output/browser/used.js", moduleBytes('import "./chunk.js";')],
+            ["output/browser/chunk.js", moduleBytes("export const chunk = 1;")],
+            ["output/browser/unused.js", moduleBytes("export const unused = 1;")],
         ]),
         {
             role: "library",
             package: { name: "@example/kit", version: "1.0.0", integrity: "sha512-kit" },
-            outputs: { workerd: { ...output, directory: "output/workerd" } },
+            outputs: { browser: { ...output, directory: "output/browser" } },
         },
         crypto,
     );
     const [appDigest, kitDigest] = [await app.digest(), await kit.digest()];
     const contents = async (build: Digest) => (build === appDigest ? app : kit);
     const map = {
-        imports: { "@example/kit/used": `/${kitDigest}/output/workerd/used.js` },
+        imports: { "@example/kit/used": `/${kitDigest}/output/browser/used.js` },
         scopes: {},
     };
 
@@ -130,38 +130,32 @@ test("reach modules across builds", async () => {
     const reached = await ImportMap.modules(
         map,
         "/",
-        "workerd",
-        [`${appDigest}/output/workerd/main.js`],
+        "browser",
+        [`${appDigest}/output/browser/main.js`],
         contents,
     );
-    const unreached = await kit.unused(await kit.files(), new Set(reached.keys()));
-    const paths = new Map((await kit.files()).map((file) => [file.digest, file.path]));
-    expect({
-        reached: [...reached.keys()].toSorted(),
-        unreached: [...unreached].map((digest) => found(paths, digest)).toSorted(),
-    }).toEqual({
-        reached: [
-            `${appDigest}/output/workerd/local.js`,
-            `${appDigest}/output/workerd/main.js`,
-            `${kitDigest}/output/workerd/chunk.js`,
-            `${kitDigest}/output/workerd/used.js`,
+    expect([...reached.keys()].toSorted()).toEqual(
+        [
+            `${appDigest}/output/browser/local.js`,
+            `${appDigest}/output/browser/main.js`,
+            `${kitDigest}/output/browser/chunk.js`,
+            `${kitDigest}/output/browser/used.js`,
         ].toSorted(),
-        unreached: ["output/workerd/unused.js"],
-    });
+    );
 
     // reach every module of a build whose module imports by a computed name
     const open = await MemoryBuild.write(
         new Map([
             [
-                "output/workerd/lazy.js",
+                "output/browser/lazy.js",
                 moduleBytes("export const load = (name) => import(`./${name}.js`);"),
             ],
-            ["output/workerd/a.js", moduleBytes("export const a = 1;")],
+            ["output/browser/a.js", moduleBytes("export const a = 1;")],
         ]),
         {
             role: "library",
             package: { name: "@example/open", version: "1.0.0", integrity: "sha512-open" },
-            outputs: { workerd: { ...output, directory: "output/workerd" } },
+            outputs: { browser: { ...output, directory: "output/browser" } },
         },
         crypto,
     );
@@ -169,13 +163,13 @@ test("reach modules across builds", async () => {
     const whole = await ImportMap.modules(
         { imports: {}, scopes: {} },
         "/",
-        "workerd",
-        [`${openDigest}/output/workerd/lazy.js`],
+        "browser",
+        [`${openDigest}/output/browser/lazy.js`],
         async () => open,
     );
     expect([...whole.keys()].toSorted()).toEqual([
-        `${openDigest}/output/workerd/a.js`,
-        `${openDigest}/output/workerd/lazy.js`,
+        `${openDigest}/output/browser/a.js`,
+        `${openDigest}/output/browser/lazy.js`,
     ]);
 });
 

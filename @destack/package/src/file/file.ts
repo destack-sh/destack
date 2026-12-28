@@ -8,7 +8,7 @@ export const PackagePath = schema
         /^(?:[^./\\A-Za-z\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]*|[A-Za-z](?:[^:/\\\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]*)?|\.[^./\\\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]*|\.\.[^/\\\x00-\x1f\x7f]+)(?:\/(?:[^./\\\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]*|\.[^./\\\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]*|\.\.[^/\\\x00-\x1f\x7f]+))*$/u,
     );
 
-/** The extension of a native addon, which Bun loads and workerd cannot. */
+/** The extension of a native addon. */
 const ADDON_EXTENSION = ".node";
 
 /** The schema of a source or generated file in a package. */

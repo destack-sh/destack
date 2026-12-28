@@ -41,8 +41,6 @@ type BuildFileEntry = {
 /**
  * The values one owner reads from builds' files, each read once while stored.
  *
- * The Durable Objects of an isolate may share stored values, but each joins its own running reads.
- * Awaiting another's promise, workerd may run the code as that object, whose storage refuses it.
  * Store only what was read, such as parsed fields, never an object that starts reads.
  */
 export class BuildFileCache {

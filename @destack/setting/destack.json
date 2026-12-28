@@ -3,14 +3,14 @@
     "id": "package-019f5530-8000-7000-8000-000000000001",
     "role": "builtin",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
+    "runtimes": ["browser", "bun"],
     "exports": {
         "./inspect": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./server": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         }
     },

@@ -40,7 +40,7 @@ const { id, name, version } = import.meta.destack.package;
     "id": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "role": "app",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"]
+    "runtimes": ["browser", "bun"]
 }
 ```
 
@@ -59,7 +59,7 @@ const definition = schema.object({
     language: Language,
     /** The runtimes the package's exports compile for. */
     runtimes: schema.array(Runtime).min(1).exactOptional(),
-    /** The modules a host starts beside the bin, such as Worker scripts. */
+    /** The modules a host starts beside the bin. */
     entrypoints: schema.array(PackagePath).min(1).exactOptional(),
     /** The packages shared as one instance with the code the package loads, beyond the builtins. */
     singletons: schema.array(DependencyName).min(1).exactOptional(),
@@ -92,18 +92,18 @@ A workload gets only the abilities in its sandbox, such as connections to one ho
 
 The browser abilities follow Permissions Policy, and the others limit workloads.
 
-| Ability                | What it allows                                        |
-| ---------------------- | ----------------------------------------------------- |
-| `network: { connect }` | connecting to the listed hosts                        |
-| `server`               | serving connections on loopback                       |
-| `files: { access }`    | reading or writing granted directories                |
-| `env: { names }`       | reading the listed environment variables              |
-| `run: { commands }`    | spawning the listed commands                          |
-| `process`              | running in a Bun process instead of a workerd isolate |
-| `camera`               | using the camera                                      |
-| `microphone`           | using the microphone                                  |
-| `geolocation`          | reading the location                                  |
-| `display-capture`      | capturing the screen                                  |
+| Ability                | What it allows                           |
+| ---------------------- | ---------------------------------------- |
+| `network: { connect }` | connecting to the listed hosts           |
+| `server`               | serving connections on loopback          |
+| `files: { access }`    | reading or writing granted directories   |
+| `env: { names }`       | reading the listed environment variables |
+| `run: { commands }`    | spawning the listed commands             |
+| `process`              | running in an unsandboxed Bun process    |
+| `camera`               | using the camera                         |
+| `microphone`           | using the microphone                     |
+| `geolocation`          | reading the location                     |
+| `display-capture`      | capturing the screen                     |
 
 `Sandbox.merge` joins sandboxes, `Sandbox.select` narrows one, and `Sandbox.policy` turns one into a Permissions Policy.
 
@@ -201,12 +201,12 @@ A role folder contains one side of the package, and its runtime files contain th
 
 Every other folder is an export of the same name, of one of these kinds.
 
-| Kind    | Folders                        | What each contains                 |
-| ------- | ------------------------------ | ---------------------------------- |
-| domain  | `query/`, `text/`, `shader/`   | one domain of the package          |
-| runtime | `bun/`, `browser/`, `workerd/` | the code for one runtime           |
-| vendor  | `cloudflare/`, `s3/`           | the code for one vendor            |
-| tooling | `error/`, `inspect/`, `test/`  | its errors, inspection or test kit |
+| Kind    | Folders                       | What each contains                 |
+| ------- | ----------------------------- | ---------------------------------- |
+| domain  | `query/`, `text/`, `shader/`  | one domain of the package          |
+| runtime | `bun/`, `browser/`            | the code for one runtime           |
+| vendor  | `cloudflare/`, `s3/`          | the code for one vendor            |
+| tooling | `error/`, `inspect/`, `test/` | its errors, inspection or test kit |
 
 ### Files
 

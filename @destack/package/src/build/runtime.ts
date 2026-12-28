@@ -66,9 +66,6 @@ export function runtimeConditions(runtime: Runtime, mode: BuildMode = "productio
             return ["browser", "module", mode];
         case "bun":
             return ["server", "bun", "node", "module", mode];
-        // resolve as Wrangler does, falling back to a package's browser entry over its Node one
-        case "workerd":
-            return ["server", "worker", "workerd", "browser", "module", mode];
     }
 }
 

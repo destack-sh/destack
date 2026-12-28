@@ -16,7 +16,7 @@ export const WorkloadPath = {
     handler: `${ROOT}/handler`,
     /** Render a view in the runner. */
     view: `${ROOT}/view`,
-    /** Exchange a hibernated socket's messages and closes, each socket below by its identifier. */
+    /** Exchange an open socket's messages and closes, each socket below by its identifier. */
     socket: `${ROOT}/socket`,
 
     /** Read the build's files through the host, each below by its path. */

@@ -6,7 +6,7 @@
     "runtimes": ["browser", "bun"],
     "exports": {
         "./email": {
-            "runtimes": ["browser", "bun", "workerd"]
+            "runtimes": ["browser", "bun"]
         }
     }
 }

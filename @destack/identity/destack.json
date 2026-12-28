@@ -3,7 +3,7 @@
     "id": "package-01a11180-8d92-736a-b98d-50c9e0593620",
     "role": "builtin",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
+    "runtimes": ["browser", "bun"],
     "check": {
         "expect": [
             {

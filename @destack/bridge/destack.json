@@ -3,18 +3,18 @@
     "id": "package-01a2a8c0-9a19-7209-bdeb-e39cae5b975b",
     "role": "builtin",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
+    "runtimes": ["browser", "bun"],
     "exports": {
         "./inspect": {
             "runtimes": ["bun"],
             "internal": true
         },
         "./server": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./stack": {
-            "runtimes": ["bun", "workerd"]
+            "runtimes": ["bun"]
         }
     },
     "declarations": {

@@ -21,7 +21,7 @@ const ACCESS_ORDER = ["write", "read"] as const;
 /** What a package's workloads and views may use beyond the bare sandbox, by name. */
 const sandboxSchema = schema
     .object({
-        /** Running the workloads in a full Bun process instead of a workerd isolate. */
+        /** Running the workloads in an unsandboxed Bun process. */
         process: schema.object({}).strict().exactOptional(),
         /** Outbound connections to the listed hosts. */
         network: schema

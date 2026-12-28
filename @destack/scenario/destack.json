@@ -3,7 +3,7 @@
     "id": "package-01a23b8a-5d0a-70bf-8c25-767db05d4de1",
     "role": "builtin",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
+    "runtimes": ["browser", "bun"],
     "stamps": {
         "defineScenario": {
             "module": 1

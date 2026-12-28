@@ -3,7 +3,7 @@
     "id": "package-01a0d8d9-b82d-7100-8445-a0a43b3cfeb7",
     "role": "builtin",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
+    "runtimes": ["browser", "bun"],
     "test": {
         "databases": ["sqlite", "postgresql"]
     },

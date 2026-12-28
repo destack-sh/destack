@@ -1,6 +1,6 @@
 import type { Host } from "@destack/environment";
 import { Digest, present, schema, Version } from "@destack/schema";
-import { CLOUD_RUNTIMES, COMPUTER_RUNTIMES, type Runtime } from "../runtime/index.ts";
+import { COMPUTER_RUNTIMES, type Runtime } from "../runtime/index.ts";
 import { PackageRole } from "./definition.ts";
 import { type PackageId, type PackageRelease, PackageVersion } from "./package.ts";
 
@@ -10,13 +10,7 @@ export const DISTRIBUTION_MANIFEST = "packages.json";
 /** The directory of a distribution with its packages' builds, read in place as a layer. */
 export const DISTRIBUTION_LAYER = "packages";
 
-/** The module a Worker's bundle reads its distribution's manifest from, supplied by its deploy. */
-export const DISTRIBUTION_MODULE = "destack:distribution";
-
-/** The module a Worker's bundle imports its releases' exports from, supplied by its deploy. */
-export const IMPORTS_MODULE = "destack:imports";
-
-/** The platforms an image runs on: a Bun host's `os-architecture`, or workerd. */
+/** The platforms an image runs on: a Bun host's `os-architecture`. */
 const platformSchema = schema.enum([
     "darwin-arm64",
     "darwin-x64",
@@ -24,7 +18,6 @@ const platformSchema = schema.enum([
     "linux-x64",
     "win32-arm64",
     "win32-x64",
-    "workerd",
 ]);
 
 /** The platform a distribution's image runs on, as its manifest keys the image. */
@@ -35,8 +28,8 @@ export const DistributionPlatform = Object.assign(platformSchema, {
     },
 
     /** Read the runtimes a platform's machines run builds on. */
-    targets(platform: DistributionPlatform): readonly Runtime[] {
-        return platform === "workerd" ? CLOUD_RUNTIMES : COMPUTER_RUNTIMES;
+    targets(): readonly Runtime[] {
+        return COMPUTER_RUNTIMES;
     },
 });
 /** The platform a distribution's image runs on. */
