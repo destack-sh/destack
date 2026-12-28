@@ -13,7 +13,7 @@ import { Directory } from "@destack/account/client";
 import { AccountError } from "@destack/account/error";
 import { space } from "@destack/account/object";
 import type { PackageId } from "@destack/package";
-import { installation } from "@destack/installation/object";
+import { installation, type InstallationPlan } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { approval, CallError, CallSite, type Fetch, RequestBody } from "@destack/object";
 import { ObjectError, refuseInput } from "@destack/object/error";
@@ -33,9 +33,6 @@ export interface ApprovalRequestOptions {
     /** The transport reaching the spaces' machines. */
     readonly send: Fetch;
 }
-
-/** A review without a plan. */
-const PLANLESS = { requests: [], deletions: [], steps: [] };
 
 /** The approvals an approval view reads and decides in a space, as the signed-in person. */
 export class ApprovalRequestEndpoint {
@@ -114,7 +111,7 @@ export class ApprovalRequestEndpoint {
         }
     }
 
-    /** Read what an approval asks, with the steps of an installation's plan. */
+    /** Read what an approval asks, with what an installation's plan asks for and deletes. */
     async #review(
         asked: ApprovalRequest,
         authentication: Authentication,
@@ -134,25 +131,25 @@ export class ApprovalRequestEndpoint {
         const { reference } = review.object;
         const planned = installation.is(reference)
             ? await this.#plan(asked, installation.identifier(reference.id), authentication)
-            : PLANLESS;
+            : undefined;
         const location = await this.#location(asked, authentication);
 
-        // leave out the permission to roll the plan out, which the plan itself describes
-        const permissions = planned === PLANLESS ? review.permissions : [];
+        // take the access the plan gives, in place of the permission to roll it out
+        const access = planned?.access ?? review.access;
 
         return ApprovalRequestReview.parse({
-            review: { ...review, permissions },
-            ...planned,
+            review: { ...review, access },
+            deletions: planned?.deletions ?? [],
             location,
         });
     }
 
-    /** Read the plan an approval asks for, empty once another plan waits. */
+    /** Read the plan an approval asks for, absent once another plan waits. */
     async #plan(
         asked: ApprovalRequest,
         id: Identifier<"installation">,
         authentication: Authentication,
-    ): Promise<Omit<ApprovalRequestReview, "review" | "location">> {
+    ): Promise<Required<Pick<InstallationPlan, "access" | "deletions">> | undefined> {
         // read the plan that waits now
         const { space: scope } = asked;
         const { environment } = this.#options.store;
@@ -162,25 +159,12 @@ export class ApprovalRequestEndpoint {
         const objects = ObjectCollection.http(installationPackage, target, environment);
         const waiting = await objects.installation.plan({ scope, id }).catch(refuse);
         if (waiting?.approval?.id !== asked.id) {
-            return PLANLESS;
+            return undefined;
         }
 
-        // list the steps that neither ask nor delete, without those inside a removed target
-        const { plan, version, current } = waiting;
-        const removed = plan.steps.filter(({ action }) => action === "delete");
-        const steps = plan.steps.filter(
-            ({ risk, target: address }) =>
-                risk !== "privileged" &&
-                risk !== "destructive" &&
-                !removed.some((each) => address.startsWith(`${each.target}/`)),
-        );
-
         return {
-            requests: present(waiting.requests, "what the plan asks for"),
+            access: present(waiting.access, "what the plan asks for"),
             deletions: present(waiting.deletions, "what the plan deletes"),
-            steps: steps.map((step) => `${step.target}: ${step.detail}`),
-            ...(version === undefined ? {} : { version }),
-            ...(current === undefined ? {} : { current }),
         };
     }
 
