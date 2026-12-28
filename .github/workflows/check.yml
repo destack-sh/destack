@@ -74,7 +74,10 @@ jobs:
               id: build-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  path: |
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/builds
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/distribution
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/images
                   key: build-${{ github.sha }}
                   restore-keys: |
                       build-
@@ -85,7 +88,10 @@ jobs:
               if: steps.build-cache.outputs.cache-hit != 'true'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  path: |
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/builds
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/distribution
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/images
                   key: build-${{ github.sha }}
 
     check:
@@ -241,7 +247,10 @@ jobs:
               if: contains(toJSON(matrix.work), '@destack/view') || contains(toJSON(matrix.work), '@destack/build')
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  path: |
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/builds
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/distribution
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/images
                   key: build-${{ github.sha }}
                   restore-keys: |
                       build-
@@ -318,7 +327,10 @@ jobs:
             - name: Restore the shared build store
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  path: |
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/builds
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/distribution
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/images
                   key: build-${{ github.sha }}
                   fail-on-cache-miss: true
             - name: Wait for the test PostgreSQL
@@ -415,7 +427,10 @@ jobs:
             - name: Restore the shared build store
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  path: |
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/builds
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/distribution
+                      ${{ env.DESTACK_CACHE_DIRECTORY }}/images
                   key: build-${{ github.sha }}
                   restore-keys: |
                       build-
