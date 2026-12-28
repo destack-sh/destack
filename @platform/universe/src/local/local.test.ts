@@ -29,7 +29,7 @@ test("take one port block per local universe on this computer", async () => {
     expect(opened).toEqual([4110, 4100, 4120, 4110]);
 });
 
-test("read the commit of each app checkout", async () => {
+test("read the commit of each package checkout", async () => {
     // create four checkouts, one with a commit
     const host = testHost();
     const { files } = host;
@@ -56,8 +56,8 @@ test("read the commit of each app checkout", async () => {
     );
     const { output } = await git("@destack/tasks", "rev-parse", "HEAD");
 
-    // expect a commit for the committed app alone
-    expect(await LocalUniverse.apps(environment)).toEqual([
+    // expect a commit for the committed package alone
+    expect(await LocalUniverse.packages(environment)).toEqual([
         { name: "@bridge/ics", commit: undefined },
         { name: "@destack/contacts", commit: undefined },
         { name: "@destack/tasks", commit: output.trim() },

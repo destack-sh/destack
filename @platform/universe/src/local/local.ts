@@ -525,11 +525,11 @@ export class LocalUniverse {
                     );
                 }
 
-                // release the build before publishing apps and serving
+                // release the build before publishing packages and serving
                 await building.disposeAsync();
 
-                // publish the apps against the serving platform
-                await this.#phase("apps publish", () => this.#publishApps());
+                // publish the packages against the serving platform
+                await this.#phase("packages publish", () => this.#publishPackages());
                 shipped = await this.manifest();
             }
 
@@ -613,11 +613,11 @@ export class LocalUniverse {
         return true;
     }
 
-    /** Publish the apps from their checkouts' HEADs against the serving platform. */
-    async #publishApps(): Promise<void> {
-        // read the main universe's app checkouts
+    /** Publish the packages from their checkouts' HEADs against the serving platform. */
+    async #publishPackages(): Promise<void> {
+        // read the main universe's package checkouts
         const main = LocalUniverse.#main(this.environment);
-        const apps = await LocalUniverse.apps(this.environment);
+        const packages = await LocalUniverse.packages(this.environment);
 
         // open the signed-in operator's device
         await using device = await ComputerDevice.open({
@@ -626,12 +626,12 @@ export class LocalUniverse {
             universe: this.home.universe,
         });
 
-        // publish each app's HEAD against the serving platform
+        // publish each package's HEAD against the serving platform
         await Promise.all(
-            apps.map(async ({ name, commit }) => {
-                // skip a new app before its first commit
+            packages.map(async ({ name, commit }) => {
+                // skip a new package before its first commit
                 if (commit === undefined) {
-                    this.print("apps", `skipped ${name}: has no commit`);
+                    this.print("packages", `skipped ${name}: has no commit`);
 
                     return;
                 }
@@ -639,20 +639,20 @@ export class LocalUniverse {
                 // publish the commit from a clone
                 const head = await this.#clone(name, main.checkout(`/${name}.git`));
                 await this.cli(["publish", head, "--yes"], device);
-                this.print("apps", `published ${name}`);
+                this.print("packages", `published ${name}`);
             }),
         );
     }
 
-    /** Read the main universe's home, which holds the app checkouts. */
+    /** Read the main universe's home, which holds the package checkouts. */
     static #main(environment: Environment<HostCapability>): MachineHome {
         const release = new Profile("release");
 
         return new MachineHome(release, release.universe, environment.host.home);
     }
 
-    /** Read the main universe's app checkouts, each with its HEAD commit if any. */
-    static async apps(
+    /** Read the main universe's package checkouts, each with its HEAD commit if any. */
+    static async packages(
         environment: Environment<HostCapability>,
     ): Promise<readonly { readonly name: string; readonly commit: string | undefined }[]> {
         // list the checkouts of each platform handle
@@ -1274,9 +1274,9 @@ export class LocalUniverse {
             environment.crypto,
         );
 
-        // read each seeded app's HEAD commit
-        const apps = await LocalUniverse.apps(environment);
-        const commits = apps.flatMap(({ name, commit }) =>
+        // read each seeded package's HEAD commit
+        const packages = await LocalUniverse.packages(environment);
+        const commits = packages.flatMap(({ name, commit }) =>
             commit === undefined ? [] : [[name, commit] as const],
         );
 
