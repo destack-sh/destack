@@ -37,6 +37,8 @@ export const WebSocketClosure = {
     abnormal: 1006,
     /** A message or opening that breaks the endpoint's policy, such as a refused upgrade. */
     policy: 1008,
+    /** A message longer than an end takes. */
+    messageTooBig: 1009,
     /** An end on an unexpected condition, such as a lost upstream. */
     internalError: 1011,
     /** A server restarting, which its client reconnects after. */

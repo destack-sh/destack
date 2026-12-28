@@ -510,7 +510,15 @@ export class TunnelClient {
             writer.write(frame.encode()).catch(() => socket.close());
         };
         socket.addEventListener("message", (event) => {
-            send(WebSocketFrame.message(WebSocketMessage.of(event.data)));
+            // refuse a message the relay does not take, telling the client why
+            const frame = WebSocketFrame.message(WebSocketMessage.of(event.data));
+            if (frame.isTooBig) {
+                const reason = `message of ${frame.payload.length} bytes is too long`;
+                send(WebSocketFrame.close(WebSocketClosure.messageTooBig, reason));
+                socket.close(WebSocketClosure.normal, reason);
+            } else {
+                send(frame);
+            }
         });
         socket.addEventListener("close", (event) => {
             send(WebSocketFrame.close(event.code, event.reason));

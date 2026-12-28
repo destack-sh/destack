@@ -1190,8 +1190,16 @@ class ObjectConnectionSocket {
 
     /** Fail a call or follow whose socket closed, for its caller to resume. */
     static #lost(url: string, closed: CloseEvent): Error {
-        // state the close and its reason
+        // refuse a message the way there does not take, which another attempt repeats
         const { code, reason } = closed;
+        if (code === WebSocketClosure.messageTooBig) {
+            return SyncError.of(
+                "MESSAGE_INVALID",
+                `message is invalid: the socket to '${url}' closed: '${reason}'`,
+            );
+        }
+
+        // state the close and its reason
         const message =
             reason === ""
                 ? `connection is unavailable: the socket to '${url}' closed with '${code}'`

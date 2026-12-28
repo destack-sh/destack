@@ -854,6 +854,27 @@ test("close moved tunnels", async () => {
     expect(told).toEqual([["close", { reason: "moved" }]]);
 });
 
+test("close a WebSocket at a message over the limit", async () => {
+    // answer one byte more than a message has at most
+    await using computer = await TestTunnelMachine.open();
+    const relay = await computer.relay({ names: [computer.notes] });
+    const { network } = computer.simulation;
+    await computer.tunnel(relay);
+    const socket = network.of("caller").websocket(`wss://${computer.notes}/live`);
+    const closed = new Promise<CloseEvent>((resolve) => {
+        socket.addEventListener("close", resolve, { once: true });
+    });
+    const name = "a".repeat(1024 * 1024 + 1 - "hello ".length);
+    socket.addEventListener("open", () => socket.send(name), { once: true });
+
+    // expect the client to learn the reason
+    const { code, reason } = await computer.simulation.wait(closed);
+    expect({ code, reason }).toEqual({
+        code: 1009,
+        reason: "message of 1048577 bytes is too long",
+    });
+});
+
 test("forward WebSockets", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay({ names: [computer.notes] });

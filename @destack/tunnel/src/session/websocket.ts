@@ -145,6 +145,11 @@ export class WebSocketFrame {
         }
     }
 
+    /** Whether the frame has more bytes than a tunnel takes in one message. */
+    get isTooBig(): boolean {
+        return this.payload.length > MAX_MESSAGE_BYTES;
+    }
+
     /** Read a text or binary frame's message. */
     message(): string | Uint8Array<ArrayBuffer> {
         return this.opcode === WebSocketOpcode.text
