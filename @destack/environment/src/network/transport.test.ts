@@ -218,8 +218,9 @@ test("stop fetches at the deadline", async () => {
 
     expect([
         error instanceof Error ? error.name : undefined,
+        error instanceof Error ? error.message : undefined,
         clock.now() - Date.UTC(2026, 0, 1),
-    ]).toEqual(["TimeoutError", 1000]);
+    ]).toEqual(["TimeoutError", "GET https://server.test/ timed out", 1000]);
 });
 
 test("hear from a server why the one behind it is down", async () => {

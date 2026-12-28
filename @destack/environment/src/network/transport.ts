@@ -179,7 +179,27 @@ export class HttpTransport implements Network {
                         ? request.signal
                         : AbortSignal.any([request.signal, deadline.signal]);
                 const copy = copyRequest(request, { headers, signal });
-                const response = await this.source.fetch(copy, options);
+
+                // send it, adding the method and URL to a passed deadline
+                let response: Response;
+                try {
+                    response = await this.source.fetch(copy, options);
+                } catch (error) {
+                    if (error instanceof DOMException && error.name === "TimeoutError") {
+                        const timedOut = new DOMException(
+                            `${method} ${url.origin}${url.pathname} timed out`,
+                            "TimeoutError",
+                        );
+                        Object.defineProperty(timedOut, "cause", {
+                            value: error,
+                            configurable: true,
+                        });
+                        throw timedOut;
+                    }
+                    throw error;
+                }
+
+                // read the outcome from the answer
                 outcome = HttpTransport.answered(span, response, CLIENT_ERROR_STATUS);
 
                 return response;
