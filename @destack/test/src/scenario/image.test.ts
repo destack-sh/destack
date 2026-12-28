@@ -42,9 +42,31 @@ test("remove deleted checkouts' images", async () => {
     await files.remove(join(directory, "roots", "used"), { recursive: true });
 
     // remove the deleted checkout's images, and leave the used ones
-    await SimulationImageCache.collect(images, files);
+    const now = testHost().clock.now();
+    await SimulationImageCache.collect(images, files, now);
     const listed = await files.readDirectory(images);
     await using.close();
     await files.remove(directory, { recursive: true });
     expect(listed.map((entry) => entry.name).toSorted()).toEqual(["kept", "used"]);
+});
+
+test("remove unused checkouts' images", async () => {
+    // place the images of a checkout and a directory without a root
+    const { files, clock } = testHost();
+    const directory = await files.makeTemporaryDirectory("destack-images-");
+    const images = join(directory, "images");
+    await files.mkdir(join(images, "checkout"), { recursive: true });
+    await files.writeTextFile(join(images, "checkout", "root"), directory);
+    await files.mkdir(join(images, "rootless"), { recursive: true });
+
+    // collect six days and eight days later
+    const collect = async (days: number) => {
+        await SimulationImageCache.collect(images, files, clock.now() + days * 86_400_000);
+
+        return (await files.readDirectory(images)).map((entry) => entry.name).toSorted();
+    };
+    const used = await collect(6);
+    const unused = await collect(8);
+    await files.remove(directory, { recursive: true });
+    expect({ used, unused }).toEqual({ used: ["checkout", "rootless"], unused: [] });
 });

@@ -20,6 +20,9 @@ const CHECKOUT_DIGITS = 16;
 /** The file with a checkout's root path, in the checkout's images directory. */
 const ROOT_FILE = "root";
 
+/** How long a checkout's images last past its last run: a week, as its builds do. */
+const UNUSED_MILLISECONDS = 7 * 24 * 60 * 60_000;
+
 /** The suffix of the file a run locks shared while it uses an entry. */
 const USE_SUFFIX = ".use";
 
@@ -125,21 +128,20 @@ export class SimulationImageCache {
         }
     }
 
-    /** Remove the images of deleted checkouts below a directory, unless a run uses them. */
-    static async collect(directory: string, files: FileSystem): Promise<void> {
-        for (const checkout of await files.readDirectory(directory)) {
-            // skip a checkout that exists or has no root file
-            const path = join(directory, checkout.name);
-            const root =
-                checkout.kind === "directory"
-                    ? await files.readTextFile(join(path, ROOT_FILE)).catch(FileSystemError.absent)
-                    : undefined;
-            if (root === undefined || (await files.exists(root))) {
-                continue;
-            }
+    /** Remove the images of deleted checkouts and of those without a run for a week. */
+    static async collect(directory: string, files: FileSystem, now: number): Promise<void> {
+        for (const { name } of await files.readDirectory(directory)) {
+            // read the checkout's root and its last run, which writes the root file
+            const path = join(directory, name);
+            const file = join(path, ROOT_FILE);
+            const root = await files.readTextFile(file).catch(FileSystemError.absent);
+            const { modifiedAt } = await files.stat(root === undefined ? path : file);
+            const isDeleted = root !== undefined && !(await files.exists(root));
 
             // remove its images
-            await SimulationImageCache.#removeIdle(path, files);
+            if (isDeleted || now - modifiedAt >= UNUSED_MILLISECONDS) {
+                await SimulationImageCache.#removeIdle(path, files);
+            }
         }
     }
 
@@ -214,8 +216,8 @@ async function openCacheEntry(
     await files.writeTextFile(join(checkout, ROOT_FILE), root);
     const directory = join(checkout, relative(root, path).replaceAll("/", "_"));
 
-    // remove the images of deleted checkouts
-    await SimulationImageCache.collect(images, files);
+    // remove the images of deleted and unused checkouts
+    await SimulationImageCache.collect(images, files, testHost().clock.now());
 
     // open the key's entry while in use, evicting other keys' entries no run uses
     const cache = new SimulationImageCache(directory, files);
