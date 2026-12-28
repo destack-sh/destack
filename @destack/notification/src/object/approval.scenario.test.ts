@@ -152,7 +152,7 @@ test("approve the one asked, not one that came since", async () => {
         ...principal.space.reference(Scope.universe.id, scope.spaceId),
         relation: "manage",
     });
-    const second = await ask(fixture.space.owner.subject, { assurance: 2 });
+    const second = await ask(fixture.space.owner.subject, { assurance: 2, maxAge: 60_000 });
     const waiting = await told();
 
     // approve the first, once the second came
@@ -164,7 +164,8 @@ test("approve the one asked, not one that came since", async () => {
         [[first, second].toSorted(), "approved", "requested", [second]],
     );
 
-    // refuse the second, which asks for a stronger sign-in, and keep asking
+    // refuse the second on an old sign-in, as it asks for a recent one, and keep asking
+    await fixture.simulation.jump(fixture.simulation.clock.now() + 2 * 60_000);
     const refused = await refusal(Promise.resolve(approve(second)));
     await fixture.simulation.idle();
     expect([refused[1], await stateOf(second), await told()]).toEqual([
