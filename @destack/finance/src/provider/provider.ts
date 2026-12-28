@@ -1,4 +1,4 @@
-import type { WebhookDelivery } from "@destack/workflow";
+import type { WebhookDelivery } from "@destack/object";
 import { type Call, RequestId } from "@destack/sync";
 import { FinanceError } from "../error/error.ts";
 import type { Snapshot } from "@destack/db/database";

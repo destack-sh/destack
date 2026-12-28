@@ -8,7 +8,7 @@ import type {
     ProviderEvent,
 } from "../provider.ts";
 import { type Customer, type Price, Product } from "../../object/index.ts";
-import type { WebhookDelivery } from "@destack/workflow";
+import type { WebhookDelivery } from "@destack/object";
 import { StripeClient, type StripeParameter } from "./client.ts";
 import { INVOICE_EVENTS, SUBSCRIPTION_EVENTS } from "./event.ts";
 import {

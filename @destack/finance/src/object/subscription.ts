@@ -248,6 +248,7 @@ export const subscription = defineObject(
         /** Move the subscription to another product, or cancel it for the default product. */
         change: method.mutation({
             title: t.context("action")`Change`,
+            isHidden: true,
             success: t`${argument("objects")} changed`,
             failure: t`Could not change ${argument("objects")}`,
             permission: "bill",

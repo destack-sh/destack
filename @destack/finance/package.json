@@ -33,8 +33,7 @@
         "@destack/installation": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
-        "@destack/vault": "workspace:*",
-        "@destack/workflow": "workspace:*"
+        "@destack/vault": "workspace:*"
     },
     "peerDependencies": {
         "@destack/build": "workspace:*",

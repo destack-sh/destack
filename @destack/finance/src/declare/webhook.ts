@@ -1,5 +1,5 @@
 import { defineSecret } from "@destack/vault/declare";
-import { defineWebhook } from "@destack/workflow";
+import { defineWebhook } from "@destack/object";
 import { StripeSignature } from "../provider/stripe/signature.ts";
 
 /** The secret Stripe signs the webhook endpoint's deliveries with. */

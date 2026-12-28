@@ -85,6 +85,7 @@ export const seller = defineObject(
         /** Open the provider's onboarding page for the seller's connected account. */
         onboard: method.mutation({
             title: t.context("action")`Onboard`,
+            isHidden: true,
             success: t`Setup of ${argument("objects")} started`,
             failure: t`Could not start the setup of ${argument("objects")}`,
             permission: "sell",

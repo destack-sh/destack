@@ -1,13 +1,15 @@
 import type { Crypto, Environment } from "@destack/environment";
-import { HmacKey, ObjectError, RequestBody } from "@destack/object";
-import { schema } from "@destack/schema";
 import {
+    HmacKey,
+    ObjectError,
+    RequestBody,
     WebhookDelivery,
     type WebhookMessage,
     type WebhookParameters,
     WebhookSignature,
     type WebhookVerifier,
-} from "@destack/workflow";
+} from "@destack/object";
+import { type JsonObject, schema } from "@destack/schema";
 
 /** How far a signature's timestamp may lie from now: five minutes, Stripe's default tolerance. */
 const TOLERANCE_MILLISECONDS = 5 * 60 * 1000;
@@ -25,10 +27,13 @@ const StripeDeliveryEvent = schema.looseObject({
 export class StripeSignature implements WebhookSignature {
     /** The scheme's name. */
     readonly name: string;
+    /** The scheme's options, none. */
+    readonly options: JsonObject;
 
     /** Create the Stripe scheme. */
     constructor() {
         this.name = "stripe";
+        this.options = {};
     }
 
     /** Sign the sending time in whole seconds and the body, as Stripe signs its deliveries. */

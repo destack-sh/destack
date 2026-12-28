@@ -12,19 +12,18 @@ import { account, machine } from "@destack/account/object";
 import { Scope } from "@destack/sync";
 import { Billing } from "./billing.ts";
 import type { Metering } from "./metering.ts";
-import type { ServerDefinition } from "@destack/object/server";
+import { type ServerDefinition, WebhookServer } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { stripeWebhook } from "../declare/webhook.ts";
 import type financePackage from "../package.ts";
 import { type PaymentProvider, ProviderEvent } from "../provider/provider.ts";
-import { WebhookServer } from "@destack/workflow/server";
 
 /** Serve finance in a home: its objects, the provider's webhook and what they follow. */
 export function serveFinance(
     home: string,
     metering: Metering,
     charging: PaymentProvider | undefined,
-    server: Pick<ServerContext, "resources">,
+    server: Pick<ServerContext, "resources" | "keys">,
 ): ServerDefinition<typeof financePackage> {
     // take the provider's verified deliveries, and refuse them without a provider
     const billing = new Billing(charging, home);
