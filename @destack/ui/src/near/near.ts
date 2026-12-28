@@ -1,5 +1,5 @@
 import { isHydrating, isServer, onSettled, useContext } from "@destack/view";
-import { PreviewCaptureContext } from "@destack/view/media";
+import { PreviewCaptureContext } from "@destack/view";
 
 /** How far outside the screen an element is near it, about a screen. */
 const MARGIN = "800px 0px";

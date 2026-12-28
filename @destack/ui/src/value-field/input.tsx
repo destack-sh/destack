@@ -1,4 +1,4 @@
-import type { ActionType, Choice } from "@destack/object";
+import { type ActionType, Choice, type FieldChoice } from "@destack/object";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { type Accessor, For, type JSX, Show, useLocale } from "@destack/view";
@@ -165,7 +165,7 @@ export function ChoiceInput(
         >
             <Show
                 when={isIconic() && properties.choices.length <= SEGMENTS}
-                fallback={<ChoiceSelect {...properties} />}
+                fallback={<ChoiceSelect {...properties} preview={preview} />}
             >
                 {/* Segments, for a few choices side by side */}
                 <ToggleGroup
@@ -210,11 +210,38 @@ export function ChoiceInput(
     );
 }
 
+/** Render the input of an enum's value. */
+export function EnumInput<Value extends string>(
+    properties: InputProperties<Value> & {
+        /** The choices. */
+        readonly choices: readonly FieldChoice[];
+        /** The schema of the enum. */
+        readonly schema: schema.Schema<Value>;
+    },
+): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <ChoiceInput
+            {...properties}
+            choices={properties.choices.map((each) => Choice.of(each, locale()))}
+            onValueChange={(next) => properties.onValueChange(properties.schema.parse(next))}
+            onHighlightChange={(next) =>
+                properties.onHighlightChange?.(
+                    next === undefined ? undefined : properties.schema.parse(next),
+                )
+            }
+        />
+    );
+}
+
 /** Render a choice among titled values in a select. */
 export function ChoiceSelect(
     properties: InputProperties<JsonValue | undefined> & {
         /** The choices. */
         readonly choices: readonly Choice[];
+        /** Preview the choice of a key, undefined to stop. */
+        readonly preview?: (key: string | undefined) => void;
     },
 ): JSX.Element {
     // write each choice by its value, none for the empty key
@@ -241,6 +268,7 @@ export function ChoiceSelect(
                     : undefined)
             }
             onValueChange={choose}
+            onHighlightChange={properties.preview}
         >
             <SelectTrigger>
                 <SelectValue />

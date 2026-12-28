@@ -23,7 +23,7 @@ import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { NumberInput, DimensionInput } from "./dimension.tsx";
 import { ValueNone, ValueSet, ValueSetActions, valueStyles, choices } from "./group.tsx";
-import { type InputProperties, ChoiceInput } from "./input.tsx";
+import { type InputProperties, ChoiceInput, EnumInput } from "./input.tsx";
 import { ColorInput } from "./color.tsx";
 import { ValueField } from "./value-field.tsx";
 import { FieldGroup, FieldSizeContext } from "../field/field.tsx";
@@ -100,14 +100,10 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                     onValueChange={(wrap) => change({ wrap })}
                                 >
                                     {(input) => (
-                                        <ChoiceInput
+                                        <EnumInput
                                             {...input}
-                                            choices={CHOICES.wrap.map((each) =>
-                                                Choice.of(each, locale()),
-                                            )}
-                                            onValueChange={(next) =>
-                                                input.onValueChange(TextWrap.parse(next))
-                                            }
+                                            choices={CHOICES.wrap}
+                                            schema={TextWrap}
                                         />
                                     )}
                                 </ValueField>
@@ -125,14 +121,10 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                     }
                                 >
                                     {(input) => (
-                                        <ChoiceInput
+                                        <EnumInput
                                             {...input}
-                                            choices={CHOICES.truncation.map((each) =>
-                                                Choice.of(each, locale()),
-                                            )}
-                                            onValueChange={(next) =>
-                                                input.onValueChange(TruncationKind.parse(next))
-                                            }
+                                            choices={CHOICES.truncation}
+                                            schema={TruncationKind}
                                         />
                                     )}
                                 </ValueField>

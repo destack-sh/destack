@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { flush, type JSX } from "@destack/view";
-import { PreviewCaptureContext } from "@destack/view/media";
+import { PreviewCaptureContext } from "@destack/view";
 import { render } from "@destack/view/test";
 import { onNear } from "./index.ts";
 

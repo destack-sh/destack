@@ -170,7 +170,9 @@ export interface ValueFieldProperties<Value> {
     /** The value in force while none is given, such as a declared default, none for none. */
     readonly inherited?: Value | undefined;
     /** Handle the value changing, undefined to give it back to the one in force. */
-    readonly onValueChange: (value: Value) => void;
+    readonly onValueChange: (value: Value) => unknown;
+    /** Report the highlighted or dragged value, undefined without one. */
+    readonly onHighlightChange?: ((value: Value | undefined) => void) | undefined;
     /** Give the value back to the one in force, none where it stays given. */
     readonly onReset?: (() => void) | undefined;
     /** What it is called, shown above or beside it. */
@@ -192,7 +194,7 @@ export interface ValueFieldProperties<Value> {
     /** The value of a form it edits, whose refusal shows below, none outside a form. */
     readonly field?: FormField<unknown> | undefined;
     /** Render the input of the value. */
-    readonly children: (input: Omit<InputProperties<Value>, "onHighlightChange">) => JSX.Element;
+    readonly children: (input: InputProperties<Value>) => JSX.Element;
 }
 
 /** Render a value's field: its label, state and input. */
@@ -243,6 +245,7 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
                 return properties.mixed;
             },
             onValueChange: (value) => properties.onValueChange(value),
+            onHighlightChange: (value) => properties.onHighlightChange?.(value),
             get label() {
                 return isFieldset ? properties.label : undefined;
             },

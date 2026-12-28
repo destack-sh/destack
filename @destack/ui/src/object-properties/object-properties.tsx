@@ -25,6 +25,7 @@ import { color, radius, size, space, stroke, weight } from "@destack/theme/token
 import {
     ActionRegistry,
     createContext,
+    type Accessor,
     createEffect,
     createMemo,
     createUniqueId,
@@ -540,6 +541,7 @@ function ObjectPropertyInput(
     });
 
     // write a change
+    const setter = useSetter(properties, element);
     const { clock } = useEnvironment();
     const set = (value: JsonValue | undefined) => {
         // give each object that takes another kind of period the days it had
@@ -552,14 +554,14 @@ function ObjectPropertyInput(
             rows.some((row) => kindOf(row[name]) !== kind)
         ) {
             const moment = { now: clock.now(), timeZone: locale().timeZone };
-            const setter = object.setter(name);
+            const action = object.setter(name);
             for (const row of rows) {
-                actions.start(setter, element() ?? null, {
-                    ...setter.on([object.reference(row.scope, row.id)]),
+                actions.start(action, element() ?? null, {
+                    ...action.on([object.reference(row.scope, row.id)]),
                     ...timed.convert(row, kind, moment),
                 });
             }
-            return;
+            return undefined;
         }
 
         // write what changed of the value over every object
@@ -570,9 +572,7 @@ function ObjectPropertyInput(
                 ? (value ?? null)
                 : field.diff(before, value);
 
-        return actions.start(properties.object.setter(properties.name), element() ?? null, {
-            [properties.name]: written,
-        });
+        return setter.write(written);
     };
 
     // head a variant by its label, beside its kind
@@ -584,6 +584,7 @@ function ObjectPropertyInput(
                 value={shared().value}
                 mixed={shared().mixed}
                 onValueChange={set}
+                onHighlightChange={(value) => setter.preview(value)}
                 label={isVariant() ? properties.input.title(locale()) : undefined}
                 layout={isVariant() ? "fieldset" : "control"}
                 aria-label={properties.input.title(locale())}
@@ -593,6 +594,56 @@ function ObjectPropertyInput(
             </ValueField>
         </span>
     );
+}
+
+/** Write and preview a property through its setter. */
+function useSetter(
+    properties: ObjectPropertyProperties,
+    element: Accessor<HTMLElement | undefined>,
+): {
+    /** Set the property. */
+    readonly write: (value: JsonValue) => Promise<void>;
+    /** Preview a value, undefined to stop. */
+    readonly preview: (value: JsonValue | undefined) => void;
+} {
+    // stop the preview with the control
+    const actions = useActions();
+    let shown: { readonly value: JsonValue; readonly stop: (() => void) | undefined } | undefined;
+    const end = () => {
+        shown?.stop?.();
+        shown = undefined;
+    };
+    onCleanup(end);
+    const setter = () => properties.object.setter(properties.name);
+
+    return {
+        write: (value) => {
+            // replace the preview by the write
+            const run = actions.apply(setter(), element() ?? null, { [properties.name]: value });
+            end();
+
+            return run;
+        },
+        preview: (value) => {
+            // leave a value that shows already
+            if (JsonValue.equals(shown?.value, value)) {
+                return;
+            }
+
+            // show the value, then stop the last one
+            const last = shown;
+            shown =
+                value === undefined
+                    ? undefined
+                    : {
+                          value,
+                          stop: actions.preview(setter(), element() ?? null, {
+                              [properties.name]: value,
+                          }),
+                      };
+            last?.stop?.();
+        },
+    };
 }
 
 /** Render the input of a property without a label, where its place says what it is. */
@@ -617,11 +668,11 @@ export interface ObjectPropertyMemberProperties extends ObjectPropertyProperties
 /** Render the input of one member of a structured property, nothing where an object lacks it. */
 export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties): JSX.Element {
     // set the field through its action
-    const actions = useActions();
     const locale = useLocale();
     const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
+    const setter = useSetter(properties, element);
 
     // read the shared value, and the members of its structure or present kind
     const field = present(
@@ -659,15 +710,12 @@ export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties)
     });
 
     // write the member as a diff of a patched field, else the field with it
-    const set = (next: JsonValue | undefined) => {
+    const changed = (next: JsonValue | undefined): JsonObject => {
         const isMerged = properties.object.fields[properties.name]?.patch !== undefined;
-        const written = isMerged
+
+        return isMerged
             ? { [properties.member]: next ?? null }
             : { ...value(), [properties.member]: next ?? null };
-
-        return actions.start(properties.object.setter(properties.name), element() ?? null, {
-            [properties.name]: written,
-        });
     };
 
     return (
@@ -677,7 +725,10 @@ export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties)
                     <ValueField<JsonValue | undefined>
                         value={value()[properties.member]}
                         mixed={memberOf(shared().mixed, properties.member)}
-                        onValueChange={set}
+                        onValueChange={(next) => setter.write(changed(next))}
+                        onHighlightChange={(next) =>
+                            setter.preview(next === undefined ? undefined : changed(next))
+                        }
                         aria-label={input().title(locale())}
                         icon={input().icon}
                         required

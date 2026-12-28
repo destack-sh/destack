@@ -78,6 +78,28 @@ test("show a placeholder", () => {
     expect([before, chosen(container), changes]).toEqual([[""], ["title"], ["title"]]);
 });
 
+test("report the highlighted option", () => {
+    // follow the highlight of a select
+    const shown: (string | undefined)[] = [];
+    const { container } = render(() => (
+        <Select aria-label="Sort by" onHighlightChange={(value) => void shown.push(value)}>
+            <SelectContent>
+                <SelectItem value="created">Created</SelectItem>
+                <SelectItem value="title">Title</SelectItem>
+            </SelectContent>
+        </Select>
+    ));
+    const [created, title] = container.querySelectorAll("option");
+
+    // point at one option and focus the other
+    created?.dispatchEvent(new PointerEvent("pointerenter"));
+    created?.dispatchEvent(new PointerEvent("pointerleave"));
+    title?.dispatchEvent(new FocusEvent("focus"));
+    title?.dispatchEvent(new FocusEvent("blur"));
+
+    expect(shown).toEqual(["created", undefined, "title", undefined]);
+});
+
 test("choose several options", () => {
     const changes: (readonly string[])[] = [];
     const { container } = render(() => (

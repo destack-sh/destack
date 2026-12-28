@@ -420,7 +420,11 @@ function FramePanels(properties: {
                             `package '${id}' is forbidden: the page has no shell that adds it`,
                         ),
                     ),
-                page: { isEnabled: (action) => actions.isEnabled(action), run },
+                page: {
+                    isEnabled: (action) => actions.isEnabled(action),
+                    run,
+                    setPreview: (action, input) => actions.setPreview(action, input),
+                },
                 navigate: (path, history, state) => {
                     // log the panel's move, then move the page
                     log.info("destack.frame.navigate", {

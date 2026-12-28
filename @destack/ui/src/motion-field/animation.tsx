@@ -24,7 +24,7 @@ import { ValueSet, ValueSetActions, choices } from "../value-field/group.tsx";
 import { TimeInput } from "../value-field/time.tsx";
 import { PropertyMenu } from "./frame.tsx";
 import { TrackField } from "./track.tsx";
-import { ChoiceInput } from "../value-field/input.tsx";
+import { ChoiceInput, EnumInput } from "../value-field/input.tsx";
 import { ValueField } from "../value-field/value-field.tsx";
 import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
@@ -212,13 +212,7 @@ export function AnimationField(properties: {
                 value={properties.value.direction}
                 onValueChange={(direction) => change({ direction })}
             >
-                {(input) => (
-                    <ChoiceInput
-                        {...input}
-                        choices={CHOICES.direction.map((each) => Choice.of(each, locale()))}
-                        onValueChange={(next) => input.onValueChange(Direction.parse(next))}
-                    />
-                )}
+                {(input) => <EnumInput {...input} choices={CHOICES.direction} schema={Direction} />}
             </ValueField>
             <ValueField
                 mixed={false}
@@ -229,13 +223,7 @@ export function AnimationField(properties: {
                 value={properties.value.fill}
                 onValueChange={(fill) => change({ fill })}
             >
-                {(input) => (
-                    <ChoiceInput
-                        {...input}
-                        choices={CHOICES.fill.map((each) => Choice.of(each, locale()))}
-                        onValueChange={(next) => input.onValueChange(Fill.parse(next))}
-                    />
-                )}
+                {(input) => <EnumInput {...input} choices={CHOICES.fill} schema={Fill} />}
             </ValueField>
 
             <FieldSeparator />
@@ -251,11 +239,7 @@ export function AnimationField(properties: {
                 onValueChange={(next) => change({ timeline: TIMELINES[next].start })}
             >
                 {(input) => (
-                    <ChoiceInput
-                        {...input}
-                        choices={CHOICES.timeline.map((each) => Choice.of(each, locale()))}
-                        onValueChange={(next) => input.onValueChange(TimelineKind.parse(next))}
-                    />
+                    <EnumInput {...input} choices={CHOICES.timeline} schema={TimelineKind} />
                 )}
             </ValueField>
             <Show when={scroll()}>
@@ -271,12 +255,10 @@ export function AnimationField(properties: {
                             onValueChange={(axis) => change({ timeline: { ...timeline(), axis } })}
                         >
                             {(input) => (
-                                <ChoiceInput
+                                <EnumInput
                                     {...input}
-                                    choices={CHOICES.axis.map((each) => Choice.of(each, locale()))}
-                                    onValueChange={(next) =>
-                                        input.onValueChange(TimelineAxis.parse(next))
-                                    }
+                                    choices={CHOICES.axis}
+                                    schema={TimelineAxis}
                                 />
                             )}
                         </ValueField>
@@ -292,14 +274,10 @@ export function AnimationField(properties: {
                             }
                         >
                             {(input) => (
-                                <ChoiceInput
+                                <EnumInput
                                     {...input}
-                                    choices={CHOICES.scroller.map((each) =>
-                                        Choice.of(each, locale()),
-                                    )}
-                                    onValueChange={(next) =>
-                                        input.onValueChange(Scroller.parse(next))
-                                    }
+                                    choices={CHOICES.scroller}
+                                    schema={Scroller}
                                 />
                             )}
                         </ValueField>

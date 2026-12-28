@@ -2,14 +2,24 @@ import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type FindResult, Layout, presentable } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { type JSX, LayoutCatalog, LayoutQuery, useClient, ViewContent } from "@destack/view";
+import type { ObjectReference } from "@destack/sync";
+import {
+    type JSX,
+    LayoutCatalog,
+    LayoutQuery,
+    useClient,
+    useObjects,
+    useQuery,
+    ViewContent,
+} from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { FrameHeader, FrameRoot } from "../frame/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
 import { ObjectLayoutDisplay } from "../object-layout/index.ts";
-import { InspectorPanel } from "./inspector.tsx";
+import { ObjectPropertyMember } from "../object-properties/index.ts";
+import { InspectorGroup, InspectorPanel, InspectorRow } from "./index.ts";
 
 /** A chore someone does. */
 const chore = defineObject(
@@ -22,6 +32,25 @@ const chore = defineObject(
         fields: {
             /** What to do. */
             title: field.string().labeled(t.context("label")`title`),
+            /** How the plan draws it. */
+            look: field
+                .struct({
+                    /** The width of its bar. */
+                    width: field
+                        .number()
+                        .labeled(t.context("label")`Width`)
+                        .default(30),
+                    /** The color of its bar. */
+                    color: field
+                        .enum({
+                            red: { title: t.context("label")`Red`, color: "red" },
+                            blue: { title: t.context("label")`Blue`, color: "blue" },
+                        })
+                        .labeled(t.context("label")`Color`)
+                        .default("red"),
+                })
+                .labeled(t.context("title")`Appearance`)
+                .default({ width: 30, color: "red" }),
         },
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
@@ -52,21 +81,59 @@ function refuse(): never {
 
 /** Render the chores as a page does. */
 function Chores(): JSX.Element {
+    // read the chores for the list and the plan
     const client = useClient({ chore });
     const query = new LayoutQuery<FindResult<typeof chore, typeof chore>>(client.chore, {
         catalog: new LayoutCatalog(chore),
         within: {},
     });
+    const rows = useQuery(() => client.chore.findMany());
 
     return (
         <ObjectNavigationContext
             value={{ link: () => undefined, open: refuse, enter: refuse, show: refuse }}
         >
             <FrameHeader>Chores</FrameHeader>
+            <p data-slot="plan">
+                {rows()
+                    .map(({ look }) => `${look.width} ${look.color}`)
+                    .join(", ")}
+            </p>
             <ObjectLayoutContent query={query}>
                 <ObjectLayoutDisplay query={query} />
             </ObjectLayoutContent>
         </ObjectNavigationContext>
+    );
+}
+
+/** Render the inspector of chores. */
+function ChoreInspector(): JSX.Element {
+    return (
+        <InspectorPanel>
+            {(objects) => (
+                <InspectorGroup>
+                    <InspectorRow>
+                        <ChoreControls objects={objects()} />
+                    </InspectorRow>
+                </InspectorGroup>
+            )}
+        </InspectorPanel>
+    );
+}
+
+/** Render the controls of the look of chores. */
+function ChoreControls(properties: {
+    /** The chores. */
+    readonly objects: readonly ObjectReference[];
+}): JSX.Element {
+    const found = useObjects(() => properties.objects);
+    const rows = () => found().map((object) => object.row);
+
+    return (
+        <>
+            <ObjectPropertyMember object={chore} rows={rows()} name="look" member="width" />
+            <ObjectPropertyMember object={chore} rows={rows()} name="look" member="color" />
+        </>
     );
 }
 
@@ -81,7 +148,7 @@ const chores = defineView({
             name: "inspector",
             title: t.context("title")`Inspector`,
             region: "end",
-            component: async () => ({ default: () => <InspectorPanel /> }),
+            component: async () => ({ default: ChoreInspector }),
         },
     ],
     component: async () => ({ default: () => <FrameRoot view={chores} /> }),
@@ -156,5 +223,71 @@ export const inspectorPanelEdit = defineScenario({
             click: { role: "button", name: "Change icon", within: HEADER },
             then: [{ count: { role: "dialog", within: { frame: "Inspector" } }, is: 1 }],
         },
+    ],
+});
+
+/** The looks the page shows. */
+const PLAN = { css: "[data-slot=plan]" } as const;
+
+/** Show the color under the pointer on the page. */
+export const inspectorPanelPreview = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "preview",
+    layout: "fullscreen",
+    render: () => <ViewContent view={chores} />,
+    when: [
+        { call: "chore.create", as: "owner", input: { title: "Sweep" } },
+        { click: SWEEP, then: [{ texts: PLAN, is: ["30 red"] }] },
+        { click: { role: "button", name: "Color", within: { frame: "Inspector" } } },
+        {
+            pointerMove: { role: "radio", name: "Blue", within: { frame: "Inspector" } },
+            then: [{ texts: PLAN, is: ["30 blue"] }],
+        },
+        {
+            pointerMove: { css: "[data-slot=inspector]", within: { frame: "Inspector" } },
+            then: [{ texts: PLAN, is: ["30 red"] }],
+        },
+        {
+            click: { role: "radio", name: "Blue", within: { frame: "Inspector" } },
+            then: [{ texts: PLAN, is: ["30 blue"] }],
+        },
+    ],
+});
+
+/** Find the mark a person drags to change the width. */
+const MARK = {
+    css: "[data-slot=number-field] [data-slot=tooltip-trigger]",
+    within: { frame: "Inspector" },
+} as const;
+
+/** Show the dragged number on the page. */
+export const inspectorPanelDrag = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "drag",
+    layout: "fullscreen",
+    render: () => <ViewContent view={chores} />,
+    when: [
+        { call: "chore.create", as: "owner", input: { title: "Sweep" } },
+        { click: SWEEP, then: [{ texts: PLAN, is: ["30 red"] }] },
+        { pointerMove: MARK, position: { x: 4, y: 8 } },
+        { pointerDown: {} },
+        {
+            pointerMove: MARK,
+            position: { x: 24, y: 8 },
+            then: [{ texts: PLAN, is: ["40 red"] }],
+        },
+        {
+            pointerMove: MARK,
+            position: { x: 104, y: 8 },
+            then: [{ texts: PLAN, is: ["80 red"] }],
+        },
+        {
+            pointerMove: MARK,
+            position: { x: 84, y: 8 },
+            then: [{ texts: PLAN, is: ["70 red"] }],
+        },
+        { pointerUp: {}, then: [{ texts: PLAN, is: ["70 red"] }] },
     ],
 });

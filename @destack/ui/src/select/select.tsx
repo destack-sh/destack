@@ -144,6 +144,8 @@ export type SelectAttributes = Omit<
 > & {
     /** The StyleX styles applied after the select's styles. */
     readonly xstyle?: style.Styles;
+    /** Report the highlighted value, undefined without one. */
+    readonly onHighlightChange?: ((value: string | undefined) => void) | undefined;
 } & (
         | Omit<MultipleSelection, "disallowEmptySelection">
         | Omit<
@@ -155,8 +157,16 @@ export type SelectAttributes = Omit<
 /** The properties of an element of a select, the native element's attributes included. */
 export type SelectElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
-/** The selection of the nearest select, which its options follow, null outside one. */
-const SelectContext = createContext<Selection | null>(null);
+/** The state the options of a select share. */
+interface SelectState {
+    /** The chosen values. */
+    readonly selection: Selection;
+    /** Report the highlighted value, undefined without one. */
+    readonly highlight: (value: string | undefined) => void;
+}
+
+/** The state of the nearest select, null outside one. */
+const SelectContext = createContext<SelectState | null>(null);
 
 /** The properties people change in a select's controls and inspector. */
 const SELECT_PROPERTIES = {
@@ -206,6 +216,7 @@ export const Select = defineComponent({
             "value",
             "defaultValue",
             "onValueChange",
+            "onHighlightChange",
             "behavior",
             "placeholder",
             "size",
@@ -239,7 +250,12 @@ export const Select = defineComponent({
         );
 
         return (
-            <SelectContext value={selection}>
+            <SelectContext
+                value={{
+                    selection,
+                    highlight: (value) => properties.onHighlightChange?.(value),
+                }}
+            >
                 <select
                     data-slot="select"
                     multiple={properties.multiple}
@@ -349,7 +365,8 @@ export function SelectItem(
     properties: SelectElementProperties<JSX.OptionHTMLAttributes<HTMLOptionElement>>,
 ): JSX.Element {
     // follow the select's selection from the moment the option exists, however late it renders
-    const selection = useContext(SelectContext);
+    const select = useContext(SelectContext);
+    const selection = select?.selection;
     let option: HTMLOptionElement | undefined;
     createEffect(
         () => selection?.isSelected(String(properties.value ?? "")),
@@ -369,6 +386,11 @@ export function SelectItem(
             ref: (created: HTMLOptionElement) => {
                 option = created;
             },
+            // report the highlighted option
+            onPointerEnter: () => select?.highlight(String(properties.value ?? "")),
+            onPointerLeave: () => select?.highlight(undefined),
+            onFocus: () => select?.highlight(String(properties.value ?? "")),
+            onBlur: () => select?.highlight(undefined),
             // mark the chosen option in the markup too, so the select shows it before it runs
             get selected() {
                 return selection?.isSelected(String(properties.value ?? ""));

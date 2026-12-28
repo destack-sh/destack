@@ -79,6 +79,7 @@ export function NumberInput(
             disabled={properties.disabled}
             value={properties.value}
             onValueChange={properties.onValueChange}
+            onHighlightChange={properties.onHighlightChange}
         >
             <InputGroup>
                 {contentOr(properties, () => (

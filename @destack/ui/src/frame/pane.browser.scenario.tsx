@@ -76,6 +76,7 @@ const LEFT: FrameHandlers<"frame"> = {
     "action.follow": () => {},
     "action.unfollow": () => {},
     "action.set": () => {},
+    "action.preview": () => {},
     "action.run": () => null,
     "action.prompt": () => null,
     "focus.enter": () => {},

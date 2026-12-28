@@ -1256,7 +1256,7 @@
         "1hyi4231hck9a": {
             "source": "Red",
             "context": "label",
-            "locations": ["src/color-picker/state.ts"],
+            "locations": ["src/color-picker/state.ts", "src/inspector/panel.browser.scenario.tsx"],
             "translation": "Vermelho"
         },
         "1i94o07ebul15": {
@@ -3846,6 +3846,7 @@
             "source": "Width",
             "context": "label",
             "locations": [
+                "src/inspector/panel.browser.scenario.tsx",
                 "src/text/media.tsx",
                 "src/value-field/size.tsx",
                 "src/value-field/text.tsx"
@@ -5590,7 +5591,7 @@
         "35d8kbcyv47er": {
             "source": "Blue",
             "context": "label",
-            "locations": ["src/color-picker/state.ts"],
+            "locations": ["src/color-picker/state.ts", "src/inspector/panel.browser.scenario.tsx"],
             "translation": "Azul"
         },
         "35ge95lg4k8gc": {
@@ -6044,6 +6045,7 @@
             "locations": [
                 "src/color-picker/color-picker.tsx",
                 "src/glyph-picker/glyph-picker.tsx",
+                "src/inspector/panel.browser.scenario.tsx",
                 "src/value-field/shadow.tsx",
                 "src/value-field/stroke.tsx",
                 "src/value-field/text.tsx"
@@ -8152,7 +8154,10 @@
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
-            "locations": ["src/value-field/design.scenario.tsx"],
+            "locations": [
+                "src/inspector/panel.browser.scenario.tsx",
+                "src/value-field/design.scenario.tsx"
+            ],
             "translation": "Aparência"
         },
         "9zg7p4qxlj7d": {
