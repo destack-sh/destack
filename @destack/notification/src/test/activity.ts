@@ -12,7 +12,7 @@ import { nth, schema } from "@destack/schema";
 import { ids, TestPackage, TestSpace, type TestSpaceOptions } from "@destack/machine/test";
 import { type Call, Scope, type Subject } from "@destack/sync";
 import { Table } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { presence } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { article, articlesPackage, articlesServer } from "./article.ts";

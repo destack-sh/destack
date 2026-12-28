@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { eq } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { Role } from "@destack/access";
 import { relationship } from "@destack/object";
 import objectPackage from "@destack/object/package";
