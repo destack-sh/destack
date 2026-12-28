@@ -17,6 +17,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Só um proprietário pode fazer isso."
         },
+        "2g1t2k3p6ytbx": {
+            "source": "You have not allowed the app to do this.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Você não permitiu que o app faça isto."
+        },
         "2rlzabtxk1deh": {
             "source": "The space is suspended.",
             "locations": ["src/error/error.ts"],
@@ -51,11 +56,6 @@
             "source": "This access was already given.",
             "locations": ["src/error/error.ts"],
             "translation": "Este acesso já existe."
-        },
-        "3u6tj3vg0t6gl": {
-            "source": "The app does not have your consent for this.",
-            "locations": ["src/error/error.ts"],
-            "translation": "A app não tem o teu consentimento para isto."
         },
         "7lki2hfgdign": {
             "source": "Sign in to accept it.",

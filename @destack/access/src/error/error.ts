@@ -66,7 +66,7 @@ export const AccessError = defineErrorFamily({
         AUTHORITY_DENIED: { description: t`You can give only the access you have.` },
         DELEGATE_DENIED: {},
         DELEGATOR_DENIED: { description: t`Only the person who gave the access can do this.` },
-        GRANT_DENIED: { description: t`The app does not have your consent for this.` },
+        GRANT_DENIED: { description: t`You have not allowed the app to do this.` },
         IDENTITY_DENIED: { description: t`Sign in to accept it.` },
         INVITATION_ADDRESSEE_DENIED: { description: t`The invitation is for someone else.` },
         INVITATION_DENIED: { description: t`The invitation expired.` },
