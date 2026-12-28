@@ -115,6 +115,32 @@ const unavailable = (email: string) => ({
     message: `sign-in mail to '${email}' is unavailable: its provider refused it`,
 });
 
+test("mail a sign-in code in the language of the browser", async () => {
+    // ask for a code in a browser that prefers German, for an address nobody signed up with
+    const locales: string[] = [];
+    await using fixture = await TestAccount.open({
+        signIn: {
+            mailCode: async ({ locale }) => {
+                locales.push(locale);
+            },
+        },
+    });
+    const sent = await fixture.fetch(
+        new Request(`${ISSUER}${CODE_PATH}`, {
+            method: "POST",
+            headers: {
+                "accept-language": "de-CH,de;q=0.9,en;q=0.5",
+                "content-type": "application/json",
+                origin: new URL(ISSUER).origin,
+            },
+            body: JSON.stringify({ email: "nora@example.com", type: "sign-in" }),
+        }),
+    );
+    await sent.body?.cancel();
+
+    expect(locales).toEqual(["de-CH"]);
+});
+
 test("refuse a sign-in code that did not send", async () => {
     // open a sign-in whose mail provider refuses every message
     await using fixture = await TestAccount.open({
