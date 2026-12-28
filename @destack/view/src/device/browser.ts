@@ -122,7 +122,7 @@ export function serveDevice(
                         remote: connection,
                         publisher: (followed) => connection.home(followed),
                         deliver: (signal, body, abort) =>
-                            OtlpExporter.post(target, signal, body, abort),
+                            OtlpExporter.send(target, signal, body, abort),
                         environment: traced,
                     }),
                 );

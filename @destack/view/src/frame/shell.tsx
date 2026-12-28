@@ -1018,7 +1018,7 @@ function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSig
             shell.toast({
                 id: copyLink.name,
                 type: "default",
-                title: localization().render(t.context("title")`Link copied`),
+                title: t.context("title")`Link copied`,
                 description: null,
                 button: null,
             });

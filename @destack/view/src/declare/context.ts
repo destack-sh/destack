@@ -1,9 +1,10 @@
 import { principal } from "@destack/access";
 import { SpaceAddress } from "@destack/account/address";
-import { DeclarationName } from "@destack/package";
+import { DeclarationName, OriginPath } from "@destack/package";
+import type { PackageFile } from "@destack/package/file";
 import { InstallationName } from "@destack/object";
-import { LocaleTag } from "@destack/locale";
-import { Digest, schema, TimeZone } from "@destack/schema";
+import { Catalog, LocaleTag } from "@destack/locale";
+import { Digest, type DigestCrypto, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { ViewError } from "../error/error.ts";
 
@@ -71,6 +72,64 @@ export const CONTEXT_SCOPES = ["space", "account", "home"] as const;
 /** A scope a host opens for a view. */
 export type ContextScope = (typeof CONTEXT_SCOPES)[number];
 
+/** The catalogs of one language that a page reads together. */
+const catalogSet = schema.object({
+    /** The language. */
+    locale: LocaleTag,
+    /** The digest of the catalogs, part of their address. */
+    digest: Digest,
+    /** The path of each catalog below the page's base. */
+    paths: schema.array(schema.string()),
+});
+
+/** The catalogs of one language that a page reads together. */
+export const CatalogSet = Object.assign(catalogSet, {
+    /** Group the catalog files of a page by their language. */
+    async group(
+        files: readonly Pick<PackageFile, "path" | "digest">[],
+        crypto: DigestCrypto,
+    ): Promise<CatalogSet[]> {
+        const byLocale = Map.groupBy(files, ({ path }) => Catalog.at(path)?.locale);
+
+        return await Promise.all(
+            [...byLocale].flatMap(([locale, listed]) =>
+                locale === undefined
+                    ? []
+                    : [
+                          CatalogSet.digest(listed, crypto).then((digest) => ({
+                              locale,
+                              digest,
+                              paths: listed.map(({ path }) => path),
+                          })),
+                      ],
+            ),
+        );
+    },
+
+    /** Digest the catalog files of one address. */
+    digest(
+        files: readonly Pick<PackageFile, "path" | "digest">[],
+        crypto: DigestCrypto,
+    ): Promise<Digest> {
+        return Digest.json(
+            files.map(({ path, digest }) => [path, digest]),
+            crypto,
+        );
+    },
+
+    /** Address catalogs below a page's base, for good with their digest. */
+    url(base: string, { digest, paths }: Partial<CatalogSet> & Pick<CatalogSet, "paths">): string {
+        const query = new URLSearchParams(digest === undefined ? {} : { digest });
+        for (const path of paths) {
+            query.append("path", path);
+        }
+
+        return `${base}${OriginPath.catalog}?${query.toString()}`;
+    },
+});
+/** The catalogs of one language that a page reads together. */
+export type CatalogSet = schema.Infer<typeof catalogSet>;
+
 /** What the host gives a view: where and for whom it runs. */
 const viewContext = schema.object({
     /** The installation serving the view. */
@@ -108,8 +167,8 @@ const viewContext = schema.object({
     device: schema.identifier("device").exactOptional(),
     /** The universe's origin, whose pages keep the person's account. */
     universe: schema.url(),
-    /** The catalogs the page's builds serve, by path below its base. */
-    catalogs: schema.array(schema.string()),
+    /** The catalogs the page's builds serve, each language's together. */
+    catalogs: schema.array(catalogSet),
 });
 
 /** The view name in a scenario page's context. */

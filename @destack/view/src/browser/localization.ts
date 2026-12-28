@@ -1,106 +1,216 @@
 import { principal } from "@destack/access";
 import { user } from "@destack/account/object";
-import type { Environment } from "@destack/environment";
+import { Backoff, type Environment, OUTAGE_RETRY, RetryPolicy } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
 import type { ObjectReplica } from "@destack/object/client";
 import type { PackageId } from "@destack/package";
-import { type Accessor, createSignal } from "solid-js";
-import type { ViewContext } from "../declare/context.ts";
+import type { Digest } from "@destack/schema";
+import { type Accessor, createMemo, createRoot, createSignal } from "solid-js";
+import { CatalogSet, type ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { Language } from "../page/locale.ts";
 
-/** The catalogs a page fetches, each once. */
+/** The catalogs of one language at one address, and how far the page has them. */
+interface CatalogEntry {
+    /** The address. */
+    readonly url: string;
+    /** The package of catalogs without a package in their path. */
+    readonly owner: PackageId;
+    /** The language. */
+    readonly locale: LocaleTag;
+    /** The catalogs, null while they load and none after a failure. */
+    readonly catalogs: Accessor<readonly Catalog[] | null>;
+    /** Publish the catalogs. */
+    readonly set: (next: readonly Catalog[]) => void;
+    /** The settlement of the first attempt, once started. */
+    first: Promise<void> | undefined;
+}
+
+/** The catalogs a page fetches, each language's together, and the entries its views know. */
 export class CatalogCache {
-    /** The JSON bodies fetched, by URL. */
-    readonly #catalogs = new Map<string, Promise<unknown>>();
-    /** The network the page fetches over. */
-    readonly #network: Pick<Environment["network"], "fetch">;
+    /** The entries by owner and address. */
+    readonly #known = new Map<string, CatalogEntry>();
+    /** The catalogs of the entries, by build and path. */
+    readonly #paths = new Set<string>();
+    /** The responses that preload started before the owner is known, by address. */
+    readonly #prefetched = new Map<string, Promise<Response>>();
+    /** The entries as a reactive list. */
+    readonly entries: Accessor<readonly CatalogEntry[]>;
+    /** Publish the entries. */
+    readonly #setEntries: (next: readonly CatalogEntry[]) => void;
+    /** The clock and network used to fetch and retry catalogs. */
+    readonly #environment: Pick<Environment, "clock" | "network">;
 
     /** Start without catalogs. */
-    constructor(network: Pick<Environment["network"], "fetch">) {
-        this.#network = network;
+    constructor(environment: Pick<Environment, "clock" | "network">) {
+        // initialize the reactive entry list and keep the environment for fetches
+        const [entries, setEntries] = createSignal<readonly CatalogEntry[]>([]);
+        this.entries = entries;
+        this.#setEntries = (next) => void setEntries(next);
+        this.#environment = environment;
     }
 
-    /** Fetch the JSON body of a catalog once, forgetting a failure. */
-    fetch(url: string, path: string): Promise<unknown> {
-        // reuse an in-flight or resolved catalog body, evicting on failure
-        let pending = this.#catalogs.get(url);
-        if (pending === undefined) {
-            pending = this.#network
-                .fetch(new Request(url))
-                .then(async (response) => {
-                    if (!response.ok) {
-                        throw ViewError.peer(
-                            "CATALOG",
-                            response.status,
-                            `could not read the catalog at '${path}': status ${response.status}`,
-                        );
-                    }
+    /** List the sets of a build with an unknown catalog. */
+    missing<Set extends Pick<CatalogSet, "paths">>(sets: readonly Set[], build: Digest): Set[] {
+        return sets.filter(({ paths }) =>
+            paths.some((path) => !this.#paths.has(`${build} ${path}`)),
+        );
+    }
 
-                    const parsed: unknown = await response.json();
-
-                    return parsed;
-                })
-                .catch((error: unknown) => {
-                    if (this.#catalogs.get(url) === pending) {
-                        this.#catalogs.delete(url);
-                    }
-                    throw error;
-                });
-            this.#catalogs.set(url, pending);
+    /** Register catalogs of an owner package's build, served below a root. */
+    register(
+        sets: readonly (Omit<CatalogSet, "digest"> & Partial<CatalogSet>)[],
+        owner: PackageId,
+        build: Digest,
+        root: string,
+    ): void {
+        // leave out sets whose catalogs are all known
+        const added = this.missing(sets, build);
+        if (added.length === 0) {
+            return;
         }
 
-        return pending;
+        // record the others and notify reactive readers
+        for (const each of added) {
+            const url = CatalogSet.url(root, each);
+            const [catalogs, set] = createSignal<readonly Catalog[] | null>(null);
+            this.#known.set(`${owner} ${url}`, {
+                url,
+                owner,
+                locale: each.locale,
+                catalogs,
+                set: (next) => void set(next),
+                first: undefined,
+            });
+            for (const path of each.paths) {
+                this.#paths.add(`${build} ${path}`);
+            }
+        }
+        this.#setEntries([...this.#known.values()]);
+    }
+
+    /** Start fetching an address early while the view's code loads. */
+    prefetch(url: string): void {
+        // cache one response in flight per URL
+        if (!this.#prefetched.has(url)) {
+            const request = this.#environment.network.fetch(new Request(url));
+            request.catch(() => undefined);
+            this.#prefetched.set(url, request);
+        }
+    }
+
+    /** Read an entry's catalogs, starting its fetch the first time it is asked for. */
+    read(entry: CatalogEntry): readonly Catalog[] | null {
+        this.ready(entry).catch(() => undefined);
+
+        return entry.catalogs();
+    }
+
+    /** Wait for an entry's first fetch attempt to finish or fail. */
+    ready(entry: CatalogEntry): Promise<void> {
+        // start the background read once and return its first-attempt settlement
+        if (entry.first === undefined) {
+            const { promise, resolve } = Promise.withResolvers<void>();
+            entry.first = promise;
+            this.#read(entry, resolve).catch(() => undefined);
+        }
+
+        return entry.first;
+    }
+
+    /** Fetch an entry once, settling the first attempt and retrying transient failures. */
+    async #read(entry: CatalogEntry, settle: () => void): Promise<void> {
+        // retry network and server errors in the background
+        const { clock, network } = this.#environment;
+        const backoff = new Backoff(OUTAGE_RETRY, clock, network, (failures) =>
+            RetryPolicy.draw(`${entry.url} ${failures}`),
+        );
+        while (true) {
+            let failure: unknown;
+            let isRetryable = true;
+            try {
+                const prefetched = this.#prefetched.get(entry.url);
+                this.#prefetched.delete(entry.url);
+                const response = await (prefetched ?? network.fetch(new Request(entry.url)));
+                if (response.ok) {
+                    entry.set(Catalog.array().parse(await response.json()));
+                    settle();
+
+                    return;
+                }
+                failure = ViewError.peer(
+                    "CATALOG",
+                    response.status,
+                    `could not read the catalogs of '${entry.locale}': status ${response.status}`,
+                );
+                isRetryable = response.status >= 500;
+            } catch (error) {
+                failure = error;
+                isRetryable = !Failure.isRefusal(error);
+            }
+
+            // go on without them after the first miss
+            if (backoff.failures === 0) {
+                globalThis.reportError(failure);
+                entry.set([]);
+                settle();
+            }
+            if (!isRetryable) {
+                return;
+            }
+            backoff.fail();
+            await backoff.wait();
+        }
     }
 }
 
-/** The localization of a page: its own catalogs, and those of each app it shows. */
+/** The localization of a page: its own catalogs, and those registered in its cache. */
 export class PageLocalization {
     /** The localization the page renders in now. */
     readonly localization: Accessor<Localization>;
-    /** Render the page in another localization. */
-    readonly #set: (next: Localization) => void;
-    /** The page's root, which serves the catalogs of its build and of the space's apps. */
-    readonly #root: string;
-    /** The package whose view the page shows. */
-    readonly #owner: PackageId;
-    /** The page's cache, which read each catalog once. */
-    readonly #cache: Pick<CatalogCache, "fetch">;
-    /** The packages of the page's cache, whose catalogs its context lists. */
-    readonly #packages: ReadonlySet<PackageId>;
-    /** The page's context, which lists its own catalogs. */
+    /** Switch the page and its known apps to another language. */
+    readonly change: (next: Language) => void;
+    /** Dispose the reactive memo when the page leaves. */
+    readonly #dispose: () => void;
+    /** The page's context. */
     readonly #context: ViewContext;
-    /** The person's language. */
-    #language: Language;
-    /** The catalogs read in the person's language. */
-    #catalogs: readonly Catalog[];
-    /** The apps loaded in the person's language, with or without a catalog. */
-    #loaded = new Set<PackageId>();
 
-    /** Localize a page in its context's language with its own catalogs. */
-    private constructor(
-        context: ViewContext,
-        catalogs: readonly Catalog[],
-        root: string,
-        owner: PackageId,
-        cache: Pick<CatalogCache, "fetch">,
-    ) {
-        // keep the language and where catalogs come from, rendering in it at once
-        const { locale, timeZone } = context;
+    /** Localize a page from its language signal and its cache's entries. */
+    private constructor(context: ViewContext, cache: CatalogCache) {
+        // keep the context and the person's current language signal
         this.#context = context;
-        this.#language = { locale, timeZone };
-        this.#packages = new Set([
-            owner,
-            ...context.catalogs.flatMap((path) => Catalog.at(path)?.dependency ?? []),
-        ]);
-        this.#catalogs = catalogs;
-        this.#root = root;
-        this.#owner = owner;
-        this.#cache = cache;
-        const [localization, setLocalization] = createSignal(this.#localized());
+        const [language, setLanguage] = createSignal<Language>({
+            locale: context.locale,
+            timeZone: context.timeZone,
+        });
+        this.change = (next) => void setLanguage(next);
+
+        // derive the localization of the language
+        const { localization, dispose } = createRoot((stop) => {
+            const derived = createMemo<Localization>((previous) => {
+                // collect the loaded catalogs of the language
+                const current = language();
+                const chain = Locale.fallback(current.locale, SOURCE_LOCALE);
+                const catalogs: Catalog[] = [];
+                let isLoading = false;
+                for (const entry of cache.entries()) {
+                    if (chain.includes(entry.locale)) {
+                        const read = cache.read(entry);
+                        isLoading ||= read === null;
+                        catalogs.push(...(read ?? []));
+                    }
+                }
+
+                return isLoading && previous !== undefined
+                    ? previous
+                    : Localization.of(current.locale, catalogs, { timeZone: current.timeZone });
+            });
+
+            return { localization: derived, dispose: stop };
+        });
         this.localization = localization;
-        this.#set = (next) => void setLocalization(next);
+        this.#dispose = dispose;
     }
 
     /** Read a page's own catalogs in its context's language. */
@@ -108,18 +218,29 @@ export class PageLocalization {
         context: ViewContext,
         root: string,
         owner: PackageId,
-        cache: Pick<CatalogCache, "fetch">,
+        cache: CatalogCache,
     ): Promise<PageLocalization> {
-        const catalogs = await PageLocalization.#own(context, context.locale, root, owner, cache);
+        // register the catalogs of the page
+        cache.register(context.catalogs, owner, context.build, root);
+        const chain = Locale.fallback(context.locale, SOURCE_LOCALE);
+        await Promise.all(
+            cache
+                .entries()
+                .filter((entry) => chain.includes(entry.locale))
+                .map((entry) => cache.ready(entry)),
+        );
 
-        return new PageLocalization(context, catalogs, root, owner, cache);
+        return new PageLocalization(context, cache);
     }
 
-    /** Follow the language of the page's person until aborted, none for a visitor. */
+    /** Follow the person's language until aborted. */
     async follow(
         open: (scope: string) => Promise<ObjectReplica>,
         signal: AbortSignal,
     ): Promise<void> {
+        // dispose the reactive memo when the page leaves
+        signal.addEventListener("abort", () => this.#dispose(), { once: true });
+
         // leave a visitor's page in the language it rendered in
         const { user: person } = this.#context;
         if (!principal.user.is(person)) {
@@ -130,126 +251,21 @@ export class PageLocalization {
         const id = user.identifier(person.id);
         const replica = await open(id);
         for await (const language of Language.follow(replica, id, this.#context, signal)) {
-            await this.change(language);
+            this.change(language);
         }
-    }
-
-    /** Localize the page and the apps shown so far in another language, all at once. */
-    async change(language: Language): Promise<void> {
-        // read their catalogs in it
-        const { locale } = language;
-        const loaded = new Set(this.#loaded);
-        const [own, ...apps] = await Promise.all([
-            PageLocalization.#own(this.#context, locale, this.#root, this.#owner, this.#cache),
-            ...[...loaded].map(async (app) => {
-                try {
-                    return await this.#read(app, locale);
-                } catch (error) {
-                    // report a failed app, which its next message loads again
-                    loaded.delete(app);
-                    globalThis.reportError(error);
-
-                    return [];
-                }
-            }),
-        ]);
-
-        // render in it once
-        this.#catalogs = [...own, ...apps.flat()];
-        this.#language = language;
-        this.#loaded = loaded;
-        this.#set(this.#localized());
-    }
-
-    /** Localize in the person's language with the catalogs read so far. */
-    #localized(): Localization {
-        const { locale, timeZone } = this.#language;
-
-        return Localization.of(locale, this.#catalogs, {
-            timeZone,
-            onMissing: (packageId) => this.#load(packageId),
-        });
-    }
-
-    /** Load the catalogs of an app at its first message on the page. */
-    #load(packageId: PackageId): void {
-        // load it once per language, and none of the page's cache, read as it opened
-        if (this.#packages.has(packageId) || this.#loaded.has(packageId)) {
-            return;
-        }
-        this.#loaded.add(packageId);
-
-        // localize the page with them, unless the person changed language meanwhile
-        const loaded = this.#loaded;
-        this.#read(packageId, this.#language.locale)
-            .then((catalogs) => {
-                if (loaded === this.#loaded && catalogs.length > 0) {
-                    this.#catalogs = [...this.#catalogs, ...catalogs];
-                    this.#set(this.#localized());
-                }
-            })
-            .catch((error: unknown) => globalThis.reportError(error));
-    }
-
-    /** Read a package's catalogs in a language and its fallbacks. */
-    async #read(packageId: PackageId, locale: LocaleTag): Promise<Catalog[]> {
-        const read = await Promise.all(
-            Locale.fallback(locale, SOURCE_LOCALE)
-                .filter((each) => each !== SOURCE_LOCALE)
-                .map(async (each) => {
-                    const path = Catalog.path({ package: packageId, locale: each }, this.#owner);
-                    try {
-                        const body = await this.#cache.fetch(`${this.#root}/${path}`, path);
-
-                        return [Catalog.of(path, body, this.#owner)];
-                    } catch (error) {
-                        // leave a package without this language in its source language
-                        if (Failure.of(error).code === "NOT_FOUND") {
-                            return [];
-                        }
-                        throw error;
-                    }
-                }),
-        );
-
-        return read.flat();
     }
 
     /** Fetch a page's own catalogs early, while its code loads. */
-    static preload(context: ViewContext, root: string, cache: Pick<CatalogCache, "fetch">): void {
-        for (const path of PageLocalization.#paths(context, context.locale)) {
-            cache.fetch(`${root}/${path}`, path).catch(() => undefined);
-        }
-    }
-
-    /** List the paths of a page's own catalogs in a language and its fallbacks. */
-    static #paths(context: ViewContext, locale: LocaleTag): readonly string[] {
-        const chain = Locale.fallback(locale, SOURCE_LOCALE);
-
-        return context.catalogs.filter((path) => {
-            const at = Catalog.at(path);
-            if (at === undefined) {
-                throw new TypeError(`page context is invalid: '${path}' is not a catalog's path`);
-            }
-
-            return chain.includes(at.locale);
-        });
-    }
-
-    /** Read the page's own catalogs in a language and its fallbacks. */
-    static async #own(
+    static preload(
         context: ViewContext,
-        locale: LocaleTag,
         root: string,
-        owner: PackageId,
-        cache: Pick<CatalogCache, "fetch">,
-    ): Promise<Catalog[]> {
-        const paths = PageLocalization.#paths(context, locale);
-
-        return await Promise.all(
-            paths.map(async (path) =>
-                Catalog.of(path, await cache.fetch(`${root}/${path}`, path), owner),
-            ),
-        );
+        cache: Pick<CatalogCache, "prefetch" | "missing">,
+    ): void {
+        // start fetching matching catalogs before the view module finishes loading
+        const chain = Locale.fallback(context.locale, SOURCE_LOCALE);
+        const missing = cache.missing(context.catalogs, context.build);
+        for (const each of missing.filter(({ locale }) => chain.includes(locale))) {
+            cache.prefetch(CatalogSet.url(root, each));
+        }
     }
 }

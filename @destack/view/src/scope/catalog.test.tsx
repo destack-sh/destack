@@ -81,9 +81,15 @@ const card = defineObject(
         fields: {
             title: field.string().labeled(t`title`),
             state: field
-                .enum(["open", "done"])
-                .labeled(t`state`)
-                .default("open"),
+                .state({
+                    initial: "open",
+                    final: ["done"],
+                    states: { open: { title: t`Open` }, done: { title: t`Done` } },
+                    transitions: {
+                        finish: { from: ["open"], to: "done", permission: "write" },
+                    },
+                })
+                .labeled(t`state`),
         },
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },

@@ -9,7 +9,8 @@ import type {
     ObjectConnection,
     ObjectStoreDescription,
 } from "@destack/object/client";
-import { ViewCategory } from "@destack/package";
+import type { LocaleTag } from "@destack/locale";
+import { type PackageId, ViewCategory } from "@destack/package";
 import { ObjectType, RelationGraph } from "@destack/object";
 import {
     CATEGORY_PARAMETER,
@@ -51,6 +52,8 @@ export interface ViewMount {
     readonly host: ViewHost | null;
     /** Mount another installation's view, null off a browser page. */
     readonly attach: ViewAttach | null;
+    /** Register the locales an installed package's catalogs serve at this page's origin. */
+    readonly catalogs?: (packageId: PackageId, locales: readonly LocaleTag[]) => void;
 }
 
 /** The verbs of mounted views. */

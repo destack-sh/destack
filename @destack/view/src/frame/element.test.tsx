@@ -191,6 +191,51 @@ test("link a mounted view's styles with CORS, for the page to read their rules",
     expect(before).toEqual([]);
 });
 
+test("map the unmapped imports of a view", async () => {
+    // start with one host module already mapped in the document
+    const existing = document.createElement("script");
+    existing.type = "importmap";
+    existing.textContent = JSON.stringify({
+        imports: { "/.destack/chunk/host/@destack/view.js": "/.destack/chunk/existing.js" },
+    });
+    document.head.append(existing);
+
+    // mount a view with a mapped and an unmapped module
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+    const head = {
+        script: `${origin}/board.js`,
+        stylesheets: [],
+        preloads: [`${origin}/chunk.js`, "/.destack/chunk/chart.js"],
+        imports: {
+            "/.destack/chunk/host/@destack/view.js": "/.destack/chunk/existing.js",
+            "/.destack/chunk/host/@destack/ui/chart.js": "/.destack/chunk/chart.js",
+        },
+        context: { ...CONTEXT, view: "board" },
+    };
+    showBoard({
+        answers: [Response.json({ access_token: "session", head })],
+        attach: async () => {},
+    });
+    await expect.poll(() => document.head.querySelectorAll("link").length).toBe(4);
+
+    // expect an import map for the unmapped module alone
+    const maps = [...document.head.querySelectorAll<HTMLScriptElement>("script[type=importmap]")];
+    const links = [...document.head.querySelectorAll("link")].map((link) => link.href);
+    expect({
+        added: maps.slice(1).map((map): unknown => JSON.parse(map.textContent)),
+        hasShimFallback: links.some((href) => href.includes("/host/@destack/ui/chart.js")),
+    }).toEqual({
+        added: [
+            {
+                imports: {
+                    "/.destack/chunk/host/@destack/ui/chart.js": "/.destack/chunk/chart.js",
+                },
+            },
+        ],
+        hasShimFallback: true,
+    });
+});
+
 test("load a mounted view again after its server lost a file, without an import", async () => {
     // lose the board's chunk while the server is down
     const { simulation, tab } = testWorld();

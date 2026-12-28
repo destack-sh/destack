@@ -155,11 +155,15 @@ export class LayoutCatalog {
                     : LayoutArrangement.apply(each, arrangement);
             });
 
-            // list the objects of a layout whose display the type no longer offers
+            // draw a layout without its display as the type declares it
             const offered = new Set(type.displays.map((each) => each.kind));
-            const layouts = arranged.map((each): Layout =>
-                offered.has(each.display.kind) ? each : { ...each, display: { kind: "list" } },
-            );
+            const layouts = arranged.map((each): Layout => {
+                const declared = type.layouts.find(({ name }) => name === each.name) ?? type.layout;
+
+                return offered.has(each.display.kind)
+                    ? each
+                    : { ...each, display: declared.display };
+            });
 
             // keep each layout that stays the same, so its tab stays mounted
             return Layout.reuse(earlier, layouts);

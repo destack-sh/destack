@@ -119,6 +119,11 @@ export const FrameQuestion = schema.object({
 /** A question for the person before an action runs. */
 export type FrameQuestion = schema.Infer<typeof FrameQuestion>;
 
+/** A text of a toast: a person's own as written, or a message each page renders in its language. */
+export const ToastText = schema.union([schema.string().min(1), Message]);
+/** A text of a toast. */
+export type ToastText = schema.Infer<typeof ToastText>;
+
 /** A toast of a framed app, which its shell shows for it. */
 export const FrameToast = schema.object({
     /** The id of the toast, which a later toast with the same id replaces. */
@@ -126,14 +131,14 @@ export const FrameToast = schema.object({
     /** The kind of the toast. */
     type: schema.enum(["default", "error"]),
     /** The main text. */
-    title: schema.string().min(1),
+    title: ToastText,
     /** The text under the title, null without one. */
-    description: schema.string().min(1).nullable(),
+    description: ToastText.nullable(),
     /** The button, which runs an action in the app, null without one. */
     button: schema
         .object({
             /** The text of the button. */
-            label: schema.string().min(1),
+            label: ToastText,
             /** The action the button runs in the app. */
             action: DeclarationReference,
         })

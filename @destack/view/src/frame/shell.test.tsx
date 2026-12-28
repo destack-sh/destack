@@ -344,7 +344,7 @@ test("show and dismiss the app's toasts at the shell", async () => {
         type: "default",
         title: "Task moved",
         description: null,
-        button: { label: "Undo", action: undo.reference },
+        button: { label: undo.title, action: undo.reference },
     };
     shell.toast(toast);
     shell.dismiss("run-1");

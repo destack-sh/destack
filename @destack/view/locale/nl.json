@@ -20,12 +20,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Destack is niet bereikbaar"
         },
-        "122kwm62zbqsz": {
-            "source": "Search",
-            "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Zoeken"
-        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
@@ -55,27 +49,21 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Normaal"
         },
+        "18tw0kzl2sqex": {
+            "source": "Reading",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Lezen"
+        },
         "1a32b0ux70od4": {
             "source": "Sign in to see this page.",
             "locations": ["src/static/failure.ts"],
             "translation": "Log in om deze pagina te zien."
         },
-        "1d4046ddwn8t7": {
-            "source": "Display",
-            "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Weergave"
-        },
         "1d578qnwdmq3u": {
             "source": "Allow it to open the page.",
             "locations": ["src/declare/state.ts"],
             "translation": "Sta het toe om de pagina te openen."
-        },
-        "1ex9hvurkq77h": {
-            "source": "Accessibility",
-            "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Toegankelijkheid"
         },
         "1ffcj7l3w6oui": {
             "source": "Add {$type} inside",
@@ -211,6 +199,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Deze ruimte is offline"
         },
+        "2dh2su1rufpes": {
+            "source": "Memory",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Geheugen"
+        },
         "2e17gyscd5xnl": {
             "source": "Compact",
             "context": "option",
@@ -243,7 +237,7 @@
         "2qs3loa8sq45i": {
             "source": "Ask the owner of this space for access.",
             "locations": ["src/declare/state.ts"],
-            "translation": "Vraag de eigenaar van deze space om toegang."
+            "translation": "Vraag de eigenaar van deze ruimte om toegang."
         },
         "2sdzxj6bdfz0t": {
             "source": "Sign in",
@@ -256,6 +250,12 @@
             "context": "action",
             "locations": ["src/declare/action.ts"],
             "translation": "Vooruit"
+        },
+        "2usj9qls7i9fc": {
+            "source": "Look",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Uiterlijk"
         },
         "2ux2hhr5qibkn": {
             "source": "Undo",
@@ -285,6 +285,12 @@
             "context": "label",
             "locations": ["src/scope/search.ts"],
             "translation": "app"
+        },
+        "36kcmwrb3hgkh": {
+            "source": "Opening",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Openen"
         },
         "36ktv3q3vvzhh": {
             "source": "You cannot create {$objects} here.",
@@ -345,11 +351,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "IBM Plex Mono"
         },
-        "3q670aeklsem9": {
-            "source": "Layout",
+        "3pf5oqhghupp": {
+            "source": "Navigation",
             "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Indeling"
+            "locations": ["src/declare/action.ts"],
+            "translation": "Navigatie"
         },
         "3rd3yhlnmhy0j": {
             "source": "Spacious",
@@ -538,6 +544,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Laad de pagina opnieuw om die te krijgen."
         },
+        "r1asp2v3zabd": {
+            "source": "accessibility",
+            "context": "label",
+            "locations": ["src/setting/group.ts"],
+            "translation": "toegankelijkheid"
+        },
         "sham5pjl6lxt": {
             "source": "Standard",
             "context": "option",
@@ -585,12 +597,6 @@
             "context": "action",
             "locations": ["src/frame/shell.tsx"],
             "translation": "Openen in voorbeeld"
-        },
-        "vd0wf6ynxjdd": {
-            "source": "General",
-            "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Algemeen"
         },
         "vpsw1v5yol8r": {
             "source": "Large",

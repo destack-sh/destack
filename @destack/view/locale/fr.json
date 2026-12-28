@@ -20,12 +20,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Impossible de joindre Destack"
         },
-        "122kwm62zbqsz": {
-            "source": "Search",
-            "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Recherche"
-        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
@@ -55,27 +49,21 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Normal"
         },
+        "18tw0kzl2sqex": {
+            "source": "Reading",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Lecture"
+        },
         "1a32b0ux70od4": {
             "source": "Sign in to see this page.",
             "locations": ["src/static/failure.ts"],
             "translation": "Connecte-toi pour voir cette page."
         },
-        "1d4046ddwn8t7": {
-            "source": "Display",
-            "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Affichage"
-        },
         "1d578qnwdmq3u": {
             "source": "Allow it to open the page.",
             "locations": ["src/declare/state.ts"],
             "translation": "Autorise-la pour ouvrir la page."
-        },
-        "1ex9hvurkq77h": {
-            "source": "Accessibility",
-            "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Accessibilité"
         },
         "1ffcj7l3w6oui": {
             "source": "Add {$type} inside",
@@ -211,6 +199,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Cet espace est hors ligne"
         },
+        "2dh2su1rufpes": {
+            "source": "Memory",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Mémoire"
+        },
         "2e17gyscd5xnl": {
             "source": "Compact",
             "context": "option",
@@ -257,6 +251,12 @@
             "locations": ["src/declare/action.ts"],
             "translation": "Suivant"
         },
+        "2usj9qls7i9fc": {
+            "source": "Look",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Apparence"
+        },
         "2ux2hhr5qibkn": {
             "source": "Undo",
             "context": "action",
@@ -285,6 +285,12 @@
             "context": "label",
             "locations": ["src/scope/search.ts"],
             "translation": "app"
+        },
+        "36kcmwrb3hgkh": {
+            "source": "Opening",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Ouverture"
         },
         "36ktv3q3vvzhh": {
             "source": "You cannot create {$objects} here.",
@@ -345,11 +351,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "IBM Plex Mono"
         },
-        "3q670aeklsem9": {
-            "source": "Layout",
+        "3pf5oqhghupp": {
+            "source": "Navigation",
             "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Disposition"
+            "locations": ["src/declare/action.ts"],
+            "translation": "Navigation"
         },
         "3rd3yhlnmhy0j": {
             "source": "Spacious",
@@ -538,6 +544,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Recharge la page pour l’obtenir."
         },
+        "r1asp2v3zabd": {
+            "source": "accessibility",
+            "context": "label",
+            "locations": ["src/setting/group.ts"],
+            "translation": "accessibilité"
+        },
         "sham5pjl6lxt": {
             "source": "Standard",
             "context": "option",
@@ -585,12 +597,6 @@
             "context": "action",
             "locations": ["src/frame/shell.tsx"],
             "translation": "Ouvrir en aperçu"
-        },
-        "vd0wf6ynxjdd": {
-            "source": "General",
-            "context": "title",
-            "locations": ["src/setting/group.ts"],
-            "translation": "Général"
         },
         "vpsw1v5yol8r": {
             "source": "Large",

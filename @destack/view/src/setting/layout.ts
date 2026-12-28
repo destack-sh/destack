@@ -2,12 +2,12 @@ import { schema } from "@destack/schema";
 import { defineSetting } from "@destack/setting/declare";
 import { t } from "@destack/locale";
 import { ShellLayout } from "../frame/layout.ts";
-import { layoutGroup } from "./group.ts";
+import { memoryGroup } from "./group.ts";
 
 /** The shares of each resizable layout a person arranged, by the layout's key, kept per device. */
 export const layouts = defineSetting({
     name: "layouts",
-    group: layoutGroup,
+    group: memoryGroup,
     isHidden: true,
     title: t.context("title")`Layouts`,
     description: t`Panels open at the widths you set.`,
@@ -20,7 +20,7 @@ export const layouts = defineSetting({
 /** How a person arranged the regions of a page outside a shell, kept per device. */
 export const shell = defineSetting({
     name: "shell",
-    group: layoutGroup,
+    group: memoryGroup,
     isHidden: true,
     title: t.context("title")`Regions`,
     description: t`Sidebars open at the sizes you set.`,
@@ -33,7 +33,7 @@ export const shell = defineSetting({
 /** The sections a person folded, by their type's key and field, kept per person. */
 export const sections = defineSetting({
     name: "sections",
-    group: layoutGroup,
+    group: memoryGroup,
     isHidden: true,
     title: t.context("title")`Sections`,
     description: t`Sections open as you left them.`,

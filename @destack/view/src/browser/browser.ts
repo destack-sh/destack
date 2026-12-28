@@ -1,4 +1,5 @@
 import { IconSprite } from "@destack/icon";
+import { Catalog } from "@destack/locale";
 import { createComponent, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";
@@ -155,6 +156,16 @@ class BrowserMount {
             host,
             attach: (url, page, attaching) =>
                 attach(url, page, device, attaching, update, catalogs, environment, personStyle),
+            catalogs: (packageId, locales) =>
+                catalogs.register(
+                    locales.map((locale) => ({
+                        locale,
+                        paths: [Catalog.path({ package: packageId, locale }, view.package.id)],
+                    })),
+                    view.package.id,
+                    context.build,
+                    root,
+                ),
         };
 
         return new BrowserMount(mounted, scopes, connections, device, isOwner);
@@ -359,6 +370,7 @@ async function attach(
 
     // share the window's single user device across all mounted trusted apps
     const { view, declared } = module;
+    catalogs.register(context.catalogs, view.package.id, context.build, root);
     let device: PageDevice;
     let releaseDevice: (() => Promise<void>) | undefined;
     if (parentDevice.sharesUser(context)) {
@@ -523,7 +535,7 @@ export async function mount(
             const stopping = new AbortController();
             const update = new PageUpdate(environment);
             const record = ViewState.recorder(instruments, () => untrack(update.isOutdated));
-            const catalogs = new CatalogCache(environment.network);
+            const catalogs = new CatalogCache(environment);
             let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(
                 module,

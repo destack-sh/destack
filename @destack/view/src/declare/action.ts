@@ -57,6 +57,7 @@ export const reload = defineAction({
 export const palette = defineAction({
     name: "palette",
     title: t.context("action")`Command palette`,
+    category: t.context("title")`Navigation`,
     icon: "command",
     keybinding: "mod+k",
     focus: "any",

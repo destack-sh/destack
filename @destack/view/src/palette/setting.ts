@@ -2,7 +2,7 @@ import { Keybindings } from "@destack/object";
 import { schema } from "@destack/schema";
 import { defineSetting } from "@destack/setting/declare";
 import { Shortcut, t } from "@destack/locale";
-import { keyboardGroup, searchGroup } from "../setting/group.ts";
+import { keyboardGroup, memoryGroup } from "../setting/group.ts";
 
 /** The key combination that opens the command palette from anywhere. */
 export const shortcut = defineSetting({
@@ -43,7 +43,7 @@ export type PaletteUse = schema.Infer<typeof PaletteUse>;
 /** The entries a person ran in each palette, by the palette's key, the most frecent first. */
 export const recents = defineSetting({
     name: "palette.recents",
-    group: searchGroup,
+    group: memoryGroup,
     isHidden: true,
     title: t.context("title")`Command palette recents`,
     description: t`Commands you ran recently show first.`,

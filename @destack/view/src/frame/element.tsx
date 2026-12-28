@@ -432,7 +432,9 @@ async function loadFiles(
     frames: FrameRegistry,
     signal: AbortSignal,
 ): Promise<void> {
-    const modules = new Set([head.script, ...head.preloads, ...unmapped(head.imports ?? {})]);
+    // register the unmapped modules in an import map
+    const remaining = mapImports(head.imports ?? {});
+    const modules = new Set([head.script, ...head.preloads, ...remaining]);
     await Promise.all([
         ...head.stylesheets.map((href) => frames.load("stylesheet", href, signal)),
         ...[...modules].map((href) => frames.load("modulepreload", href, signal)),
@@ -545,13 +547,49 @@ async function exchangeMount(
     return { kind: "mount", location: at, session, head: PageHead.parse(await answered.json()) };
 }
 
-/** List the modules a mounted view imports by addresses the page's import map leaves alone. */
-function unmapped(imports: Readonly<Record<string, string>>): string[] {
-    // read the map the page came with
-    const element = document.querySelector<HTMLScriptElement>("script[type=importmap]");
-    const map = element === null ? {} : PageImports.parse(JSON.parse(element.textContent)).imports;
+/** Add unmapped host addresses to a supplemental import map, returning any the browser ignored. */
+function mapImports(imports: Readonly<Record<string, string>>): string[] {
+    // collect every address already mapped across existing import map scripts
+    const mapped = new Set<string>();
+    for (const element of document.querySelectorAll<HTMLScriptElement>("script[type=importmap]")) {
+        const parsed = PageImports.parse(JSON.parse(element.textContent)).imports ?? {};
+        for (const address of Object.keys(parsed)) {
+            mapped.add(address);
+        }
+    }
 
-    return Object.keys(imports).filter((address) => map?.[address] === undefined);
+    // append an import map for the addresses not mapped yet
+    const missing = Object.entries(imports).filter(([address]) => !mapped.has(address));
+    if (missing.length === 0) {
+        return [];
+    }
+    const script = document.createElement("script");
+    script.type = "importmap";
+    script.textContent = JSON.stringify({ imports: Object.fromEntries(missing) });
+    document.head.append(script);
+
+    // preload shims in a browser without import map support
+    const [first] = missing;
+    if (first !== undefined && isImportMapped(first[0], first[1])) {
+        return [];
+    }
+
+    return missing.map(([address]) => address);
+}
+
+/** Report whether the browser's module resolver maps an address to its target chunk. */
+function isImportMapped(address: string, target: string): boolean {
+    if (typeof import.meta.resolve !== "function") {
+        return false;
+    }
+    try {
+        const resolved = new URL(import.meta.resolve(address), document.baseURI).href;
+        const expected = new URL(target, document.baseURI).href;
+
+        return resolved === expected;
+    } catch {
+        return false;
+    }
 }
 
 /** Read a server-embedded mount head matching a target URL, absent when none matches. */

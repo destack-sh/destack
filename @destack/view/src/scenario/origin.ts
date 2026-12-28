@@ -24,6 +24,7 @@ import {
 } from "@destack/package/manifest";
 import { Digest, present, schema } from "@destack/schema";
 import {
+    CatalogSet,
     HOST_PARAMETER,
     HOSTED_PARAMETERS,
     SCENARIO_ADDRESS,
@@ -645,9 +646,10 @@ export class ScenarioServer {
                 locale: SOURCE_LOCALE,
                 timeZone: "UTC",
                 universe: UNIVERSE,
-                catalogs: (await reader.files())
-                    .map((file) => file.path)
-                    .filter((path) => Catalog.isPath(path)),
+                catalogs: await CatalogSet.group(
+                    (await reader.files()).filter(({ path }) => Catalog.isPath(path)),
+                    store.environment.crypto,
+                ),
             } satisfies ViewContext;
 
             // link the page's bundle, preloads and stylesheets

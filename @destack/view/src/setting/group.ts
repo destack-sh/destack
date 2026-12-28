@@ -2,49 +2,36 @@ import { t } from "@destack/locale";
 import { defineSettingGroup } from "@destack/setting/declare";
 
 /** The settings of how apps look. */
-export const displayGroup = defineSettingGroup({
-    name: "display",
-    title: t.context("title")`Display`,
-    icon: "palette",
-    color: "blue",
+export const lookGroup = defineSettingGroup({
+    name: "look",
+    title: t.context("title")`Look`,
+    page: "display",
 });
 
-/** The settings of text size, contrast and motion. */
-export const accessibilityGroup = defineSettingGroup({
-    name: "accessibility",
-    title: t.context("title")`Accessibility`,
-    icon: "person-wheelchair-mobility",
-    color: "cyan",
-});
-
-/** The settings of how views lay out. */
-export const layoutGroup = defineSettingGroup({
-    name: "layout",
-    title: t.context("title")`Layout`,
-    icon: "layout-dashboard",
-    color: "purple",
+/** The settings of how easily a person reads. */
+export const readingGroup = defineSettingGroup({
+    name: "reading",
+    title: t.context("title")`Reading`,
+    keywords: t.context("label")`accessibility`,
+    page: "display",
 });
 
 /** The settings of what opens at start. */
-export const generalGroup = defineSettingGroup({
-    name: "general",
-    title: t.context("title")`General`,
-    icon: "settings",
-    color: "gray",
+export const openingGroup = defineSettingGroup({
+    name: "opening",
+    title: t.context("title")`Opening`,
+    page: "display",
 });
 
 /** The settings of shortcuts. */
 export const keyboardGroup = defineSettingGroup({
     name: "keyboard",
     title: t.context("title")`Keyboard`,
-    icon: "keyboard",
-    color: "gray",
+    page: "keyboard",
 });
 
-/** The settings of what the palette searches. */
-export const searchGroup = defineSettingGroup({
-    name: "search",
-    title: t.context("title")`Search`,
-    icon: "search",
-    color: "gray",
+/** What views remember of a person's use. */
+export const memoryGroup = defineSettingGroup({
+    name: "memory",
+    title: t.context("title")`Memory`,
 });

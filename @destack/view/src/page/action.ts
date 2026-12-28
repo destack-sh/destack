@@ -1198,7 +1198,8 @@ export class ActionRegistry {
             return this.title(action, localization, given);
         }
 
-        // count objects, title a choice the input or the handler lists, and write any other value
+        // write each value by its kind
+        const { summary } = action;
         const handler = this.#handling(
             DeclarationReference.key(action.reference),
             element,
@@ -1216,7 +1217,7 @@ export class ActionRegistry {
                 return [input.name, listed.title];
             } else if (input.type.kind === "object") {
                 return [input.name, Array.isArray(value) ? value.length : 1];
-            } else if (input.type.kind === "choice") {
+            } else if (input.type.kind === "choice" && !Message.selects(summary, input.name)) {
                 const choice = input.type.choices.find((each) => each.value === value);
 
                 return [
@@ -1231,7 +1232,7 @@ export class ActionRegistry {
             ];
         });
 
-        return localization.render(action.summary, Object.fromEntries(written));
+        return localization.render(summary, Object.fromEntries(written));
     }
 
     /** Report whether the handler at an element runs an action with some input values. */

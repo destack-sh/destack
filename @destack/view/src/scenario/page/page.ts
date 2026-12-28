@@ -782,13 +782,9 @@ export class ScenarioPage {
     async #catalogsFor(locale: string | undefined, isAll: boolean): Promise<Catalog[]> {
         // select matching catalog paths
         const language = (locale ?? MemorySpace.locale).split("-")[0]?.toLowerCase() ?? "";
-        const paths = isAll
-            ? this.#context.catalogs
-            : this.#context.catalogs.filter((path) => {
-                  const at = Catalog.at(path);
-
-                  return at !== undefined && at.locale.split("-")[0]?.toLowerCase() === language;
-              });
+        const paths = this.#context.catalogs
+            .filter((each) => isAll || each.locale.split("-")[0]?.toLowerCase() === language)
+            .flatMap((each) => each.paths);
         if (paths.length === 0) {
             return [];
         }

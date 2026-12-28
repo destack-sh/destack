@@ -12,7 +12,7 @@ import {
 } from "@destack/theme";
 import { t } from "@destack/locale";
 import { Hue } from "@destack/style";
-import { accessibilityGroup, displayGroup } from "./group.ts";
+import { lookGroup, readingGroup } from "./group.ts";
 
 /** The scope of a display setting: the person, applied at once. */
 const PREFERENCE = {
@@ -23,7 +23,7 @@ const PREFERENCE = {
 /** The appearance a person selects. */
 export const appearance = defineSetting({
     name: "appearance",
-    group: displayGroup,
+    group: lookGroup,
     title: t.context("title")`Appearance`,
     schema: Appearance,
     choices: {
@@ -38,7 +38,7 @@ export const appearance = defineSetting({
 /** The text size a person reads at. */
 export const textSize = defineSetting({
     name: "textSize",
-    group: accessibilityGroup,
+    group: readingGroup,
     title: t.context("title")`Text size`,
     schema: TextSize,
     choices: {
@@ -57,7 +57,7 @@ export const textSize = defineSetting({
 /** How tightly a person packs controls and content. */
 export const density = defineSetting({
     name: "density",
-    group: displayGroup,
+    group: readingGroup,
     title: t.context("title")`Density`,
     description: t`Compact fits more on the screen.`,
     schema: Density.nullable(),
@@ -74,7 +74,7 @@ export const density = defineSetting({
 /** The contrast a person reads at. */
 export const contrast = defineSetting({
     name: "contrast",
-    group: accessibilityGroup,
+    group: readingGroup,
     title: t.context("title")`Contrast`,
     description: t`Make text and lines stand out more.`,
     schema: Contrast,
@@ -90,7 +90,7 @@ export const contrast = defineSetting({
 /** The motion a person sees. */
 export const motion = defineSetting({
     name: "motion",
-    group: accessibilityGroup,
+    group: readingGroup,
     title: t.context("title")`Motion`,
     description: t`Reduced stops animations.`,
     schema: Motion,
@@ -106,7 +106,7 @@ export const motion = defineSetting({
 /** The theme a person sees in every app, whole, or null for Destack's. */
 export const theme = defineSetting({
     name: "theme",
-    group: displayGroup,
+    group: lookGroup,
     title: t.context("title")`Theme`,
     schema: ThemeDefinition.nullable(),
     default: null,
@@ -116,7 +116,7 @@ export const theme = defineSetting({
 /** The accent a person selects over their theme's. */
 export const accent = defineSetting({
     name: "accent",
-    group: displayGroup,
+    group: lookGroup,
     title: t.context("title")`Accent color`,
     schema: Accent.nullable(),
     // NOTE #Incomplete: the swatches offer hues only, and custom colors are missing
@@ -129,7 +129,7 @@ export const accent = defineSetting({
 /** The interface typeface a person reads in over their theme's. */
 export const typeface = defineSetting({
     name: "typeface",
-    group: displayGroup,
+    group: lookGroup,
     title: t.context("title")`Font`,
     schema: Display.shape.typeface,
     choices: {

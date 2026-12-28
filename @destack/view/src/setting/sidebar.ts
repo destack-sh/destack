@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { DeclarationKey } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import { defineSetting } from "@destack/setting/declare";
-import { layoutGroup } from "./group.ts";
+import { memoryGroup } from "./group.ts";
 
 /** How a person orders a view's sidebar entries, which they hide and which groups they collapse. */
 export const Sidebar = schema.object({
@@ -20,7 +20,7 @@ export type Sidebar = schema.Infer<typeof Sidebar>;
 /** How a person orders and hides the sidebar entries of each view they changed, by its key. */
 export const sidebars = defineSetting({
     name: "sidebars",
-    group: layoutGroup,
+    group: memoryGroup,
     isHidden: true,
     title: t.context("title")`Sidebars`,
     schema: schema.record(DeclarationKey, Sidebar),
