@@ -1893,7 +1893,10 @@ export class SpacePartition {
             );
             const earlierRun = earlier.get(key);
             const earlierOutcome = earlierRun?.outcome;
-            const isReusable = earlierOutcome !== undefined && earlierOutcome.kind !== "failed";
+            const isReusable =
+                earlierOutcome !== undefined &&
+                (earlierOutcome.kind !== "failed" ||
+                    SpacePartition.#isUnsupported(earlierOutcome.error));
             const connections =
                 isReusable && earlierRun !== undefined
                     ? earlierRun.connections
@@ -1933,7 +1936,8 @@ export class SpacePartition {
 
             return (
                 loaded[index]?.kind === "client" &&
-                (outcome === undefined || outcome.kind === "failed")
+                (outcome === undefined ||
+                    (outcome.kind === "failed" && !SpacePartition.#isUnsupported(outcome.error)))
             );
         };
         const indexes = installed.map((_entry, index) => index);
@@ -2005,6 +2009,11 @@ export class SpacePartition {
         this.#runs = { start, runs };
 
         return { servers, handlerClients, serving };
+    }
+
+    /** Report whether a build needs another platform, so another start fails alike. */
+    static #isUnsupported(error: unknown): boolean {
+        return Failure.condition(Failure.of(error)) === "UNSUPPORTED";
     }
 
     /** Split started installations into the store's servers and the handler clients, in order. */
@@ -3338,6 +3347,7 @@ export class SpacePartition {
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];
         let failed: readonly string[] = [];
+        let retried: readonly string[] = [];
 
         // report a leaving space up
         if (serving.role === "leaving") {
@@ -3391,9 +3401,9 @@ export class SpacePartition {
                 `space '${this.id}' is unavailable: waits for builds '${unavailable.join(", ")}'`,
             );
         }
-        // retry failed starts on the loop's backoff
-        if (failed.length > 0) {
-            const names = failed.join(", ");
+        // retry the starts that may succeed on the loop's backoff
+        if (retried.length > 0) {
+            const names = retried.join(", ");
 
             return InstallationError.of(
                 "SERVING_UNAVAILABLE",
