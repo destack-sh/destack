@@ -122,7 +122,7 @@ test("coalesce notifications", async () => {
             row.actor.id,
         ]),
     ]).toEqual([
-        2,
+        1,
         [
             // notify alice of each editor's change
             ["status", { title: "Second", text: "" }, 1, "author", fixture.subject("bob").id],

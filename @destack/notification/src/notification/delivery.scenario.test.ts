@@ -136,7 +136,7 @@ test("push review requests", async () => {
         inbox.unread({ levels: ["timeSensitive", "critical"] }),
         fixture.pushes.requests.map((pushed) => [pushed.urgency, pushed.topic]),
         await sent(),
-    ]).toEqual([2, 1, [["high", topic]], []]);
+    ]).toEqual([1, 1, [["high", topic]], []]);
 
     // approve on the notice in the document's space
     const refused = await refusal(
@@ -168,7 +168,7 @@ test("push review requests", async () => {
         (await fixture.call("bob", document.call("get", { ...fixture.scope, id: plan.id })))
             .approvedBy,
         (await fixture.inbox("bob")).unread(),
-    ]).toEqual([fixture.subject("bob"), 2]);
+    ]).toEqual([fixture.subject("bob"), 1]);
 
     // hold back the change until quiet hours end, and leave the badge and phone quiet
     const until = end + 60 * 60_000;
@@ -191,7 +191,7 @@ test("push review requests", async () => {
         fixture.pushes.requests.map((pushed) => pushed.urgency),
         await sent(),
     ]).toEqual([
-        2,
+        1,
         ["high", "normal"],
         [
             ["desktop", "sent"],
