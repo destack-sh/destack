@@ -1,5 +1,5 @@
 import { type AccessExpression, Caller, Policy } from "@destack/access";
-import { type Condition, TABLE } from "@destack/db";
+import { type Condition, Table, TABLE } from "@destack/db";
 import type { Projection, Snapshot } from "@destack/db/database";
 import { nth, present, schema } from "@destack/schema";
 import {
@@ -7,8 +7,10 @@ import {
     ObjectTypeReference,
     type Page,
     Scope,
+    type ScopeLink,
     type Subscription,
 } from "@destack/sync";
+import { Claim } from "../claim/claim.ts";
 import { ObjectError } from "../error/error.ts";
 import { Field } from "../field/field.ts";
 import { ObjectController } from "../object/controller.ts";
@@ -196,13 +198,21 @@ export const Published = {
         return link.object.id;
     },
 
-    /** Refuse pages writing rows outside their scope, or referencing objects the target lacks. */
+    /**
+     * Refuse pages writing rows of another scope, owner or name, or referencing missing objects.
+     *
+     * The chain has the publishing scope first and the scopes that contain it below the target.
+     */
     async verify(
-        scope: string,
+        chain: readonly Pick<ScopeLink, "object">[],
         pages: readonly Page[],
         types: readonly ObjectType[],
-        view: Pick<Snapshot, "read">,
+        store: Pick<ObjectStore, "database" | "directory">,
     ): Promise<void> {
+        // read the publishing scope and the owners it publishes for
+        const scope = nth(chain, 0).object.id;
+        const owners = new Set(chain.map((link) => link.object.id));
+
         // refuse a change of a table no published type owns
         const changes = pages.flatMap((page) => page.changes);
         const typed = changes.map((change) => {
@@ -225,6 +235,7 @@ export const Published = {
         );
 
         // refuse a row outside the scope, as sent or as stored, reading each table once
+        const view = store.database.snapshot();
         const stored = await storedScopes(typed, view);
         for (const { change, object, id } of typed) {
             const held = stored.get(`${object.table[TABLE].sqlName} ${id}`);
@@ -235,6 +246,17 @@ export const Published = {
                 throw ObjectError.of(
                     "ROW_OUTSIDE_SCOPE_DENIED",
                     `${object.name} '${id}' is forbidden: scope '${scope}' cannot write it`,
+                );
+            }
+
+            // refuse an owner outside the scope's chain
+            const { ownerColumn } = object;
+            const owner = ownerColumn === undefined ? scope : change.row[ownerColumn];
+            const isWithin = typeof owner === "string" && owners.has(owner);
+            if (change.operation !== "delete" && !isWithin) {
+                throw ObjectError.of(
+                    "ROW_OUTSIDE_SCOPE_DENIED",
+                    `${object.name} '${id}' is forbidden: scope '${scope}' cannot write it for another owner`,
                 );
             }
         }
@@ -285,6 +307,19 @@ export const Published = {
             if (!sent.has(key) && !held.has(key)) {
                 throw ObjectError.of("REFERENCE_NOT_FOUND", `${object.name} '${id}' not found`);
             }
+        }
+
+        // require the names of each object's last row in the store of the claims
+        if (store.directory !== undefined && store.directory.home === undefined) {
+            const last = new Map(typed.map((each) => [`${each.change.table} ${each.id}`, each]));
+            const claims = await Promise.all(
+                [...last.values()]
+                    .filter(({ change }) => change.operation !== "delete")
+                    .map(({ change, object }) =>
+                        Claim.list(object, Table.receive(object.table, change.row), view),
+                    ),
+            );
+            await Claim.require(store.database, claims.flat());
         }
     },
 

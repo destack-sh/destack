@@ -21,7 +21,7 @@ import { TestAccess } from "@destack/access/test";
 import { Caller, principal, relation, resource, through, union } from "@destack/access";
 import { defineDatabase, eq, TABLE } from "@destack/db";
 import type { Environment } from "@destack/environment";
-import { type Identifier, present, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import {
     type Call,
     ObjectTypeReference,
@@ -36,6 +36,9 @@ import type { ObjectQueryInput } from "../replica/replica.ts";
 import { ObjectStore } from "../server/index.ts";
 import { Package } from "../declare/package.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import { brand } from "../../tests/fixture/brand.ts";
+import { claim } from "../../tests/fixture/claim.ts";
+import { Claim, Claimant } from "../claim/claim.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { ControlLoop } from "@destack/db/database";
@@ -740,6 +743,161 @@ test("refuse rows outside the publishing scope", async () => {
     });
 });
 
+test("refuse rows of an owner outside the publishing scope", async () => {
+    // publish a listing of the space, whose owner is its publisher
+    const { world, owner, universe } = await openPublishing();
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const publisher = { scope: Scope.universe.id, id: spaceId };
+    await owner.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [
+            listing.call("create", { spaceId, publisher, title: "Home", visibility: "public" }),
+        ],
+    });
+    await settleControl(owner);
+    const read = async () =>
+        await universe.database
+            .select({ publisher: listing.table.publisherId, title: listing.table.title })
+            .from(listing.table);
+    const first = await read();
+
+    // name another space as the publisher at the listing's home, and push it again
+    await owner.database.transaction((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction
+                .update(listing.table)
+                .set({ publisherId: otherSpaceId, title: "Other" })
+                .execute(),
+        ),
+    );
+    const [stored] = await owner.database.select({ id: listing.table.id }).from(listing.table);
+    const { id } = present(stored, "the listing");
+    const changed = await refusal(Published.push(owner, [listing], spaceId));
+    const kept = await read();
+
+    // push it as the first row of an emptied universe
+    await universe.database.transaction((transaction) =>
+        transaction.log.asReplica(() => transaction.delete(listing.table).execute()),
+    );
+    const created = await refusal(Published.push(owner, [listing], spaceId));
+
+    // expect both refused, and the published listing kept
+    const denied = [
+        "FORBIDDEN",
+        "ROW_OUTSIDE_SCOPE_DENIED",
+        `listing '${id}' is forbidden: scope '${spaceId}' cannot write it for another owner`,
+    ];
+    expect({ first, changed, kept, created, last: await read() }).toEqual({
+        first: [{ publisher: spaceId, title: "Home" }],
+        changed: denied,
+        kept: first,
+        created: denied,
+        last: [],
+    });
+});
+
+test("publish a row once its names are claimed", async () => {
+    // write a brand in the space, whose names are not at the universe yet
+    const { world, owner, universe, simulation } = await openPublishing();
+    const id = await createBrand(owner, world, "Acme");
+    const early = await refusal(Published.push(owner, [brand], spaceId));
+
+    // run the space's loop, which keeps the brand while its names are missing
+    const tasks = new TaskGroup();
+    tasks.run((signal) => owner.run(signal));
+    await simulation.idle();
+    const before = await brandTitles(universe);
+
+    // claim the names, and wait for the loop to publish the brand by itself
+    await claimBrand(universe, world, { id, scope: spaceId, publisherId: spaceId, title: "Acme" });
+    await simulation.until(async () => (await brandTitles(universe)).length > 0, 60_000);
+    await tasks.close();
+
+    // expect a failure for now, then the published brand
+    expect({ early, before, after: await brandTitles(universe) }).toEqual({
+        early: [
+            "SERVICE_UNAVAILABLE",
+            "CLAIM_UNAVAILABLE",
+            "claim of 'Acme' is unavailable: not written yet",
+        ],
+        before: [],
+        after: ["Acme"],
+    });
+});
+
+test("refuse a row whose names another object or owner claims", async () => {
+    // claim a brand's identifier for another space, then its title for another brand
+    const answers = await Promise.all(
+        (["id", "title"] as const).map(async (name) => {
+            const { world, owner, universe } = await openPublishing();
+            const id = await createBrand(owner, world, "Acme");
+            const claimed =
+                name === "id"
+                    ? { id, scope: otherSpaceId, publisherId: otherSpaceId, title: "Other" }
+                    : {
+                          id: Identifier.create("brand", world),
+                          scope: spaceId,
+                          publisherId: spaceId,
+                          title: "Acme",
+                      };
+            await claimBrand(universe, world, claimed);
+
+            return {
+                id,
+                failure: await refusal(Published.push(owner, [brand], spaceId)),
+                titles: await brandTitles(universe),
+            };
+        }),
+    );
+
+    // expect both refused for good, and nothing published
+    const ids = answers.map(({ id }) => id);
+    expect(answers).toEqual(
+        [ids[0], "Acme"].map((name, position) => ({
+            id: ids[position],
+            failure: ["CONFLICT", "NAME_EXISTS", `name '${name}' already exists`],
+            titles: [],
+        })),
+    );
+});
+
+/** Create a brand in the space as frank, without a claim of its names. */
+async function createBrand(owner: ObjectStore, world: Environment, title: string): Promise<string> {
+    const publisher = { scope: Scope.universe.id, id: spaceId };
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const [created] = await owner.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [brand.call("create", { spaceId, publisher, title })],
+    });
+
+    return schema.looseObject({ id: schema.string() }).parse(created).id;
+}
+
+/** Read the titles of the brands at the universe. */
+async function brandTitles(universe: ObjectStore): Promise<string[]> {
+    const rows = await universe.database.select({ title: brand.table.title }).from(brand.table);
+
+    return rows.map((row) => row.title);
+}
+
+/** Claim a brand's names at the universe. */
+async function claimBrand(
+    universe: ObjectStore,
+    world: Environment,
+    row: {
+        readonly id: string;
+        readonly scope: string;
+        readonly publisherId: string;
+        readonly title: string;
+    },
+): Promise<void> {
+    const object = { objectId: row.id, owner: row.publisherId };
+    const claimant = await Claimant.of(brand, object, row, universe.database.snapshot());
+    await universe.database.transaction((transaction) =>
+        Claim.replace(transaction, claimant, world),
+    );
+}
+
 /** Answer the message validating a type throws. */
 function refused(object: ObjectType): string {
     try {
@@ -872,7 +1030,10 @@ async function openPublishing(): Promise<{
             ...tablesOf({
                 packages: [
                     objectPackage,
-                    { objects: { note, scribble, excerpt, star, listing }, tables: [] },
+                    {
+                        objects: { note, scribble, excerpt, star, listing, brand, claim },
+                        tables: [],
+                    },
                 ],
                 follows: [],
                 tables: [],
@@ -884,8 +1045,8 @@ async function openPublishing(): Promise<{
         defineDatabase({
             name: "universe",
             ...tablesOf({
-                packages: [objectPackage, { objects: { badge }, tables: [] }],
-                follows: [note, excerpt, star, listing],
+                packages: [objectPackage, { objects: { badge, claim }, tables: [] }],
+                follows: [note, excerpt, star, listing, brand],
                 tables: [],
             }),
         }),
@@ -897,13 +1058,14 @@ async function openPublishing(): Promise<{
     await openSpace(owned.database, world, spaceId);
     await openSpace(followed.database, world, spaceId);
 
-    // serve the universe, then the space publishing to it
+    // serve the universe, then the space publishing to it, which keeps its claims to itself
     const universe = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: Scope.universe,
         partitions: [Scope.universe.id],
-        servers: serversOf([space, badge], { follows: [note, excerpt, star, listing] }),
+        servers: serversOf([space, badge], { follows: [note, excerpt, star, listing, brand] }),
+        directory: { claim },
         callKey: testCallKey,
         events: await testEvents(followed.database, world),
         origin: { package: space.package },
@@ -912,7 +1074,8 @@ async function openPublishing(): Promise<{
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([note, scribble, excerpt, star, listing]),
+        servers: serversOf([note, scribble, excerpt, star, listing, brand]),
+        directory: { claim },
         remote: universe.asRemote(Caller.of(spacePrincipal(spaceId))),
         callKey: testCallKey,
         events: await testEvents(owned.database, world),

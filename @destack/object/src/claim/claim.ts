@@ -432,11 +432,11 @@ export const Claim = Object.assign(claim, {
         return new Set(rows.map((row) => row.key));
     },
 
-    /** Read the objects that claim some names, by claim key. */
+    /** Read the objects that claim some names and the names' owner scopes, by claim key. */
     async owners(
         database: DatabaseConnection,
         claims: readonly Claim[],
-    ): Promise<Map<string, string>> {
+    ): Promise<Map<string, Pick<Claim, "index" | "key" | "objectId" | "owner">>> {
         // read nothing for no names
         if (claims.length === 0) {
             return new Map();
@@ -444,7 +444,12 @@ export const Claim = Object.assign(claim, {
 
         // read the owners of the names in one read, leaving out others' former names, which are free
         const rows = await database
-            .select({ index: claimTable.index, key: claimTable.key, objectId: claimTable.objectId })
+            .select({
+                index: claimTable.index,
+                key: claimTable.key,
+                objectId: claimTable.objectId,
+                owner: claimTable.owner,
+            })
             .from(claimTable)
             .where(
                 combine(
@@ -462,7 +467,35 @@ export const Claim = Object.assign(claim, {
                 ),
             );
 
-        return new Map(rows.map((row) => [ClaimKey.of(row), row.objectId]));
+        return new Map(rows.map((row) => [ClaimKey.of(row), row]));
+    },
+
+    /** Require some names to be their objects' own, failing for now while one has no claim yet. */
+    async require(database: DatabaseConnection, claims: readonly Claim[]): Promise<void> {
+        // refuse a name of another object or owner
+        const owners = await Claim.owners(database, claims);
+        const other = claims.find((entry) => {
+            const owner = owners.get(ClaimKey.of(entry));
+
+            return (
+                owner !== undefined &&
+                (owner.objectId !== entry.objectId || owner.owner !== entry.owner)
+            );
+        });
+        if (other !== undefined) {
+            const name = Claim.values(other).join(" ");
+            throw ObjectError.of("NAME_EXISTS", `name '${name}' already exists`);
+        }
+
+        // fail for now until the name's claim arrives
+        const [missing] = ClaimKey.missing(claims, [...owners.values()]);
+        if (missing !== undefined) {
+            const name = Claim.values(missing).join(" ");
+            throw ObjectError.of(
+                "CLAIM_UNAVAILABLE",
+                `claim of '${name}' is unavailable: not written yet`,
+            );
+        }
     },
 
     /** Settle the names an object claims in its state, those a condition selects when given. */
@@ -808,9 +841,12 @@ const ClaimKey = {
     },
 
     /** List the claims whose names another object claims. */
-    refused(claims: readonly Claim[], found: ReadonlyMap<string, string>): Claim[] {
+    refused(
+        claims: readonly Claim[],
+        found: ReadonlyMap<string, Pick<Claim, "objectId">>,
+    ): Claim[] {
         return claims.filter((entry) => {
-            const objectId = found.get(ClaimKey.of(entry));
+            const objectId = found.get(ClaimKey.of(entry))?.objectId;
 
             return objectId !== undefined && objectId !== entry.objectId;
         });

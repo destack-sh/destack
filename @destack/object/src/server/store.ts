@@ -4025,13 +4025,8 @@ export class ObjectStore {
             );
         }
 
-        // refuse rows outside the scope, or referencing objects absent here
-        await Published.verify(
-            scope,
-            pages,
-            [...this.objects, ...this.#catalog.follows],
-            this.database.snapshot(),
-        );
+        // refuse rows of another scope, owner or name, or referencing objects absent here
+        await Published.verify(below, pages, [...this.objects, ...this.#catalog.follows], this);
 
         // apply the pages, and answer the position reached
         const replica = this.source.buildReplica(subscription);
