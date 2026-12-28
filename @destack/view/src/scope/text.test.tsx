@@ -8,12 +8,19 @@ import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/local
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field, type TextBuffer, type TextRope } from "@destack/object";
-import { ObjectRemote, type ObjectReplica, type UndoSelection } from "@destack/object/client";
+import {
+    ObjectRemote,
+    type ObjectReplica,
+    Submission,
+    type UndoSelection,
+} from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, nth, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import type { Environment } from "@destack/environment";
+import type { BrowserEnvironment } from "@destack/environment/browser";
+import type { JSX } from "../solid/component.ts";
 import { ActionHost, ActionRegistry } from "../page/action.ts";
 import { renderView } from "../page/mount.ts";
 import { createEffect, createSignal } from "../solid/reactive.ts";
@@ -114,14 +121,24 @@ function textOf(rope: TextRope): string {
     return rope.read().text();
 }
 
-test("edit a text field through the page's undo, a buffer per opening", async () => {
-    // open a note, with the page's undo over its replica
-    const { simulation, tab } = testWorld();
-    const client = await openClient(tab);
-    const settings = await openOfflineReplica(USER, { ...settingReplica, objects: {} }, tab);
-    const { id } = await client.note.create({ body: [{ text: "Apples" }] }).predicted;
-    await simulation.jump(tab.clock.now() + 1000);
-    const actions = new ActionRegistry();
+/** Render a view of the notes on a page with its actions, for the running test. */
+async function render(
+    view: () => JSX.Element,
+    page: {
+        readonly client: ObjectReplica;
+        readonly actions: ActionRegistry;
+        readonly environment: BrowserEnvironment;
+    },
+): Promise<void> {
+    // open the person's settings
+    const { client, actions, environment } = page;
+    const settings = await openOfflineReplica(
+        USER,
+        { ...settingReplica, objects: {} },
+        environment,
+    );
+
+    // attach the notes to the page's actions
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
     actions.attach(
@@ -135,22 +152,10 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
         stopping.signal,
     );
 
-    // render the note's body in a scope the test changes, noting each buffer and its first text
-    const [scope, setScope] = createSignal<string>(SCOPE, { ownedWrite: true });
-    const buffers: TextBuffer[] = [];
-    const opened: string[] = [];
-    const Body = () => {
-        const text = useTextField(note, id, "body", { scope });
-        createEffect(text, (buffer) => {
-            buffers.push(buffer);
-            opened.push(textOf(buffer.read()));
-        });
-
-        return undefined;
-    };
+    // render the view
     const element = document.createElement("main");
     onTestFinished(
-        renderView(() => <Body />, element, {
+        renderView(view, element, {
             package: import.meta.destack.package,
             actions,
             theme: destackTheme,
@@ -189,9 +194,35 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
                 open: refuse,
             }),
             localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
-            environment: tab,
+            environment,
         }),
     );
+}
+
+test("edit a text field through the page's undo, a buffer per opening", async () => {
+    // open a note, with the page's undo over its replica
+    const { simulation, tab } = testWorld();
+    const client = await openClient(tab);
+    const { id } = await client.note.create({ body: [{ text: "Apples" }] }).predicted;
+    await simulation.jump(tab.clock.now() + 1000);
+    const actions = new ActionRegistry();
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+
+    // render the note's body in a scope the test changes, noting each buffer and its first text
+    const [scope, setScope] = createSignal<string>(SCOPE, { ownedWrite: true });
+    const buffers: TextBuffer[] = [];
+    const opened: string[] = [];
+    const Body = () => {
+        const text = useTextField(note, id, "body", { scope });
+        createEffect(text, (buffer) => {
+            buffers.push(buffer);
+            opened.push(textOf(buffer.read()));
+        });
+
+        return undefined;
+    };
+    await render(() => <Body />, { client, actions, environment: tab });
     await expect.poll(() => buffers.map((buffer) => textOf(buffer.read()))).toEqual(["Apples"]);
     const first = nth(buffers, 0);
     const followed = follow(first, stopping.signal);
@@ -225,4 +256,46 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
 
     // open each buffer on the note's text
     expect([restored, second === first, opened]).toEqual([["before"], false, ["Apples", "Apples"]]);
+});
+
+test("report a text edit that fails", async () => {
+    // open a note on a page that shows failures
+    const { simulation, tab } = testWorld();
+    const client = await openClient(tab);
+    const { id } = await client.note.create({ body: [{ text: "Apples" }] }).predicted;
+    const actions = new ActionRegistry({ environment: tab });
+    const failures: string[] = [];
+    const messages = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+    onTestFinished(
+        actions.report(({ message }) => void failures.push(messages.render(message("failure")))),
+    );
+    const buffers: TextBuffer[] = [];
+    const Body = () => {
+        const text = useTextField(note, id, "body", { scope: () => SCOPE });
+        createEffect(text, (buffer) => void buffers.push(buffer));
+
+        return undefined;
+    };
+    await render(() => <Body />, { client, actions, environment: tab });
+    await expect.poll(() => buffers.length).toBe(1);
+
+    // fail the call of an edit by a fault of the store
+    const fault = new TypeError("store is broken");
+    const failed = Promise.reject(fault);
+    const call = vi.spyOn(client, "$call").mockReturnValue(new Submission(failed, failed));
+    onTestFinished(() => call.mockRestore());
+    const edited = nth(buffers, 0).edit((transaction) =>
+        transaction.change({ from: 6, to: 6, insert: "!" }),
+    );
+    await expect(Promise.resolve(edited)).rejects.toBe(fault);
+    await expect.poll(() => failures.length).toBe(1);
+
+    // show it to the person, with its cause in the log
+    const logged = simulation.telemetry.logs.flatMap(({ eventName, attributes }) =>
+        eventName === "exception" ? [attributes?.["exception.message"]] : [],
+    );
+    expect({ failures, logged }).toEqual({
+        failures: ["Could not edit \u2068note\u2069"],
+        logged: ["store is broken"],
+    });
 });

@@ -7,8 +7,9 @@ import {
     TextState,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
-import { TextDocument } from "@destack/object/client";
+import { type Submission, TextDocument } from "@destack/object/client";
 import { present } from "@destack/schema";
+import type { Call } from "@destack/sync";
 import {
     type Accessor,
     createEffect,
@@ -18,6 +19,7 @@ import {
 } from "../solid/reactive.ts";
 import type { ScopeOptions } from "./query.ts";
 import { useReplica } from "./replica.ts";
+import { changeOf, useReport } from "./report.ts";
 
 /** Follow one text field of an object in the view's scope that keeps it, a buffer per opening. */
 export function useTextField(
@@ -79,7 +81,9 @@ function followText(
     // open the field on the replica of the object's scope for the component's lifetime,
     //  in the browser alone, as a live document has no plain value to send from the server
     const replica = useReplica(object, options);
-    return createMemo(async () => {
+    const report = useReport(options);
+
+    return createMemo(async (): Promise<TextBuffer> => {
         // register the close while the memo owns its cleanup, before the replica opens
         const closing = new AbortController();
         onCleanup(() => closing.abort());
@@ -95,7 +99,23 @@ function followText(
         // open the editor on the text the replica has
         await followed.ready;
 
-        return followed;
+        // tell the person of each edit that fails
+        const reported = (submission: Submission<void>): Submission<void> => {
+            report(changeOf(object, "edit"), submission);
+
+            return submission;
+        };
+        const send = (calls: readonly Call[]) => reported(followed.send(calls));
+
+        return {
+            schema: followed.schema,
+            end: followed.end,
+            read: () => followed.read(),
+            watch: (signal) => followed.watch(signal),
+            edit: (build, submit = send) => followed.edit(build, submit),
+            send,
+            replace: (value) => reported(followed.replace(value)),
+        };
     });
 }
 

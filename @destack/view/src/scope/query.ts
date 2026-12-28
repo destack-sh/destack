@@ -3,7 +3,6 @@ import { type LogPosition, Moment } from "@destack/db";
 import {
     type ActionContext,
     DEFAULT_PAGE_LIMIT,
-    type MethodMessage,
     ObjectAppearance,
     type ObjectRow,
     ObjectConnectionSet,
@@ -38,6 +37,7 @@ import {
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { from, useContext } from "solid-js";
 import { useReplica } from "./replica.ts";
+import { changeOf, useReport } from "./report.ts";
 import {
     type Accessor,
     createMemo,
@@ -330,8 +330,8 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         types.map((object) => [object, useReplica(object, options, sharing(object, types))]),
     );
 
-    // follow the opened replicas' connections until the component goes, and tell of refused calls
-    const actions = useContext(ActionRegistryContext);
+    // follow the opened replicas' connections until the component goes, and tell of failed calls
+    const report = useReport(options);
     const connections = new ObjectConnectionSet();
     onCleanup(() => void connections.close().catch(reportError));
 
@@ -346,13 +346,6 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         connections.add(node.$source.connection, mount.signal);
 
         return node;
-    };
-
-    // report a refused change
-    const report = (change: ActionChange, answered: Promise<unknown>): void => {
-        if (options.refusals !== "caller") {
-            answered.catch((error: unknown) => actions.refuse(change, error));
-        }
     };
 
     // read and call on each type's node
@@ -380,9 +373,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
             const answered = called.then(async ({ submission }) => await submission);
 
             // tell the person of a change its home refused
-            const key = `call-${object.package.id}/${object.name}.${name}`;
-            const message = (which: MethodMessage) => object.message(name, which, object.amount(1));
-            report({ key, message }, answered);
+            report(changeOf(object, name), answered);
 
             return new Submission(
                 called.then(({ submission }) => submission.predicted),
