@@ -835,7 +835,11 @@ export class CheckoutServer {
             dependencies: Object.fromEntries(selected),
             versions: Object.fromEntries(linked.map(([name, each]) => [name, each.version])),
         };
-        await template.write(directory, parameters, await compilers.toolchain(), host.files);
+        const toolchain = await compilers.toolchain();
+        await host.scheduler.run(
+            () => template.write(directory, parameters, toolchain, host.files),
+            { isLong: true },
+        );
     }
 }
 
