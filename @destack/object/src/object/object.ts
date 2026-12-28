@@ -875,6 +875,8 @@ type ObjectParent =
           readonly optional: boolean;
           /** Whether a parent has at most one, which extends it. */
           readonly once: boolean;
+          /** What an object is called under it, the type's title by default. */
+          readonly title: Message;
           /** The parent permission a caller needs to create or move an object under it. */
           readonly add: string;
           /** Delete objects with their parent, trash them with it, or refuse deleting it. */
@@ -2208,6 +2210,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     isFinished(row: JsonObject): boolean {
         return Object.entries(this.fields).some(([name, field]) =>
             (field.machine?.final ?? []).some((state) => state === row[name]),
+        );
+    }
+
+    /** Check whether any of the objects' fields has a state completing them, such as done. */
+    get isCompletable(): boolean {
+        return Object.values(this.fields).some((field) => field.machine?.completed !== undefined);
+    }
+
+    /** Check whether any field of an object is in its completed state, unlike a canceled task's. */
+    isCompleted(row: JsonObject): boolean {
+        return Object.entries(this.fields).some(
+            ([name, field]) =>
+                field.machine?.completed !== undefined && field.machine.completed === row[name],
         );
     }
 
@@ -7095,6 +7110,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 object: definition.nested.in === "self" ? type : definition.nested.in,
                 optional: definition.nested.optional ?? false,
                 once: definition.nested.once ?? false,
+                title: definition.nested.title ?? type.declared.title,
                 add: definition.nested.add,
                 delete: definition.nested.delete ?? "cascade",
                 with: definition.nested.with ?? [],

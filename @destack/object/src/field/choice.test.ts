@@ -44,13 +44,15 @@ const task = defineObject({
         size: field.enum(["s", "l"]),
         review: field.state({
             initial: "asked",
-            final: ["approved"],
+            final: ["approved", "refused"],
+            completed: "approved",
             states: {
                 asked: { title: t`Asked` },
                 approved: { title: t`Approved`, color: "green" },
             },
             transitions: {
                 approve: { from: ["asked"], to: "approved", permission: "write" },
+                refuse: { from: ["asked"], to: "refused", permission: "write" },
             },
         }),
         status: field.reference(status),
@@ -80,6 +82,7 @@ test("list choice values in order", () => {
         [
             { value: "asked", title: "Asked" },
             { value: "approved", title: "Approved", color: "green" },
+            { value: "refused", title: "refused" },
         ],
         undefined,
     ]);
@@ -166,11 +169,36 @@ test("refuse invalid looks", () => {
         }),
     ).toThrow(new TypeError("start state 'lost' is invalid: no transition reaches it"));
 
+    // complete in a state that ends nothing
+    expect(() =>
+        field.state({
+            initial: "asked",
+            final: ["approved"],
+            completed: "asked",
+            transitions: { approve: { from: ["asked"], to: "approved", permission: "write" } },
+        }),
+    ).toThrow(new TypeError("completed state 'asked' is invalid: not a final state"));
+
     // allow an enum without values, as a select starts empty, but refuse its column
     expect(field.enum({}).choices).toEqual([]);
     expect(() => field.enum({}).column("stage", "test", "durable")).toThrow(
         new TypeError("enum column 'stage' needs a value"),
     );
+});
+
+test("tell completed objects from finished ones", () => {
+    // read a task in each state of its review
+    expect(task.isCompletable).toBe(true);
+    expect(
+        ["asked", "approved", "refused"].map((review) => ({
+            isCompleted: task.isCompleted({ review }),
+            isFinished: task.isFinished({ review }),
+        })),
+    ).toEqual([
+        { isCompleted: false, isFinished: false },
+        { isCompleted: true, isFinished: true },
+        { isCompleted: false, isFinished: true },
+    ]);
 });
 
 test("read stale stored values", () => {

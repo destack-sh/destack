@@ -209,6 +209,8 @@ export interface StateMachine {
     readonly starts?: Readonly<Record<string, JsonCondition>>;
     /** The states the work ends in, such as done, which a transition such as reopen may leave. */
     readonly final: readonly string[];
+    /** The final state that completes the work, unlike one such as canceled, none by default. */
+    readonly completed?: string;
     /** How each state looks, by state, as stored without it. */
     readonly states?: Readonly<Record<string, ChoiceDefinition>>;
     /** The moves an update makes: only those transitions make, the default, or any. */
@@ -2908,6 +2910,12 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
         const unreached = machine.final.find((name) => !names.includes(name));
         if (unreached !== undefined) {
             throw new TypeError(`final state '${unreached}' is invalid: no transition reaches it`);
+        }
+
+        // refuse to complete in a state that ends nothing
+        const state = machine.completed;
+        if (state !== undefined && !machine.final.includes(state)) {
+            throw new TypeError(`completed state '${state}' is invalid: not a final state`);
         }
 
         // start in the initial state, or one a transition reaches from it, and move through the transitions

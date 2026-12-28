@@ -1,7 +1,7 @@
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
 import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
-import { t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
 import type { ObjectTraits, ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
 import { type TraitBehavior, type TraitCapability, callableTrait } from "./trait.ts";
@@ -29,6 +29,8 @@ export type NestedDefinition<
     readonly once?: boolean;
     /** Delete children with their parent, trash them with it, or refuse deleting it. */
     readonly delete?: "cascade" | "trash" | "restrict";
+    /** What an object is called inside its parent, such as sub-task, else its type's title. */
+    readonly title?: Message;
     /** The parent permission that adds an object under it, by creating or moving it there. */
     readonly add: ParentPermission<Permissions, Parent>;
     /** The permission moving an object to another parent. */
