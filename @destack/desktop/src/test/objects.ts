@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import type { ObjectType } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
