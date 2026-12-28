@@ -8,8 +8,9 @@ Send messages on a channel, email, push, webhook or a desktop.
 You send messages by email, push, webhook and to desktops, and each retries until it is sent or fails.
 
 1. **Channels**: address a `message` to a `Destination`, with its `Content`, encrypted until it is sent.
-2. **Webhooks**: subscribe an `endpoint` to a scope's events, signed as Standard Webhooks.
-3. **Sending**: send each message with a `MessageProvider`, recording each `attempt` and its `Outcome`.
+2. **Guests**: email an address in an object, with the permission `email` of `message`.
+3. **Webhooks**: subscribe an `endpoint` to a scope's events, signed as Standard Webhooks.
+4. **Sending**: send each message with a `MessageProvider`, recording each `attempt` and its `Outcome`.
 
 For example, this is how you email a person.
 
@@ -74,12 +75,39 @@ export async function pushComment(
 
 A push's `urgency` is `"very-low"`, `"low"`, `"normal"` or `"high"`, and its `topic` replaces an earlier push (RFC 8030).
 
-| Channel     | `Destination`                           | `Content`                                                                          |
-| ----------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
-| `"email"`   | `{ user }`, the owner of the home       | `{ subject, text, html }`                                                          |
-| `"push"`    | `{ client, user }`, a browser           | `{ data, urgency, ttl, topic }`, `data` at most 3993 bytes of JSON                 |
-| `"webhook"` | `{}`, the endpoint of the source        | `{ type, format: "event", data }`, or `{ type, format: "json" \| "ndjson", data }` |
-| `"desktop"` | `{ client }`, a signed-in native client |                                                                                    |
+| Channel     | `Destination`                                | `Content`                                                                          |
+| ----------- | -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `"email"`   | `{ user }`, the owner of the home            | `{ subject, text }`                                                                |
+| `"email"`   | `{ object, field }`, an address in an object | `{ subject, preview, html, text, locale }`, as `Email.write` writes it             |
+| `"push"`    | `{ client, user }`, a browser                | `{ data, urgency, ttl, topic }`, `data` at most 3993 bytes of JSON                 |
+| `"webhook"` | `{}`, the endpoint of the source             | `{ type, format: "event", data }`, or `{ type, format: "json" \| "ndjson", data }` |
+| `"desktop"` | `{ client }`, a signed-in native client      |                                                                                    |
+
+### Guests
+
+An email to somebody outside the space goes to the address in a field of one of the space's objects, read as it sends.
+The sender needs the permission `email` of `message` and `read` of the object, and a space sends at most 100 such emails a day, 3 of them to one address.
+
+```ts
+import type messagePackage from "@destack/message/package";
+import type { MailContent } from "@destack/email/letterhead";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { ObjectReference } from "@destack/sync";
+
+/** Email the customer of a booking. */
+export async function emailCustomer(
+    client: ObjectClient<ObjectsOf<typeof messagePackage>>,
+    booking: ObjectReference,
+    content: MailContent,
+) {
+    await client.message.create({
+        scope: booking.scope,
+        to: { channel: "email", object: booking, field: "email" },
+        source: booking,
+        content: { channel: "email", ...content },
+    });
+}
+```
 
 ### Webhooks
 

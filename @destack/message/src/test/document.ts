@@ -23,6 +23,8 @@ export const document = defineObject(
         fields: {
             /** The document's name. */
             name: field.string(schema.string().min(1).max(200)),
+            /** The address of the document's reader. */
+            reader: field.string(schema.email()).optional(),
         },
         access: {
             permissions: ["read", "write", "manage"],
@@ -30,7 +32,7 @@ export const document = defineObject(
     },
     (method) => ({
         create: method.create({ permission: "manage" }),
-        update: method.update({ fields: ["name"] }),
+        update: method.update({ fields: ["name", "reader"] }),
         delete: method.delete({ permission: "manage" }),
     }),
     { package: DOCUMENTS },

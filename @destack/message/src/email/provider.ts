@@ -1,6 +1,12 @@
 import { MailError, type SesFailure, type SmtpReply } from "@destack/email/error";
-import type { MailTransport } from "@destack/email/transport";
-import { type MessageProvider, Outcome } from "../provider/index.ts";
+import { Letterhead } from "@destack/email/letterhead";
+import type { Mail, MailTransport } from "@destack/email/transport";
+import type { EmailContent } from "./message.ts";
+import { type Delivery, type MessageProvider, Outcome } from "../provider/index.ts";
+import { MessageError } from "../error/error.ts";
+
+/** The mail of an email's destination and content, without its key and date. */
+type Composition = Omit<Mail, "key" | "date">;
 
 /** Send email messages through a mail transport, keyed by each message's identifier. */
 export function emailProvider(transport: MailTransport): MessageProvider {
@@ -12,13 +18,13 @@ export function emailProvider(transport: MailTransport): MessageProvider {
                 throw new TypeError(`message '${message.id}' is not an email`);
             }
 
-            // send the email, reading a mail failure as a refusal
+            // put a card on the letterhead of its space, and send the email
             try {
+                const { subject, text } = content;
+                const composition: Composition =
+                    "sender" in to ? wrap(to, content) : { to: to.address, subject, text };
                 await transport.send({
-                    to: to.address,
-                    subject: content.subject,
-                    text: content.text,
-                    ...(content.html === undefined ? {} : { html: content.html }),
+                    ...composition,
                     key: message.id,
                     date: message.createdAt,
                 });
@@ -39,6 +45,21 @@ export function emailProvider(transport: MailTransport): MessageProvider {
             return { kind: "sent" };
         },
     };
+}
+
+/** Put a card on the letterhead of its space. */
+function wrap(
+    { address, sender }: Extract<Delivery, { readonly sender: unknown }>,
+    content: EmailContent,
+): Composition {
+    // require a card
+    if (!("html" in content)) {
+        throw MessageError.of("CONTENT_INVALID", "email content is invalid: not a card");
+    }
+    const { title, page, post } = sender;
+    const letterhead = new Letterhead({ title, footer: { kind: "stop", url: new URL(page) } });
+
+    return { ...letterhead.wrap(content), to: address, sender: title, stop: post };
 }
 
 /** Read a mail failure's provider code: the SMTP reply code, or SES's AWS error code. */

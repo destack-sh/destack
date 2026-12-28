@@ -3,8 +3,9 @@ import { type Fetch } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
+import type { ResultOf } from "@destack/object";
 import type { MessageReason, RefusalReason } from "../error/error.ts";
-import type { PushSubscription } from "@destack/account/object";
+import type { PushSubscription, space } from "@destack/account/object";
 import { type Content, type Destination, type Message, Refusal } from "../object/message.ts";
 
 /** The statuses of a recipient that forgot the endpoint, 404 and 410 (RFC 8030 7.3). */
@@ -102,12 +103,21 @@ export const Outcome = Object.assign(outcome, {
     },
 });
 
+/** The space an email to somebody outside it is from: its title and the links that stop it. */
+export type SpaceSender = ResultOf<typeof space, "allowEmail">;
+
 /** Where a provider sends: a message's destination, with its email address or subscription. */
 export type Delivery =
     | Exclude<Destination, { readonly channel: "email" | "push" }>
-    | (Extract<Destination, { readonly channel: "email" }> & {
+    | (Extract<Destination, { readonly user: string; readonly channel: "email" }> & {
           /** The person's address. */
           readonly address: string;
+      })
+    | (Extract<Destination, { readonly object: ObjectReference }> & {
+          /** The address in the object's field. */
+          readonly address: string;
+          /** The space it is from. */
+          readonly sender: SpaceSender;
       })
     | (Extract<Destination, { readonly channel: "push" }> & PushSubscription);
 

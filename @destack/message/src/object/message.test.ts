@@ -6,6 +6,7 @@ import { controlled, defineObject, field } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { PackageVersion } from "@destack/package";
 import { type JsonValue, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { Destination, message } from "./message.ts";
@@ -21,6 +22,14 @@ const DANA = schema.identifier("user").parse("user-019f5530-8000-7000-8000-00000
 
 /** Dana's home. */
 const HOME = Account.home(Account.personal(DANA));
+
+/** A document that keeps the address of its reader. */
+const DOCUMENT: ObjectReference = {
+    ...message.typeReference,
+    type: "document",
+    scope: HOME,
+    id: "document-019f5530-8000-7000-8000-0000000000a5",
+};
 
 /** The messages of the release that stored the address of an email. */
 const earlier = defineObject(
@@ -39,12 +48,13 @@ const earlier = defineObject(
 /** The tables beside the messages. */
 const NEIGHBORS = Object.values(objectPackage.objects).map((each) => each.table);
 
-test("key destinations by channel, person and client", () => {
-    // key one destination per channel, an email by its person and a browser by its client
+test("key destinations by channel, person, object and client", () => {
+    // key one destination per channel, an email by its person or object and a browser by its client
     const browser = { channel: "push" as const, client: PHONE, user: DANA };
     const destinations: readonly Destination[] = [
         { channel: "desktop", client: LAPTOP },
         { channel: "email", user: DANA },
+        { channel: "email", object: DOCUMENT, field: "reader" },
         browser,
         { channel: "webhook" },
     ];
@@ -56,7 +66,13 @@ test("key destinations by channel, person and client", () => {
         Destination.same(browser, { channel: "desktop", client: PHONE }),
         Destination.safeParse({ channel: "email", address: "dana@example.com" }).success,
     ]).toEqual([
-        [`desktop:${LAPTOP}`, `email:${DANA}`, `push:${PHONE}`, "webhook"],
+        [
+            `desktop:${LAPTOP}`,
+            `email:${DANA}`,
+            `email:${ObjectReference.key(DOCUMENT)}`,
+            `push:${PHONE}`,
+            "webhook",
+        ],
         true,
         false,
         false,

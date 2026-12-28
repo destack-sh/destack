@@ -1,9 +1,10 @@
 import { principal } from "@destack/access";
-import { client, user } from "@destack/account/object";
+import { client, space, user } from "@destack/account/object";
 import { eq, Table } from "@destack/db";
 import { defineServer } from "@destack/object/server";
 import { OWNER_EMAIL } from "@destack/machine/test";
-import { schema } from "@destack/schema";
+import { Letterhead } from "@destack/email/letterhead";
+import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { emailProvider } from "../email/index.ts";
@@ -11,6 +12,7 @@ import { MailError } from "@destack/email/error";
 import { message, messageAttempt, task } from "../object/index.ts";
 import messagePackage, { outboundMail } from "../package.ts";
 import { TestMessage } from "../test/index.ts";
+import { document, documentsPackage } from "../test/document.ts";
 import { serveMessages } from "./serve.ts";
 
 /** The text of every email, which only its provider sees. */
@@ -18,6 +20,18 @@ const TEXT = "title is too long";
 
 /** The content of every email. */
 const CONTENT = { channel: "email", subject: "Regressed", text: TEXT } as const;
+
+/** The address of somebody outside the space. */
+const GUEST = "guest@example.test";
+
+/** The content of an email to somebody outside the space. */
+const CARD = {
+    channel: "email",
+    subject: "Hello",
+    text: "Hello",
+    html: "<tr><td>Hello</td></tr>",
+    locale: "en",
+} as const;
 
 /** A compact JWE inside stored JSON, as sealed content is kept. */
 const COMPACT_JWE = /eyJ[\w-]+\.[\w-]*\.[\w-]+\.[\w-]+\.[\w-]+/u;
@@ -58,6 +72,15 @@ async function listLeaks(fixture: TestMessage): Promise<string[]> {
     }
 
     return leaking;
+}
+
+/** A refusal of a document's field that has no email address. */
+function addressRefusal(id: string, field: string) {
+    return [
+        "BAD_REQUEST",
+        "ADDRESS_FIELD_INVALID",
+        `field '${field}' of document '${id}' is invalid: not an email address`,
+    ];
 }
 
 test("settle provider outcomes", async () => {
@@ -168,6 +191,112 @@ test("email the person of the home", async () => {
             { ...mail, to: "owner.new@example.com" },
         ],
     });
+});
+
+test("email an address in an object until it stops the space", async () => {
+    // keep the address of a guest in a document
+    const fixture = await TestMessage.open({ mails: [THROTTLED, "sent"] });
+    const documents = fixture.owner.client(documentsPackage).document;
+    const { id: home } = fixture.space;
+    const plan = await documents.create({ spaceId: home, name: "Plan", reader: GUEST });
+    const to = {
+        channel: "email",
+        object: document.reference(home, plan.id),
+        field: "reader",
+    } as const;
+
+    // send a card on its second try
+    const sent = await fixture.send(to, CARD);
+    await fixture.simulation.idle();
+    await fixture.retry(sent);
+
+    // read the links from the footer and the headers
+    const [first, second] = fixture.mails.sent;
+    const mail = present(first, "the email");
+    const page = present(/\((https:[^)]+)\)$/u.exec(mail.text)?.[1], "the page");
+    const token = new URL(page).searchParams.get("token");
+    const [row] = await fixture.space.database.select().from(space.table);
+    const { title } = present(row, "the home");
+    const letterhead = new Letterhead({ title, footer: { kind: "stop", url: new URL(page) } });
+    expect({ sending: await fixture.sending(sent), second, mail }).toEqual({
+        sending: {
+            status: "sent",
+            reason: "Synced",
+            isErased: true,
+            attempts: ["deferred", "sent"],
+        },
+        second: mail,
+        mail: {
+            ...letterhead.wrap(CARD),
+            to: GUEST,
+            sender: title,
+            stop: `${new URL(page).origin}/oauth/email/stop?token=${token}`,
+            key: sent,
+            date: mail.date,
+        },
+    });
+
+    // stop the emails, then send another
+    const stop = new Request(present(mail.stop, "the link"), { method: "POST" });
+    await fixture.space.universe.universe.fetch(stop);
+    const stopped = await fixture.send(to, CARD);
+    await fixture.simulation.idle();
+    expect([await fixture.sending(stopped), fixture.mails.sent.length]).toEqual([
+        { status: "failed", reason: "ADDRESS_BLOCKED", isErased: true, attempts: ["failed"] },
+        2,
+    ]);
+});
+
+test("refuse emails outside the space that are not a card, or not allowed", async () => {
+    // keep an address in one document, and none in another
+    const fixture = await TestMessage.open();
+    const documents = fixture.owner.client(documentsPackage).document;
+    const { id: home } = fixture.space;
+    const plan = await documents.create({ spaceId: home, name: "Plan", reader: GUEST });
+    const bare = await documents.create({ spaceId: home, name: "Bare" });
+    const at = (id: string) =>
+        ({ channel: "email", object: document.reference(home, id), field: "reader" }) as const;
+
+    // let members send messages without reading documents, and without emailing outside the space
+    const [read, create] = [message.permission("read"), message.permission("create")];
+    const blind = await fixture.member([read, create, message.permission("email")]);
+    const refused = [
+        await refusal(fixture.send(at(plan.id), CONTENT)),
+        await refusal(fixture.send(at(plan.id), { ...CARD, html: "<script>alert(1)</script>" })),
+        await refusal(fixture.send(at(bare.id), CARD)),
+        await refusal(fixture.send({ ...at(plan.id), field: "name" }, CARD)),
+        await refusal(fixture.send(at(plan.id), CARD, fixture.space.person(blind))),
+    ];
+
+    // take the permission to email away, and allow to read the document
+    await fixture.allow(blind, [read, create, document.permission("read")]);
+    const sent = message.generateId(fixture.environment);
+    const limited = fixture.space.person(blind);
+    refused.push(await refusal(fixture.send(at(plan.id), CARD, limited, sent)));
+    await fixture.simulation.idle();
+
+    // refuse each at its first fault, and send nothing
+    const { id: person } = blind;
+    const denied = (allowed: string, verb: string, object: string) => [
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission '${allowed}' is forbidden: user 'universe/${person}' cannot ${verb} ${object}`,
+    ];
+    expect([refused, fixture.mails.sent]).toEqual([
+        [
+            ["BAD_REQUEST", "CONTENT_INVALID", "email content is invalid: not a card"],
+            [
+                "BAD_REQUEST",
+                "MARKUP_INVALID",
+                "email markup is invalid: '<script>' stands in 'card'",
+            ],
+            addressRefusal(bare.id, "reader"),
+            addressRefusal(plan.id, "name"),
+            denied("document.read", "read", `document '${home}/${plan.id}'`),
+            denied("message.email", "email", `message '${home}/${sent}'`),
+        ],
+        [],
+    ]);
 });
 
 test("unsubscribe gone browsers", async () => {

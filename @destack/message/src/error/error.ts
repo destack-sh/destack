@@ -9,6 +9,8 @@ export const MessageError = defineErrorFamily({
         RECIPIENT_GONE_NOT_FOUND: {},
 
         // invalid
+        ADDRESS_FIELD_INVALID: {},
+        CONTENT_INVALID: {},
         HEADER_INVALID: {},
         MESSAGE_INVALID: {},
 
@@ -19,10 +21,12 @@ export const MessageError = defineErrorFamily({
         CLIENT_DENIED: {},
 
         // blocked
+        ADDRESS_BLOCKED: {},
         ENDPOINT_BLOCKED: {},
         MESSAGE_BLOCKED: {},
 
         // exhausted
+        EMAIL_EXHAUSTED: {},
         PROVIDER_EXHAUSTED: {},
 
         // unsupported

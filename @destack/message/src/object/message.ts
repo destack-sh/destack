@@ -3,7 +3,8 @@ import { Expression, type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import * as identity from "@destack/identity";
 import { schema } from "@destack/schema";
-import { EmailContent, EmailDestination } from "../email/message.ts";
+import { ObjectReference } from "@destack/sync";
+import { EmailContent, ObjectDestination, PersonDestination } from "../email/message.ts";
 import { PushContent, PushDestination } from "../push/message.ts";
 import { WebhookContent, WebhookDestination } from "../webhook/message.ts";
 import { RefusalReason } from "../error/error.ts";
@@ -25,22 +26,23 @@ export const DesktopDestination = schema.object({
 });
 
 /** The schema of a destination. */
-const DestinationSchema = schema.discriminatedUnion("channel", [
-    EmailDestination,
+const DestinationSchema = schema.union([
+    PersonDestination,
+    ObjectDestination,
     PushDestination,
     WebhookDestination,
     DesktopDestination,
 ]);
 
-/** Where a message goes: a person's email, a browser, a webhook or a desktop client. */
+/** Where a message goes: a person's or an object's email, a browser, a webhook or a desktop. */
 export const Destination = Object.assign(DestinationSchema, {
-    /** Key a destination by its channel and its person or client. */
+    /** Key a destination by its channel and its person, object or client. */
     key(to: Destination): string {
-        // key a desktop or a browser by its client, and an email by its person
+        // key a desktop or a browser by its client, and an email by its person or object
         if (to.channel === "desktop") {
             return `desktop:${to.client}`;
         } else if (to.channel === "email") {
-            return `email:${to.user}`;
+            return `email:${"user" in to ? to.user : ObjectReference.key(to.object)}`;
         } else if (to.channel === "push") {
             return `push:${to.client}`;
         }
@@ -59,11 +61,7 @@ export const Destination = Object.assign(DestinationSchema, {
 export type Destination = schema.Infer<typeof DestinationSchema>;
 
 /** What a message says: an email's subject and bodies, a push payload, or a webhook event. */
-export const Content = schema.discriminatedUnion("channel", [
-    EmailContent,
-    PushContent,
-    WebhookContent,
-]);
+export const Content = schema.union([EmailContent, PushContent, WebhookContent]);
 /** What a message says on its channel. */
 export type Content = schema.Infer<typeof Content>;
 
@@ -188,7 +186,7 @@ export const message = defineObject(
             },
         },
         access: {
-            permissions: ["read", "create"],
+            permissions: ["read", "create", "email"],
         },
         traits: [
             controlled(),

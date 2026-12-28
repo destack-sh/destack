@@ -75,7 +75,6 @@ function send(
                 channel: "email",
                 subject: "Mentioned",
                 text: "On it",
-                html: "<p>On it</p>",
             },
         },
         store,
@@ -96,7 +95,6 @@ test("read transport refusals as outcomes", async () => {
         to: "ada@example.com",
         subject: "Mentioned",
         text: "On it",
-        html: "<p>On it</p>",
         key: ID,
         date: NOW,
     };

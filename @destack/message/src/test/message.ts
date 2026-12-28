@@ -5,7 +5,7 @@ import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
 import { eq } from "@destack/db";
 import type { Simulation, SimulatedClock } from "@destack/environment/simulation";
-import type { ObjectStore, PackageServer } from "@destack/object/server";
+import type { PackageServer } from "@destack/object/server";
 import type { TestCaller } from "@destack/object/test";
 import { testBuild } from "@destack/object/test";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -36,6 +36,7 @@ import {
     messageAttempt,
     SENT_CONDITION,
 } from "../object/index.ts";
+import type { MessageProvider } from "../provider/index.ts";
 import messagePackage from "../package.ts";
 import messageServer from "../server.ts";
 import { documentsPackage, documentsServer } from "./document.ts";
@@ -277,7 +278,7 @@ export class TestMessage {
     }
 
     /** A store a provider sends through without reading objects, in an environment. */
-    static store(environment: Environment): Pick<ObjectStore, "query" | "environment" | "as"> {
+    static store(environment: Environment): Parameters<MessageProvider["send"]>[1] {
         return {
             query: async () => {
                 throw new TypeError("the test reads no objects");
@@ -307,8 +308,8 @@ export class TestMessage {
         to: Destination,
         content?: Content,
         caller = this.owner,
+        id = message.generateId(this.environment),
     ): Promise<Identifier<"message">> {
-        const id = message.generateId(this.environment);
         await caller.client(messagePackage).message.create({
             ...message.target({ scope: this.space.id, id }),
             to,

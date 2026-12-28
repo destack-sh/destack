@@ -1,27 +1,40 @@
+import { ObjectReference } from "@destack/sync";
+import { MailContent } from "@destack/email/letterhead";
 import { schema } from "@destack/schema";
 
-/** The longest subject line, in characters: RFC 5322 2.1.1's line length. */
-const SUBJECT_LENGTH = 998;
-
-/** The longest text or HTML body, in characters: 64 KiB per message. */
-const BODY_LENGTH = 64 * 1024;
-
 /** The person an email goes to, whose account keeps the address. */
-export const EmailDestination = schema.object({
+export const PersonDestination = schema.object({
     /** The email channel. */
     channel: schema.literal("email"),
     /** The person. */
     user: schema.identifier("user"),
 });
 
-/** An email's subject and bodies. */
-export const EmailContent = schema.object({
+/** The object an email goes to, which keeps the address of somebody outside the space. */
+export const ObjectDestination = schema.object({
     /** The email channel. */
     channel: schema.literal("email"),
-    /** The subject. */
-    subject: schema.string().min(1).max(SUBJECT_LENGTH),
-    /** The plain text body. */
-    text: schema.string().max(BODY_LENGTH),
-    /** The HTML body, absent for plain text only. */
-    html: schema.string().max(BODY_LENGTH).exactOptional(),
+    /** The object. */
+    object: ObjectReference,
+    /** The object's field with the address, read as the email is sent. */
+    field: schema.string().min(1),
 });
+
+/** An email's subject and text. */
+const EmailText = MailContent.pick({ subject: true, text: true })
+    .extend({
+        /** The email channel. */
+        channel: schema.literal("email"),
+    })
+    .strict();
+
+/** An email's subject and bodies, which its space's header and footer go around. */
+const EmailCard = MailContent.extend({
+    /** The email channel. */
+    channel: schema.literal("email"),
+});
+
+/** What an email says: a text to a person, or a card to somebody outside the space. */
+export const EmailContent = schema.union([EmailCard, EmailText]);
+/** What an email says. */
+export type EmailContent = schema.Infer<typeof EmailContent>;

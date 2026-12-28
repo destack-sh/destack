@@ -1,4 +1,4 @@
-import { client, user } from "@destack/account/object";
+import { client, space, user } from "@destack/account/object";
 import { definePackage } from "@destack/object";
 import { defineMail } from "@destack/email/declare";
 import { MessageError } from "./error/error.ts";
@@ -46,7 +46,11 @@ export default definePackage({
             sandbox: { network: { connect: ["*"] } },
             grants: {
                 space: {
-                    universe: [user.permission("contact"), client.permission("unsubscribe")],
+                    universe: [
+                        user.permission("contact"),
+                        client.permission("unsubscribe"),
+                        space.permission("email"),
+                    ],
                 },
             },
         },
