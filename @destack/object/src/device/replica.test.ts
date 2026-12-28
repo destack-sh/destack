@@ -2091,6 +2091,78 @@ test("decide a permission that a declared type adds to a held one", async () => 
     expect(await client.$permits(check).read()).toBe(true);
 });
 
+test("permit what the person has yet to confirm", async () => {
+    // keep keys that are deleted after a confirmation, in a space of alice's
+    const key = defineObject(
+        {
+            name: "key",
+            plural: "keys",
+            title: t`${plural(argument("count"), { one: "key", other: "keys" })}`,
+            scope: space,
+            fields: {},
+            access: {
+                permissions: {
+                    read: through("scope", "read"),
+                    create: through("scope", "read"),
+                    delete: through("scope", "read"),
+                },
+                elevated: { delete: { assurance: 2, maxAge: 60_000 } },
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create(), delete: method.delete() }),
+    );
+    const simulation = testSimulation();
+    const alice = principal.user.reference(
+        Scope.universe.id,
+        Identifier.create("user", simulation.environment("test")),
+    );
+    const keys = definePackage({ ...testIdentity, objects: [key] });
+    await using home = await TestObjectStore.open({
+        packages: [keys],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [alice],
+        simulation,
+    });
+
+    // let one app delete her keys, and another read them alone
+    const { environment, scope } = home;
+    const { id } = await home.as(alice).client(keys).key.create({ spaceId: scope });
+    const access = new TestAccess(home.database, environment);
+    const permits = async (name: string, permissions: readonly ("read" | "delete")[]) => {
+        // ask on the app's page whether it may delete the key
+        const app = principal.client.reference(Scope.universe.id, name);
+        await access.replicateGrant(
+            alice,
+            app,
+            permissions.map((each) => ({ permission: key.permission(each), scope })),
+        );
+        const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+        onTestFinished(() => storage.close());
+        await DeviceReplica.migrate(storage.database, scope, { key });
+        const client = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { key },
+            scope,
+            caller: alice,
+            remote: new TestCaller(home, alice, false, [app]).connect(keys, { scope }),
+        });
+        onTestFinished(() => client.$close());
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$run(signal));
+        onTestFinished(() => tasks.close());
+        const listed = client.key.findMany().subscribe();
+        onTestFinished(() => listed.close());
+        await listed.ready;
+
+        return await client.$check(key, id, "delete").read();
+    };
+
+    expect([await permits("keyring", ["read", "delete"]), await permits("list", ["read"])]).toEqual(
+        [true, false],
+    );
+});
+
 test("declare the types a rollup reads", async () => {
     // open a device
     const simulation = testSimulation();

@@ -72,9 +72,11 @@ import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
 import {
     accessGrant,
+    AccessContext,
     accessTables,
     Caller,
     decisionTables,
+    HIGHEST_ASSURANCE,
     PermissionReference,
 } from "@destack/access";
 import { replicaCaller } from "../replica/caller.ts";
@@ -1845,7 +1847,11 @@ export class DeviceReplica<
         );
     }
 
-    /** Follow whether the caller has a permission on the scope, an object in it or a new one. */
+    /**
+     * Follow whether the caller has a permission on the scope, an object in it or a new one.
+     *
+     * A permission that waits for the person to confirm it counts, as its call asks them.
+     */
     $permits(check: PermissionCheck): Subscription<boolean> {
         // refuse an object another scope decides
         const { packageId, type, scope, id, permission: name } = check;
@@ -1861,9 +1867,10 @@ export class DeviceReplica<
         const permission = PermissionReference.parse({ packageId, type, name });
         const database = this.$database;
         const decide = async (): Promise<boolean> => {
-            // wait for the access rows, then read the caller's authorization
+            // wait for the access rows, then read the caller as once the person confirmed it
             await this.#access();
-            const caller = await this.$store.callerContext(this.$scope, database);
+            const context = await this.$store.callerContext(this.$scope, database);
+            const caller = AccessContext.confirm(context, permission, HIGHEST_ASSURANCE);
             const transaction = Transaction.reading(database);
             const authorization = await this.$store.authorize(transaction, this.$scope, caller);
 
