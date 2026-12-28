@@ -33,6 +33,7 @@ import {
     createDeferred,
     createEffect,
     createMemo,
+    createProjection,
     createSignal,
     onCleanup,
     untrack,
@@ -90,12 +91,14 @@ interface ArrangementChange {
 export class LayoutCatalog {
     /** The type whose layouts it keeps. */
     readonly type: ObjectType;
-    /** The layouts in order, a saved one replacing the declared one of its name, as arranged. */
+    /** The layouts in order, each the same object while its name exists, its fields changing. */
     readonly layouts: Accessor<readonly Layout[]>;
     /** The fields of the type's properties in the space, archived ones too, for saved layouts. */
     readonly properties: Accessor<Readonly<Record<string, Field>>>;
     /** The fields of the active properties, which details show and new filters and groups offer. */
     readonly active: Accessor<Readonly<Record<string, Field>>>;
+    /** The layouts as values: the declared, each saved one in place of its name's, as arranged. */
+    readonly #arranged: Accessor<readonly Layout[]>;
     /** The type's key, which saved layouts and arrangements refer to it by. */
     readonly #key: string;
     /** How the person arranges each layout, by key. */
@@ -175,33 +178,41 @@ export class LayoutCatalog {
         };
 
         // list the layouts as the person sees them
-        this.layouts = createMemo((earlier: readonly Layout[] = []) => {
-            // read the saved layouts over the type's, each replacing the one of its name
-            const listed = Layout.under(type.layouts, this.#saved());
+        this.#arranged = createMemo(
+            () => {
+                // read the saved layouts over the type's, each replacing the one of its name
+                const listed = Layout.under(type.layouts, this.#saved());
 
-            // arrange each as the person did, else as it is
-            const own = this.#arrangements();
-            const arranged = listed.map((each) => {
-                const arrangement = own[this.#keyOf(each.name)];
+                // arrange each as the person did, else as it is
+                const own = this.#arrangements();
+                const arranged = listed.map((each) => {
+                    const arrangement = own[this.#keyOf(each.name)];
 
-                return arrangement === undefined
-                    ? each
-                    : LayoutArrangement.apply(each, arrangement);
-            });
+                    return arrangement === undefined
+                        ? each
+                        : LayoutArrangement.apply(each, arrangement);
+                });
 
-            // draw a layout without its display as the type declares it
-            const offered = new Set(type.displays.map((each) => each.kind));
-            const layouts = arranged.map((each): Layout => {
-                const declared = type.layouts.find(({ name }) => name === each.name) ?? type.layout;
+                // draw a layout without its display as the type declares it
+                const offered = new Set(type.displays.map((each) => each.kind));
 
-                return offered.has(each.display.kind)
-                    ? each
-                    : { ...each, display: declared.display };
-            });
+                return arranged.map((each): Layout => {
+                    const declared =
+                        type.layouts.find(({ name }) => name === each.name) ?? type.layout;
 
-            // keep each layout that stays the same, so its tab stays mounted
-            return Layout.reuse(earlier, layouts);
+                    return offered.has(each.display.kind)
+                        ? each
+                        : { ...each, display: declared.display };
+                });
+            },
+            { equals: (one, other) => canonicalize(one) === canonicalize(other) },
+        );
+
+        // keep one object for each name
+        const layouts = createProjection<readonly Layout[]>(() => this.#arranged(), [], {
+            key: "name",
         });
+        this.layouts = () => layouts;
     }
 
     /** Reference the layout the space saved under a name, absent for a declared one. */
@@ -214,14 +225,14 @@ export class LayoutCatalog {
     /** Find a layout by its name, refusing one the type lacks. */
     layout(name: string): Layout {
         return present(
-            this.layouts().find((each) => each.name === name),
+            this.#arranged().find((each) => each.name === name),
             `layout '${name}'`,
         );
     }
 
     /** Find the layout an address shows: the one it picks, else the first. */
     shown(picked: string | undefined): Layout {
-        const layouts = this.layouts();
+        const layouts = this.#arranged();
         const found = layouts.find((each) => each.name === picked);
 
         return present(found ?? layouts[0], `a layout of '${this.type.name}'`);

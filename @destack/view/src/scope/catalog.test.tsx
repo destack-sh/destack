@@ -34,7 +34,7 @@ import {
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import type { ObjectReplica } from "@destack/object/client";
 import { testIdentity, TestObjectStore, worldTelemetry } from "@destack/object/test";
-import { Digest, schema } from "@destack/schema";
+import { canonicalize, Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore } from "@destack/setting/test";
 import { arrangements } from "../setting/arrangement.ts";
@@ -895,4 +895,77 @@ test("share an arranged layout before its home answers", async () => {
 
     // let the home answer both
     answered.resolve();
+});
+
+/** Show the layouts as components, counting each one made, and arrange the first in steps. */
+function Marks(properties: { readonly onMake: () => void }): JSX.Element {
+    const catalog = new LayoutCatalog(card);
+    const Mark = (each: { readonly layout: Layout }): JSX.Element => {
+        properties.onMake();
+
+        return <b>{canonicalize(each.layout)}</b>;
+    };
+    const arrange = (change: Partial<Layout>) =>
+        void catalog.arrange({ ...catalog.layout("open"), ...change });
+
+    return (
+        <>
+            <For each={catalog.layouts()}>{(each) => <Mark layout={each} />}</For>
+            <output>{canonicalize(catalog.layout("open"))}</output>
+            <button
+                type="button"
+                name="group"
+                onClick={() =>
+                    arrange({
+                        display: { kind: "board" },
+                        groupBy: [{ field: "state", by: "value" }],
+                        fields: ["title", "state"],
+                    })
+                }
+            />
+            <button
+                type="button"
+                name="sort"
+                onClick={() => arrange({ orderBy: { title: "desc" }, fields: ["state"] })}
+            />
+            <button type="button" name="reset" onClick={() => void catalog.reset("open")} />
+        </>
+    );
+}
+
+test("change a layout in its component, without changing the declared one", async () => {
+    // show the declared layout
+    const environment = testWorld().simulation.environment("view");
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID);
+    let made = 0;
+    const element = await renderSpace(() => <Marks onMake={() => (made += 1)} />, space);
+    const read = () => [...element.querySelectorAll("b, output")].map((each) => each.textContent);
+    const click = (name: string) =>
+        element.querySelector<HTMLButtonElement>(`button[name="${name}"]`)?.click();
+    const shows = (change: Partial<Layout>) => {
+        const text = canonicalize({ ...OPEN, ...change });
+
+        return expect.poll(read).toEqual([text, text]);
+    };
+    const declared = canonicalize(OPEN);
+    await shows({});
+    const mark = element.querySelector("b");
+
+    // arrange it twice, then drop the arrangement
+    const grouped = {
+        display: { kind: "board" },
+        groupBy: [{ field: "state", by: "value" }],
+    } as const;
+    click("group");
+    await shows({ ...grouped, fields: ["title", "state"] });
+    click("sort");
+    await shows({ ...grouped, fields: ["state"], orderBy: { title: "desc" } });
+    click("reset");
+    await shows({});
+
+    expect({
+        made,
+        isSame: element.querySelector("b") === mark,
+        declared: canonicalize(OPEN),
+    }).toEqual({ made: 1, isSame: true, declared });
 });
