@@ -7,6 +7,7 @@ export const SyncError = defineErrorFamily({
         SCOPE_NOT_FOUND: {},
 
         // invalid
+        MESSAGE_INVALID: {},
         PARAMETERS_INVALID: {},
         SCOPE_INVALID: {},
 

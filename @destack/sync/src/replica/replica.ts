@@ -1299,8 +1299,11 @@ export class Replica {
                     const isOpen = !signal.aborted && !silent.signal.aborted;
                     const isCancelled = isOpen && Failure.condition(failure) === "CANCELLED";
 
-                    // wait out a follower its issuer no longer authenticates, as an operator may restore it
-                    if (SyncError.is(error, "FOLLOWER_UNAUTHENTICATED")) {
+                    // wait out a refusal that ends without this follower
+                    if (
+                        SyncError.is(error, "FOLLOWER_UNAUTHENTICATED") ||
+                        SyncError.is(error, "MESSAGE_INVALID")
+                    ) {
                         end = { kind: "refused", failure };
                     }
                     // resume from the replica's position once the source dropped, stopped or is unavailable

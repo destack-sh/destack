@@ -1593,24 +1593,24 @@ test("back off lapsed credentials", async () => {
     ]).toEqual([[1000, 2000], ["n1"]]);
 });
 
-test("wait out refused followers", async () => {
+test.for([
+    ["FOLLOWER_UNAUTHENTICATED", "authentication required: missing standing key"],
+    ["MESSAGE_INVALID", "message is invalid: 1048577 bytes are too long"],
+] as const)("wait out a refusal: %s", async ([reason, message]) => {
     const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const controller = new AbortController();
     const position = { log: LOG, epoch: "01996ab0-0000-7000-8000-000000000001", sequence: 1 };
 
-    // refuse the follower twice, as an operator disables it, then answer a snapshot and stop
+    // refuse the follower twice, then answer a snapshot and stop
     const requests: number[] = [];
     const following = notes.follow(
         local,
         async function* () {
             requests.push(simulation.clock.now());
             if (requests.length <= 2) {
-                throw SyncError.of(
-                    "FOLLOWER_UNAUTHENTICATED",
-                    "authentication required: missing standing key",
-                );
+                throw SyncError.of(reason, message);
             }
             yield { reset: true, complete: true, changes: [noteInsert("n1")], position };
             await simulation.clock.sleep(5000);
@@ -1637,7 +1637,7 @@ test("wait out refused followers", async () => {
         ["n1"],
         [
             ["destack.replica.followed", "notes", undefined],
-            ["destack.replica.refused", "notes", "FOLLOWER_UNAUTHENTICATED"],
+            ["destack.replica.refused", "notes", reason],
             ["destack.replica.synced", "notes", undefined],
             ["destack.replica.restored", "notes", undefined],
             ["destack.replica.unfollowed", "notes", undefined],
