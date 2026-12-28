@@ -194,6 +194,7 @@ export const notice = defineObject(
         }),
         act: method.mutation({
             title: t.context("action")`Act`,
+            isHidden: true,
             success: t`Answer to ${argument("objects")} sent`,
             failure: t`Could not answer ${argument("objects")}`,
             permission: "read",

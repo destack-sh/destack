@@ -72,9 +72,10 @@ export const document = defineObject(
             permission: "write",
             fields: ["title", "reviewer", "state"],
         }),
-        approve: method.mutation({ title: t`Approve`, permission: "write" }),
+        approve: method.mutation({ title: t`Approve`, isHidden: true, permission: "write" }),
         answer: method.mutation({
             title: t`Answer`,
+            isHidden: true,
             permission: "read",
             input: schema.object({ text: schema.string().min(1) }),
         }),
