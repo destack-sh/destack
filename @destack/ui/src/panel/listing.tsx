@@ -215,24 +215,24 @@ function PanelMenuLayoutRows(): JSX.Element {
 
     return (
         <PanelMenu>
-            <For each={catalog.layouts()} keyed={(each) => each.name}>
+            <For each={catalog.layouts()}>
                 {(each) => (
                     <PanelMenuItem>
                         <PanelMenuButton
-                            active={isActive(each().name)}
+                            active={isActive(each.name)}
                             data-drag-face
                             {...link({
                                 route,
                                 parameters: {},
                                 query: {
-                                    layout: isFirst(each().name) ? undefined : each().name,
+                                    layout: isFirst(each.name) ? undefined : each.name,
                                     phase: undefined,
                                 },
                             })}
                         >
-                            <Icon icon={each().icon ?? "layers"} />
-                            {locale().render(each().title)}
-                            <Show when={isFirst(each().name)}>
+                            <Icon icon={each.icon ?? "layers"} />
+                            {locale().render(each.title)}
+                            <Show when={isFirst(each.name)}>
                                 <PanelMenuEnd
                                     presences={[]}
                                     badge={badge()}
@@ -240,7 +240,7 @@ function PanelMenuLayoutRows(): JSX.Element {
                                 />
                             </Show>
                         </PanelMenuButton>
-                        <Show when={isFirst(each().name) ? creation : undefined}>
+                        <Show when={isFirst(each.name) ? creation : undefined}>
                             {(action) => <PanelMenuAction action={action()} icon="plus" />}
                         </Show>
                     </PanelMenuItem>
