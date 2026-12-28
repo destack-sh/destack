@@ -1,4 +1,5 @@
 import type { ObjectRow, ObjectType } from "@destack/object";
+import { canonicalize } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -86,7 +87,7 @@ export function ObjectItem(properties: ObjectItemProperties): JSX.Element {
                             <ObjectChipTitle />
                         </ItemLink>
                     </ItemTitle>
-                    <ObjectItemFields
+                    <FoundItemFields
                         reference={properties.reference}
                         without={properties.without}
                     />
@@ -116,8 +117,8 @@ function ObjectItemMedia(properties: Pick<ObjectItemProperties, "reference">): J
     );
 }
 
-/** Render the first fields of an object's card that tell something. */
-function ObjectItemFields(
+/** Render the first fields of an object's card, once the object is read. */
+function FoundItemFields(
     properties: Pick<ObjectItemProperties, "reference" | "without">,
 ): JSX.Element {
     const found = useObject(() => properties.reference);
@@ -125,26 +126,67 @@ function ObjectItemFields(
     return (
         <Show when={found()} keyed>
             {(object) => (
-                <For
-                    each={object.type.card
-                        .filter((name) => isTelling(object.type, object.row, name))
-                        .filter((name) => !isOf(object.row[name], properties.without))
-                        .slice(0, FIELDS)}
-                >
-                    {(name) => (
-                        <span {...style.attrs(text.sm, styles.field)}>
-                            <ObjectFieldValue
-                                object={object.type}
-                                row={object.row}
-                                name={name}
-                                properties={{}}
-                                time="timestamp"
-                            />
-                        </span>
-                    )}
-                </For>
+                <ObjectItemFields
+                    object={object.type}
+                    row={object.row}
+                    without={properties.without}
+                />
             )}
         </Show>
+    );
+}
+
+/** The properties of the fields beside an object's title. */
+export interface ObjectItemFieldsProperties {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The object. */
+    readonly row: ObjectRow;
+    /** The principal they leave out, none by default. */
+    readonly without?: ObjectReference | undefined;
+    /** The object it is in, whose references they leave out, none by default. */
+    readonly parent?: ObjectRow | undefined;
+}
+
+/** Render the first fields of an object's card that tell something. */
+export function ObjectItemFields(properties: ObjectItemFieldsProperties): JSX.Element {
+    const names = () => {
+        const { object, row, without, parent } = properties;
+
+        return object.card
+            .filter((name) => isTelling(object, row, name))
+            .filter((name) => !isOf(row[name], without) && !isShared(object, row, parent, name))
+            .slice(0, FIELDS);
+    };
+
+    return (
+        <For each={names()}>
+            {(name) => (
+                <span {...style.attrs(text.sm, styles.field)}>
+                    <ObjectFieldValue
+                        object={properties.object}
+                        row={properties.row}
+                        name={name}
+                        properties={{}}
+                        time="timestamp"
+                    />
+                </span>
+            )}
+        </For>
+    );
+}
+
+/** Report whether an object shares its parent's owner or a reference such as its project. */
+function isShared(
+    type: ObjectType,
+    row: ObjectRow,
+    parent: ObjectRow | undefined,
+    name: string,
+): boolean {
+    return (
+        parent !== undefined &&
+        (type.fields[name]?.target !== undefined || name === type.ownerField) &&
+        canonicalize(row[name] ?? null) === canonicalize(parent[name] ?? null)
     );
 }
 

@@ -22,7 +22,7 @@ import { contentMarker } from "../card/marker.stylex.ts";
 const styles = style.create({
     // stack the heading right over the content, as its height leaves the room under its title
     section: {
-        display: "flex",
+        display: { default: "flex", ":empty": "none" },
         flexDirection: "column",
         minWidth: 0,
     },

@@ -20,7 +20,6 @@ import { icon, size, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createMemo,
-    createUniqueId,
     For,
     type JSX,
     LOADING_DELAY,
@@ -50,12 +49,7 @@ import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { FrameHeader } from "../frame/index.ts";
 import { HeaderIcon, HeaderTitle } from "../header/index.ts";
-import {
-    contentOr,
-    type ElementProperties,
-    mergeProperties,
-    renderElement,
-} from "../render/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import {
     ObjectCustomProperties,
     ObjectFieldLabel,
@@ -67,7 +61,6 @@ import {
     ObjectPropertyLines,
 } from "../object-properties/index.ts";
 import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
-import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import {
@@ -366,7 +359,6 @@ export function InspectorSections(properties: {
     return (
         <>
             <InspectorProperties objects={properties.objects} />
-            <InspectorChildren objects={properties.objects} />
             <InspectorLinks objects={properties.objects} />
             <InspectorActivity objects={properties.objects} />
         </>
@@ -507,104 +499,6 @@ function InspectorPropertiesValues(properties: {
                 )}
             </Show>
         </ObjectProperties>
-    );
-}
-
-/** Render the objects inside one object of a tree type, none without any. */
-export function InspectorChildren(properties: {
-    readonly objects: readonly ObjectReference[];
-}): JSX.Element {
-    // find the one object, of a tree type
-    const found = useObjects(() => properties.objects);
-    const one = () => {
-        const [first] = found();
-
-        return found().length === 1 && first?.type.tree !== undefined ? first : undefined;
-    };
-
-    return (
-        <InspectorSection object={one()}>
-            {(object) => <InspectorChildrenOf object={object()} />}
-        </InspectorSection>
-    );
-}
-
-/** Render the objects whose parent is an object, under their type's plural title. */
-function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX.Element {
-    // read the objects under the object, in their type's order
-    const locale = useLocale();
-    const client = useClient({ object: untrack(() => properties.object.type) });
-    const id = createMemo(() => properties.object.row.id);
-    const type = untrack(() => properties.object.type);
-    const children = useQuery(() =>
-        client.object.findMany({
-            where: { parent: { id: id() } },
-            ...(properties.object.type.order === undefined
-                ? {}
-                : { orderBy: properties.object.type.order }),
-        }),
-    );
-
-    // move a dragged object after its new sibling by the type's move
-    const actions = useActions();
-    const move = type.movement();
-    const sorting = createUniqueId();
-    let element: HTMLElement | undefined;
-    const reorder = (moved: SortableMove) => {
-        const action = present(move, `the move of '${type.name}'`);
-        const scope = properties.object.row.scope;
-        actions.start(action, element ?? null, {
-            ...action.on([type.reference(scope, moved.id)]),
-            parent: type.reference(scope, id()),
-            ...action.pick({ after: moved.previous ?? null }),
-        });
-    };
-
-    return (
-        <Show when={children().length > 0}>
-            <ObjectProperties>
-                <ObjectPropertiesTitle>
-                    {locale().capitalize(
-                        locale().render(properties.object.type.declared.title, { count: 2 }),
-                    )}
-                </ObjectPropertiesTitle>
-                <Sortable onMove={reorder}>
-                    <SortableContainer
-                        id={sorting}
-                        accepts={[sorting]}
-                        render={(attributes) => (
-                            <LinkList
-                                {...mergeProperties(attributes, {
-                                    ref: (each: HTMLElement) => (element = each),
-                                })}
-                            />
-                        )}
-                    >
-                        <For each={children()}>
-                            {(child) => {
-                                const reference = ObjectReference.parse({
-                                    ...type.typeReference,
-                                    scope: child["scope"],
-                                    id: child["id"],
-                                });
-
-                                return (
-                                    <SortableItem
-                                        id={reference.id}
-                                        type={sorting}
-                                        disabled={move === undefined}
-                                        activator="item"
-                                        sensors={["pointer"]}
-                                    >
-                                        <InspectorItem reference={reference} />
-                                    </SortableItem>
-                                );
-                            }}
-                        </For>
-                    </SortableContainer>
-                </Sortable>
-            </ObjectProperties>
-        </Show>
     );
 }
 

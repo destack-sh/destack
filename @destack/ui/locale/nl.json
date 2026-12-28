@@ -1314,7 +1314,10 @@
         "1javoaig95d9": {
             "source": "start",
             "context": "label",
-            "locations": ["src/inspector/list.browser.scenario.tsx"],
+            "locations": [
+                "src/inspector/list.browser.scenario.tsx",
+                "src/object-children/object-children.browser.scenario.tsx"
+            ],
             "translation": "begin"
         },
         "1jdd2ua60awpo": {
@@ -2205,6 +2208,7 @@
             "context": "option",
             "locations": [
                 "src/inspector/list.browser.scenario.tsx",
+                "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-filter/object-filter.scenario.tsx"
             ],
             "translation": "Open"
@@ -2234,7 +2238,8 @@
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
-                "src/marker/marker.tsx"
+                "src/marker/marker.tsx",
+                "src/object-children/object-children.browser.scenario.tsx"
             ],
             "translation": "status"
         },
@@ -3330,6 +3335,12 @@
             "locations": ["src/card/card.tsx"],
             "translation": "Hoeveel ruimte de kaart rond de inhoud laat."
         },
+        "2anry08nkf9rz": {
+            "source": "Canceled",
+            "context": "option",
+            "locations": ["src/object-children/object-children.browser.scenario.tsx"],
+            "translation": "Geannuleerd"
+        },
         "2anyv3o9jg7pf": {
             "source": "Lock ratio",
             "context": "label",
@@ -3934,6 +3945,7 @@
                 "src/inspector/list.browser.scenario.tsx",
                 "src/inspector/panel.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
+                "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
@@ -6168,6 +6180,7 @@
                 "src/activity/activity.browser.scenario.tsx",
                 "src/facet/facet.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
+                "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-filter/object-filter.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
@@ -6283,6 +6296,7 @@
             "locations": [
                 "src/inspector/list.browser.scenario.tsx",
                 "src/inspector/panel.browser.scenario.tsx",
+                "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx"
             ],
             "translation": ".input {$count :number} .match $count one {{klus}} * {{klussen}}"
@@ -6841,6 +6855,16 @@
             "locations": ["src/object-share/object-share.tsx", "src/permission/permission.tsx"],
             "translation": "Kan bekijken"
         },
+        "3kkk1iuwyumgy": {
+            "source": [".input {$count :number}", ".match $count", "one {{step}}", "* {{steps}}"],
+            "locations": ["src/object-children/object-children.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{stap}}",
+                "* {{stappen}}"
+            ]
+        },
         "3klla6qjgelwf": {
             "source": "Stop",
             "context": "label",
@@ -7076,7 +7100,7 @@
         "3o8jlabf3ak3u": {
             "source": "Add {$type}",
             "context": "action",
-            "locations": ["src/connection/dialog.tsx"],
+            "locations": ["src/connection/dialog.tsx", "src/object-children/object-children.tsx"],
             "translation": "{$type} toevoegen"
         },
         "3oan3vezamxzs": {
@@ -8132,6 +8156,12 @@
             "locations": ["src/reaction/reaction.tsx"],
             "translation": "Reacties"
         },
+        "9dkh8roink94": {
+            "source": "New chore",
+            "context": "action",
+            "locations": ["src/object-children/object-children.browser.scenario.tsx"],
+            "translation": "Nieuwe taak"
+        },
         "9ercsuf83cbx": {
             "source": "Text settings",
             "context": "label",
@@ -9100,6 +9130,7 @@
             "locations": [
                 "src/inspector/list.browser.scenario.tsx",
                 "src/inspector/panel.browser.scenario.tsx",
+                "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx"
             ],
             "translation": "Klussen"

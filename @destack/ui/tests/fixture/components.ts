@@ -25,6 +25,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "favicon",
     "frame",
     "object-activity",
+    "object-children",
     "object-chip",
     "object-embed",
     "object-item",
