@@ -4708,7 +4708,7 @@ export class ObjectStore {
         const ending = AbortSignal.any([signal, ended.signal]);
         while (!ending.aborted) {
             // wait for a reload
-            await waitAborted(AbortSignal.any([ending, this.#reloading.signal]));
+            await waitAborted(ending, this.#reloading.signal);
             if (ending.aborted) {
                 break;
             }

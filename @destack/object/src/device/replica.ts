@@ -2125,7 +2125,7 @@ export class DeviceReplica<
                 .orderBy(asc(otlpExport.id))
                 .limit(1);
             if (next === undefined) {
-                await waitAborted(AbortSignal.any([signal, exported]));
+                await waitAborted(signal, exported);
             }
             // send it decompressed, then forget it once taken, or once its origin refuses it for good
             else {
