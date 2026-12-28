@@ -3,19 +3,16 @@ import { type ObjectType, preview, revision } from "@destack/object";
 import * as style from "@destack/style";
 import type { JSX } from "@solidjs/web";
 import { useEnvironment, useMount, useTelemetry } from "../page/context.ts";
+import { PreviewCaptureContext } from "../page/preview.ts";
 import { useDisplay, useTheme } from "../page/theme.ts";
 import { createPrefersDark } from "../primitives/media.ts";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { debounce } from "../primitives/scheduled.ts";
 import { useClient, useQuery } from "../scope/query.ts";
-import { createContext } from "../solid/context.ts";
 import { Show } from "../solid/flow.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
 import { Preview, type PreviewScheme } from "./preview.ts";
-
-/** Whether what renders is captured as a preview, which loads all of it at once. */
-export const PreviewCaptureContext = createContext(false);
 
 /** The parts of a picture that still load. */
 const BUSY = "[aria-busy=true]";

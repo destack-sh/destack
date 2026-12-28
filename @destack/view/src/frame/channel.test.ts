@@ -45,6 +45,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "action.follow": ignore,
             "action.unfollow": ignore,
             "action.set": ignore,
+            "action.preview": ignore,
             "action.run": () => null,
             "focus.leave": ignore,
             "keys.forward": ignore,
@@ -85,6 +86,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "action.follow": ignore,
             "action.unfollow": ignore,
             "action.set": ignore,
+            "action.preview": ignore,
             "action.run": ({ action }) => {
                 run(action);
 

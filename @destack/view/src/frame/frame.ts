@@ -330,6 +330,13 @@ export class Frame {
 
                 return null;
             },
+            "action.preview": ({
+                action,
+                input,
+            }: {
+                readonly action: DeclarationReference;
+                readonly input: JsonObject | null;
+            }) => this.#shell.page?.setPreview(action, input),
             "keys.forward": ({ text }: { readonly text: string }) => this.#shell.type(text),
             "keys.escape": () => {
                 // press it on the app's element, as if the focus were there
@@ -756,6 +763,13 @@ export class Frame {
     /** Report whether the app's page runs an action now, following it while the caller lives. */
     isEnabled(action: DeclarationReference): boolean {
         return this.#running.isEnabled(action);
+    }
+
+    /** Preview an action's input on the app's page, null to stop. */
+    previewAction(action: DeclarationReference, input: JsonObject | null): void {
+        this.#channel.promise
+            .then((channel) => channel.notify("action.preview", { action, input }))
+            .catch(reportError);
     }
 
     /** Show the app the setting values the shell previews, once it opens a channel. */

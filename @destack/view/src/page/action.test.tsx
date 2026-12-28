@@ -44,6 +44,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { schema, type JsonObject, JsonValue, present, TimeZone } from "@destack/schema";
 import {
     type ActionHandler,
+    type ActionPage,
     ActionHost,
     type ActionQuestion,
     ActionRegistry,
@@ -1966,6 +1967,57 @@ test("change an object before its title is read", async () => {
     await actions.run(card.setter("title"), null, { id, title: "Apricots" });
 
     expect(await state()).toEqual([["Apricots open", "Bread open"], ["Cheese open"]]);
+});
+
+test("preview the last value of a setter", async () => {
+    // relay to a page around the panel
+    const { actions, cards } = await openPage();
+    const page = {
+        isEnabled: () => false,
+        run: vi.fn(),
+        setPreview: vi.fn<ActionPage["setPreview"]>(),
+    };
+    const relaying = new AbortController();
+    onTestFinished(() => relaying.abort());
+    actions.relay(page, relaying.signal);
+
+    // preview two titles in turn
+    const card1 = present(cards[0], "the first card");
+    const setter = card.setter("title");
+    const rows = [{ id: card1.id, title: "Apples" }];
+    const read = () => {
+        flush();
+
+        return actions.previews.over(card, rows);
+    };
+    const stopFirst = actions.preview(setter, null, { id: card1, title: "Avocados" });
+    const stop = actions.preview(setter, null, { id: card1, title: "Apricots" });
+    stopFirst?.();
+    const shown = read();
+    stop?.();
+
+    expect({ shown, left: read(), page: page.setPreview.mock.calls }).toEqual({
+        shown: [{ id: card1.id, title: "Apricots" }],
+        left: rows,
+        page: [
+            [setter.reference, { id: card1, title: "Avocados" }],
+            [setter.reference, { id: card1, title: "Apricots" }],
+            [setter.reference, null],
+        ],
+    });
+});
+
+test("preview nothing for an action the page lacks", async () => {
+    // preview a setter, then one of another page
+    const { actions, cards } = await openPage();
+    const card1 = present(cards[0], "the first card");
+    const { reference } = card.setter("title");
+    const rows = [{ id: card1.id, title: "Apples" }];
+    actions.setPreview(reference, { id: card1, title: "Apricots" });
+    actions.setPreview({ ...reference, name: "card.setColor" }, { id: card1, color: "red" });
+    flush();
+
+    expect(actions.previews.over(card, rows) === rows).toBe(true);
 });
 
 test("tell a refusal before the title is read", async () => {

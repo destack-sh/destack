@@ -17,7 +17,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 55, oldest: 55 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 56, oldest: 56 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -372,6 +372,14 @@ export const FRAME_METHODS = {
             input: schema.jsonObject(),
         }),
         result: schema.null(),
+    }),
+    /** Preview an action's input on the page, null to stop. */
+    "action.preview": FrameMethod.define({
+        from: "both",
+        parameters: schema.object({
+            action: DeclarationReference,
+            input: schema.jsonObject().nullable(),
+        }),
     }),
     /** Follow whether the other side runs an action. */
     "action.follow": FrameMethod.define({

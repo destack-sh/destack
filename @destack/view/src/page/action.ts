@@ -6,6 +6,7 @@ import { OAuthError } from "@destack/account/authentication";
 import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
+import { ObjectPreview } from "./preview.ts";
 import { type ActionRun, PageUndo } from "./undo.ts";
 import { undo, redo, reload } from "../declare/action.ts";
 import { isServer } from "@solidjs/web";
@@ -535,6 +536,8 @@ export interface ActionPage {
     readonly isEnabled: (action: DeclarationReference) => boolean;
     /** Run an action with an input on the page. */
     readonly run: (action: DeclarationReference, input: JsonObject) => void;
+    /** Preview an action's input on the page, null to stop. */
+    readonly setPreview: (action: DeclarationReference, input: JsonObject | null) => void;
 }
 
 /** What a person answers a question with. */
@@ -685,6 +688,12 @@ export class ActionRegistry {
         | undefined;
     /** The page around a panel, undefined on a page itself. */
     #around: ActionPage | undefined;
+    /** Stop the preview of a panel's action, undefined without one. */
+    #stopPreview: (() => void) | undefined;
+    /** The values previewed on the page around a panel, undefined without any. */
+    #sent: JsonObject | undefined;
+    /** The previewed field values. */
+    readonly previews = new ObjectPreview();
     /** The person's keyboard, Control's until keys are listened to, so a server's render agrees. */
     readonly keyboard: Accessor<Keyboard>;
     /** Replace the person's keyboard. */
@@ -3016,9 +3025,67 @@ export class ActionRegistry {
         element: Element | null,
         given: Partial<ValuesOf<Inputs>>,
     ): (() => void) | undefined {
+        // leave a handled action to its handler
         const key = DeclarationReference.key(action.reference);
+        const handling = this.#handling(key, element);
+        const { call } = action;
+        if (handling !== undefined || call?.target === undefined) {
+            return handling?.handler.preview?.(given, element);
+        }
 
-        return this.#handling(key, element)?.handler.preview?.(given, element);
+        // read the targets of a call that writes fields
+        const { target, object } = call;
+        const { values } = this.#resolve(action, element, JsonValue.object(given));
+        const found = values[target];
+        const references = schema.array(ObjectReference).safeParse([found ?? []].flat());
+        if (!references.success || references.data.length === 0) {
+            return undefined;
+        }
+
+        // show the values here and on the page around a panel
+        const ids = references.data.map(({ id }) => id);
+        const stop = this.previews.show(object, ids, values);
+        const page = this.#around;
+        page?.setPreview(action.reference, values);
+        this.#sent = values;
+
+        return () => {
+            // keep a later preview on the page
+            stop();
+            if (this.#sent === values) {
+                page?.setPreview(action.reference, null);
+                this.#sent = undefined;
+            }
+        };
+    }
+
+    /** Replace the preview a panel asked for by an action's input, null to stop. */
+    setPreview(action: DeclarationReference, input: JsonObject | null): void {
+        // stop the last preview
+        this.#stopPreview?.();
+        this.#stopPreview = undefined;
+
+        // show the new one, nothing for an action the page lacks, such as of a custom property
+        const found = this.find(action);
+        if (found !== undefined && input !== null) {
+            this.#stopPreview = this.preview(found, null, input);
+        }
+    }
+
+    /** Run an action with its values previewed meanwhile. */
+    async apply<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        given: Partial<ValuesOf<Inputs>>,
+    ): Promise<void> {
+        const stop = this.preview(action, element, given);
+        try {
+            await this.run(action, element, given);
+        } catch (error: unknown) {
+            this.fail(ActionRegistry.change(action, JsonValue.object(given), null), error);
+        } finally {
+            stop?.();
+        }
     }
 
     /** Run an action as a person does from a control, showing them where it fails. */

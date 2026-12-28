@@ -150,6 +150,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "action.follow": ({ action }) => void asked.push(action.name),
             "action.unfollow": ignore,
             "action.set": ignore,
+            "action.preview": ignore,
             "action.run": (run) => {
                 ran.push(run);
 

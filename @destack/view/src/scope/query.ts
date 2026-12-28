@@ -28,6 +28,7 @@ import {
 import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import type { ActionChange } from "../page/action.ts";
+import { PreviewCaptureContext } from "../page/preview.ts";
 import {
     ActionRegistryContext,
     useEnvironment,
@@ -198,6 +199,15 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         }
     };
 
+    // lay the previews over each read
+    const actions = useContext(ActionRegistryContext);
+    const isCaptured = useContext(PreviewCaptureContext);
+    const rows = createMemo(() => {
+        const stored = read();
+
+        return isCaptured ? stored : actions.previews.over(built().query.object, stored);
+    });
+
     // shape each read on its own side, as only plain reads cross to the page, throwing a refusal
     const value = createMemo(() => {
         const refused = refusal();
@@ -205,7 +215,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             throw refused.failure;
         }
 
-        return built().query.shape(read());
+        return built().query.shape(rows());
     });
 
     // wait for the follow of the query as built now, a one-time read wherever it runs

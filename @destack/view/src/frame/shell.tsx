@@ -243,6 +243,7 @@ export class Shell {
 
                 return null;
             },
+            "action.preview": ({ action, input }) => actions.setPreview(action, input),
             "focus.enter": ({ edge }) => this.#enter(edge),
             "focus.type": ({ text }) => this.#type(text),
             // ignore what the shell sends a menu that closed meanwhile
@@ -306,7 +307,11 @@ export class Shell {
         // run and prompt on the page from a panel
         if (host.panel !== null) {
             const isEnabled = (action: DeclarationReference) => followed.isEnabled(action);
-            actions.relay({ isEnabled, run: (action, input) => this.run(action, input) }, signal);
+            const run = (action: DeclarationReference, input: JsonObject) =>
+                this.run(action, input);
+            const setPreview = (action: DeclarationReference, input: JsonObject | null) =>
+                this.#channel.notify("action.preview", { action, input });
+            actions.relay({ isEnabled, run, setPreview }, signal);
             const stop = actions.prompt(async (question) => {
                 const answer = await this.#channel.request("action.prompt", {
                     action: question.action.reference,

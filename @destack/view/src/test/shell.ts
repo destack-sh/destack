@@ -55,6 +55,7 @@ export async function frameShell(path: string) {
             "action.follow": ignore,
             "action.unfollow": ignore,
             "action.set": ignore,
+            "action.preview": ignore,
             "action.run": () => null,
             "focus.leave": ignore,
             "keys.forward": ignore,

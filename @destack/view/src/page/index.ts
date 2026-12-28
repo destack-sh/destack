@@ -27,6 +27,7 @@ export {
 } from "./menu.ts";
 export { type ActionPlace, type ActionState, useAction, useReadable } from "./state.ts";
 export { useNow } from "./now.ts";
+export { ObjectPreview, PreviewCaptureContext } from "./preview.ts";
 export { Boundary, type BoundaryProperties } from "./boundary.ts";
 export { useConnect, useOrigin, usePackage } from "./view.ts";
 export { LocaleContext, useLocale } from "./locale.ts";

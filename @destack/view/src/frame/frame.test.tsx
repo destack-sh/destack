@@ -205,6 +205,7 @@ function connect(
     const badges: Readonly<Record<string, FrameBadge>>[] = [];
     const running: Record<string, boolean>[] = [];
     const asked: string[] = [];
+    const previewed: { action: DeclarationReference; input: JsonObject | null }[] = [];
     const called = {
         keys,
         lifecycles,
@@ -219,6 +220,7 @@ function connect(
         badges,
         running,
         asked,
+        previewed,
     };
     const channel = new FrameChannel<"frame">(
         port1,
@@ -232,6 +234,7 @@ function connect(
             "action.unfollow": ({ action }) => void called.asked.push(`unfollow ${action.name}`),
             "action.set": ({ action, isEnabled }) =>
                 void called.running.push({ [action.name]: isEnabled }),
+            "action.preview": (shown) => void called.previewed.push(shown),
             "action.run": () => null,
             "focus.enter": ({ edge }) => void called.entered.push(edge),
             "focus.type": ({ text }) => void called.typed.push(text),
@@ -388,6 +391,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 badges: [{}],
                 running: [],
                 asked: [],
+                previewed: [],
             },
         });
 });
@@ -414,6 +418,7 @@ test("follow the page's actions from a panel", async () => {
     const page = {
         isEnabled: ({ name }: DeclarationReference) => name === enabled(),
         run: vi.fn(),
+        setPreview: vi.fn(),
     };
     const { element, closing } = frameApp(page);
     const [go, stop] = ["go", "stop"].map((name) => ({
@@ -494,6 +499,7 @@ test("refuse an action of the shell to another app", async () => {
     const page = {
         isEnabled: ({ name }: DeclarationReference) => name === "own",
         run: vi.fn<ActionPage["run"]>(),
+        setPreview: vi.fn(),
     };
     const { element, frame, shell, closing } = frameApp(page);
     frame.forward([{ ...PALETTE, action: present(bound, "bound"), input: { step: 1 } }]);
@@ -531,6 +537,30 @@ test("refuse an action of the shell to another app", async () => {
             { action: bound, input: { step: 1 } },
             { action: palette.reference, input: {} },
         ],
+    });
+});
+
+test("send action previews both ways", async () => {
+    // preview from the panel and from the shell
+    const page = {
+        isEnabled: () => false,
+        run: vi.fn(),
+        setPreview: vi.fn<ActionPage["setPreview"]>(),
+    };
+    const { element, frame, closing } = frameApp(page);
+    const { channel, called } = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    const action = DeclarationReference.of(cursor);
+    channel.notify("action.preview", { action, input: { step: 2 } });
+    channel.notify("action.preview", { action, input: null });
+    frame.previewAction(action, { step: 3 });
+    await vi.waitFor(() => expect(called.previewed).toHaveLength(1));
+
+    expect({ page: page.setPreview.mock.calls, app: called.previewed }).toEqual({
+        page: [
+            [action, { step: 2 }],
+            [action, null],
+        ],
+        app: [{ action, input: { step: 3 } }],
     });
 });
 
@@ -868,6 +898,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
             badges: [{}],
             running: [],
             asked: [],
+            previewed: [],
         });
 });
 

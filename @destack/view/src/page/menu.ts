@@ -244,12 +244,13 @@ export class PageMenu implements MenuSource {
 
     /** Run an entry where the menu is, with its input's value where it asks for one. */
     run(entry: MenuEntry, value: JsonValue | undefined): void {
-        // stop its preview
-        this.preview(entry, undefined);
-
         // run the action's latest state, which the page may still load the choices of
         const action = latest(() => this.#action(entry));
-        this.#actions.start(action, this.#element(), this.#values(entry, value));
+        const run = this.#actions.apply(action, this.#element(), this.#values(entry, value));
+        run.catch(reportError);
+
+        // stop the preview of the choice
+        this.preview(entry, undefined);
     }
 
     /** Show what an entry would do with a value where the menu is, or stop at undefined. */
