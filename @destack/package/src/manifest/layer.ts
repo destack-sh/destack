@@ -1,4 +1,10 @@
-import type { Environment, FileSystem, Telemetry } from "@destack/environment";
+import {
+    type Environment,
+    type FileLock,
+    type FileSystem,
+    FileSystemError,
+    type Telemetry,
+} from "@destack/environment";
 import { PackageFile } from "../file/index.ts";
 import { PackageError } from "../error/index.ts";
 import { BuildHost } from "./host.ts";
@@ -305,6 +311,35 @@ export class BuildLayer {
             this.digest,
             this.fileCache.fork(),
         );
+    }
+
+    /** Lock a layer in a directory while a process serves it, absent for a layer that is gone. */
+    static async lock(directory: string, files: FileSystem): Promise<FileLock | undefined> {
+        // lock the directory a link leads to
+        const real = await files.realPath(directory).catch(FileSystemError.absent);
+        const lock =
+            real === undefined
+                ? undefined
+                : await files
+                      .lock(BuildLayer.lockFile(real), "shared")
+                      .catch(FileSystemError.absent);
+        if (real === undefined || lock === undefined) {
+            return undefined;
+        }
+
+        // release a layer removed meanwhile
+        if (!(await files.exists(files.join(real, LAYER_INDEX)))) {
+            await lock.close();
+
+            return undefined;
+        }
+
+        return lock;
+    }
+
+    /** Name the file beside a layer's directory that its processes lock shared. */
+    static lockFile(directory: string): string {
+        return `${directory}.lock`;
     }
 
     /** Make a layer without builds. */
