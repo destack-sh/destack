@@ -3,6 +3,7 @@ import { locateWorkspace } from "@destack/package/bun";
 import { type Digest, nth, present } from "@destack/schema";
 import type { Toolchain } from "@destack/package/toolchain";
 import { Once } from "@destack/environment";
+import { BuildError } from "../error/index.ts";
 import { Compiler } from "./compiler.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 import { CompilerFingerprint } from "../cache/fingerprint.ts";
@@ -42,6 +43,8 @@ interface Waiter {
     readonly directory: string;
     /** Hand the waiter its compiler. */
     readonly take: (warm: Warm) => void;
+    /** Refuse the waiter. */
+    readonly refuse: (error: Error) => void;
 }
 
 /** Warm compilers building into one store, each leased to one package at a time. */
@@ -64,6 +67,8 @@ export class CompilerPool implements AsyncDisposable {
     #uses = 0;
     /** The leases waiting for a compiler, first come first served. */
     readonly #waiting: Waiter[] = [];
+    /** Whether the pool closed and refuses leases. */
+    #isClosed = false;
     /** The scheduled work running now, such as npm conversions. */
     #scheduled = 0;
     /** The scheduled work waiting for a free core, first come first served. */
@@ -195,6 +200,7 @@ export class CompilerPool implements AsyncDisposable {
         const { files } = this.store.environment;
         const resolved = await files.realPath(resolve(directory));
         const workspace = await files.realPath(await locateWorkspace(resolved, files));
+        this.#requireOpen();
         const cap = this.#limit();
         const limit = Math.min(count, cap);
         const existing = this.#warm.filter((each) => each.workspace === workspace).length;
@@ -256,8 +262,9 @@ export class CompilerPool implements AsyncDisposable {
             "destack.compiler.wait_time",
             {},
             () =>
-                new Promise<Warm>((take) => {
-                    this.#waiting.push({ workspace, directory: resolved, take });
+                new Promise<Warm>((take, refuse) => {
+                    this.#requireOpen();
+                    this.#waiting.push({ workspace, directory: resolved, take, refuse });
                     this.#serve();
                 }),
         );
@@ -281,6 +288,13 @@ export class CompilerPool implements AsyncDisposable {
             leased.resolve();
             this.#serve();
             this.#admit();
+        }
+    }
+
+    /** Refuse a closed pool. */
+    #requireOpen(): void {
+        if (this.#isClosed) {
+            throw BuildError.of("INVARIANT_BROKEN", "compiler pool is closed");
         }
     }
 
@@ -392,8 +406,14 @@ export class CompilerPool implements AsyncDisposable {
         );
     }
 
-    /** Close every warm compiler, then throw the failures of compilers closed in the background. */
+    /** Refuse the waiting leases, close every compiler and throw the failures. */
     async [Symbol.asyncDispose](): Promise<void> {
+        // refuse the waiting leases
+        this.#isClosed = true;
+        for (const waiter of this.#waiting.splice(0)) {
+            waiter.refuse(BuildError.of("INVARIANT_BROKEN", "compiler pool is closed"));
+        }
+
         // close the idle compilers, then wait for the running leases and every close they or idle timers started
         await this.#close(this.#warm);
         await Promise.all(this.#leased);
