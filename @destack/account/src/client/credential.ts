@@ -1,9 +1,10 @@
 import type { StepUp } from "@destack/access";
 import type { Fetch } from "@destack/object";
 import { PackageId } from "@destack/package";
-import { copyRequest, type Environment } from "@destack/environment";
+import { copyRequest, Deadline, type Environment } from "@destack/environment";
+import { Jwt } from "@destack/identity";
 import { TokenCache } from "@destack/access/token";
-import { canonicalize } from "@destack/schema";
+import { canonicalize, present } from "@destack/schema";
 import { TOKEN_PATH } from "../authentication/path.ts";
 import { OAuthError, SECOND_MILLISECONDS, TokenResponse } from "../authentication/token.ts";
 import { SyncError } from "@destack/sync";
@@ -88,18 +89,25 @@ export class IssuerCredential implements Credential {
         audience: PackageId,
         binding: Pick<TokenBinding, "partition" | "lifetime">,
     ): Promise<string> {
-        // post the assertion for the package's resource
+        // sign an assertion for the package's resource
         const endpoint = `${this.issuer}${TOKEN_PATH}`;
+        const assertion = await this.signer.assert(endpoint);
         const body = new URLSearchParams({
             grant_type: JWT_BEARER,
-            assertion: await this.signer.assert(endpoint),
+            assertion,
             resource: PackageId.resource(audience),
             ...(binding.partition === undefined ? {} : { partition: binding.partition }),
             ...(binding.lifetime === undefined
                 ? {}
                 : { expiration_seconds: String(binding.lifetime / SECOND_MILLISECONDS) }),
         });
-        const response = await this.#fetch(new Request(endpoint, { method: "POST", body }));
+
+        // wait until the assertion expires, as a busy issuer answers it too late to grant it
+        const { clock } = this.#environment;
+        const expiresAt = present(Jwt.claims(assertion).exp, "the assertion's expiry");
+        const left = Math.max(0, expiresAt * SECOND_MILLISECONDS - clock.now());
+        const { signal } = Deadline.after(left, clock);
+        const response = await this.#fetch(new Request(endpoint, { method: "POST", body, signal }));
 
         // refuse as the endpoint refused, a key it no longer authenticates ending the follower
         if (!response.ok) {
