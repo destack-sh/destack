@@ -288,6 +288,7 @@ export const machine = defineObject(
         /** Read the relay the machine opens its tunnel at: its account region's. */
         tunnel: method.query({
             title: t.context("action")`Tunnel`,
+            isHidden: true,
             permission: "relay",
             output: schema.object({
                 /** The relay's origin. */
@@ -308,6 +309,7 @@ export const machine = defineObject(
         }),
         drain: method.mutation({
             title: t.context("action")`Drain`,
+            isHidden: true,
             success: t`${argument("objects")} drained`,
             failure: t`Could not drain ${argument("objects")}`,
             permission: "operate",

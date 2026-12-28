@@ -53,6 +53,7 @@ export const identity = defineObject(
         /** Read the keys that verify what the identity signs, as a JSON Web Key Set. */
         keys: method.query({
             title: t.context("action")`List keys`,
+            isHidden: true,
             permission: "read",
             output: KeySet,
         }),

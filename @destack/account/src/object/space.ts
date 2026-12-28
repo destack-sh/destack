@@ -271,6 +271,7 @@ export const space = defineObject(
         /** Locate the space's placement and its machine's URL. */
         locate: method.query({
             title: t.context("action")`Locate`,
+            isHidden: true,
             permission: "locate",
             output: schema.lazy(() => PlacementEndpoint),
         }),

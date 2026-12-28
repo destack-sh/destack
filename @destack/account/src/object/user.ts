@@ -116,11 +116,13 @@ export const user = defineObject(
 
         suggestHandle: method.query({
             title: t.context("action")`Suggest handle`,
+            isHidden: true,
             permission: "read",
             output: schema.object({ handle: AccountHandle }),
         }),
         invitations: method.query({
             title: t.context("action")`List invitations`,
+            isHidden: true,
             permission: "open",
             output: schema.object({
                 /** The pending invitations to the user or the user's verified email. */
@@ -142,12 +144,14 @@ export const user = defineObject(
         /** Read where the person receives notifications beyond an inbox, and in which language. */
         recipient: method.query({
             title: t.context("action")`Read recipient`,
+            isHidden: true,
             permission: "contact",
             output: Recipient,
         }),
         /** Read how the person is in a space, null where they are not, or only as anyone may be. */
         membership: method.query({
             title: t.context("action")`Read membership`,
+            isHidden: true,
             permission: "contact",
             input: schema.object({
                 /** The space. */
@@ -158,6 +162,7 @@ export const user = defineObject(
         }),
         checkHandle: method.query({
             title: t.context("action")`Check handle`,
+            isHidden: true,
             permission: "read",
             input: schema.object({
                 /** The handle as the user typed it. */

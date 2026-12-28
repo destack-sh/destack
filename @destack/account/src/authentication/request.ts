@@ -10,10 +10,12 @@ import {
     WILDCARD,
     PRESENT,
 } from "@destack/access";
+import { CatalogIconName } from "@destack/icon";
 import { Message } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { canonicalize, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
+import { Hue } from "@destack/style";
 import {
     ApprovalReview,
     grant,
@@ -93,6 +95,10 @@ const consentRequest = schema.object({
     packageId: PackageId,
     /** The installed package's title, as launchers show it, absent for a package without one. */
     title: Message.exactOptional(),
+    /** The icon of the installed package, absent for one of its own. */
+    icon: CatalogIconName.exactOptional(),
+    /** The color of the installed package, absent for a space that asks for itself. */
+    color: Hue.exactOptional(),
     /** The address of the installation's space. */
     space: schema.string().min(1),
     /** The permissions it asks for, none for a view that lends nothing. */

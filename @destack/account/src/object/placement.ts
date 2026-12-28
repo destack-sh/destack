@@ -365,6 +365,7 @@ export const placement = defineObject(
         /** Read the account paying for the placed space's use, as the machine serving it. */
         payer: method.query({
             title: t.context("action")`Read payer`,
+            isHidden: true,
             permission: "serve",
             output: schema.identifier("account"),
         }),
