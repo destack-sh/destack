@@ -3741,11 +3741,15 @@ export class SpacePartition {
                 Version.compare(right.version, left.version),
             )[0];
             if (newest !== undefined && newest.yankedAt === null) {
+                const previous = (await store.contains(newest.image))
+                    ? await store.get((await store.image(newest.image)).root)
+                    : undefined;
                 const asNewest = await BuildImage.atVersion(
                     read,
                     root,
                     Version.parse(newest.version),
                     this.machine.environment.crypto,
+                    previous?.destack,
                 );
                 if (asNewest === newest.image) {
                     return [];
