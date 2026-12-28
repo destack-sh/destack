@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
 import type { Action } from "@destack/object";
+import { isSameList } from "@destack/schema";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
@@ -209,7 +210,9 @@ export function ActionBarActions(): JSX.Element {
 
     // pick the main ones
     const source = new PageMenu(actions, element, listed);
-    const main = createMemo(() => mainActions(source.entries(), listed()));
+    const main = createMemo(() => mainActions(source.entries(), listed()), {
+        equals: isSameList,
+    });
 
     return (
         <span
