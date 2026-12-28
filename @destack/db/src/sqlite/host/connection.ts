@@ -4,15 +4,11 @@ import { Database } from "bun:sqlite";
 import { Clock } from "@destack/environment";
 import { present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
-import type * as declaration from "../declare/database.ts";
-import type { Table } from "../table/table.ts";
-import {
-    SqliteDatabase,
-    type SqliteConnectOptions,
-    type SqliteImageOptions,
-} from "../sqlite/database.ts";
+import type * as declaration from "../../declare/database.ts";
+import type { Table } from "../../table/table.ts";
+import { SqliteDatabase, type SqliteConnectOptions, type SqliteImageOptions } from "../database.ts";
 import { BunClient } from "./client.ts";
-import type { Model } from "../query/model.ts";
+import type { Model } from "../../query/model.ts";
 
 /** The wait for another process's write lock in milliseconds, far above a write's few. */
 const BUSY_TIMEOUT_MILLISECONDS = 5000;

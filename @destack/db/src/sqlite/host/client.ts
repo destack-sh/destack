@@ -1,10 +1,10 @@
 import { basename } from "node:path";
 import { Clock, type Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
-import type { DatabaseEnvironment } from "../database/connection.ts";
+import type { DatabaseEnvironment } from "../../database/connection.ts";
 /// <reference types="bun" />
 import { Database, type SQLQueryBindings, type Statement } from "bun:sqlite";
-import type { DriverValue } from "../table/column.ts";
+import type { DriverValue } from "../../table/column.ts";
 import {
     SQLITE_LIMITS,
     SqliteStatementCache,
@@ -15,8 +15,8 @@ import {
     type SqliteLocking,
     type SqliteQueryClient,
     type SqliteTurn,
-} from "../sqlite/client.ts";
-import { SqliteScript } from "../sqlite/script.ts";
+} from "../client.ts";
+import { SqliteScript } from "../script.ts";
 import { present, Uuid } from "@destack/schema";
 
 /**

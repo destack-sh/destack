@@ -9,15 +9,13 @@
         "./database": "./src/database.ts",
         "./error": "./src/error/index.ts",
         "./postgres": "./src/postgres/index.ts",
-        "./bun": "./src/bun/index.ts",
+        "./sqlite/host": "./src/sqlite/host/index.ts",
         "./test": "./src/test/index.ts",
         "./channel/socket": "./src/channel/socket.ts",
         "./sqlite": "./src/sqlite/index.ts",
         "./browser": "./src/browser/index.ts",
         "./wasm": "./src/browser/wasm.ts",
         "./channel": "./src/channel/broadcast.ts",
-        "./cloudflare": "./src/cloudflare/index.ts",
-        "./cloudflare/durable": "./src/cloudflare/durable.ts",
         "./inspect": "./src/inspect/index.ts",
         "./scenario": "./src/scenario/index.ts"
     },
@@ -44,8 +42,6 @@
     "devDependencies": {
         "@destack/locale": "workspace:*",
         "@destack/test": "workspace:*",
-        "@types/bun": "1.5.0",
-        "miniflare": "4.20260730.0",
-        "rolldown": "1.3.4"
+        "@types/bun": "1.5.0"
     }
 }

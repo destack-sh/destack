@@ -1,12 +1,12 @@
 import { TEST_START, testSimulation } from "@destack/test/world";
 import { join } from "node:path";
 import { expect, onTestFinished, testOn } from "@destack/test";
-import { text } from "../table/column.ts";
-import { defineTable, TABLE } from "../table/table.ts";
-import { asc, sql } from "../sql/index.ts";
-import { DatabaseConnection } from "../database/connection.ts";
+import { text } from "../../table/column.ts";
+import { defineTable, TABLE } from "../../table/table.ts";
+import { asc, sql } from "../../sql/index.ts";
+import { DatabaseConnection } from "../../database/connection.ts";
 import { connectBunSqlite } from "./connection.ts";
-import { TEST_SCOPE } from "../test/database.ts";
+import { TEST_SCOPE } from "../../test/database.ts";
 
 /** Test against SQLite alone, as the file tests its own connector or host. */
 const onSqlite = testOn("sqlite");

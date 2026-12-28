@@ -4,12 +4,12 @@ import { ResourceId } from "@destack/resource";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, onTestFinished, testOn } from "@destack/test";
 import { present, schema } from "@destack/schema";
-import { defineDatabase } from "../declare/database.ts";
-import type { DatabaseConnection } from "../database/connection.ts";
-import { defineTable, sql, TABLE, text } from "../index.ts";
+import { defineDatabase } from "../../declare/database.ts";
+import type { DatabaseConnection } from "../../database/connection.ts";
+import { defineTable, sql, TABLE, text } from "../../index.ts";
 import { bunSqliteConnector } from "./sqlite.ts";
-import { databaseProvider } from "../provider/index.ts";
-import { BunSqliteDatabaseHost } from "./host.ts";
+import { databaseProvider } from "../../provider/index.ts";
+import { SqliteDatabaseHost } from "./host.ts";
 import { testHost } from "@destack/test/host";
 
 /** Test against SQLite alone, as the file tests its own connector or host. */
@@ -45,7 +45,7 @@ onSqlite(
         // provide databases below a scratch directory
         const directory = await HOST.files.makeTemporaryDirectory("destack-sqlite-");
         onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
-        const host = new BunSqliteDatabaseHost(pathToFileURL(`${directory}/`), HOST);
+        const host = new SqliteDatabaseHost(pathToFileURL(`${directory}/`), HOST);
         onTestFinished(() => host[Symbol.asyncDispose]());
         const provider = databaseProvider(host, "database");
         const record = {
@@ -92,7 +92,7 @@ onSqlite(
         // provision and apply the notes on a database file
         const directory = await HOST.files.makeTemporaryDirectory("destack-sqlite-");
         onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
-        const host = new BunSqliteDatabaseHost(pathToFileURL(`${directory}/`), HOST);
+        const host = new SqliteDatabaseHost(pathToFileURL(`${directory}/`), HOST);
         onTestFinished(() => host[Symbol.asyncDispose]());
         const provider = databaseProvider(host, "database");
         const empty = {
@@ -137,7 +137,7 @@ onSqlite(
         // provision a database below a scratch directory and apply its tables
         const directory = await HOST.files.makeTemporaryDirectory("destack-sqlite-");
         onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
-        const host = new BunSqliteDatabaseHost(pathToFileURL(`${directory}/`), HOST);
+        const host = new SqliteDatabaseHost(pathToFileURL(`${directory}/`), HOST);
         onTestFinished(() => host[Symbol.asyncDispose]());
         const record = {
             id: ResourceId.parse("resource-01996ab0-0000-7000-8000-000000000003"),
@@ -185,7 +185,7 @@ onSqlite(
         const after = join(await HOST.files.makeTemporaryDirectory("destack-sqlite-"), "moved");
         onTestFinished(() => HOST.files.remove(before, { recursive: true }));
         onTestFinished(() => HOST.files.remove(after, { recursive: true }));
-        const host = new BunSqliteDatabaseHost(pathToFileURL(`${before}/`), HOST);
+        const host = new SqliteDatabaseHost(pathToFileURL(`${before}/`), HOST);
         onTestFinished(() => host[Symbol.asyncDispose]());
         const empty = {
             id: ResourceId.parse("resource-01996ab0-0000-7000-8000-000000000004"),
@@ -204,7 +204,7 @@ onSqlite(
 
         // move the files, then open the same reference through a host below the new root and as a workload
         await HOST.files.copy(before, after);
-        const moved = new BunSqliteDatabaseHost(pathToFileURL(`${after}/`), HOST);
+        const moved = new SqliteDatabaseHost(pathToFileURL(`${after}/`), HOST);
         onTestFinished(() => moved[Symbol.asyncDispose]());
         const opened = await moved.open(record, desired);
         const binding = {

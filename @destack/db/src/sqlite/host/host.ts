@@ -5,16 +5,16 @@ import type { Digest } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { ResourceRecord, type Snapshotter } from "@destack/resource";
 import { openBunSqlite } from "./sqlite.ts";
-import type { DatabaseKind, DatabaseSchema } from "../declare/database.ts";
-import type { DatabaseCluster } from "../provider/provider.ts";
-import { DatabaseHandle } from "../database/handle.ts";
-import type { DatabasePlan } from "../migration/plan.ts";
-import { Table } from "../table/table.ts";
-import type { DatabaseState, TableState } from "../migration/state.ts";
-import type { DatabaseConnection } from "../database/connection.ts";
+import type { DatabaseKind, DatabaseSchema } from "../../declare/database.ts";
+import type { DatabaseCluster } from "../../provider/provider.ts";
+import { DatabaseHandle } from "../../database/handle.ts";
+import type { DatabasePlan } from "../../migration/plan.ts";
+import { Table } from "../../table/table.ts";
+import type { DatabaseState, TableState } from "../../migration/state.ts";
+import type { DatabaseConnection } from "../../database/connection.ts";
 
 /** Store databases as SQLite files below a directory, one folder per space. */
-export class BunSqliteDatabaseHost implements DatabaseCluster {
+export class SqliteDatabaseHost implements DatabaseCluster {
     /** The provider code of SQLite files. */
     readonly provider: string = "sqlite";
     /** The directory URL with a folder per space. */
@@ -107,7 +107,10 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     }
 
     /** Connect to a database's file at its resolved reference, with a schema or some tables. */
-    connect(reference: string, tables: DatabaseSchema | readonly Table[]) {
+    connect(
+        reference: string,
+        tables: DatabaseSchema | readonly Table[],
+    ): Promise<DatabaseConnection & AsyncDisposable & { readonly close: () => Promise<void> }> {
         return openBunSqlite(
             { reference: this.resolve(reference) },
             tables,
@@ -181,11 +184,7 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     ): Promise<DatabasePlan> {
         const database = await this.#connection(ResourceRecord.reference(record));
 
-        return await DatabaseHandle.plan(
-            database,
-            BunSqliteDatabaseHost.#states(desired),
-            record.id,
-        );
+        return await DatabaseHandle.plan(database, SqliteDatabaseHost.#states(desired), record.id);
     }
 
     /** Apply a plan, refusing a stale plan. */
@@ -207,7 +206,7 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
 
         return DatabaseHandle.open(
             database,
-            BunSqliteDatabaseHost.#states(desired),
+            SqliteDatabaseHost.#states(desired),
             record.id,
             record.scope,
         );

@@ -11,7 +11,7 @@ import {
     type LogDialect,
 } from "../log/schema.ts";
 
-/** The most arguments of a SQLite function call before 3.48, as Bun and Durable Objects build. */
+/** The most arguments of a SQLite function call (SQLITE_MAX_FUNCTION_ARG in Bun's SQLite build). */
 const FUNCTION_ARGUMENT_LIMIT = 127;
 
 /** The most key and value pairs of one JSON function call. */

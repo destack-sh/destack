@@ -3,28 +3,15 @@
     "id": "package-01a0c80b-614f-73f4-a451-d79e4b96b4d1",
     "role": "builtin",
     "language": "typescript",
-    "entrypoints": [
-        "src/cloudflare/durable.ts",
-        "src/cloudflare/test/scenario.ts",
-        "src/postgres/test/worker.ts",
-        "src/test/write.ts"
-    ],
-    "runtimes": ["browser", "bun", "workerd"],
+    "entrypoints": ["src/postgres/test/worker.ts", "src/test/write.ts"],
+    "runtimes": ["browser", "bun"],
     "exports": {
         "./postgres": {
-            "runtimes": ["bun", "workerd"],
-            "internal": true
-        },
-        "./bun": {
             "runtimes": ["bun"],
             "internal": true
         },
-        "./cloudflare": {
-            "runtimes": ["bun", "workerd"],
-            "internal": true
-        },
-        "./cloudflare/durable": {
-            "runtimes": ["workerd"],
+        "./sqlite/host": {
+            "runtimes": ["bun"],
             "internal": true
         },
         "./browser": {
@@ -35,7 +22,7 @@
             "internal": true
         },
         "./inspect": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./channel/socket": {

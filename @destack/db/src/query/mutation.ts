@@ -492,7 +492,7 @@ export class MutationQuery<
                 : sql`, ${leased} = CASE WHEN ${leased} < ${until} AND (${sql.join(restored, sql` OR `)})
                     THEN ${until} ELSE ${leased} END`;
 
-        // retire them, a membership test per column, as Durable Object SQLite joins five compound terms at most
+        // retire the blobs referenced by each updated or deleted column
         return sql`UPDATE ${blobTable} SET ${sql.identifier("is_retired")} = ${true}, ${sql.identifier("collect_at")} = ${0}${leasing}
             WHERE ${sql.join(retiring, sql` OR `)}`;
     }

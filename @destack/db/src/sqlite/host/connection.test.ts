@@ -2,15 +2,15 @@ import { join } from "node:path";
 import { expect, onTestFinished, testOn } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
-import { channelHub } from "../channel/channel.ts";
-import { socketChannel } from "../channel/socket.ts";
-import { changeTables, first, note, revision } from "../log/test/fixture.ts";
-import { eq } from "../sql/index.ts";
+import { channelHub } from "../../channel/channel.ts";
+import { socketChannel } from "../../channel/socket.ts";
+import { changeTables, first, note, revision } from "../../log/test/fixture.ts";
+import { eq } from "../../sql/index.ts";
 import { present } from "@destack/schema";
 import { setting } from "./test/setting.ts";
 import { connectBunSqlite } from "./connection.ts";
 import { BunClient } from "./client.ts";
-import { SqliteDatabase } from "../sqlite/database.ts";
+import { SqliteDatabase } from "../database.ts";
 import { Database } from "bun:sqlite";
 import { testHost } from "@destack/test/host";
 
@@ -43,7 +43,7 @@ onSqlite(
             AbortSignal.timeout(5000),
         );
         const script = `
-        import { socketChannel } from ${JSON.stringify(join(import.meta.dirname, "../channel/socket.ts"))};
+        import { socketChannel } from ${JSON.stringify(join(import.meta.dirname, "../../channel/socket.ts"))};
         import { connectBunSqlite } from ${JSON.stringify(join(import.meta.dirname, "connection.ts"))};
         import { setting } from ${JSON.stringify(join(import.meta.dirname, "test/setting.ts"))};
         import { BunEnvironment } from "@destack/environment/bun";

@@ -1052,22 +1052,9 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     /** List the blobs the partition's rows or leases reference, each once. */
     async list(): Promise<Digest[]> {
         const selects = this.#referenced(this.environment.clock.now());
-        const rows = await BlobStore.#readAll(this.database, selects);
+        const rows = await this.database.all(sql.join(selects, sql` UNION `));
 
-        return [...new Set(rows.map((row) => DigestRow.parse(row).digest))];
-    }
-
-    /** Read the rows of selects in turn, as Durable Object SQLite joins five selects at most. */
-    static async #readAll(
-        database: Pick<DatabaseConnection, "all">,
-        selects: readonly SQL[],
-    ): Promise<Record<string, unknown>[]> {
-        const rows: Record<string, unknown>[] = [];
-        for (const select of selects) {
-            rows.push(...(await database.all(select)));
-        }
-
-        return rows;
+        return rows.map((row) => DigestRow.parse(row).digest);
     }
 
     /** List the blob columns doing one thing on delete, each with its table. */

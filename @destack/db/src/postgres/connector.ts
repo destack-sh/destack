@@ -10,7 +10,7 @@ import type { PostgresDatabase } from "./database.ts";
 export class PostgresConnector implements DatabaseConnector {
     /** The provider code of PostgreSQL databases. */
     readonly code = "postgresql";
-    /** The URL of the cluster database, such as a Hyperdrive connection string. */
+    /** The URL of the cluster database. */
     readonly cluster: URL;
 
     /** Open schemas of the cluster database a PostgreSQL URL selects. */

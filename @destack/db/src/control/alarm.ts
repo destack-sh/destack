@@ -3,7 +3,7 @@ import { schema } from "@destack/schema";
 /** The prefix of each party's wake-up in an alarm clock's storage. */
 const WAKEUP_PREFIX = "wakeup:";
 
-/** A durable wake-up the host sets for a loop, such as a Durable Object's alarm. */
+/** A durable wake-up the host sets for a control loop. */
 export interface Alarm {
     /** Wake the instance at a time, in UTC epoch milliseconds, replacing the earlier wake-up. */
     readonly setAlarm: (at: number) => Promise<void>;
@@ -11,7 +11,7 @@ export interface Alarm {
     readonly deleteAlarm: () => Promise<void>;
 }
 
-/** Where an alarm clock keeps its parties' wake-ups: a Durable Object's storage, or memory. */
+/** Where an alarm clock keeps its parties' wake-ups: a durable store, or memory. */
 export interface AlarmStorage {
     /** Store a party's wake-up. */
     readonly put: (key: string, value: number) => Promise<void>;

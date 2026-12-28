@@ -3,7 +3,7 @@ import { testHost } from "@destack/test/host";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { present } from "@destack/schema";
-import { socketChannel } from "../channel/socket.ts";
+import { socketChannel } from "../../channel/socket.ts";
 import { bunSqliteChannels, openBunSqlite } from "./sqlite.ts";
 import { setting } from "./test/setting.ts";
 

@@ -11,7 +11,7 @@ import type { DatabaseConnection } from "../database/connection.ts";
 import { Change } from "./change.ts";
 import { LogPosition } from "./position.ts";
 import { changeTables, first, lease, note, reading, revision } from "./test/fixture.ts";
-import { setting } from "../bun/test/setting.ts";
+import { setting } from "../sqlite/host/test/setting.ts";
 import { testSimulation } from "@destack/test/world";
 import { TEST_SCOPE } from "../test/database.ts";
 

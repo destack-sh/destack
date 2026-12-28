@@ -1,5 +1,5 @@
-import { defineTable } from "../../table/table.ts";
-import { text } from "../../table/column.ts";
+import { defineTable } from "../../../table/table.ts";
+import { text } from "../../../table/column.ts";
 
 /** A logged setting without a scope column, which the channel test and its child process write. */
 export const setting = defineTable(

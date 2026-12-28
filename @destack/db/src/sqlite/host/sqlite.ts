@@ -2,14 +2,14 @@ import type { Environment } from "@destack/environment";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ResourceBinding, ResourceRecord } from "@destack/resource";
-import type { DatabaseConnector, DatabaseSchema } from "../declare/database.ts";
-import type { Model } from "../query/model.ts";
-import { DatabaseError } from "../error/error.ts";
-import type { Table } from "../table/table.ts";
-import { socketChannel } from "../channel/socket.ts";
-import { LOG_TOPIC } from "../log/schema.ts";
+import type { DatabaseConnector, DatabaseSchema } from "../../declare/database.ts";
+import type { Model } from "../../query/model.ts";
+import { DatabaseError } from "../../error/error.ts";
+import type { Table } from "../../table/table.ts";
+import { socketChannel } from "../../channel/socket.ts";
+import { LOG_TOPIC } from "../../log/schema.ts";
 import { connectBunSqlite } from "./connection.ts";
-import type { SqliteDatabase } from "../sqlite/database.ts";
+import type { SqliteDatabase } from "../database.ts";
 import type { BunClient } from "./client.ts";
 
 /** Open SQLite database files inside a workload, refusing one lacking its declaration's tables. */

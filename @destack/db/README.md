@@ -16,7 +16,7 @@ For example, this is how you declare a logged table, migrate a SQLite file, writ
 
 ```ts
 import { Bucket, defineDatabase, defineTable, Filter, identifier, text } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { BunEnvironment } from "@destack/environment/bun";
 import { Identifier } from "@destack/schema";
 
@@ -191,7 +191,7 @@ export const ordered = (database: DatabaseConnection, customer: string, productI
 
 A package declares its tables in `defineDatabase`, and a program opens the database with `connectBunSqlite` or `connectPostgres`.
 
-```ts excerpt src/bun/connection.ts
+```ts excerpt src/sqlite/host/connection.ts
 /** Open a SQLite database file or `:memory:`, in its span. */
 export function connectBunSqlite<
     Models extends Readonly<Record<string, Model>> = Readonly<Record<string, Model>>,
@@ -584,11 +584,11 @@ declare const Lease: {
 ### Connect
 
 The same database connects to a SQLite file in Bun or to a schema of PostgreSQL.
-Browsers and Durable Objects connect through their own entry points.
+Browsers connect through their own entry point.
 
 ```ts
 import { defineDatabase, defineTable, text } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { connectPostgres } from "@destack/db/postgres";
 import { BunEnvironment } from "@destack/environment/bun";
 
@@ -781,7 +781,7 @@ A rollup measures a relation's rows at query time: a count, sum, average, minimu
 
 ```ts
 import { defineDatabase, defineRelations, defineTable, Expression, text } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { BunEnvironment } from "@destack/environment/bun";
 
 // define projects and their tasks, each project relating its tasks

@@ -28,7 +28,7 @@ test("share one earliest host alarm", async () => {
 });
 
 test("wake due parties and rearm", async () => {
-    // keep the wake-ups in a storage that outlives the clock, as a Durable Object's does
+    // keep the wake-ups in a durable storage that outlives the clock
     const stored = new Map<string, unknown>();
     const alarms: (number | null)[] = [];
     const clock = new AlarmClock(

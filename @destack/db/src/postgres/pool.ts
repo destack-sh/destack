@@ -8,7 +8,7 @@ import { DatabaseError, errorCode } from "../error/error.ts";
 /** The histogram and span total of the time spent waiting for a connection, after OpenTelemetry. */
 const WAIT = "db.client.connection.wait_time";
 
-/** The connections of one pool: five, within the six a Worker opens per Hyperdrive. */
+/** The default connections of one pool. */
 const POOL_CONNECTIONS = 5;
 
 /** How long a reservation waits for an idle connection before failing: 30 s, HikariCP's default. */
@@ -17,7 +17,7 @@ const RESERVE_WAIT_MILLISECONDS = 30_000;
 /**
  * The settings every session of a Destack database starts with, as the database's defaults.
  *
- * Poolers such as Hyperdrive keep no startup settings, so the database keeps them.
+ * Transaction poolers keep no startup settings, so the database keeps them.
  * The search path is empty, so a statement naming no schema fails.
  * JIT compilation is off, as compiling a costly plan takes up to seconds.
  */
@@ -101,7 +101,7 @@ export class PostgresPool {
         const open = (closed: () => void) => {
             const sql: postgres.Sql = postgres(address, {
                 max: 1,
-                // prepare named statements, as Hyperdrive's transaction pooling requires of postgres.js
+                // prepare named statements on each pooled connection
                 prepare: true,
                 // skip the query for array types on each connection, as no result has an array
                 fetch_types: false,

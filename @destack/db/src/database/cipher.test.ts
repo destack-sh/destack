@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { present, schema } from "@destack/schema";
-import { connectBunSqlite } from "../bun/connection.ts";
+import { connectBunSqlite } from "../sqlite/host/connection.ts";
 import { Transaction } from "../log/commit.ts";
 import { asc, eq, sql } from "../sql/index.ts";
 import { boolean, json, text } from "../table/column.ts";
