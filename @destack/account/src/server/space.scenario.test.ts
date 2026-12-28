@@ -4,7 +4,7 @@ import objectPackage from "@destack/object/package";
 import accountPackage from "../package.ts";
 import { Account, account, endpoint, space, placement } from "../object/index.ts";
 import { OWNER_EMAIL, STRANGER_EMAIL, TestAccount, type TestPerson, ids } from "../test/index.ts";
-import { accessRelationship, Role } from "@destack/access";
+import { accessRelationship, anyone, Role } from "@destack/access";
 import { and, eq } from "@destack/db";
 import { EVERY_SCOPE, Claim, type ClaimLookup, type ClaimOwner } from "@destack/object";
 import { type Identifier, present } from "@destack/schema";
@@ -56,6 +56,40 @@ test("decide space membership", async () => {
         list: [[home, spaceId].toSorted(), [home]],
         later: "done",
     });
+});
+
+test("show a space's members to whoever has a role on it", async () => {
+    // share the owner's space with two viewers
+    await using fixture = await TestAccount.open();
+    const [owner, member, partner, stranger] = [
+        await fixture.signIn(OWNER_EMAIL),
+        await fixture.signIn("member@example.com"),
+        await fixture.signIn("partner@example.com"),
+        await fixture.signIn(STRANGER_EMAIL),
+    ];
+    const created = await create(fixture, owner, "work");
+    const object = space.reference(owner.account, created.id);
+    const { relationship } = owner.client(objectPackage);
+    for (const { subject } of [member, partner]) {
+        await relationship.create({ object, role: Role.VIEWER, subject });
+    }
+
+    // open the space to anyone
+    await relationship.create({ object, role: Role.VIEWER, subject: anyone.reference("*", "*") });
+
+    // list the people with a role as each person
+    const people = [owner, member, partner, stranger].map(({ subject }) => subject.id);
+    const seen = async (person: TestPerson) =>
+        (await person.client(objectPackage).relationship.findMany({ scope: owner.account }))
+            .filter((row) => row.object.id === created.id && row.roleId === Role.VIEWER.id)
+            .map((row) => people.indexOf(row.subject.id))
+            .filter((index) => index >= 0)
+            .toSorted((left, right) => left - right);
+    expect({
+        owner: await seen(owner),
+        member: await seen(member),
+        stranger: await seen(stranger),
+    }).toEqual({ owner: [1, 2], member: [1, 2], stranger: [] });
 });
 
 /** Create a space of a name in a person's personal account, on a machine when given. */

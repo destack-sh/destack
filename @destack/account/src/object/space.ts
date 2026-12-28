@@ -21,6 +21,7 @@ import { Installations } from "./installations.ts";
 import { sudo } from "../authentication/sudo.ts";
 import {
     anyone,
+    assignee,
     contained,
     member,
     none,
@@ -186,6 +187,7 @@ export const space = defineObject(
                     permission("serve"),
                     relation("collaborator"),
                     member(),
+                    assignee(),
                 ),
                 observe: permission("manage"),
                 analyze: permission("read"),
