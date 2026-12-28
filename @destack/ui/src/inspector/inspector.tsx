@@ -753,7 +753,6 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                         <ActionButton
                             action={tagging.action("create", properties.object.type)}
                             variant="quiet"
-                            size="sm"
                             icon="tag"
                             isIconOnly
                         />
