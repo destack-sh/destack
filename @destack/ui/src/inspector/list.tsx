@@ -35,6 +35,8 @@ import {
 } from "@destack/view";
 import { Facet, FacetQuickFilter, FacetQuickLabel, FacetTag } from "../facet/index.ts";
 import { useFrame } from "../frame/context.ts";
+import { FrameHeader } from "../frame/index.ts";
+import { HeaderTitle } from "../header/index.ts";
 import { contentOr } from "../render/index.ts";
 import { ItemGroup } from "../item/index.ts";
 import { ObjectFilter, useObjectFilter } from "../object-filter/index.ts";
@@ -46,7 +48,6 @@ import {
 } from "../object-properties/index.ts";
 import type { ObjectTagRow } from "../object-tags/index.ts";
 import { RevisionList } from "../activity/index.ts";
-import { SectionEmpty } from "../section/index.ts";
 import { Inspector } from "./inspector.tsx";
 
 /** The styles of a list's inspector. */
@@ -168,27 +169,7 @@ export function InspectorList(properties: {
                                     }
                                 >
                                     {contentOr(properties, () => (
-                                        <Inspector>
-                                            <InspectorListEmpty />
-                                            <InspectorListQuickFilters />
-                                            <InspectorListFacets />
-                                            <Show when={object.attaches(tagging)}>
-                                                <Boundary
-                                                    ungranted="ask"
-                                                    fallback={BoundaryFailure}
-                                                >
-                                                    <ListTags />
-                                                </Boundary>
-                                            </Show>
-                                            <Show when={object.attaches(revision)}>
-                                                <Boundary
-                                                    ungranted="ask"
-                                                    fallback={BoundaryFailure}
-                                                >
-                                                    <ListActivity />
-                                                </Boundary>
-                                            </Show>
-                                        </Inspector>
+                                        <InspectorListSections />
                                     ))}
                                 </InspectorListRoot>
                             )}
@@ -197,6 +178,28 @@ export function InspectorList(properties: {
                 );
             }}
         </Show>
+    );
+}
+
+/** Render a list's counts, tags and last changes. */
+export function InspectorListSections(): JSX.Element {
+    const { object } = useInspectorList();
+
+    return (
+        <Inspector>
+            <InspectorListQuickFilters />
+            <InspectorListFacets />
+            <Show when={object.attaches(tagging)}>
+                <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                    <ListTags />
+                </Boundary>
+            </Show>
+            <Show when={object.attaches(revision)}>
+                <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                    <ListActivity />
+                </Boundary>
+            </Show>
+        </Inspector>
     );
 }
 
@@ -227,21 +230,17 @@ function InspectorListRoot(properties: {
     );
 }
 
-/** Render the line of a list without any object. */
-export function InspectorListEmpty(): JSX.Element {
-    // read whether it has none without a filter
+/** Render the header of a list: how many objects its filter leaves. */
+export function InspectorListHeader(): JSX.Element {
     const locale = useLocale();
-    const state = useInspectorList();
-    const isEmpty = () => state.count() === 0 && Object.keys(state.list().filter).length === 0;
+    const { object, count } = useInspectorList();
 
     return (
-        <Boundary ungranted="ask" fallback={() => null}>
-            <Show when={isEmpty()}>
-                <SectionEmpty status="complete">
-                    {locale().render(state.object.empty("none"))}
-                </SectionEmpty>
-            </Show>
-        </Boundary>
+        <FrameHeader>
+            <Boundary ungranted="ask" fallback={() => null}>
+                <HeaderTitle>{locale().render(object.amount(count()))}</HeaderTitle>
+            </Boundary>
+        </FrameHeader>
     );
 }
 

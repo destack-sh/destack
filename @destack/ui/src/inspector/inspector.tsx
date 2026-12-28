@@ -86,7 +86,7 @@ import { LineText } from "../line-text/index.ts";
 import { ObjectTypeLink } from "../object-type/index.ts";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { useFrame } from "../frame/context.ts";
-import { InspectorList } from "./list.tsx";
+import { InspectorList, InspectorListHeader, InspectorListSections } from "./list.tsx";
 import { contentMarker } from "../card/marker.stylex.ts";
 
 /** The styles of an inspector. */
@@ -404,7 +404,10 @@ export function InspectorPanel(properties: {
                             </InspectorPage>
                         }
                     >
-                        <InspectorList />
+                        <InspectorList>
+                            <InspectorListHeader />
+                            <InspectorListSections />
+                        </InspectorList>
                     </Show>
                 }
             >
