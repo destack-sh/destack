@@ -238,9 +238,9 @@ export const client = defineObject(
         }),
         /** Withdraw a client with its keys and sessions. */
         revoke: method.mutation({
-            title: t.context("action")`Revoke`,
-            success: t`${argument("objects")} revoked`,
-            failure: t`Could not revoke ${argument("objects")}`,
+            title: t.context("action")`Sign out`,
+            success: t`${argument("objects")} signed out`,
+            failure: t`Could not sign out ${argument("objects")}`,
             icon: "ban",
             permission: "revoke",
         }),

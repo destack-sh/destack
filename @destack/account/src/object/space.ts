@@ -52,9 +52,9 @@ export type Tenancy = schema.Infer<typeof Tenancy>;
 /** The title of each hosting option. */
 const HOSTINGS = {
     automatic: { title: t.context("option")`Automatic` },
-    shared: { title: t.context("option")`Shared machines` },
-    dedicated: { title: t.context("option")`Managed machines of your own` },
-    self: { title: t.context("option")`Your own hardware` },
+    shared: { title: t.context("option")`Shared computers` },
+    dedicated: { title: t.context("option")`Managed computers of your own` },
+    self: { title: t.context("option")`Your own computers` },
 } as const satisfies Record<Tenancy | "automatic", { readonly title: Message }>;
 
 /** What waits for approval at each risk. */
@@ -123,7 +123,7 @@ export const space = defineObject(
                 .enum(APPROVALS)
                 .default("destructive")
                 .labeled(t.context("label")`approval`)
-                .described(t`Changes of this risk or higher wait for a manager's approval.`),
+                .described(t`These changes and riskier ones need approval.`),
             /** The packages the space installs at its creation, Home among them. */
             installations: field.json(Installations),
             /** Where the space's apps and data run. */
@@ -131,7 +131,7 @@ export const space = defineObject(
                 .enum(HOSTINGS)
                 .default("automatic")
                 .labeled(t.context("label")`hosting`)
-                .described(t`Where the space's apps and data run.`),
+                .described(t`Where the space’s apps and data run.`),
             /** What the space is for: a local or sandbox space stays on its machine. */
             role: field
                 .enum(SPACE_ROLES)

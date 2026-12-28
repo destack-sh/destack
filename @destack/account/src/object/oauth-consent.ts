@@ -46,7 +46,7 @@ export const oauthConsent = defineObject(
             isPredicted: false,
         }),
         /** Revoke a consent, ending the client's refresh tokens. */
-        revoke: method.delete({ permission: "revoke", title: t.context("action")`Revoke` }),
+        revoke: method.delete({ permission: "revoke", title: t.context("action")`Remove access` }),
     }),
 );
 /** A stored OAuth consent. */

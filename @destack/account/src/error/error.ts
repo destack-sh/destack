@@ -32,7 +32,7 @@ export const AccountError = defineErrorFamily({
         // exists
         DOMAIN_EXISTS: {},
         FACTOR_EXISTS: {},
-        HANDLE_EXISTS: { description: t`The handle is taken. Choose another.` },
+        HANDLE_EXISTS: { description: t`This handle is taken. Choose another.` },
         SPACE_EXISTS: {},
 
         // conflict
@@ -146,7 +146,7 @@ export const AccountError = defineErrorFamily({
             description: t`This space’s computer is off or offline.`,
         },
         MAIL_UNAVAILABLE: {
-            description: t`We could not send the code. Try again in a few minutes.`,
+            description: t`Could not send the code. Try again in a few minutes.`,
         },
         PROVIDER_UNAVAILABLE: {},
         SPACE_UNAVAILABLE: {},

@@ -22,12 +22,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Trop de tentatives avec cette adresse e-mail. Attendez une minute, puis réessayez."
         },
-        "12aele7nb6qod": {
-            "source": "Managed machines of your own",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Tes propres machines gérées"
-        },
         "12mb7956yx5ma": {
             "source": [
                 ".input {$count :number}",
@@ -54,16 +48,6 @@
             "locations": ["src/object/notarization.ts"],
             "translation": ".input {$count :number} .match $count one {{notarisation}} * {{notarisations}}"
         },
-        "15jqou9z64nza": {
-            "source": "Other sessions revoked",
-            "locations": ["src/object/session.ts"],
-            "translation": "Autres sessions révoquées"
-        },
-        "161r9r9f1cr1l": {
-            "source": "Changes of this risk or higher wait for a manager's approval.",
-            "locations": ["src/object/space.ts"],
-            "translation": "Les modifications de ce niveau de risque ou plus attendent l’approbation d’un responsable."
-        },
         "163zt1wmn2471": {
             "source": "List invitations",
             "context": "action",
@@ -85,6 +69,11 @@
             "locations": ["src/object/organization.ts"],
             "translation": ".input {$count :number} .match $count one {{organisation}} * {{organisations}}"
         },
+        "1923yfgf9kzcv": {
+            "source": "Where the space’s apps and data run.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Où fonctionnent les apps et les données de l’espace."
+        },
         "1az2fhc6tpm1d": {
             "source": "Too many requests from your network. Wait a minute, then try again.",
             "locations": ["src/error/error.ts"],
@@ -96,16 +85,16 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Espaces"
         },
+        "1bm3pntco85rh": {
+            "source": "Everyone in a group gets the group’s roles.",
+            "locations": ["src/object/group.ts"],
+            "translation": "Tous les membres d’un groupe reçoivent les rôles du groupe."
+        },
         "1ct5ulpag5omz": {
             "source": "Disable",
             "context": "action",
             "locations": ["src/object/machine.ts"],
             "translation": "Désactiver"
-        },
-        "1f4hnu2isq2wh": {
-            "source": "Everyone in a group gets the group's roles.",
-            "locations": ["src/object/group.ts"],
-            "translation": "Tous les membres d’un groupe reçoivent les rôles du groupe."
         },
         "1f7c92fadf6f": {
             "source": "Accounts",
@@ -174,10 +163,21 @@
             "locations": ["src/authentication/token.ts"],
             "translation": "Destack ne connaît pas cette app."
         },
+        "1meb8tfec1vwz": {
+            "source": "Managed computers of your own",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Tes propres ordinateurs gérés"
+        },
         "1n5u4qt20eomm": {
             "source": [".input {$count :number}", ".match $count", "one {{key}}", "* {{keys}}"],
             "locations": ["src/object/key.ts"],
             "translation": ".input {$count :number} .match $count one {{clé}} * {{clés}}"
+        },
+        "1n89krmoqf9qk": {
+            "source": "Other sessions signed out",
+            "locations": ["src/object/session.ts"],
+            "translation": "Autres sessions déconnectées"
         },
         "1nn7044d02895": {
             "source": "Suggest handle",
@@ -190,6 +190,12 @@
             "context": "label",
             "locations": ["src/object/user.ts"],
             "translation": "Invitation acceptée"
+        },
+        "1pdx7agejpprf": {
+            "source": "Sign out others",
+            "context": "action",
+            "locations": ["src/object/session.ts"],
+            "translation": "Déconnecter les autres"
         },
         "1pf4kj0ag9v0n": {
             "source": "Locate",
@@ -228,6 +234,11 @@
             "locations": ["src/object/application.ts"],
             "translation": ".input {$count :number} .match $count one {{application}} * {{applications}}"
         },
+        "1vw1bvddc1x5x": {
+            "source": "{$objects} signed out",
+            "locations": ["src/object/client.ts", "src/object/session.ts"],
+            "translation": "Déconnexion effectuée : {$objects}"
+        },
         "1w68pmftbiq22": {
             "source": "The sign-in timed out. Start again.",
             "locations": ["src/error/error.ts"],
@@ -259,6 +270,17 @@
             "locations": ["src/object/space.ts"],
             "translation": "Adresse de {$objects} modifiée"
         },
+        "22i95kdfuzb8o": {
+            "source": "Sign out",
+            "context": "action",
+            "locations": ["src/object/client.ts", "src/object/session.ts"],
+            "translation": "Se déconnecter"
+        },
+        "23y3vyaidb2a0": {
+            "source": "Could not sign out the other sessions",
+            "locations": ["src/object/session.ts"],
+            "translation": "Impossible de déconnecter les autres sessions"
+        },
         "244z42goce4ya": {
             "source": "New group",
             "context": "action",
@@ -279,7 +301,7 @@
         },
         "25kb0crzmqmqz": {
             "source": "Could not revoke {$objects}",
-            "locations": ["src/object/client.ts", "src/object/key.ts", "src/object/session.ts"],
+            "locations": ["src/object/key.ts"],
             "translation": "Impossible de révoquer {$objects}"
         },
         "26meldv510o22": {
@@ -376,12 +398,6 @@
             "locations": ["src/native/login.ts"],
             "translation": ".input {$count :number} .match $count one {{connexion}} * {{connexions}}"
         },
-        "2j7c8scwaz3h2": {
-            "source": "Revoke others",
-            "context": "action",
-            "locations": ["src/object/session.ts"],
-            "translation": "Révoquer les autres"
-        },
         "2kge3i8rueh9x": {
             "source": "address",
             "context": "label",
@@ -413,12 +429,7 @@
         "2meg64w6ug5uj": {
             "source": "Revoke",
             "context": "action",
-            "locations": [
-                "src/object/client.ts",
-                "src/object/key.ts",
-                "src/object/oauth-consent.ts",
-                "src/object/session.ts"
-            ],
+            "locations": ["src/object/key.ts"],
             "translation": "Révoquer"
         },
         "2nrmipb8gafgv": {
@@ -456,11 +467,6 @@
             "context": "action",
             "locations": ["src/object/machine.ts"],
             "translation": "Renommer"
-        },
-        "2sksyofcgweh5": {
-            "source": "Could not revoke the other sessions",
-            "locations": ["src/object/session.ts"],
-            "translation": "Impossible de révoquer les autres sessions"
         },
         "2t7ghnx74t4nq": {
             "source": [
@@ -525,11 +531,6 @@
             "locations": ["src/object/space.ts"],
             "translation": "Démarrage"
         },
-        "2yy67otkkqbyj": {
-            "source": "The handle is taken. Choose another.",
-            "locations": ["src/error/error.ts"],
-            "translation": "L'identifiant est déjà pris. Choisis-en un autre."
-        },
         "2zanzv0wubw4e": {
             "source": [".input {$count :number}", ".match $count", "one {{space}}", "* {{spaces}}"],
             "locations": ["src/object/space.ts"],
@@ -537,7 +538,7 @@
         },
         "30ef68ddg7k0x": {
             "source": "{$objects} revoked",
-            "locations": ["src/object/client.ts", "src/object/key.ts", "src/object/session.ts"],
+            "locations": ["src/object/key.ts"],
             "translation": "Révoqué : {$objects}"
         },
         "30qusvvmlp52a": {
@@ -559,6 +560,23 @@
             "source": "Wrong code. Try again.",
             "locations": ["src/error/error.ts"],
             "translation": "Code incorrect. Réessaie."
+        },
+        "3387rlvrdfip9": {
+            "source": "Remove access",
+            "context": "action",
+            "locations": ["src/object/oauth-consent.ts"],
+            "translation": "Retirer l’accès"
+        },
+        "343q2veiyq4yh": {
+            "source": "Your own computers",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Tes propres ordinateurs"
+        },
+        "34kzitfpje4j9": {
+            "source": "Could not send the code. Try again in a few minutes.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Impossible d’envoyer le code. Réessaie dans quelques minutes."
         },
         "36hvpp5211wvm": {
             "source": "Choose the computer that runs it.",
@@ -633,11 +651,6 @@
             "locations": ["src/authentication/token.ts"],
             "translation": "Cette app ne peut pas te connecter avec Destack."
         },
-        "3fikma2g0y5ij": {
-            "source": "Where the space's apps and data run.",
-            "locations": ["src/object/space.ts"],
-            "translation": "Où fonctionnent les apps et les données de l'espace."
-        },
         "3g32ioo57sa02": {
             "source": "Sign-in",
             "context": "title",
@@ -692,6 +705,11 @@
             "locations": ["src/object/machine.ts"],
             "translation": ".input {$count :number} .match $count one {{machine}} * {{machines}}"
         },
+        "3qsmiqh524u7v": {
+            "source": "These changes and riskier ones need approval.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Ces changements et les plus risqués demandent une approbation."
+        },
         "3rdrnbyh2nu2e": {
             "source": "Last changes",
             "context": "title",
@@ -704,10 +722,21 @@
             "locations": ["src/setting/space.ts"],
             "translation": "Noms courts"
         },
+        "3tpimw76ug99f": {
+            "source": "Shared computers",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Ordinateurs partagés"
+        },
         "3ukgbhuw4i8lb": {
             "source": "Nobody signed up with this email yet. Create your Destack first.",
             "locations": ["src/error/error.ts"],
             "translation": "Personne ne s’est encore inscrit avec cet e-mail. Crée d’abord ton Destack."
+        },
+        "3vqmt36jihmpi": {
+            "source": "Could not sign out {$objects}",
+            "locations": ["src/object/client.ts", "src/object/session.ts"],
+            "translation": "Impossible de déconnecter {$objects}"
         },
         "3yz7e061w69y": {
             "source": "Manage accounts, roles and machines",
@@ -740,11 +769,6 @@
             "context": "action",
             "locations": ["src/object/space.ts"],
             "translation": "Modifier l'adresse"
-        },
-        "cffatx4el1c3": {
-            "source": "We could not send the code. Try again in a few minutes.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Nous n’avons pas pu envoyer le code. Réessayez dans quelques minutes."
         },
         "dj2araya5ysv": {
             "source": "Tunnel",
@@ -847,6 +871,11 @@
             "locations": ["src/object/space.ts"],
             "translation": "approbation"
         },
+        "s5imdlqjwcgw": {
+            "source": "This handle is taken. Choose another.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Cet identifiant est déjà pris. Choisis-en un autre."
+        },
         "toc7xi28zyq8": {
             "source": [
                 ".input {$count :number}",
@@ -901,12 +930,6 @@
             "locations": ["src/object/space.ts"],
             "translation": "Limites"
         },
-        "wqshmjznx2p": {
-            "source": "Shared machines",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Machines partagées"
-        },
         "xtex7csykaar": {
             "source": "Groups",
             "context": "title",
@@ -928,12 +951,6 @@
             "context": "label",
             "locations": ["src/object/space.ts"],
             "translation": "hébergement"
-        },
-        "yvwlnehjslq9": {
-            "source": "Your own hardware",
-            "context": "option",
-            "locations": ["src/object/space.ts"],
-            "translation": "Ton propre matériel"
         }
     }
 }
