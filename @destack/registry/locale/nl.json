@@ -27,7 +27,7 @@
         "1l9nh2ob50lk1": {
             "source": "Publish and resolve apps, releases and channels, and push builds and Git, through the registry a space installs.",
             "locations": ["src/package.ts"],
-            "translation": "Publiceer en resolve apps, releases en kanalen, en push builds en Git via het register dat een space installeert."
+            "translation": "Publiceer en resolve apps, releases en kanalen, en push builds en Git via het register dat een ruimte installeert."
         },
         "1lmvzi2ny9wxp": {
             "source": [
