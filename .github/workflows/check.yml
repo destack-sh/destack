@@ -37,10 +37,20 @@ jobs:
             distribution: ${{ steps.schedule.outputs.distribution }}
             browser: ${{ steps.schedule.outputs.browser }}
         steps:
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+            - &checkout
+              name: Check out repository
+              run: |
+                  # fetch again when GitHub does not answer
+                  git init --quiet
+                  git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+                  for _ in 1 2 3; do
+                      if timeout 20 git fetch --quiet --no-tags --depth=1 origin "$GITHUB_SHA"; then
+                          git checkout --quiet --detach FETCH_HEAD
+                          exit 0
+                      fi
+                  done
+                  echo "GitHub did not answer three fetches of 20 s" >&2
+                  exit 1
             - name: Build the toolchain the runners unpack
               uses: ./.github/actions/build-toolchain
             - name: Check the workflows, the repository's documents and the shared settings
@@ -64,10 +74,7 @@ jobs:
             DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
             DESTACK_PREBUILD_COMMIT: ${{ github.sha }}
         steps:
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+            - *checkout
             - name: Build the toolchain the runners unpack
               uses: ./.github/actions/build-toolchain
             - name: Restore the previous build store
@@ -99,10 +106,7 @@ jobs:
             matrix:
                 include: ${{ fromJSON(needs.prepare.outputs.check) }}
         steps:
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+            - *checkout
             - name: Set up the toolchain
               uses: ./.github/actions/setup-toolchain
             - name: Check packages
@@ -162,10 +166,7 @@ jobs:
                       -c port=55432 -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off \
                       -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 \
                       -c max_wal_size=2GB -c autovacuum=off -c shared_buffers=512MB -c max_connections=200
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+            - *checkout
             - name: Set up the toolchain
               uses: ./.github/actions/setup-toolchain
             - name: Wait for the test PostgreSQL
@@ -231,10 +232,7 @@ jobs:
                       -c port=55432 -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off \
                       -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 \
                       -c max_wal_size=2GB -c autovacuum=off -c shared_buffers=512MB -c max_connections=200
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+            - *checkout
             - name: Set up the toolchain
               uses: ./.github/actions/setup-toolchain
             - name: Restore the previous build store for build and view scenarios
@@ -309,10 +307,7 @@ jobs:
                       -c port=55432 -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off \
                       -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 \
                       -c max_wal_size=2GB -c autovacuum=off -c shared_buffers=512MB -c max_connections=200
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+            - *checkout
             - name: Set up the toolchain
               uses: ./.github/actions/setup-toolchain
             - name: Restore the shared build store
@@ -404,10 +399,7 @@ jobs:
                       -c port=55432 -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off \
                       -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 \
                       -c max_wal_size=2GB -c autovacuum=off -c shared_buffers=512MB -c max_connections=200
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+            - *checkout
             - name: Set up the toolchain
               uses: ./.github/actions/setup-toolchain
               with:
