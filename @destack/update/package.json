@@ -21,7 +21,7 @@
         "@destack/package": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
-        "tuf-js": "6.0.0"
+        "tuf-js": "6.0.3"
     },
     "devDependencies": {
         "@destack/access": "workspace:*",
@@ -31,7 +31,7 @@
         "@destack/sync": "workspace:*",
         "@destack/test": "workspace:*",
         "@tufjs/canonical-json": "2.0.0",
-        "@tufjs/models": "5.0.0",
+        "@tufjs/models": "5.0.3",
         "@types/bun": "1.5.0"
     },
     "peerDependencies": {
@@ -41,7 +41,7 @@
         "@destack/object": "workspace:*",
         "@destack/sync": "workspace:*",
         "@tufjs/canonical-json": "2.0.0",
-        "@tufjs/models": "5.0.0"
+        "@tufjs/models": "5.0.3"
     },
     "peerDependenciesMeta": {
         "@destack/access": {
