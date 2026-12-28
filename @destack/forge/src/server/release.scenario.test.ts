@@ -4,6 +4,7 @@ import { fixtureBuild } from "../../tests/fixture/build.ts";
 import { describePackage } from "@destack/object/inspect";
 import { auditedCalls, testIdentity } from "@destack/object/test";
 import type { TestPerson } from "@destack/account/test";
+import { eq } from "@destack/db";
 import { Digest, found, Identifier, present } from "@destack/schema";
 import { PackageVersion, PackageId } from "@destack/package";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -17,6 +18,7 @@ import {
     Package,
     PACKAGE_EXPORT,
     PACKAGE_KIND,
+    Published,
     ReleaseSource,
 } from "@destack/object";
 import { UNRELEASED_VERSION } from "../../tests/fixture/package.ts";
@@ -176,6 +178,48 @@ test("find a release", async () => {
         "OBJECT_EXISTS",
         "'package' with the same 'scope and name' already exists",
     ]);
+});
+
+test("publish packages of the space's account alone", async () => {
+    // publish a public package to the universe
+    const forge = await TestForge.open();
+    const { accountId: other } = await forge.tenant();
+    const { packageId } = await forge.publish((await fixtureBuild("answer")).reader);
+    await forge.home.visibility(packageId, "public");
+    await forge.home.settle();
+    const { table } = packageObject;
+    const listed = async () =>
+        await forge.home.universe.storage.database
+            .select({ id: table.id, account: table.accountId, name: table.name })
+            .from(table);
+    const published = await listed();
+
+    // name another account at the package's home, and push it
+    const { database } = forge.home;
+    await database.transaction((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction
+                .update(table)
+                .set({ accountId: other, name: "other" })
+                .where(eq(table.id, packageId))
+                .execute(),
+        ),
+    );
+    const refused = await refusal(
+        Published.push(await forge.home.store(), [packageObject], forge.space),
+    );
+
+    // expect the universe to refuse it and keep the package of the space's account
+    const kept = [{ id: packageId, account: ACCOUNT_ID, name: "answer" }];
+    expect({ published, refused, listed: await listed() }).toEqual({
+        published: kept,
+        refused: [
+            "FORBIDDEN",
+            "ROW_OUTSIDE_SCOPE_DENIED",
+            `package '${packageId}' is forbidden: scope '${forge.space}' cannot write it for another owner`,
+        ],
+        listed: kept,
+    });
 });
 
 test("release a version once", async () => {
