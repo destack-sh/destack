@@ -803,12 +803,12 @@ export function Palette(properties: {
 
 ### Write an email
 
-`Email` renders an email's parts on a card, between the header and the footer of its sender.
-`Email.render` answers its subject, its HTML and its text in the language of the person who reads it.
+`Email` renders what an email says by its parts.
+`Email.write` answers its subject, its HTML and its text in the language of the person who reads it, and a `Letterhead` of `@destack/email` puts them between the header and the footer of the sender.
 
 ```tsx
 import type { Localization } from "@destack/locale";
-import { Email, EmailLink, type EmailSender, EmailText, EmailTitle } from "@destack/ui/email";
+import { Email, EmailLink, EmailText, EmailTitle } from "@destack/ui/email";
 
 /** The email that a booking is ready. */
 function BookingEmail(properties: { readonly page: URL }) {
@@ -823,8 +823,8 @@ function BookingEmail(properties: { readonly page: URL }) {
 }
 
 /** Write the email of a booking for a person. */
-export function write(page: URL, sender: EmailSender, localization: Localization) {
-    return Email.render(() => <BookingEmail page={page} />, { sender, localization });
+export function write(page: URL, localization: Localization) {
+    return Email.write(() => <BookingEmail page={page} />, localization);
 }
 ```
 

@@ -1,9 +1,9 @@
 import type { SignInCode } from "@destack/account/better-auth";
+import { Letterhead } from "@destack/email/letterhead";
 import type { MailTransport } from "@destack/email/transport";
 import type { Environment } from "@destack/environment";
 import { CatalogSource, Localization } from "@destack/locale";
 import { Uuid } from "@destack/schema";
-import type { EmailSender } from "@destack/ui/email";
 import de from "../../locale/de.json" with { type: "json" };
 import es from "../../locale/es.json" with { type: "json" };
 import fr from "../../locale/fr.json" with { type: "json" };
@@ -56,9 +56,13 @@ export class UniverseMail {
         ]);
 
         // send the email under a fresh key
-        const sender: EmailSender = { title: "Destack", icon: ICON, page: new URL(origin) };
+        const letterhead = new Letterhead({
+            title: "Destack",
+            icon: ICON,
+            footer: { kind: "page", url: new URL(origin) },
+        });
         await transport.send({
-            ...Email.render(() => SignInEmail(code), { sender, localization }),
+            ...letterhead.wrap(Email.write(() => SignInEmail(code), localization)),
             to: address,
             key: Uuid.v4(environment.random),
             date: environment.clock.now(),
