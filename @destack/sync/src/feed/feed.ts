@@ -641,8 +641,10 @@ export class Feed implements RunCache {
                 }
 
                 // wait for a change of the rows it reads or the rows deciding them, or a beat
-                const woken = AbortSignal.any([signal, beats]);
-                await this.next(read.position.sequence, woken, { watches: read.watches, watch });
+                await this.next(read.position.sequence, [signal, beats], {
+                    watches: read.watches,
+                    watch,
+                });
             }
             signal.throwIfAborted();
         } finally {
@@ -955,7 +957,7 @@ export class Feed implements RunCache {
     /** Wait until the feed passes a sequence or a watched change past it, fails, or aborts. */
     async next(
         sequence: number,
-        signal: AbortSignal,
+        signal: AbortSignal | readonly AbortSignal[],
         watched?: {
             readonly watches: readonly Watch[];
             readonly scopes?: readonly string[];
@@ -965,6 +967,8 @@ export class Feed implements RunCache {
         },
     ): Promise<void> {
         // return immediately when already failed, aborted or passed, without allocating routes
+        const signals = signal instanceof AbortSignal ? [signal] : signal;
+        const isAborted = () => signals.some((each) => each.aborted);
         const isPassed = () =>
             watched === undefined
                 ? this.#sequence > sequence
@@ -972,7 +976,7 @@ export class Feed implements RunCache {
                   (watched.scopes !== undefined &&
                       watched.scopes.length > 0 &&
                       this.#isTouched(watched.scopes, sequence));
-        if (this.#failure === undefined && !signal.aborted && !isPassed()) {
+        if (this.#failure === undefined && !isAborted() && !isPassed()) {
             // register under the routes, or for every page without watches
             const routes =
                 watched === undefined
@@ -981,17 +985,21 @@ export class Feed implements RunCache {
             await new Promise<void>((resolve) => {
                 // wake once past or past a watched change, failed or aborted
                 const wake = () => {
-                    if (isPassed() || this.#failure !== undefined || signal.aborted) {
+                    if (isPassed() || this.#failure !== undefined || isAborted()) {
                         if (watched?.watch !== undefined) {
                             this.#deciding.add(watched.watch);
                         }
                         this.#unregister(wake, routes);
-                        signal.removeEventListener("abort", wake);
+                        for (const each of signals) {
+                            each.removeEventListener("abort", wake);
+                        }
                         resolve();
                     }
                 };
                 this.#register(wake, routes);
-                signal.addEventListener("abort", wake, { once: true });
+                for (const each of signals) {
+                    each.addEventListener("abort", wake, { once: true });
+                }
 
                 // rest the watch, whose results are taken
                 if (watched?.watch !== undefined) {

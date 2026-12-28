@@ -339,11 +339,8 @@ export class Stream {
         let access = await this.#evaluation.access();
         let published = start.sequence;
         let hasWaited = false;
-        const waking = drain === undefined ? signal : AbortSignal.any([signal, drain]);
-        let cachedBeats: AbortSignal | undefined;
-        let cachedMoves: AbortSignal | undefined;
-        let cachedWoken: AbortSignal | undefined;
-        while (!waking.aborted) {
+        const waking = drain === undefined ? [signal] : [signal, drain];
+        while (!waking.some((each) => each.aborted)) {
             // move to the queries a subscriber asked for, alone, at the current position
             const requested = this.#requested;
             if (requested !== undefined) {
@@ -409,24 +406,17 @@ export class Stream {
                     sequence >= this.#feed.sequence &&
                     (until === undefined || until > this.#feed.clock.now());
                 if (
-                    !waking.aborted &&
+                    !waking.some((each) => each.aborted) &&
                     isCaughtUp &&
                     this.#requested === undefined &&
                     this.#feed.beats.rounds === this.#lastBeat &&
                     !this.#isBeaten
                 ) {
-                    const beatsSignal = this.#feed.beats.signal;
-                    const movesSignal = this.#moves.signal;
-                    if (
-                        cachedWoken === undefined ||
-                        cachedBeats !== beatsSignal ||
-                        cachedMoves !== movesSignal
-                    ) {
-                        cachedBeats = beatsSignal;
-                        cachedMoves = movesSignal;
-                        cachedWoken = AbortSignal.any([waking, beatsSignal, movesSignal]);
-                    }
-                    await this.#evaluation.wait(sequence, cachedWoken, this.#scopes);
+                    await this.#evaluation.wait(
+                        sequence,
+                        [...waking, this.#feed.beats.signal, this.#moves.signal],
+                        this.#scopes,
+                    );
                     hasWaited = true;
                 }
             }
