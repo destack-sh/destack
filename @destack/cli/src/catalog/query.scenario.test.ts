@@ -73,7 +73,7 @@ test("group a view", async () => {
     await create(terminal, "Ideas");
 
     // draw the cards as a board by owner, then its named fields as a table
-    const grouped = ["cards", "--display", "board", "--group", "owner"];
+    const grouped = ["cards", "--display", "list", "--group", "owner"];
     const board = await line(terminal, grouped, true);
     const fields = await line(terminal, [...grouped, "--fields", "title", "--sort=title"]);
 
