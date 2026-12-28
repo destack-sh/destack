@@ -32,7 +32,7 @@ export const SkuMetadata = schema.object({
     provider: ProviderCode,
     /** The provider's region the price applies in, absent for a price every region shares. */
     region: schema.string().min(1).exactOptional(),
-    /** The provider's service, the FOCUS ServiceName, such as Durable Objects. */
+    /** The provider's service, the FOCUS ServiceName, such as Compute or Object Storage. */
     service: schema.string().min(1),
     /** The FOCUS ServiceCategory. */
     category: ServiceCategory,
