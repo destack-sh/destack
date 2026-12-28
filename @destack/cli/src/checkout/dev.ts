@@ -427,8 +427,10 @@ async function build(
         ...(version.kind === "release" ? { version: version.version } : {}),
     });
 
-    // follow it until it finishes
-    const finished = await follow(context, space, created.id, json);
+    // follow it until it finishes, skipping the replica when a cached build already finished
+    const finished = stackObject.Build.isFinished(created)
+        ? stackObject.Build.of(created)
+        : await follow(context, space, created.id, json);
 
     return {
         space,
