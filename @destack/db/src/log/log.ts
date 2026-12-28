@@ -848,18 +848,20 @@ export class Log {
     async readTransaction<Definition extends Table>(
         selection: TransactionSelection<Definition>,
     ): Promise<TransactionPage<Definition>> {
-        // require a logged database and an open transaction
-        const { dialect } = this.database;
+        // read nothing before the transaction's first write
+        const { dialect, state } = this.database;
         const after = selection.after ?? 0;
         const active = this.database.driver.transaction;
-        if (dialect === "sqlite" && this.database.state.logging !== "logged") {
-            throw new TypeError("cannot read written changes of an unlogged database");
-        }
         if (active === undefined || (active.written.size === 0 && active.scripted.size === 0)) {
             return { changes: [], after };
         }
+
+        // find the transaction's marker, refusing a database without a log
         const transaction = await active.identity?.id();
-        if (active.identity === undefined || (dialect === "sqlite" && transaction === undefined)) {
+        if (dialect === "sqlite" && state.logging !== "logged") {
+            throw new TypeError("cannot read written changes of an unlogged database");
+        }
+        if (active.identity === undefined) {
             return { changes: [], after };
         }
         await active.identity.flush();

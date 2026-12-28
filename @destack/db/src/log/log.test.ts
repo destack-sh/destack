@@ -334,6 +334,26 @@ test("skip the shared tail's read after a commit that logs nothing", async () =>
     }).toEqual({ keys: [{ id: "b" }], reads: 1 });
 });
 
+test("read own changes before the first write of a connection", async () => {
+    // migrate again on the connection, which then looks for its log anew
+    const { database } = await open();
+    await database.migrate([...changeTables, wide], { scope: TEST_SCOPE });
+
+    // read before and after the first write
+    const reads = await database.transaction(async (transaction) => {
+        const before = await transaction.log.readTransaction({ tables: [note] });
+        await transaction.insert(note).values(first);
+
+        return [
+            before,
+            await transaction.log.readTransaction({ tables: [note], after: before.after }),
+        ];
+    });
+    expect(reads.map((read) => read.changes.map(({ operation, key }) => [operation, key]))).toEqual(
+        [[], [["insert", { id: "a" }]]],
+    );
+});
+
 test("read uncommitted own changes", async () => {
     const { database } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
