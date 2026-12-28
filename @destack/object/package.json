@@ -21,8 +21,6 @@
         "./test": "./src/test/index.ts",
         "./workload": "./src/workload/index.ts",
         "./workload/start": "./src/workload/start.ts",
-        "./bun": "./src/bun/index.ts",
-        "./cloudflare": "./src/cloudflare/index.ts",
         "./scenario": "./src/scenario/index.ts"
     },
     "dependencies": {
@@ -58,8 +56,6 @@
     },
     "devDependencies": {
         "@destack/test": "workspace:*",
-        "@types/bun": "1.5.0",
-        "miniflare": "4.20260730.0",
-        "rolldown": "1.3.4"
+        "@types/bun": "1.5.0"
     }
 }

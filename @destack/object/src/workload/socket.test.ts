@@ -4,8 +4,8 @@ import { expect, test } from "@destack/test";
 import { type CapturedRecord, TestTelemetry } from "@destack/telemetry/test";
 import { CallError } from "../error/call.ts";
 import {
-    Hibernation,
-    HibernationHost,
+    Sockets,
+    SocketHost,
     SOCKET_HEADER,
     SOCKET_INSTANCE_HEADER,
     SocketMessage,
@@ -16,8 +16,8 @@ import { authenticateUser } from "../test/fixture.ts";
 /** The instance of the test's socket. */
 const INSTANCE = "instance-test";
 
-/** List the descriptions of the test instance's hibernated sockets. */
-async function hibernated(host: HibernationHost): Promise<unknown[]> {
+/** List the descriptions of the test instance's host sockets. */
+async function listedSockets(host: SocketHost): Promise<unknown[]> {
     const listed = await host.answer(
         INSTANCE,
         new Request("http://host.test/.destack/workload/socket"),
@@ -35,7 +35,7 @@ test("send a refused upgrade", async () => {
         message: "server 'host' is unavailable: starting: it has not read its enrollment yet",
         retryAfter: 1000,
     });
-    const host = new HibernationHost(
+    const host = new SocketHost(
         async () => new Response(null, { status: 204 }),
         simulation.environment("host").telemetry,
     );
@@ -72,7 +72,7 @@ test("send the failure of an upgrade whose answer throws", async () => {
         domain: "@destack/object",
         message: "space 'space-1' is unavailable: cannot start",
     });
-    const host = new HibernationHost(
+    const host = new SocketHost(
         async () => new Response(null, { status: 204 }),
         simulation.environment("host").telemetry,
     );
@@ -109,7 +109,7 @@ test("send the failure of a listened upgrade whose answer throws", async () => {
         domain: "@destack/object",
         message: "space 'space-1' is unavailable: cannot start",
     });
-    const host = new HibernationHost(
+    const host = new SocketHost(
         async () => new Response(null, { status: 204 }),
         simulation.environment("host").telemetry,
     );
@@ -145,13 +145,13 @@ test("report refused closes", async () => {
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
     using telemetry = TestTelemetry.of(simulation.telemetry);
     const delivered: string[] = [];
-    const host = new HibernationHost(async (_instanceId, path, request) => {
+    const host = new SocketHost(async (_instanceId, path, request) => {
         delivered.push(`${request.method} ${path}`);
 
         return new Response(null, { status: request.method === "DELETE" ? 503 : 204 });
     }, simulation.environment("host").telemetry);
 
-    // hibernate a socket the instance accepts under one identifier
+    // keep a socket the instance accepts under one identifier
     const accepted = new Response(null, {
         headers: {
             [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }),
@@ -200,12 +200,12 @@ test("close refused openings", async () => {
         domain: "@destack/object",
         message: "server is unavailable: starting",
     });
-    const host = new HibernationHost(
+    const host = new SocketHost(
         async () => Response.json(refused.toJSON(), { status: refused.status }),
         simulation.environment("host").telemetry,
     );
 
-    // hibernate a socket the instance accepts under one identifier
+    // keep a socket the instance accepts under one identifier
     const accepted = new Response(null, {
         headers: {
             [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }),
@@ -261,9 +261,9 @@ test("close refused openings", async () => {
 });
 
 test("drop sends after close", async () => {
-    // hibernate a socket the instance accepts, then close it from the client
+    // keep a socket the instance accepts, then close it from the client
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
-    const host = new HibernationHost(
+    const host = new SocketHost(
         async () => new Response(null, { status: 204 }),
         simulation.environment("host").telemetry,
     );
@@ -282,7 +282,7 @@ test("drop sends after close", async () => {
     const socket = simulation.network.of("client").websocket("ws://host.test/");
     await simulation.until(() => socket.readyState === WebSocket.OPEN);
     socket.close();
-    await simulation.until(async () => (await hibernated(host)).length === 0);
+    await simulation.until(async () => (await listedSockets(host)).length === 0);
 
     // answer each call to the closed socket as done, leaving no socket behind
     const url = "http://host.test/.destack/workload/socket/socket-1";
@@ -291,17 +291,17 @@ test("drop sends after close", async () => {
         await host.answer(INSTANCE, new Request(url, { method: "PUT", body: "{}" })),
         await host.answer(INSTANCE, new Request(url, { method: "DELETE" })),
     ];
-    expect([answers.map((answer) => answer.status), await hibernated(host)]).toEqual([
+    expect([answers.map((answer) => answer.status), await listedSockets(host)]).toEqual([
         [204, 204, 204],
         [],
     ]);
 });
 
 test("close a socket its voucher refuses", async () => {
-    // hibernate a socket the host vouches for through a voucher whose session ended
+    // keep a socket the host vouches for through a voucher whose session ended
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
     const delivered: string[] = [];
-    const host = new HibernationHost(async (_instanceId, path, request) => {
+    const host = new SocketHost(async (_instanceId, path, request) => {
         delivered.push(`${request.method} ${path}`);
 
         return new Response(null, { status: 204 });
@@ -345,10 +345,10 @@ test("close a socket its voucher refuses", async () => {
 });
 
 test("close a vouched socket once its caller's credential is revoked", async () => {
-    // hibernate a socket the host vouches for as a person until their session is revoked
+    // keep a socket the host vouches for as a person until their session is revoked
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
     const delivered: string[] = [];
-    const host = new HibernationHost(async (_instanceId, path, request) => {
+    const host = new SocketHost(async (_instanceId, path, request) => {
         delivered.push(`${request.method} ${path}`);
 
         return new Response(null, { status: 204 });
@@ -397,7 +397,7 @@ test("forward close codes between a client and its instance", async () => {
     // record the close body of each socket the instance hears close
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
     const delivered: unknown[] = [];
-    const host = new HibernationHost(async (_instanceId, path, request) => {
+    const host = new SocketHost(async (_instanceId, path, request) => {
         if (request.method === "DELETE") {
             delivered.push([path, request.body ?? null]);
         }
@@ -448,7 +448,7 @@ test("forward close codes between a client and its instance", async () => {
 
 test("close an instance's sockets as a restart once it stops", async () => {
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
-    const host = new HibernationHost(
+    const host = new SocketHost(
         async () => new Response(null, { status: 204 }),
         simulation.environment("host").telemetry,
     );
@@ -485,11 +485,7 @@ test("tell the instance the code of a delivered close", async () => {
     // take the closes that a host delivers over HTTP
     const { network, telemetry } = testSimulation().environment("instance");
     const url = "http://host.test/.destack/workload/socket";
-    const hibernation = new Hibernation(
-        { url, fetch: network.fetch },
-        { instance: INSTANCE },
-        telemetry,
-    );
+    const sockets = new Sockets({ url, fetch: network.fetch }, { instance: INSTANCE }, telemetry);
     const codes: number[] = [];
     const headers = { [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }) };
     for (const code of [
@@ -497,7 +493,7 @@ test("tell the instance the code of a delivered close", async () => {
         WebSocketClosure.noStatus,
         WebSocketClosure.abnormal,
     ]) {
-        await hibernation.receive(
+        await sockets.receive(
             new Request(`${url}/socket-1`, { ...SocketMessage.close(code, ""), headers }),
             { message: async () => {}, close: async (_socket, closed) => void codes.push(closed) },
         );

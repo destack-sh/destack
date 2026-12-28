@@ -3,13 +3,8 @@
     "id": "package-01a0d462-1b26-7401-be27-6258e0a32141",
     "role": "builtin",
     "language": "typescript",
-    "entrypoints": [
-        "src/bun/host.ts",
-        "src/cloudflare/host.ts",
-        "src/cloudflare/test/presence.ts",
-        "src/cloudflare/test/trace.ts"
-    ],
-    "runtimes": ["browser", "bun", "workerd"],
+    "entrypoints": ["src/workload/host.ts"],
+    "runtimes": ["browser", "bun"],
     "exports": {
         "./build": {
             "runtimes": ["bun"],
@@ -26,28 +21,20 @@
             "runtimes": ["browser"],
             "internal": true
         },
-        "./bun": {
+        "./inspect": {
             "runtimes": ["bun"],
             "internal": true
         },
-        "./cloudflare": {
-            "runtimes": ["bun", "workerd"],
-            "internal": true
-        },
-        "./inspect": {
-            "runtimes": ["bun", "workerd"],
-            "internal": true
-        },
         "./server": {
-            "runtimes": ["browser", "bun", "workerd"],
+            "runtimes": ["browser", "bun"],
             "internal": true
         },
         "./workload/start": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./workload": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["bun"],
             "internal": true
         },
         "./scenario": {
@@ -111,7 +98,12 @@
             ]
         },
         "defineHandler": {
-            "describes": [{ "kind": "handler", "function": "./inspect#describeHandler" }]
+            "describes": [
+                {
+                    "kind": "handler",
+                    "function": "./inspect#describeHandler"
+                }
+            ]
         },
         "defineAction": {
             "describes": [
@@ -145,7 +137,9 @@
         "defineWebhook": {
             "module": 1
         },
-        "defineHandler": { "module": 2 },
+        "defineHandler": {
+            "module": 2
+        },
         "defineAction": {
             "module": 1
         },

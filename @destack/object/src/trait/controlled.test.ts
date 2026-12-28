@@ -10,7 +10,7 @@ import { Identifier, present, schema } from "@destack/schema";
 import { defineObject, device, field, tablesOf, controlled } from "../index.ts";
 import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import objectPackage from "../package.ts";

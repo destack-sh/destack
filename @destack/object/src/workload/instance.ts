@@ -17,7 +17,7 @@ import type {
     WorkloadImplementation,
 } from "./workload.ts";
 import { CallKey } from "../audit/key.ts";
-import type { Hibernation, Socket, SocketHandler } from "./socket.ts";
+import type { Sockets, Socket, SocketHandler } from "./socket.ts";
 import { ObjectConnectionAttachment } from "../server/connection.ts";
 
 /** A running workload instance, serving its current start. */
@@ -175,7 +175,7 @@ export class WorkloadInstance implements AsyncDisposable {
         return this.#current.implements(handle, protocol, request);
     }
 
-    /** What the workload does with its hibernated sockets' events. */
+    /** What the workload does with its host sockets' events. */
     get sockets(): SocketHandler {
         return this.#current.sockets;
     }
@@ -264,7 +264,7 @@ class WorkloadStart {
     readonly #stopping = new AbortController();
     /** The store's running loop, settled once it stops. */
     #running: Promise<void> | undefined;
-    /** What the start does with its hibernated sockets' events, absent for a start without them. */
+    /** What the start does with its host sockets' events, absent for a start without them. */
     #sockets: SocketHandler | undefined;
     /** The start's handler of each kind of host request it serves. */
     #handlers: Pick<WorkloadImplementation, "handler" | "view"> = {};
@@ -309,7 +309,7 @@ class WorkloadStart {
                 callKey: options.callKey,
                 environment: options.environment,
                 ...(options.ephemeral === undefined ? {} : { ephemeral: options.ephemeral }),
-                ...(options.hibernation === undefined ? {} : { hibernation: options.hibernation }),
+                ...(options.sockets === undefined ? {} : { sockets: options.sockets }),
                 signal: start.#controller.signal,
                 shutdown: () => host.shutdown(),
                 reload: () => host.reload(),
@@ -386,7 +386,7 @@ class WorkloadStart {
         const serverOptions = {
             ...options.serverOptions(handle),
             ...served,
-            ...(options.hibernation === undefined ? {} : { hibernation: options.hibernation }),
+            ...(options.sockets === undefined ? {} : { sockets: options.sockets }),
             health: running?.health ?? new Health(handle.name, options.environment.telemetry),
             resources: options.resources,
             environment: options.environment,
@@ -601,8 +601,8 @@ export interface WorkloadInstanceOptions {
     readonly alarm?: Alarm;
     /** Where the instance stores its ephemeral objects, absent outside a runner. */
     readonly ephemeral?: EphemeralHost;
-    /** The WebSockets the host hibernates for the instance, absent where it hibernates none. */
-    readonly hibernation?: Hibernation;
+    /** The WebSockets the host keeps for the instance, absent where it keeps none. */
+    readonly sockets?: Sockets;
     /** The environment the workload runs in: its clock, randomness, crypto and network. */
     readonly environment: Environment;
     /** Select the server options of one served package. */

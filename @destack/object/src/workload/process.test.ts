@@ -2,13 +2,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { WORKLOAD_FORMAT } from "../workload/start.ts";
-import { runWorkload } from "./bun.ts";
+import { WORKLOAD_FORMAT } from "./start.ts";
+import { runWorkload } from "./process.ts";
 
 /** The child that serves until its parent disconnects, then tells its parent it closed. */
 const SERVER = `
 import { BunEnvironment } from ${JSON.stringify(import.meta.resolve("@destack/environment/bun"))};
-import { serveProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))};
+import { serveProcess } from ${JSON.stringify(join(import.meta.dirname, "process.ts"))};
 
 const environment = BunEnvironment.system;
 const stopping = new AbortController();

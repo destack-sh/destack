@@ -12,7 +12,7 @@ import {
 } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { TestAccess } from "@destack/access/test";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { TestDatabase } from "@destack/db/test";
 import {
     Clock,
@@ -241,7 +241,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             resources: new ResourceContext(),
             health: new Health(handler.package.name, this.store.environment.telemetry),
             drainTimeout: DRAIN_MILLISECONDS,
-            hibernation: this.#sockets.hibernation,
+            sockets: this.#sockets.sockets,
             // add no host requirement, as a host serving no machines or installations
             authorizeMachine: async () => {},
             authenticate: (request) => this.#credential.authenticate(request, handler.package.id),

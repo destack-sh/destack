@@ -39,6 +39,9 @@ function toOpenApiSchema(description: JsonSchema): Exclude<JSONSchema, boolean> 
     return mapValues<JsonSchema, Exclude<JSONSchema, boolean>>(description, (entry) => entry);
 }
 
+/** Shared cache of converted OpenAPI schemas keyed by immutable validator identity. */
+export type OpenApiSchemaCache = WeakMap<schema.Schema, [boolean, Exclude<JSONSchema, boolean>]>;
+
 /** Serve a package's procedures. */
 export { createRouterClient, implement } from "@orpc/server";
 
@@ -98,7 +101,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
             ...options,
             plugins: [
                 new SmartCoercionPlugin({
-                    schemaConverters: [RequestHandler.#converter(payloads)],
+                    schemaConverters: [RequestHandler.#converter(payloads, options.schemas)],
                 }),
                 RequestHandler.#releasePlugin<State>(
                     options.package,
@@ -150,9 +153,10 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     }
 
     /** Convert a procedure's payload schema for HTTP decoding once a request needs it. */
-    static #converter(payloads: ReadonlySet<schema.Schema>): ConditionalSchemaConverter {
-        const converted = new WeakMap<schema.Schema, [boolean, Exclude<JSONSchema, boolean>]>();
-
+    static #converter(
+        payloads: ReadonlySet<schema.Schema>,
+        converted: OpenApiSchemaCache = new WeakMap(),
+    ): ConditionalSchemaConverter {
         return {
             condition: (validator) => validator instanceof schema.Schema,
             convert: (validator) => {
@@ -160,6 +164,8 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                 if (!(validator instanceof schema.Schema) || !payloads.has(validator)) {
                     throw new TypeError("the handler only converts its procedures' payloads");
                 }
+
+                // reuse the converted schema for this immutable validator
                 const cached = converted.get(validator);
                 if (cached !== undefined) {
                     return cached;
@@ -458,6 +464,8 @@ export interface HandlerOptions<State extends Context> extends OpenAPIHandlerOpt
     audit?(event: ProcedureAudit<State>): Promise<void>;
     /** The procedures a connection calls over its socket alone, absent for none. */
     readonly connections?: Router<ProcedureRouter, State>;
+    /** Shared cache of converted OpenAPI schemas across handlers of one machine. */
+    readonly schemas?: OpenApiSchemaCache;
 }
 
 export type { Context, Middleware, Router } from "@orpc/server";

@@ -23,7 +23,7 @@ import type { ResourceContext } from "@destack/resource/context";
 import type { PackageHandler } from "../server/index.ts";
 import type { Deriver } from "@destack/identity";
 import type { CallKey } from "../audit/key.ts";
-import type { Hibernation, SocketHandler } from "./socket.ts";
+import type { Sockets, SocketHandler } from "./socket.ts";
 
 /** The export of a server output's workload entry: the workload its runtime hosts. */
 export const WORKLOAD_EXPORT = "Workload";
@@ -88,8 +88,8 @@ export interface WorkloadContext {
     readonly environment: Environment;
     /** Where the instance stores its ephemeral objects, absent outside a runner. */
     readonly ephemeral?: EphemeralHost;
-    /** The WebSockets the host hibernates for the instance, absent where it hibernates none. */
-    readonly hibernation?: Hibernation;
+    /** The WebSockets the host keeps for the instance, absent where it keeps none. */
+    readonly sockets?: Sockets;
     /** The shutdown signal. */
     readonly signal: AbortSignal;
     /** Request shutdown. */
@@ -199,7 +199,7 @@ export interface WorkloadImplementation {
     readonly store?: Pick<ObjectStore, "run" | "idle">;
     /** Read the process's own jobs, run in the store's loop again at each restart. */
     readonly control?: () => readonly ControllerSet[];
-    /** What the workload does with its hibernated sockets' messages and closes. */
+    /** What the workload does with its host sockets' messages and closes. */
     readonly sockets?: SocketHandler;
     /** What the workload does with its space store's requests to run its objects' handlers. */
     readonly handler?: { readonly fetch: (request: Request) => Promise<Response> };

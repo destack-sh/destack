@@ -1,6 +1,6 @@
 import { none, principal, through } from "@destack/access";
 import { ObjectStore } from "../server/store.ts";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { argument, Localization, plural, t } from "@destack/locale";
 import { Identifier, present, schema } from "@destack/schema";
 import { Scope, type Call, RequestId } from "@destack/sync";

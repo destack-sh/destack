@@ -54,7 +54,7 @@ export const WORKLOAD_METHODS = {
     },
     /** Render a view as its visitor, with a body the view package defines, answering the page. */
     view: { from: "host", path: WorkloadPath.view, body: schema.json(), answer: null },
-    /** Hand a hibernated socket's message or close to its instance, below the path. */
+    /** Hand a host socket's message or close to its instance, below the path. */
     socket: { from: "host", path: WorkloadPath.socket, body: null, answer: null },
 
     /** Read a file of the build through the host, below the path. */
@@ -71,7 +71,7 @@ export const WORKLOAD_HEADERS = {
     partition: { header: PARTITION_HEADER, value: schema.string() },
     /** The head of the client's request a front door hands on. */
     clientHead: { header: CLIENT_HEAD_HEADER, value: schema.string() },
-    /** A hibernated socket beside its event, or an instance's acceptance of an upgrade. */
+    /** A host socket beside its event, or an instance's acceptance of an upgrade. */
     socket: { header: SOCKET_HEADER, value: schema.union([SocketDescription, SocketAcceptance]) },
     /** The instance whose socket a relayed upgrade opens. */
     socketInstance: { header: SOCKET_INSTANCE_HEADER, value: schema.string() },

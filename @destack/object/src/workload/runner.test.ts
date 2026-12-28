@@ -402,7 +402,7 @@ test("stop a runner whose last export fails, reporting the failure", async () =>
     ]);
 });
 
-test("relay hibernated sockets", async () => {
+test("relay host sockets", async () => {
     const node = world.environment("test");
     // start a workload echoing each message and recording each close, its host in memory
     const sent: (readonly [string, string, string])[] = [];
@@ -426,7 +426,7 @@ test("relay hibernated sockets", async () => {
                 {
                     name: "main",
                     start: async (context) => {
-                        accepted = context.hibernation?.accept({
+                        accepted = context.sockets?.accept({
                             id: "socket-1",
                             attachment: { room: "lobby" },
                         });
@@ -471,7 +471,7 @@ test("relay hibernated sockets", async () => {
     );
     onTestFinished(() => runner.close());
 
-    // hand the workload two messages and the close of a socket the host hibernates
+    // hand the workload two messages and the close of a socket the host keeps
     const event = (method: string, body?: string) =>
         runner.fetch(
             new Request(`http://runner.test${WorkloadPath.socket}/socket-1`, {

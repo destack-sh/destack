@@ -6,3 +6,5 @@ export * from "./protocol.ts";
 export * from "./runner.ts";
 export * from "./socket.ts";
 export * from "./root.ts";
+export * from "./process.ts";
+export * from "./host.ts";

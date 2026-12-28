@@ -19,7 +19,7 @@ import type { Fetch } from "../declare/fetch.ts";
 import { CallFrame } from "../replica/frame.ts";
 import type { Voucher } from "../server/http.ts";
 
-/** The header with a hibernated socket beside its event. */
+/** The header with a host socket beside its event. */
 export const SOCKET_HEADER = "Destack-Socket";
 
 /** The header that identifies the instance that accepted an upgrade. */
@@ -40,21 +40,21 @@ const SWITCHING_STATUS = 101;
 /** The reason that closes a vouched socket whose session ended. */
 const SESSION_ENDED = "the session no longer vouches: open anew";
 
-/** A hibernated socket as a host describes it: its identifier and the value stored beside it. */
+/** A host socket as a host describes it: its identifier and the value stored beside it. */
 export const SocketDescription = schema.object({
-    /** The socket's identifier, unique among the instance's hibernated sockets. */
+    /** The socket's identifier, unique among the instance's host sockets. */
     id: schema.string().min(1),
     /** The value the instance stored beside the socket when it accepted it. */
     attachment: schema.json(),
     /** The partition of the instance that accepted the socket, absent for its root. */
     partition: schema.string().min(1).exactOptional(),
 });
-/** A hibernated socket as a host describes it. */
+/** A host socket as a host describes it. */
 export type SocketDescription = schema.Infer<typeof SocketDescription>;
 
 /** An instance's acceptance of a WebSocket upgrade. */
 export const SocketAcceptance = schema.object({
-    /** The socket's identifier, the instance's pick, unique among its hibernated sockets. */
+    /** The socket's identifier, the instance's pick, unique among its host sockets. */
     id: schema.string().min(1),
     /** The value stored beside the socket. */
     attachment: schema.json(),
@@ -75,7 +75,7 @@ export const SocketAcceptance = schema.object({
 /** An instance's acceptance of a WebSocket upgrade. */
 export type SocketAcceptance = schema.Infer<typeof SocketAcceptance>;
 
-/** One WebSocket a host hibernates for an instance while it sleeps. */
+/** One WebSocket a host keeps for an instance. */
 export interface Socket {
     /** The socket's identifier. */
     readonly id: string;
@@ -87,26 +87,26 @@ export interface Socket {
     readonly close: (code: number, reason: string) => void;
 }
 
-/** What a workload does with its hibernated sockets' messages and closes. */
+/** What a workload does with its host sockets' messages and closes. */
 export interface SocketHandler {
     /** Take a socket once its host keeps it, before its messages, and after the host rebuilt it. */
     readonly open?: (socket: Socket) => Promise<void>;
-    /** Take one text or binary message a hibernated socket received. */
+    /** Take one text or binary message a host socket received. */
     readonly message: (socket: Socket, message: string | Uint8Array<ArrayBuffer>) => Promise<void>;
-    /** Take the close of a hibernated socket with its code. */
+    /** Take the close of a host socket with its code. */
     readonly close: (socket: Socket, code: number) => Promise<void>;
 }
 
-/** Where an instance connects to the sockets its host hibernates. */
-export interface SocketHost {
-    /** The URL of the hibernated sockets. */
+/** Where an instance connects to the sockets its host keeps. */
+export interface SocketEndpoint {
+    /** The URL of the host sockets. */
     readonly url: string;
     /** Send a request to the host. */
     readonly fetch: Fetch;
 }
 
 /** How an instance proves itself to the host keeping its sockets. */
-export type HibernationProof =
+export type SocketProof =
     | {
           /** The secret of an instance in another process. */
           readonly secret: string;
@@ -118,25 +118,25 @@ export type HibernationProof =
 
 /** A host in this process, delivering socket operations without HTTP requests. */
 interface DirectSocketHost {
-    /** List the instance's hibernated sockets. */
+    /** List the instance's host sockets. */
     readonly list: () => SocketDescription[];
-    /** Send a message to a hibernated socket. */
+    /** Send a message to a host socket. */
     readonly send: (id: string, message: string | Uint8Array<ArrayBuffer>) => Promise<void>;
-    /** Close a hibernated socket with a code and a reason. */
+    /** Close a host socket with a code and a reason. */
     readonly close: (id: string, code: number, reason: string) => void;
-    /** Replace the value stored beside a hibernated socket. */
+    /** Replace the value stored beside a host socket. */
     readonly attach: (id: string, attachment: JsonValue) => void;
 }
 
-/** Where a host keeps an instance's hibernated sockets: over HTTP or directly in this process. */
-type HibernationTarget = SocketHost | DirectSocketHost;
+/** Where a host keeps an instance's host sockets: over HTTP or directly in this process. */
+type SocketTarget = SocketEndpoint | DirectSocketHost;
 
-/** The WebSockets a host hibernates for an instance while it sleeps. */
-export class Hibernation {
-    /** Where the host hibernates the sockets. */
-    readonly #host: HibernationTarget;
+/** The WebSockets a host keeps for an instance. */
+export class Sockets {
+    /** Where the host keeps the sockets. */
+    readonly #host: SocketTarget;
     /** How the instance proves itself to its host. */
-    readonly #proof: HibernationProof;
+    readonly #proof: SocketProof;
     /** The instruments capturing a failed send or close that no caller awaits. */
     readonly #instruments: TelemetryScope;
     /** The last send or close of each socket, which the next one follows. */
@@ -146,8 +146,8 @@ export class Hibernation {
 
     /** Connect to a partition's sockets at a host as its instance proves itself. */
     constructor(
-        host: HibernationTarget,
-        proof: HibernationProof,
+        host: SocketTarget,
+        proof: SocketProof,
         telemetry: Environment["telemetry"],
         partition?: string,
     ) {
@@ -173,7 +173,7 @@ export class Hibernation {
         });
     }
 
-    /** List the hibernated sockets with their stored values. */
+    /** List the host sockets with their stored values. */
     async list(): Promise<readonly Socket[]> {
         // read the descriptions directly from an in-process host
         if (!("fetch" in this.#host)) {
@@ -191,7 +191,7 @@ export class Hibernation {
             throw ObjectError.peer(
                 "HOST",
                 response.status,
-                `could not list hibernated sockets on the host: status ${response.status}`,
+                `could not list host sockets on the host: status ${response.status}`,
             );
         }
 
@@ -203,7 +203,7 @@ export class Hibernation {
             .map((description) => this.socket(description));
     }
 
-    /** Address a hibernated socket the host describes. */
+    /** Address a host socket the host describes. */
     socket(description: SocketDescription): Socket {
         // send and close directly on an in-process host
         const host = this.#host;
@@ -274,7 +274,7 @@ export class Hibernation {
     }
 
     /** Send an HTTP socket request in order after earlier operations on the socket. */
-    #sendHttp(host: SocketHost, id: string, request: RequestInit, url: string): Promise<void> {
+    #sendHttp(host: SocketEndpoint, id: string, request: RequestInit, url: string): Promise<void> {
         return this.#enqueue(id, async () => {
             // prove the instance to its host, and refuse a send the host refused
             const headers = new Headers(request.headers);
@@ -287,7 +287,7 @@ export class Hibernation {
                 throw ObjectError.peer(
                     "HOST",
                     response.status,
-                    `could not '${request.method}' a hibernated socket on the host: status ${response.status}`,
+                    `could not '${request.method}' a host socket on the host: status ${response.status}`,
                 );
             }
         });
@@ -335,7 +335,7 @@ export const HostSocketAttachment = schema.object({
 /** What a host keeps beside a socket. */
 export type HostSocketAttachment = schema.Infer<typeof HostSocketAttachment>;
 
-/** A socket the host hibernates for an instance, with the acceptance the instance answered. */
+/** A socket the host keeps for an instance, with the acceptance the instance answered. */
 export type HostSocket = ServerSocket<HostSocketAttachment>;
 
 /** What a listener keeping a host's sockets serves: its requests and its sockets' events. */
@@ -420,16 +420,16 @@ export type SocketDelivery = (
     request: RequestInit & { readonly headers: Record<string, string> },
 ) => Promise<Response>;
 
-/** The host's side of hibernation: the WebSockets it hibernates for its instances. */
-export class HibernationHost {
-    /** The hibernated sockets, by instance and identifier. */
-    readonly #hibernated = new Map<string, Map<string, HostSocket>>();
+/** The host's side of sockets: the WebSockets it keeps for its instances. */
+export class SocketHost {
+    /** The open sockets, by instance and identifier. */
+    readonly #held = new Map<string, Map<string, HostSocket>>();
     /** The last delivered event of each socket, which the next one follows in order. */
     readonly #delivering = new Map<HostSocket, Promise<void>>();
-    /** Hand an instance its hibernated sockets' events, over HTTP or directly in this process. */
+    /** Hand an instance its host sockets' events, over HTTP or directly in this process. */
     readonly #deliver: SocketDelivery | SocketHandler;
     /** The in-process instances' sides, cached by instance identifier. */
-    readonly #instances = new Map<string, Hibernation>();
+    readonly #instances = new Map<string, Sockets>();
     /** The instruments capturing the closes instances refuse. */
     readonly #instruments: TelemetryScope;
     /** The telemetry the in-process instances' sides capture on. */
@@ -441,7 +441,7 @@ export class HibernationHost {
     /** The stop of waiting for the revocation of each vouched socket's caller, by attachment. */
     readonly #waits = new WeakMap<HostSocketAttachment, AbortController>();
 
-    /** Hibernate sockets, delivering their events to their instances, captures on a telemetry. */
+    /** Keep sockets, delivering their events to their instances, captures on a telemetry. */
     constructor(deliver: SocketDelivery | SocketHandler, telemetry: Environment["telemetry"]) {
         this.#deliver = deliver;
         this.#telemetry = telemetry;
@@ -449,13 +449,13 @@ export class HibernationHost {
     }
 
     /** The side of an instance in this process, sending through the host directly. */
-    instance(id: string): Hibernation {
+    instance(id: string): Sockets {
         // reuse the instance's cached handle, else open one directly on this host
         const known = this.#instances.get(id);
         if (known !== undefined) {
             return known;
         }
-        const created = new Hibernation(this.#direct(id), { instance: id }, this.#telemetry);
+        const created = new Sockets(this.#direct(id), { instance: id }, this.#telemetry);
         this.#instances.set(id, created);
 
         return created;
@@ -466,7 +466,7 @@ export class HibernationHost {
         return {
             list: () =>
                 [...this.#sockets(instanceId).values()].map((socket) =>
-                    HibernationHost.#describe(socket.attachment.acceptance),
+                    SocketHost.#describe(socket.attachment.acceptance),
                 ),
             send: async (id, message) => {
                 const socket = this.#sockets(instanceId).get(id);
@@ -486,7 +486,7 @@ export class HibernationHost {
         };
     }
 
-    /** The handler a listener serving hibernated sockets takes. */
+    /** The handler a listener serving host sockets takes. */
     get websocket(): ServerSocketHandler<HostSocket["attachment"]> {
         return {
             maxPayloadLength: MESSAGE_BYTES,
@@ -537,7 +537,7 @@ export class HibernationHost {
                 maxPayloadLength: MESSAGE_BYTES,
                 open: (socket) => {
                     // keep an accepted socket
-                    if (HibernationHost.#isAccepted(socket)) {
+                    if (SocketHost.#isAccepted(socket)) {
                         kept.open?.(socket);
                     }
                     // state a refused one's refusal
@@ -549,13 +549,13 @@ export class HibernationHost {
                 },
                 message: (socket, message) => {
                     // deliver an accepted socket's message, dropping a refused one's
-                    if (HibernationHost.#isAccepted(socket)) {
+                    if (SocketHost.#isAccepted(socket)) {
                         kept.message(socket, message);
                     }
                 },
                 close: (socket, code, reason) => {
                     // deliver an accepted socket's close, dropping a refused one's
-                    if (HibernationHost.#isAccepted(socket)) {
+                    if (SocketHost.#isAccepted(socket)) {
                         kept.close?.(socket, code, reason);
                     }
                 },
@@ -572,14 +572,14 @@ export class HibernationHost {
 
     /** Vouch for each call of the socket an upgrade's answer accepts, through a voucher. */
     vouch(answer: Response, url: string, voucher: Voucher): void {
-        const { instance, acceptance } = HibernationHost.#accepted(answer);
+        const { instance, acceptance } = SocketHost.#accepted(answer);
         this.#vouching.set(`${instance} ${acceptance.id}`, { url, voucher });
     }
 
-    /** Accept the WebSocket an instance accepted in its answer, hibernating it by its instance. */
+    /** Accept the WebSocket an instance accepted in its answer, keeping it by its instance. */
     accept(answer: Response): ServerUpgrade<HostSocket["attachment"]> {
         // attach the instance, its acceptance and whether the host vouches for its calls
-        const { instance, acceptance } = HibernationHost.#accepted(answer);
+        const { instance, acceptance } = SocketHost.#accepted(answer);
         const key = `${instance} ${acceptance.id}`;
         const vouching = this.#vouching.get(key);
         this.#vouching.delete(key);
@@ -678,13 +678,13 @@ export class HibernationHost {
 
     /** Answer an instance's listing of its sockets, or its send, attach or close of one. */
     async answer(instanceId: string, request: Request): Promise<Response> {
-        // list every hibernated socket of the instance
+        // list every host socket of the instance
         const sockets = this.#sockets(instanceId);
         const { pathname } = new URL(request.url);
         if (pathname === WorkloadPath.socket) {
             return Response.json(
                 [...sockets.values()].map((socket) =>
-                    HibernationHost.#describe(socket.attachment.acceptance),
+                    SocketHost.#describe(socket.attachment.acceptance),
                 ),
             );
         }
@@ -718,7 +718,7 @@ export class HibernationHost {
         for (const socket of this.#sockets(instanceId).values()) {
             socket.close(WebSocketClosure.restart, "the instance stopped: open anew");
         }
-        this.#hibernated.delete(instanceId);
+        this.#held.delete(instanceId);
     }
 
     /** Deliver a socket's event after its earlier ones, capturing a failed delivery. */
@@ -742,15 +742,15 @@ export class HibernationHost {
             .catch(reportError);
     }
 
-    /** Hand a hibernated socket's opening to its instance. */
+    /** Hand a host socket's opening to its instance. */
     async #open(socket: HostSocket): Promise<void> {
         // deliver directly to an in-process handler
         if (typeof this.#deliver !== "function") {
             const { instance, acceptance } = socket.attachment;
-            const hibernation = this.instance(instance);
-            const target = hibernation.socket(HibernationHost.#describe(acceptance));
+            const sockets = this.instance(instance);
+            const target = sockets.socket(SocketHost.#describe(acceptance));
             await this.#deliver.open?.(target);
-            await hibernation.settled(acceptance.id);
+            await sockets.settled(acceptance.id);
 
             return;
         }
@@ -759,7 +759,7 @@ export class HibernationHost {
         await this.#event(socket, { method: "PUT" });
     }
 
-    /** Hand a hibernated socket's message to its instance, answering the declared text itself. */
+    /** Hand a host socket's message to its instance, answering the declared text itself. */
     async #message(socket: HostSocket, message: string | Uint8Array): Promise<void> {
         // drop a message of a socket its instance released, and answer the declared text message without the instance
         const { respond } = socket.attachment.acceptance;
@@ -781,11 +781,11 @@ export class HibernationHost {
         // deliver directly to an in-process handler, closing the socket if it refuses the message
         if (typeof this.#deliver !== "function") {
             const { instance, acceptance } = socket.attachment;
-            const hibernation = this.instance(instance);
-            const target = hibernation.socket(HibernationHost.#describe(acceptance));
+            const sockets = this.instance(instance);
+            const target = sockets.socket(SocketHost.#describe(acceptance));
             try {
                 await this.#deliver.message(target, vouched);
-                await hibernation.settled(acceptance.id);
+                await sockets.settled(acceptance.id);
             } catch (error) {
                 socket.close(
                     WebSocketClosure.internalError,
@@ -865,12 +865,12 @@ export class HibernationHost {
         }
     }
 
-    /** Hand a hibernated socket's close to its instance and forget the socket. */
+    /** Hand a host socket's close to its instance and forget the socket. */
     async #close(socket: HostSocket, code: number, reason: string): Promise<void> {
         // forget the socket, delivering its close to an instance that still keeps it, a released one needing none
         const isKept = this.#isKept(socket);
         const { instance, acceptance } = socket.attachment;
-        this.#hibernated.get(instance)?.delete(acceptance.id);
+        this.#held.get(instance)?.delete(acceptance.id);
         this.#waits.get(socket.attachment)?.abort();
         if (!isKept) {
             return;
@@ -878,10 +878,10 @@ export class HibernationHost {
 
         // deliver directly to an in-process handler
         if (typeof this.#deliver !== "function") {
-            const hibernation = this.instance(instance);
-            const target = hibernation.socket(HibernationHost.#describe(acceptance));
+            const sockets = this.instance(instance);
+            const target = sockets.socket(SocketHost.#describe(acceptance));
             await this.#deliver.close(target, code);
-            await hibernation.settled(acceptance.id);
+            await sockets.settled(acceptance.id);
 
             return;
         }
@@ -894,10 +894,10 @@ export class HibernationHost {
     #isKept(socket: HostSocket): boolean {
         const { instance, acceptance } = socket.attachment;
 
-        return this.#hibernated.get(instance)?.get(acceptance.id) === socket;
+        return this.#held.get(instance)?.get(acceptance.id) === socket;
     }
 
-    /** Deliver a hibernated socket's event to its instance below the socket's path. */
+    /** Deliver a host socket's event to its instance below the socket's path. */
     async #event(
         socket: HostSocket,
         request: RequestInit & { readonly method: string },
@@ -908,7 +908,7 @@ export class HibernationHost {
 
         // deliver the event below the socket's path, describing the socket
         const { instance, acceptance } = socket.attachment;
-        const description = HibernationHost.#describe(acceptance);
+        const description = SocketHost.#describe(acceptance);
         const headers = new Headers(request.headers);
         headers.set(SOCKET_HEADER, JSON.stringify(description));
         const response = await this.#deliver(
@@ -952,17 +952,17 @@ export class HibernationHost {
         return partition === undefined ? { id, attachment } : { id, attachment, partition };
     }
 
-    /** Read the hibernated sockets of an instance, none for an instance without any. */
+    /** Read the open sockets of an instance, none for an instance without any. */
     #sockets(instanceId: string): ReadonlyMap<string, HostSocket> {
-        return this.#hibernated.get(instanceId) ?? new Map();
+        return this.#held.get(instanceId) ?? new Map();
     }
 
-    /** Read the hibernated sockets of an instance, adding an empty set for its first. */
+    /** Read the open sockets of an instance, adding an empty set for its first. */
     #upsertSockets(instanceId: string): Map<string, HostSocket> {
-        let sockets = this.#hibernated.get(instanceId);
+        let sockets = this.#held.get(instanceId);
         if (sockets === undefined) {
             sockets = new Map();
-            this.#hibernated.set(instanceId, sockets);
+            this.#held.set(instanceId, sockets);
         }
 
         return sockets;

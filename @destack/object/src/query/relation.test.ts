@@ -1,5 +1,5 @@
 import { principal, through } from "@destack/access";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { argument, plural, t } from "@destack/locale";
 import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";

@@ -9,7 +9,7 @@ import { defineDatabase, Expression } from "@destack/db";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { intersection, principal, relation, through, union } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import * as sqlite from "@destack/db/bun";
+import * as sqlite from "@destack/db/sqlite/host";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import {
     type ObjectOf,

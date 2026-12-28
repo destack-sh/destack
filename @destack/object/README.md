@@ -1296,7 +1296,7 @@ A runner that does not read the format of a start replies with a `WorkloadRefusa
 | `alarm`   | host   | rings the instance's alarm                                   |
 | `handler` | host   | runs one handler of a call                                   |
 | `view`    | host   | renders a view as its visitor                                |
-| `socket`  | host   | hands a hibernated socket's message or close to its instance |
+| `socket`  | host   | hands an open socket's message or close to its instance      |
 | `build`   | runner | reads a file of the build through the host                   |
 | `egress`  | runner | calls an address through the host as the installation        |
 

@@ -1,15 +1,11 @@
 import type { ResourceDeclaration } from "@destack/resource";
 import { present } from "@destack/schema";
-import { runWorkload, startWorkload } from "./bun.ts";
-import type {
-    EphemeralHost,
-    WorkloadRunnerOptions,
-    Workload,
-    WorkloadRunner,
-    WorkloadStart,
-} from "../workload/index.ts";
+import { runWorkload, startWorkload } from "./process.ts";
+import type { WorkloadRunnerOptions, WorkloadRunner } from "./runner.ts";
+import type { EphemeralHost, Workload } from "./workload.ts";
+import type { WorkloadStart } from "./start.ts";
 import type { BuildReader } from "@destack/package/manifest";
-import { bunSqliteConnector, connectBunSqlite } from "@destack/db/bun";
+import { bunSqliteConnector, connectBunSqlite } from "@destack/db/sqlite/host";
 import {
     Deadline,
     type Environment,
@@ -20,13 +16,13 @@ import { DevelopmentPath, OriginPath } from "@destack/package";
 import { ModuleRunner, Program } from "@destack/package/bun";
 import { Egress } from "../declare/egress.ts";
 import { ObjectError } from "../error/error.ts";
-import { WORKLOAD_EXPORT } from "../workload/index.ts";
+import { WORKLOAD_EXPORT } from "./workload.ts";
 import { ObjectConnection } from "../client/index.ts";
 import { BunEnvironment } from "@destack/environment/bun";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** A workload a Bun build hosts with its package's resources, as a process or in this one. */
-export class BunWorkload {
+export class ProcessWorkload {
     /** The workload. */
     readonly workload: Workload;
     /** The package's resources, by name. */
@@ -118,7 +114,7 @@ export class BunWorkload {
         const entry = `${DevelopmentPath.entry}${development.entrypoint}`;
         const load = async () => {
             // start the copy, ending once a workload ends outside a swap
-            const hosted = BunWorkload.#of(await modules.import(entry), entry);
+            const hosted = ProcessWorkload.#of(await modules.import(entry), entry);
             const built = { ...start, development: null };
             const copy = await hosted.start(environment, program, built, build, report, signal);
             copy.signal.addEventListener("abort", () => isSwapping || stopped.abort(), {
@@ -200,10 +196,10 @@ export class BunWorkload {
     }
 
     /** Read the workload a development entry exports, as a fresh copy of this module hosts it. */
-    static #of(module: Readonly<Record<string, unknown>>, entry: string): BunWorkload {
+    static #of(module: Readonly<Record<string, unknown>>, entry: string): ProcessWorkload {
         // refuse an entry exporting no workload
         const hosted = module[WORKLOAD_EXPORT];
-        if (!BunWorkload.#is(hosted)) {
+        if (!ProcessWorkload.#is(hosted)) {
             throw ObjectError.of(
                 "WORKLOAD_BROKEN",
                 `workload entry '${entry}' is broken: it must export a workload`,
@@ -214,7 +210,7 @@ export class BunWorkload {
     }
 
     /** Report whether a value is a workload by its shape, as a fresh copy's class is another. */
-    static #is(value: unknown): value is BunWorkload {
+    static #is(value: unknown): value is ProcessWorkload {
         return (
             typeof value === "object" &&
             value !== null &&
@@ -252,6 +248,6 @@ export class BunWorkload {
 export function hostWorkload(
     workload: Workload,
     resources: Readonly<Record<string, ResourceDeclaration<unknown>>>,
-): BunWorkload {
-    return new BunWorkload(workload, resources);
+): ProcessWorkload {
+    return new ProcessWorkload(workload, resources);
 }

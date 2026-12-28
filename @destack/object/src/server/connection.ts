@@ -13,8 +13,8 @@ import {
     type WebSocketUpgrade,
 } from "@destack/environment";
 import {
-    type Hibernation,
-    HibernationHost,
+    type Sockets,
+    SocketHost,
     type HostListening,
     type HostSocketAttachment,
     type Socket,
@@ -186,16 +186,16 @@ export class ObjectConnectionServer {
 /** The connections of a process's servers, their sockets kept in the process. */
 export class ObjectConnectionHost {
     /** The servers' side of the kept sockets, which each served server takes. */
-    readonly hibernation: Hibernation;
+    readonly sockets: Sockets;
     /** The host keeping the sockets. */
-    readonly #host: HibernationHost;
+    readonly #host: SocketHost;
     /** The servers taking the connections' frames, by package. */
     readonly #servers = new Map<string, Pick<Server, "sockets">>();
 
     /** Keep sockets in this process, capturing failed deliveries on a telemetry. */
     constructor(telemetry: Environment["telemetry"]) {
         // deliver each connection's events directly to the server of its package
-        this.#host = new HibernationHost(
+        this.#host = new SocketHost(
             {
                 message: (socket, message) =>
                     this.#server(socket.attachment).message(socket, message),
@@ -205,7 +205,7 @@ export class ObjectConnectionHost {
         );
 
         // send through the host directly as its one instance in this process
-        this.hibernation = this.#host.instance(CONNECTIONS_INSTANCE);
+        this.sockets = this.#host.instance(CONNECTIONS_INSTANCE);
     }
 
     /** Report whether a kept socket is a connection host's, by the instance that accepted it. */
@@ -213,8 +213,8 @@ export class ObjectConnectionHost {
         return attachment.instance === CONNECTIONS_INSTANCE;
     }
 
-    /** The host keeping the sockets, which a listener or a Durable Object hands their events. */
-    get host(): HibernationHost {
+    /** The host keeping the sockets, which a listener hands their events. */
+    get host(): SocketHost {
         return this.#host;
     }
 

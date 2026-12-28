@@ -6,25 +6,19 @@ import {
     type Server,
 } from "@destack/environment";
 import { ObjectError } from "../error/error.ts";
-import type { BunWorkload } from "./host.ts";
-import type { HibernationHost } from "../workload/socket.ts";
+import type { ProcessWorkload } from "./host.ts";
+import type { SocketHost } from "./socket.ts";
 
 import { observeProcess, startTelemetry } from "@destack/telemetry/bun";
 import type { Telemetry, TelemetryOptions } from "@destack/telemetry/sdk";
 
-import {
-    type WorkloadRunnerOptions,
-    type WorkloadReady,
-    WorkloadRefusal,
-    WorkloadRunner,
-    WorkloadStart,
-    WORKLOAD_FORMAT,
-} from "../workload/index.ts";
+import { type WorkloadRunnerOptions, WorkloadRunner } from "./runner.ts";
+import { type WorkloadReady, WorkloadRefusal, WorkloadStart, WORKLOAD_FORMAT } from "./start.ts";
 
 import { BuildFileCache, BuildReader } from "@destack/package/manifest";
 
 /** A request handler served on a network interface's port or on a Unix socket. */
-export type BunEndpoint = (
+export type ProcessEndpoint = (
     | {
           /** The network interface. */
           readonly hostname: string;
@@ -38,16 +32,16 @@ export type BunEndpoint = (
 ) & {
     /** Handle one request. */
     readonly fetch: (request: Request) => Response | Promise<Response>;
-    /** The WebSockets the endpoint hibernates for instances. */
-    readonly hibernation?: HibernationHost;
+    /** The WebSockets the endpoint keeps for instances. */
+    readonly sockets?: SocketHost;
     /** The seconds a request may idle, the runtime's default when absent. */
     readonly idleTimeout?: number;
 };
 
 /** The endpoints and lifecycle of one process. */
-export interface BunProcessOptions {
+export interface ProcessOptions {
     /** The endpoints to listen on. */
-    readonly endpoints: readonly BunEndpoint[];
+    readonly endpoints: readonly ProcessEndpoint[];
     /** The process's environment: the server it listens with and the signals it stops on. */
     readonly environment: Environment<"files" | "process" | "server">;
     /** The signal aborted on shutdown. */
@@ -61,7 +55,7 @@ export interface BunProcessOptions {
 }
 
 /** Serve each endpoint until shutdown and drain it on close. */
-export async function serveProcess(options: BunProcessOptions): Promise<void> {
+export async function serveProcess(options: ProcessOptions): Promise<void> {
     // shut down on process signals
     const listeners: Pick<Listener, "url" | "stop">[] = [];
     const stopped = Promise.withResolvers<void>();
@@ -100,16 +94,16 @@ export async function serveProcess(options: BunProcessOptions): Promise<void> {
     }
 }
 
-/** Listen on an endpoint's socket or port, hibernating the WebSockets its answers accept. */
-function listen(server: Server, endpoint: BunEndpoint): Pick<Listener, "url" | "stop"> {
+/** Listen on an endpoint's socket or port, keeping the WebSockets its answers accept. */
+function listen(server: Server, endpoint: ProcessEndpoint): Pick<Listener, "url" | "stop"> {
     // answer each request plainly on an endpoint without sockets
-    const { hibernation } = endpoint;
+    const { sockets } = endpoint;
     const idle = endpoint.idleTimeout === undefined ? {} : { idleTimeout: endpoint.idleTimeout };
     const address =
         "unix" in endpoint
             ? { unix: endpoint.unix }
             : { hostname: endpoint.hostname, port: endpoint.port, ...idle };
-    if (hibernation === undefined) {
+    if (sockets === undefined) {
         return server.http({
             ...address,
             fetch: (request, peer) => endpoint.fetch(received(request, peer)),
@@ -117,7 +111,7 @@ function listen(server: Server, endpoint: BunEndpoint): Pick<Listener, "url" | "
     }
 
     // keep the WebSockets the instances accept
-    const listening = hibernation.listen(async (request) => endpoint.fetch(request));
+    const listening = sockets.listen(async (request) => endpoint.fetch(request));
 
     return server.http({
         ...address,
@@ -133,7 +127,7 @@ export async function runWorkload(
         start: WorkloadStart,
         build: BuildReader,
         report: (error: unknown) => void,
-    ) => ReturnType<BunWorkload["start"]>,
+    ) => ReturnType<ProcessWorkload["start"]>,
     lines: AsyncIterator<string>,
     answer: (answer: WorkloadReady | WorkloadRefusal) => Promise<void>,
     socket: string,

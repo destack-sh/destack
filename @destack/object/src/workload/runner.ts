@@ -20,7 +20,7 @@ import { Egress } from "../declare/egress.ts";
 import { PackageMount } from "../declare/mount.ts";
 import { WorkloadInstance } from "./instance.ts";
 import { PARTITION_HEADER, PARTITION_PARAMETER, type WorkloadStart } from "./start.ts";
-import { Hibernation, SOCKET_HEADER, SocketDescription, type SocketHost } from "./socket.ts";
+import { Sockets, SOCKET_HEADER, SocketDescription, type SocketEndpoint } from "./socket.ts";
 import type { Alarm } from "@destack/db/database";
 import type { EphemeralHost, ServerContext, Workload } from "./workload.ts";
 import { CallKey } from "../audit/key.ts";
@@ -43,8 +43,8 @@ export interface WorkloadRunnerOptions {
     readonly remote: (url: string, secret: string) => ObjectRemote;
     /** Set a wake-up for the workload's earliest due controller key. */
     readonly alarm?: Alarm;
-    /** Where the instance connects to the sockets its host hibernates. */
-    readonly socketHost?: SocketHost;
+    /** Where the instance connects to the sockets its host keeps. */
+    readonly socketHost?: SocketEndpoint;
     /** Where the runtime stores the instance's ephemeral objects. */
     readonly ephemeral: EphemeralHost;
     /** The connectors the runtime supplies by provider code, ahead of the declared connectors. */
@@ -70,8 +70,8 @@ export class WorkloadRunner implements AsyncDisposable {
     readonly #packages: ReadonlyMap<string, Package>;
     /** The bound resources' clients, disposed once the instance drains. */
     readonly #connections: AsyncDisposableStack;
-    /** The WebSockets the host hibernates for the instance. */
-    readonly #hibernation: Hibernation;
+    /** The WebSockets the host keeps for the instance. */
+    readonly #sockets: Sockets;
     /** The telemetry that exports to the host, which relays it to observability. */
     readonly #telemetry: RunnerTelemetry;
     /** The scheduler each export runs under as tracked work. */
@@ -96,7 +96,7 @@ export class WorkloadRunner implements AsyncDisposable {
         packages: ReadonlyMap<string, Package>,
         running: RunnerTelemetry,
         connections: AsyncDisposableStack,
-        hibernation: Hibernation,
+        sockets: Sockets,
         scheduler: Environment["scheduler"],
         report: (error: unknown) => void,
         attributes: { readonly "destack.workload.name": string },
@@ -110,7 +110,7 @@ export class WorkloadRunner implements AsyncDisposable {
         this.#packages = packages;
         this.#telemetry = running;
         this.#connections = connections;
-        this.#hibernation = hibernation;
+        this.#sockets = sockets;
         this.#scheduler = scheduler;
         this.#report = report;
     }
@@ -139,7 +139,7 @@ export class WorkloadRunner implements AsyncDisposable {
         const attributes = { "destack.workload.name": runner.workload.name };
         try {
             // start the instance in the start's span
-            const { instance, hibernation } = await scope.span(
+            const { instance, sockets } = await scope.span(
                 "destack.workload.start",
                 attributes,
                 () => WorkloadRunner.#instance(runner, start, build, environment, connections),
@@ -159,7 +159,7 @@ export class WorkloadRunner implements AsyncDisposable {
                 packages,
                 running,
                 connections,
-                hibernation,
+                sockets,
                 runner.environment.scheduler,
                 report,
                 attributes,
@@ -184,7 +184,7 @@ export class WorkloadRunner implements AsyncDisposable {
         }
     }
 
-    /** Connect a workload's resources and start its instance, with the hibernation it sleeps in. */
+    /** Connect a workload's resources and start its instance, with the sockets it sleeps in. */
     static async #instance(
         runner: WorkloadRunnerOptions,
         start: WorkloadStart,
@@ -193,7 +193,7 @@ export class WorkloadRunner implements AsyncDisposable {
         connections: AsyncDisposableStack,
     ): Promise<{
         readonly instance: WorkloadInstance;
-        readonly hibernation: Hibernation;
+        readonly sockets: Sockets;
     }> {
         // connect the resources, open the keys, and start the instance
         const resources = await WorkloadRunner.#connect(runner, start, connections);
@@ -207,7 +207,7 @@ export class WorkloadRunner implements AsyncDisposable {
             url: Egress.beside(start.egress, WorkloadPath.socket),
             fetch: (request: Request) => runner.environment.network.fetch(request),
         };
-        const hibernation = new Hibernation(
+        const sockets = new Sockets(
             host,
             { secret: start.secret },
             environment.telemetry,
@@ -221,11 +221,11 @@ export class WorkloadRunner implements AsyncDisposable {
             ...(runner.alarm === undefined ? {} : { alarm: runner.alarm }),
             ...(runner.signal === undefined ? {} : { signal: runner.signal }),
             ephemeral: runner.ephemeral,
-            hibernation,
+            sockets,
             serverOptions: () => WorkloadRunner.#serve(runner, start),
         });
 
-        return { instance, hibernation };
+        return { instance, sockets };
     }
 
     /** Export a workload's telemetry to its host. */
@@ -337,7 +337,7 @@ export class WorkloadRunner implements AsyncDisposable {
 
     /** Serve a forwarded request below the mount of one of the workload's packages. */
     #serveRequest(request: Request): Promise<Response> {
-        // hand a hibernated socket's message or close to the workload
+        // hand a host socket's message or close to the workload
         const { pathname } = new URL(request.url);
         const mounted = PackageMount.of(request);
         const served = mounted === undefined ? undefined : this.#packages.get(mounted.packageId);
@@ -365,12 +365,12 @@ export class WorkloadRunner implements AsyncDisposable {
         this.instance.shutdown();
     }
 
-    /** Hand the workload a hibernated socket's message or close, as the host describes it. */
+    /** Hand the workload a host socket's message or close, as the host describes it. */
     async #socket(request: Request): Promise<Response> {
         try {
             // hand the event over once the workload serves, its replicas ready as its requests wait for
             await this.instance.ready();
-            await this.#hibernation.receive(request, this.instance.sockets);
+            await this.#sockets.receive(request, this.instance.sockets);
 
             return new Response(null, { status: 204 });
         }

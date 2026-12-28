@@ -26,7 +26,7 @@ import {
     CONNECTION_SCOPE_PARAMETER,
     ObjectConnection,
 } from "../replica/connection.ts";
-import type { Hibernation, SocketHandler } from "../workload/socket.ts";
+import type { Sockets, SocketHandler } from "../workload/socket.ts";
 import type { ProcedureContext } from "./procedure.ts";
 import {
     copyRequest,
@@ -306,7 +306,7 @@ export class Server implements AsyncDisposable {
     readonly sockets: SocketHandler = {
         message: async (socket, message) => {
             const connection = this.#connections.get(socket.id)?.connection;
-            // close a socket the server no longer serves, as after hibernation, for its client to resume
+            // close a socket the server no longer serves, as after sockets, for its client to resume
             if (connection === undefined) {
                 socket.close(WebSocketClosure.restart, "the server restarted: open anew");
             }
@@ -371,9 +371,9 @@ export class Server implements AsyncDisposable {
         }
 
         // require procedures to connect to and a host that keeps sockets
-        const { hibernation } = this.#options;
+        const { sockets } = this.#options;
         this.#procedures();
-        if (hibernation === undefined) {
+        if (sockets === undefined) {
             throw ObjectError.of(
                 "CONNECTION_UNAVAILABLE",
                 "connection is unavailable: the server's host keeps no sockets",
@@ -390,7 +390,7 @@ export class Server implements AsyncDisposable {
         const attachment: ObjectConnectionAttachment = {
             connection: this.#options.package.id,
         };
-        const socket = hibernation.socket({ id, attachment });
+        const socket = sockets.socket({ id, attachment });
         const connection = new ObjectConnectionServer(
             socket,
             request,
@@ -412,7 +412,7 @@ export class Server implements AsyncDisposable {
         );
 
         // answer the client's liveness pings at the host, without waking the server
-        return hibernation.accept({
+        return sockets.accept({
             id,
             attachment,
             protocol: format,
@@ -822,7 +822,7 @@ export interface ServerOptions extends PackageHandler {
     /** The longest drain, in milliseconds. */
     drainTimeout: number;
     /** The host's keeping of the connections' sockets, absent for a host without sockets. */
-    readonly hibernation?: Hibernation;
+    readonly sockets?: Sockets;
 }
 
 /** Vouch for an in-process caller at one call, absent for an anonymous one. */

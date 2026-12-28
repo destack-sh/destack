@@ -1,7 +1,7 @@
 import { testIdentity } from "../test/index.ts";
 import { none, principal, Role } from "@destack/access";
 import { now } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/bun";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { PackageVersion, PackageId } from "@destack/package";
 import {
