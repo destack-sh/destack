@@ -548,7 +548,7 @@ export const space = defineConsts({
     surfaceInset: "var(--destack-space-surface-inset)",
 });
 
-/** Control heights, scaled by the scaling and density. */
+/** Control heights, scaled by the scaling and density to whole pixels. */
 export const size = defineConsts({
     /** Control height 1. */
     "1": "var(--destack-size-1)",

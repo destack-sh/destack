@@ -259,15 +259,17 @@ export class TokenEntry {
                 return [[this.variable, `light-dark(${light}, ${dark})`]];
             }
             case "dimension": {
-                // take an alias's scaled length, else scale the length
+                // take an alias's scaled length, else scale the length, a control's to whole pixels
                 const { $value } = token;
+                const scale = (value: number) =>
+                    this.path[0] === "size" ? Math.round(value * factor) : value * factor;
 
                 return [
                     [
                         this.variable,
                         typeof $value === "string"
                             ? Reference.css($value)
-                            : length($value.value * factor),
+                            : length(scale($value.value)),
                     ],
                 ];
             }

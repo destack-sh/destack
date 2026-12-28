@@ -135,6 +135,14 @@ function keyed(
     ]);
 }
 
+/** List the custom properties of the control heights, scaled to whole pixels. */
+function heights(factor: number): [string, string][] {
+    return Object.entries(SIZE).map(([name, height]) => [
+        `--destack-size-${name}`,
+        `${Math.round(height * factor)}px`,
+    ]);
+}
+
 /** List the scaled custom properties of a numbered token family. */
 function scaled(family: string, lengths: readonly number[], factor: number): [string, string][] {
     return lengths.map((length, index) => [
@@ -852,7 +860,7 @@ test("apply personal overrides", () => {
         ...LARGEST_TEXT,
         // spacing, control heights and icons grow with density and the text, widths with density alone
         ...Object.fromEntries(keyed("space", SPACE, 1.125 * TEXT_SCALES.xxxLarge)),
-        ...Object.fromEntries(keyed("size", SIZE, 1.125 * TEXT_SCALES.xxxLarge)),
+        ...Object.fromEntries(heights(1.125 * TEXT_SCALES.xxxLarge)),
         ...Object.fromEntries(keyed("icon", ICON, 1.125 * TEXT_SCALES.xxxLarge)),
         ...Object.fromEntries(keyed("width", WIDTH, 1.125)),
         "--destack-motion-scale": "0",
@@ -892,7 +900,7 @@ test("apply radius scale and fonts", () => {
         "--destack-font-code": TYPEFACES.plexMono,
         ...Object.fromEntries(text),
         ...Object.fromEntries(keyed("space", SPACE, 0.9)),
-        ...Object.fromEntries(keyed("size", SIZE, 0.9)),
+        ...Object.fromEntries(heights(0.9)),
         ...Object.fromEntries(keyed("icon", ICON, 0.9)),
         ...Object.fromEntries(keyed("width", WIDTH, 0.9)),
         ...Object.fromEntries(scaled("radius", [3, 4, 6, 8, 12, 16], 1.35)),
