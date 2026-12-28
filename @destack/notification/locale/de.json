@@ -488,11 +488,6 @@
             "locations": ["src/server/notice.ts"],
             "translation": "Du bist Eigentümer"
         },
-        "3najsq9qzney7": {
-            "source": "{$permission} until {$time}",
-            "locations": ["src/server/state.ts"],
-            "translation": "{$permission} bis {$time}"
-        },
         "3pab1cz81zsj1": {
             "source": "Access requests",
             "context": "title",

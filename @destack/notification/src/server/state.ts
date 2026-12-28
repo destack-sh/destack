@@ -11,6 +11,7 @@ import {
 import type { Controller } from "@destack/db/database";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import {
+    AccessPresentation,
     accessRequest,
     grantRequest,
     GrantRequest,
@@ -18,7 +19,6 @@ import {
     type MethodCallOf,
     ObjectController,
     type ObjectControllerSet,
-    ObjectDescription,
     ObjectHeading,
     type ObjectType,
     type ResultOf,
@@ -57,9 +57,6 @@ const ObjectRow = schema.looseObject({
     /** The scope it lives in. */
     scope: schema.string(),
 });
-
-/** A permission that ends, as people read it. */
-const ENDING = t`${argument("permission")} until ${argument("time")}`;
 
 /** The headline of a request to act on its own object, which its reason tells. */
 const QUESTION = t`${argument("title")}?`;
@@ -191,36 +188,24 @@ export async function tell(
     return {};
 }
 
-/** Read what a grant request asks for and for how long, as people read each permission. */
+/** Read what a grant request asks for and for how long. */
 function readPermissions(
     call: MethodCall,
     request: GrantRequest,
 ): (locale: Localization) => string {
-    // describe each permission but of an act, and see whether one has neither an end nor a condition
-    const asked = request.isAct
-        ? []
-        : request.row.permissions.map((entry) => ObjectDescription.asked(entry, call));
-    const isBound = request.row.permissions.every(({ where }) => where !== undefined);
-    const isLasting = !isBound && asked.some(({ until }) => until === undefined);
+    // describe the access but of an act, and see whether some has neither an end nor a condition
+    const entries = request.isAct ? [] : request.row.permissions;
+    const access = AccessPresentation.merge(
+        entries.map((entry) => AccessPresentation.of(entry, (type) => call.type(type))),
+    );
+    const isBound = entries.every(({ where }) => where !== undefined);
+    const isLasting = !isBound && access.some(({ until }) => until === undefined);
 
-    return (locale) => {
-        // write each permission once, with its end where it has one
-        const written = asked.map(({ description, until }) => {
-            const permission =
-                typeof description === "string"
-                    ? description
-                    : locale.render(description).replace(/\.$/u, "");
-
-            return until === undefined
-                ? permission
-                : locale.render(ENDING, {
-                      permission,
-                      time: locale.date(until, { dateStyle: "medium", timeStyle: "short" }),
-                  });
-        });
-
-        return [...new Set(written), ...(isLasting ? [locale.render(LASTING)] : [])].join(" · ");
-    };
+    return (locale) =>
+        [
+            ...access.map((each) => AccessPresentation.write(each, locale)),
+            ...(isLasting ? [locale.render(LASTING)] : []),
+        ].join(" · ");
 }
 
 /** Read what an access request asks for, with the note written with it. */

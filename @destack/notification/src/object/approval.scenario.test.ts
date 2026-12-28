@@ -213,7 +213,7 @@ test("ask the managers for access, and grant it once approved", async () => {
         [
             fixture.space.owner.subject,
             "alice needs your approval for Publish the plan",
-            `See drafts · Change drafts until ${time} · Until you remove it`,
+            `Drafts: Can view · Drafts: Can edit (Until ${time}) · Until you remove it`,
             grantRequest.name,
         ],
     ]);
