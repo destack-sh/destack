@@ -224,8 +224,7 @@ export class Pager {
 
         // run an action whose key combination the key presses, on the targets
         const targets = this.#targets(page);
-        const { type } = this;
-        const actions = type.actions(targets, this.declared, frame.context);
+        const actions = this.#actions(targets, frame);
         const bound = actions.flatMap((action) =>
             action.keybindings
                 .filter((binding) =>
@@ -384,7 +383,7 @@ export class Pager {
         // list the actions the targets take
         const { terminal } = frame;
         const targets = this.#targets(page);
-        const actions = this.type.actions(targets, this.declared, frame.context);
+        const actions = this.#actions(targets, frame);
         const states = this.#states(actions, targets, frame);
         const has = (kind: MethodKind) => actions.some((action) => this.#isOf(action, kind));
 
@@ -577,6 +576,19 @@ export class Pager {
                 action: edit,
                 input: { [state]: value },
             }));
+    }
+
+    /** List the actions the targets take, and the setters of values a person types. */
+    #actions(targets: readonly JsonObject[], frame: Frame): Action[] {
+        // take what a menu offers
+        const { type, declared } = this;
+        const actions = type.actions(targets, declared, frame.context);
+
+        // add the setters left out there
+        const names = new Set([...declared, ...actions].map(({ name }) => name));
+        const setters = [...type.settersOn(targets, frame.context).values()];
+
+        return [...actions, ...setters.filter(({ name }) => !names.has(name))];
     }
 
     /** Report whether an action calls a method of the type itself of a kind, asking its values. */
