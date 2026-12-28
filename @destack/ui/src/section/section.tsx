@@ -20,10 +20,11 @@ import { contentMarker } from "../card/marker.stylex.ts";
 
 /** The styles of a section and its parts. */
 const styles = style.create({
-    // stack the heading right over the content, as its height leaves the room under its title
+    // set the heading over the content, clear of a button beside its title
     section: {
         display: { default: "flex", ":empty": "none" },
         flexDirection: "column",
+        gap: space[2],
         minWidth: 0,
     },
     // align the title, count and actions at control height, and put the description below

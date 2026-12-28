@@ -221,8 +221,9 @@ const styles = style.create({
         display: "block",
         textWrap: "pretty",
     },
-    // the buttons above a stretched item button
+    // the buttons above a stretched item button, which leave a row as tall as its text
     actions: {
+        marginBlock: `calc(-1 * ${space[1]})`,
         position: "relative",
         zIndex: 1,
         display: "flex",
