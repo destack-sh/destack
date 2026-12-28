@@ -117,6 +117,7 @@
         "./progress": "./src/progress/index.ts",
         "./prose": "./src/prose/index.ts",
         "./prose.css": "./src/prose/prose.css",
+        "./qr-code": "./src/qr-code/index.ts",
         "./quote": "./src/quote/index.ts",
         "./radio-group": "./src/radio-group/index.ts",
         "./rail": "./src/rail/index.ts",
