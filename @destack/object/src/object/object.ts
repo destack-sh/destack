@@ -2641,13 +2641,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { fields, texts };
     }
 
-    /** Write what a revision did to one object as a line, such as "edited page". */
-    event(kind: "create" | "update" | "revert"): RevisionLine {
+    /** Write what revisions did to some objects as a line, null for an unknown number of them. */
+    event(kind: "create" | "update" | "revert", count: number | null = 1): RevisionLine {
+        const objects =
+            count === null ? { ...this.source.title, values: { count: 2 } } : this.amount(count);
+
         return {
             kind,
             message: {
                 ...present(KIND_MESSAGES[kind], `the ${kind} messages`).event,
-                values: { objects: this.amount(1) },
+                values: { objects },
             },
         };
     }
@@ -3178,8 +3181,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return { field: time, name, by: period.by };
         }
 
-        // require a declared field or a property that groups objects by its value
-        const field = this.#seenFields(properties)[name];
+        // require a field or a property that groups objects by its value
+        const field = { ...this.fields, ...properties }[name];
         if (field?.isGrouping === true) {
             return { field, name, by: "value" };
         }
