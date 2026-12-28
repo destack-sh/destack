@@ -583,9 +583,13 @@ export class InstallationTarget {
             return undefined;
         }
 
-        // pull its image onto the machine
+        // pull its image onto the machine, which has the files of the current one
         const { image } = resolved;
-        const pulled = await this.space.pull(packageId, image);
+        const has =
+            current?.source.kind === "release"
+                ? [{ kind: "image" as const, digest: current.source.image }]
+                : [];
+        const pulled = await this.space.pull(packageId, image, has);
         const version = (await this.space.builds.get(pulled.root)).package.version;
 
         return { image, source: { kind: "release", package: packageId, version, image } };

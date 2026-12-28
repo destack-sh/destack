@@ -1,6 +1,12 @@
 import { Cache, type Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { BuildObject, BuildOrigin, type BuildStore, RemoteBuildStore } from "@destack/build/store";
+import {
+    type BuildPull,
+    BuildObject,
+    BuildOrigin,
+    type BuildStore,
+    RemoteBuildStore,
+} from "@destack/build/store";
 import type * as packageRuntime from "@destack/package/runtime";
 import type { BlobUpload } from "@destack/db/database";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -76,12 +82,6 @@ interface BuildImageObjects {
 class BuildImageEntry {
     /** The image's non-builtin object descriptions while being read, joining concurrent reads. */
     #objects: Promise<BuildImageObjects> | undefined;
-    /** The image's required space settings, loaded once. */
-    #requiredSettings: Promise<readonly Setting[]> | undefined;
-    /** The image's revision spec while it is described, as it has the blobs' bytes. */
-    #revision: Promise<BuildImageRevision> | undefined;
-    /** The image's installable dependencies, resolved once. */
-    #dependencies: Promise<PackageBuild[]> | undefined;
     /** The image's root build reader while opening, joining concurrent opens. */
     #root: Promise<BuildReader> | undefined;
     /** The image's dependency build readers while opening, joining concurrent opens. */
@@ -264,6 +264,7 @@ export class BuildCache {
         });
         this.#dependencies = new Cache({
             name: "machine_dependencies",
+        has: BuildPull["has"] = [],
             capacity: RESOLVED_DEPENDENCIES,
             telemetry,
         });
@@ -286,10 +287,11 @@ export class BuildCache {
         const active = this.#pulling.get(key);
         if (active !== undefined) {
             return active;
+        has: BuildPull["has"],
         }
 
         // pull once and forget when settled
-        const pulling = this.#pull(packageId, root, runtimes);
+        const pulling = this.#pull(packageId, root, runtimes, has);
         this.#pulling.set(key, pulling);
         void pulling.finally(() => this.#pulling.delete(key)).catch(() => undefined);
 
@@ -306,21 +308,19 @@ export class BuildCache {
             "destack.machine.pull",
             { "destack.package.id": packageId },
             async () => {
-                // open the remote store once, on its first use
-                let opened: Promise<RemoteBuildStore> | undefined;
-                const open = () => (opened ??= this.#remote(packageId, root));
+                // open the remote store once the pull reads from it
+                const open = () => this.#remote(packageId, root);
                 const source = {
-                    read: async function* (
+                    closure: async function* (
                         this: void,
-                        objects: readonly Pick<BuildObject, "kind" | "digest">[],
+                        ...given: Parameters<BuildStore["closure"]>
                     ) {
-                        if (objects.length > 0) {
-                            yield* (await open()).read(objects);
-                        }
+                        yield* (await open()).closure(...given);
                     },
                     attachments: async () => await (await open()).attachments(),
                 };
-                await this.store.pull(source, root, runtimes, BuildOrigin.package(packageId));
+                const origin = BuildOrigin.package(packageId);
+                await this.store.pull(source, root, runtimes, origin, has);
             },
         );
     }

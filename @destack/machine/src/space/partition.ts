@@ -155,7 +155,7 @@ import registryPackage from "@destack/registry/package";
 import { S3Credentials, type S3Server } from "@destack/bucket/s3";
 import { PartitionRemote } from "./remote.ts";
 import { BuildBundle } from "@destack/build/bundle";
-import { BuildOrigin, BuildStore } from "@destack/build/store";
+import { type BuildPull, BuildOrigin, BuildStore } from "@destack/build/store";
 import { ReleaseTypes, SpaceStorage, type SpaceVolume } from "./storage.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
@@ -1291,7 +1291,7 @@ export class SpacePartition {
     }
 
     /** Pull an image with the builds it loads into the machine's builds once. */
-    pull(packageId: PackageId, image: Digest): Promise<BuildImage> {
+    pull(packageId: PackageId, image: Digest, has: BuildPull["has"] = []): Promise<BuildImage> {
         // take an image pulled or pulling already
         const known = this.#pulled.get(image);
         if (known !== undefined) {
@@ -1299,7 +1299,7 @@ export class SpacePartition {
         }
 
         // pull it once, forgetting a failed pull
-        const pulling = this.#pull(packageId, image);
+        const pulling = this.#pull(packageId, image, has);
         this.#pulled.set(image, pulling);
         pulling.catch(() => this.#pulled.delete(image));
 
@@ -1307,7 +1307,7 @@ export class SpacePartition {
     }
 
     /** Pull a published image from its forge, or copy one that the space built. */
-    async #pull(packageId: PackageId, image: Digest): Promise<BuildImage> {
+    async #pull(packageId: PackageId, image: Digest, has: BuildPull["has"]): Promise<BuildImage> {
         // find the store that has it
         const { builds, cache, targets } = this.machine;
         const root = { kind: "image", digest: image } as const;
@@ -1315,11 +1315,11 @@ export class SpacePartition {
 
         // pull a published image from its forge
         if (store === undefined) {
-            await cache.pull(packageId, root);
+            await cache.pull(packageId, root, undefined, has);
         }
         // copy an image that the space built
         else if (store === this.builds) {
-            await builds.pull(this.builds, root, targets, BuildOrigin.machine);
+            await builds.pull(this.builds, root, targets, BuildOrigin.machine, has);
         }
 
         return await builds.image(image);
@@ -3358,7 +3358,16 @@ export class SpacePartition {
                 this.#root(installed.installed, installed.unavailable),
             );
             const rows = await this.#serveInstallations(installed, signal);
-            failed = rows.filter((row) => this.#failed.has(row.id)).map((row) => row.name);
+            const unsupported = new Set(
+                [...(this.#runs?.runs.values() ?? [])].flatMap(({ installationId, outcome }) =>
+                    outcome.kind === "failed" && SpacePartition.#isUnsupported(outcome.error)
+                        ? [installationId]
+                        : [],
+                ),
+            );
+            const failedRows = rows.filter((row) => this.#failed.has(row.id));
+            failed = failedRows.map((row) => row.name);
+            retried = failedRows.filter((row) => !unsupported.has(row.id)).map((row) => row.name);
 
             // report a space with missing builds as starting
             if (unavailable.length > 0) {
