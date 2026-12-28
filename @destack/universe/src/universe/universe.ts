@@ -33,10 +33,9 @@ import {
     AccountAuthentication,
     BetterAuthAuthenticator,
     type BetterAuthAuthenticatorOptions,
-    type SignInCode,
 } from "@destack/account/better-auth";
 import { IdentityKeystore, IdentityRegistry } from "@destack/account/identity";
-import { OAuthError } from "@destack/account/authentication";
+import { type AccountMail, OAuthError } from "@destack/account/authentication";
 import { PAGE_LOAD_HEADERS } from "@destack/account/oauth";
 import { Bookmark } from "@destack/object/client";
 import { account, Account, claim, HOME_INSTALLATION, Region, space } from "@destack/account/object";
@@ -163,8 +162,8 @@ export interface UniverseOptions {
     readonly keyring: Keyring;
     /** The key the journals fingerprint sensitive inputs under. */
     readonly callKey: CallKey;
-    /** Mail a sign-in code. */
-    readonly mailCode: (code: SignInCode) => Promise<void>;
+    /** The emails of the account. */
+    readonly mail: AccountMail;
     /** The applications at the providers people sign in through, none where the host has none. */
     readonly providers: BetterAuthAuthenticatorOptions["providers"];
     /** The storage of the universe's blobs, which its rows and call events reference. */
@@ -215,8 +214,8 @@ export interface UniverseOpenOptions {
     readonly database: string;
     /** The universe's root keys, as `LocalKeyring.generate` writes them. */
     readonly rootKey: string;
-    /** Mail a sign-in code. */
-    readonly mailCode: (code: SignInCode) => Promise<void>;
+    /** The emails of the account. */
+    readonly mail: AccountMail;
     /** The applications at the sign-in providers whose secrets the operator's environment holds. */
     readonly providers: ProviderClients;
     /** The directory of the universe's blobs. */
@@ -443,6 +442,7 @@ export class Universe implements AsyncDisposable {
                 signIn: signIn.promise,
                 entitlement,
                 entitlementWatches: Entitlement.watches,
+                mail: options.mail,
             }),
             serveSetting({ after: [] }),
             defineServer(universePackage, {
@@ -548,7 +548,7 @@ export class Universe implements AsyncDisposable {
                 providers: options.providers,
                 objects: store,
                 events,
-                mailCode: options.mailCode,
+                mail: options.mail,
             }),
         );
 
@@ -680,7 +680,7 @@ export class Universe implements AsyncDisposable {
             database,
             keyring,
             callKey: () => key,
-            mailCode: options.mailCode,
+            mail: options.mail,
             providers: options.providers,
             blobs,
             ipAddress: { disableIpTracking: true },

@@ -14,7 +14,7 @@ import { LocalTransport } from "@destack/email/local";
 import { sudo, Totp } from "@destack/account/authentication";
 import {
     authenticatorCode,
-    Enrollment,
+    TestAccountMail,
     TestBrowser,
     OPERATOR_EMAIL,
     PersonSignIn,
@@ -372,14 +372,7 @@ export class TestUniverse implements AsyncDisposable {
                 database: storage.database,
                 keyring,
                 callKey: () => key,
-                mailCode: async ({ address, code, link }) =>
-                    await mail.send({
-                        to: address,
-                        subject: "Sign in",
-                        text: `${code}\n${link.href}`,
-                        key: code,
-                        date: environment.clock.now(),
-                    }),
+                mail: new TestAccountMail(mail, environment),
                 providers: {},
                 blobs: new MemoryBlobStorage(environment.crypto),
                 ipAddress: { disableIpTracking: true },
@@ -664,17 +657,12 @@ export class TestUniverse implements AsyncDisposable {
         // sign the browser in by the person's code
         await browser.signIn(person.email, () => this.code());
 
-        // enable an authenticator and verify the code it showed a step ago
-        const enabled = Enrollment.parse(
-            await (await browser.fetch("/two-factor/enable", {})).json(),
-        );
-        await browser.fetch("/two-factor/verify-totp", {
-            code: await authenticatorCode(enabled.totpURI, this.environment, -1),
-        });
-        this.#authenticators.set(person.id, enabled.totpURI);
+        // add an authenticator app
+        const { uri } = await browser.enroll();
+        this.#authenticators.set(person.id, uri);
         this.#steps.set(person.id, Totp.step(this.clock.now()) - 1);
 
-        return enabled.totpURI;
+        return uri;
     }
 
     /** Open a browser on the issuer's pages, reaching the universe over the network. */

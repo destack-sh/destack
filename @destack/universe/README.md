@@ -97,8 +97,8 @@ export interface UniverseOptions {
     readonly keyring: Keyring;
     /** The key the journals fingerprint sensitive inputs under. */
     readonly callKey: CallKey;
-    /** Mail a sign-in code. */
-    readonly mailCode: (code: SignInCode) => Promise<void>;
+    /** The emails of the account. */
+    readonly mail: AccountMail;
     /** The applications at the providers people sign in through, none where the host has none. */
     readonly providers: BetterAuthAuthenticatorOptions["providers"];
     /** The storage of the universe's blobs, which its rows and call events reference. */
