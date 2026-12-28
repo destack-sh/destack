@@ -9,7 +9,7 @@ test("read codes and links from printed mail and process lines", async () => {
     await transport.send({
         to: "ada@example.com",
         subject: "Sign in",
-        text: "Your Destack sign-in code is 123456.\nOr open https://example.test/sign-in?x=1",
+        text: "123456\n\nOr continue with this link (https://example.test/sign-in?x=1).",
         key: "ada",
         date: 0,
     });
@@ -17,7 +17,7 @@ test("read codes and links from printed mail and process lines", async () => {
     await transport.send({
         to: "grace@example.com",
         subject: "Confirm",
-        text: "Your Destack confirmation code is 654321.",
+        text: "654321",
         key: "grace",
         date: 0,
     });
@@ -25,8 +25,8 @@ test("read codes and links from printed mail and process lines", async () => {
     // read each code and link by its address, dropping the line before the first email
     expect({ codes: await transport.codes(), links: await transport.links() }).toEqual({
         codes: [
-            { email: "ada@example.com", otp: "123456", purpose: "sign-in" },
-            { email: "grace@example.com", otp: "654321", purpose: "confirmation" },
+            { email: "ada@example.com", otp: "123456" },
+            { email: "grace@example.com", otp: "654321" },
         ],
         links: [{ email: "ada@example.com", url: "https://example.test/sign-in?x=1" }],
     });
@@ -49,7 +49,7 @@ function mail(code: string): Mail {
     return {
         to: "ada@example.com",
         subject: "Sign in",
-        text: `Your Destack sign-in code is ${code}.`,
+        text: code,
         key: code,
         date: 0,
     };

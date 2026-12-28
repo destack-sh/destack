@@ -11,11 +11,11 @@ const CODE_INTERVAL = 100;
 /** The first line of a printed email, as `PrintTransport.print` writes it. */
 const PRINTED_HEADER = /^email to (\S+): /u;
 
-/** The line of a one-use code, as the account's mail writes it. */
-const CODE_LINE = /Your Destack (.+) code is (\S+)\./u;
+/** The line of a one-use code, as `EmailCode` writes it. */
+const CODE_LINE = /^\d{6}$/u;
 
-/** A link in a printed email. */
-const LINK = /https?:\/\/\S+/u;
+/** A link in a printed email, as `EmailLink` writes it. */
+const LINK = /https?:\/\/[^\s)]+/u;
 
 /** Mail printed instead of sent, kept in memory or a file, which sign-ins read their codes from. */
 export class LocalTransport implements MailTransport {
@@ -67,22 +67,16 @@ export class LocalTransport implements MailTransport {
         return written;
     }
 
-    /** Read the one-use codes mailed so far with what each is for, oldest first. */
-    async codes(): Promise<
-        { readonly email: string; readonly otp: string; readonly purpose: string }[]
-    > {
-        return (await this.#mails()).flatMap(({ email, lines }) =>
-            lines.flatMap((line) => {
-                const [, purpose, otp] = CODE_LINE.exec(line) ?? [];
-
-                return purpose === undefined || otp === undefined ? [] : [{ email, otp, purpose }];
-            }),
+    /** Read the one-use codes mailed so far, oldest first. */
+    async codes(): Promise<{ readonly email: string; readonly otp: string }[]> {
+        return (await this.mails()).flatMap(({ email, lines }) =>
+            lines.filter((line) => CODE_LINE.test(line)).map((otp) => ({ email, otp })),
         );
     }
 
     /** Read the links mailed so far, oldest first. */
     async links(): Promise<{ readonly email: string; readonly url: string }[]> {
-        return (await this.#mails()).flatMap(({ email, lines }) =>
+        return (await this.mails()).flatMap(({ email, lines }) =>
             lines.flatMap((line) => {
                 const [url] = LINK.exec(line) ?? [];
 
@@ -112,7 +106,7 @@ export class LocalTransport implements MailTransport {
     }
 
     /** Read the emails printed so far by their address, dropping lines before the first. */
-    async #mails(): Promise<{ readonly email: string; readonly lines: string[] }[]> {
+    async mails(): Promise<{ readonly email: string; readonly lines: string[] }[]> {
         const mails: { readonly email: string; readonly lines: string[] }[] = [];
         for (const line of (await this.#read()).split("\n")) {
             // start an email at its header, else add the line to the last one
