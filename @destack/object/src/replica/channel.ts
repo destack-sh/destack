@@ -355,7 +355,7 @@ export const DeclareAnswer = schema.object({
 export type DeclareAnswer = schema.Infer<typeof DeclareAnswer>;
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 25, oldest: 25 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 26, oldest: 26 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -680,7 +680,7 @@ export class ObjectChannel implements ObjectRemote {
 
         return {
             clock: this.#environment.clock,
-            connection: this.connection,
+            connection: ObjectSync.connection(this.sync, scope, signal),
             find: (object, query) =>
                 this.#found({ verb: "find", scope, query: ObjectChannel.#whole(object, query) }),
             get: (object, query, references) =>

@@ -66,7 +66,7 @@ import {
     ObjectConnectionState,
     type ObjectRefusal,
     type ObjectRemote,
-    type ObjectSync,
+    ObjectSync,
     Signer,
 } from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
@@ -380,8 +380,8 @@ export class DeviceReplica<
         this.$branch = options.branch;
         this.$store = base?.$store ?? this.#openStore(options);
         this.#outbox = present(this.$store.outbox, "the client's outbox");
-        const stopReplays = this.$store.listenRefusals((error) => {
-            if (Replay.failure(error) !== undefined) {
+        const stopReplays = this.$store.listenRefusals((error, scope) => {
+            if (scope === this.$scope && Replay.failure(error) !== undefined) {
                 this.#refusal = this.#refusal.refuse(error);
             }
         });
@@ -394,9 +394,14 @@ export class DeviceReplica<
             }
         });
 
-        // write the verified caller again whenever the remote comes online
+        // write the caller and retry failed follows whenever the remote comes online
         const stopCallerWrites = this.#remote.connection.listen((state) => {
             if (state.status === "online") {
+                this.$store.sink.resume(this.$scope).catch((error: unknown) => {
+                    if (!Failure.isAbort(error)) {
+                        globalThis.reportError(error);
+                    }
+                });
                 const written = this.#callerWrite.then(async () => {
                     // leave an outage to the next connection
                     const caller = await this.#askCaller();
@@ -427,6 +432,7 @@ export class DeviceReplica<
         if (base === undefined) {
             const publish = () => this.$sync.set(this.#readSync());
             this.#connections.connection.listen(publish);
+            this.$store.sink.failing.listen(publish);
             this.#outbox.waiting.listen(publish);
             this.#outbox.refusals.listen(publish);
             this.#outbox.failing.listen(publish);
@@ -435,7 +441,7 @@ export class DeviceReplica<
         // read over the local replica and call the client's methods, for collections and tabs
         this.#queries = new QueryCache(options.environment.clock, QUERY_TTL);
         this.$source = {
-            connection: this.#connections.connection,
+            connection: ObjectSync.connection(this.$sync, options.scope, this.#closing.signal),
             rows: (object, query) =>
                 this.#queries.subscribe(QueryCache.key("rows", object, query), () => {
                     const live = this.#followRows(object, query);
@@ -2359,9 +2365,9 @@ export class DeviceReplica<
             named: subscribed.named,
             ready,
             close: async () => {
-                // stop following
+                // stop following, ignoring a failure
                 closed.abort(new DOMException("the query closed", "AbortError"));
-                await subscribed.done;
+                await Promise.allSettled([subscribed.done]);
                 this.#subscriptions.delete(subscribed);
 
                 // unfollow its shapes at once, as its cache kept it for its time to live,
@@ -2479,7 +2485,11 @@ export class DeviceReplica<
             ...query,
         });
 
-        return { split, compiled: this.#compile(whole) };
+        // refuse a condition past its limit
+        const compiled = this.#compile(whole);
+        Condition.resolve(compiled.where ?? {}, Namespace.fields(compiled.table));
+
+        return { split, compiled };
     }
 
     /** Read a query's rows from the replica, recording how long the read takes. */
@@ -2904,13 +2914,25 @@ export class DeviceReplica<
         );
     }
 
-    /** Read the store's sync: its connection and the changes it pushes. */
+    /** Read the store's sync: its connection and the changes it pulls and pushes. */
     #readSync(): ObjectSync {
+        // read the failing push, and the failing pulls of each scope
         const { id, waiting, failing: pushing } = this.#outbox;
         const failing = pushing.value;
+        const pulls = Map.groupBy(
+            this.$store.sink.failing.value.values(),
+            ({ replica }) => replica.scope,
+        );
+        const pulling = [...pulls].map(([scope, failed]): [string, Record<string, Failure>] => [
+            scope,
+            Object.fromEntries(
+                failed.map(({ replica, failure }) => [replica.publication, failure]),
+            ),
+        ]);
 
         return {
             connection: this.#connections.connection.value,
+            pull: { failing: Object.fromEntries(pulling) },
             push: {
                 waiting: waiting.value === 0 ? {} : { [id]: waiting.value },
                 refusals: this.#outbox.refusals.value.map((refusal) => this.#title(refusal)),
@@ -3854,7 +3876,7 @@ export class DeviceReplica<
         // stop the current lookup and unfollow its shape
         if (current !== undefined) {
             current.stop.abort();
-            await current.subscribed.done;
+            await Promise.allSettled([current.subscribed.done]);
             await current.subscribed.unfollow(QUERY_TTL);
             lookups.delete(lookup);
         }

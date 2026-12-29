@@ -959,43 +959,76 @@ async function openFailing() {
         environment,
         simulation: objects.simulation,
         shown,
+        connection: served.connection,
         fail: (error: Error | undefined) => {
             broken = error;
         },
     };
 }
 
-test("fail queries of a failed follow", async () => {
-    // break the source
-    const { client, environment, shown, fail } = await openFailing();
+test("recover queries of a failed follow", async () => {
+    // query the notes while the source is broken
+    const { client, environment, simulation, shown, fail } = await openFailing();
     fail(new TypeError("table 'note' not found"));
+    const found = client.note.findMany().subscribe();
+    onTestFinished(() => found.close());
+    const failing = () =>
+        Object.entries(client.$sync.value.pull.failing).map(([id, failures]) => [
+            id,
+            Object.values(failures).map(({ message }) => message),
+        ]);
 
-    // query the notes before and after the repair
-    const ask = async () => {
-        const found = client.note.findMany().subscribe();
-        const answer = await found.ready.then(
-            async () => await found.read(),
-            (error: unknown) => (error instanceof Error ? error.message : error),
-        );
-        await found.close();
+    // fail for 5 s, then for 20 s
+    await simulation.wait(environment.clock.sleep(5000));
+    const short = failing();
+    await simulation.wait(environment.clock.sleep(15_000));
+    const lasting = failing();
+    const names = (await shown.read()).map((row) => row.name);
 
-        return answer;
-    };
-    const failed = await ask();
+    // repair the source
     fail(undefined);
-    const repaired = await ask();
+    await simulation.wait(found.ready);
 
-    // expect one failed query and its report
+    // expect the rows, the answer and one report
     const reported = worldTelemetry(environment)
         .take()
         .map((each) => each.message);
-    const names = (await shown.read()).map((row) => row.name);
-    expect({ failed, repaired, names, reported: new Set(reported) }).toEqual({
-        failed: "table 'note' not found",
-        repaired: [],
+    expect({
+        short,
+        lasting,
+        passed: failing(),
+        names,
+        notes: await found.read(),
+        reported,
+    }).toEqual({
+        short: [],
+        lasting: [[spaceId, ["table 'note' not found"]]],
+        passed: [],
         names: ["Research"],
-        reported: new Set(["table 'note' not found"]),
+        notes: [],
+        reported: ["table 'note' not found"],
     });
+});
+
+test("recover queries on reconnect", async () => {
+    // fail the notes for 40 s
+    const { client, environment, simulation, connection, fail } = await openFailing();
+    fail(new TypeError("table 'note' not found"));
+    const found = client.note.findMany().subscribe();
+    onTestFinished(() => found.close());
+    await simulation.wait(environment.clock.sleep(40_000));
+
+    // repair the source and connect again
+    fail(undefined);
+    connection.set(ObjectConnectionState.offline(new Error("connection lost")));
+    connection.set(ObjectConnectionState.online);
+    const start = environment.clock.now();
+    await simulation.wait(found.ready);
+    expect({
+        isPrompt: environment.clock.now() - start < 1000,
+        failing: client.$sync.value.pull.failing,
+    }).toEqual({ isPrompt: true, failing: {} });
+    worldTelemetry(environment).take();
 });
 
 test("resume queries after an outage", async () => {

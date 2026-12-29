@@ -14,7 +14,13 @@ import { Failure } from "@destack/error";
 import { Message } from "@destack/locale";
 import { Refusal, SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
-import type { ApplyResult, PushResult, StoreDescription, ObjectTypeRequest } from "./replica.ts";
+import {
+    ACCESS_PUBLICATION,
+    type ApplyResult,
+    type PushResult,
+    type StoreDescription,
+    type ObjectTypeRequest,
+} from "./replica.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 import type { ObjectDescription } from "../object/description.ts";
 import { canonicalize, type Digest } from "@destack/schema";
@@ -75,13 +81,17 @@ export interface Push {
     readonly origin?: string;
 }
 
-/** Whether a remote answers: before its first answer, answering, or unreachable since the last. */
+/** The failures of the replicas of a scope, by publication. */
+const replicaFailures = schema.record(schema.string(), Failure);
+
+/** Whether a remote answers: not yet, online, failing for a scope, or offline. */
 const connectionState = schema.discriminatedUnion("status", [
     schema.object({ status: schema.literal("connecting") }),
     schema.object({ status: schema.literal("online") }),
+    schema.object({ status: schema.literal("failing"), failures: replicaFailures }),
     schema.object({ status: schema.literal("offline"), failure: Failure }),
 ]);
-/** Whether a remote answers, and why not once offline. */
+/** Whether a remote answers, and why not once failing or offline. */
 export type ObjectConnectionState = schema.Infer<typeof connectionState>;
 
 /** The connecting state, one object so an unchanged state stays identical. */
@@ -128,7 +138,14 @@ export const ObjectConnectionState = Object.assign(connectionState, {
         return refused.domain === failure.domain && refused.reason === failure.reason;
     },
 
-    /** Report whether two states match: one status, and once offline one failure. */
+    /** Read the failure of an object type's replica, absent while it is up to date. */
+    failure(state: ObjectConnectionState, object: ObjectType): Failure | undefined {
+        return state.status === "failing" && object.storage !== "local"
+            ? (state.failures[object.publication] ?? state.failures[ACCESS_PUBLICATION])
+            : undefined;
+    },
+
+    /** Report whether two states match: one status and one failure. */
     equals(left: ObjectConnectionState, right: ObjectConnectionState): boolean {
         // compare offline states by their failures
         if (left.status === "offline" && right.status === "offline") {
@@ -141,16 +158,28 @@ export const ObjectConnectionState = Object.assign(connectionState, {
                 failure.message === other.message
             );
         }
+        // compare failing states by their failures
+        else if (left.status === "failing" && right.status === "failing") {
+            return canonicalize(left.failures) === canonicalize(right.failures);
+        }
 
         return left.status === right.status;
     },
 
-    /** Combine remotes' states: the first offline one, else online once any is, else connecting. */
+    /** Combine remotes' states: the first offline, else failing one, else online once any is. */
     combine(states: readonly ObjectConnectionState[]): ObjectConnectionState {
         // offline while any remote is, with its failure
         const offline = states.find((state) => state.status === "offline");
         if (offline !== undefined) {
             return offline;
+        }
+
+        // failing while any remote is, with each failure
+        const failing = states.flatMap((state) =>
+            state.status === "failing" ? Object.entries(state.failures) : [],
+        );
+        if (failing.length > 0) {
+            return { status: "failing", failures: Object.fromEntries(failing) };
         }
         // online once a remote answered, the others yet untried
         else if (states.some((state) => state.status === "online")) {
@@ -173,10 +202,15 @@ export const ObjectRefusal = Refusal.extend({
 /** A change its home refused, with its title. */
 export type ObjectRefusal = schema.Infer<typeof ObjectRefusal>;
 
-/** A node's sync: its connection and the changes it pushes. */
+/** A node's sync: its connection and the changes it pulls and pushes. */
 const objectSync = schema.object({
     /** Whether the node's remotes answer. */
     connection: connectionState,
+    /** The changes the node pulls from their homes. */
+    pull: schema.object({
+        /** The failures of the replicas of each scope, by scope. */
+        failing: schema.record(schema.string(), replicaFailures),
+    }),
     /** The changes the node pushes to their homes. */
     push: schema.object({
         /** How many changes wait for their homes, by the outbox that pushes them. */
@@ -187,7 +221,7 @@ const objectSync = schema.object({
         failing: ObjectRefusal.nullable(),
     }),
 });
-/** A node's sync: its connection and the changes it pushes. */
+/** A node's sync: its connection and the changes it pulls and pushes. */
 export type ObjectSync = schema.Infer<typeof objectSync>;
 
 /** The schema and verbs of a node's sync. */
@@ -195,8 +229,37 @@ export const ObjectSync = Object.assign(objectSync, {
     /** The sync before a remote's first answer, with nothing to push. */
     connecting: {
         connection: CONNECTING,
+        pull: { failing: {} },
         push: { waiting: {}, refusals: [], failing: null },
     } satisfies ObjectSync,
+
+    /** Follow a scope's connection until aborted, failing while its replicas fail. */
+    connection(
+        sync: Observable<ObjectSync>,
+        scope: string,
+        signal: AbortSignal,
+    ): Observable<ObjectConnectionState> {
+        // read the failures of the scope
+        const read = ({ connection, pull }: ObjectSync): ObjectConnectionState => {
+            const failures = pull.failing[scope];
+
+            return connection.status === "online" && failures !== undefined
+                ? { status: "failing", failures }
+                : connection;
+        };
+
+        // follow each change
+        const state = new Observable(read(sync.value));
+        const stop = sync.listen((next) => {
+            const connection = read(next);
+            if (!ObjectConnectionState.equals(state.value, connection)) {
+                state.set(connection);
+            }
+        });
+        signal.addEventListener("abort", stop, { once: true });
+
+        return state;
+    },
 
     /** Count the changes waiting in every outbox. */
     waiting({ push }: { readonly push: Pick<ObjectSync["push"], "waiting"> }): number {

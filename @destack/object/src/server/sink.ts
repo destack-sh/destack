@@ -29,7 +29,15 @@ import { canonicalize, Digest, schema, present } from "@destack/schema";
 import { ObjectQueryInput } from "../replica/replica.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
-import { Notify, TaskGroup, abortable, waitAborted } from "@destack/environment";
+import {
+    Notify,
+    Outage,
+    OUTAGE_WAIT,
+    TaskGroup,
+    abortable,
+    waitAborted,
+} from "@destack/environment";
+import { Observable } from "../client/observable.ts";
 import type { ObjectStore, Subscriber } from "./store.ts";
 import { replicaRequest } from "../replica/request.ts";
 import { ObjectConnectionState, ObjectRemote } from "../replica/remote.ts";
@@ -72,6 +80,15 @@ export class ObjectSink {
     readonly #digests = new Map<string, { readonly canonical: string; readonly digest: Digest }>();
     /** The replicas whose follow failed for good or by a fault, by key, until a later query. */
     readonly #refused = new Map<string, { readonly name: string; readonly scope: string }>();
+    /** The failures of each retried follow, by request key. */
+    readonly #outages = new Map<string, Outage>();
+    /** The lasting failure of each retried follow, by request key. */
+    readonly failing = new Observable<
+        ReadonlyMap<
+            string,
+            { readonly replica: sync.SubscriptionRecord; readonly failure: Failure }
+        >
+    >(new Map());
 
     /** Follow the replicas a store's subscriber asks for into its database. */
     constructor(store: ObjectStore) {
@@ -752,8 +769,32 @@ export class ObjectSink {
         }
 
         // hold a removed request's key until the loop stops it
+        this.#recover(key);
         following.synced();
         await waitAborted(signal);
+    }
+
+    /** Count a failed follow, and report it once the failures last. */
+    #fail(key: string, replica: sync.SubscriptionRecord, failure: Failure): void {
+        // count the failure
+        const outage = this.#outages.get(key) ?? new Outage(this.store.clock, OUTAGE_WAIT);
+        this.#outages.set(key, outage);
+        outage.fail();
+
+        // report a lasting failure
+        if (outage.isLasting) {
+            this.failing.set(new Map(this.failing.value).set(key, { replica, failure }));
+        }
+    }
+
+    /** Remove the failures of a follow. */
+    #recover(key: string): void {
+        // remove the count and the report
+        this.#outages.delete(key);
+        const failing = new Map(this.failing.value);
+        if (failing.delete(key)) {
+            this.failing.set(failing);
+        }
     }
 
     /** Follow a scope's refused replicas again, counting an attempt for the loop to run. */
@@ -872,7 +913,10 @@ export class ObjectSink {
         // confirm or rebase the outbox's predictions on every replica, forwarding relay confirmations
         const outbox = this.store.outbox;
         const prediction = outbox?.prediction;
-        const { synced } = following;
+        const synced = () => {
+            this.#recover(request.key);
+            following.synced();
+        };
         const wait = publisher.wait;
         try {
             // follow the replica until stopped
@@ -923,13 +967,20 @@ export class ObjectSink {
         } catch (error) {
             // refuse the store's waits on a failure
             if (error !== until.reason) {
-                this.store.refuse(error);
+                this.store.refuse(error, replica.scope);
             }
 
             // mark a lasting one, as the stream does not fail with a moved request
             const failure = Failure.of(error);
             if (error !== until.reason && !Failure.isTransient(failure)) {
                 new sync.ReplicaSet(this.store.database).fail(replica, failure);
+
+                // count a failure that is retried
+                if (Failure.isFinal(failure)) {
+                    this.#recover(request.key);
+                } else {
+                    this.#fail(request.key, request.subscription, failure);
+                }
             }
 
             // wait out the connection's refusal
