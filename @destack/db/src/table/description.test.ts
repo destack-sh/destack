@@ -3,7 +3,7 @@ import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { defineTable, Table, TABLE } from "../table/table.ts";
 import { integer, json, text, textEnum } from "../table/column.ts";
 import { index, unique } from "./constraint.ts";
-import { describeTable } from "./description.ts";
+import { describeTable, NullsEqualKey } from "./description.ts";
 import { declareState } from "../migration/state.ts";
 import { present, schema } from "@destack/schema";
 import { TEST_CIPHER, TestDatabase } from "../test/database.ts";
@@ -43,6 +43,14 @@ const shelf = defineTable("describe_shelf", {
     labels: json("labels", schema.array(schema.string())).notNull().default([]),
     /** The shelf's layout. */
     layout: json("layout", schema.record(schema.string(), schema.number())).notNull().default({}),
+});
+
+test("read the key of a nullable column", () => {
+    const columns = ["scope", 'a "quoted" name', "X'')"];
+    expect(columns.map((column) => NullsEqualKey.read(NullsEqualKey.write(column)))).toEqual(
+        columns,
+    );
+    expect(NullsEqualKey.read("lower(scope)")).toBeUndefined();
 });
 
 test("fill JSON defaults", async () => {

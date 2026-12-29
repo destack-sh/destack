@@ -4,6 +4,7 @@ import { TestDatabase } from "../test/database.ts";
 import { MemoryContentStore } from "@destack/resource";
 import { defineTable, eq, text } from "../index.ts";
 import { DatabaseHandle } from "./handle.ts";
+import { DatabaseSnapshot } from "./snapshot.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** Attachments with a title and the digest of their file. */
@@ -36,13 +37,10 @@ async function openPair() {
 }
 
 /** Read the digests of a snapshot's pages. */
-async function pagesOf(store: MemoryContentStore, snapshot: Digest): Promise<string[]> {
-    const [bytes] = await Array.fromAsync(store.read(snapshot));
-    const manifest = schema
-        .object({ tables: schema.record(schema.string(), schema.array(schema.string())) })
-        .parse(JSON.parse(new TextDecoder().decode(bytes)));
+async function pagesOf(store: MemoryContentStore, digest: Digest): Promise<string[]> {
+    const { tables } = await DatabaseSnapshot.read(store, digest);
 
-    return Object.values(manifest.tables).flat();
+    return Object.values(tables).flatMap((pages) => pages.map((page) => page.blob));
 }
 
 test("snapshot and restore rows", async () => {
@@ -56,23 +54,51 @@ test("snapshot and restore rows", async () => {
         .values({ id: "a", scope: "space", title: "notes", file: SHARED });
 
     // snapshot it with its title wrapped, and restore it unwrapped
-    const digest = await DatabaseHandle.snapshot(source, store, async (_table, row) => ({
-        ...row,
-        title: `wrapped ${schema.string().parse(row["title"])}`,
-    }));
+    const digest = await DatabaseHandle.snapshot(source, store, {
+        rewrite: async (_table, row) => ({
+            ...row,
+            title: `wrapped ${schema.string().parse(row["title"])}`,
+        }),
+    });
     await DatabaseHandle.restore(target, digest, store, async (_table, row) => ({
         ...row,
         title: schema.string().parse(row["title"]).replace("wrapped ", ""),
     }));
 
-    // restore the same rows in the target, under the same digest again
+    // restore the same rows in the target, in the same pages again
     expect([
         await target.database.select().from(attachment),
-        await DatabaseHandle.snapshot(source, store),
+        await pagesOf(store, await DatabaseHandle.snapshot(source, store)),
     ]).toEqual([
         [{ id: "a", scope: "space", title: "notes", file: SHARED }],
-        await DatabaseHandle.snapshot(target, store),
+        await pagesOf(store, await DatabaseHandle.snapshot(target, store)),
     ]);
+});
+
+test("count the rows a restore changes", async () => {
+    // copy two rows, then change one, delete one and add two others
+    const { crypto } = testSimulation().environment("test");
+    const [source, target] = await openPair();
+    const { database } = source;
+    const store = new MemoryContentStore(crypto);
+    const row = { scope: "space", title: "notes", file: SHARED };
+    await database.insert(attachment).values(["a", "b"].map((id) => ({ ...row, id })));
+    const digest = await DatabaseHandle.snapshot(source, store);
+    await database.update(attachment).set({ title: "later" }).where(eq(attachment.id, "a"));
+    await database.delete(attachment).where(eq(attachment.id, "b"));
+    await database.insert(attachment).values(["c", "d"].map((id) => ({ ...row, id })));
+
+    // count them against the changed database, an empty one and a missing one
+    const { environment } = database.state;
+    expect([
+        await DatabaseHandle.compare(source, digest, store),
+        await DatabaseHandle.compare(target, digest, store),
+        await DatabaseSnapshot.count(
+            store,
+            await DatabaseSnapshot.read(store, digest),
+            environment,
+        ),
+    ]).toEqual([{ added: 1, changed: 1, deleted: 2 }, { added: 2, changed: 0, deleted: 0 }, 2]);
 });
 
 test("restore changed pages only", async () => {
@@ -110,7 +136,11 @@ test("restore changed pages only", async () => {
     await DatabaseHandle.restore(
         target,
         digest,
-        { read: (object) => (read.push(object), store.read(object)) },
+        {
+            read: (object) => (read.push(object), store.read(object)),
+            write: (body) => store.write(body),
+            fetch: (digests, other) => store.fetch(digests, other),
+        },
         undefined,
         base,
     );
@@ -120,10 +150,10 @@ test("restore changed pages only", async () => {
     expect({
         rows: await target.database.select().from(attachment).orderBy(attachment.id),
         pages: [before.length, left.length, arrived.length],
-        read,
+        read: new Set(read),
     }).toEqual({
         rows: await source.database.select().from(attachment).orderBy(attachment.id),
-        pages: [6, 3, 3],
-        read: [digest, base, ...left, ...arrived],
+        pages: [42, 3, 3],
+        read: new Set([digest, base, ...left, ...arrived]),
     });
 });

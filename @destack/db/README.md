@@ -546,7 +546,7 @@ export class BlobStore {
     async readJson<Value>(digest: Digest, written: schema.Schema<Value>): Promise<Value>;
     /** List the digests the store lacks, in the given order. */
     async missing(digests: readonly Digest[]): Promise<Digest[]>;
-    /** Store the blobs this store lacks among some digests, read from another store. */
+    /** Lease some blobs, those this store lacks stored from another store. */
     fetch(digests: readonly Digest[], source: Pick<ContentStore, "batch">): Promise<void>;
     /** Lease stored blobs until a moment, rescuing retired ones, and return which are stored. */
     async lease(digests: readonly Digest[], until: number = this.#leaseEnd()): Promise<Set<Digest>>;

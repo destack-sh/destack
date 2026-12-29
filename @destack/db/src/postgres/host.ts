@@ -189,9 +189,21 @@ export class PostgresDatabaseHost implements DatabaseCluster {
         });
     }
 
+    /** Read a mark of a database's content, another one after each write to it. */
+    mark(...content: Parameters<Snapshotter<typeof DatabaseKind>["mark"]>): Promise<string> {
+        return DatabaseHandle.snapshotter(this).mark(...content);
+    }
+
     /** Copy a database's rows into a store as content-addressed pages, returning the digest. */
     snapshot(...copy: Parameters<Snapshotter<typeof DatabaseKind>["snapshot"]>): Promise<Digest> {
         return DatabaseHandle.snapshotter(this).snapshot(...copy);
+    }
+
+    /** Count the rows that a restore of a copy changes, all of them for a missing database. */
+    compare(
+        ...copy: Parameters<Snapshotter<typeof DatabaseKind>["compare"]>
+    ): ReturnType<Snapshotter<typeof DatabaseKind>["compare"]> {
+        return DatabaseHandle.snapshotter(this).compare(...copy);
     }
 
     /** Restore a copy's rows into a database, onto a base copy it already has when given. */

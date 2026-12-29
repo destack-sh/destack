@@ -2080,6 +2080,114 @@ test("take a cursor batch by its first change across restarts", async () => {
     expect(taken).toEqual([50]);
 });
 
+test("take a cursor again later", async () => {
+    // place a cursor that waits longer than its batch
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    const started = simulation.clock.now();
+    const read = { name: "note-later", tables: [note] };
+    await database.log.place(read, Number.MAX_SAFE_INTEGER);
+    const taken: number[] = [];
+    const cursor: Cursor = {
+        ...read,
+        batch: { age: 50 },
+        take: async () => {
+            const at = simulation.clock.now();
+            taken.push(at - started);
+
+            return at < started + 80 ? started + 80 : undefined;
+        },
+    };
+    running(new ControlLoop(database, [{ projections: [], controllers: [], cursors: [cursor] }]));
+    await database.transaction((transaction) =>
+        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
+    );
+
+    await waitEqual(simulation, () => taken, [50, 80]);
+    expect(taken).toEqual([50, 80]);
+});
+
+test("run a cursor without changes", async () => {
+    // place a cursor that runs every 50 ms, whose table has no change
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    const started = simulation.clock.now();
+    const read = { name: "note-interval", tables: [note] };
+    await database.log.place(read, Number.MAX_SAFE_INTEGER);
+    const taken: number[] = [];
+    const cursor: Cursor = {
+        ...read,
+        batch: { age: 50 },
+        interval: 50,
+        take: async () => {
+            taken.push(simulation.clock.now() - started);
+        },
+    };
+
+    // run it at the start and after each interval, leaving no alarm
+    let alarm: number | null = null;
+    const left: (number | null)[] = [];
+    const loop = new ControlLoop(
+        database,
+        [{ projections: [], controllers: [], cursors: [cursor] }],
+        {
+            alarm: {
+                setAlarm: async (at) => {
+                    alarm = at - started;
+                },
+                deleteAlarm: async () => {
+                    alarm = null;
+                },
+            },
+        },
+    );
+    running(loop);
+    for (const at of [0, 50, 100]) {
+        await simulation.jump(started + at);
+        await loop.idle();
+        left.push(alarm);
+    }
+    expect({ taken, left }).toEqual({ taken: [0, 50, 100], left: [null, null, null] });
+});
+
+test("set no alarm for an empty batch", async () => {
+    // place a cursor whose table has no change
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    const started = simulation.clock.now();
+    const read = { name: "note-alarm", tables: [note] };
+    await database.log.place(read, Number.MAX_SAFE_INTEGER);
+
+    // record each alarm of a loop with the cursor
+    const alarms: (number | null)[] = [];
+    const cursor: Cursor = { ...read, batch: { age: 50 }, take: async () => {} };
+    const loop = new ControlLoop(
+        database,
+        [{ projections: [], controllers: [], cursors: [cursor] }],
+        {
+            alarm: {
+                setAlarm: async (at) => {
+                    alarms.push(at - started);
+                },
+                deleteAlarm: async () => {
+                    alarms.push(null);
+                },
+            },
+        },
+    );
+    running(loop);
+    await loop.idle();
+    const empty = [...alarms];
+
+    // set it once a note is added
+    await database.transaction((transaction) =>
+        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
+    );
+    await waitEqual(simulation, () => alarms, [50]);
+
+    expect({ empty, alarms }).toEqual({ empty: [], alarms: [50] });
+});
+
 test("take cursor batches by size or age", async () => {
     // place the cursor and append a full batch before the start
     const simulation = testSimulation();

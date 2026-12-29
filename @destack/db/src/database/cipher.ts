@@ -56,18 +56,28 @@ export class AesColumnCipher implements ColumnCipher {
         return `${ENCRYPTED_PREFIX}${encrypted.toBase64({ alphabet: "base64url", omitPadding: true })}`;
     }
 
-    /** Decrypt an encrypted column value back into its driver value. */
-    decrypt(encrypted: unknown, column: string): unknown {
-        // require the encrypted format
-        const text = schema.string().parse(encrypted);
-        if (!text.startsWith(ENCRYPTED_PREFIX)) {
+    /** Read how a value was encrypted: a deterministic one has the nonce zero. */
+    encryption(encrypted: string): Encryption {
+        const nonce = AesColumnCipher.#bytes(encrypted, "a column").subarray(0, NONCE_BYTES);
+
+        return nonce.every((byte) => byte === 0) ? "deterministic" : "randomized";
+    }
+
+    /** Read the nonce and the ciphertext of an encrypted value, requiring its format. */
+    static #bytes(encrypted: string, column: string): Uint8Array {
+        if (!encrypted.startsWith(ENCRYPTED_PREFIX)) {
             throw new TypeError(`${column} contains a value in an unknown encrypted format`);
         }
 
-        // decrypt under the column's context and read the JSON
-        const bytes = Uint8Array.fromBase64(text.slice(ENCRYPTED_PREFIX.length), {
+        return Uint8Array.fromBase64(encrypted.slice(ENCRYPTED_PREFIX.length), {
             alphabet: "base64url",
         });
+    }
+
+    /** Decrypt an encrypted column value back into its driver value. */
+    decrypt(encrypted: unknown, column: string): unknown {
+        // decrypt under the column's context and read the JSON
+        const bytes = AesColumnCipher.#bytes(schema.string().parse(encrypted), column);
         const nonce = bytes.subarray(0, NONCE_BYTES);
         const plaintext = AesColumnCipher.#decrypt(
             this.#key,

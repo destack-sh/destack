@@ -10,6 +10,8 @@ export interface ColumnCipher {
     readonly encrypt: (value: unknown, column: string, encryption: Encryption) => string;
     /** Decrypt an encrypted column value back into its driver value. */
     readonly decrypt: (encrypted: unknown, column: string) => unknown;
+    /** Read how an encrypted value was encrypted. */
+    readonly encryption: (encrypted: string) => Encryption;
 }
 
 /** The ciphers of sensitive columns, as queries encrypt and decrypt them. */

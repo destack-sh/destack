@@ -297,6 +297,38 @@ function describeEnum(table: Table, column: Column): ConstraintDescription[] {
           ];
 }
 
+/** The key of a nullable column in a SQLite index that takes nulls as equal. */
+export const NullsEqualKey = {
+    /** Write the expression, which gives a null the empty blob that no value equals. */
+    write(column: string): string {
+        return `coalesce(${quote(column)}, X'')`;
+    },
+
+    /** Read the column of the expression, absent for another one. */
+    read(expression: string): string | undefined {
+        const [, quoted] = /^coalesce\((".+"), X''\)$/u.exec(expression) ?? [];
+
+        return quoted?.slice(1, -1).replaceAll('""', '"');
+    },
+};
+
+/** List the column names of each unique key that a table has beside its primary one. */
+export function describedKeys({ constraints, indexes }: TableDescription): string[][] {
+    return [
+        ...constraints.flatMap((each) => (each.kind === "unique" ? [each.columns] : [])),
+        ...indexes
+            .filter((index) => index.unique)
+            .map((index) =>
+                index.columns.flatMap((key) => {
+                    // read the column of a nulls-equal key, as an index describes it
+                    const name = "column" in key ? key.column : NullsEqualKey.read(key.expression);
+
+                    return name === undefined ? [] : [name];
+                }),
+            ),
+    ];
+}
+
 /** Describe an index over columns or expressions. */
 function describeIndex(table: Table, index: Index, dialect: Dialect): IndexDescription {
     return {
@@ -310,7 +342,7 @@ function describeIndex(table: Table, index: Index, dialect: Dialect): IndexDescr
                 dialect === "sqlite" &&
                 column.definition.nullable
             ) {
-                return { expression: `coalesce(${quote(column.definition.name)}, X'')` };
+                return { expression: NullsEqualKey.write(column.definition.name) };
             }
             // key a column or an expression, refusing an element key a plain index cannot hold
             else if (column instanceof Column) {

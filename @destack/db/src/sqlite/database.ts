@@ -1,5 +1,5 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
-import type { SqliteConnectionClient, SqliteImageClient } from "./client.ts";
+import type { SqliteConnectionClient, SqliteFileClient, SqliteImageClient } from "./client.ts";
 import {
     DatabaseConnectionState,
     DatabaseConnection,
@@ -128,6 +128,29 @@ export class SqliteDatabase<
         return await empty.serialize();
     }
 
+    /** Read a file at one moment on a connection of its own, which no writer waits for. */
+    override async readOnly<Value>(
+        operation: (reader: DatabaseConnection) => Promise<Value>,
+    ): Promise<Value> {
+        // read in a transaction's own state, in memory, or beside a log only this connection has
+        const { environment, namespace, name, log } = this.state;
+        const isShared = this.driver.transaction === undefined && log === "durable";
+        const client: SqliteConnectionClient = this.$client;
+        const reading = isShared && isFileClient(client) ? client.reader() : undefined;
+        if (reading === undefined) {
+            return await super.readOnly(operation);
+        }
+
+        // read on a connection closed after it
+        await using reader = new SqliteDatabase(reading, this.tables, "embedded", "reader", {
+            environment,
+            name,
+            ...(namespace === undefined ? {} : { namespace }),
+        });
+
+        return await reader.transaction(operation, { isReadOnly: true });
+    }
+
     /** Close the database when its owner's scope ends. */
     [Symbol.asyncDispose](): Promise<void> {
         return this.close();
@@ -170,4 +193,9 @@ export interface SqliteConnectOptions {
 /** Check whether a client reads and replaces its database as one image. */
 function isImageClient(client: SqliteConnectionClient): client is SqliteImageClient {
     return "deserialize" in client;
+}
+
+/** Check whether a client opens its file for reading beside it. */
+function isFileClient(client: SqliteConnectionClient): client is SqliteFileClient {
+    return "reader" in client;
 }

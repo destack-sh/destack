@@ -76,6 +76,12 @@ export interface SqliteImageClient extends SqliteConnectionClient {
     readonly empty: (environment: DatabaseEnvironment) => Promise<SqliteImageClient>;
 }
 
+/** A SQLite connection to a file that others can read beside it. */
+export interface SqliteFileClient extends SqliteConnectionClient {
+    /** Open the file read only, its work queued apart, or none for a database in memory. */
+    readonly reader: () => SqliteConnectionClient | undefined;
+}
+
 /** The prepared statements of one connection by text, least recently used first. */
 export class SqliteStatementCache<Statement> {
     /** Prepare a text's statement. */

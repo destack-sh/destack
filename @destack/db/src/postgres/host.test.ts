@@ -194,7 +194,7 @@ onPostgresql("snapshot a PostgreSQL database's rows and restore them into anothe
     // snapshot the source and restore it into the target
     const store = new MemoryContentStore(system.crypto);
     const digest = await host.snapshot(source, desired, store);
-    await host.restore(target, desired, digest, store);
+    await host.restore(target, desired, digest, store, { mode: "replace" });
     const restored = await host.open(target, desired);
     expect(await restored.database.select().from(note).orderBy(note.id)).toEqual([
         { id: "n1", title: "First" },

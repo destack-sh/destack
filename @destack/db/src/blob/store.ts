@@ -237,6 +237,21 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         return this.slice(digest, 0, Number.POSITIVE_INFINITY);
     }
 
+    /** Place some blobs once, to read them while a transaction has the database. */
+    async reader(digests: readonly Digest[]): Promise<Pick<ContentStore, "read">> {
+        const placements = new Map(
+            (await this.placements(digests)).map((placement) => [placement.digest, placement]),
+        );
+
+        return {
+            read: (digest) => {
+                const placement = present(placements.get(digest), `blob ${digest}`);
+
+                return this.slicePlaced(placement, 0, placement.size);
+            },
+        };
+    }
+
     /** Read a range of a blob's bytes from its pack. */
     async *slice(digest: Digest, offset: number, length: number): AsyncIterable<Uint8Array> {
         const placement = present((await this.placements([digest]))[0], `blob ${digest}`);
@@ -418,15 +433,18 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         return runs;
     }
 
-    /** Store the blobs this store lacks among some digests, read from another store. */
+    /** Lease some blobs, those this store lacks stored from another store. */
     fetch(digests: readonly Digest[], source: Pick<ContentStore, "batch">): Promise<void> {
         return this.#trace("fetch", () => this.#fetch(digests, source));
     }
 
     /** Gather the missing blobs among some digests from another store, writing them in packs. */
     async #fetch(digests: readonly Digest[], source: Pick<ContentStore, "batch">): Promise<void> {
-        // gather the missing blobs in order, writing a pack each time they reach a pack's bytes
-        const missing = await this.missing([...new Set(digests)]);
+        // lease the stored blobs
+        const leased = await this.lease(digests);
+        const missing = [...new Set(digests).difference(leased)];
+
+        // gather the missing ones in order, writing a pack each time they reach a pack's bytes
         let gathering: BlobEntry[] = [];
         let bytes = 0;
         for await (const entry of source.batch(missing)) {

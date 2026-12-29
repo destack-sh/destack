@@ -200,10 +200,12 @@ export interface Cursor extends LogCursor {
     readonly observed?: readonly Table[];
     /** When it takes its untaken changes, at once by default. */
     readonly batch?: CursorBatch;
+    /** How often it runs without changes too, in ms, while the host is awake. */
+    readonly interval?: number;
     /** The version of the inputs it reads beyond its tables, which wakes it once it changes. */
     readonly version?: string;
-    /** Take the changes past its checkpoint, moving the checkpoint past them. */
-    readonly take: (reconciliation: Reconciliation) => Promise<void>;
+    /** Take the changes past its checkpoint, or answer the later time to take them at, in ms. */
+    readonly take: (reconciliation: Reconciliation) => Promise<number | void>;
     /** Write what it deferred once the loop goes idle or stops, such as its checkpoint. */
     readonly settle?: () => Promise<void>;
 }
@@ -1988,9 +1990,16 @@ export class ControlLoop {
         // take a listed cursor once its batch passes
         const { definition } = job;
         if (ControlLoop.#isCursor(definition)) {
-            job.wake = undefined;
+            const { batch, interval, tables } = definition;
+            job.wake = interval === undefined ? undefined : this.#clock.now() + interval;
             const due = await this.#readDue(definition);
-            const next = due ?? this.#clock.now() + (definition.batch?.age ?? 0);
+
+            // leave an empty batch, whose write wakes a host
+            const isEmpty = due === null && batch !== undefined && tables.length > 0;
+            if (isEmpty && interval === undefined) {
+                return;
+            }
+            const next = due ?? this.#clock.now() + (isEmpty ? 0 : (batch?.age ?? 0));
             this.#enqueue(job, ONE_CHECKPOINT, next, by);
 
             return;
@@ -2341,7 +2350,8 @@ export class ControlLoop {
 
                     // leave the wake-up until every controller is listed, as an earlier key may follow
                     if (this.#isListed) {
-                        await this.#schedule(this.#busy ?? earliest([next, skipped]));
+                        const alarmed = earliest([due, this.#nextAlarm(), skipped]);
+                        await this.#schedule(this.#busy ?? alarmed);
                     }
 
                     // log why positions stay unwritten, once per change of the reasons
@@ -2570,6 +2580,13 @@ export class ControlLoop {
     /** Read the earliest wake of any controller, absent for none. */
     #nextWake(): number | undefined {
         return earliest(this.#jobs.map((job) => job.wake));
+    }
+
+    /** Read the earliest wake of a sleeping host, without the intervals of cursors. */
+    #nextAlarm(): number | undefined {
+        const jobs = this.#jobs.filter(({ definition }) => !ControlLoop.#isCursor(definition));
+
+        return earliest(jobs.map((job) => job.wake));
     }
 
     /** Take the earliest runnable key, or the next due time. */
@@ -2851,7 +2868,10 @@ export class ControlLoop {
                     // take a cursor's changes, then again while changes remain past its checkpoint
                     const { definition } = job;
                     if (ControlLoop.#isCursor(definition)) {
-                        await definition.take(reconciliation);
+                        const later = await definition.take(reconciliation);
+                        if (typeof later === "number") {
+                            this.#enqueue(job, ONE_CHECKPOINT, later, "time");
+                        }
 
                         // count the passes anew once a repeating or claimed cursor moved its checkpoint
                         const passes = this.#passes.get(`${job.name} ${key}`)?.length ?? 0;
