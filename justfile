@@ -220,8 +220,22 @@ postgres action universe="":
 local *arguments:
     #!/usr/bin/env bash
     set -euo pipefail
-    # take the release's version from the distribution, as a release run does, and the scratch universe
-    arguments=("${@:-universe}")
+    # list the commands without one
+    if [ "$#" -eq 0 ]; then
+        printf '%s\n' \
+            "just local universe        serve the universe until Ctrl-C" \
+            "just local reset           delete its state, then serve it; main refuses" \
+            "just local restart         restart it on the checkout's code" \
+            "just local publish         publish the checkout's releases to it" \
+            "just local desktop         serve it and run the desktop app" \
+            "just local cli <command>   run the cli on its device" \
+            "" \
+            "--universe <name>          use another universe than main, such as scratch"
+        exit 0
+    fi
+
+    # read the release's version from the distribution, as a release run does, and use scratch
+    arguments=("$@")
     if [ "${arguments[0]}" = "--release" ]; then
         DESTACK_VERSION="$(bun run --silent --cwd @platform/distribution src/main.ts release version)"
         export DESTACK_VERSION
