@@ -11,7 +11,7 @@ You serve it on loopback for development, manage the infrastructure of productio
 2. **Seed**: set up the platform's homes as its operator, with ordinary calls.
 3. **Deployments**: read the addresses and the mail of one universe with `Deployment`.
 4. **Roots**: plan and apply each OpenTofu root with encrypted remote state.
-5. **Custody**: read the encrypted root keys of a universe with `Custody`.
+5. **Custody**: find the encrypted root keys of a universe in `custody/`.
 6. **Local universes**: serve a local universe at `destack.localhost`.
 
 [RUNBOOK.md](RUNBOOK.md) lists the commands for each task.
@@ -81,7 +81,7 @@ bun run diff production universe
 ### Custody
 
 `custody/<universe>.json` contains the root keys of a universe and its managed machines, encrypted with KMS.
-`Custody.read` refuses a record without a key, or with a key of another KMS key.
+Reading one fails if a key is missing, or if it was encrypted with another KMS key.
 
 | Key         | What it encrypts or proves                 |
 | ----------- | ------------------------------------------ |
