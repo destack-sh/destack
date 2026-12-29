@@ -25,6 +25,10 @@ const revisionFields = {
             create: { title: t.context("option")`Created`, icon: "plus" },
             update: { title: t.context("option")`Edited`, icon: "pencil" },
             revert: { title: t.context("option")`Restored`, icon: "clock-arrow-left" },
+            restore: {
+                title: t.context("option")`Restored from a backup`,
+                icon: "archive-arrow-up",
+            },
             override: { title: t.context("option")`Conflict`, icon: "git-merge" },
             grant: { title: t.context("option")`Shared`, icon: "user-plus" },
             revoke: { title: t.context("option")`Sharing stopped`, icon: "user-minus" },
@@ -69,6 +73,7 @@ export const revision = defineObject({
     plural: "revisions",
     title: t`${plural(argument("count"), { one: "change", other: "changes" })}`,
     icon: "history",
+    restore: "missing",
     fields: revisionFields,
     constraints: {
         session: {

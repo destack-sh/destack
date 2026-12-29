@@ -860,6 +860,12 @@
             "locations": ["src/presentation/step.ts"],
             "translation": "Elk adres"
         },
+        "1ysiinufr4c1l": {
+            "source": "Restored from a backup",
+            "context": "option",
+            "locations": ["src/history/revision.ts"],
+            "translation": "Hersteld vanuit een back-up"
+        },
         "1z1x6e32mbwiy": {
             "source": "Could not edit the option of {$objects}",
             "locations": ["src/property/property.ts"],
@@ -2469,6 +2475,11 @@
             "context": "action",
             "locations": ["src/object/object.ts"],
             "translation": "Archiveren"
+        },
+        "9tcelrsoycg": {
+            "source": "restored {$objects} from a backup",
+            "locations": ["src/history/line.ts"],
+            "translation": "heeft {$objects} hersteld vanuit een back-up"
         },
         "9xngxifrnxtp": {
             "source": "Checkbox",

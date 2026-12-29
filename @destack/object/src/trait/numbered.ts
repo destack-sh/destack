@@ -5,11 +5,12 @@ import {
     identifier,
     integer,
     Predicate,
+    sql,
     TABLE,
     text,
     unique,
 } from "@destack/db";
-import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
+import type { DatabaseConnection, RowChange, Snapshot, Transaction } from "@destack/db/database";
 import { JsonValue, present, schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { ObjectError } from "../error/error.ts";
@@ -84,18 +85,22 @@ const Target = schema.looseObject({
 });
 
 /** The last number each type issued within each value it counts within, never reused. */
-export const counter = defineTable("counter", {
-    /** The scope with the numbered objects. */
-    scope: text("scope").primaryKey(),
-    /** The package declaring the numbered type. */
-    packageId: identifier("package_id", "package").primaryKey(),
-    /** The numbered type. */
-    type: text("type").primaryKey(),
-    /** The value numbers count within: a parent's or a field's, or the scope itself. */
-    within: text("within").primaryKey(),
-    /** The last number issued. */
-    last: integer("last").notNull(),
-});
+export const counter = defineTable(
+    "counter",
+    {
+        /** The scope with the numbered objects. */
+        scope: text("scope").primaryKey(),
+        /** The package declaring the numbered type. */
+        packageId: identifier("package_id", "package").primaryKey(),
+        /** The numbered type. */
+        type: text("type").primaryKey(),
+        /** The value numbers count within: a parent's or a field's, or the scope itself. */
+        within: text("within").primaryKey(),
+        /** The last number issued. */
+        last: integer("last").notNull(),
+    },
+    { restore: "missing" },
+);
 
 /** Objects numbered within a scope or a column's value, each number issued once. */
 export const Numbered = {
@@ -249,6 +254,35 @@ export const Numbered = {
         });
 
         return number;
+    },
+
+    /** Raise the counter for a row written without its store, and read its number and id. */
+    async insert(
+        object: ObjectType,
+        values: Readonly<Record<string, unknown>>,
+        database: DatabaseConnection,
+    ): Promise<{ readonly number: number; readonly identifier?: string }> {
+        // raise the counter
+        const numbering = Numbered.numbering(object);
+        const { last } = counter[TABLE].columns;
+        const key = {
+            ...Numbered.counterKey(object, values),
+            within: Numbered.within(object, values),
+        };
+        const rows = await database
+            .insert(counter)
+            .values({ ...key, last: numbering.start })
+            .onConflictDoUpdate({
+                target: [counter.scope, counter.packageId, counter.type, counter.within],
+                set: { last: sql`${last} + 1` },
+            })
+            .returning({ last: counter.last });
+        const { last: number } = present(rows[0], `the counter of ${object.name}`);
+
+        // write the identifier of a type without keys
+        return numbering.identifier === undefined
+            ? { number }
+            : { number, identifier: Numbered.format(numbering, undefined, number) };
     },
 
     /** Read the columns a creation writes: none when assigned or issued later, else its number. */
@@ -503,7 +537,10 @@ export const Numbered = {
                 ? `${RegExp.escape(NUMBER_MARK)}?`
                 : RegExp.escape(numbering.prefix);
 
-        return new RegExp(`^${prefix}(?:.+-)?([1-9][0-9]*)$`, "u");
+        // match a key where the type has one
+        const isKeyed = numbering.key !== undefined || numbering.defaultKey !== undefined;
+
+        return new RegExp(`^${prefix}${isKeyed ? "(?:.+-)?" : ""}([1-9][0-9]*)$`, "u");
     },
 
     /** Format an identifier: the prefix, the key, and the number, as "#12" without either. */

@@ -756,7 +756,8 @@ test("mark a bare number with #", () => {
         marked: Numbered.parse(campaign, "#12"),
         bare: Numbered.parse(campaign, "12"),
         other: Numbered.parse(campaign, "x12"),
-    }).toEqual({ shown: "#12", marked: 12, bare: 12, other: undefined });
+        keyed: Numbered.parse(campaign, "CARD-12"),
+    }).toEqual({ shown: "#12", marked: 12, bare: 12, other: undefined, keyed: undefined });
 });
 
 test("keep a key on the face", () => {

@@ -1,5 +1,5 @@
 export { archivable, Archivable } from "./archivable.ts";
-export { Merge, mergeable } from "./mergeable.ts";
+export { Merge, mergeable, mergeChange } from "./mergeable.ts";
 export { authored } from "./authored.ts";
 export { templated, Templated } from "./templated.ts";
 export { trashable, Trashable } from "./trashable.ts";
@@ -59,7 +59,7 @@ export {
 } from "./searchable.ts";
 export { orderable, Orderable, type OrderableDefinition, type Ordering } from "./orderable.ts";
 export { shareable, Shareable } from "./shareable.ts";
-export { numbered, Numbered, type NumberedDefinition } from "./numbered.ts";
+export { counter, numbered, Numbered, type NumberedDefinition } from "./numbered.ts";
 export {
     customizable,
     Customizable,

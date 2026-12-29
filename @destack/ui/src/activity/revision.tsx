@@ -136,18 +136,23 @@ interface RevisionRun {
 
 /** Report whether a session repeats the change of a run. */
 function isRepeated(run: RevisionRun, object: ObjectType, row: ActivitySessionRow): boolean {
-    const [{ kind, caller }] = run.rows;
+    const [first] = run.rows;
 
     return (
-        eventOf(kind) !== undefined &&
-        kind === row.kind &&
+        eventOf(first) !== undefined &&
+        eventOf(first) === eventOf(row) &&
         run.object.same(object) &&
-        ObjectReference.isSame(caller, row.caller)
+        ObjectReference.isSame(first.caller, row.caller)
     );
 }
 
 /** Read the event that sums up changes of a kind, absent for one that stands alone. */
-function eventOf(kind: ActivitySessionRow["kind"]) {
+function eventOf({ kind, fields }: ActivitySessionRow) {
+    // let a restore that moved an object to the trash stand alone
+    if (kind === "restore") {
+        return Object.hasOwn(fields, "deletedAt") ? undefined : kind;
+    }
+
     return kind === "create" || kind === "update" || kind === "revert" ? kind : undefined;
 }
 
@@ -207,7 +212,7 @@ function RevisionItem(properties: {
         () =>
             lines().find((line) => !("field" in line)) ??
             properties.object.event(
-                eventOf(properties.rows[0].kind) ?? "update",
+                eventOf(properties.rows[0]) ?? "update",
                 properties.isWhole ? objects().length : null,
             ),
         { equals: (one, other) => JsonValue.equals(one, other) },

@@ -12,6 +12,7 @@ import {
     Property,
     type ResultOf,
     revision,
+    type RevisionKind,
     type RevisionLine,
     textChunk,
 } from "@destack/object";
@@ -26,6 +27,9 @@ import { tell } from "./state.ts";
 
 /** The longest passage a notice shows: at most 840 bytes of a 2048-byte payload. */
 const PASSAGE_LENGTH = 280;
+
+/** The kinds of revisions that nobody is told of, as a restore writes one for each object. */
+const SILENT_KINDS: ReadonlySet<RevisionKind> = new Set(["override", "restore"]);
 
 /** What a share's recipient may do, as each predefined role tells them. */
 const ROLE_TITLES: { readonly [Name in RoleName]: Message } = {
@@ -126,11 +130,11 @@ async function notify(
     call: MethodCallOf<typeof notice, "notify">,
     server: NotificationServer,
 ): Promise<ResultOf<typeof notice, "notify">> {
-    // skip purged revisions and overrides
+    // skip purged revisions and silent ones
     const session = await call.read(revision.table).findFirst({
         where: { id: call.input.revisionId },
     });
-    if (session === undefined || session.kind === "override") {
+    if (session === undefined || SILENT_KINDS.has(session.kind)) {
         return {};
     }
 

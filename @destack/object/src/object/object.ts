@@ -1518,6 +1518,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const encoded = Table.json(this.table, after);
         const prior = before === undefined ? {} : Table.json(this.table, before);
         const differs = (name: string) =>
+            prior[name] !== encoded[name] &&
             canonicalize(prior[name] ?? null) !== canonicalize(encoded[name] ?? null);
 
         // list the written fields, then the phase marks a history records
@@ -2697,17 +2698,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Write what revisions did to some objects as a line, null for an unknown number of them. */
-    event(kind: "create" | "update" | "revert", count: number | null = 1): RevisionLine {
+    event(
+        kind: "create" | "update" | "revert" | "restore",
+        count: number | null = 1,
+    ): RevisionLine {
         const objects =
             count === null ? { ...this.source.title, values: { count: 2 } } : this.amount(count);
 
-        return {
-            kind,
-            message: {
-                ...present(KIND_MESSAGES[kind], `the ${kind} messages`).event,
-                values: { objects },
-            },
-        };
+        const message =
+            kind === "restore"
+                ? REVISION_MESSAGES.restored
+                : present(KIND_MESSAGES[kind], `the ${kind} messages`).event;
+
+        return { kind, message: { ...message, values: { objects } } };
     }
 
     /** Write a revision as lines: its creation, else each labeled field and property it changed. */
@@ -2715,8 +2718,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         session: Pick<Revision, "kind" | "caller" | "edition" | "fields" | "texts" | "share">,
         properties: Readonly<Record<string, Field>>,
     ): [RevisionLine, ...RevisionLine[]] {
-        // write a creation as the object's event
-        if (session.kind === "create" || session.kind === "revert") {
+        // write a creation as the object's event, and a restore unless it moved it to the trash
+        const isMoved = this.recordedMarks.some((mark) => Object.hasOwn(session.fields, mark));
+        if (
+            session.kind === "create" ||
+            session.kind === "revert" ||
+            (session.kind === "restore" && !isMoved)
+        ) {
             return [this.event(session.kind)];
         }
         // write a share as its subject and roles

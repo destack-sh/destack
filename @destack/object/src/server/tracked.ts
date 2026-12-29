@@ -2,19 +2,59 @@ import type { Caller } from "@destack/access";
 import type { Authorizer } from "@destack/access/authorizer";
 import type { Authorization } from "./authorization.ts";
 import { ObjectError } from "../error/error.ts";
-import { canonicalize, Duration, Identifier, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    type DigestCrypto,
+    Duration,
+    Identifier,
+    present,
+    schema,
+    type Uuid,
+} from "@destack/schema";
 import { type ObjectReference, Subject } from "@destack/sync";
-import { TABLE, Table, LogPosition, type Row } from "@destack/db";
-import type { Transaction } from "@destack/db/database";
+import { LogPosition, type Row, type Select, TABLE, Table } from "@destack/db";
+import {
+    batchesOf,
+    type DatabaseDifference,
+    type RowDifference,
+    type Transaction,
+} from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
-
 import type { VersionId } from "../replica/replica.ts";
+import { textChunkTable } from "../text/table.ts";
+import type { ObjectStore } from "./store.ts";
 import type { TrackedDefinition } from "../trait/tracked.ts";
 import { checkpoint } from "../history/checkpoint.ts";
 import { Revision, revision } from "../history/revision.ts";
 import type { FieldRevision, RevisionKind, RevisionShare } from "../history/line.ts";
+
+/** The namespace of the identifiers of revisions that a request derives. */
+const REVISION_NAMESPACE: Uuid = "019b6a52-6f0e-7c51-9a37-3d1f0c8e5b24";
+
+/** The most revisions one transaction writes: 1024 of about 500 B are 500 kB. */
+const BATCH_REVISIONS = 1024;
+
+/** The request that wrote a difference. */
+interface DifferenceRequest {
+    /** Its identifier. */
+    readonly requestId: string;
+    /** The person. */
+    readonly caller: Subject;
+    /** The time, in UTC epoch milliseconds. */
+    readonly time: number;
+    /** The log position before the difference. */
+    readonly from: LogPosition;
+}
+
+/** The fields that a difference changed outside the row of an object. */
+interface ObjectEdit {
+    /** The text fields. */
+    readonly texts: Set<string>;
+    /** The content relations. */
+    readonly contents: Set<string>;
+}
 
 /** The history of tracked objects: its required reads and the revisions changes record. */
 export const TrackedHistory = {
@@ -67,6 +107,51 @@ export const TrackedHistory = {
         }
     },
 
+    /** Read the values of changed fields as JSON, and the changed text fields without them. */
+    values(
+        { except }: TrackedDefinition,
+        {
+            object,
+            before: earlier,
+            after: later,
+            changed,
+        }: {
+            readonly object: ObjectType;
+            readonly before: Row | undefined;
+            readonly after: Row;
+            readonly changed: readonly string[];
+        },
+    ): { readonly values: (readonly [string, FieldRevision])[]; readonly texts: string[] } {
+        // leave out the fields without a history, and those that not every reader sees
+        const excepted = new Set(except);
+        const guarded = new Set(object.concealable(object.reading?.name));
+        const { [TABLE]: table } = object.table;
+        const recorded = changed.filter((name) => !excepted.has(name));
+        const texts = recorded.filter((name) => object.text.includes(name));
+        const before = earlier === undefined ? {} : table.encodeRecord(earlier);
+        const after = table.encodeRecord(later);
+
+        // skip a field left as it was
+        const values = recorded
+            .filter(
+                (name) =>
+                    !texts.includes(name) &&
+                    !guarded.has(name) &&
+                    table.columns[name]?.definition.encryption === undefined,
+            )
+            .map(
+                (name) =>
+                    [name, { before: before[name] ?? null, after: after[name] ?? null }] as const,
+            )
+            .filter(([, value]) =>
+                earlier === undefined
+                    ? value.after !== null
+                    : canonicalize(value.before) !== canonicalize(value.after),
+            );
+
+        return { values, texts };
+    },
+
     /** Record a served change of some fields in the caller's current or a new revision. */
     async record(
         options: TrackedDefinition,
@@ -81,32 +166,9 @@ export const TrackedHistory = {
             readonly from: LogPosition;
         },
     ): Promise<void> {
-        // read each changed field's values as JSON, the text fields apart, skipping a field left as it was
+        // read each changed field's values, the text fields apart
         const { object, parent } = change;
-        const excepted = new Set(options.except);
-        const changed = change.changed.filter((name) => !excepted.has(name));
-        const encode = (row: Row | undefined) =>
-            row === undefined ? {} : object.table[TABLE].encodeRecord(row);
-        const before = encode(change.before);
-        const after = encode(change.after);
-        const texts = changed.filter((name) => object.text.includes(name));
-        const guarded = new Set(object.concealable(object.reading?.name));
-        const values = changed
-            .filter(
-                (name) =>
-                    !texts.includes(name) &&
-                    !guarded.has(name) &&
-                    object.table[TABLE].columns[name]?.definition.encryption === undefined,
-            )
-            .map(
-                (name) =>
-                    [name, { before: before[name] ?? null, after: after[name] ?? null }] as const,
-            )
-            .filter(([, value]) =>
-                change.before === undefined
-                    ? value.after !== null
-                    : canonicalize(value.before) !== canonicalize(value.after),
-            );
+        const { values, texts } = TrackedHistory.values(options, change);
 
         // skip a call that changed only shares
         const kind = TrackedHistory.kind(context, change.before);
@@ -315,6 +377,56 @@ export const TrackedHistory = {
         });
     },
 
+    /**
+     * Record a written difference in the history of each tracked object it changed.
+     *
+     * A method records its own call with `record`, but a difference has no call and no session.
+     * It writes each revision once for any number of runs.
+     */
+    async recordDifference(
+        store: ObjectStore,
+        difference: DatabaseDifference,
+        request: DifferenceRequest,
+    ): Promise<void> {
+        const edits = await editsOf(store, difference);
+        for (const object of store.objects) {
+            const { tracked } = object.declared;
+            const { sqlName } = object.table[TABLE];
+            if (tracked === undefined || !difference.tables.has(sqlName)) {
+                continue;
+            }
+
+            // record the changed rows
+            const edited = edits.get(sqlName) ?? new Map<string, ObjectEdit>();
+            const write = async (rows: readonly RowDifference[]) => {
+                // write the revisions of a batch
+                const revisions = rows.map((each) =>
+                    revisionOf(object, tracked, each, edited, request, store.environment.crypto),
+                );
+                const written = (await Promise.all(revisions)).filter((row) => row !== undefined);
+                rows.forEach(({ row }) => edited.delete(schema.string().parse(row["id"])));
+                if (written.length > 0) {
+                    await store.database.transaction(async (transaction) => {
+                        await transaction
+                            .insert(revision.table)
+                            .values(written)
+                            .onConflictDoNothing();
+                    });
+                }
+            };
+            for await (const rows of batchesOf(difference.rows(object.table), BATCH_REVISIONS)) {
+                await write(rows);
+            }
+
+            // record the objects whose texts or contents alone changed
+            const ids = [...edited.keys()].map((id) => ({ id }));
+            for await (const keys of batchesOf(ids, BATCH_REVISIONS)) {
+                const rows = await store.database.get(object.table, keys);
+                await write(rows.map((row) => ({ kind: "changed", row, base: row })));
+            }
+        }
+    },
+
     /** Find the first object a permission reads through whose record decides it without history. */
     refusal(
         recorder: ObjectType,
@@ -467,3 +579,108 @@ export interface ObjectVersion {
 
 /** How long a caller's changes continue one revision after their last. */
 const SESSION: Duration = { minutes: 10 };
+
+/** List the texts and contents that a difference changed, by table and object. */
+async function editsOf(
+    store: ObjectStore,
+    difference: DatabaseDifference,
+): Promise<ReadonlyMap<string, Map<string, ObjectEdit>>> {
+    // find the edit of an object
+    const edits = new Map<string, Map<string, ObjectEdit>>();
+    const editOf = (table: string, id: string): ObjectEdit => {
+        // add an empty one for a new object
+        const objects = edits.get(table) ?? new Map<string, ObjectEdit>();
+        const edit = objects.get(id) ?? { texts: new Set(), contents: new Set() };
+        edits.set(table, objects.set(id, edit));
+
+        return edit;
+    };
+
+    // read the chunks of all texts once
+    const tables = new Map(
+        store.objects.map(({ typeReference, table }) => [
+            canonicalize(typeReference),
+            table[TABLE].sqlName,
+        ]),
+    );
+    for await (const { row } of difference.rows(textChunkTable)) {
+        const chunk = Table.record(textChunkTable, Table.completeRow(textChunkTable, row));
+        const { packageId, type, id } = chunk.parent;
+        const table = tables.get(canonicalize({ packageId, type }));
+        if (table !== undefined) {
+            editOf(table, id).texts.add(chunk.field);
+        }
+    }
+
+    // read the rows of each type once for all owners of such contents
+    for (const object of store.objects) {
+        const owners = store.relations.owners(object);
+        for await (const { row } of owners.length === 0 ? [] : difference.rows(object.table)) {
+            for (const { owner, column, relation } of owners) {
+                const id = row[column];
+                if (typeof id === "string") {
+                    editOf(owner.table[TABLE].sqlName, id).contents.add(relation);
+                }
+            }
+        }
+    }
+
+    return edits;
+}
+
+/** Write the revision of a changed object, absent for a deleted or equal one. */
+async function revisionOf(
+    object: ObjectType,
+    options: TrackedDefinition,
+    difference: RowDifference,
+    edits: ReadonlyMap<string, ObjectEdit>,
+    { requestId, caller, time, from }: DifferenceRequest,
+    crypto: DigestCrypto,
+): Promise<Select<typeof revision.table> | undefined> {
+    // leave a deleted object, whose history is deleted with it
+    const { kind, row } = difference;
+    if (kind === "deleted") {
+        return undefined;
+    }
+
+    // compare the row with the one before, equal for an object that comes back
+    const { [TABLE]: table } = object.table;
+    const base = kind === "added" ? row : difference.base;
+    const before = table.record(base);
+    const after = table.record({ ...base, ...row });
+    const changed = object.changed(before, after);
+    const { values } = TrackedHistory.values(options, { object, before, after, changed });
+    const id = schema.string().parse(base["id"]);
+    const scope = schema.string().parse(base["scope"]);
+    const edit = kind === "changed" ? edits.get(id) : undefined;
+    if (kind === "changed" && values.length === 0 && edit === undefined) {
+        return undefined;
+    }
+
+    // derive the identifier from the request and the object
+    const name = `${requestId}/${id}`;
+
+    return Table.completeRow(
+        revision.table,
+        Table.values(revision.table, {
+            id: await Identifier.hash("revision", REVISION_NAMESPACE, name, crypto),
+            scope,
+            parent: object.reference(scope, id),
+            caller,
+            actors: [],
+            kind: "restore",
+            requestId,
+            startedAt: time,
+            endedAt: time,
+            from,
+            edition: object.edition,
+            fields: Object.fromEntries(values),
+            texts: [...(edit?.texts ?? [])],
+            contents: [...(edit?.contents ?? [])],
+            share: null,
+            changes: 1,
+            createdAt: time,
+            updatedAt: time,
+        }),
+    );
+}

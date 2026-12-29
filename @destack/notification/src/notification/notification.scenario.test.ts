@@ -1,7 +1,7 @@
 import { Role } from "@destack/access";
 import { space } from "@destack/account/object";
 import objectPackage from "@destack/object/package";
-import { nth, present, schema } from "@destack/schema";
+import { Identifier, nth, present, schema } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
 import { notification, subscription, notice, Notification } from "../object/index.ts";
 import { document, documentParent, release, remark, edit } from "../test/notes.ts";
@@ -11,7 +11,7 @@ import { message, SENT_CONDITION } from "@destack/message/object";
 import { deliveries, Delivery, quietHours } from "../setting/index.ts";
 import { share } from "../object/index.ts";
 import { Subject } from "@destack/sync";
-import { receipt, relationship } from "@destack/object";
+import { receipt, relationship, revision } from "@destack/object";
 
 /** A pause past the documents' ten-minute revision session, so the next edit starts a revision. */
 const SESSION_GAP = 11 * 60_000;
@@ -291,6 +291,65 @@ test("notify by subscription reason", async () => {
             [Subject.key(fixture.subject("carol")), "subscribed"],
         ]),
     );
+});
+
+test("tell nobody of a restore", async () => {
+    // subscribe bob to a document that carol can read
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...scope, title: "Launch plan", body: [] }),
+    );
+    for (const viewer of ["bob", "carol"] as const) {
+        await fixture.call(
+            "alice",
+            relationship.call("create", {
+                object: document.reference(scope.spaceId, plan.id),
+                role: Role.VIEWER,
+                subject: fixture.subject(viewer),
+            }),
+        );
+    }
+    await fixture.call(
+        "bob",
+        subscription.call("create", { ...scope, ...documentParent(plan.id) }),
+    );
+    await fixture.simulation.idle();
+
+    // record a change by carol, as a restore writes it for each object
+    const { table } = revision;
+    const { database } = fixture.space;
+    const [first] = await database.select().from(table).where(eq(table.parentId, plan.id));
+    const record = async (kind: "restore" | "revert") => {
+        const now = fixture.clock.now();
+        await database.transaction(async (transaction) => {
+            await transaction.insert(table).values({
+                ...present(first, "the first revision"),
+                id: Identifier.create("revision", fixture.space.environment),
+                callerId: fixture.subject("carol").id,
+                kind,
+                createdAt: now,
+                updatedAt: now,
+            });
+        });
+        await fixture.simulation.idle();
+        const told = (await fixture.notices()).filter((row) => edit.is(row));
+
+        return {
+            told: told.map((row) => row.recipient.id),
+            subscribed: (await fixture.subscriptions()).map((row) => row.owner.id),
+        };
+    };
+    const [alice, bob, carol] = (["alice", "bob", "carol"] as const).map(
+        (person) => fixture.subject(person).id,
+    );
+
+    // tell bob of a person's revert alone, which subscribes carol
+    expect({ restore: await record("restore"), revert: await record("revert") }).toEqual({
+        restore: { told: [], subscribed: [alice, bob] },
+        revert: { told: [alice, bob], subscribed: [alice, bob, carol] },
+    });
 });
 
 /** Order rows by their first column, a recipient's key, as signed-in people's keys vary by run. */

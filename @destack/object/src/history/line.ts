@@ -8,12 +8,13 @@ import type { MethodKind } from "../method/kind.ts";
 /**
  * The kind of a revision.
  *
- * An override records a conflict that the object won.
+ * A restore writes an object from a backup, and an override records a conflict that it won.
  */
 export const REVISION_KINDS = [
     "create",
     "update",
     "revert",
+    "restore",
     "override",
     "grant",
     "revoke",
@@ -29,6 +30,7 @@ export const REVISION_MESSAGES = {
     cleared: t`cleared ${argument("field")}`,
     edited: t`edited ${argument("field")}`,
     override: t`kept ${argument("field")} ${argument("after")} over ${argument("before")}`,
+    restored: t`restored ${argument("objects")} from a backup`,
     overrideText: t`kept ${argument("field")} over another change`,
     grant: t`shared with ${argument("subject")} as ${argument("role")}`,
     revoke: t`stopped sharing with ${argument("subject")} as ${argument("role")}`,
