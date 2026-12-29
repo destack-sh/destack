@@ -1413,6 +1413,7 @@ export class MemorySpace {
                 // open the tab's replica, and connect to the home to describe it
                 const client = ChannelReplica.open({
                     actor: undefined,
+                    package: objectPackage.id,
                     name: this.channel,
                     objects: ObjectType.keyed(objects),
                     scope,

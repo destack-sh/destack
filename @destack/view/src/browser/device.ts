@@ -6,7 +6,7 @@ import type { ObjectType } from "@destack/object";
 import type { ObjectStoreDescription } from "@destack/object/client";
 import { ChannelReplica } from "@destack/object/client/browser";
 import { DeviceElection } from "@destack/object/client/election";
-import { OriginPath } from "@destack/package";
+import { OriginPath, type PackageId } from "@destack/package";
 import { type JsonObject, schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { CONTEXT_ELEMENT, LOG_PARAMETER, ViewContext } from "../declare/context.ts";
@@ -65,17 +65,18 @@ export class PageDevice {
             : principal.installation.reference(space, installation.id);
     }
 
-    /** Open a scope's replica over this window's single device channel, for an installation. */
+    /** Open a scope's replica over this window's single device channel, for a package's view. */
     open(
         scope: string,
         objects: Readonly<Record<string, ObjectType>>,
         subject: Subject | undefined,
         environment: Environment<"workers" | BrowserCapability>,
         actor: Subject | undefined,
+        packageId: PackageId,
     ): { readonly replica: ChannelReplica; readonly isBase: boolean } {
         // reuse the window's channel once joined
         if (this.#base !== undefined) {
-            return { replica: this.#base.$at(scope, objects, actor), isBase: false };
+            return { replica: this.#base.$at(scope, objects, actor, packageId), isBase: false };
         }
 
         // join the device's channel once for this window
@@ -86,6 +87,7 @@ export class PageDevice {
             scope,
             caller: this.context.user,
             actor,
+            package: packageId,
             ...(subject === undefined ? {} : { device: subject }),
             environment,
         });

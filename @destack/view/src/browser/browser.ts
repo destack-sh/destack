@@ -231,6 +231,7 @@ class BrowserMount {
             subject,
             environment,
             device.actor(context),
+            view.package.id,
         );
         const base = firstOpened.replica;
         const owned: ChannelReplica[] = firstOpened.isBase ? [] : [base];
