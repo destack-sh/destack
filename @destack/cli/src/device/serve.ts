@@ -5,6 +5,7 @@ import {
     type Output,
     Pipe,
     Process,
+    Telemetry,
 } from "@destack/environment";
 import { Failure } from "@destack/error";
 import type { ComputerDevice } from "@destack/machine/device";
@@ -90,7 +91,14 @@ export class DaemonServer implements Disposable {
             await writer.write(frame).catch(() => undefined);
         };
         const process = this.#process(command.data, lines, send, request.signal);
-        void this.#run(command.data.words, process, device, this.#cache).then(async (exit) => {
+
+        // run it past the deadline of the request, which ends with the answer below
+        const { words } = command.data;
+        const cache = this.#cache;
+        const running = Telemetry.detach(this.#environment.telemetry, () =>
+            this.#run(words, process, device, cache),
+        );
+        void running.then(async (exit) => {
             await send({ exit });
             await writer.close().catch(() => undefined);
         }, globalThis.reportError);
