@@ -423,7 +423,7 @@ test("require machine tokens", async () => {
     // expect each refused with its reason before a policy close
     expect([
         await stated(TunnelProtocol.offer("forged")),
-        await stated([SESSION_FORMAT.token]),
+        await stated([SESSION_FORMAT.protocol]),
         await stated([bearer]),
         await stated([`destack.tunnel.session.${SESSION_FORMAT.current + 1}`, bearer]),
     ]).toEqual([
@@ -456,7 +456,7 @@ test("offer tokens as subprotocols", async () => {
         socket.addEventListener("close", () => reject(new Error("the relay refused the tunnel")));
     });
     socket.close();
-    expect(protocol).toBe(SESSION_FORMAT.token);
+    expect(protocol).toBe(SESSION_FORMAT.protocol);
 });
 
 test("restore routes on reconnect", async () => {

@@ -113,7 +113,13 @@ function openTunnel() {
 
     // accept a machine's socket, without its host delivering any event yet
     const accept = (lapsesAt: number): string => {
-        running.accept({ machineId, lapsesAt, kid: KID, name: NAME, format: SESSION_FORMAT.token });
+        running.accept({
+            machineId,
+            lapsesAt,
+            kid: KID,
+            name: NAME,
+            format: SESSION_FORMAT.protocol,
+        });
 
         return schema.string().parse([...attachments.keys()].at(-1));
     };
