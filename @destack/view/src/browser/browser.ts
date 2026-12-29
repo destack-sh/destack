@@ -291,7 +291,14 @@ class BrowserMount {
         // track readiness, leaving its failure to its readers
         const userReplica = opened.find(({ scope }) => scope === context.user.id)?.replica;
         const person =
-            userReplica === undefined ? [] : [new ViewPerson(context.user.id).follow(userReplica)];
+            userReplica === undefined
+                ? []
+                : [
+                      new ViewPerson(context.user.id).follow(userReplica, {
+                          space: context.space,
+                          installation: context.installation.id,
+                      }),
+                  ];
         const ready = Promise.all([...opened.map((each) => each.ready), ...person]).then(() => {});
         ready.catch(() => undefined);
 
