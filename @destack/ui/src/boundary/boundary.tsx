@@ -13,8 +13,9 @@ const WIDE_QUERY = "@container (min-width: 10rem)";
 
 /** The styles of a boundary's failure: a mark, with its title where the place has the room. */
 const styles = style.create({
-    // take the width of a block, and a mark's beside other content
+    // take the width of a block in a line of text too, and a mark's beside other content
     place: {
+        display: "block",
         containerType: "inline-size",
         minInlineSize: size[1],
     },
@@ -88,7 +89,7 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
     };
 
     return (
-        <div {...style.attrs(styles.place)}>
+        <span {...style.attrs(styles.place)}>
             <Tooltip>
                 {/* Mark, and its title in a wide place */}
                 <TooltipTrigger
@@ -116,6 +117,6 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
                     {title()}. {description()}
                 </TooltipContent>
             </Tooltip>
-        </div>
+        </span>
     );
 }
