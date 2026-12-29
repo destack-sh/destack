@@ -455,10 +455,10 @@ export class Follower implements Audience {
         rows: readonly Row[],
         position: LogPosition,
     ): Promise<readonly (readonly string[])[]> {
-        // conceal nothing of access rows without a type, or of rows left to their query
-        const isAccess = table === accessGrant || decisionTables.includes(table);
-        const isTyped = !isAccess || this.#store.index.get(table) !== undefined;
-        const listing = this.#isContained && isTyped ? "contained" : this.#listing(table);
+        // conceal nothing of a fed table without a type, or of rows left to their query
+        const { index, feed } = this.#store;
+        const isUntyped = index.get(table) === undefined && feed.tables.includes(table);
+        const listing = this.#isContained && !isUntyped ? "contained" : this.#listing(table);
         if (listing === "query" || listing === "none") {
             return rows.map(() => []);
         }

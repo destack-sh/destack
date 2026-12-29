@@ -24,7 +24,7 @@ import { eq, type Change, type LogPosition, Table, TABLE, asc, defineDatabase } 
 import { TestDatabase } from "@destack/db/test";
 import { Failure } from "@destack/error";
 import { schema, nth, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
-import { type Page, Scope, type Subject, ReplicaSet } from "@destack/sync";
+import { type Page, replicaPosition, Scope, type Subject, ReplicaSet } from "@destack/sync";
 import { defineObject, field, tablesOf, nested, propagated, call, relationship } from "../index.ts";
 import { Follower } from "./follower.ts";
 import objectPackage from "../package.ts";
@@ -535,6 +535,7 @@ test("refuse the rows of a type served anew", async () => {
                 : each,
         ),
         after: await conceal(anew.table),
+        untyped: await conceal(replicaPosition),
     }).toEqual({
         before: [[], []],
         refused: [1, 2].map(() => ({
@@ -542,6 +543,7 @@ test("refuse the rows of a type served anew", async () => {
             isTransient: true,
         })),
         after: [[], []],
+        untyped: [[], []],
     });
 });
 
