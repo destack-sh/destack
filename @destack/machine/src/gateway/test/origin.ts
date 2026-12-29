@@ -1,3 +1,4 @@
+import { DeviceRequest } from "@destack/view/browser/request";
 import { BUILD_PARAMETER, PageHead } from "@destack/view/declare";
 import { Failure } from "@destack/error";
 import { describedBuild, testIdentity } from "@destack/object/test";
@@ -33,7 +34,7 @@ import {
 import { comment } from "@destack/object";
 import { ObjectConnection } from "@destack/object/client";
 import { describeObject, describePackage } from "@destack/object/inspect";
-import { OriginPath, PackageVersion } from "@destack/package";
+import { OriginPath, PackageVersion, SessionToken } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/manifest";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
@@ -1162,14 +1163,37 @@ export class TestHome {
 
     /** Fetch a path of the space's origin as the shell. */
     fetch(path: string, init: RequestInit = {}): Promise<Response> {
-        // send the shell's cookie
-        const headers = new Headers(init.headers);
+        return this.send(new Request(`${this.origin}${path}`, init));
+    }
+
+    /** Send a request as the shell, with its cookie. */
+    send(request: Request): Promise<Response> {
+        // add the cookie
+        const headers = new Headers(request.headers);
         headers.set("cookie", this.cookie);
         headers.set("sec-fetch-site", "same-origin");
 
-        return this.served.computer.computer.fetch(
-            new Request(`${this.origin}${path}`, { ...init, headers }),
+        return this.served.computer.computer.fetch(new Request(request, { headers }));
+    }
+
+    /** Call over a connection of Home as a mounted installation, as the page's worker does. */
+    callAs(connection: ObjectConnection, installation: string): ObjectConnection {
+        // sign with the session its worker exchanges
+        const { clock } = this.served.computer.environment;
+        const signing = DeviceRequest.signing(
+            { root: this.origin, session: null },
+            { network: { fetch: (request) => this.send(request) }, clock },
         );
+        const actor = principal.installation.reference(this.served.spaceId, installation);
+
+        return connection.as(signing({ actors: [actor] }));
+    }
+
+    /** Exchange the person's session for that of a mounted installation. */
+    async sessionOf(installation: string): Promise<string> {
+        return await DeviceRequest.exchange({ root: this.origin, session: null }, installation, {
+            network: { fetch: (request) => this.send(request) },
+        });
     }
 
     /** Exchange the person's session for an app's page at the space's token endpoint (RFC 8693). */
@@ -1184,8 +1208,7 @@ export class TestHome {
             throw Failure.error(await Failure.read(response));
         }
 
-        return schema.looseObject({ access_token: schema.string() }).parse(await response.json())
-            .access_token;
+        return SessionToken.parse(await response.json()).access_token;
     }
 
     /** Exchange the person's session for an app's mount head, from a page of a link. */

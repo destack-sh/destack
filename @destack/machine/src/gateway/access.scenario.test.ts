@@ -171,9 +171,9 @@ test("authenticate a person as the universe does", async () => {
     const act = vi.spyOn(Gateway.prototype, "act");
     onTestFinished(() => act.mockRestore());
     const original = present(act.getMockImplementation(), "the gateway's method");
-    act.mockImplementation(async function (this: Gateway, acting, asked, target) {
-        const space = await original.call(this, acting, asked, target);
-        const universe = await verifier.verify(await this.exchange(acting, asked, target), {
+    act.mockImplementation(async function (this: Gateway, actor, subject, target) {
+        const space = await original.call(this, actor, subject, target);
+        const universe = await verifier.verify(await this.exchange(actor, subject, target), {
             audience: target.audience,
             ...(target.scope === undefined ? {} : { partition: target.scope }),
             now: clock.now(),

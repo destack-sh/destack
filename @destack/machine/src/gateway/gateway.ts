@@ -173,8 +173,8 @@ export interface ExchangeTarget {
 export interface TokenExchange {
     /** Exchange an installation's token for its subject's under their grant (RFC 8693). */
     readonly exchange: (
-        installation: Subject,
-        asked: ExchangeSubject,
+        actor: Subject,
+        subject: ExchangeSubject,
         target: ExchangeTarget,
     ) => Promise<string>;
     /** Verify a token the universe exchanged, as its caller. */
@@ -222,26 +222,26 @@ export class Gateway {
         const { clock } = space.machine;
 
         return {
-            exchange: async (acting, asked, target) => {
+            exchange: async (actor, subject, target) => {
                 // exchange again once the person signed in again
-                const { credential, subject } = asked;
+                const { subject: person, credential, grants } = subject;
                 const session =
                     credential !== undefined && accountObject.spaceSession.identifies(credential)
                         ? await accountObject.SpaceSession.find(space.database.snapshot(), {
-                              user: accountObject.user.identifier(subject.id),
+                              user: accountObject.user.identifier(person.id),
                               space: space.id,
                               credential,
                           })
                         : undefined;
                 const assurance = session?.assurance ?? null;
-                const key = canonicalize({ acting, asked, target, assurance });
+                const key = canonicalize({ actor, subject, target, assurance });
 
                 return await exchanged.token(key, clock.now(), () =>
-                    space.identityOf(acting).refresh(target.audience, {
-                        subject: asked.subject,
+                    space.identityOf(actor).refresh(target.audience, {
+                        subject: person,
                         ...(target.scope === undefined ? {} : { partition: target.scope }),
-                        ...(asked.grants.length === 0 ? {} : { grants: asked.grants }),
-                        ...(asked.credential === undefined ? {} : { credential: asked.credential }),
+                        ...(grants.length === 0 ? {} : { grants }),
+                        ...(credential === undefined ? {} : { credential }),
                         ...(target.access === undefined ? {} : { access: target.access }),
                     }),
                 );
@@ -1221,22 +1221,21 @@ export class Gateway {
     /** Resolve an address an installation calls, and send the call as it or its subject. */
     async #send(caller: EgressCaller, address: string, sent: Request): Promise<Response> {
         // take off the exchange the call asks for
-        const asked = Exchange.read(sent);
+        const subject = Exchange.read(sent);
         const unasked = new Headers(sent.headers);
         Exchange.remove(unasked);
         const call = copyRequest(sent, { headers: unasked });
 
-        // forward a call below a scope's path at the stack to the scope's primary, as the asked subject
+        // forward a call below a scope's path at the stack to the scope's primary, as its subject
         const url = new URL(call.url);
-        const acting = principal.installation.reference(caller.scope, caller.installationId);
+        const actor = principal.installation.reference(caller.scope, caller.installationId);
         const confinement = Gateway.#isRendering(caller) ? { access: "read" as const } : {};
         const scoped =
             address === installationPackage.name ? ScopePath.parse(url.pathname) : undefined;
         if (scoped !== undefined) {
             const primary = await this.primary(
                 scoped.scope,
-                acting,
-                (request) => Exchange.read(request),
+                async (request) => ({ actor, subject: Exchange.read(request) }),
                 confinement,
             );
 
@@ -1265,10 +1264,10 @@ export class Gateway {
         const own = () =>
             Gateway.#authentication(caller, destination, this.#space.machine.clock.now());
 
-        // serve an installation or package on this machine, as the caller or its asked subject
+        // serve an installation or package on this machine, as the caller or its subject
         if (destination.kind === "installation" || destination.kind === "package") {
             const voucher = async () =>
-                asked === undefined ? own() : await this.vouch(acting, asked, target);
+                subject === undefined ? own() : await this.vouch(actor, subject, target);
 
             return destination.kind === "installation"
                 ? this.ingress(destination.installationId, destination.path, call, await voucher())
@@ -1277,12 +1276,12 @@ export class Gateway {
         // call out with the installation's token, its subject's exchanged one, or none for anyone
         else {
             const headers = new Headers(call.headers);
-            if (asked === undefined) {
+            if (subject === undefined) {
                 headers.set("authorization", `Bearer ${await this.#sign(own(), caller.scope)}`);
-            } else if (!Caller.isAnonymous(asked)) {
+            } else if (!Caller.isAnonymous(subject)) {
                 headers.set(
                     "authorization",
-                    `Bearer ${await this.exchange(acting, asked, target)}`,
+                    `Bearer ${await this.exchange(actor, subject, target)}`,
                 );
             }
             const remote = Gateway.#target(destination.url, url);
@@ -1522,8 +1521,9 @@ export class Gateway {
     /** Find a scope's primary: its store and a send signing each call as its subject. */
     async primary(
         scope: string,
-        acting: Subject,
-        subject: (call: Request) => ExchangeSubject | undefined,
+        sender: (
+            call: Request,
+        ) => Promise<{ readonly actor: Subject; readonly subject: ExchangeSubject | undefined }>,
         confinement: Pick<ExchangeTarget, "access">,
     ): Promise<ScopePrimary> {
         // call a space's stack at the machine serving it, else the account package at the universe
@@ -1556,7 +1556,9 @@ export class Gateway {
             };
             if (located !== undefined && machine.isLocal(located.placement)) {
                 return machine.serve(sent, async (call) => {
-                    return await this.vouch(acting, Gateway.#subject(scope, subject(call)), target);
+                    const { actor, subject } = await sender(call);
+
+                    return await this.vouch(actor, Gateway.#subject(scope, subject), target);
                 });
             }
 
@@ -1566,15 +1568,21 @@ export class Gateway {
 
                 return bridge.forward(sent, (frame) =>
                     CallFrame.rewrite(frame, sent.url, async (headers, call) => {
-                        const asked = Gateway.#subject(scope, subject(call));
-                        await this.#authorize(headers, acting, asked, target);
+                        const { actor, subject } = await sender(call);
+                        await this.#authorize(
+                            headers,
+                            actor,
+                            Gateway.#subject(scope, subject),
+                            target,
+                        );
                     }),
                 );
             }
 
             // send a request as its subject
             const headers = new Headers(sent.headers);
-            await this.#authorize(headers, acting, Gateway.#subject(scope, subject(sent)), target);
+            const { actor, subject } = await sender(sent);
+            await this.#authorize(headers, actor, Gateway.#subject(scope, subject), target);
 
             return machine.send(new Request(sent, { headers }));
         });
@@ -1583,71 +1591,71 @@ export class Gateway {
     /** Sign a call's headers as its subject. */
     async #authorize(
         headers: Headers,
-        acting: Subject,
-        asked: ExchangeSubject,
+        actor: Subject,
+        subject: ExchangeSubject,
         target: ExchangeTarget,
     ): Promise<void> {
         // take off the exchange the call asks for
         Exchange.remove(headers);
 
         // sign as a person with their exchanged token
-        if (!Caller.isAnonymous(asked)) {
-            headers.set("authorization", `Bearer ${await this.exchange(acting, asked, target)}`);
+        if (!Caller.isAnonymous(subject)) {
+            headers.set("authorization", `Bearer ${await this.exchange(actor, subject, target)}`);
         }
-        // confine an anonymous visitor to reads when asked
+        // confine an anonymous visitor to reads when the target requires it
         else if (target.access === "read") {
             headers.set(ACCESS_HEADER, "read");
         }
     }
 
     /** Read whom a call to a scope acts for. */
-    static #subject(scope: string, asked: ExchangeSubject | undefined): ExchangeSubject {
-        if (asked === undefined) {
+    static #subject(scope: string, subject: ExchangeSubject | undefined): ExchangeSubject {
+        if (subject === undefined) {
             throw MachineError.of(
                 "SUBJECT_DENIED",
                 `scope '${scope}' is forbidden: an installation cannot call it as itself`,
             );
         }
 
-        return asked;
+        return subject;
     }
 
     /** Exchange an installation's token for a subject's under its grant to it, at the universe. */
-    exchange(acting: Subject, asked: ExchangeSubject, target: ExchangeTarget): Promise<string> {
-        return this.#tokens.exchange(acting, asked, target);
+    exchange(actor: Subject, subject: ExchangeSubject, target: ExchangeTarget): Promise<string> {
+        return this.#tokens.exchange(actor, subject, target);
     }
 
     /** Act for a subject under its grant, as the universe verifies them outside the space. */
     async act(
-        acting: Subject,
-        asked: ExchangeSubject,
+        actor: Subject,
+        subject: ExchangeSubject,
         target: ExchangeTarget,
     ): Promise<Authentication> {
         // authenticate a person in this space by the rows it follows
-        const person = await this.#person(acting, asked, target);
+        const person = await this.#person(actor, subject, target);
         if (person !== undefined) {
             return person;
         }
 
         // take anyone else as the universe verifies them
-        const token = await this.exchange(acting, asked, target);
+        const token = await this.exchange(actor, subject, target);
 
         return this.#tokens.verify(token, target);
     }
 
     /** Authenticate a person acting through an installation in this space, absent for any other. */
     async #person(
-        acting: Subject,
-        asked: ExchangeSubject,
+        actor: Subject,
+        subject: ExchangeSubject,
         target: ExchangeTarget,
     ): Promise<Authentication | undefined> {
         // ask the universe about another space, another subject and stale rows
         const { database, id, machine } = this.#space;
-        const { subject, credential } = asked;
-        const [grantId, ...further] = asked.grants;
+        const { subject: person, credential, grants } = subject;
+        const [grantId, ...further] = grants;
         if (
             target.scope !== id ||
-            !principal.user.is(subject) ||
+            !principal.user.is(person) ||
             credential === undefined ||
             !accountObject.spaceSession.identifies(credential) ||
             grantId === undefined ||
@@ -1662,7 +1670,7 @@ export class Gateway {
         const snapshot = database.snapshot();
         const grant = await Grant.read(snapshot, grantId);
         const session = await accountObject.SpaceSession.find(snapshot, {
-            user: accountObject.user.identifier(subject.id),
+            user: accountObject.user.identifier(person.id),
             space: id,
             credential,
         });
@@ -1678,17 +1686,17 @@ export class Gateway {
         }
 
         // act as the person through the installation, within what the grant may give
-        Grant.require(grant, grantId, { delegator: subject, delegate: acting }, now);
+        Grant.require(grant, grantId, { delegator: person, delegate: actor }, now);
         const chain = await ConsentRequest.limit([grant], snapshot);
 
         return {
             caller: {
-                ...Grant.caller({ subject, actors: [acting] }, chain, now),
+                ...Grant.caller({ subject: person, actors: [actor] }, chain, now),
                 contacts: session.email === null ? [] : [Contact.email(session.email)],
             },
             credential: {
                 kind: "installation",
-                id: acting.id,
+                id: actor.id,
                 audience: target.audience,
                 scope: id,
                 verifiedAt: now,
@@ -1710,15 +1718,15 @@ export class Gateway {
 
     /** Vouch for a subject an installation acts for: anyone as a visitor, a person as exchanged. */
     async vouch(
-        acting: Subject,
-        asked: ExchangeSubject,
+        actor: Subject,
+        subject: ExchangeSubject,
         target: ExchangeTarget,
     ): Promise<Authentication> {
         // vouch for anyone without an exchange, as an anonymous visitor proves nothing
-        if (Caller.isAnonymous(asked)) {
+        if (Caller.isAnonymous(subject)) {
             const now = this.#space.machine.clock.now();
             const visitor = Authentication.visitor(
-                asked.subject.id,
+                subject.subject.id,
                 target.audience,
                 now,
                 TOKEN_LIFETIME_MILLISECONDS,
@@ -1729,7 +1737,7 @@ export class Gateway {
                 : { ...visitor, credential: { ...visitor.credential, access: target.access } };
         }
 
-        return await this.act(acting, asked, target);
+        return await this.act(actor, subject, target);
     }
 
     /** Sign an installation's token for a call leaving the machine, as the space. */

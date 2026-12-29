@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
-import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
+import { OriginPath, PackageId, PackageModule, Sandbox, SessionToken } from "@destack/package";
 import type { PackageFile } from "@destack/package/file";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import {
@@ -11,7 +11,7 @@ import {
     UniverseOrigin,
 } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
-import { ConsentDenial, type ConsentRequest } from "@destack/account/authentication";
+import { ConsentDenial, type ConsentRequest, OAuthError } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, Pkce, TokenCache } from "@destack/access/token";
 import {
     InstallationMount,
@@ -134,9 +134,6 @@ const TOKEN_FORM_BYTES = 16 * 1024;
 /** The grant type of a token exchange (RFC 8693 2.1). */
 const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
 
-/** The type of the token an exchange issues (RFC 8693 3). */
-const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
-
 /** How long an origin's session lasts from its launch: two weeks. */
 const SESSION_SECONDS = 14 * 24 * 60 * 60;
 
@@ -159,7 +156,7 @@ export class Origin {
     /** The gateway routing a page's calls into the space, exchanging its person's tokens. */
     readonly #gateway: Pick<
         Gateway,
-        "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
+        "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary" | "isFollowing"
     >;
     /** Who may open the space's installations, by the rows the space has. */
     readonly #access: OriginAccess;
@@ -185,7 +182,14 @@ export class Origin {
         space: Space,
         gateway: Pick<
             Gateway,
-            "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
+            | "serve"
+            | "record"
+            | "exchange"
+            | "act"
+            | "render"
+            | "refuse"
+            | "primary"
+            | "isFollowing"
         >,
     ) {
         // bind the space, gateway, session handler and view asset server
@@ -420,7 +424,6 @@ export class Origin {
     ): Promise<PersonGrant> {
         // describe the session of the person at the installation
         const spaceId = this.#space.id;
-        const { machine } = this.#space;
         const found = await this.#installation(view.installation);
         const claims = {
             sub: schema.identifier("user").parse(person.subject.id),
@@ -459,44 +462,98 @@ export class Origin {
                 requested,
             });
         }
+
+        return { ...claims, grant: await this.#grantIn(token, audience) };
+    }
+
+    /** Read the grant of a person in the universe's token for an installation. */
+    async #grantIn(token: string, audience: PackageId): Promise<PersonGrant["grant"]> {
+        // verify the token for this space
+        const { machine } = this.#space;
         const verified = await machine.verifier.verify(token, {
             audience,
-            partition: spaceId,
+            partition: this.#space.id,
             now: machine.clock.now(),
         });
         const [grant] = verified.caller.grants;
 
-        return { ...claims, grant: present(grant, "the person's grant to the installation") };
+        return present(grant, "the person's grant to the installation");
     }
 
-    /** Read a person's grant that gives what an installation they may open asks. */
-    async #standing(
+    /** Read the grant a person gave an installation at the universe. */
+    async #given(
+        person: Pick<VisitorPerson, "subject" | "credential">,
+        found: Installation,
+    ): Promise<PersonGrant["grant"]> {
+        // exchange anew as the installation, as an earlier token may be of an ended grant
+        const audience = PackageId.parse(found.packageId);
+        const delegate = principal.installation.reference(this.#space.id, found.id);
+        const { subject, credential } = person;
+        const token = await this.#space
+            .identityOf(delegate)
+            .refresh(audience, { subject, partition: this.#space.id, credential })
+            .catch((error: unknown) => {
+                // refuse for good only where the universe denies the app, as an outbox drops the change
+                throw OAuthError.is(error, "CLIENT_INVALID")
+                    ? Origin.#ungranted(found, error)
+                    : error;
+            });
+
+        return await this.#grantIn(token, audience);
+    }
+
+    /** Refuse a view its person has not granted. */
+    static #ungranted({ name }: Pick<Installation, "name">, cause?: unknown): Error {
+        return MachineError.of(
+            "VIEW_GRANT_DENIED",
+            `view of '${name}' is forbidden: its person has not granted it`,
+            { data: { installation: name }, ...(cause === undefined ? {} : { cause }) },
+        );
+    }
+
+    /** Read a person's live grant to an installation, as the space follows it. */
+    async #liveGrant(person: string, id: string): Promise<Grant | undefined> {
+        const { database, machine } = this.#space;
+        const parties = {
+            delegator: principal.user.reference(Scope.universe.id, person),
+            delegate: principal.installation.reference(this.#space.id, id),
+        };
+
+        return await Grant.find(database.snapshot(), parties, machine.clock.now());
+    }
+
+    /** Report whether a person may open an installation. */
+    async #isOpen(
         { sub: person, credential }: Omit<PersonGrant, "grant">,
         found: Installation,
         linkSecrets: readonly string[],
-        further: readonly PermissionReference[],
-    ): Promise<Grant | undefined> {
-        // read the grant the space follows
-        const { database, id, machine } = this.#space;
-        const snapshot = database.snapshot();
-        const parties = {
-            delegator: principal.user.reference(Scope.universe.id, person),
-            delegate: principal.installation.reference(id, found.id),
-        };
-        const grant = await Grant.find(snapshot, parties, machine.clock.now());
-        if (grant === undefined || found.current === null) {
-            return undefined;
-        }
-
-        // leave a person who may not open the installation any more
-        const session = await accountObject.SpaceSession.find(snapshot, {
+    ): Promise<boolean> {
+        // read their address from their session at the space
+        const { database, id } = this.#space;
+        const session = await accountObject.SpaceSession.find(database.snapshot(), {
             user: person,
             space: id,
             credential,
         });
         const email = session?.email ?? null;
         const contacts = email === null ? [] : [Contact.email(email)];
-        if (!(await this.#access.isOpen(person, found, { contacts, linkSecrets }))) {
+
+        return await this.#access.isOpen(person, found, { contacts, linkSecrets });
+    }
+
+    /** Read a person's grant that gives what an installation they may open asks. */
+    async #standing(
+        claims: Omit<PersonGrant, "grant">,
+        found: Installation,
+        linkSecrets: readonly string[],
+        further: readonly PermissionReference[],
+    ): Promise<Grant | undefined> {
+        // leave an installation without a package, and a person who may not open it any more
+        if (found.current === null || !(await this.#isOpen(claims, found, linkSecrets))) {
+            return undefined;
+        }
+        const grant = await this.#liveGrant(claims.sub, found.id);
+        if (grant === undefined) {
             return undefined;
         }
 
@@ -505,8 +562,8 @@ export class Origin {
         const request = new PermissionRequest(
             found,
             await PackageDescription.of(reader),
-            person,
-            await accountObject.Space.read(snapshot, id),
+            claims.sub,
+            await accountObject.Space.read(this.#space.database.snapshot(), this.#space.id),
         );
         const asked = [
             ...request.install(),
@@ -707,6 +764,10 @@ export class Origin {
         // read the app the exchange is for (RFC 8707)
         const form = await RequestBody.text(request, "a token exchange", TOKEN_FORM_BYTES);
         const asked = new URLSearchParams(form);
+        const audience = asked.get("audience");
+        if (asked.get("grant_type") === TOKEN_EXCHANGE && audience !== null) {
+            return await this.#exchangeSession(audience, visitor, page.linkSecrets);
+        }
         const resource = URL.parse(asked.get("resource") ?? "");
         const name = resource === null ? undefined : Origin.#app(resource, url);
         if (asked.get("grant_type") !== TOKEN_EXCHANGE || resource === null || name === undefined) {
@@ -732,11 +793,7 @@ export class Origin {
                 throw error;
             }
 
-            throw MachineError.of(
-                "VIEW_GRANT_DENIED",
-                `view of '${name}' is forbidden: its person has not granted it`,
-                { data: { installation: name }, cause: error },
-            );
+            throw Origin.#ungranted({ name }, error);
         });
         const session = await this.#sign(claims);
 
@@ -747,20 +804,54 @@ export class Origin {
                 ? undefined
                 : await this.#inlineMountHead(name, resource, link, visitor, page.image);
 
+        return Origin.#tokenOf(
+            session,
+            inline === undefined
+                ? {}
+                : inline === "blocked"
+                  ? { mount_blocked: true }
+                  : { head: inline },
+        );
+    }
+
+    /** Answer an exchanged session (RFC 8693 2.2), with the head of the view it mounts. */
+    static #tokenOf(
+        session: string,
+        mount: { readonly mount_blocked?: true; readonly head?: PageHead } = {},
+    ): Response {
         return Response.json(
             {
-                access_token: session,
-                issued_token_type: ACCESS_TOKEN_TYPE,
-                token_type: "Bearer",
-                expires_in: SESSION_SECONDS,
-                ...(inline === undefined
-                    ? {}
-                    : inline === "blocked"
-                      ? { mount_blocked: true }
-                      : { head: inline }),
+                ...SessionToken.of(session, SESSION_SECONDS),
+                ...mount,
             },
             { headers: { "cache-control": "no-store" } },
         );
+    }
+
+    /** Exchange Home's session for that of an installation its person granted before. */
+    async #exchangeSession(
+        audience: string,
+        person: VisitorPerson,
+        linkSecrets: readonly string[],
+    ): Promise<Response> {
+        // find the grant the person gave it
+        const found = await this.#installation(audience);
+        const claims = {
+            sub: schema.identifier("user").parse(person.subject.id),
+            credential: person.credential,
+            installation: found.id,
+            revision: found.current === null ? null : found.current.id,
+        };
+        if (found.current === null || !(await this.#isOpen(claims, found, linkSecrets))) {
+            throw Origin.#ungranted(found);
+        }
+
+        // sign its session for the grant the space has, or one on its way there
+        const live = await this.#liveGrant(claims.sub, found.id);
+        const grant = live?.id ?? (await this.#given(person, found));
+        const session = await this.#sign({ ...claims, grant });
+
+        return Origin.#tokenOf(session);
     }
 
     /** Resolve a trusted sibling app's mount head inline for token exchange, or report blocked. */
@@ -1156,11 +1247,7 @@ export class Origin {
         }
         // refuse a silent sign-in without the grant
         else if (refused === "consent_required") {
-            throw MachineError.of(
-                "VIEW_GRANT_DENIED",
-                `view of '${found.name}' is forbidden: its person has not granted it`,
-                { data: { installation: found.name } },
-            );
+            throw Origin.#ungranted(found);
         }
         // refuse a session of an earlier Home revision
         else if (refused === "interaction_required") {
@@ -1724,8 +1811,8 @@ export class Origin {
 
         // connect or push to the space's store, vouching for the visitor anew at each call
         if (path === ObjectStorePath.connect || path === ObjectStorePath.push) {
-            return this.#space.call(installationPackage.id, called, async () =>
-                this.#authentication(page, installationPackage.id, request),
+            return this.#space.call(installationPackage.id, called, async (call) =>
+                this.#authentication(page, installationPackage.id, request, call),
             );
         }
         // refuse an installation of another space below this space's path
@@ -1750,16 +1837,16 @@ export class Origin {
                 `${mount}${PackageMount.path(packageId)}${below.pathname}${below.search}`,
             );
 
-            return await this.#gateway.serve(served, async () =>
-                this.#authentication(page, packageId, request),
+            return await this.#gateway.serve(served, async (call) =>
+                this.#authentication(page, packageId, request, call),
             );
         }
         // call a package the space's store serves
         else if (mounted !== undefined) {
             const packageId = PackageId.parse(mounted.packageId);
 
-            return this.#space.call(packageId, mounted.request, async () =>
-                this.#authentication(page, packageId, request),
+            return this.#space.call(packageId, mounted.request, async (call) =>
+                this.#authentication(page, packageId, request, call),
             );
         }
         // refuse a path naming no package
@@ -1775,11 +1862,58 @@ export class Origin {
     async #primary(request: Request, url: URL, page: Page): Promise<Response> {
         // forward to the primary of the path's scope as the visitor
         const scope = ScopePrimary.scopeOf(url);
-        const { visitor } = page;
-        const subject = visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
-        const primary = await this.#gateway.primary(scope, this.#actor(page), () => subject, {});
+        const primary = await this.#gateway.primary(
+            scope,
+            async (call) => await this.#sender(call, page),
+            {},
+        );
 
         return primary.forward(request, url);
+    }
+
+    /** Read who sends a page's call: its installation, or one mounted in Home. */
+    async #sender(
+        call: Request,
+        page: Page,
+    ): Promise<{ readonly actor: Subject; readonly subject: ExchangeSubject }> {
+        // send as the page's own installation without another one's session
+        const { visitor } = page;
+        const token = OriginSigner.bearer(call.headers);
+        if (token === undefined || visitor.kind !== "person" || page.mount.kind !== "space") {
+            const subject =
+                visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
+
+            return { actor: this.#actor(page), subject };
+        }
+
+        // require a session of Home's own person
+        const session = await this.#sessions.verify(OriginSession, token);
+        if (session.sub !== visitor.subject.id) {
+            throw MachineError.of(
+                "SESSION_UNAUTHENTICATED",
+                "authentication required: the call's session is another person's",
+            );
+        }
+
+        // act as the mounted installation under the grant it has now
+        const { installation: id, credential } = session;
+        const { subject } = visitor;
+        const live = await this.#liveGrant(session.sub, id);
+        let grant = live?.id;
+
+        // refuse an ended grant, as the one of a session arrived before it was signed
+        if (grant === undefined && this.#gateway.isFollowing()) {
+            throw Origin.#ungranted(await this.#installation(id));
+        }
+        // ask the universe while the space is behind
+        else if (grant === undefined) {
+            grant = await this.#given({ subject, credential }, await this.#installation(id));
+        }
+
+        return {
+            actor: principal.installation.reference(this.#space.id, id),
+            subject: { subject, grants: [grant], credential },
+        };
     }
 
     /** Register the browser as the person's client or a key of it, or bind the page to it. */
@@ -2798,14 +2932,14 @@ export class Origin {
         page: Page,
         audience: PackageId,
         request: Request,
+        call: Request,
     ): Promise<Authentication | undefined> {
-        // act as a person through the installation
+        // act as a person through the installation that sends the call
         const { visitor } = page;
         if (visitor.kind === "person") {
-            return await this.#gateway.act(this.#actor(page), visitor, {
-                audience,
-                scope: this.#space.id,
-            });
+            const { actor, subject } = await this.#sender(call, page);
+
+            return await this.#gateway.act(actor, subject, { audience, scope: this.#space.id });
         }
 
         // tell anonymous visitors apart by their address
