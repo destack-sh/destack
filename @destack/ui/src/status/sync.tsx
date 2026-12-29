@@ -159,6 +159,7 @@ export function SyncStatus(): JSX.Element {
         const refusals = state.push.refusals;
         const count = ObjectSync.waiting(state);
         const connection = state.connection.status;
+        const [pulling] = Object.values(state.pull.failing).flatMap(Object.values<Failure>);
 
         // failed, with a row per refusal
         if (refusals.length > 0) {
@@ -197,7 +198,6 @@ export function SyncStatus(): JSX.Element {
                     {
                         text,
                         ...(description === null ? {} : { detail: locale().render(description) }),
-                        actions: [],
                     },
                 ],
             };
@@ -218,6 +218,23 @@ export function SyncStatus(): JSX.Element {
                 text: locale().render(t.context("label")`Offline`),
                 icon: "cloud-off",
                 tone: "warning",
+            };
+        }
+        // out of date, with the cause
+        else if (pulling !== undefined) {
+            const cause = ViewState.of(pulling);
+            const { title } = ViewState.describe(cause);
+
+            return {
+                text: locale().render(t.context("label")`Not up to date`),
+                icon: "triangle-exclamation-point",
+                tone: "warning",
+                rows: [
+                    {
+                        text: locale().render(t`Could not load new changes`),
+                        ...(cause === "failed" ? {} : { detail: locale().render(title) }),
+                    },
+                ],
             };
         }
         // connecting

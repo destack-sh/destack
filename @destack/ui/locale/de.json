@@ -7078,6 +7078,17 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Filter}} * {{{$p0} Filter}}"
         },
+        "3ne2qwuw33z3u": {
+            "source": "Not up to date",
+            "context": "label",
+            "locations": [
+                "src/empty/empty.tsx",
+                "src/list-box/list-box.tsx",
+                "src/section/section.tsx",
+                "src/status/sync.tsx"
+            ],
+            "translation": "Nicht aktuell"
+        },
         "3njg646gzvray": {
             "source": "tags",
             "context": "label",
@@ -7196,6 +7207,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/boundary/boundary.tsx",
                 "src/connection/accounts.tsx",
                 "src/overlay-failure/overlay-failure.tsx",
                 "src/player/player.tsx",
@@ -9565,6 +9577,11 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Raute"
+        },
+        "rlzkrvpz6mgc": {
+            "source": "Could not load new changes",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Neue Änderungen konnten nicht geladen werden"
         },
         "rqqhls9qkvif": {
             "source": "How much of {$p0} is done",
