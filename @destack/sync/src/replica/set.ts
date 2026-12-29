@@ -1063,19 +1063,26 @@ export class ReplicaSet {
         }
     }
 
+    /** Read the failure that ended a replica's follow, absent while it follows. */
+    failure(name: string, scope: string): Failure | undefined {
+        const marked = this.marked(name, scope);
+
+        return marked !== undefined && "failure" in marked ? marked.failure : undefined;
+    }
+
     /** Refuse a replica whose follow failed: with the source's refusal, else as unavailable. */
     requireFollowed(name: string, scope: string): void {
         // pass on a lasting refusal, which every later read meets too
-        const marked = this.marked(name, scope);
-        if (marked !== undefined && "failure" in marked && !Failure.isTransient(marked.failure)) {
-            throw Failure.error(marked.failure);
+        const failure = this.failure(name, scope);
+        if (failure !== undefined && !Failure.isTransient(failure)) {
+            throw Failure.error(failure);
         }
         // refuse a replica a transient failure stopped
-        else if (marked !== undefined && "failure" in marked) {
+        else if (failure !== undefined) {
             throw SyncError.of(
                 "REPLICA_UNAVAILABLE",
                 `replica '${name}' of '${scope}' is unavailable: its follow failed`,
-                { cause: Failure.error(marked.failure) },
+                { cause: Failure.error(failure) },
             );
         }
     }
