@@ -1542,9 +1542,9 @@ export class MemorySpace {
             // act as the space, as a machine's store does
             const principalOf = Subject.parse(principal.space.reference(Scope.universe.id, scope));
 
-            // follow the space's own row, as a machine's space store does
+            // follow the space's own row and its account's, as a machine's space store does
             const follow: Pick<ServerDefinition, "follows" | "shapes"> = {
-                follows: [space],
+                follows: [space, account],
                 shapes: [
                     {
                         scope: Scope.universe.id,
@@ -1553,6 +1553,10 @@ export class MemorySpace {
                             space.query({
                                 scope: EVERY_SCOPE,
                                 where: { id: schema.identifier("space").parse(scope) },
+                            }),
+                            account.query({
+                                scope: EVERY_SCOPE,
+                                where: { id: schema.identifier("account").parse(parent) },
                             }),
                         ],
                     },
@@ -1733,14 +1737,19 @@ export class MemorySpace {
         ];
     }
 
-    /** Pick the types the universe serves. */
+    /** Pick the types the universe serves: its own, the published ones and those nested in them. */
     static #universal(objects: readonly ObjectType[]): ObjectType[] {
-        return objects.filter(
-            (object) =>
+        return objects.filter((object) => {
+            const parent = object.parent?.object;
+            const published =
+                parent === undefined || parent === "any" ? [object] : [object, parent];
+
+            return (
                 object.isGlobal ||
                 object.scopes.length === 0 ||
-                (Published.is(object) && Published.of(object).to === "universe"),
-        );
+                published.some((each) => Published.is(each) && Published.of(each).to === "universe")
+            );
+        });
     }
 
     /** Group object types by their package. */
