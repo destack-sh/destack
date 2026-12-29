@@ -14,6 +14,7 @@ const TEST_LOG_LEVEL = "warn";
 /** The opener of the real host in tests, refusing to open the person's applications. */
 const REFUSING_OPENER: Opener = {
     openUrl: (url) => Promise.reject(new TypeError(`a test opened '${url}' on the host`)),
+    from: () => REFUSING_OPENER,
 };
 
 /** The host's telemetry each running test records, written as the test's trace once it fails. */

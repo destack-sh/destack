@@ -12,6 +12,7 @@ import { BunServer } from "./server/bun.ts";
 import { ProcessOpener } from "./opener/opener.ts";
 
 export { createDurably } from "./file/durable.ts";
+export { WorkingFileSystem } from "./file/working.ts";
 
 /** The system's environment on Bun, built on its first read. */
 let system: ReturnType<typeof buildSystem> | undefined;

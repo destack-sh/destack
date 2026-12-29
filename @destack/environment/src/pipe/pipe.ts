@@ -38,4 +38,33 @@ export const Pipe = {
             signal?.removeEventListener("abort", abort);
         }
     },
+
+    /** Cut a body into parts of one size and a last shorter one, none for an empty body. */
+    async *cut(
+        body: AsyncIterable<Uint8Array>,
+        bytes: number,
+    ): AsyncGenerator<Uint8Array<ArrayBuffer>, void> {
+        // fill a part, passing it on once full
+        let part = new Uint8Array(bytes);
+        let size = 0;
+        for await (const chunk of body) {
+            for (let start = 0; start < chunk.byteLength;) {
+                // copy what fits, then pass on a full part
+                const fitting = chunk.subarray(start, start + bytes - size);
+                part.set(fitting, size);
+                size += fitting.byteLength;
+                start += fitting.byteLength;
+                if (size === bytes) {
+                    yield part;
+                    part = new Uint8Array(bytes);
+                    size = 0;
+                }
+            }
+        }
+
+        // pass on the last part
+        if (size > 0) {
+            yield part.slice(0, size);
+        }
+    },
 };

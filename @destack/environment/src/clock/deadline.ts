@@ -50,6 +50,11 @@ export class Deadline {
         return context.setValue(DEADLINE_KEY, deadline);
     }
 
+    /** Clear the deadline in a context, for work that waits for a person. */
+    static clear(context: Context): Context {
+        return context.deleteValue(DEADLINE_KEY);
+    }
+
     /** Read the timeout in headers, up to ten digits as in Connect. */
     static read(headers: Headers): number | undefined {
         const value = headers.get(TIMEOUT_HEADER) ?? "";
