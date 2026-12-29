@@ -230,3 +230,30 @@ test("read checkout machines", () => {
         GitReference.machine("refs/tags/v1"),
     ]).toEqual(["machine-1", undefined, undefined, undefined, undefined]);
 });
+
+test("refuse a forced push to a branch", async () => {
+    // push two commits, then force the branch back to the first one
+    const storage = new GitStorage(await temporary("destack-storage-"), host);
+    const remote = await storage.create("site");
+    const worktree = await Worktree.open();
+    const first = await worktree.commit("README.md", "one\n");
+    const second = await worktree.commit("README.md", "two\n");
+    await worktree.push(remote, "main", "main:refs/heads/draft");
+    const forced = await worktree.push(remote, `+${first}:refs/heads/draft`).then(
+        () => "accepted",
+        () => "refused",
+    );
+    const listed = async () =>
+        (await storage.references("site")).references.map(({ name, object }) => [name, object]);
+    expect([forced, await listed()]).toEqual([
+        "refused",
+        [
+            ["refs/heads/draft", second],
+            ["refs/heads/main", second],
+        ],
+    ]);
+
+    // delete it, as a deletion is no forced push
+    await worktree.push(remote, ":refs/heads/draft");
+    expect(await listed()).toEqual([["refs/heads/main", second]]);
+});

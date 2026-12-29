@@ -8,6 +8,7 @@ export const GitError = defineErrorFamily({
 
         // invalid
         NAME_INVALID: {},
+        SNAPSHOT_INVALID: {},
 
         // unsupported
         REMOTE_UNSUPPORTED: {},
