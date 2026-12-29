@@ -82,8 +82,8 @@ const AuthorizationQuery = schema.looseObject({
     resource: schema.string().min(1).exactOptional(),
     /** The prompts, space separated. */
     prompt: schema.string().exactOptional(),
-    /** The app whose call the sign-in confirms, absent for a sign-in alone. */
-    app: PackageId.exactOptional(),
+    /** The package whose call the sign-in confirms, absent for a sign-in alone. */
+    package_id: PackageId.exactOptional(),
     /** The assurance levels the sign-in meets, NIST's aal1 to aal3 (OIDC Core 3.1.2.1). */
     acr_values: schema.string().exactOptional(),
     /** The longest age of the person's sign-in, in seconds, at most a year. */
@@ -704,7 +704,10 @@ export class AuthorizationEndpoint {
                     maxAge:
                         asked.max_age === undefined ? null : asked.max_age * SECOND_MILLISECONDS,
                     assurance,
-                    app: party.registration.kind === "installation" ? (asked.app ?? null) : null,
+                    packageId:
+                        party.registration.kind === "installation"
+                            ? (asked.package_id ?? null)
+                            : null,
                     grant: requested ?? null,
                     expiresAt: environment.clock.now() + REQUEST_MILLISECONDS,
                 }),
@@ -957,7 +960,7 @@ export class AuthorizationRequestEndpoint {
                     scopes: review.request.scopes,
                     isLoginDue: review.isLoginDue,
                     grant: review.due,
-                    app: review.request.app,
+                    packageId: review.request.packageId,
                     space: review.space,
                 }),
             );

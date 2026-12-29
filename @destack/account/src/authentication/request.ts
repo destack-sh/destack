@@ -410,8 +410,8 @@ export const AuthorizationRequestReview = schema.object({
     isLoginDue: schema.boolean(),
     /** What the person must consent to, null without a grant. */
     grant: ConsentRequest.nullable(),
-    /** The app whose call the sign-in confirms, null for a sign-in alone. */
-    app: PackageId.nullable(),
+    /** The package whose call the sign-in confirms, null for a sign-in alone. */
+    packageId: PackageId.nullable(),
     /** The title of the space asking, null for another client or a signed-out person. */
     space: schema.string().nullable(),
 });

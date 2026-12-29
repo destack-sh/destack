@@ -200,7 +200,7 @@ test("approve a client at the issuer", async () => {
             scopes: ["openid", "email"],
             isLoginDue: false,
             grant: null,
-            app: null,
+            packageId: null,
             space: null,
         },
         forgery: [
@@ -610,7 +610,7 @@ test("grant signed installation requests", async () => {
                 space: `@${owner.handle}`,
                 permissions: [{ entry: asked, within: "home", access }],
             },
-            app: null,
+            packageId: null,
             space: title,
         },
         callback: [`${origin}/.destack/callback`, "state-1", true],
