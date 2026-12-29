@@ -359,7 +359,7 @@ export const machine = defineObject(
             permission: "write",
             input: schema.object({
                 /** The new name. */
-                name: MachineName,
+                name: MachineName.meta({ label: t.context("label")`name` }),
             }),
         }),
     }),

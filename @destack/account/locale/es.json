@@ -434,6 +434,7 @@
                 "src/object/application.ts",
                 "src/object/client.ts",
                 "src/object/group.ts",
+                "src/object/machine.ts",
                 "src/object/organization.ts",
                 "src/object/user.ts"
             ],

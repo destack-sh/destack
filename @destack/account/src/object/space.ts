@@ -249,7 +249,7 @@ export const space = defineObject(
             permission: "manage",
             input: schema.object({
                 /** The new address. */
-                name: SpaceName,
+                name: SpaceName.meta({ label: t.context("label")`address` }),
             }),
         }),
 
