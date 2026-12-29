@@ -1,6 +1,7 @@
 import installationPackage from "@destack/installation/package";
 import * as object from "@destack/installation/object";
 import { accessRelationship, accessRole, principal } from "@destack/access";
+import { BucketManifest } from "@destack/bucket/provider";
 import { ne, Table, TABLE } from "@destack/db";
 import { GitStorage } from "@destack/git/host";
 import { tag } from "@destack/object";
@@ -59,20 +60,39 @@ async function openSpace(space: Identifier<"space"> = ids.space) {
     return { fixture, bucket, storage };
 }
 
-/** Read the pages of each table and the content of each resource in a space's snapshot. */
+/**
+ * Read the pages of each table and the content of each resource in a space's snapshot.
+ *
+ * Two values belong to the place and are left out: the position in the log of each database, and
+ * the row of the space's scope, whose ancestors are those its database knew at the recording.
+ */
 async function pagesOf(store: Pick<ContentStore, "read">, digest: Digest) {
     const { database, resources } = await SpaceManifest.read(store, digest);
-    const { tables } = await SnapshotManifest.read(store, database);
+    const rowsOf = async (snapshot: Digest) => {
+        const { tables } = await SnapshotManifest.read(store, snapshot);
 
-    return {
-        rows: Object.fromEntries(
-            Object.entries(tables).map(([name, { pages }]) => [
+        return Object.fromEntries(
+            Object.entries(tables).map(([name, { state, pages }]) => [
                 name,
-                pages.map((page) => page.rows),
+                { state, rows: pages.map((page) => page.rows) },
             ]),
-        ),
-        resources: resources.map(({ name, snapshot }) => [name, snapshot]),
+        );
     };
+    const { [Scope.table[TABLE].sqlName]: _place, ...rows } = await rowsOf(database);
+
+    // read a bucket's catalogue and blobs, and any other resource by its digest
+    const contents = await Promise.all(
+        resources.map(async ({ resource, name, snapshot }) => {
+            if (resource.type !== object.bucket.name) {
+                return { name, snapshot };
+            }
+            const { catalogue, blobs } = await BucketManifest.read(store, snapshot);
+
+            return { name, rows: await rowsOf(catalogue), blobs };
+        }),
+    );
+
+    return { rows, resources: contents };
 }
 
 /** Read the roles and relationships of the other scopes in the space's database. */
@@ -144,9 +164,15 @@ test("export a space and restore it from its file", async () => {
     const digest = await space.snapshot();
     const file = await new Archive(space.blobs, environment).write(digest, now);
     const target = await openSpace();
+    await target.fixture.simulation.sleep(60 * 60_000);
     const restored = await target.fixture.space;
-    const read = await new Archive(restored.blobs, environment).read(file);
+    const read = await new Archive(restored.blobs, target.fixture.environment).read(file);
+    const placesOf = () => target.fixture.database.select().from(Scope.table);
+    const places = await placesOf();
     await restored.restore(read);
+
+    // leave the scopes as this database knows them
+    expect(await placesOf()).toEqual(places);
 
     // read the same content there, and the same pages in a snapshot of it
     const before = await pagesOf(restored.blobs, read);
