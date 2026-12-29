@@ -2,6 +2,7 @@ import { none, through } from "@destack/access";
 import { sudo } from "@destack/account/authentication";
 import { space } from "@destack/account/object";
 import { Condition, type SelectRecord } from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
 import { argument, plural, t } from "@destack/locale";
 import {
     controlled,
@@ -371,3 +372,18 @@ export const backup = defineObject(
 
 /** A copy of a space's objects and files. */
 export type Backup = SelectRecord<typeof backup.table>;
+
+/** The backups of a space. */
+export const Backup = {
+    /** Read when a space was last restored or imported, absent without a copy from before it. */
+    async restoredAt(reader: Pick<Snapshot, "read">, spaceId: string): Promise<number | undefined> {
+        // read the latest copy
+        const scope = schema.identifier("space").parse(spaceId);
+        const copy = await reader.read(backup.table).findFirst({
+            where: { scope, reason: "restore" },
+            orderBy: { createdAt: "desc" },
+        });
+
+        return copy?.createdAt;
+    },
+};
