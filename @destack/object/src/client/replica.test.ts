@@ -3548,8 +3548,11 @@ test("fail the live queries of a refused follow", async () => {
     onTestFinished(() => notebooks.close());
     onTestFinished(() => notes.close());
 
-    // expect both queries to fail with the refusal, captured once
+    // settle the client's loop, which captures the refused follow after the queries reject
     const outcomes = await simulation.wait(Promise.allSettled([notes.ready, notebooks.ready]));
+    await simulation.wait(client.$store.idle());
+
+    // expect both queries to fail with the refusal, captured once
     expect([
         outcomes.map((each) =>
             each.status === "fulfilled"

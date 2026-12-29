@@ -3,10 +3,11 @@ import { ObjectStore } from "../server/store.ts";
 import { AccessContext, Caller } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
-import { RequestId, Scope, type Publisher } from "@destack/sync";
+import { ReplicaSet, RequestId, Scope, SyncError, type Publisher } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { present, schema } from "@destack/schema";
-import { expect, onTestFinished, test } from "@destack/test";
+import { Failure } from "@destack/error";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { type ObjectQueryInput, Shape } from "../index.ts";
 import { defineServer } from "../server/index.ts";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
@@ -29,6 +30,32 @@ const icons = Shape.per(page, {
         row.icon === null
             ? undefined
             : { scope: row.scope, queries: [page.query({ where: { icon: row.icon } })] },
+});
+
+test("refuse a lasting failure", async () => {
+    // mark a follow as failed
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create(pageDatabase, { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const name = Shape.replicaName(Shape.typeOf(plans.queries[0], [page]).publication);
+    const fail = (error: Error) =>
+        new ReplicaSet(database).fail({ name, scope: plans.scope }, Failure.of(error));
+
+    // report an outage as not synced
+    fail(SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable: lost"));
+    const lost = await Shape.isReady(database, plans, [page]);
+
+    // refuse a lasting failure, also during a wait
+    const waiting = refusal(Shape.ready(database, plans, [page], new AbortController().signal));
+    fail(new TypeError("table 'page' not found"));
+    const read = refusal(Shape.isReady(database, plans, [page]));
+    const refused = ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "table 'page' not found"];
+    expect({ lost, read: await read, waited: await waiting }).toEqual({
+        lost: false,
+        read: refused,
+        waited: refused,
+    });
 });
 
 test("subscribe fixed and row shapes", async () => {

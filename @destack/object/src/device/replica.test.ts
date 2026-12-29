@@ -859,6 +859,134 @@ test("follow a refused scope again for a later query", async () => {
     });
 });
 
+/** Follow notebooks from a source that a test can break. */
+async function openFailing() {
+    // serve a notebook
+    const alice = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000a01");
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    const objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { environment, scope } = objects;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { notebook, note });
+    const served = objects.store.asRemote(Caller.of(caller));
+    await ObjectRemote.mutate(served, scope, {
+        id: RequestId.create(environment),
+        calls: [notebook.call("create", { spaceId, name: "Research" })],
+    });
+    let broken: Error | undefined;
+    const requireWorking = () => {
+        if (broken !== undefined) {
+            throw broken;
+        }
+    };
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope,
+        caller,
+        remote: {
+            ...served,
+            stream: (subscription, signal) => {
+                requireWorking();
+
+                return served.stream(subscription, signal);
+            },
+            request: async (subscription) => {
+                requireWorking();
+                await served.request(subscription);
+            },
+        },
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+
+    // show the notebooks
+    const shown = client.notebook.findMany().subscribe();
+    onTestFinished(() => shown.close());
+    await shown.ready;
+
+    return {
+        client,
+        environment,
+        simulation: objects.simulation,
+        shown,
+        fail: (error: Error | undefined) => {
+            broken = error;
+        },
+    };
+}
+
+test("fail queries of a failed follow", async () => {
+    // break the source
+    const { client, environment, shown, fail } = await openFailing();
+    fail(new TypeError("table 'note' not found"));
+
+    // query the notes before and after the repair
+    const ask = async () => {
+        const found = client.note.findMany().subscribe();
+        const answer = await found.ready.then(
+            async () => await found.read(),
+            (error: unknown) => (error instanceof Error ? error.message : error),
+        );
+        await found.close();
+
+        return answer;
+    };
+    const failed = await ask();
+    fail(undefined);
+    const repaired = await ask();
+
+    // expect one failed query and its report
+    const reported = worldTelemetry(environment)
+        .take()
+        .map((each) => each.message);
+    const names = (await shown.read()).map((row) => row.name);
+    expect({ failed, repaired, names, reported: new Set(reported) }).toEqual({
+        failed: "table 'note' not found",
+        repaired: [],
+        names: ["Research"],
+        reported: new Set(["table 'note' not found"]),
+    });
+});
+
+test("resume queries after an outage", async () => {
+    // query the notes during an outage
+    const { client, environment, simulation, shown, fail } = await openFailing();
+    fail(
+        SyncError.of(
+            "CONNECTION_UNAVAILABLE",
+            "source 'home' is unavailable: its connection dropped",
+        ),
+    );
+    const found = client.note.findMany().subscribe();
+    onTestFinished(() => found.close());
+    let isSettled = false;
+    const answered = found.ready.finally(() => {
+        isSettled = true;
+    });
+    await simulation.wait(environment.clock.sleep(3000));
+    const before = isSettled;
+
+    // end the outage
+    fail(undefined);
+    await simulation.wait(answered);
+    const names = (await shown.read()).map((row) => row.name);
+    expect({ before, notes: await found.read(), names }).toEqual({
+        before: false,
+        notes: [],
+        names: ["Research"],
+    });
+});
+
 test("follow again after a revoked session", async () => {
     const served = await serveNotes();
     const alice = served.connect(users.alice);

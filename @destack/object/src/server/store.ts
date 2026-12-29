@@ -2302,25 +2302,21 @@ export class ObjectStore {
             ...(subject === undefined ? {} : { subject }),
         };
         const timeout = this.clock.timeout(ACQUIRE_MILLISECONDS);
-        await this.database.log
-            .waitUntil(
-                () => Shape.isSynced(this.database, read, this.#types),
-                signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
-            )
-            .catch((error: unknown) => {
-                // rethrow a failure or abort
-                if (!timeout.aborted) {
-                    throw error;
-                }
-                signal?.throwIfAborted();
+        const until = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+        await Shape.ready(this.database, read, this.#types, until).catch((error: unknown) => {
+            // rethrow a failure or abort
+            if (!timeout.aborted) {
+                throw error;
+            }
+            signal?.throwIfAborted();
 
-                // refuse a replica still syncing
-                throw ObjectError.of(
-                    "REPLICA_UNAVAILABLE",
-                    `replica of '${shape.scope}' is unavailable: still syncing`,
-                    { retryAfter: REPLICA_RETRY_MILLISECONDS, cause: error },
-                );
-            });
+            // refuse a replica still syncing
+            throw ObjectError.of(
+                "REPLICA_UNAVAILABLE",
+                `replica of '${shape.scope}' is unavailable: still syncing`,
+                { retryAfter: REPLICA_RETRY_MILLISECONDS, cause: error },
+            );
+        });
     }
 
     /** Follow some shapes for a follower until it unfollows them. */

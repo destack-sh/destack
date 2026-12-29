@@ -171,7 +171,7 @@ export const Shape = {
         };
     },
 
-    /** Watch the records `isSynced` reads of a publication's replicas, listing a job again. */
+    /** Watch the records `isReady` reads of a publication's replicas, listing a job again. */
     watches(publication: string, subject?: Subject): readonly Watch[] {
         const where = { name: Shape.replicaName(publication, subject) };
 
@@ -182,8 +182,8 @@ export const Shape = {
         ];
     },
 
-    /** Report whether a database's synced replicas follow each query of a shape. */
-    async isSynced(
+    /** Report whether a database has every row of a shape, refusing a lasting failure. */
+    async isReady(
         database: DatabaseConnection,
         shape: Shape,
         types: readonly ObjectType[],
@@ -193,13 +193,20 @@ export const Shape = {
             shape.queries,
             (query) => Shape.typeOf(query, types).publication,
         );
-        const synced = await Promise.all(
+        const ready = await Promise.all(
             [...publications].map(async ([publication, queries]) => {
-                // require a synced replica of the scope
+                // refuse a replica whose follow failed for good
                 const name = Shape.replicaName(publication, shape.subject);
                 const replicas = new ReplicaSet(database);
+                const failure = replicas.failure(name, shape.scope);
+                if (failure !== undefined && !Failure.isTransient(failure)) {
+                    throw Failure.error(failure);
+                }
+
+                // require a synced replica of the scope
                 const recorded = await replicas.subscription(name, shape.scope);
-                if (recorded === undefined || !(await replicas.isSynced(name, shape.scope))) {
+                const origin = await replicas.origin(name, shape.scope);
+                if (recorded === undefined || origin === undefined) {
                     return false;
                 }
 
@@ -209,9 +216,9 @@ export const Shape = {
                 const reflected = parameters.parse(recorded.parameters);
                 const refusals = "refusals" in reflected ? (reflected.refusals ?? {}) : {};
                 for (const query of queries) {
-                    const failure = refusals[Shape.named(query)];
-                    if (failure !== undefined) {
-                        throw Failure.error(failure);
+                    const refusal = refusals[Shape.named(query)];
+                    if (refusal !== undefined) {
+                        throw Failure.error(refusal);
                     }
                 }
 
@@ -229,7 +236,48 @@ export const Shape = {
             }),
         );
 
-        return synced.every((isSynced) => isSynced);
+        return ready.every(Boolean);
+    },
+
+    /** Wait until a database has every row of a shape, refusing a lasting failure. */
+    async ready(
+        database: DatabaseConnection,
+        shape: Shape,
+        types: readonly ObjectType[],
+        signal: AbortSignal,
+    ): Promise<void> {
+        // end the wait on a lasting failure
+        const replicas = new ReplicaSet(database);
+        const failed = new AbortController();
+        const publications = new Set(
+            shape.queries.map((query) => Shape.typeOf(query, types).publication),
+        );
+        const { scope } = shape;
+        const unwatch = [...publications].map((publication) => {
+            // find the publication's replica
+            const name = Shape.replicaName(publication, shape.subject);
+
+            // fail on a lasting mark
+            const fail = () => {
+                const failure = replicas.failure(name, scope);
+                if (failure !== undefined && !Failure.isTransient(failure)) {
+                    failed.abort(Failure.error(failure));
+                }
+            };
+
+            // watch the marks, as no commit announces them
+            return replicas.watchMarked({ name, scope }, fail);
+        });
+
+        // check at each commit
+        try {
+            await database.log.waitUntil(
+                () => Shape.isReady(database, shape, types),
+                AbortSignal.any([signal, failed.signal]),
+            );
+        } finally {
+            unwatch.forEach((stop) => stop());
+        }
     },
 };
 
