@@ -161,10 +161,7 @@ export function MenuActionList(properties: MenuActionListProperties): JSX.Elemen
     );
 }
 
-/** The most entries a menu lists whole, 20 rows of 26 pixels, two thirds of a laptop's 800. */
-const WHOLE_MENU = 20;
-
-/** The most entries a menu lists without a search, as few as a person reads at a glance. */
+/** The most entries a menu lists whole and without a search, few enough to read at a glance. */
 export const SHORT_MENU = 7;
 
 /** Render a search and a source's entries in groups, those of a long menu without keys folded. */
@@ -181,7 +178,7 @@ export function MenuEntryList(properties: {
     const locale = useLocale();
     const source = untrack(() => properties.source);
 
-    // fold a long menu's entries without keys, unless the person searches them
+    // fold the entries without keys of a menu with a search, unless the person searches them
     const listed = createMemo(() => {
         // keep those with keys, and those that open, set or remove
         const entries = properties.entries ?? source.entries();
@@ -189,7 +186,7 @@ export function MenuEntryList(properties: {
         const isWhole =
             properties.entries !== undefined ||
             state.isSearching() ||
-            entries.length <= WHOLE_MENU ||
+            entries.length <= SHORT_MENU ||
             main.length === 0;
 
         return isWhole

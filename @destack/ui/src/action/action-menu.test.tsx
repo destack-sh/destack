@@ -518,7 +518,7 @@ test("fold actions without keys", async () => {
 
     // expect the properties by their labels in their type's order, and whole titles to a search
     expect({ folded, plain: search("plain19"), property: search("status") }).toEqual({
-        folded: ["status", "priority", "Mark as duplicate", "copy", "More", "archive"],
+        folded: ["Mark as duplicate", "copy", "More", "status", "priority", "archive"],
         plain: ["plain19"],
         property: ["Change status"],
     });
