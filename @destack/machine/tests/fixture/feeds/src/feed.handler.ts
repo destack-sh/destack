@@ -1,16 +1,11 @@
 import { feed } from "./feed.ts";
 
 /** Answer every feed without events. */
-export const { list } = feed.handle({
+export default feed.handle({
     list: async () =>
         await Promise.resolve({
-            root: null,
             records: [],
-            gone: [],
-            refusals: [],
-            isCreatable: false,
-            cursor: null,
-            hasMore: false,
-            interval: null,
+            deleted: [],
+            next: { kind: "later", cursor: null },
         }),
 });
