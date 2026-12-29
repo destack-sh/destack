@@ -106,15 +106,17 @@ export const ProviderDescription = ProviderAppearance.extend({
             isPublic: schema.boolean(),
         }),
     ),
-    /** The loans of the caller for the app. */
-    loans: schema.array(
-        schema.object({
-            /** The loan. */
-            loan: ObjectReference,
-            /** The title of the account. */
-            title: schema.string().min(1),
-        }),
-    ),
+    /** The loans of the caller for the app, null for a sender who may not see them. */
+    loans: schema
+        .array(
+            schema.object({
+                /** The loan. */
+                loan: ObjectReference,
+                /** The title of the account. */
+                title: schema.string().min(1),
+            }),
+        )
+        .nullable(),
 });
 /** A provider that a space can use. */
 export type ProviderDescription = schema.Infer<typeof ProviderDescription>;
