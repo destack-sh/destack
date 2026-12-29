@@ -442,10 +442,12 @@ const JSON_OBJECT = schema.jsonObject();
 /** The columns that mark the root of a deleted or template tree. */
 const ROOT_COLUMNS = ["isTrashedWithParent", "isTemplateRoot"] as const;
 
-/** The phase marks a history records, with the verbs that set and clear each. */
-const RECORDED_MARKS: Readonly<Record<string, readonly [MessageKind, MessageKind]>> = {
-    deletedAt: ["trash", "restore"],
-    archivedAt: ["archive", "unarchive"],
+/** The phase marks a history records, with the methods that set and clear each. */
+const PHASE_CHANGES: Readonly<
+    Record<string, Readonly<Record<"set" | "clear", Extract<RevisionLine["kind"], MethodKind>>>>
+> = {
+    deletedAt: { set: "delete", clear: "restore" },
+    archivedAt: { set: "archive", clear: "unarchive" },
 };
 
 /** The most groups a limit counts for: 2,000 of 50 objects are the 100,000 rows of a feed. */
@@ -1527,7 +1529,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The phase marks the type's history records, such as `deletedAt` in a trash. */
     get recordedMarks(): readonly string[] {
-        return this.lifecycle.marks.filter((mark) => Object.hasOwn(RECORDED_MARKS, mark));
+        return this.lifecycle.marks.filter((mark) => Object.hasOwn(PHASE_CHANGES, mark));
     }
 
     /** The fields callers write, at creation, after it, or both. */
@@ -2711,16 +2713,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     after: RevisionShare.term(after),
                 };
 
-                return [{ kind: "grant", message: { ...REVISION_MESSAGES.role, values }, subject }];
+                return [{ kind: "role", message: { ...REVISION_MESSAGES.role, values }, subject }];
             }
             const role = RevisionShare.term(present(after ?? before, "a share's role"));
 
             // write the caller's own share as joining or leaving
             if (Subject.same(subject, session.caller)) {
-                const own =
-                    session.kind === "grant" ? REVISION_MESSAGES.joined : REVISION_MESSAGES.left;
+                const kind = session.kind === "grant" ? "joined" : "left";
 
-                return [{ kind: session.kind, message: { ...own, values: { role } } }];
+                return [{ kind, message: { ...REVISION_MESSAGES[kind], values: { role } } }];
             }
             const message = { ...REVISION_MESSAGES[session.kind], values: { role } };
 
@@ -2787,21 +2788,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // write each phase mark it set or cleared as its verb's event, such as "moved page to trash"
         const phases = [...marks].flatMap((mark) => {
-            // read the mark's change and the verb it stands for
+            // skip a mark the revision left as it was
             const value = fieldRevision(upgraded.fields, mark);
-            const [set, clear] = present(RECORDED_MARKS[mark], `the verbs of mark '${mark}'`);
-            const verb =
-                value === undefined ? undefined : JsonValue.isEmpty(value.after) ? clear : set;
-            const messages = verb === undefined ? undefined : KIND_MESSAGES[verb];
+            if (value === undefined) {
+                return [];
+            }
 
-            return messages === undefined
-                ? []
-                : [
-                      {
-                          kind: "update" as const,
-                          message: { ...messages.event, values: { objects: this.amount(1) } },
-                      },
-                  ];
+            // write the change of the phase, a recorded deletion as a move to the trash
+            const phase = present(PHASE_CHANGES[mark], `the changes of mark '${mark}'`);
+            const kind = JsonValue.isEmpty(value.after) ? phase.clear : phase.set;
+            const read = kind === "delete" ? "trash" : kind;
+            const messages = present(KIND_MESSAGES[read], `the ${read} messages`);
+            const message = { ...messages.event, values: { objects: this.amount(1) } };
+
+            return [{ kind, message }];
         });
 
         // describe a revision without labeled fields

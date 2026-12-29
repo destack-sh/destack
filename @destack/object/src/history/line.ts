@@ -3,6 +3,7 @@ import { type JsonValue, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { type RoleName, Role } from "@destack/access";
 import { present } from "@destack/schema";
+import type { MethodKind } from "../method/kind.ts";
 
 /**
  * The kind of a revision.
@@ -38,7 +39,14 @@ export const REVISION_MESSAGES = {
 
 /** One line of a revision after its writer's name: what it did to the object or to a field. */
 export type RevisionLine =
-    | { readonly kind: RevisionKind; readonly message: Message }
+    | {
+          readonly kind:
+              | RevisionKind
+              | Extract<MethodKind, "delete" | "restore" | "archive" | "unarchive">
+              | "joined"
+              | "left";
+          readonly message: Message;
+      }
     | {
           readonly kind: "set" | "changed" | "cleared" | "override";
           readonly message: Message;
@@ -48,7 +56,7 @@ export type RevisionLine =
       }
     | { readonly kind: "edited" | "override"; readonly message: Message; readonly field: string }
     | {
-          readonly kind: "grant" | "revoke";
+          readonly kind: "grant" | "role" | "revoke";
           readonly message: Message;
           readonly subject: Subject;
       };
