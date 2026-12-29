@@ -344,6 +344,7 @@ export class SimulatedProcess implements Process {
         return {
             write: async (chunk) => writeSync(chunk),
             writeSync,
+            onFailure: () => ({ [Symbol.dispose]: () => {} }),
             isTerminal: terminal !== undefined,
             columns: terminal?.columns,
             rows: terminal?.rows,

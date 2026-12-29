@@ -539,6 +539,11 @@ export class BunProcess implements Process {
                     }
                 }
             },
+            onFailure: (listener) => {
+                stream.on("error", listener);
+
+                return { [Symbol.dispose]: () => stream.off("error", listener) };
+            },
             // ask the descriptor, as Node's isTTY is absent off a terminal
             isTerminal: isatty(descriptor),
             // read the terminal's size as it stands now

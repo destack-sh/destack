@@ -39,6 +39,20 @@ import { BunProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))
 new BunProcess().stdout.writeSync("x".repeat(4 * 1024 * 1024));
 `;
 
+/** The child that writes to standard output until a write fails, then exits. */
+const UNREAD = `
+import { BunProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))};
+
+const process = new BunProcess();
+process.stdout.onFailure((error) => {
+    process.stderr.writeSync(error.code);
+    process.exit(3);
+});
+while (true) {
+    await process.stdout.write("x".repeat(64 * 1024)).catch(() => {});
+}
+`;
+
 test("read a terminal's size, absent off a terminal or for one reporting zero", () => {
     expect([
         BunProcess.size({ isTTY: true, columns: 120, rows: 40 }),
@@ -122,6 +136,24 @@ test("write past a full pipe while its reader waits", async () => {
         errors: "",
         code: 0,
     });
+});
+
+test("report a failed write", async () => {
+    // run a child and close its output after the first bytes
+    const simulation = testSimulation({ seed: 1, start: START });
+    const { files } = simulation.environment("host");
+    const directory = await files.makeTemporaryDirectory("unread-");
+    const script = join(directory, "unread.ts");
+    await files.writeTextFile(script, UNREAD);
+    const host = new BunProcess();
+    const child = host.spawn([host.executable, script], { stdout: "pipe", stderr: "pipe" });
+    const reader = child.stdout.getReader();
+    await reader.read();
+    await reader.cancel();
+
+    // expect the closed pipe reported
+    const [errors, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+    expect({ errors, code }).toEqual({ errors: "EPIPE", code: 3 });
 });
 
 test("replace members of a process, keeping its class's others", async () => {

@@ -52,6 +52,8 @@ export interface Output {
     readonly write: (chunk: string | Uint8Array) => Promise<void>;
     /** Write text as UTF-8, or bytes, at once, throwing on a failed write. */
     readonly writeSync: (chunk: string | Uint8Array) => void;
+    /** Call a listener on each failed write, such as EPIPE once the reader left. */
+    readonly onFailure: (listener: (error: Error) => void) => Disposable;
     /** Whether a terminal is attached. */
     readonly isTerminal: boolean;
     /** The terminal's width in characters as it stands now, absent without a terminal or a size. */

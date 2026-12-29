@@ -2184,6 +2184,7 @@ test("stream the world's events under the telemetry tree", async () => {
         writeSync: (chunk: string | Uint8Array) => {
             lines.push(String(chunk));
         },
+        onFailure: () => ({ [Symbol.dispose]: () => {} }),
         isTerminal: false,
         columns: undefined,
         rows: undefined,
