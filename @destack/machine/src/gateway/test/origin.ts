@@ -988,7 +988,6 @@ export class TestVisit {
         // attach the origin's cookies and the same-origin header
         const { origin } = new URL(request.url);
         const cookies = this.#cookies.get(origin) ?? new Map<string, string>();
-        // send the cookie as the browser does
         const headers = new Headers(request.headers);
         headers.set("cookie", [...cookies].map(([name, value]) => `${name}=${value}`).join("; "));
         headers.set("sec-fetch-site", "same-origin");
