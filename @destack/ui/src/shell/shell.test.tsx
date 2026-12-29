@@ -77,6 +77,62 @@ test("fold and unfold a region from its toggle, saving each layout", () => {
     });
 });
 
+test("show a resized region at its size until the layout has it", () => {
+    // render a start whose layout is saved later
+    const [layout, setLayout] = createSignal(ShellLayout.of());
+    const saved: ShellLayout[] = [];
+    const { container } = render(() => (
+        <Shell layout={layout()} onLayoutChange={(next) => saved.push(next)}>
+            <ShellStart>Projects</ShellStart>
+            <ShellContent>Tasks</ShellContent>
+        </Shell>
+    ));
+    const start = present(container.querySelector("aside"), "the start");
+    const handle = present(start.querySelector('[role="separator"]'), "the start's handle");
+
+    // measure the start at the size it draws, 240 pixels before it has one, at most 400
+    const width = () => {
+        const drawn = /(\d+)px/u.exec(start.getAttribute("style") ?? "");
+
+        return Math.min(Number(drawn?.[1] ?? 240), 400);
+    };
+    start.getBoundingClientRect = () => new DOMRect(0, 0, width(), 600);
+
+    // drag the handle past the limit and let go, then save the layout
+    const pointer = (type: string, x: number) => {
+        handle.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, pointerId: 1 }),
+        );
+        flush();
+    };
+    pointer("pointerdown", 240);
+    pointer("pointermove", 500);
+    pointer("pointerup", 500);
+    const released = start.getAttribute("style");
+    setLayout(present(saved[0], "the dragged layout"));
+    flush();
+    const settled = start.getAttribute("style");
+
+    // step back by a key
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    flush();
+    const stepped = width();
+
+    // take another device's size
+    setLayout(ShellLayout.resize(ShellLayout.of(), "start", 320));
+    flush();
+
+    expect({ saved, isStill: released === settled, stepped, followed: width() }).toEqual({
+        saved: [
+            { sizes: { start: 400 }, folded: [], mode: "all" },
+            { sizes: { start: 384 }, folded: [], mode: "all" },
+        ],
+        isStill: true,
+        stepped: 384,
+        followed: 320,
+    });
+});
+
 test("fold the end from the shell's map", () => {
     const [layout, setLayout] = createSignal(ShellLayout.of());
     const { container } = render(() => (

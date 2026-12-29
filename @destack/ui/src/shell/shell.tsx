@@ -12,6 +12,7 @@ import {
     createEffect,
     createMemo,
     createSignal,
+    flush,
     type JSX,
     omit,
     onCleanup,
@@ -771,9 +772,9 @@ function ShellRegion(
     const shell = useShell();
     shell.regions.add(untrack(() => properties.region));
 
-    // read the size of the handle or the person
-    const [moved, setMoved] = createSignal<number | undefined>(undefined, { ownedWrite: true });
-    const length = () => moved() ?? shell.layout().sizes[properties.region];
+    // follow the handle from the size in the layout, until the layout has another
+    const size = createMemo(() => shell.layout().sizes[properties.region]);
+    const [length, setLength] = createSignal(() => size(), { ownedWrite: true });
     let element: HTMLElement | undefined;
 
     // drag a bottom sheet between its shares, and past the smallest to close it
@@ -861,7 +862,7 @@ function ShellRegion(
                                 <ShellHandle
                                     region={properties.region}
                                     element={() => element}
-                                    onMove={setMoved}
+                                    onMove={setLength}
                                 />
                             }
                         >
@@ -924,8 +925,8 @@ function ShellHandle(properties: {
     readonly region: PanelRegion;
     /** The region's element, which it measures. */
     readonly element: () => HTMLElement | undefined;
-    /** Show the region at a size while it moves, none once it ends. */
-    readonly onMove: (size: number | undefined) => void;
+    /** Show the region at a size. */
+    readonly onMove: (size: number) => void;
 }): JSX.Element {
     // read the region's size and the way its edge moves, mirrored for right to left
     const shell = useShell();
@@ -960,9 +961,13 @@ function ShellHandle(properties: {
                 properties.onMove(Math.max(0, isKeyboard ? start : start + offset));
             },
             onMoveEnd: () => {
-                // save the size the region took within its limits
-                shell.resize(properties.region, measure());
-                properties.onMove(undefined);
+                // draw the last step
+                flush();
+
+                // show and save the size the region took within its limits
+                const size = measure();
+                properties.onMove(size);
+                shell.resize(properties.region, size);
             },
         },
         useEnvironment().clock,
