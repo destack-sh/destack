@@ -49,6 +49,7 @@ export const span = defineObject(
         name: "span",
         plural: "spans",
         title: t`${plural(argument("count"), { one: "span", other: "spans" })}`,
+        snapshot: "none",
         scope: [space, machine],
         storage: {
             kind: "events",

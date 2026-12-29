@@ -12,6 +12,7 @@ export const visitorSalt = defineObject(
         name: "visitor-salt",
         plural: "visitorSalts",
         title: t`${plural(argument("count"), { one: "visitor salt", other: "visitor salts" })}`,
+        snapshot: "none",
         scope: space,
         fields: {
             /** The day, in UTC, such as 2026-10-07. */
