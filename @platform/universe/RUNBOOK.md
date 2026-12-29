@@ -43,24 +43,28 @@ Google accounts need this client.
 
 ## Local universe
 
-`just local` runs a universe on loopback, with its database on `just postgres up`.
+`just local` runs a universe on loopback, with its database on PostgreSQL.
 A fresh local universe signs the operator in, accredits the platform's publishers, seeds the platform's home, and publishes Home, Tasks and Pages from `~/Destack/destack.app/`.
 
-| Command                    | What it does                                                   |
-| -------------------------- | -------------------------------------------------------------- |
-| `just local universe`      | Serve the universe until Ctrl-C.                               |
-| `just local reset`         | Drop its database, directory and machine, then serve it fresh. |
-| `just local restart`       | Restart it on the checkout's code, without publishing.         |
-| `just local publish`       | Publish the checkout's platform releases to the universe.      |
-| `just local desktop`       | Serve it and run the desktop app on its device, signed in.     |
-| `just local cli <command>` | Run the cli on its device.                                     |
+| Command                               | What it does                                                   |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `just local universe`                 | Serve the universe until Ctrl-C.                               |
+| `just local reset --universe scratch` | Drop its database, directory and machine, then serve it fresh. |
+| `just local restart`                  | Restart it on the checkout's code, without publishing.         |
+| `just local publish`                  | Publish the checkout's platform releases to the universe.      |
+| `just local desktop`                  | Serve it and run the desktop app on its device, signed in.     |
+| `just local cli <command>`            | Run the cli on its device.                                     |
 
-Each local universe keeps its own database, directory and block of ports, so several run side by side.
+`local.json` lists the local universes, each with its port, its PostgreSQL server and whether it is protected.
+The first one is the default, and `--universe <name>` selects another.
+Each has its own database, directory and ports, so they run side by side.
+`main` is protected: it has your data and refuses `reset` and `check`.
+`scratch` is for trying things out.
 
-| Universe            | Database         | Directory                 | Ports                                                          |
-| ------------------- | ---------------- | ------------------------- | -------------------------------------------------------------- |
-| default             | `destack_local`  | `~/.destack-local/local`  | 4100 universe and eu-central, 4101 this computer, 4102 us-east |
-| `--universe <name>` | `destack_<name>` | `~/.destack-local/<name>` | the next free block: 4110, 4120, …                             |
+| Universe                        | Database          | Directory                  | Ports                                                          |
+| ------------------------------- | ----------------- | -------------------------- | -------------------------------------------------------------- |
+| `main`, the default             | `destack_main`    | `~/.destack-local/main`    | 4100 universe and eu-central, 4101 this computer, 4102 us-east |
+| `scratch`, `--universe scratch` | `destack_scratch` | `~/.destack-local/scratch` | 4110 universe and eu-central, 4111 this computer, 4112 us-east |
 
 ## Servers
 

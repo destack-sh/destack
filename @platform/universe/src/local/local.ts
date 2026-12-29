@@ -56,12 +56,10 @@ import { UniverseMail } from "../email/index.ts";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
 import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
+import universes from "../../local.json" with { type: "json" };
 
 /** The root of this repository checkout. */
 const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
-
-/** The local PostgreSQL server, the test server of `just postgres up`. */
-export const SERVER = "postgres://postgres@127.0.0.1:55432";
 
 /** The person a local universe declares as its organization's owner. */
 export const OPERATOR = {
@@ -82,32 +80,26 @@ const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** The usage of a local universe's flags. */
-export const USAGE =
-    "use local <universe|reset|restart|publish|seed|desktop> [--universe <name>], a name of a-z, 0-9 and _";
+export const USAGE = "use local <universe|reset|restart|publish|seed|desktop> [--universe <name>]";
 
-/** The default local universe's universe port, followed by its other ports. */
-const UNIVERSE_PORT = 4100;
+/** The configuration of a local universe in `local.json`. */
+const LocalConfiguration = schema.object({
+    /** The universe's port, followed by its other ports. */
+    port: schema.number().int().positive(),
+    /** The URL of its PostgreSQL server. */
+    server: schema.url(),
+    /** Whether it has a person's data: no reset and no check. */
+    isProtected: schema.boolean(),
+});
 
-/** The local universe without `--universe`: database destack_local, ~/.destack-local/local. */
-const DEFAULT_NAME = "local";
-
-/** A local universe's name, a PostgreSQL identifier's tail and a directory name. */
-const NAME = /^[a-z][a-z0-9_]*$/u;
-
-/** The ports between two local universes' universe ports: their six ports, rounded up. */
-const PORT_BLOCK = 10;
-
-/** The suffix of the file beside the local profile's directory with each universe's port. */
-const UNIVERSES_SUFFIX = "-universes.json";
+/** The configuration of a local universe. */
+type LocalConfiguration = schema.Infer<typeof LocalConfiguration>;
 
 /** The file with a served universe's variables for `just local cli`. */
 const VARIABLES_FILE = "variables.env";
 
 /** The file recording the PID of the supervising `local universe` process for `local restart`. */
 export const SUPERVISOR_PID_FILE = "supervisor.pid";
-
-/** Each local universe's universe port by its stored name, followed by its other services. */
-const Universes = schema.record(schema.string(), schema.number().int().positive());
 
 /** The directories of a local universe's state, in its snapshot and removed by a reset. */
 const STATE_DIRECTORIES = ["universe", "machines"] as const;
@@ -203,6 +195,10 @@ const INHERITED = [
 export class LocalUniverse {
     /** The universe's name as `--universe` gives it. */
     readonly name: string;
+    /** The URL of the universe's PostgreSQL server. */
+    readonly server: string;
+    /** Whether the universe has a person's data, which a reset or a check would lose. */
+    readonly isProtected: boolean;
     /** The directory keeping the universe's history and the managed machines' state. */
     readonly directory: string;
     /** The database keeping the account service's tables. */
@@ -219,13 +215,20 @@ export class LocalUniverse {
     readonly scope: TelemetryScope;
 
     /** Lay a local universe out on this computer. */
-    private constructor(name: string, ports: LocalPorts, environment: Environment<HostCapability>) {
+    private constructor(
+        name: string,
+        configuration: LocalConfiguration,
+        environment: Environment<HostCapability>,
+    ) {
         // keep the universe's state in the home directory, the same from every checkout
+        const ports = LocalPorts.at(configuration.port);
         const profile = new Profile("local");
         const directory = join(environment.host.home, profile.directory, name);
         const origin = `http://${LOCAL_DOMAIN}:${ports.universe}`;
         const device = join(directory, "device");
         this.name = name;
+        this.server = configuration.server;
+        this.isProtected = configuration.isProtected;
         this.directory = directory;
         this.database = `destack_${name}`;
         this.ports = ports;
@@ -238,10 +241,10 @@ export class LocalUniverse {
     }
 
     /** Read a local universe from `[--universe <name>]`, refusing more. */
-    static async of(
+    static of(
         arguments_: readonly string[],
         environment: Environment<HostCapability>,
-    ): Promise<LocalUniverse> {
+    ): LocalUniverse {
         // read the optional universe flag and its value, refusing a flag given twice or without a value
         const flags = new Map<string, string>();
         let index = 0;
@@ -254,21 +257,22 @@ export class LocalUniverse {
             index += 2;
         }
 
-        // refuse a word after the flag, and a name outside the allowed pattern
-        const name = flags.get("--universe") ?? DEFAULT_NAME;
-        if (index < arguments_.length || !NAME.test(name)) {
+        // refuse a word after the flag
+        if (index < arguments_.length) {
             throw new Error(USAGE);
         }
 
-        // lay it out from its universe's port
-        const port = await LocalUniverse.#port(name, environment);
+        // read the universe's configuration, the first one without a name
+        const configurations = schema.record(schema.string(), LocalConfiguration).parse(universes);
+        const entries = Object.entries(configurations);
+        const name = flags.get("--universe");
+        const found = entries.find(([each]) => name === undefined || each === name);
+        if (found === undefined) {
+            const names = entries.map(([each]) => each).join("', '");
+            throw new Error(`local universe '${name}' is unknown: use one of '${names}'`);
+        }
 
-        return new LocalUniverse(name, LocalPorts.at(port), environment);
-    }
-
-    /** The flags that select the universe, empty for the default universe. */
-    get flags(): string {
-        return this.name === DEFAULT_NAME ? "" : ` --universe ${this.name}`;
+        return new LocalUniverse(...found, environment);
     }
 
     /** The directory of the distribution the universe's machines ship. */
@@ -476,8 +480,8 @@ export class LocalUniverse {
             }
         }
 
-        // snapshot the seeded state of a fresh universe
-        if (isFresh && !signal.aborted) {
+        // snapshot the seeded state of a fresh universe, for its resets
+        if (!this.isProtected && isFresh && !signal.aborted) {
             await this.#phase("snapshot", () => this.#saveSnapshot());
         }
         this.scope.log.info("platform.universe.signaled", {
@@ -987,7 +991,7 @@ export class LocalUniverse {
             }
             const seconds = SERVE_MILLISECONDS / 1000;
             throw new Error(
-                `cannot wait for local universe '${this.deployment.name}': it did not serve within ${seconds} seconds`,
+                `cannot wait for local universe '${this.name}': it did not serve within ${seconds} seconds`,
                 { cause: error },
             );
         });
@@ -1004,7 +1008,7 @@ export class LocalUniverse {
             const start = await this.startMaybe();
             if (start !== undefined && "message" in start) {
                 throw new Error(
-                    `cannot wait for local universe '${this.deployment.name}': ${start.message}, its terminal says why`,
+                    `cannot wait for local universe '${this.name}': ${start.message}, its terminal says why`,
                 );
             } else if (start !== undefined && matches(start)) {
                 this.print("served", `started at ${new Date(start.startedAt).toISOString()}`);
@@ -1045,8 +1049,20 @@ export class LocalUniverse {
         return result;
     }
 
+    /** Refuse a command that loses state at a protected universe. */
+    requireUnprotected(command: string): void {
+        if (this.isProtected) {
+            throw new Error(
+                `local universe '${this.name}' refuses '${command}': it is protected, use another --universe`,
+            );
+        }
+    }
+
     /** Drop the universe's state, answering whether a matching snapshot matches the checkout. */
     async reset(isFresh = false): Promise<boolean> {
+        // refuse a protected universe
+        this.requireUnprotected("reset");
+
         // restore the seeded snapshot when its stored formats and app commits still match
         const restored = isFresh
             ? "none"
@@ -1306,8 +1322,8 @@ export class LocalUniverse {
 
     /** Print how to open the universe in a browser and the cli. */
     printReady(): void {
-        // show the runtime and the name in the commands of a universe other than the default
-        const { flags } = this;
+        // show the runtime, and the universe in its commands
+        const flags = ` --universe ${this.name}`;
         this.print("ready", `${this.deployment.universe.origin}/ opens Destack in a browser`);
         this.print("ready", `just local cli${flags} <command> runs the cli`);
         this.print(
@@ -1372,7 +1388,7 @@ export class LocalUniverse {
                 environment,
                 definition,
                 origin: deployment.universe,
-                database: `${SERVER}/${this.database}`,
+                database: `${this.server}/${this.database}`,
                 rootKey: custody.record.universe.rootKey,
                 providers: deployment.providers(
                     (id) => environment.process.variables[Deployment.providerSecret(id)],
@@ -1635,42 +1651,13 @@ export class LocalUniverse {
 
     /** Run work on the server's maintenance database over one connection, closed after it. */
     async #administer(work: (pool: PostgresPool) => Promise<void>): Promise<void> {
-        const pool = new PostgresPool(`${SERVER}/postgres`, this.environment, { connections: 1 });
+        const pool = new PostgresPool(`${this.server}/postgres`, this.environment, {
+            connections: 1,
+        });
         try {
             await work(pool);
         } finally {
             await pool.end();
         }
-    }
-
-    /** Read the universe port a local universe took on this computer, else take its block. */
-    static async #port(stored: string, environment: Environment<HostCapability>): Promise<number> {
-        // read the ports this computer's local universes took
-        const { files } = environment;
-        const path = join(
-            environment.host.home,
-            `${new Profile("local").directory}${UNIVERSES_SUFFIX}`,
-        );
-        const text = await files.readTextFile(path).catch(FileSystemError.absent);
-        const universes = text === undefined ? {} : Universes.parse(JSON.parse(text));
-        const recorded = universes[stored];
-        if (recorded !== undefined) {
-            return recorded;
-        }
-
-        // take the default port for the default universe, else the first free block
-        const taken = new Set(Object.values(universes));
-        let port = UNIVERSE_PORT;
-        if (stored !== DEFAULT_NAME) {
-            port += PORT_BLOCK;
-            while (taken.has(port)) {
-                port += PORT_BLOCK;
-            }
-        }
-
-        // record it for later opens from any checkout
-        await files.writeTextFile(path, JSON.stringify({ ...universes, [stored]: port }));
-
-        return port;
     }
 }

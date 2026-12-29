@@ -81,9 +81,10 @@ export async function checkLocal(
     // take the distribution's archive and its toolchain, then the universe's flags
     const [archive, toolchain, ...flags] = arguments_;
     if (archive === undefined || toolchain === undefined) {
-        throw new Error("use local check <archive> <toolchain> [--universe <name>]");
+        throw new Error("use local check <archive> <toolchain> --universe <name>");
     }
-    const universe = await LocalUniverse.of(flags, environment);
+    const universe = LocalUniverse.of(flags, environment);
+    universe.requireUnprotected("check");
 
     // make a directory that macOS does not index
     const { files } = environment;

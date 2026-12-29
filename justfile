@@ -161,6 +161,17 @@ bench *arguments:
 schedule +directories:
     @cd "{{justfile_directory()}}/@destack/check" && bun run --silent destack-check schedule {{directories}}
 
+# print a local universe's name, the first one's without a name
+_universe name="":
+    #!/usr/bin/env bun
+    const universes = require("{{justfile_directory()}}/@platform/universe/local.json");
+    const name = "{{name}}" || Object.keys(universes)[0];
+    if (!Object.hasOwn(universes, name)) {
+        console.error(`error: local universe '${name}' is unknown`);
+        process.exit(1);
+    }
+    console.log(name);
+
 # start, stop or report the test PostgreSQL
 postgres action:
     #!/usr/bin/env bash
@@ -180,30 +191,29 @@ postgres action:
     options="-p 55432 -k /tmp -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300"
     "$bin/pg_ctl" --pgdata "$data" --log "$data/server.log" --options "$options" --wait "{{action}}"
 
-# run the local universe: universe, reset, restart, publish, desktop or cli; `--release` first runs it as this month's release, in its own universe
+# run the local universe: universe, reset, restart, publish, desktop or cli; `--release` first runs it as this month's release, in scratch
 [no-exit-message]
 [positional-arguments]
 local *arguments:
     #!/usr/bin/env bash
     set -euo pipefail
-    # take the release's version from the distribution, as a release run does, and its own universe
+    # take the release's version from the distribution, as a release run does, and the scratch universe
     arguments=("${@:-universe}")
     if [ "${arguments[0]}" = "--release" ]; then
         DESTACK_VERSION="$(bun run --silent --cwd @platform/distribution src/main.ts release version)"
         export DESTACK_VERSION
-        arguments=("${arguments[1]:-universe}" --universe release "${arguments[@]:2}")
+        arguments=("${arguments[1]:-universe}" --universe scratch "${arguments[@]:2}")
     fi
-    case "${arguments[0]}" in universe | reset | desktop) just postgres up ;; esac
 
     # run the cli on a local universe with the variables it recorded when served
     if [ "${arguments[0]}" = "cli" ]; then
-        name=local runtime=bun index=1
-        while [[ "${arguments[index]:-}" == --universe || "${arguments[index]:-}" == --runtime ]]; do
-            if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; else runtime="${arguments[index + 1]}"; fi
-            index=$((index + 2))
-        done
+        name="" index=1
+        if [ "${arguments[index]:-}" = --universe ]; then
+            name="${arguments[index + 1]}"
+            index=3
+        fi
+        name="$(just _universe "$name")"
         universe="$HOME/.destack-local/$name"
-        if [ "$runtime" != bun ]; then universe="${universe}_$runtime"; fi
         if [ ! -f "$universe/variables.env" ]; then
             echo "error: '$universe' has no variables.env: serve the universe first" >&2
             exit 1
@@ -267,13 +277,15 @@ local *arguments:
         exec "$cli_bin" "${arguments[@]:index}"
     fi
 
-    # serve, and copy the output to the universe's directory
+    # serve on the test PostgreSQL, and copy the output to the universe's directory
     case "${arguments[0]}" in
         universe | reset | desktop)
-            name=local
+            name=""
             for index in "${!arguments[@]}"; do
                 if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; fi
             done
+            name="$(just _universe "$name")"
+            just postgres up
             mkdir -p "$HOME/.destack-local/$name"
             bun run --cwd @platform/universe local "${arguments[@]}" 2>&1 | tee -i "$HOME/.destack-local/$name/universe.log"
             ;;

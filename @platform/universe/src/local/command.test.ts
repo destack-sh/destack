@@ -3,7 +3,8 @@ import type { Subprocess } from "@destack/environment";
 import { SimulatedProcess } from "@destack/environment/simulation";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
-import { desktopLocal, restartLocal, universeLocal } from "./command.ts";
+import { checkLocal } from "./check.ts";
+import { desktopLocal, resetLocal, restartLocal, universeLocal } from "./command.ts";
 import { LocalUniverse } from "./local.ts";
 
 /** Supervise a local universe whose workers exit as the test says, after a start if one is left. */
@@ -28,7 +29,7 @@ async function supervise(run: typeof universeLocal = universeLocal, left?: strin
         testSimulationOptions().runtime,
     );
     const environment = { ...world, process, host: { ...world.host, home } };
-    const universe = await LocalUniverse.of(["--universe", "watched"], environment);
+    const universe = LocalUniverse.of(["--universe", "scratch"], environment);
     onTestFinished(() => world.files.remove(universe.directory, { recursive: true, force: true }));
 
     // start workers that exit once told or signaled, keeping their flags
@@ -65,7 +66,7 @@ async function supervise(run: typeof universeLocal = universeLocal, left?: strin
     }
 
     // supervise it
-    const supervising = run(environment, ["--universe", "watched"]);
+    const supervising = run(environment, ["--universe", "scratch"]);
     const until = (count: number) => simulation.until(() => workers.length === count, 60_000);
     await until(1);
 
@@ -83,7 +84,7 @@ test("start each worker after the first without publishing", async () => {
     await simulation.wait(supervising);
 
     // publish with the first worker alone
-    const flags = ["--universe", "watched"];
+    const flags = ["--universe", "scratch"];
     expect(workers.map((worker) => worker.flags)).toEqual([
         flags,
         ["--restored", ...flags],
@@ -98,7 +99,7 @@ test("stay up after a failed worker until a restart", async () => {
     workers[0]?.exit(1);
     const failure = join(universe.directory, "start.json");
     await simulation.until(() => environment.files.exists(failure), 60_000);
-    const restarted = restartLocal(environment, ["--universe", "watched"]).then(
+    const restarted = restartLocal(environment, ["--universe", "scratch"]).then(
         () => "served",
         (error: unknown) => String(error),
     );
@@ -112,7 +113,7 @@ test("stay up after a failed worker until a restart", async () => {
     process.raise("SIGINT");
     await simulation.wait(supervising);
     expect([answer, await environment.files.exists(failure)]).toEqual([
-        "Error: cannot wait for local universe 'local': its worker exited with code '2', its terminal says why",
+        "Error: cannot wait for local universe 'scratch': its worker exited with code '2', its terminal says why",
         false,
     ]);
 });
@@ -128,6 +129,47 @@ test("fail the desktop app with its own universe, past an earlier failure", asyn
     workers[0]?.exit(3);
 
     expect(await simulation.wait(ended)).toEqual(
-        "Error: cannot wait for local universe 'local': its worker exited with code '3', its terminal says why",
+        "Error: cannot wait for local universe 'scratch': its worker exited with code '3', its terminal says why",
+    );
+});
+
+test("refuse to reset a protected universe, leaving its state", async () => {
+    // write a file into each directory a reset drops
+    const simulation = testSimulation();
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const environment = simulation.environment("host");
+    const { files } = environment;
+    const { directory, home } = LocalUniverse.of([], environment);
+    const paths = ["universe", "machines", "snapshot"].map((name) =>
+        join(directory, name, "state"),
+    );
+    paths.push(join(home.directory, "state"));
+    for (const path of paths) {
+        await files.mkdir(join(path, ".."), { recursive: true });
+        await files.writeTextFile(path, "main");
+    }
+
+    // refuse before the database server, which this world does not run
+    const refused = [];
+    for (const flags of [[], ["--fresh"], ["--universe", "main"]]) {
+        const answer = resetLocal(environment, flags).then(
+            () => "reset",
+            (error: unknown) => String(error),
+        );
+        refused.push(await answer);
+    }
+    const refusing =
+        "local universe 'main' refuses 'reset': it is protected, use another --universe";
+    expect(refused).toEqual(Array(3).fill(`Error: ${refusing}`));
+    expect(await Promise.all(paths.map((path) => files.readTextFile(path)))).toEqual(
+        paths.map(() => "main"),
+    );
+});
+
+test("refuse to check a protected universe", async () => {
+    // check main before anything is unpacked
+    const environment = testSimulation().environment("host");
+    await expect(checkLocal(environment, ["archive", "toolchain"])).rejects.toThrow(
+        new Error("local universe 'main' refuses 'check': it is protected, use another --universe"),
     );
 });

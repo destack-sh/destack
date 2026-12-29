@@ -62,7 +62,7 @@ The universe accredits the publishing accounts itself.
 A fresh local universe runs both as its operator.
 
 ```sh
-just local reset
+just local reset --universe scratch
 ```
 
 ### Deployments
@@ -96,12 +96,12 @@ bun run custody seal production
 
 ```sh
 just local universe
-just local reset
+just local reset --universe scratch
 ```
 
 `local check` uses a packed distribution as a new person at a running local universe.
 It signs in, restarts the machine, then publishes an app and calls its server.
 
 ```sh
-bun run local check <archive> <toolchain> --universe check
+bun run local check <archive> <toolchain> --universe scratch
 ```
