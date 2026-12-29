@@ -42,6 +42,9 @@ const PROCESSES: Readonly<
 /** The milliseconds in a second. */
 const MILLISECONDS_PER_SECOND = 1000;
 
+/** The status of a program that SIGPIPE ended: 128 with the signal's number, 13. */
+const CLOSED_PIPE_STATUS = 141;
+
 /** The name the program's command line records its load under, beside its other processes'. */
 const COMMAND_LINE = "command";
 
@@ -72,6 +75,19 @@ if (selected !== undefined) {
 }
 // run the command line on this computer's device
 else {
+    const { stdout, stderr } = environment.process;
+
+    // exit once the reader of the output left
+    for (const output of [stdout, stderr]) {
+        output.onFailure((error) => {
+            if (!("code" in error && error.code === "EPIPE")) {
+                throw error;
+            }
+            environment.process.exit(CLOSED_PIPE_STATUS);
+        });
+    }
+
+    // forward the command to the machine
     const forwarded = await DaemonClient.run(environment.process.arguments, environment);
     // accept the exit code when forwarded through an already-running local machine
     if (forwarded !== undefined) {

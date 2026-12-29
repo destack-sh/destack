@@ -154,7 +154,14 @@ export class DaemonServer implements Disposable {
             // stand as the caller's stream does
             const { isTerminal, columns, rows } = geometry;
 
-            return { isTerminal, columns, rows, write, writeSync: (chunk) => void write(chunk) };
+            return {
+                isTerminal,
+                columns,
+                rows,
+                write,
+                writeSync: (chunk) => void write(chunk),
+                onFailure: () => ({ [Symbol.dispose]: () => {} }),
+            };
         };
 
         // run in the machine's process, as its caller

@@ -315,7 +315,11 @@ async function follow(
 }
 
 /** Read how a stream stands at the caller, which its output is drawn for. */
-function geometryOf({ isTerminal, columns, rows }: Output): Omit<Output, "write" | "writeSync"> {
+function geometryOf({
+    isTerminal,
+    columns,
+    rows,
+}: Output): Pick<Output, "isTerminal" | "columns" | "rows"> {
     return { isTerminal, columns, rows };
 }
 
