@@ -4,6 +4,7 @@ import {
     HostAddress,
     type Listener,
     type Server,
+    type ServerTls,
 } from "@destack/environment";
 import { ObjectError } from "../error/error.ts";
 import type { ProcessWorkload } from "./host.ts";
@@ -36,6 +37,8 @@ export type ProcessEndpoint = (
     readonly sockets?: SocketHost;
     /** The seconds a request may idle, the runtime's default when absent. */
     readonly idleTimeout?: number;
+    /** Optional TLS certificate, key and client CA for HTTPS/mTLS termination. */
+    readonly tls?: ServerTls;
 };
 
 /** The endpoints and lifecycle of one process. */
@@ -44,10 +47,10 @@ export interface ProcessOptions {
     readonly endpoints: readonly ProcessEndpoint[];
     /** The process's environment: the server it listens with and the signals it stops on. */
     readonly environment: Environment<"files" | "process" | "server">;
-    /** The signal aborted on shutdown. */
-    readonly signal: AbortSignal;
-    /** Request shutdown. */
-    readonly shutdown: () => void;
+    /** Signal aborted on shutdown. */
+    readonly signal?: AbortSignal;
+    /** Request shutdown; when omitted, `serveProcess` manages its own shutdown controller. */
+    readonly shutdown?: () => void;
     /** Drain requests and release the runtime. */
     readonly close: () => Promise<void>;
     /** Publish the listener addresses, in endpoint order. */
@@ -56,12 +59,22 @@ export interface ProcessOptions {
 
 /** Serve each endpoint until shutdown and drain it on close. */
 export async function serveProcess(options: ProcessOptions): Promise<void> {
-    // shut down on process signals
+    // link external signal and OS signals into one stop signal
     const listeners: Pick<Listener, "url" | "stop">[] = [];
     const stopped = Promise.withResolvers<void>();
+    const internal = options.shutdown === undefined ? new AbortController() : undefined;
+    const activeSignal = internal?.signal ?? options.signal;
     const stop = () => stopped.resolve();
-    const shutdown = () => options.shutdown();
-    options.signal.addEventListener("abort", stop, { once: true });
+    const shutdown = options.shutdown ?? (() => internal?.abort());
+    const forward = () => internal?.abort();
+    if (internal !== undefined && options.signal !== undefined) {
+        if (options.signal.aborted) {
+            internal.abort();
+        } else {
+            options.signal.addEventListener("abort", forward, { once: true });
+        }
+    }
+    activeSignal?.addEventListener("abort", stop, { once: true });
     const { process: host, server } = options.environment;
     using signals = new DisposableStack();
     signals.use(host.on("SIGINT", shutdown));
@@ -75,7 +88,7 @@ export async function serveProcess(options: ProcessOptions): Promise<void> {
             listeners.push(listen(server, endpoint));
         }
         await options.ready?.(listeners.map((listener) => listener.url));
-        if (!options.signal.aborted) {
+        if (activeSignal?.aborted !== true) {
             await stopped.promise;
         }
     } finally {
@@ -87,26 +100,34 @@ export async function serveProcess(options: ProcessOptions): Promise<void> {
                 await Promise.all(listeners.map((listener) => listener.stop(true)));
             } finally {
                 // leave the parent's channel so the process exits
-                options.signal.removeEventListener("abort", stop);
+                activeSignal?.removeEventListener("abort", stop);
+                options.signal?.removeEventListener("abort", forward);
                 host.parent?.disconnect();
             }
         }
     }
 }
 
+/** Build the Cloudflare peer matcher from listener TLS: trust non-loopback peers only with a CA. */
+export function cloudflarePeerMatcher(tls?: ServerTls): ((peer: string) => boolean) | undefined {
+    return tls?.ca === undefined ? undefined : (peer: string) => !HostAddress.isLoopback(peer);
+}
+
 /** Listen on an endpoint's socket or port, keeping the WebSockets its answers accept. */
 function listen(server: Server, endpoint: ProcessEndpoint): Pick<Listener, "url" | "stop"> {
-    // answer each request plainly on an endpoint without sockets
+    // trust Cloudflare headers only when a client CA authenticates non-loopback peers
     const { sockets } = endpoint;
+    const isCloudflareProxy = cloudflarePeerMatcher(endpoint.tls);
     const idle = endpoint.idleTimeout === undefined ? {} : { idleTimeout: endpoint.idleTimeout };
+    const tls = endpoint.tls === undefined ? {} : { tls: endpoint.tls };
     const address =
         "unix" in endpoint
             ? { unix: endpoint.unix }
-            : { hostname: endpoint.hostname, port: endpoint.port, ...idle };
+            : { hostname: endpoint.hostname, port: endpoint.port, ...idle, ...tls };
     if (sockets === undefined) {
         return server.http({
             ...address,
-            fetch: (request, peer) => endpoint.fetch(received(request, peer)),
+            fetch: (request, peer) => endpoint.fetch(received(request, peer, isCloudflareProxy)),
         });
     }
 
@@ -115,7 +136,7 @@ function listen(server: Server, endpoint: ProcessEndpoint): Pick<Listener, "url"
 
     return server.http({
         ...address,
-        fetch: (request, peer) => listening.fetch(received(request, peer)),
+        fetch: (request, peer) => listening.fetch(received(request, peer, isCloudflareProxy)),
         websocket: listening.websocket,
     });
 }
@@ -213,7 +234,16 @@ async function startRunnerTelemetry(
     return telemetry;
 }
 
-/** Take a request as the front door receives it, trusting peers on this computer alone. */
-function received(request: Request, peer: string | undefined): Request {
-    return Forwarded.receive(request, peer, (trusted) => HostAddress.isLoopback(trusted));
+/** Take a request as the front door receives it, trusting loopback and Cloudflare peers. */
+function received(
+    request: Request,
+    peer: string | undefined,
+    isCloudflareProxy?: (peer: string) => boolean,
+): Request {
+    return Forwarded.receive(
+        request,
+        peer,
+        (trusted) => HostAddress.isLoopback(trusted),
+        isCloudflareProxy,
+    );
 }
