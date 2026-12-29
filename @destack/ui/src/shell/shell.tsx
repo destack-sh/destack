@@ -36,7 +36,7 @@ import { createKeyboardInset, OverlaySheetGrip, touch } from "../position/index.
 import { Move, Swipe } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
-import { bands, column, titlebar } from "./bands.stylex.ts";
+import { anchor, bands, column, titlebar } from "./bands.stylex.ts";
 import { isEscapeTaken } from "@destack/view/primitives/escape";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
@@ -270,6 +270,7 @@ const styles = style.create({
     // fill the room beside the rail, as the size container its frames measure
     content: {
         gridArea: "content",
+        anchorName: anchor.content,
         // add gaps beside and below the panes
         paddingBlockEnd: bands.gap,
         paddingInlineStart: bands.lead,
