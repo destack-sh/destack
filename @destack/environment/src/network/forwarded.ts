@@ -3,6 +3,9 @@ import { copyRequest } from "./request.ts";
 /** The header a proxy writes the hops of a request into (RFC 7239). */
 const FORWARDED_HEADER = "forwarded";
 
+/** The header Cloudflare sets with the visitor's IP address when proxying to an origin. */
+const CLOUDFLARE_IP_HEADER = "cf-connecting-ip";
+
 /** A token of RFC 7230, which a parameter value need not quote. */
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;
 
@@ -13,7 +16,7 @@ const PARAMETERS = ["for", "host", "proto"] as const;
 const PARAMETER_NAMES: ReadonlySet<string> = new Set(PARAMETERS);
 
 /** One hop of a forwarded request: its client, the host it asked for and its protocol. */
-export interface ForwardedElement {
+export interface ProxyEntry {
     /** The node the hop received the request from, such as `192.0.2.43` or `[2001:db8::1]`. */
     readonly for?: string;
     /** The host the client asked for. */
@@ -25,7 +28,7 @@ export interface ForwardedElement {
 /** RFC 7239's Forwarded header: the hops a request took, the first one's nearest the client. */
 export const Forwarded = {
     /** Read a header's elements, skipping parameters other than for, host and proto. */
-    parse(header: string | null): ForwardedElement[] {
+    parse(header: string | null): ProxyEntry[] {
         // read each comma-separated element's semicolon-separated pairs, unquoting quoted values
         if (header === null || header.trim() === "") {
             return [];
@@ -47,7 +50,7 @@ export const Forwarded = {
     },
 
     /** Write elements as a header, quoting values that are no tokens. */
-    format(elements: readonly ForwardedElement[]): string {
+    format(elements: readonly ProxyEntry[]): string {
         return elements
             .map((element) =>
                 PARAMETERS.flatMap((name) => {
@@ -60,7 +63,7 @@ export const Forwarded = {
     },
 
     /** Read the first hop of a request, the one nearest its client, empty without a header. */
-    first(request: Request): ForwardedElement {
+    first(request: Request): ProxyEntry {
         return Forwarded.parse(request.headers.get(FORWARDED_HEADER))[0] ?? {};
     },
 
@@ -92,24 +95,45 @@ export const Forwarded = {
         return copyRequest(request, { headers }, url.href);
     },
 
-    /** Copy a request as a front door receives it: a trusted peer's hop, else the peer alone. */
+    /** Copy a request as a front door receives it: Cloudflare's header, a trusted hop, or peer. */
     receive(
         request: Request,
         peer: string | undefined,
         isTrusted: (peer: string) => boolean,
+        isCloudflare?: (peer: string) => boolean,
     ): Request {
-        // keep the last hop a trusted proxy appended, as earlier ones are its client's to forge
+        // take cf-connecting-ip alone from Cloudflare peers, always dropping any visitor Forwarded
+        if (peer !== undefined && isCloudflare?.(peer) === true) {
+            const visitor = request.headers.get(CLOUDFLARE_IP_HEADER)?.trim();
+            if (visitor !== undefined && visitor !== "") {
+                const host = request.headers.get("host") ?? undefined;
+                const proto = request.headers.get("x-forwarded-proto") ?? undefined;
+
+                return Forwarded.replace(request, {
+                    for: visitor,
+                    ...(host === undefined ? {} : { host }),
+                    ...(proto === undefined ? {} : { proto }),
+                });
+            }
+
+            return Forwarded.replace(request, { for: peer });
+        }
+
+        // keep the last hop a trusted proxy appended, else record the peer address
         if (peer === undefined || isTrusted(peer)) {
             const last = Forwarded.parse(request.headers.get(FORWARDED_HEADER)).at(-1);
+            if (last !== undefined) {
+                return Forwarded.replace(request, last);
+            }
 
-            return last === undefined ? request : Forwarded.replace(request, last);
+            return peer === undefined ? request : Forwarded.replace(request, { for: peer });
         }
 
         return Forwarded.replace(request, { for: peer });
     },
 
     /** Copy a request with its header replaced by one hop, as its front door writes it. */
-    replace(request: Request, element: ForwardedElement): Request {
+    replace(request: Request, element: ProxyEntry): Request {
         const headers = new Headers(request.headers);
         headers.set(FORWARDED_HEADER, Forwarded.format([element]));
 
