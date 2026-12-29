@@ -204,6 +204,7 @@ export function PanelCreate(): JSX.Element {
                             icon="plus"
                             isIconOnly
                             size="sm"
+                            variant="ghost"
                             xstyle={styles.create}
                         />
                     </ContextMenuControl>

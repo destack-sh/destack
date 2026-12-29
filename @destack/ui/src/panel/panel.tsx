@@ -205,6 +205,8 @@ const styles = style.create({
         // leave out what a finger cannot press
         display: { default: null, [media.pointerCoarse]: "none" },
         marginInlineStart: "auto",
+        color: color.mutedForeground,
+        letterSpacing: "0.1em",
     },
     menuBadge: {
         position: "absolute",
@@ -615,11 +617,9 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
                         {properties.children ?? title()}
                         <Show when={keys()}>
                             {(shortcut) => (
-                                <KbdShortcut
-                                    keys={shortcut()}
-                                    aria-hidden="true"
-                                    xstyle={styles.menuKeys}
-                                />
+                                <span aria-hidden="true" {...style.attrs(text.xs, styles.menuKeys)}>
+                                    {actions.keyboard().format(shortcut())}
+                                </span>
                             )}
                         </Show>
                     </PanelMenuButton>
