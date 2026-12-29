@@ -9,10 +9,7 @@ import {
     type RevisionLine,
     ValueType,
 } from "@destack/object";
-import type { IconName } from "@destack/icon";
 import { Subject } from "@destack/sync";
-import { ChoiceIcon } from "../choice-icon/index.ts";
-import { Icon } from "../icon/index.ts";
 import { usePeriod, Value } from "../value-field/index.ts";
 import { swatches } from "@destack/theme/swatch";
 import type { Hue } from "@destack/style";
@@ -47,20 +44,6 @@ const ITEM_MESSAGES = {
     removed: t`removed ${argument("before")} from ${argument("field")}`,
     changed: REVISION_MESSAGES.changed,
 } as const;
-
-/** The icon of each kind of change, beside its line. */
-const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
-    create: "circle-plus",
-    revert: "clock-arrow-left",
-    update: "pencil",
-    set: "pencil",
-    changed: "pencil",
-    cleared: "eraser",
-    edited: "pencil",
-    override: "shield",
-    grant: "user-plus",
-    revoke: "user-minus",
-};
 
 /** The most lines of quoted words an item shows. */
 const QUOTE_LINES = 2;
@@ -671,26 +654,4 @@ function ActivitySubject(properties: { readonly subject: Subject }): JSX.Element
             <Value type={{ kind: "person" }} value={properties.subject} />
         </Show>
     );
-}
-
-/** Render a change's icon: the choice it picked, such as a status, else what it did. */
-export function ActivityChangeIcon(properties: ActivityChangeProperties): JSX.Element {
-    const locale = useLocale();
-    const shown = (): JSX.Element => {
-        // show a picked choice by its icon or color, where it has one
-        const { line, object } = properties;
-        const type =
-            "field" in line ? object.valueType(line.field, properties.properties) : undefined;
-        const choice =
-            type?.kind === "choice" && "after" in line && line.after !== null
-                ? ValueType.choice(type, line.after, locale())
-                : undefined;
-        if (choice?.icon !== undefined || choice?.color !== undefined) {
-            return <ChoiceIcon choice={choice} />;
-        }
-
-        return <Icon icon={CHANGE_ICONS[line.kind]} />;
-    };
-
-    return <>{shown()}</>;
 }

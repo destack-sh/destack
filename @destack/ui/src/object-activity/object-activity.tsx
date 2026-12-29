@@ -13,7 +13,10 @@ import {
 import { comment } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import type { ObjectClient } from "@destack/object/client";
+import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
+import { surfaces } from "@destack/theme/surface.stylex";
+import { space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     type ActionChange,
@@ -52,6 +55,20 @@ import {
 import { Loader } from "../loader/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
 import { ObjectReactionProvider } from "../reaction/index.ts";
+
+/** The styles of an object's activity. */
+const styles = style.create({
+    // stick the comment field to the panel's bottom edge
+    composer: {
+        position: "sticky",
+        insetBlockEnd: 0,
+        // cover the entries that scroll below it
+        zIndex: 1,
+        marginBlockStart: "auto",
+        paddingBlockStart: space[2],
+        backgroundColor: surfaces.ground,
+    },
+});
 
 /** The change a new comment makes, as a refusal reports it. */
 export const COMMENT_CHANGE: ActionChange = {
@@ -213,16 +230,34 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
 
                 {/* Comment field */}
                 <Show when={activity.isCommentable()}>
-                    <ActivityComposer onComment={activity.send}>
-                        <ObjectMentionMenu
-                            object={properties.object}
-                            scope={properties.row.scope}
-                            id={properties.row.id}
-                        />
-                    </ActivityComposer>
+                    <ObjectActivityComposer
+                        object={properties.object}
+                        row={properties.row}
+                        activity={activity}
+                    />
                 </Show>
             </AsyncBoundary>
         </>
+    );
+}
+
+/** Render the field to comment on an object, at the bottom edge of its panel. */
+export function ObjectActivityComposer(
+    properties: ObjectActivityProperties & {
+        /** The object's activity. */
+        readonly activity: ObjectActivityState;
+    },
+): JSX.Element {
+    return (
+        <div {...style.attrs(styles.composer)}>
+            <ActivityComposer onComment={properties.activity.send}>
+                <ObjectMentionMenu
+                    object={properties.object}
+                    scope={properties.row.scope}
+                    id={properties.row.id}
+                />
+            </ActivityComposer>
+        </div>
     );
 }
 

@@ -123,7 +123,7 @@ export function ObjectChildrenHeader(properties: {
                 {locale().capitalize(locale().render(title, { count: 2 }))}
             </SectionTitle>
             <ObjectChildrenCount rows={properties.rows} />
-            <SectionActions>
+            <SectionActions data-edge="end">
                 <ObjectChildrenAdd isIconOnly />
             </SectionActions>
         </SectionHeader>

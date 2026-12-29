@@ -1,8 +1,8 @@
 import { argument, plural, t } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
 import {
+    type Action,
     Choice,
-    customizable,
     file,
     link,
     ObjectFile,
@@ -16,10 +16,13 @@ import { comment } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { icon, size, space } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
+    createDeferred,
     createMemo,
+    createUniqueId,
+    onCleanup,
     For,
     type JSX,
     LOADING_DELAY,
@@ -30,7 +33,6 @@ import {
     Show,
     untrack,
     useActions,
-    useAppearance,
     useClient,
     useContext,
     useLocale,
@@ -43,26 +45,19 @@ import {
     useSelection,
 } from "@destack/view";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
-import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { FrameHeader } from "../frame/index.ts";
-import { HeaderIcon, HeaderTitle } from "../header/index.ts";
+import { HeaderActions, HeaderIcon, HeaderTitle } from "../header/index.ts";
+import { order } from "../panel/order.stylex.ts";
+import { PanelSection } from "../panel/section.tsx";
+import { InspectorRowsContext } from "./field.tsx";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
-import {
-    ObjectCustomProperties,
-    ObjectFieldLabel,
-    ObjectProperties,
-    ObjectPropertiesHeader,
-    ObjectPropertiesTitle,
-    ObjectPropertiesValues,
-    ObjectPropertyAdd,
-    ObjectPropertyLines,
-} from "../object-properties/index.ts";
+import { ObjectDetailLines, ObjectSectionList } from "../object-properties/index.ts";
 import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
-import { ActionButton } from "../action/index.ts";
+import { ActionButton, ActionMenuButton } from "../action/index.ts";
 import {
     ObjectReactionButton,
     ObjectReactionProvider,
@@ -77,9 +72,9 @@ import {
     ObjectLinkItems,
     useObjectLinks,
 } from "../link-list/index.ts";
-import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
+import { Dropzone, DropzoneOverlay, useDropzone } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
-import { ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
+import { addFiles, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectIconInput, ObjectTitleInput } from "../object-header/index.ts";
 import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { LineText } from "../line-text/index.ts";
@@ -88,18 +83,13 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { InspectorList, InspectorListHeader, InspectorListSections } from "./list.tsx";
 import { contentMarker } from "../card/marker.stylex.ts";
+import { touchLines } from "../position/index.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
     // line the button's glyph up with an icon alone
     headerIcon: {
         margin: `calc((${icon.base} - ${size[2]}) / 2)`,
-    },
-    // space the files from the add button, as a group's rows from its title
-    files: {
-        display: "flex",
-        flexDirection: "column",
-        gap: space[2],
     },
     inspector: {
         display: "flex",
@@ -117,7 +107,47 @@ const styles = style.create({
     object: {
         display: "flex",
         flexDirection: "column",
-        gap: space[6],
+        flexGrow: 1,
+    },
+    // set the line over the activity across the panel
+    activity: {
+        order: order.activity,
+        display: "flex",
+        flexDirection: "column",
+        flexGrow: 1,
+        // scroll with the panel at its full height
+        flexShrink: 0,
+        gap: space[2],
+        marginBlockStart: space[4],
+        marginInline: `calc(-1 * (${space[2]} + ${space.rowInset}))`,
+        paddingInline: `calc(${space[2]} + ${space.rowInset})`,
+        paddingBlockStart: space[4],
+        borderBlockStartWidth: stroke.border,
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: color.border,
+    },
+    header: {
+        display: "flex",
+        alignItems: "center",
+        minHeight: size[1],
+    },
+    // line the icon up with those of the sections above
+    end: {
+        marginInlineEnd: `calc(-1 * ${space[1]})`,
+    },
+    // read as the quiet buttons beside it
+    add: {
+        color: color.mutedForeground,
+        fontWeight: weight.regular,
+    },
+    heading: {
+        flexGrow: 1,
+        margin: 0,
+        fontWeight: weight.semibold,
+    },
+    // leave the zone's box to its section
+    zone: {
+        display: "contents",
     },
 });
 
@@ -133,16 +163,19 @@ export function Inspector(properties: InspectorElementProperties): JSX.Element {
             {renderElement("div", "inspector", properties, [
                 contentMarker,
                 text.sm,
+                touchLines,
                 styles.inspector,
             ])}
         </FieldSizeContext>
     );
 }
 
-/** Render the header of an inspector's objects. */
+/** Render the header of an inspector's objects: their title, type and menu. */
 export function InspectorHeader(properties: {
     /** The objects. */
     readonly objects: readonly ObjectReference[];
+    /** What ends the header, the menu of the objects by default. */
+    readonly children?: JSX.Element;
 }): JSX.Element {
     // read the objects
     const locale = useLocale();
@@ -163,8 +196,18 @@ export function InspectorHeader(properties: {
         );
     };
 
+    // read the one type of the objects
+    const type = createMemo(() => {
+        const [first, ...rest] = found();
+
+        return rest.every((each) => each.type === first?.type) ? first?.type : undefined;
+    });
+
+    // build the toggles anew for other objects, as the title is
+    const key = () => properties.objects.map((object) => object.id).join(" ");
+
     return (
-        <FrameHeader>
+        <FrameHeader ref={place(() => Place.objects(properties.objects))}>
             {/* One object's title, kept while its row changes */}
             <For
                 each={properties.objects.length === 1 ? found() : []}
@@ -173,16 +216,22 @@ export function InspectorHeader(properties: {
             >
                 {(object) => <InspectorTitle object={object()} />}
             </For>
+
+            {/* Type, toggles and menu */}
+            <HeaderActions>
+                <Show when={type()}>{(one) => <ObjectTypeLink object={one()} />}</Show>
+                <For each={[key()]}>
+                    {() => (
+                        <>
+                            {contentOr(properties, () => (
+                                <ActionMenuButton />
+                            ))}
+                        </>
+                    )}
+                </For>
+            </HeaderActions>
         </FrameHeader>
     );
-}
-
-/** Render the type of the objects at the end of their first title. */
-export function InspectorType(properties: {
-    /** The type. */
-    readonly object: ObjectType;
-}): JSX.Element {
-    return <ObjectTypeLink object={properties.object} />;
 }
 
 /** Render a found object's icon and title in a header. */
@@ -192,7 +241,6 @@ export function InspectorTitle(properties: {
 }): JSX.Element {
     // read its type, which stays while its row changes
     const type = untrack(() => properties.object.type);
-    const appearance = useAppearance(type);
 
     // draw the icon
     const { icon: glyph } = type.presentation;
@@ -202,22 +250,19 @@ export function InspectorTitle(properties: {
 
     return (
         <>
-            {/* Icon, where it has one */}
-            <Show when={appearance(properties.object.row).icon !== undefined}>
-                <HeaderIcon>
-                    <Show
-                        when={
-                            isIconStored() &&
-                            type.titleReference(properties.object.row) === undefined
-                        }
-                        fallback={drawn()}
-                    >
-                        <ObjectIconInput object={type} row={properties.object.row}>
-                            <GlyphPickerTrigger xstyle={styles.headerIcon} />
-                        </ObjectIconInput>
-                    </Show>
-                </HeaderIcon>
-            </Show>
+            {/* Icon or picture */}
+            <HeaderIcon>
+                <Show
+                    when={
+                        isIconStored() && type.titleReference(properties.object.row) === undefined
+                    }
+                    fallback={drawn()}
+                >
+                    <ObjectIconInput object={type} row={properties.object.row}>
+                        <GlyphPickerTrigger xstyle={styles.headerIcon} />
+                    </ObjectIconInput>
+                </Show>
+            </HeaderIcon>
 
             {/* Title, set here unless another object titles it */}
             <HeaderTitle>
@@ -278,10 +323,24 @@ export interface InspectorObjectProperties {
 
 /** Render what the inspector shows of objects of one type, set through their place. */
 export function InspectorObject(properties: InspectorObjectProperties): JSX.Element {
+    // follow the objects' rows for the fields
+    const found = useObjects(() => properties.objects);
+    const rows = () => found().map((object) => object.row);
+
     return (
-        <div ref={place(() => Place.objects(properties.objects))} {...style.attrs(styles.object)}>
-            {properties.children}
-        </div>
+        <InspectorRowsContext value={rows}>
+            <div
+                ref={place(() => Place.objects(properties.objects))}
+                {...style.attrs(styles.object)}
+            >
+                <ObjectSectionList
+                    object={found()[0]?.type}
+                    of={properties.objects.map((each) => each.id).join(" ")}
+                >
+                    {properties.children}
+                </ObjectSectionList>
+            </div>
+        </InspectorRowsContext>
     );
 }
 
@@ -336,7 +395,7 @@ export function InspectorProperties(properties: {
             {/* The properties, hidden while the page shows them */}
             <Show when={!isDetailed()}>
                 {contentOr(properties, () => (
-                    <InspectorPropertiesValues objects={found()} />
+                    <InspectorDetail objects={found()} />
                 ))}
             </Show>
 
@@ -372,6 +431,8 @@ export function InspectorPanel(properties: {
         objects: Accessor<readonly ObjectReference[]>,
         type: ObjectTypeReference,
     ) => JSX.Element;
+    /** What ends the header for objects of one type, their menu by default. */
+    readonly header?: (type: ObjectTypeReference) => JSX.Element;
     /** The content on a page without an object and a list, by default a line. */
     readonly fallback?: JSX.Element;
 }): JSX.Element {
@@ -388,6 +449,12 @@ export function InspectorPanel(properties: {
     const groups = () => [
         ...Map.groupBy(objects(), (each) => ObjectTypeReference.key(each)).values(),
     ];
+
+    // read the one type of the objects, none for several
+    const shared = createMemo(() => (groups().length === 1 ? groups()[0]?.[0] : undefined), {
+        equals: (one, other) =>
+            (one && ObjectTypeReference.key(one)) === (other && ObjectTypeReference.key(other)),
+    });
 
     return (
         <AsyncBoundary>
@@ -411,7 +478,11 @@ export function InspectorPanel(properties: {
                     </Show>
                 }
             >
-                <InspectorHeader objects={objects()} />
+                <InspectorHeader objects={objects()}>
+                    <Show when={shared()} keyed fallback={<ActionMenuButton />}>
+                        {(one) => properties.header?.(one) ?? <ActionMenuButton />}
+                    </Show>
+                </InspectorHeader>
                 <Inspector>
                     {/* Group of each type */}
                     <For
@@ -468,40 +539,14 @@ export function InspectorEmpty(): JSX.Element {
     );
 }
 
-/** Render the properties found objects' type declares. */
-function InspectorPropertiesValues(properties: {
-    readonly objects: readonly LookupObject[];
-}): JSX.Element {
-    // read the objects' one type, then their rows
-    const locale = useLocale();
+/** Render the properties of some objects of one type. */
+function InspectorDetail(properties: { readonly objects: readonly LookupObject[] }): JSX.Element {
     const type = createMemo(
         () => present(properties.objects[0], "an object of the inspector").type,
     );
-    const rows = () => properties.objects.map((object) => object.row);
 
     return (
-        <ObjectProperties>
-            <ObjectPropertiesHeader>
-                <ObjectPropertiesTitle>
-                    {locale().render(t.context("title")`Properties`)}
-                </ObjectPropertiesTitle>
-                <InspectorType object={type()} />
-            </ObjectPropertiesHeader>
-            {/* The type's own properties */}
-            <ObjectPropertiesValues>
-                <ObjectPropertyLines object={type()} rows={rows()} />
-            </ObjectPropertiesValues>
-
-            {/* The properties people add, each by its name */}
-            <Show when={type().has(customizable) ? type() : undefined} keyed>
-                {(custom) => (
-                    <>
-                        <ObjectCustomProperties object={custom} />
-                        <ObjectPropertyAdd object={custom} />
-                    </>
-                )}
-            </Show>
-        </ObjectProperties>
+        <ObjectDetailLines object={type()} rows={properties.objects.map((object) => object.row)} />
     );
 }
 
@@ -523,34 +568,22 @@ export function InspectorLinks(properties: {
 /** Render an object's links, shown once it has some or its type takes them. */
 function InspectorLinksOf(properties: { readonly object: LookupObject }): JSX.Element {
     // follow the object's links, and whether its type takes more
-    const locale = useLocale();
     const links = useObjectLinks(() =>
         properties.object.type.reference(properties.object.row.scope, properties.object.row.id),
     );
     const isAdding = useAddPermission(link, () => properties.object);
 
     return (
-        <Show when={links().length > 0 || isAdding()}>
-            <ObjectProperties>
-                <ObjectPropertiesTitle>
-                    {locale().capitalize(locale().render(link.title, { count: 2 }))}
-                </ObjectPropertiesTitle>
-                <Show when={links().length > 0}>
-                    <LinkList>
-                        <ObjectLinkItems links={links()} />
-                    </LinkList>
-                </Show>
-
-                {/* Add a link */}
-                <Show when={isAdding()}>
-                    <ActionButton
-                        action={link.action("create", properties.object.type)}
-                        variant="quiet"
-                        icon="link"
-                    />
-                </Show>
-            </ObjectProperties>
-        </Show>
+        <PanelSection
+            label={{ ...link.title, values: { count: 2 } }}
+            icon="link"
+            add={isAdding() ? link.action("create", properties.object.type) : null}
+            when={links().length > 0}
+        >
+            <LinkList>
+                <ObjectLinkItems links={links()} />
+            </LinkList>
+        </PanelSection>
     );
 }
 
@@ -579,7 +612,12 @@ export function InspectorItem(properties: { readonly reference: ObjectReference 
 
 /** Render the activity of one object. */
 export function InspectorActivity(properties: {
+    /** The objects, one of which shows its activity. */
     readonly objects: readonly ObjectReference[];
+    /** What else a person adds to it, beside a comment. */
+    readonly add?: Action;
+    /** The activity, the object's comments and changes by default. */
+    readonly children?: (object: Accessor<LookupObject>) => JSX.Element;
 }): JSX.Element {
     // find the one object, of a type with activity
     const found = useObjects(() => properties.objects);
@@ -593,16 +631,36 @@ export function InspectorActivity(properties: {
 
     // title the section
     const locale = useLocale();
+    const id = createUniqueId();
 
     return (
         <InspectorSection object={one()}>
             {(object) => (
-                <ObjectProperties>
-                    <ObjectPropertiesTitle>
-                        {locale().render(t.context("title")`Activity`)}
-                    </ObjectPropertiesTitle>
-                    <ObjectActivity object={object().type} row={object().row} />
-                </ObjectProperties>
+                <section aria-labelledby={id} {...style.attrs(styles.activity)}>
+                    {/* Heading */}
+                    <div {...style.attrs(styles.header)}>
+                        <h3 id={id} {...style.attrs(text.sm, styles.heading)}>
+                            {locale().render(t.context("title")`Activity`)}
+                        </h3>
+                        <Show when={properties.add} keyed>
+                            {(add) => (
+                                <ActionButton
+                                    action={add}
+                                    icon="plus"
+                                    variant="ghost"
+                                    size="sm"
+                                    isIconOnly
+                                    xstyle={styles.end}
+                                />
+                            )}
+                        </Show>
+                    </div>
+
+                    {/* Comments and changes */}
+                    {properties.children?.(object) ?? (
+                        <ObjectActivity object={object().type} row={object().row} />
+                    )}
+                </section>
             )}
         </InspectorSection>
     );
@@ -636,46 +694,29 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
     const isAdding = useAddPermission(tagging, () => properties.object);
 
     return (
-        <Show when={taggings().length > 0 || isAdding()}>
-            <ObjectProperties>
-                <ObjectPropertiesTitle>
-                    <ObjectFieldLabel object={properties.object.type} name="taggings" />
-                </ObjectPropertiesTitle>
-                <Show
-                    when={taggings().length > 0}
-                    fallback={
-                        <ActionButton
-                            action={tagging.action("create", properties.object.type)}
-                            variant="quiet"
-                            icon="tag"
-                        />
-                    }
-                >
-                    <Cluster space="1" align="center">
-                        <For each={taggings()}>
-                            {(one) => (
-                                <Show when={one.tag}>
-                                    {(found) => (
-                                        <ObjectTag tag={found()}>
-                                            <ObjectTagRemove
-                                                object={properties.object.type}
-                                                tagging={one}
-                                            />
-                                        </ObjectTag>
-                                    )}
-                                </Show>
+        <PanelSection
+            label={{ ...tag.title, values: { count: 2 } }}
+            icon="tag"
+            add={isAdding() ? tagging.action("create", properties.object.type) : null}
+            when={taggings().length > 0}
+        >
+            <Cluster space="1" align="center">
+                <For each={taggings()}>
+                    {(one) => (
+                        <Show when={one.tag}>
+                            {(found) => (
+                                <ObjectTag tag={found()}>
+                                    <ObjectTagRemove
+                                        object={properties.object.type}
+                                        tagging={one}
+                                    />
+                                </ObjectTag>
                             )}
-                        </For>
-                        <ActionButton
-                            action={tagging.action("create", properties.object.type)}
-                            variant="quiet"
-                            icon="tag"
-                            isIconOnly
-                        />
-                    </Cluster>
-                </Show>
-            </ObjectProperties>
-        </Show>
+                        </Show>
+                    )}
+                </For>
+            </Cluster>
+        </PanelSection>
     );
 }
 
@@ -694,7 +735,12 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
     const owner = () =>
         properties.object.type.reference(properties.object.row.scope, properties.object.row.id);
     const uploads = new ObjectUploads(owner, client);
-    const isAdding = useAddPermission(file, () => properties.object);
+
+    // add none until the permission is known
+    const isAdding = createDeferred(
+        useAddPermission(file, () => properties.object),
+        { loadingValue: false },
+    );
 
     // delete a file through the attached delete
     let element: HTMLDivElement | undefined;
@@ -708,67 +754,68 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
     };
 
     return (
-        <Show when={files().length > 0 || isAdding()}>
-            <ObjectProperties>
-                <ObjectPropertiesTitle>
-                    {locale().capitalize(locale().render(file.title, { count: 2 }))}
-                </ObjectPropertiesTitle>
-                <Dropzone
-                    variant="plain"
-                    disabled={!isAdding()}
-                    onFiles={(dropped) => uploads.send(dropped)}
-                    xstyle={styles.files}
+        <Dropzone
+            variant="plain"
+            disabled={!isAdding()}
+            onFiles={(dropped) => uploads.send(dropped)}
+            xstyle={styles.zone}
+        >
+            <InspectorFilePicker />
+            <PanelSection
+                label={{ ...file.title, values: { count: 2 } }}
+                icon="paperclip"
+                add={isAdding() ? addFiles : null}
+                when={files().length > 0 || uploads.list().length > 0}
+            >
+                <FileItemGroup
+                    ref={(each) => {
+                        element = each;
+                    }}
+                    aria-label={locale().capitalize(locale().render(file.title, { count: 2 }))}
                 >
-                    {/* Files and uploads */}
-                    <Show when={files().length > 0 || uploads.list().length > 0}>
-                        <FileItemGroup
-                            ref={(each) => {
-                                element = each;
-                            }}
-                            aria-label={locale().capitalize(
-                                locale().render(file.title, { count: 2 }),
-                            )}
-                        >
-                            <For each={files()}>
-                                {(one) => {
-                                    const reference = file.reference(one.scope, one.id);
-                                    const content = ObjectFile.parse(one.content);
+                    <For each={files()}>
+                        {(one) => {
+                            const reference = file.reference(one.scope, one.id);
+                            const content = ObjectFile.parse(one.content);
 
-                                    return (
-                                        <FileItem
-                                            size="sm"
-                                            file={{
-                                                name: one.name,
-                                                size: content.size,
-                                                type: content.type,
-                                            }}
-                                            source={lookup.address(
-                                                { type: file, row: one },
-                                                "content",
-                                                content,
-                                            )}
-                                            reference={reference}
-                                            onRemove={() => remove(reference)}
-                                        />
-                                    );
-                                }}
-                            </For>
-                            <ObjectUploadItems uploads={uploads} size="sm" />
-                        </FileItemGroup>
-                    </Show>
-
-                    {/* Add button */}
-                    <Show when={isAdding()}>
-                        <DropzoneTrigger
-                            render={(attributes) => <Button {...attributes} variant="quiet" />}
-                        >
-                            <Icon icon="paperclip" />
-                            {locale().render(t.context("action")`Add file`)}
-                        </DropzoneTrigger>
-                    </Show>
-                    <DropzoneOverlay />
-                </Dropzone>
-            </ObjectProperties>
-        </Show>
+                            return (
+                                <FileItem
+                                    size="sm"
+                                    file={{
+                                        name: one.name,
+                                        size: content.size,
+                                        type: content.type,
+                                    }}
+                                    source={lookup.address(
+                                        { type: file, row: one },
+                                        "content",
+                                        content,
+                                    )}
+                                    reference={reference}
+                                    onRemove={() => remove(reference)}
+                                />
+                            );
+                        }}
+                    </For>
+                    <ObjectUploadItems uploads={uploads} size="sm" />
+                </FileItemGroup>
+                <DropzoneOverlay />
+            </PanelSection>
+        </Dropzone>
     );
+}
+
+/** Open the picker of the zone around when a person adds files. */
+function InspectorFilePicker(): null {
+    // open the picker by the action
+    const zone = useDropzone();
+    const actions = useActions();
+    onCleanup(
+        actions.handle(addFiles, {
+            isEnabled: () => !zone.isDisabled,
+            run: () => zone.choose(),
+        }),
+    );
+
+    return null;
 }

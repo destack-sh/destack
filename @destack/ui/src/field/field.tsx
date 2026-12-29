@@ -256,7 +256,7 @@ const sizes = {
         across: {
             display: "grid",
             gridTemplateColumns: sheet.columns,
-            columnGap: space[3],
+            columnGap: space[4],
         },
         // set the rows as close as a property sheet's
         group: { rowGap: space[1], columnGap: space[1] },

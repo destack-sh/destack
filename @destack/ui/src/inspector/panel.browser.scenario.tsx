@@ -2,13 +2,11 @@ import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type FindResult, Layout, presentable } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import type { ObjectReference } from "@destack/sync";
 import {
     type JSX,
     LayoutCatalog,
     LayoutQuery,
     useClient,
-    useObjects,
     useQuery,
     ViewContent,
 } from "@destack/view";
@@ -18,8 +16,7 @@ import { FrameHeader, FrameRoot } from "../frame/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
 import { ObjectLayoutDisplay } from "../object-layout/index.ts";
-import { ObjectPropertyMember } from "../object-properties/index.ts";
-import { InspectorGroup, InspectorPanel, InspectorRow } from "./index.ts";
+import { InspectorField, InspectorFieldGroup, InspectorPanel } from "./index.ts";
 
 /** A chore someone does. */
 const chore = defineObject(
@@ -110,30 +107,13 @@ function Chores(): JSX.Element {
 function ChoreInspector(): JSX.Element {
     return (
         <InspectorPanel>
-            {(objects) => (
-                <InspectorGroup>
-                    <InspectorRow>
-                        <ChoreControls objects={objects()} />
-                    </InspectorRow>
-                </InspectorGroup>
+            {() => (
+                <InspectorFieldGroup>
+                    <InspectorField object={chore} name="look" member="width" />
+                    <InspectorField object={chore} name="look" member="color" />
+                </InspectorFieldGroup>
             )}
         </InspectorPanel>
-    );
-}
-
-/** Render the controls of the look of chores. */
-function ChoreControls(properties: {
-    /** The chores. */
-    readonly objects: readonly ObjectReference[];
-}): JSX.Element {
-    const found = useObjects(() => properties.objects);
-    const rows = () => found().map((object) => object.row);
-
-    return (
-        <>
-            <ObjectPropertyMember object={chore} rows={rows()} name="look" member="width" />
-            <ObjectPropertyMember object={chore} rows={rows()} name="look" member="color" />
-        </>
     );
 }
 

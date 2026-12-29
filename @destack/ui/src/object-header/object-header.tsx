@@ -89,9 +89,9 @@ const styles = style.create({
     header: {
         position: "relative",
     },
-    // sit above the header, or below a cover
+    // sit above the header, or below a cover, and leave a touch screen to the panel
     adds: {
-        display: "flex",
+        display: { default: "none", [media.hover]: "flex" },
         gap: space[1],
         position: { default: "absolute", [style.when.ancestor(COVERED, headerMarker)]: "static" },
         insetBlockEnd: "100%",
@@ -103,6 +103,7 @@ const styles = style.create({
     icon: {
         marginInlineStart: `calc((${icon.xl} - ${size[3]}) / 2)`,
     },
+    // show the button on hover
     add: {
         color: color.mutedForeground,
         opacity: {
@@ -112,17 +113,14 @@ const styles = style.create({
             [style.when.ancestor(":hover", headerMarker)]: { default: 0, [media.hover]: 1 },
         },
     },
-    // show the reaction button without a pointer
+    // show the reaction button on hover too
     react: {
         display: "flex",
         opacity: {
-            default: 1,
-            [media.hover]: {
-                default: 0,
-                ":focus-within": 1,
-                ":has([aria-expanded=true])": 1,
-                [style.when.ancestor(":hover", headerMarker)]: 1,
-            },
+            default: 0,
+            ":focus-within": 1,
+            ":has([aria-expanded=true])": 1,
+            [style.when.ancestor(":hover", headerMarker)]: 1,
         },
     },
     // stretch a cover across the header
@@ -389,9 +387,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 {/* Details of a narrow page */}
                 <Show when={isDetailed()}>
                     <AsyncBoundary>
-                        <ObjectDetails>
+                        <ObjectDetails object={object} of={properties.row.id}>
                             {contentOr(properties, () => (
-                                <ObjectDetailLines object={object} row={properties.row} />
+                                <ObjectDetailLines object={object} rows={[properties.row]} />
                             ))}
                         </ObjectDetails>
                     </AsyncBoundary>

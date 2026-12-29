@@ -113,15 +113,18 @@ export function ActionSelect<Inputs extends ActionInputs>(
     const mark = () => (
         <Show when={properties.icon}>{(name) => <Icon icon={name()} xstyle={styles.mark} />}</Show>
     );
+    // show an icon the value has of its own, unlike the input's beside any text
+    const isPicked = () => own.input()?.isPicked === true;
     const standard = () => (
         <For each={own.current()}>
             {(choice) => (
                 <>
                     <Show
                         when={
-                            choice.icon !== undefined ||
-                            choice.color !== undefined ||
-                            ObjectReference.safeParse(choice.value).success
+                            isPicked() &&
+                            (choice.icon !== undefined ||
+                                choice.color !== undefined ||
+                                ObjectReference.safeParse(choice.value).success)
                         }
                         fallback={mark()}
                     >

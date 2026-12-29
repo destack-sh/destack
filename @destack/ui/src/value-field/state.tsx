@@ -49,6 +49,8 @@ export interface ValueMark {
     readonly icon: IconName | undefined;
     /** The title inside the input, none where a label shows it. */
     readonly title: string | undefined;
+    /** The full name a tooltip says, none where a label shows it. */
+    readonly hint: string | undefined;
 }
 
 /** The mark of the nearest value's field, for an input that draws one, such as a number's. */

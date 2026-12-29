@@ -56,6 +56,7 @@ import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 import { LanguageInput } from "./language.tsx";
 import { TimeZoneInput } from "./zone.tsx";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
+import { Hint } from "../tooltip/index.ts";
 
 /** The duration an empty input shows as its example: `1h 30m`. */
 const DURATION_EXAMPLE = 90 * 60 * 1000;
@@ -209,13 +210,17 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
     const name = (): string => properties.label ?? properties["aria-label"] ?? "";
 
     // mark the input with the icon, and with the title inside a line, where no label shows
-    const isInLine = useContext(ValueLineContext);
+    const line = useContext(ValueLineContext);
+    const isInLine = line !== null;
     const mark = {
         get icon() {
             return properties.icon;
         },
         get title() {
-            return isInLine ? name() : undefined;
+            return line === "letter" ? name().slice(0, 1) : isInLine ? name() : undefined;
+        },
+        get hint() {
+            return line === "letter" ? name() : undefined;
         },
     };
 
@@ -563,11 +568,18 @@ export function NumberValueInput(
             step={properties.type.step}
             format={formatOf(properties.type)}
         >
-            <NumberFieldPrefix>
-                <Show when={mark?.icon} fallback={mark?.title ?? <Icon icon="arrow-left-right" />}>
-                    {(icon) => <Icon icon={icon()} />}
-                </Show>
-            </NumberFieldPrefix>
+            <Hint text={mark?.hint}>
+                {(attributes) => (
+                    <NumberFieldPrefix {...attributes}>
+                        <Show
+                            when={mark?.icon}
+                            fallback={mark?.title ?? <Icon icon="arrow-left-right" />}
+                        >
+                            {(icon) => <Icon icon={icon()} />}
+                        </Show>
+                    </NumberFieldPrefix>
+                )}
+            </Hint>
             <NumberFieldInput />
         </NumberInput>
     );

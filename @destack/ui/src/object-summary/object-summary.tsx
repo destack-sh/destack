@@ -4,11 +4,12 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space, weight } from "@destack/theme/tokens.stylex";
 import { For, type JSX } from "@destack/view";
-import { Button } from "../button/index.ts";
+import { Button, type ButtonProperties } from "../button/index.ts";
 import { FieldSizeContext } from "../field/index.ts";
 import { Icon } from "../icon/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { ObjectPropertiesValues, ObjectProperty } from "../object-properties/index.ts";
+import { PanelOutside } from "../panel/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 
 /** The styles of an object's summary. */
@@ -43,26 +44,13 @@ const styles = style.create({
     value: {
         fontWeight: weight.regular,
     },
-    strong: {
-        fontWeight: weight.medium,
-    },
-    quiet: {
-        fontWeight: weight.regular,
-        color: color.mutedForeground,
-    },
-    // line the buttons' icons up with the lines' icons
-    actions: {
-        display: "flex",
-        flexWrap: "wrap",
-        marginInlineStart: `calc(-1 * ${space[2]})`,
-    },
     // leave a dense sheet of properties room for its labels and inputs
     sheet: {
         width: `calc(8 * ${size[4]})`,
     },
 });
 
-/** Render an object as people read it: its lines, then what it can still take. */
+/** Render an object as people read it, line by line. */
 export function ObjectSummary(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
         <div data-slot="object-summary" {...style.attrs(text.sm, styles.summary)}>
@@ -88,15 +76,6 @@ export function ObjectSummaryLine(properties: {
     );
 }
 
-/** Render the buttons that add what a summary lacks. */
-export function ObjectSummaryActions(properties: { readonly children: JSX.Element }): JSX.Element {
-    return (
-        <div data-slot="object-summary-actions" {...style.attrs(styles.actions)}>
-            {properties.children}
-        </div>
-    );
-}
-
 /** Render fields of an object as text, which opens their inputs. */
 export function ObjectSummaryFields(properties: {
     /** The type of the object. */
@@ -105,8 +84,8 @@ export function ObjectSummaryFields(properties: {
     readonly row: ObjectRow;
     /** The names of the fields it sets, in order. */
     readonly names: readonly string[];
-    /** How strongly it reads, as a plain value by default. */
-    readonly emphasis?: "strong" | "quiet";
+    /** The styles applied after the button's. */
+    readonly xstyle?: ButtonProperties["xstyle"];
     /** What the fields say. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -118,26 +97,28 @@ export function ObjectSummaryFields(properties: {
                         {...attributes}
                         variant="ghost"
                         size="sm"
-                        xstyle={styles[properties.emphasis ?? "value"]}
+                        xstyle={[styles.value, properties.xstyle]}
                     />
                 )}
             >
                 {properties.children}
             </PopoverTrigger>
             <PopoverContent align="start" xstyle={styles.sheet}>
-                <FieldSizeContext value="sm">
-                    <ObjectPropertiesValues>
-                        <For each={properties.names}>
-                            {(name) => (
-                                <ObjectProperty
-                                    object={properties.object}
-                                    rows={[properties.row]}
-                                    name={name}
-                                />
-                            )}
-                        </For>
-                    </ObjectPropertiesValues>
-                </FieldSizeContext>
+                <PanelOutside>
+                    <FieldSizeContext value="sm">
+                        <ObjectPropertiesValues>
+                            <For each={properties.names}>
+                                {(name) => (
+                                    <ObjectProperty
+                                        object={properties.object}
+                                        rows={[properties.row]}
+                                        name={name}
+                                    />
+                                )}
+                            </For>
+                        </ObjectPropertiesValues>
+                    </FieldSizeContext>
+                </PanelOutside>
             </PopoverContent>
         </Popover>
     );

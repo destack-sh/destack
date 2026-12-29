@@ -32,6 +32,10 @@ const styles = style.create({
         [text.xsFontSize]: { default: null, [media.pointerCoarse]: TOUCH_SMALL },
         [text.xsLineHeight]: { default: null, [media.pointerCoarse]: text.baseLineHeight },
     },
+    // set the lines of a list of values as close as their controls
+    lines: {
+        [size.row]: { default: null, [media.pointerCoarse]: TOUCH_CONTROL },
+    },
     // enlarge controls but not icons
     bar: {
         [size[1]]: { default: null, [media.pointerCoarse]: TOUCH_CONTROL },
@@ -42,6 +46,9 @@ const styles = style.create({
 
 /** Size the rows and controls inside an element for a finger, where one points. */
 export const touch: style.Styles = styles.touch;
+
+/** Set lines of labels and values closer than rows on touch screens, inside `touch`. */
+export const touchLines: style.Styles = styles.lines;
 
 /** Enlarge a bar's controls on touch screens. */
 export const touchBar: style.Styles = styles.bar;

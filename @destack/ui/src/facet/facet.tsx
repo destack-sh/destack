@@ -53,7 +53,7 @@ const styles = style.create({
     item: { position: "relative" },
     // run the values as close as the rows of a menu
     button: {
-        minBlockSize: size[2],
+        minBlockSize: size.row,
         paddingBlock: 0,
     },
     // give every row one icon's width, so titles line up

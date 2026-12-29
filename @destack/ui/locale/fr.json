@@ -1981,6 +1981,7 @@
                 "src/action/action.ts",
                 "src/connection/accounts.tsx",
                 "src/frame/frame.browser.scenario.tsx",
+                "src/panel/section.tsx",
                 "src/value-field/list.tsx",
                 "src/value-field/tags.tsx"
             ],
@@ -2436,6 +2437,12 @@
             "locations": ["src/toggle/toggle.tsx"],
             "translation": "Un segment d'une piste, en relief lorsqu'il est activé."
         },
+        "1yguzib4f8lye": {
+            "source": "Remove fill",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Supprimer le remplissage"
+        },
         "1yqdvs16l9r4w": {
             "source": "Times in {$p0}",
             "locations": ["src/event-calendar/availability.ts"],
@@ -2446,6 +2453,12 @@
             "context": "title",
             "locations": ["src/glyph-picker/glyph-picker.tsx"],
             "translation": "Importer"
+        },
+        "1yve6id4jkrya": {
+            "source": "New property",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Nouvelle propriété"
         },
         "1yxohcnzmfrs7": {
             "source": "Steps",
@@ -2671,12 +2684,6 @@
             "context": "action",
             "locations": ["src/tabs/actions.ts"],
             "translation": "Onglet précédent"
-        },
-        "21y8tixywdqs9": {
-            "source": "All properties",
-            "context": "action",
-            "locations": ["src/object-properties/details.tsx"],
-            "translation": "Toutes les propriétés"
         },
         "223jah1r6g0hv": {
             "source": "Months",
@@ -3665,8 +3672,14 @@
         "2euy3gqcvya1e": {
             "source": "Add file",
             "context": "action",
-            "locations": ["src/inspector/inspector.tsx"],
+            "locations": ["src/object-upload/action.ts"],
             "translation": "Ajouter un fichier"
+        },
+        "2euy6z0c3gs65": {
+            "source": "Add fill",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Ajouter un remplissage"
         },
         "2ey3gk45h85rm": {
             "source": "Failed",
@@ -3762,6 +3775,12 @@
             "source": "Not saved in {$provider}. The series is not there.",
             "locations": ["src/connection/details.tsx"],
             "translation": "Non enregistré dans {$provider}. La série n’y existe pas."
+        },
+        "2g7ql6zflotx9": {
+            "source": "Frame size",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Taille du cadre"
         },
         "2g7t3g6vmh6hq": {
             "source": "Fill",
@@ -4060,7 +4079,12 @@
         "2jzkll11v9inr": {
             "source": "Custom",
             "context": "option",
-            "locations": ["src/value-field/bezier.tsx", "src/value-field/repeat.tsx"],
+            "locations": [
+                "src/canvas/canvas.tsx",
+                "src/object-properties/object-properties.tsx",
+                "src/value-field/bezier.tsx",
+                "src/value-field/repeat.tsx"
+            ],
             "translation": "Personnalisée"
         },
         "2k0mm4a5enyf3": {
@@ -4529,6 +4553,12 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "Prend le focus, et se ferme avec Échap ou un clic à l’extérieur."
         },
+        "2pp0veec20yyl": {
+            "source": "Open {$title}",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Ouvrir {$title}"
+        },
         "2pp81nbxo6om": {
             "source": "PNG image",
             "context": "option",
@@ -4660,6 +4690,12 @@
             "source": "Filled with its color's tint, for a status or a tag.",
             "locations": ["src/fill/fill.ts"],
             "translation": "Rempli de la teinte claire de sa couleur, pour un statut ou une étiquette."
+        },
+        "2r2qp9ta7mifa": {
+            "source": "Swap width and height",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Échanger largeur et hauteur"
         },
         "2r6i5lrk6lmau": {
             "source": "hours",
@@ -5870,6 +5906,7 @@
                 "src/avatar/avatar.tsx",
                 "src/banner/banner.tsx",
                 "src/button/button.tsx",
+                "src/calendar/calendar.tsx",
                 "src/card/card.tsx",
                 "src/collapsible/collapsible.tsx",
                 "src/command/command.tsx",
@@ -6677,10 +6714,7 @@
         "3iseoa0scosqq": {
             "source": "Properties",
             "context": "title",
-            "locations": [
-                "src/inspector/inspector.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
-            ],
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "Propriétés"
         },
         "3issgvxg15f3o": {
@@ -7456,6 +7490,7 @@
             "locations": [
                 "src/avatar/avatar.tsx",
                 "src/button/button.tsx",
+                "src/calendar/calendar.tsx",
                 "src/canvas/action.ts",
                 "src/card/card.tsx",
                 "src/command/command.tsx",
@@ -9426,6 +9461,8 @@
             "locations": [
                 "src/avatar/avatar.tsx",
                 "src/button/button.tsx",
+                "src/calendar/calendar.tsx",
+                "src/canvas/action.ts",
                 "src/card/card.tsx",
                 "src/command/command.tsx",
                 "src/composer/composer.tsx",
@@ -9717,6 +9754,7 @@
             "locations": [
                 "src/glyph-picker/glyph-picker.tsx",
                 "src/object-header/object-header.tsx",
+                "src/object-properties/object-properties.tsx",
                 "src/value-field/cover.tsx",
                 "src/value-field/list.tsx"
             ],

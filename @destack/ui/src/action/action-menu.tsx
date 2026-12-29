@@ -39,6 +39,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    omit,
 } from "@destack/view";
 import { copyLink, type Shell, useShell } from "@destack/view/frame";
 import { openItem, openMenu, openTab } from "./action.ts";
@@ -77,6 +78,8 @@ import { isCalendarType, ValueCalendar, ValueField, ValueInput } from "../value-
 
 /** The properties of the list of actions on what a menu opened on. */
 export interface MenuActionListProperties {
+    /** The actions listed beside those of the objects, such as a canvas's on its selection. */
+    readonly actions?: readonly Action[] | undefined;
     /** Tell which actions to list, every one by default. */
     readonly filter?: (action: Action) => boolean;
 }
@@ -93,7 +96,7 @@ export function MenuActionList(properties: MenuActionListProperties): JSX.Elemen
         actions.on(element).then(
             (found) => {
                 // list those beside the one that opens this menu, or close it without any
-                const others = found.filter(
+                const others = [...(properties.actions ?? []), ...found].filter(
                     (action) => action !== openMenu && properties.filter?.(action) !== false,
                 );
                 if (others.length > 0) {
@@ -458,7 +461,9 @@ function propertyOf(action: Action): number | undefined {
 }
 
 /** Render the button whose menu lists every action on what it sits in, such as a page's object. */
-export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
+export function ActionMenuButton(
+    properties: ButtonProperties & Pick<MenuActionListProperties, "actions">,
+): JSX.Element {
     const locale = useLocale();
 
     return (
@@ -473,7 +478,7 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
                             variant="ghost"
                             aria-label={locale().render(t.context("label")`More actions`)}
                             data-slot="action-menu-button"
-                            {...properties}
+                            {...omit(properties, "actions")}
                         />
                     )}
                 >
@@ -481,7 +486,10 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     <ActionMenuHidden />
-                    <MenuActionList filter={(action) => !isRename(action)} />
+                    <MenuActionList
+                        actions={properties.actions}
+                        filter={(action) => !isRename(action)}
+                    />
                 </DropdownMenuContent>
             </DropdownMenu>
         </Autocomplete>
@@ -568,8 +576,18 @@ export function ActionMenu(): JSX.Element {
                 const focused = document.activeElement;
                 const target = element?.contains(focused) === true ? focused : element;
                 const bounds = target?.getBoundingClientRect();
-                if (target !== null && bounds !== undefined) {
-                    open(target, { x: bounds.left, y: bounds.bottom }, "first");
+                if (target === null || bounds === undefined) {
+                    return;
+                }
+
+                // open the menu of an area with its own
+                const { left, bottom } = bounds;
+                if (target.closest("[data-context-menu]") !== null) {
+                    requestMenu(target, { clientX: left, clientY: bottom, buttons: 0 });
+                }
+                // open this one elsewhere
+                else {
+                    open(target, { x: left, y: bottom }, "first");
                 }
             },
         }),
@@ -735,6 +753,8 @@ export interface MenuActionProperties<Inputs extends ActionInputs = ActionInputs
     readonly action: Action<Inputs>;
     /** The values the item gives, the rest from where it runs. */
     readonly given?: Partial<ValuesOf<Inputs>>;
+    /** The icon, the action's by default. */
+    readonly icon?: IconName | undefined;
 }
 
 /** Render an action as the menu's item with its keys, left out where it cannot run. */
@@ -743,9 +763,12 @@ export function MenuAction<Inputs extends ActionInputs>(
 ): JSX.Element {
     // list the one action where the menu opened
     const source = usePageSource(properties);
+    const entries = createMemo(() =>
+        source.entries().map((entry) => ({ ...entry, icon: properties.icon ?? entry.icon })),
+    );
 
     return (
-        <Show when={source.entries()[0]}>
+        <Show when={entries()[0]}>
             {(entry) => <MenuEntryItem entry={entry()} source={source} />}
         </Show>
     );

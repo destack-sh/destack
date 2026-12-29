@@ -2,6 +2,7 @@ import type { RefusalReason, SourceType } from "@destack/bridge/declare";
 import { record, source } from "@destack/bridge/object";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import { type FindResult, Place } from "@destack/object";
+import { PanelRow } from "../panel/index.ts";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
@@ -20,7 +21,7 @@ import {
 import { AsyncBoundary } from "../boundary/index.ts";
 import { ObjectChip, ObjectChipTitle, ObjectChipTrigger } from "../object-chip/index.ts";
 import { ObjectProperties, ObjectPropertiesTitle } from "../object-properties/index.ts";
-import { ObjectSummary, ObjectSummaryActions, ObjectSummaryLine } from "../object-summary/index.ts";
+import { ObjectSummary, ObjectSummaryLine } from "../object-summary/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import {
     useSourceMessage,
@@ -208,7 +209,7 @@ function ConnectionDetailsSource(properties: {
                     </Show>
 
                     {/* The actions of its state */}
-                    <ObjectSummaryActions>
+                    <PanelRow>
                         <Switch fallback={<SourceButton action={source.action("refresh")} />}>
                             <Match when={properties.source.endedAt !== null}>
                                 <SourceButton
@@ -234,7 +235,7 @@ function ConnectionDetailsSource(properties: {
                         <Show when={isStoppable()}>
                             <SourceButton action={UNFOLLOW} />
                         </Show>
-                    </ObjectSummaryActions>
+                    </PanelRow>
                 </ObjectSummary>
             </div>
         </ObjectProperties>

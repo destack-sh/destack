@@ -1,9 +1,12 @@
 import { type ActionType, Choice, type FieldChoice } from "@destack/object";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { type Accessor, For, type JSX, Show, useLocale } from "@destack/view";
+import { type Accessor, For, type JSX, Show, useContext, useLocale } from "@destack/view";
+import { mergeProperties } from "../render/index.ts";
+import { ValueMarkContext } from "./state.tsx";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
+import { surface } from "@destack/theme/surface";
 import { swatches } from "@destack/theme/swatch";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
@@ -17,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Label } from "../label/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+import { Hint, Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { inset } from "../position/inset.stylex.ts";
 
 /** The most choices with icons laid out side by side as segments, past which they go in a menu. */
@@ -119,6 +122,8 @@ export interface InputProperties<Value> {
     readonly disabled: boolean | undefined;
     /** Whether a form needs a value. */
     readonly required?: boolean | undefined;
+    /** What a list of choices shows without a value, an invitation to choose by default. */
+    readonly placeholder?: string | undefined;
 }
 
 /** Where the values of several objects differ: in whole, nowhere, or member by member. */
@@ -246,50 +251,59 @@ export function ChoiceSelect(
 ): JSX.Element {
     // write each choice by its value, none for the empty key
     const locale = useLocale();
+    const mark = useContext(ValueMarkContext);
     const choose = (key: string | undefined): void =>
         properties.onValueChange(
             properties.choices.find((choice) => keyOf(choice.value) === key)?.value,
         );
 
     return (
-        <Select
-            xstyle={styles.control}
-            size={useFieldSize()}
-            aria-label={properties["aria-label"]}
-            aria-labelledby={properties["aria-labelledby"]}
-            aria-describedby={properties["aria-describedby"]}
-            required={properties.required}
-            disabled={properties.disabled}
-            value={keyOf(properties.value)}
-            placeholder={
-                mixedOf(properties.mixed, locale) ??
-                (properties.required === true
-                    ? locale().render(t.context("label")`Choose`)
-                    : undefined)
-            }
-            onValueChange={choose}
-            onHighlightChange={properties.preview}
-        >
-            <SelectTrigger>
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                {/* None, where a form takes an empty value */}
-                <Show when={properties.required !== true}>
-                    <SelectItem value="">{locale().render(t.context("option")`None`)}</SelectItem>
-                </Show>
-                <For each={properties.choices}>
-                    {(choice) => (
-                        <SelectItem value={keyOf(choice.value)}>
-                            <span {...style.attrs(styles.option)}>
-                                <ChoiceIcon choice={choice} />
-                                {choice.title}
-                            </span>
-                        </SelectItem>
-                    )}
-                </For>
-            </SelectContent>
-        </Select>
+        <Hint text={mark?.hint}>
+            {(attributes) => (
+                <Select
+                    {...attributes}
+                    xstyle={styles.control}
+                    size={useFieldSize()}
+                    aria-label={properties["aria-label"]}
+                    aria-labelledby={properties["aria-labelledby"]}
+                    aria-describedby={properties["aria-describedby"]}
+                    required={properties.required}
+                    disabled={properties.disabled}
+                    value={keyOf(properties.value)}
+                    placeholder={
+                        mixedOf(properties.mixed, locale) ??
+                        properties.placeholder ??
+                        (properties.required === true
+                            ? locale().render(t.context("label")`Choose`)
+                            : undefined)
+                    }
+                    onValueChange={choose}
+                    onHighlightChange={properties.preview}
+                >
+                    <SelectTrigger>
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {/* None, where a form takes an empty value */}
+                        <Show when={properties.required !== true}>
+                            <SelectItem value="">
+                                {locale().render(t.context("option")`None`)}
+                            </SelectItem>
+                        </Show>
+                        <For each={properties.choices}>
+                            {(choice) => (
+                                <SelectItem value={keyOf(choice.value)}>
+                                    <span {...style.attrs(styles.option)}>
+                                        <ChoiceIcon choice={choice} />
+                                        {choice.title}
+                                    </span>
+                                </SelectItem>
+                            )}
+                        </For>
+                    </SelectContent>
+                </Select>
+            )}
+        </Hint>
     );
 }
 
@@ -463,6 +477,7 @@ function SwatchInput(
 function SwatchSelect(properties: Parameters<typeof SwatchInput>[0]): JSX.Element {
     // find the chosen color
     const locale = useLocale();
+    const mark = useContext(ValueMarkContext);
     const chosen = (): Choice | undefined =>
         properties.choices.find((choice) => keyOf(choice.value) === keyOf(properties.value));
 
@@ -470,34 +485,41 @@ function SwatchSelect(properties: Parameters<typeof SwatchInput>[0]): JSX.Elemen
         <Popover>
             <PopoverTrigger
                 render={(attributes) => (
-                    <Button
-                        {...attributes}
-                        variant="outline"
-                        size="sm"
-                        aria-label={properties["aria-label"]}
-                        disabled={properties.disabled}
-                        xstyle={styles.chosen}
-                    >
-                        <Show
-                            when={chosen()}
-                            fallback={mixedOf(properties.mixed, locale) ?? properties["aria-label"]}
-                        >
-                            {(choice) => (
-                                <>
-                                    <span
-                                        {...style.attrs(
-                                            styles.sample,
-                                            choice().color !== undefined &&
-                                                styles.fill(
-                                                    swatches[choice().color ?? "gray"].mark,
-                                                ),
-                                        )}
-                                    />
-                                    {choice().title}
-                                </>
-                            )}
-                        </Show>
-                    </Button>
+                    <Hint text={mark?.hint}>
+                        {(hint) => (
+                            <Button
+                                {...mergeProperties(attributes, hint)}
+                                variant="ghost"
+                                size="sm"
+                                aria-label={properties["aria-label"]}
+                                disabled={properties.disabled}
+                                xstyle={[surface.track, styles.chosen]}
+                            >
+                                <Show
+                                    when={chosen()}
+                                    fallback={
+                                        mixedOf(properties.mixed, locale) ??
+                                        properties["aria-label"]
+                                    }
+                                >
+                                    {(choice) => (
+                                        <>
+                                            <span
+                                                {...style.attrs(
+                                                    styles.sample,
+                                                    choice().color !== undefined &&
+                                                        styles.fill(
+                                                            swatches[choice().color ?? "gray"].mark,
+                                                        ),
+                                                )}
+                                            />
+                                            {choice().title}
+                                        </>
+                                    )}
+                                </Show>
+                            </Button>
+                        )}
+                    </Hint>
                 )}
             />
             <PopoverContent align="start" xstyle={styles.palette}>

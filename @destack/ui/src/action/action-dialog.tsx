@@ -146,15 +146,14 @@ import {
 import { Form, FormSubmit } from "../form/index.ts";
 import { inset } from "../position/inset.stylex.ts";
 
-/** The kinds of input a person picks from a list, however short. */
-const PICKED_KINDS: ReadonlySet<string> = new Set(["object", "choice", "person"]);
-
 /** The kinds of input with several values of their own, which a chip opens as fields. */
 const STRUCTURED_KINDS: ReadonlySet<string> = new Set(["struct", "variant", "json"]);
 
 /** The kinds of input a creation sets as a chip beside its title, as property rows show them. */
 const CHIP_KINDS: ReadonlySet<string> = new Set([
-    ...PICKED_KINDS,
+    "object",
+    "choice",
+    "person",
     "date",
     "time",
     "number",
@@ -1672,7 +1671,7 @@ function ActionCustomProperties(properties: {
                         input={input()}
                         value={properties.value[input().name]}
                         values={properties.value}
-                        isNamed={!PICKED_KINDS.has(input().type.kind)}
+                        isNamed={!input().isPicked}
                         isOpen={picked().includes(input().name)}
                         render={properties.render}
                         onValueChange={(value) => give(input().name, value)}
@@ -2297,7 +2296,7 @@ function valuesOf(
             const isTaken = value === undefined ? isEmptyTaken : input.accepts(value);
             if (!isTaken) {
                 // ask to choose a value a list offers, and to enter another
-                const isPicked = value === undefined && PICKED_KINDS.has(input.type.kind);
+                const isPicked = value === undefined && input.isPicked;
                 context.addIssue({
                     code: "custom",
                     path: [input.name],

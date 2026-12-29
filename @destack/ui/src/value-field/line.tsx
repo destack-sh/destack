@@ -19,8 +19,11 @@ const styles = style.create({
     },
 });
 
-/** Whether a field sits in a line, which marks its input by its label inside it. */
-export const ValueLineContext = createContext(false);
+/** How a field in a line marks its input inside: by its title, or by the title's first letter. */
+export type ValueLineMark = "title" | "letter";
+
+/** The mark of the fields of the line around, null outside a line. */
+export const ValueLineContext = createContext<ValueLineMark | null>(null);
 
 /** The properties of a line of values, the native element's attributes included. */
 export type ValueLineProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
@@ -29,7 +32,7 @@ export type ValueLineProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "clas
 /** Render values side by side in equal halves, such as a box's width and height. */
 export function ValueLine(properties: ValueLineProperties): JSX.Element {
     return (
-        <ValueLineContext value={true}>
+        <ValueLineContext value="title">
             {renderElement("div", "value-line", properties, styles.line)}
         </ValueLineContext>
     );

@@ -8,13 +8,13 @@ import { createSignal, For, type JSX, Show, useEnvironment, useLocale } from "@d
 import { Icon } from "../icon/index.ts";
 import { viewInteraction } from "@destack/view/scenario";
 import { RelativeTime } from "../relative-time/index.ts";
+import { Avatar, AvatarFallback } from "../avatar/index.ts";
 import {
     Activity,
     ActivityActor,
     ActivityBadge,
     ActivityBody,
     ActivityChange,
-    ActivityChangeIcon,
     ActivityItem,
     ActivityLine,
     ActivityMore,
@@ -225,7 +225,11 @@ function SessionLines(properties: {
                 {(line) => (
                     <ActivityItem condensed>
                         <ActivityBadge>
-                            <ActivityChangeIcon object={task} line={line} properties={{}} />
+                            <Avatar size="xs">
+                                <AvatarFallback>
+                                    {Avatar.initials(properties.by, "xs")}
+                                </AvatarFallback>
+                            </Avatar>
                         </ActivityBadge>
                         <ActivityBody>
                             <ActivityLine>

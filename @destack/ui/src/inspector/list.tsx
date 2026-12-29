@@ -57,6 +57,10 @@ const styles = style.create({
         // take no room without a filter
         display: { default: null, ":empty": "none" },
     },
+    tags: {
+        // leave the heading out while every tag is
+        display: { default: "none", ":has(button)": "flex" },
+    },
 });
 
 /** The field of who created an object. */
@@ -392,7 +396,7 @@ export function InspectorListTags(properties: {
 
     return (
         <Show when={properties.tags.length > 0}>
-            <ObjectProperties>
+            <ObjectProperties xstyle={styles.tags}>
                 <ObjectPropertiesTitle>
                     <ObjectFieldLabel object={state.object} name={tagging.plural} />
                 </ObjectPropertiesTitle>

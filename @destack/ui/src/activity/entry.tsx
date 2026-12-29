@@ -58,7 +58,6 @@ import {
     ActivityBadge,
     ActivityBody,
     ActivityChange,
-    ActivityChangeIcon,
     ActivityCard,
     ActivityChanges,
     ActivityItem,
@@ -218,7 +217,7 @@ export function ActivityThread(properties: {
             {(resolved) => (
                 <ActivityItem>
                     <ActivityBadge>
-                        <Icon icon="circle-check" />
+                        <ObjectAvatar reference={resolved().resolvedBy} size="xs" />
                     </ActivityBadge>
                     <ActivityBody>
                         <ActivityLine>
@@ -295,7 +294,7 @@ export function ActivityThreadCard(properties: {
     return (
         <ActivityItem>
             <ActivityBadge>
-                <ObjectAvatar reference={properties.first.author} size="sm" />
+                <ObjectAvatar reference={properties.first.author} size="xs" />
             </ActivityBadge>
             <ActivityBody>
                 <ActivityCard
@@ -478,13 +477,9 @@ export function ActivitySession(properties: {
 
     return (
         <ActivityItem condensed>
-            {/* First change's icon */}
+            {/* Caller */}
             <ActivityBadge>
-                <ActivityChangeIcon
-                    object={properties.object}
-                    line={lines()[0]}
-                    properties={properties.properties}
-                />
+                <ObjectAvatar reference={properties.session.caller} size="xs" />
             </ActivityBadge>
 
             {/* Caller, a lone change or that it edited the object, and time */}

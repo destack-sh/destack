@@ -19,6 +19,7 @@ import {
     ObjectChipTitle,
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
+import { ObjectAvatar } from "../avatar/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import {
     Activity,
@@ -26,7 +27,6 @@ import {
     ActivityBadge,
     ActivityBody,
     ActivityChange,
-    ActivityChangeIcon,
     ActivityChanges,
     ActivityItem,
     ActivityLine,
@@ -183,11 +183,7 @@ function RevisionItem(properties: {
     return (
         <ActivityItem condensed>
             <ActivityBadge>
-                <ActivityChangeIcon
-                    object={properties.object}
-                    line={line()}
-                    properties={fields()}
-                />
+                <ObjectAvatar reference={properties.rows[0].caller} size="xs" />
             </ActivityBadge>
             <ActivityBody>
                 {/* Caller, change and time */}

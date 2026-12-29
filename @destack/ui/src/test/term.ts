@@ -99,7 +99,7 @@ export const term = defineObject(
         ],
     },
     (method) => ({
-        define: method.create({ title: t.context("action")`Make a term` }),
+        define: method.create({ title: t.context("action")`New term` }),
         update: method.update(),
         remove: method.delete({ title: t.context("action")`Delete term` }),
     }),

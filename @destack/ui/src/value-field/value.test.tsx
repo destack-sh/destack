@@ -70,8 +70,8 @@ test("draw each value kind", () => {
         "Done",
         "SLAuptime",
         "count: 1",
-        "x: 0, y: 2.5",
-        "Box · geo: ellipse, size: (x: 4, y: 3)",
+        "X: 0, Y: 2.5",
+        "Box · Geo: ellipse, Size: (X: 4, Y: 3)",
         "Group",
     ]);
 });

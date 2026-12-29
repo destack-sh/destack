@@ -1,8 +1,10 @@
-import { type Message, type NumberFormat, t } from "@destack/locale";
+import { argument, type Message, type NumberFormat, t } from "@destack/locale";
 import {
+    customizable,
     type Action,
-    type ActionInput,
+    ActionInput,
     type ActionInputs,
+    type ActionType,
     addProperty,
     type Choice,
     type Field,
@@ -14,9 +16,10 @@ import {
     property,
     PropertyField,
     type ValuesOf,
-    type ValueType,
+    ValueType,
 } from "@destack/object";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { HUES, SwatchName } from "@destack/style";
@@ -34,23 +37,26 @@ import {
     type JSX,
     LayoutCatalog,
     createSignal,
+    type Signal,
     place,
     onCleanup,
+    Match,
+    Switch,
     until,
     untrack,
     Show,
     useActionContext,
-    useActions,
     useAction,
+    useActions,
     useEnvironment,
     useContext,
     useLocale,
+    useObjectAppearance,
     useSetting,
 } from "@destack/view";
 import { sections } from "@destack/view/setting";
-import { ActionSelect } from "../action/index.ts";
-import { Autocomplete } from "../autocomplete/index.ts";
-import { Button } from "../button/index.ts";
+import { ActionButton, ActionSelect } from "../action/index.ts";
+import { Button, type ButtonProperties } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
     DropdownMenu,
@@ -68,8 +74,13 @@ import {
 import { Input } from "../input/index.ts";
 import { Editable, EditableInput } from "../editable/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ObjectPath } from "@destack/view/declare";
+import { linkRowMarker } from "../link-list/marker.stylex.ts";
+import { ObjectNavigationContext } from "../object-chip/index.ts";
+import { LineText } from "../line-text/index.ts";
+import { PanelAdd, panelAdd, PanelAddEnd, PanelSectionList } from "../panel/index.ts";
+import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { sheet } from "../field/sheet.stylex.ts";
-import { MenuActionInput } from "../action/index.ts";
 import { MenuChoiceCreate } from "../menu/index.ts";
 import {
     Collapsible,
@@ -77,6 +88,7 @@ import {
     CollapsibleIndicator,
     CollapsibleTrigger,
 } from "../collapsible/index.ts";
+import type { OpenReason } from "../layer/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     ChoiceInput,
@@ -87,7 +99,6 @@ import {
     ValueField,
     ValueInput,
     ValueLine,
-    ValueLineContext,
 } from "../value-field/index.ts";
 
 /** The kinds of values set in place, as a pill does not set them. */
@@ -157,27 +168,26 @@ const styles = style.create({
     group: {
         display: "flex",
         flexDirection: "column",
-        gap: space[2],
+        gap: space[1],
     },
     // set an action beside the title at the end, such as adding one
     heading: {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        // stay a line tall, an action in it standing over both edges
-        height: "1lh",
+        minHeight: size.row,
     },
     title: {
         margin: 0,
-        color: color.mutedForeground,
-        fontWeight: weight.medium,
+        color: color.foreground,
+        fontWeight: weight.semibold,
     },
     // set the labels and values in the columns of a property sheet, as one grid every line shares
     values: {
         display: "grid",
         gridTemplateColumns: sheet.columns,
         alignItems: "center",
-        columnGap: space[3],
+        columnGap: space[4],
         rowGap: 0,
     },
     // give each property a control's height, as a menu's rows have
@@ -186,7 +196,7 @@ const styles = style.create({
         gridColumn: "1 / -1",
         gridTemplateColumns: "subgrid",
         alignItems: "center",
-        minHeight: size[2],
+        minHeight: size.row,
     },
     // set the label on the first line of a taller value
     label: {
@@ -195,7 +205,7 @@ const styles = style.create({
         justifyItems: "start",
         alignSelf: "start",
         minWidth: 0,
-        minHeight: size[2],
+        minHeight: size.row,
         color: color.mutedForeground,
     },
     // set a format's sample at the end of its item, quieter than its title
@@ -229,23 +239,19 @@ const styles = style.create({
             ":is([aria-expanded=true])": color.muted,
         },
     },
-    // set a structure as a section across the row, with a line between it and a row above
+    // set a structure as a section across the row
     section: {
         gridColumn: "1 / -1",
         marginBlockStart: { default: space[2], ":first-child": 0 },
-        paddingBlockStart: { default: space[2], ":first-child": 0 },
-        borderBlockStartWidth: { default: stroke.border, ":first-child": 0 },
-        borderBlockStartStyle: "solid",
-        borderBlockStartColor: color.border,
     },
     // set the section's title at its start and its caret at its end, a control's height
     header: {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        minHeight: size[2],
-        color: color.mutedForeground,
-        fontWeight: weight.medium,
+        minHeight: size.row,
+        color: color.foreground,
+        fontWeight: weight.semibold,
     },
     // set the section's members under its header
     members: {
@@ -273,6 +279,55 @@ const styles = style.create({
                 color.mutedForeground,
         },
     },
+    // stack a list's items in the value column
+    items: {
+        display: "flex",
+        flexDirection: "column",
+        minWidth: 0,
+    },
+    // set a line before the buttons at its end
+    item: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: space[2],
+        minWidth: 0,
+        minHeight: size.row,
+    },
+    // show the buttons of the line that is pointed at
+    //  on a touch screen always, except an object's, which its menu has
+    actions: {
+        display: {
+            default: "flex",
+            [style.when.ancestor(":is([data-object])", linkRowMarker)]: "none",
+            [media.hover]: "flex",
+        },
+        flexShrink: 0,
+        color: color.mutedForeground,
+        opacity: {
+            default: 1,
+            [media.hover]: {
+                default: 0,
+                ":focus-within": 1,
+                [style.when.ancestor(":hover", linkRowMarker)]: 1,
+            },
+        },
+    },
+    text: {
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    // shorten a long line before the button at its end
+    fit: {
+        flexShrink: 1,
+        overflow: "hidden",
+    },
+    quiet: {
+        color: color.mutedForeground,
+        fontWeight: weight.regular,
+    },
     // give an inline input the value column, with room above and below
     input: {
         minWidth: 0,
@@ -288,6 +343,10 @@ const styles = style.create({
         gridColumn: "1 / -1",
         display: "grid",
     },
+    // leave the box to the properties inside
+    adder: {
+        display: "contents",
+    },
     // set a line's values in halves across the row, as design tools pair X and Y
     line: {
         gridColumn: "1 / -1",
@@ -301,16 +360,8 @@ const styles = style.create({
 /** The identifier of the title of the nearest group of properties, which labels the group. */
 const TitleContext = createContext<string | undefined>(undefined);
 
-/** The property a group last added, whose name opens to rename it. */
-interface Added {
-    /** The property's key, none before one is added. */
-    readonly key: () => string | undefined;
-    /** Take the key of the property just added. */
-    readonly set: (key: string) => void;
-}
-
-/** The property its group last added. */
-const AddedContext = createContext<Added | undefined>(undefined);
+/** The key of the property last added, whose name opens to rename it, none at first. */
+const NamingContext = createContext<Signal<string | undefined> | undefined>(undefined);
 
 /** The properties of a part of an object's properties, its native element's attributes included. */
 export type ObjectPropertiesElementProperties<Element extends HTMLElement = HTMLElement> = Omit<
@@ -321,24 +372,13 @@ export type ObjectPropertiesElementProperties<Element extends HTMLElement = HTML
 
 /** Render a group of an object's properties, labelled by its title. */
 export function ObjectProperties(properties: ObjectPropertiesElementProperties): JSX.Element {
-    // follow the property it adds
     const id = createUniqueId();
-    const [key, set] = createSignal<string | undefined>(undefined);
-    const added: Added = { key, set: (next) => set(next) };
 
     return (
         <TitleContext value={id}>
-            <AddedContext value={added}>
-                {renderElement(
-                    "section",
-                    "object-properties",
-                    properties,
-                    [text.sm, styles.group],
-                    {
-                        "aria-labelledby": id,
-                    },
-                )}
-            </AddedContext>
+            {renderElement("section", "object-properties", properties, [text.sm, styles.group], {
+                "aria-labelledby": id,
+            })}
         </TitleContext>
     );
 }
@@ -356,7 +396,7 @@ export function ObjectPropertiesHeader(
 export function ObjectPropertiesTitle(
     properties: ObjectPropertiesElementProperties<HTMLHeadingElement>,
 ): JSX.Element {
-    return renderElement("h3", "object-properties-title", properties, [text.xs, styles.title], {
+    return renderElement("h3", "object-properties-title", properties, [text.sm, styles.title], {
         id: useContext(TitleContext),
     });
 }
@@ -400,6 +440,18 @@ function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element 
             ? ObjectProperty.input(properties.object, properties.name)
             : undefined;
     const inputs = useSchemaInputs();
+    const item = () => {
+        const type = input()?.type;
+
+        return type !== undefined && inputs.placement(type) === "rows"
+            ? ActionInput.item(type)
+            : undefined;
+    };
+    const phrase = () => {
+        const given = input();
+
+        return given !== undefined && ValueType.isPhrase(given.type) ? given : undefined;
+    };
     const isVariant = () => input()?.type.kind === "variant";
     const isBlock = () => {
         const given = input();
@@ -408,37 +460,317 @@ function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element 
     };
 
     return (
-        <Show
-            when={isBlock() && input()}
+        <Switch
             fallback={
-                <Show
-                    when={isVariant() && input()}
-                    fallback={
-                        <PropertyRow label={label()}>
-                            <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
-                                {(inline) => (
-                                    <ObjectPropertyInput {...properties} input={inline()} />
-                                )}
-                            </Show>
-                        </PropertyRow>
-                    }
-                >
-                    {/* A variant, whose kind sits beside its label */}
-                    {(variant) => (
-                        <div data-slot="object-property" {...style.attrs(styles.variant)}>
-                            <ObjectPropertyInput {...properties} input={variant()} />
-                        </div>
-                    )}
-                </Show>
+                <PropertyRow label={label()}>
+                    <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
+                        {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
+                    </Show>
+                </PropertyRow>
             }
         >
+            {/* A list, one line for each item */}
+            <Match when={item()}>
+                {(type) => <ObjectPropertyList {...properties} label={label()} item={type()} />}
+            </Match>
+
+            {/* A value read as words, which opens its input */}
+            <Match when={phrase()}>
+                {(given) => (
+                    <PropertyRow label={label()}>
+                        <ObjectPropertyPhrase {...properties} input={given()} />
+                    </PropertyRow>
+                )}
+            </Match>
+
             {/* A structure, under its label */}
-            {(block) => (
-                <ObjectPropertySection {...properties} label={label()}>
-                    <ObjectPropertyInput {...properties} input={block()} />
-                </ObjectPropertySection>
-            )}
-        </Show>
+            <Match when={isBlock() && input()}>
+                {(block) => (
+                    <ObjectPropertySection {...properties} label={label()}>
+                        <ObjectPropertyInput {...properties} input={block()} />
+                    </ObjectPropertySection>
+                )}
+            </Match>
+
+            {/* A variant, whose kind sits beside its label */}
+            <Match when={isVariant() && input()}>
+                {(variant) => (
+                    <div data-slot="object-property" {...style.attrs(styles.variant)}>
+                        <ObjectPropertyInput {...properties} input={variant()} />
+                    </div>
+                )}
+            </Match>
+        </Switch>
+    );
+}
+
+/** Render a list as one line for each item, and the button adding one among the panel's. */
+function ObjectPropertyList(
+    properties: ObjectPropertyProperties & {
+        /** The label. */
+        readonly label: JSX.Element;
+        /** The type of each item. */
+        readonly item: ActionType;
+    },
+): JSX.Element {
+    // read the items the objects share, none where they differ
+    const locale = useLocale();
+    const items = (): readonly JsonValue[] | undefined => {
+        const values = properties.rows.map((row) => properties.object.value(row, properties.name));
+
+        return Shared.isAlike(values)
+            ? schema.array(schema.json()).parse(values[0] ?? [])
+            : undefined;
+    };
+
+    // show the row of an empty list only where a card does
+    const isEmpty = () => items()?.length === 0;
+    const isShown = () => properties.object.card.includes(properties.name);
+
+    // write the list from its row, and from the button that adds to it
+    const [row, setRow] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true });
+    const [adder, setAdder] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const setter = useSetter(properties, row);
+    const creator = useSetter(properties, adder);
+    const write = (next: readonly JsonValue[]) => setter.write([...next]);
+    const setterOf = () => properties.object.setter(properties.name);
+
+    // write an item on one line
+    const lineOf = (value: JsonValue): string => {
+        const { item } = properties;
+        const structure = ActionInput.structure(item) ?? item;
+
+        return structure.kind === "struct" || structure.kind === "variant"
+            ? ValueType.line(structure, schema.jsonObject().parse(value), locale())
+            : ValueType.plain(structure, value, locale());
+    };
+
+    return (
+        <>
+            {/* Items */}
+            <Show when={!isEmpty() || isShown()}>
+                <PropertyRow label={properties.label}>
+                    <Show
+                        when={items()}
+                        fallback={
+                            <span {...style.attrs(styles.shown)}>
+                                {locale().render(t.context("option")`Mixed`)}
+                            </span>
+                        }
+                    >
+                        {(shown) => (
+                            <div ref={setRow} {...style.attrs(styles.items)}>
+                                <For each={shown()} keyed={false}>
+                                    {(value, index) => (
+                                        <ObjectPropertyItem>
+                                            <ObjectPropertyPopover
+                                                type={properties.item}
+                                                value={value()}
+                                                title={setterOf().title}
+                                                onValueChange={(next) =>
+                                                    write(shown().with(index, next))
+                                                }
+                                                xstyle={[styles.value, styles.fit]}
+                                            >
+                                                <span {...style.attrs(styles.text)}>
+                                                    <LineText text={lineOf(value())} />
+                                                </span>
+                                            </ObjectPropertyPopover>
+                                            <ObjectPropertyItemActions>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    isIconOnly
+                                                    aria-label={locale().render(
+                                                        t.context("action")`Remove`,
+                                                    )}
+                                                    onClick={() =>
+                                                        void write(shown().toSpliced(index, 1))
+                                                    }
+                                                >
+                                                    <Icon icon="x" />
+                                                </Button>
+                                            </ObjectPropertyItemActions>
+                                        </ObjectPropertyItem>
+                                    )}
+                                </For>
+
+                                {/* First item, for a list a card shows */}
+                                <Show when={isEmpty()}>
+                                    <ObjectPropertyPopover
+                                        type={properties.item}
+                                        value={undefined}
+                                        title={setterOf().title}
+                                        onValueChange={(next) => write([next])}
+                                        aria-label={locale().render(setterOf().title)}
+                                        xstyle={[styles.value, styles.quiet]}
+                                    >
+                                        {locale().render(t.context("action")`Set`)}
+                                    </ObjectPropertyPopover>
+                                </Show>
+                            </div>
+                        )}
+                    </Show>
+                </PropertyRow>
+            </Show>
+
+            {/* One more */}
+            <Show when={isEmpty() && isShown() ? undefined : items()}>
+                {(shown) => (
+                    <PanelAdd>
+                        <span ref={setAdder} {...style.attrs(styles.adder)}>
+                            <ObjectPropertyPopover
+                                type={properties.item}
+                                value={undefined}
+                                title={setterOf().title}
+                                onValueChange={(next) => creator.write([...shown(), next])}
+                                xstyle={panelAdd.item}
+                            >
+                                <Show when={setterOf().icon}>
+                                    {(name) => <Icon icon={name()} />}
+                                </Show>
+                                {properties.label}
+                            </ObjectPropertyPopover>
+                        </span>
+                    </PanelAdd>
+                )}
+            </Show>
+        </>
+    );
+}
+
+/** Render a value as the words it reads as, which open its input. */
+function ObjectPropertyPhrase(
+    properties: ObjectPropertyProperties & {
+        /** The input that sets it. */
+        readonly input: ActionInput;
+    },
+): JSX.Element {
+    // read the value the objects share, and write it through its action
+    const locale = useLocale();
+    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const setter = useSetter(properties, element);
+    const values = () =>
+        properties.rows.map((row) => properties.object.value(row, properties.name));
+    const shared = () => (Shared.isAlike(values()) ? values()[0] : undefined);
+    const words = () => {
+        const value = shared();
+
+        // name the difference, the value, or what a person does without one
+        return !Shared.isAlike(values())
+            ? locale().render(t.context("option")`Mixed`)
+            : value === undefined || value === null
+              ? locale().render(t.context("action")`Set`)
+              : ValueType.plain(properties.input.type, value, locale());
+    };
+
+    return (
+        <span ref={setElement} {...style.attrs(styles.member)}>
+            <ObjectPropertyPopover
+                type={properties.input.type}
+                value={shared()}
+                title={properties.object.setter(properties.name).title}
+                onValueChange={(next) => setter.write(next)}
+                aria-label={
+                    JsonValue.isEmpty(shared())
+                        ? locale().render(properties.object.setter(properties.name).title)
+                        : undefined
+                }
+                xstyle={[styles.value, JsonValue.isEmpty(shared()) && styles.quiet]}
+            >
+                <LineText text={words()} />
+            </ObjectPropertyPopover>
+        </span>
+    );
+}
+
+/** Render a button that opens the input of a value, set once it closes and dropped on Escape. */
+function ObjectPropertyPopover(properties: {
+    /** The type of the value. */
+    readonly type: ActionType;
+    /** The value, absent for a new one. */
+    readonly value: JsonValue | undefined;
+    /** What the input sets. */
+    readonly title: Message;
+    /** Handle the value the person leaves the input with. */
+    readonly onValueChange: (value: JsonValue) => Promise<void>;
+    /** What the button does, where what it shows does not say it. */
+    readonly "aria-label"?: string | undefined;
+    /** The styles of the button. */
+    readonly xstyle: ButtonProperties["xstyle"];
+    /** What the button shows. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // follow what the person types until the input closes
+    const locale = useLocale();
+    const [isOpen, setOpen] = createSignal(false);
+    const [draft, setDraft] = createSignal<JsonValue | undefined>(undefined);
+    const change = (next: boolean, reason?: OpenReason): void => {
+        // write what differs once it closes, unless Escape drops it
+        const typed = untrack(draft);
+        if (
+            !next &&
+            reason !== "escape-key" &&
+            typed !== undefined &&
+            typed !== null &&
+            !JsonValue.equals(
+                typed,
+                untrack(() => properties.value),
+            )
+        ) {
+            properties.onValueChange(typed).catch(reportError);
+        }
+
+        // forget it and open or close
+        setDraft(undefined);
+        setOpen(next);
+    };
+    const title = () => locale().render(properties.title);
+
+    // close on Enter, unless a control or a composed character takes it
+    const closeOnEnter = (event: KeyboardEvent): void => {
+        const isButton = event.target instanceof Element && event.target.closest("button") !== null;
+        if (event.key === "Enter" && !event.defaultPrevented && !event.isComposing && !isButton) {
+            event.preventDefault();
+            change(false);
+        }
+    };
+
+    return (
+        <Popover open={isOpen()} onOpenChange={(next, { reason }) => change(next, reason)}>
+            <PopoverTrigger
+                render={(attributes) => (
+                    <Button
+                        {...attributes}
+                        aria-label={properties["aria-label"]}
+                        variant="ghost"
+                        size="sm"
+                        xstyle={properties.xstyle}
+                    />
+                )}
+            >
+                {properties.children}
+            </PopoverTrigger>
+            <PopoverContent align="start" aria-label={title()}>
+                <div onKeyDown={closeOnEnter}>
+                    <ValueInput
+                        type={properties.type}
+                        value={draft() ?? properties.value}
+                        mixed={false}
+                        placeholder={undefined}
+                        disabled={undefined}
+                        onValueChange={(next) => {
+                            setDraft(() => next);
+                        }}
+                        aria-label={title()}
+                    />
+                </div>
+            </PopoverContent>
+        </Popover>
     );
 }
 
@@ -450,9 +782,11 @@ ObjectProperty.lines = (object: ObjectType, names: readonly string[]): string[][
 ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefined => {
     const input = object.setterInput(name);
 
-    // set a boolean in place too where its values have their own titles, as locked and unlocked
+    // set a preset in place, and a boolean whose values have titles, as locked and unlocked
     return input !== undefined &&
-        (INLINE_KINDS.has(input.type.kind) || ChoiceInput.isBoolean(input.type))
+        (INLINE_KINDS.has(input.type.kind) ||
+            ChoiceInput.isBoolean(input.type) ||
+            object.presets.has(name))
         ? input
         : undefined;
 };
@@ -502,6 +836,8 @@ function ObjectPropertyInput(
     properties: ObjectPropertyProperties & {
         /** The input that sets it. */
         readonly input: ActionInput;
+        /** Whether it offers no empty value, as a field with a default does not. */
+        readonly isRequired?: boolean;
         /** The StyleX styles around the input, a row's room by default. */
         readonly xstyle?: style.Styles;
     },
@@ -516,7 +852,7 @@ function ObjectPropertyInput(
     // read the shared value
     const shared = createMemo(() =>
         Shared.of(
-            properties.rows.map((row) => row[properties.name] ?? undefined),
+            properties.rows.map((row) => properties.object.value(row, properties.name)),
             properties.input.type,
         ),
     );
@@ -575,6 +911,10 @@ function ObjectPropertyInput(
         return setter.write(written);
     };
 
+    // show the values no choice of a preset matches as custom
+    const isPreset = () => properties.object.presets.has(properties.name);
+    const custom = () => (isPreset() ? locale().render(t.context("option")`Custom`) : undefined);
+
     // head a variant by its label, beside its kind
     const isVariant = () => properties.input.type.kind === "variant";
 
@@ -589,8 +929,9 @@ function ObjectPropertyInput(
                 layout={isVariant() ? "fieldset" : "control"}
                 aria-label={properties.input.title(locale())}
                 icon={properties.input.icon}
+                required={isPreset() || properties.isRequired === true}
             >
-                {(input) => <ValueInput {...input} type={type()} />}
+                {(input) => <ValueInput {...input} type={type()} placeholder={custom()} />}
             </ValueField>
         </span>
     );
@@ -649,11 +990,14 @@ function useSetter(
 /** Render the input of a property without a label, where its place says what it is. */
 export function ObjectPropertyControl(properties: ObjectPropertyProperties): JSX.Element {
     return (
-        <Show when={ObjectProperty.input(properties.object, properties.name)}>
+        <Show when={properties.object.setterInput(properties.name)}>
             {(input) => (
-                <ValueLineContext value={true}>
-                    <ObjectPropertyInput {...properties} input={input()} xstyle={styles.member} />
-                </ValueLineContext>
+                <ObjectPropertyInput
+                    {...properties}
+                    input={input()}
+                    isRequired={input().presence !== "optional"}
+                    xstyle={styles.member}
+                />
             )}
         </Show>
     );
@@ -836,10 +1180,23 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
             ),
         );
     const shown = () => {
-        const values = properties.rows.map((row) => row[properties.name] ?? undefined);
+        const values = properties.rows.map((row) => properties.object.value(row, properties.name));
 
         return Shared.isAlike(values) ? properties.rows[0] : undefined;
     };
+
+    // read the one object it refers to
+    const reference = createMemo(
+        () => {
+            const input = properties.object.setterInput(properties.name);
+            const row = shown();
+
+            return row !== undefined && input?.type.kind === "object"
+                ? ObjectReference.safeParse(properties.object.value(row, properties.name)).data
+                : undefined;
+        },
+        { equals: (one, other) => ObjectReference.isSame(one, other) },
+    );
 
     return (
         <Show
@@ -859,12 +1216,49 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
                 </span>
             }
         >
-            <ObjectPropertySelect action={properties.object.setter(properties.name)} />
+            <ObjectPropertyItem>
+                <ObjectPropertySelect action={properties.object.setter(properties.name)} />
+                <Show when={reference()}>
+                    {(found) => <ObjectPropertyLink reference={found()} />}
+                </Show>
+            </ObjectPropertyItem>
         </Show>
     );
 }
 
-/** Render the pill that sets a property, its value's icon in line with the values around. */
+/** Render the button that opens the object a property refers to. */
+function ObjectPropertyLink(properties: { readonly reference: ObjectReference }): JSX.Element {
+    // read how the object is called, and its page through the frame
+    const locale = useLocale();
+    const appearance = useObjectAppearance(() => properties.reference);
+    const navigation = useContext(ObjectNavigationContext);
+    const link = () => navigation?.link(properties.reference);
+
+    return (
+        <Show when={link()}>
+            {(found) => (
+                <ObjectPropertyItemActions>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        isIconOnly
+                        aria-label={locale().render(
+                            t.context("action")`Open ${argument("title")}`,
+                            {
+                                title: appearance()?.title ?? "",
+                            },
+                        )}
+                        render={(attributes) => <a {...mergeProperties(attributes, found())} />}
+                    >
+                        <Icon icon="arrow-up-right" />
+                    </Button>
+                </ObjectPropertyItemActions>
+            )}
+        </Show>
+    );
+}
+
+/** Render the pill that sets a property, with an icon where the value has one of its own. */
 function ObjectPropertySelect(properties: {
     /** The action setting the property. */
     readonly action: Action;
@@ -876,7 +1270,6 @@ function ObjectPropertySelect(properties: {
             size="sm"
             action={properties.action}
             placeholder={locale().render(t.context("action")`Set`)}
-            icon={properties.action.icon}
             xstyle={styles.value}
         />
     );
@@ -1018,11 +1411,11 @@ function ObjectCustomProperty(properties: {
     };
 
     // open the name for renaming once, as the property just added is this one
-    const added = useContext(AddedContext);
+    const naming = useContext(NamingContext);
     const [isRenamed, setRenamed] = createSignal(false, { ownedWrite: true });
     let isOpened = false;
     createEffect(
-        () => added?.key() === properties.key,
+        () => naming?.[0]() === properties.key,
         (isAdded) => {
             if (isAdded && !isOpened) {
                 isOpened = true;
@@ -1204,64 +1597,81 @@ function ObjectPropertyFormat(properties: {
     );
 }
 
-/** The properties of the button adding a property. */
-export interface ObjectPropertyAddProperties {
-    /** The type the property goes on. */
-    readonly object: ObjectType;
-}
+/** Render sections of some objects, with one list of what a person can add to them. */
+export function ObjectSectionList(properties: {
+    /** The objects' type, none while it loads. */
+    readonly object: ObjectType | undefined;
+    /** What the sections show, whose change places each anew. */
+    readonly of: string;
+    /** The sections. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // follow the properties of a type people add some to
+    const catalog = createMemo(() => {
+        const type = properties.object;
 
-/** Render the menu adding a property to a type in the space, by the type people pick. */
-export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.Element {
-    // add the property where the menu stands, named after its type until renamed
-    const catalog = new LayoutCatalog(properties.object);
+        return type?.has(customizable) === true ? new LayoutCatalog(type) : undefined;
+    });
+
+    // add it where the action starts, named after its type until renamed
+    const naming = createSignal<string | undefined>(undefined);
     const locale = useLocale();
-    const added = useContext(AddedContext);
-    const adder = useAction(() => ({
-        action: property.action("create"),
-        isFollowed: false,
-    }));
-    const adding = handle(addProperty, {
+    const handler = handle(addProperty, {
+        isEnabled: () => catalog() !== undefined,
         run: async ({ values }) => {
             // read the names taken, so the new one stands apart
-            const taken = Object.values(catalog.properties()).map((field) =>
+            const own = present(untrack(catalog), "the properties of the type");
+            const taken = Object.values(own.properties()).map((field) =>
                 locale().render(present(field.label, "a property's name")),
             );
 
             // name it after its type, then add it
             const name = Property.name(values.type, taken, locale());
-            const key = await catalog.addProperty(name, PropertyField.of(values.type)).predicted;
+            const key = await own.addProperty(name, PropertyField.of(values.type)).predicted;
 
             // open its name to rename it
-            added?.set(key);
+            naming[1](key);
         },
     });
 
     return (
-        <Show when={adder.isPermitted()}>
-            <Autocomplete filter={null}>
-                <DropdownMenu>
-                    {/* Button that opens the types */}
-                    <DropdownMenuTrigger
-                        render={(attributes) => (
-                            <Button
-                                {...mergeProperties(attributes, {
-                                    variant: "quiet" as const,
-                                    "data-action": addProperty.name,
-                                    ref: adding,
-                                })}
-                            />
-                        )}
-                    >
-                        <Icon icon="list-plus" />
-                        {locale().render(addProperty.title)}
-                    </DropdownMenuTrigger>
+        <NamingContext value={naming}>
+            <div ref={handler} {...style.attrs(styles.adder)}>
+                <PanelSectionList of={properties.of}>
+                    {properties.children}
 
-                    {/* Types to pick from */}
-                    <DropdownMenuContent align="start">
-                        <MenuActionInput action={addProperty} />
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </Autocomplete>
+                    {/* New property, last in the list of what to add */}
+                    <Show when={properties.object?.has(customizable)}>
+                        <PanelAddEnd>
+                            <NewPropertyButton />
+                        </PanelAddEnd>
+                    </Show>
+                </PanelSectionList>
+            </div>
+        </NamingContext>
+    );
+}
+
+/** Render the button that adds a property to every object of the type. */
+function NewPropertyButton(): JSX.Element {
+    // follow whether the person may add one
+    const locale = useLocale();
+    const adder = useAction(() => ({
+        action: property.action("create"),
+        isFollowed: false,
+    }));
+
+    return (
+        <Show when={adder.isPermitted() === true}>
+            <ActionButton
+                action={addProperty}
+                icon="plus"
+                variant="ghost"
+                size="sm"
+                xstyle={panelAdd.item}
+            >
+                {locale().render(t.context("action")`New property`)}
+            </ActionButton>
         </Show>
     );
 }
@@ -1364,18 +1774,81 @@ function PropertyRow(properties: {
     readonly children: JSX.Element;
 }): JSX.Element {
     return (
+        <ObjectPropertyRow reference={properties.reference}>
+            <ObjectPropertyLabel>{properties.label}</ObjectPropertyLabel>
+            {properties.children}
+        </ObjectPropertyRow>
+    );
+}
+
+/** Render a line of a group of properties: its label, then its value. */
+export function ObjectPropertyRow(properties: {
+    /** Take the row's element. */
+    readonly reference?: ((element: HTMLElement) => void) | undefined;
+    /** The label, then the value. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const reference = untrack(() => properties.reference);
+
+    return (
         <div
-            ref={properties.reference}
+            ref={(element) => reference?.(element)}
             data-slot="object-property"
             {...style.attrs(styles.property)}
         >
-            {/* Label */}
-            <span {...style.attrs(styles.label)}>{properties.label}</span>
-
-            {/* Value */}
             {properties.children}
         </div>
     );
+}
+
+/** Render a line of a property's value, with its buttons at the end. */
+export function ObjectPropertyItem(properties: {
+    /** The object the line shows, none for a plain value. */
+    readonly reference?: ObjectReference | undefined;
+    /** The value, then its buttons. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // place the line at its object, for its menu
+    const reference = () => properties.reference;
+    const path = () => {
+        const shown = reference();
+
+        return shown === undefined ? undefined : ObjectPath.of(shown);
+    };
+    const isObject = untrack(reference) !== undefined;
+    const placed = place(() => Place.current(present(reference(), "the object of the line")));
+
+    return (
+        <div
+            ref={isObject ? placed : undefined}
+            {...{ [ObjectPath.attribute]: path() }}
+            data-slot="object-property-item"
+            {...style.attrs(styles.item, linkRowMarker)}
+        >
+            {properties.children}
+        </div>
+    );
+}
+
+/** Render the buttons at the end of a line, shown while a person points at it. */
+export function ObjectPropertyItemActions(properties: {
+    /** The buttons. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    return (
+        <div
+            data-slot="object-property-item-actions"
+            data-edge="end"
+            {...style.attrs(styles.actions)}
+        >
+            {properties.children}
+        </div>
+    );
+}
+
+/** Render the label of a line of a group of properties. */
+export function ObjectPropertyLabel(properties: { readonly children: JSX.Element }): JSX.Element {
+    return <span {...style.attrs(styles.label)}>{properties.children}</span>;
 }
 
 /** Render a field's label, such as "Status". */

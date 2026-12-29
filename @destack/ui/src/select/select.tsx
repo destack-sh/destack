@@ -2,6 +2,7 @@ import { autofocus } from "@destack/view/primitives/focus";
 import { createMutationObserver } from "@destack/view/primitives/mutation-observer";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
+import { surface } from "@destack/theme/surface";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
@@ -69,6 +70,8 @@ const styles = style.create({
         height: size[1],
         paddingBlock: 0,
         paddingInline: space.controlSm,
+        borderColor: { default: "transparent", ":focus-visible": color.ring },
+        boxShadow: "none",
     },
     // drop the frame until a pointer rests on it, as a toolbar's buttons do
     ghost: {
@@ -289,7 +292,7 @@ export const Select = defineComponent({
                         [
                             inputStyle({ invalid: isInvalid() }),
                             styles.select,
-                            properties.size === "sm" && styles.sm,
+                            properties.size === "sm" && [surface.track, styles.sm],
                             properties.variant === "ghost" && styles.ghost,
                             transition.hover,
                             properties.multiple === true && styles.multiple,
