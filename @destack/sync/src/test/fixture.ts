@@ -30,29 +30,33 @@ import type { Simulation } from "@destack/environment/simulation";
 /** When every test's clock starts: 1 October 2026, UTC. */
 export const START = Date.UTC(2026, 9, 1);
 
+/** Define the notes' table, another object each time. */
+export const defineNote = () =>
+    defineTable(
+        "note",
+        {
+            /** The note identity. */
+            id: text("id").primaryKey(),
+            /** The title. */
+            title: text("title").notNull(),
+            /** The folder the note lives in. */
+            scope: text("scope").notNull(),
+            /** An optional subtitle. */
+            subtitle: text("subtitle"),
+            /** An exact counter beyond the safe integer range. */
+            views: bigint("views").notNull(),
+            /** Structured labels. */
+            labels: json("labels", schema.array(schema.string())).notNull(),
+            /** The last edit time. */
+            editedAt: integer("edited_at").notNull(),
+            /** Attached bytes, logged and synced in base64 form. */
+            attachment: binary("attachment"),
+        },
+        { log: {} },
+    );
+
 /** Test notes. */
-export const note = defineTable(
-    "note",
-    {
-        /** The note identity. */
-        id: text("id").primaryKey(),
-        /** The title. */
-        title: text("title").notNull(),
-        /** The folder the note lives in. */
-        scope: text("scope").notNull(),
-        /** An optional subtitle. */
-        subtitle: text("subtitle"),
-        /** An exact counter beyond the safe integer range. */
-        views: bigint("views").notNull(),
-        /** Structured labels. */
-        labels: json("labels", schema.array(schema.string())).notNull(),
-        /** The last edit time. */
-        editedAt: integer("edited_at").notNull(),
-        /** Attached bytes, logged and synced in base64 form. */
-        attachment: binary("attachment"),
-    },
-    { log: {} },
-);
+export const note = defineNote();
 
 /** Assets with required binary content and a required secret outside the log. */
 export const asset = defineTable(

@@ -10,6 +10,7 @@ import { replicaTables } from "../replica/table.ts";
 import type { Stream } from "./stream.ts";
 import type { Page } from "../query/page.ts";
 import {
+    defineNote,
     first,
     nextValue,
     note,
@@ -377,6 +378,36 @@ test("feed tables declared while reading", async () => {
         snapshot: [],
         changes: [[task[TABLE].sqlName, "insert", "t"]],
     });
+});
+
+test("end a stream over a replaced table", async () => {
+    // follow the notes, and replace their table between two writes
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const signal = AbortSignal.timeout(5000);
+    const pages = feed.subscribe({ notes: { table: note, scopes: ["inbox"] } }, undefined, signal);
+    const opened = nth(await take(pages, (page) => page.complete), -1);
+    const other = defineNote();
+    const write = async (table: typeof note, id: string) =>
+        await database.transaction(
+            async (transaction) => await transaction.insert(table).values({ ...first, id }),
+        );
+    await write(note, "before");
+    feed.declare([other]);
+    await write(other, "after");
+
+    // read the stream to its end, then resume over the new table
+    const rest: Page[] = [];
+    for await (const page of pages) {
+        rest.push(page);
+    }
+    const last = nth([opened, ...rest], -1).position;
+    const query = { notes: { table: other, scopes: ["inbox"] } };
+    const resumed = await take(feed.subscribe(query, last, signal), (page) => page.complete);
+    const ids = [...rest, ...resumed].flatMap((page) => page.changes.map(({ row }) => row["id"]));
+
+    expect({ ids, tables: feed.tables }).toEqual({ ids: ["before", "after"], tables: [other] });
 });
 
 test("page large snapshots", async () => {

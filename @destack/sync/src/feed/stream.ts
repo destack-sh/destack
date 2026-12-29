@@ -333,14 +333,16 @@ export class Stream {
         signal: AbortSignal,
         drain: AbortSignal | undefined,
     ): AsyncGenerator<Page> {
-        // publish from the start until aborted, or drained between completed pages
+        // publish from the start until aborted, drained between completed pages, or over a replaced table
         const { log, epoch } = start;
         let position = start;
         let access = await this.#evaluation.access();
         let published = start.sequence;
         let hasWaited = false;
         const waking = drain === undefined ? [signal] : [signal, drain];
-        while (!waking.some((each) => each.aborted)) {
+        const isEnding = () =>
+            waking.some((each) => each.aborted) || !this.#feed.reads(this.#evaluation);
+        while (!isEnding()) {
             // move to the queries a subscriber asked for, alone, at the current position
             const requested = this.#requested;
             if (requested !== undefined) {
@@ -406,7 +408,7 @@ export class Stream {
                     sequence >= this.#feed.sequence &&
                     (until === undefined || until > this.#feed.clock.now());
                 if (
-                    !waking.some((each) => each.aborted) &&
+                    !isEnding() &&
                     isCaughtUp &&
                     this.#requested === undefined &&
                     this.#feed.beats.rounds === this.#lastBeat &&
@@ -414,7 +416,12 @@ export class Stream {
                 ) {
                     await this.#evaluation.wait(
                         sequence,
-                        [...waking, this.#feed.beats.signal, this.#moves.signal],
+                        [
+                            ...waking,
+                            this.#feed.beats.signal,
+                            this.#feed.replacing,
+                            this.#moves.signal,
+                        ],
                         this.#scopes,
                     );
                     hasWaited = true;

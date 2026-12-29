@@ -169,7 +169,7 @@ export class Feed implements RunCache {
     ): AsyncGenerator<Page>;
     /** Make every caught-up stream publish its position now, as each heartbeat does. */
     beat(): void;
-    /** Feed more logged tables, reading every table's changes anew while reading. */
+    /** Feed more logged tables, replacing those of the same names. */
     declare(tables: readonly Table[]): void;
     /** Read the watched changes after a sequence, absent once compacted. */
     async changes(

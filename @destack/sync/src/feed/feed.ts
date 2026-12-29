@@ -70,6 +70,8 @@ export class Feed implements RunCache {
     readonly database: DatabaseConnection;
     /** The logged tables subscribers may read, more as they are declared. */
     #tables: readonly Table[];
+    /** Aborts once other tables replace some of its tables. */
+    #replacing: AbortController;
     /** The subscriber limit. */
     readonly #limit: number;
     /** The requests streams follow, each with its handlers, by its key's name. */
@@ -180,6 +182,7 @@ export class Feed implements RunCache {
         this.database = database;
         this.upstream = options.upstream;
         this.#tables = Feed.#loggedTables(database, tables);
+        this.#replacing = new AbortController();
         this.#limit = options.subscribers ?? FEED_SUBSCRIBERS;
         this.capacity = options.capacity ?? CAPACITY;
         this.pageSize = options.pageSize ?? PAGE_SIZE;
@@ -187,7 +190,17 @@ export class Feed implements RunCache {
         this.heartbeat = options.heartbeat ?? HEARTBEAT_MILLISECONDS;
     }
 
-    /** The logged tables subscribers may read. */
+    /** Aborts once other tables replace some of its tables. */
+    get replacing(): AbortSignal {
+        return this.#replacing.signal;
+    }
+
+    /** Report whether the feed still reads every table of an evaluation. */
+    reads(evaluation: Evaluation): boolean {
+        return evaluation.nodes.every((node) => this.#tables.includes(node.table));
+    }
+
+    /** The logged tables subscribers may read, one per name. */
     get tables(): readonly Table[] {
         return this.#tables;
     }
@@ -864,7 +877,9 @@ export class Feed implements RunCache {
         // forget and disarm the share after its last stream
         share.streams.delete(stream);
         if (share.streams.size === 0) {
-            this.#evaluations.delete(share.key);
+            if (this.#evaluations.get(share.key) === evaluation) {
+                this.#evaluations.delete(share.key);
+            }
             this.#shares.delete(evaluation);
             evaluation.disarm();
         }
@@ -1054,7 +1069,7 @@ export class Feed implements RunCache {
 
     /** Decide whether memory has every change of a table after a sequence. */
     #remembers(table: Table, after: number): boolean {
-        return this.#tables.includes(table) && this.#covers([{ table, scopes: "every" }], after);
+        return this.#covers([{ table, scopes: "every" }], after);
     }
 
     /** Decide whether stored changes cover every watched table after a sequence. */
@@ -1062,7 +1077,9 @@ export class Feed implements RunCache {
         return (
             sequence >= this.#start &&
             watches.every(
-                (watch) => sequence >= (this.#lateStarts.get(watch.table[TABLE].sqlName) ?? 0),
+                ({ table }) =>
+                    this.#tables.includes(table) &&
+                    sequence >= (this.#lateStarts.get(table[TABLE].sqlName) ?? 0),
             )
         );
     }
@@ -1180,7 +1197,7 @@ export class Feed implements RunCache {
         this.#beat(reading.signal).catch(fail);
     }
 
-    /** Feed more logged tables, reading every table's changes anew while reading. */
+    /** Feed more logged tables, replacing those of the same names. */
     declare(tables: readonly Table[]): void {
         // add the logged tables not fed yet
         const added = Feed.#loggedTables(this.database, tables).filter(
@@ -1189,7 +1206,24 @@ export class Feed implements RunCache {
         if (added.length === 0) {
             return;
         }
-        this.#tables = [...this.#tables, ...added];
+
+        // replace the tables of the same names
+        const names = new Set(added.map((table) => table[TABLE].sqlName));
+        this.#tables = [
+            ...this.#tables.filter((table) => !names.has(table[TABLE].sqlName)),
+            ...added,
+        ];
+
+        // drop the evaluations over the replaced tables
+        const replaced = [...this.#evaluations].filter(([, each]) => !this.reads(each));
+        for (const [key] of replaced) {
+            this.#evaluations.delete(key);
+        }
+
+        // end the streams over the replaced tables
+        const replacing = this.#replacing;
+        this.#replacing = new AbortController();
+        replacing.abort();
 
         // read them from now on
         if (this.#reading !== undefined) {
