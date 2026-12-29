@@ -1938,7 +1938,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
 
             {/* The pressed object's card */}
             <Popover state={card}>
-                <PopoverContent side="right" align="start">
+                <PopoverContent side="right" align="start" width="wide">
                     <Show when={carded()}>
                         {(row) => (
                             <div ref={[place(() => Place.current(reference(row().id))), ...taking]}>
