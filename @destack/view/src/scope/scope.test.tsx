@@ -1707,6 +1707,82 @@ test("show a setting's value and move it", async () => {
     await changed(element, () => element.textContent === "vim everywhere", RENDER_MILLISECONDS);
 });
 
+/** The sections a person folds in each app. */
+const folds = defineSetting({
+    name: "editor.folds",
+    group: editorGroup,
+    title: t`Folds`,
+    schema: schema.string(),
+    default: "none",
+    scope: "user",
+    overrides: ["installation"],
+    place: "installation",
+});
+
+/** Show the person's editor mode and folds, setting both on a press. */
+function ModeAndFolds() {
+    const [mode, setMode] = useSetting(editor);
+    const [folded, setFolded, target] = useSetting(folds);
+    const store = async () => {
+        await setMode("vim").predicted;
+        await setFolded("notes").predicted;
+    };
+
+    return (
+        <button type="button" onClick={() => void store()}>
+            {`${mode()} ${folded()} ${target.options.length}`}
+        </button>
+    );
+}
+
+test("store a setting with a place for the app of the page", async () => {
+    // follow the person's settings from the person's home
+    const { simulation, tab } = testWorld();
+    await using served = await openSettingStore({
+        settings: [editor, folds],
+        scope: CONTEXT.user,
+        simulation,
+    });
+    const client = await served.replicate(
+        { setting, deviceSetting },
+        { scope: CONTEXT.user.id, caller: CONTEXT.user },
+    );
+
+    // render Home, and an app mounted in its page
+    const show = (installation: string) => {
+        const element = document.createElement("main");
+        const dispose = renderView(() => <ModeAndFolds />, element, {
+            package: import.meta.destack.package,
+            actions: new ActionRegistry(),
+            theme: destackTheme,
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            mount: ViewMount.of({
+                context: ViewContext.parse({
+                    ...CONTEXT,
+                    installation: { ...CONTEXT.installation, id: installation },
+                }),
+                clients: () => new Map([[CONTEXT.user.id, client]]),
+                signal: new AbortController().signal,
+                open: noSpace,
+            }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            environment: tab,
+        });
+        onTestFinished(dispose);
+
+        return element;
+    };
+    const home = show("installation-01996ab0-0000-7000-8000-000000000006");
+    const app = show("installation-01996ab0-0000-7000-8000-000000000007");
+    await changed(home, () => home.textContent === "standard none 0", RENDER_MILLISECONDS);
+    await changed(app, () => app.textContent === "standard none 0", RENDER_MILLISECONDS);
+
+    // store both settings in the app, whose folds stay its own
+    present(app.querySelector("button"), "the app's button").click();
+    await changed(app, () => app.textContent === "vim notes 0", RENDER_MILLISECONDS);
+    await changed(home, () => home.textContent === "vim none 0", RENDER_MILLISECONDS);
+});
+
 /** A device's zoom, stored on the device. */
 const zoom = defineSetting({
     name: "device.zoom",

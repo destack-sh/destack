@@ -27,5 +27,7 @@ export const sidebars = defineSetting({
     default: {},
     merge: "key",
     scope: "user",
+    overrides: ["installation"],
+    place: "installation",
     apply: "immediate",
 });

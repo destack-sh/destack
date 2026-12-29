@@ -40,7 +40,7 @@ import {
     untrack,
 } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
-import { useEnvironment, useView } from "../page/context.ts";
+import { useEnvironment } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useNow } from "../page/now.ts";
 import {
@@ -140,7 +140,6 @@ export class LayoutCatalog {
 
         // follow the person's arrangement of them
         const [kept, set] = useSetting(arrangements);
-        const context = useView();
         const [change, setChange] = createSignal<ArrangementChange | undefined>(undefined, {
             ownedWrite: true,
         });
@@ -161,7 +160,7 @@ export class LayoutCatalog {
         };
         this.#set = (next, shown) => {
             // show some until the setting arrives or its home answers
-            const submission = set(next, { installation: context().installation.id });
+            const submission = set(next);
             const sent: ArrangementChange = { next, shown, isWritten: false };
             const written: ArrangementChange = { ...sent, isWritten: true };
             setChange(sent);

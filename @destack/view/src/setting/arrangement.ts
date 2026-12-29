@@ -15,5 +15,6 @@ export const arrangements = defineSetting({
     merge: "key",
     scope: "user",
     overrides: ["space", "installation"],
+    place: "installation",
     apply: "immediate",
 });

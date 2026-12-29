@@ -25,10 +25,7 @@ import { useReplica } from "./replica.ts";
 /** A setting where the page stands: its value, how to place another, and where it applies. */
 export type SettingState<Value extends schema.Schema> = readonly [
     value: Accessor<schema.Infer<Value>>,
-    set: (
-        value: schema.Infer<Value>,
-        place?: Omit<SettingPlacement, "scope">,
-    ) => Submission<unknown>,
+    set: (value: schema.Infer<Value>) => Submission<unknown>,
     target: SettingTarget,
 ];
 
@@ -38,7 +35,11 @@ export type { SettingTargetKind } from "@destack/setting";
 export interface SettingTarget {
     /** Where the value applies now. */
     readonly current: Accessor<SettingTargetKind>;
-    /** The targets a person may move the value to: everywhere, then each the setting permits. */
+    /**
+     * The targets a person may move the value to: everywhere, then the space where it permits.
+     *
+     * A setting with a place of its own has none.
+     */
     readonly options: readonly Exclude<SettingTargetKind, "default" | "app">[];
     /** Move the value to a target, removing the person's value where it applied before. */
     readonly move: (target: Exclude<SettingTargetKind, "default" | "app">) => Promise<void>;
@@ -126,28 +127,44 @@ export function useSetting<Value extends schema.Schema>(
         );
     };
 
-    // place a value where it applies now, or where the caller places it
+    // place a value where a write says
     const client = useClient({ setting }, { scope });
-    const set: SettingState<Value>[1] = (next, place = applied()) =>
+    const write = (next: schema.Infer<Value>, place: Omit<SettingPlacement, "scope">) =>
+        client.setting.set(declared.write(next, place));
+
+    // read where a new value goes: the setting's own place, else where the value applies now
+    const { overrides, place: own } = declared.definition;
+    const applied = (): Omit<SettingPlacement, "scope"> => {
+        // take the installation of a setting placed there
+        if (own === "installation") {
+            return { installation: view().installation.id };
+        }
+
+        return SettingSource.target(source(), scope()) === "space"
+            ? { space: view().space }
+            : placed;
+    };
+    const set: SettingState<Value>[1] = (next) =>
         kind === "device"
             ? onDevice((settings) => settings.set(declared.deviceWrite(next)))
-            : client.setting.set(declared.write(next, place));
+            : write(next, applied());
 
-    // read the place of the value that applies: the space, or the setting's place
-    const applied = (): Omit<SettingPlacement, "scope"> =>
-        SettingSource.target(source(), scope()) === "space" ? { space: view().space } : placed;
+    // offer the device alone for a device setting, nothing for one with a place of its own
+    const options = (): SettingTarget["options"] => {
+        if (kind === "device") {
+            return ["device"];
+        } else if (own !== undefined) {
+            return [];
+        }
 
-    // offer the device alone for a device setting, else everywhere, then the space where it permits
-    const { overrides } = declared.definition;
+        // offer everywhere, then the space where it permits
+        return (["everywhere", "space"] as const).filter(
+            (each) => each === "everywhere" || overrides.some((override) => override === each),
+        );
+    };
     const target: SettingTarget = {
         current: () => SettingSource.target(source(), scope()),
-        options:
-            kind === "device"
-                ? ["device"]
-                : (["everywhere", "space"] as const).filter(
-                      (each) =>
-                          each === "everywhere" || overrides.some((override) => override === each),
-                  ),
+        options: options(),
         async move(next) {
             // leave a value that applies at the target already
             const before = source();
@@ -158,7 +175,7 @@ export function useSetting<Value extends schema.Schema>(
 
             // place the value at the target, then remove the value placed before, each once queued
             const place = next === "space" ? { space: view().space } : {};
-            await set(value(), place).predicted;
+            await write(value(), place).predicted;
             if (before.kind === "value" && was !== "default") {
                 await client.setting.delete({ id: before.id }).predicted;
             }

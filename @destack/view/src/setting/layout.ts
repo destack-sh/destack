@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import { ShellLayout } from "../frame/layout.ts";
 import { memoryGroup } from "./group.ts";
 
-/** The shares of each resizable layout a person arranged, by the layout's key, kept per device. */
+/** The shares of each resizable layout a person arranged, by the layout's key. */
 export const layouts = defineSetting({
     name: "layouts",
     group: memoryGroup,
@@ -17,7 +17,7 @@ export const layouts = defineSetting({
     apply: "immediate",
 });
 
-/** How a person arranged the regions of a page outside a shell, kept per device. */
+/** How a person arranged the regions of a page outside a shell, in each app. */
 export const shell = defineSetting({
     name: "shell",
     group: memoryGroup,
@@ -27,6 +27,8 @@ export const shell = defineSetting({
     schema: ShellLayout.schema,
     default: ShellLayout.of(),
     scope: "user",
+    overrides: ["installation"],
+    place: "installation",
     apply: "immediate",
 });
 
@@ -40,5 +42,7 @@ export const sections = defineSetting({
     schema: schema.array(schema.string()),
     default: [],
     scope: "user",
+    overrides: ["installation"],
+    place: "installation",
     apply: "immediate",
 });
