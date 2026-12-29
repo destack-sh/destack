@@ -10,5 +10,8 @@ export const replicaCaller = defineTable(
         /** The caller the home verified, with its actors, grants and permissions. */
         caller: json("caller", Caller.schema).notNull(),
     },
-    { log: {} },
+    {
+        snapshot: "none",
+        log: {},
+    },
 );

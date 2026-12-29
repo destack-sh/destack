@@ -20,5 +20,8 @@ export const replicaRequest = defineTable(
         /** How often a query asked its source again after a refusal. */
         attempts: integer("attempts").notNull().default(0),
     },
-    { log: {} },
+    {
+        snapshot: "none",
+        log: {},
+    },
 );

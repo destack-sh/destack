@@ -82,7 +82,10 @@ export const claimReservation = defineTable(
         /** When the home's reservation expires, in UTC epoch milliseconds. */
         expiresAt: integer("expires_at").notNull(),
     },
-    { constraints: (columns) => [index("claim_reservation_expiry").on(columns.expiresAt)] },
+    {
+        snapshot: "none",
+        constraints: (columns) => [index("claim_reservation_expiry").on(columns.expiresAt)],
+    },
 );
 
 /** A write's hold on the names its rows change: taken before its commit, settled after it. */

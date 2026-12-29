@@ -19,6 +19,7 @@ export const link = defineObject(
         name: "link",
         plural: "links",
         title: t`${plural(argument("count"), { one: "link", other: "links" })}`,
+        snapshot: "none",
         scope: [principal.space],
         fields: {
             /** What the target is to the object: related, in its text, or a kind its type adds. */
