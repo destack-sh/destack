@@ -419,10 +419,10 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly catalog: LayoutCatalog;
     /** The layout's groups of the objects shown, and whether the replica has them whole. */
     readonly groups: QueryAccessor<readonly ObjectGroup<Row>[]>;
-    /** The totals of the objects shown. */
+    /** The totals of the objects shown, measured once something reads them. */
     readonly totals: QueryAccessor<ObjectTotals>;
-    /** The totals of all objects within, whatever the layout and the person's filter. */
-    readonly all: QueryAccessor<ObjectTotals>;
+    /** The first object within, whatever the layout and the person's filter, none without any. */
+    readonly #first: QueryAccessor<readonly ObjectGroup<Row>[]>;
     /** The person's filter. */
     readonly filter: Accessor<JsonCondition>;
     /** The properties it follows. */
@@ -545,7 +545,7 @@ export class LayoutQuery<Row extends ObjectRow> {
                   );
         });
         this.groups = Object.assign(() => split(), { status: read.status, ready: read.ready });
-        this.totals = deferred(
+        this.totals = lazy(() =>
             useQuery(() =>
                 source.totals({
                     layout: this.#queryLayout(),
@@ -556,8 +556,8 @@ export class LayoutQuery<Row extends ObjectRow> {
             ),
         );
 
-        // count all objects within: the layout without its condition, groups or hidden objects
-        this.all = deferred(
+        // read one object within: the layout without its condition, groups or hidden objects
+        this.#first = deferred(
             useQuery(() => {
                 const {
                     where: _where,
@@ -566,10 +566,11 @@ export class LayoutQuery<Row extends ObjectRow> {
                     ...shown
                 } = this.layout();
 
-                return source.totals({
+                return source.groups({
                     layout: { ...shown, children: "flat", totals: {} },
                     where: properties.within,
                     ...this.#phased(),
+                    limit: 1,
                 });
             }),
         );
@@ -683,7 +684,7 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Report whether no object exists within, whatever the layout and the person's filter. */
     isNone(): boolean {
-        return this.all().count() === 0;
+        return this.#first().every((group) => group.rows.length === 0);
     }
 
     /** Report whether it shows nothing: no objects, days or empty groups the layout keeps. */
@@ -739,6 +740,16 @@ export class LayoutQuery<Row extends ObjectRow> {
     setFilter(condition: JsonCondition): void {
         this.#setFilter(condition);
     }
+}
+
+/** Follow a query from its first read on, by its last value until its next. */
+function lazy<Value>(follow: () => QueryAccessor<Value>): QueryAccessor<Value> {
+    const followed = createMemo(() => deferred(follow()), { lazy: true });
+
+    return Object.assign(() => followed()(), {
+        status: () => followed().status(),
+        ready: () => followed().ready(),
+    });
 }
 
 /** Read a query by its last value until its next, while the rest of the page moves on. */
