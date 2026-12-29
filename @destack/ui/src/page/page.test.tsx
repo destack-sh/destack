@@ -58,5 +58,5 @@ test("show the parts of a page below one that fails", async () => {
 
     // mark the failed part and show the next
     first.reject(new TypeError("description not found"));
-    await expect.poll(shown).toBe("Notes.Links. (1 failed)");
+    await expect.poll(shown).toBe("Notes.Something went wrongLinks. (1 failed)");
 });
