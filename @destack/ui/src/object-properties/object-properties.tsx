@@ -55,7 +55,7 @@ import {
     useSetting,
 } from "@destack/view";
 import { sections } from "@destack/view/setting";
-import { ActionButton, ActionSelect } from "../action/index.ts";
+import { ActionButton, ActionSelect, FieldButton } from "../action/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
@@ -78,7 +78,7 @@ import { ObjectPath } from "@destack/view/declare";
 import { linkRowMarker } from "../link-list/marker.stylex.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { LineText } from "../line-text/index.ts";
-import { PanelAdd, panelAdd, PanelAddEnd, PanelSectionList } from "../panel/index.ts";
+import { PanelAdd, panelAdd, PanelAddEnd, PanelSectionList, useIsBrief } from "../panel/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { sheet } from "../field/sheet.stylex.ts";
 import { MenuChoiceCreate } from "../menu/index.ts";
@@ -420,13 +420,88 @@ export interface ObjectPropertyProperties {
 
 /** Render a field's label and value, unless nobody sets it and no object has one. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
+    // leave out what nobody sets and no object has
     const isShown = () =>
         properties.object.isSettable(properties.name, properties.rows) ||
         properties.rows.some((row) => (row[properties.name] ?? null) !== null);
 
+    // list one without a value among what a card can take, a list by its own button
+    const isBrief = useIsBrief();
+    const isEmpty = () =>
+        properties.rows.every((row) =>
+            JsonValue.isEmpty(properties.object.value(row, properties.name)),
+        );
+    const inputs = useSchemaInputs();
+    const isAdded = () => {
+        const input = properties.object.setterInput(properties.name);
+
+        return isBrief && isEmpty() && input && inputs.placement(input.type) !== "rows";
+    };
+
     return (
         <Show when={isShown()}>
-            <ObjectPropertyField {...properties} />
+            <Show when={isAdded()} fallback={<ObjectPropertyField {...properties} />}>
+                <PanelAdd>
+                    <ObjectPropertyButton {...properties} />
+                </PanelAdd>
+            </Show>
+        </Show>
+    );
+}
+
+/** Render an unset property in the list of what to add, which opens its input. */
+export function ObjectPropertyButton(properties: ObjectPropertyProperties): JSX.Element {
+    // find an object with a value
+    const set = () =>
+        properties.rows.find(
+            (row) => !JsonValue.isEmpty(properties.object.value(row, properties.name)),
+        );
+
+    // read a value of words, whose input opens beside the button
+    const phrase = () => {
+        const given = properties.object.setterInput(properties.name);
+
+        return given !== undefined && ValueType.isPhrase(given.type) ? given : undefined;
+    };
+    const content = () => (
+        <>
+            <Show when={properties.object.setter(properties.name).icon}>
+                {(shown) => <Icon icon={shown()} />}
+            </Show>
+            <Show
+                when={set()}
+                fallback={<ObjectFieldLabel object={properties.object} name={properties.name} />}
+            >
+                {(row) => (
+                    <ObjectFieldValue
+                        object={properties.object}
+                        row={row()}
+                        name={properties.name}
+                        properties={{}}
+                    />
+                )}
+            </Show>
+        </>
+    );
+
+    return (
+        <Show
+            when={phrase()}
+            fallback={
+                <FieldButton
+                    object={properties.object}
+                    name={properties.name}
+                    xstyle={panelAdd.item}
+                >
+                    {content()}
+                </FieldButton>
+            }
+        >
+            {(given) => (
+                <ObjectPropertyPhrase {...properties} input={given()} xstyle={panelAdd.item}>
+                    {content()}
+                </ObjectPropertyPhrase>
+            )}
         </Show>
     );
 }
@@ -523,9 +598,10 @@ function ObjectPropertyList(
             : undefined;
     };
 
-    // show the row of an empty list only where a card does
+    // show the row of an empty list of a key property, except in a card
+    const isBrief = useIsBrief();
     const isEmpty = () => items()?.length === 0;
-    const isShown = () => properties.object.card.includes(properties.name);
+    const isShown = () => !isBrief && properties.object.card.includes(properties.name);
 
     // write the list from its row, and from the button that adds to it
     const [row, setRow] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true });
@@ -646,6 +722,10 @@ function ObjectPropertyPhrase(
     properties: ObjectPropertyProperties & {
         /** The input that sets it. */
         readonly input: ActionInput;
+        /** The styles of the button, a value's by default. */
+        readonly xstyle?: ButtonProperties["xstyle"];
+        /** What the button shows, the value by default. */
+        readonly children?: JSX.Element;
     },
 ): JSX.Element {
     // read the value the objects share, and write it through its action
@@ -680,9 +760,11 @@ function ObjectPropertyPhrase(
                         ? locale().render(properties.object.setter(properties.name).title)
                         : undefined
                 }
-                xstyle={[styles.value, JsonValue.isEmpty(shared()) && styles.quiet]}
+                xstyle={
+                    properties.xstyle ?? [styles.value, JsonValue.isEmpty(shared()) && styles.quiet]
+                }
             >
-                <LineText text={words()} />
+                {properties.children ?? <LineText text={words()} />}
             </ObjectPropertyPopover>
         </span>
     );

@@ -4,19 +4,17 @@ import { JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, Show, useActionContext, useLocale } from "@destack/view";
-import { FieldButton } from "../action/index.ts";
 import { FieldSizeContext } from "../field/index.ts";
-import { Icon } from "../icon/index.ts";
-import { PanelAdd, panelAdd } from "../panel/index.ts";
+import { PanelAdd, useIsBrief } from "../panel/index.ts";
 import { touch, touchLines } from "../position/index.ts";
-import { ObjectFieldValue, useSchemaInputs } from "../value-field/index.ts";
+import { useSchemaInputs } from "../value-field/index.ts";
 import { VisuallyHidden } from "../visually-hidden/index.ts";
 import {
     ObjectCustomProperties,
-    ObjectFieldLabel,
     ObjectProperties,
     ObjectPropertiesTitle,
     ObjectPropertiesValues,
+    ObjectPropertyButton,
     ObjectPropertyLines,
     ObjectSectionList,
 } from "./object-properties.tsx";
@@ -87,6 +85,9 @@ export function ObjectDetailLines(properties: {
             ObjectAppearance.isShown(properties.object, name, row, context()),
         );
 
+    // list every unset property in a card
+    const isBrief = useIsBrief();
+
     // tell the unset properties apart once for the objects
     const placed = createMemo<{ readonly key: string; readonly unset: ReadonlySet<string> }>(
         (last) => {
@@ -100,7 +101,7 @@ export function ObjectDetailLines(properties: {
             const unset = properties.object.properties.filter(
                 (name) =>
                     !isList(name) &&
-                    !properties.object.card.includes(name) &&
+                    (isBrief || !properties.object.card.includes(name)) &&
                     properties.object.isSettable(name, properties.rows) &&
                     properties.rows.every((row) =>
                         JsonValue.isEmpty(properties.object.value(row, name)),
@@ -142,7 +143,7 @@ export function ObjectDetailLines(properties: {
             <PanelAdd>
                 <For each={[...placed().unset].filter(isShown)}>
                     {(name) => (
-                        <ObjectDetailButton
+                        <ObjectPropertyButton
                             object={properties.object}
                             rows={properties.rows}
                             name={name}
@@ -151,41 +152,5 @@ export function ObjectDetailLines(properties: {
                 </For>
             </PanelAdd>
         </>
-    );
-}
-
-/** Render an unset property in the list of what to add: its label, then its value once set. */
-function ObjectDetailButton(properties: {
-    /** The type. */
-    readonly object: ObjectType;
-    /** The objects' rows. */
-    readonly rows: readonly ObjectRow[];
-    /** The property's name. */
-    readonly name: string;
-}): JSX.Element {
-    const set = () =>
-        properties.rows.find(
-            (row) => !JsonValue.isEmpty(properties.object.value(row, properties.name)),
-        );
-
-    return (
-        <FieldButton object={properties.object} name={properties.name} xstyle={panelAdd.item}>
-            <Show when={properties.object.setter(properties.name).icon}>
-                {(shown) => <Icon icon={shown()} />}
-            </Show>
-            <Show
-                when={set()}
-                fallback={<ObjectFieldLabel object={properties.object} name={properties.name} />}
-            >
-                {(row) => (
-                    <ObjectFieldValue
-                        object={properties.object}
-                        row={row()}
-                        name={properties.name}
-                        properties={{}}
-                    />
-                )}
-            </Show>
-        </FieldButton>
     );
 }

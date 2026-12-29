@@ -22,7 +22,7 @@ import { Button } from "../button/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { Popover, PopoverContent, PopoverContext, PopoverTrigger } from "../popover/index.ts";
 import { order } from "./order.stylex.ts";
 
 /** The styles of a panel's section. */
@@ -91,10 +91,17 @@ interface PanelList {
     readonly items: CollectionBuilder<() => JSX.Element>;
     /** What ends the list, each drawn there. */
     readonly last: CollectionBuilder<() => JSX.Element>;
+    /** Whether it stands in a popover, which shows only what has a value. */
+    readonly isBrief: boolean;
 }
 
 /** The panel with a list around a section, none where each section has its heading. */
 const PanelListContext = createContext<PanelList | null>(null);
+
+/** Report whether the panel around shows only what has a value, as in a popover. */
+export function useIsBrief(): boolean {
+    return useContext(PanelListContext)?.isBrief === true;
+}
 
 /** Where a section stands: in its place, in the list, or opened below that row. */
 type SectionPosition = "section" | "list" | "both";
@@ -363,11 +370,15 @@ export function PanelSectionList(properties: {
     /** The sections. */
     readonly children: JSX.Element;
 }): JSX.Element {
+    // collect what a person can add
     const items = new CollectionBuilder<() => JSX.Element>();
     const last = new CollectionBuilder<() => JSX.Element>();
 
+    // show only what has a value in a popover
+    const isBrief = useContext(PopoverContext) !== null;
+
     return (
-        <PanelListContext value={{ key: () => properties.of, items, last }}>
+        <PanelListContext value={{ key: () => properties.of, items, last, isBrief }}>
             {properties.children}
 
             {/* What a person can add */}

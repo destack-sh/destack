@@ -100,7 +100,7 @@ const POPOVER_CONTENT_PROPERTIES = {
 const WIDE = 1.5;
 
 /** The popover of the nearest popover root, null outside one. */
-const PopoverContext = createContext<PopoverState | null>(null);
+export const PopoverContext = createContext<PopoverState | null>(null);
 
 /** The styles every popover shares. */
 const styles = style.create({
