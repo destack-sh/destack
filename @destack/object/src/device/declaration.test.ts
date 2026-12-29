@@ -1,0 +1,177 @@
+import { principal } from "@destack/access";
+import { eq, sql } from "@destack/db";
+import { TestDatabase } from "@destack/db/test";
+import { expect, onTestFinished, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
+import { Identifier, type JsonObject, JsonValue, schema } from "@destack/schema";
+import { mutation, ObjectTypeReference } from "@destack/sync";
+import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
+import { draft } from "../../tests/fixture/local.ts";
+import { ObjectDescription } from "../object/description.ts";
+import { note, notebook } from "../test/note.ts";
+import { space } from "../test/space.ts";
+import { testSimulation } from "../test/index.ts";
+import { typeDeclaration } from "./declaration.ts";
+import { DeviceReplica } from "./index.ts";
+
+/** Serve Alice's notes, and open her device of drafts over one database, as often as asked. */
+async function openNotes() {
+    // serve her space and create the device's tables
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const { connection, database: home, environment } = await serveNotes({ simulation });
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await DeviceReplica.migrate(database, spaceId, { draft });
+
+    // open the device without pushing, or run it until its stack closes
+    const options = {
+        environment,
+        database,
+        objects: { draft },
+        scope: spaceId,
+        caller: principal.user.reference("universe", alice),
+        remote: connection(alice).at(spaceId),
+    };
+    const open = () => DeviceReplica.open(options);
+    const start = async () => {
+        const stack = new AsyncDisposableStack();
+        onTestFinished(() => stack.disposeAsync());
+
+        return await DeviceReplica.start(options, stack);
+    };
+
+    return { simulation, database, home, open, start };
+}
+
+/** List the names of a device's types. */
+function names({ $objects }: Pick<DeviceReplica, "$objects">): string[] {
+    return $objects.value.map((type) => type.name).toSorted();
+}
+
+test("compile the stored types once on opening", async () => {
+    // open a device for the first time, then with the notes it declared
+    const { simulation, open } = await openNotes();
+    const compiles = async (run: () => Promise<string[]>) => {
+        const before = await Recording.read(simulation.telemetry);
+        const types = await run();
+        const { spans } = (await Recording.read(simulation.telemetry)).since(before);
+
+        return {
+            types,
+            compiles: spans.filter((span) => span.name === "destack.object.catalog.compile").length,
+        };
+    };
+    const first = await compiles(async () => {
+        const client = await open();
+        const types = names(client);
+        await client.$declare([note.typeReference]);
+        await client.$call(client.$type(notebook.typeReference), "create", { name: "Travel" })
+            .predicted;
+        await client.$close();
+
+        return types;
+    });
+    const second = await compiles(async () => {
+        const client = await open();
+        onTestFinished(() => client.$close());
+
+        return names(client);
+    });
+
+    // compile the first opening and its declaration, then the second opening alone
+    expect({ first, second }).toEqual({
+        first: { types: ["draft"], compiles: 2 },
+        second: { types: ["draft", "edit", "note", "notebook", "space"], compiles: 1 },
+    });
+});
+
+test.for([
+    { stored: "of another format" },
+    { stored: "with an unknown value" },
+    { stored: "without a type it refers to" },
+] as const)("open with a stored type $stored and push the queued change", async ({ stored }) => {
+    // declare notes and queue a notebook on a device that does not push
+    const { database, home, open, start } = await openNotes();
+    const first = await open();
+    await first.$declare([note.typeReference]);
+    await first.$call(first.$type(notebook.typeReference), "create", { name: "Travel" }).predicted;
+    await first.$close();
+
+    // break one stored type
+    const isNotebook = eq(typeDeclaration.key, ObjectTypeReference.key(notebook.typeReference));
+    const isSpace = eq(typeDeclaration.key, ObjectTypeReference.key(space.typeReference));
+    const unknown = { ...ObjectDescription.of(notebook), definition: { fields: { $other: 1 } } };
+    await database.transaction(async (transaction) => {
+        // write another format
+        if (stored === "of another format") {
+            await transaction
+                .update(typeDeclaration)
+                .set({ description: { format: "another" } })
+                .where(isNotebook);
+        }
+        // write a value no release knows
+        else if (stored === "with an unknown value") {
+            await transaction
+                .update(typeDeclaration)
+                .set({ description: unknown })
+                .where(isNotebook);
+        }
+        // delete the space the notes refer to
+        else {
+            await transaction.delete(typeDeclaration).where(isSpace);
+        }
+    });
+
+    // open without the notes, with the change and its row still stored
+    const second = await start();
+    const opened = names(second);
+    const queued = (await database.select().from(mutation)).map((row) => row.state);
+
+    // declare the notes again, which pushes the change
+    await second.$declare([note.typeReference]);
+    await expect
+        .poll(async () => await home.select({ name: notebook.table.name }).from(notebook.table))
+        .toEqual([{ name: "Travel" }]);
+    expect({ opened, queued, again: names(second) }).toEqual({
+        opened: ["draft"],
+        queued: ["queued"],
+        again: ["draft", "edit", "note", "notebook", "space"],
+    });
+});
+
+test.for([{ release: "2020.1.0" }, { release: "2099.1.0" }] as const)(
+    "take the device's own type over a stored one of release $release",
+    async ({ release }) => {
+        // store the drafts with a field more at another release
+        const { database, open } = await openNotes();
+        const description = ObjectDescription.of(draft);
+        const fields = JsonValue.object(description.definition["fields"]);
+        const [field] = Object.values(fields);
+        const changed: JsonObject = {
+            ...description,
+            package: { ...description.package, version: release },
+            definition: { ...description.definition, fields: { ...fields, extra: field ?? null } },
+        };
+        await database.transaction(async (transaction) => {
+            await transaction.insert(typeDeclaration).values({
+                scope: spaceId,
+                key: ObjectTypeReference.key(draft.typeReference),
+                description: changed,
+            });
+        });
+
+        // read and write the device's own drafts
+        const client = await open();
+        onTestFinished(() => client.$close());
+        const columns = await database.execute(
+            sql`SELECT name FROM pragma_table_info(${draft.sqlName}) WHERE name = 'extra'`,
+            schema.object({ name: schema.string() }),
+        );
+        expect({ isOwn: client.$type(draft.typeReference) === draft, columns }).toEqual({
+            isOwn: true,
+            columns: [],
+        });
+    },
+);

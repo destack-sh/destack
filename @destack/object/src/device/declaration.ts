@@ -1,5 +1,23 @@
-import { defineTable, json, text } from "@destack/db";
-import { schema } from "@destack/schema";
+import { and, defineTable, eq, inArray, json, text } from "@destack/db";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import { Failure } from "@destack/error";
+import { type JsonObject, JsonValue, present, schema, Version } from "@destack/schema";
+import * as sync from "@destack/sync";
+import type { TelemetryScope } from "@destack/telemetry";
+import { ObjectError } from "../error/error.ts";
+import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
+import type { ObjectType } from "../object/object.ts";
+import { RelationGraph } from "../query/query.ts";
+import { shapeFollower } from "../replica/follower.ts";
+import {
+    DURABLE_PUBLICATION,
+    DurableParameters,
+    EPHEMERAL_PUBLICATION,
+    EphemeralParameters,
+    EXTERNAL_PUBLICATION,
+    ObjectQueryInput,
+} from "../replica/replica.ts";
+import { replicaRequest } from "../replica/request.ts";
 
 /** An object type a device declared at runtime, which it declares again on opening. */
 export const typeDeclaration = defineTable("type_declaration", {
@@ -10,3 +28,418 @@ export const typeDeclaration = defineTable("type_declaration", {
     /** The type's description in its build's format. */
     description: json("description", schema.jsonObject()).notNull(),
 });
+
+/** The object types a device's clients know, stored for the device's next opening. */
+export class DeviceTypes {
+    /** The known types with those the engine exports. */
+    readonly pool: ObjectTypePool;
+    /** The types the engine exports. */
+    readonly #exported = ObjectTypePool.of([]);
+    /** The relations between the known types. */
+    #graph: RelationGraph;
+    /** The device's database. */
+    readonly #database: DatabaseConnection;
+    /** The device's log. */
+    readonly #instruments: TelemetryScope;
+
+    /** Relate a pool's types. */
+    private constructor(
+        pool: ObjectTypePool,
+        database: DatabaseConnection,
+        instruments: TelemetryScope,
+    ) {
+        // relate the known types
+        this.pool = pool;
+        this.#graph = new RelationGraph([...pool.objects.values()]);
+        this.#database = database;
+        this.#instruments = instruments;
+    }
+
+    /** Declare the stored types beside known ones, deleting a scope's types when one is invalid. */
+    static async open(
+        database: DatabaseConnection,
+        known: readonly ObjectType[],
+        instruments: TelemetryScope,
+    ): Promise<DeviceTypes> {
+        // read each scope's descriptions
+        const rows = await database.snapshot().read(typeDeclaration).findMany({});
+        const parsed = rows.map((row) => ({
+            ...row,
+            description: ObjectDescription.safeParse(row.description).data,
+        }));
+        const scopes = Map.groupBy(parsed, (row) => row.scope);
+
+        // take the latest release of each type
+        const latest = new Map<string, ObjectDescription>();
+        for (const { key, description } of parsed) {
+            const other = latest.get(key)?.package.version;
+            if (
+                description !== undefined &&
+                (other === undefined || Version.compare(description.package.version, other) > 0)
+            ) {
+                latest.set(key, description);
+            }
+        }
+
+        // declare each scope's types
+        const invalid = new Map<string, Error>();
+        const pool = ObjectTypePool.of(known);
+        for (const [scope, declared] of scopes) {
+            const refused = DeviceTypes.#declareStored(pool, declared, latest);
+            if (refused !== undefined) {
+                invalid.set(scope, refused);
+            }
+        }
+        if (invalid.size === 0) {
+            return new DeviceTypes(pool, database, instruments);
+        }
+
+        // delete the invalid scopes' types with their follows, which their homes describe again
+        const deleted = [...invalid.keys()];
+        await database.transaction(async (transaction) => {
+            await transaction
+                .delete(typeDeclaration)
+                .where(inArray(typeDeclaration.scope, deleted));
+            await transaction.delete(shapeFollower).where(inArray(shapeFollower.scope, deleted));
+            await transaction.delete(replicaRequest).where(inArray(replicaRequest.scope, deleted));
+        });
+        for (const [scope, error] of invalid) {
+            instruments.log.info("destack.client.undeclared", {
+                "destack.scope.id": scope,
+                "destack.object.types": (scopes.get(scope) ?? []).map((row) => row.key),
+                ...Failure.attributes(Failure.of(error)),
+            });
+        }
+
+        return await DeviceTypes.open(database, known, instruments);
+    }
+
+    /** Declare one scope's stored types a pool lacks, returning why one is invalid. */
+    static #declareStored(
+        pool: ObjectTypePool,
+        rows: readonly {
+            readonly key: string;
+            readonly description?: ObjectDescription | undefined;
+        }[],
+        latest: ReadonlyMap<string, ObjectDescription>,
+    ): Error | undefined {
+        // refuse an unknown format
+        const other = rows.find((row) => row.description === undefined);
+        if (other !== undefined) {
+            return ObjectError.of(
+                "DECLARATION_INVALID",
+                `stored type '${other.key}' is invalid: its format must be a known one`,
+            );
+        }
+
+        // refuse a reference to a type without a description
+        const lacking = rows
+            .filter((row) => !pool.objects.has(row.key))
+            .map((row) => present(latest.get(row.key), `the description of ${row.key}`));
+        const [missing] = pool.missing(lacking);
+        if (missing !== undefined) {
+            return ObjectError.of(
+                "DECLARATION_INVALID",
+                `stored type '${sync.ObjectTypeReference.key(missing)}' is invalid: a type refers to it, so it must be stored too`,
+            );
+        }
+
+        // declare them, returning the refusal of an invalid one
+        try {
+            pool.declare(lacking);
+
+            return undefined;
+        } catch (error) {
+            if (ObjectError.is(error, "DECLARATION_INVALID")) {
+                return error;
+            }
+            throw error;
+        }
+    }
+
+    /** Declare described types, relating them to the known ones. */
+    declare(descriptions: readonly ObjectDescription[]): ObjectType[] {
+        // leave the relations as they are without any
+        if (descriptions.length === 0) {
+            return [];
+        }
+        const declared = this.pool.declare(descriptions);
+        this.#graph = new RelationGraph([...this.pool.objects.values()]);
+
+        return declared;
+    }
+
+    /** List the declared types of some types' packages, without the exported ones. */
+    siblings(types: readonly sync.ObjectTypeReference[]): ObjectType[] {
+        const packages = new Set(types.map(({ packageId }) => packageId));
+
+        return [...this.pool.objects]
+            .filter(
+                ([key, { typeReference }]) =>
+                    packages.has(typeReference.packageId) && !this.#exported.objects.has(key),
+            )
+            .map(([, type]) => type);
+    }
+
+    /** List some types with those all their rollups read. */
+    withRollups(types: readonly ObjectType[]): ObjectType[] {
+        return this.#graph.withRollups(types);
+    }
+
+    /** List some types with their packages' types and those all their rollups read. */
+    #withSiblings(types: readonly ObjectType[]): ObjectType[] {
+        const siblings = this.siblings(types.map((type) => type.typeReference));
+
+        return this.withRollups([...new Set([...types, ...siblings])]);
+    }
+
+    /** List the types a scope's clients declared, by reference. */
+    async stored(scope: string): Promise<sync.ObjectTypeReference[]> {
+        const rows = await this.#database
+            .select({ key: typeDeclaration.key })
+            .from(typeDeclaration)
+            .where(eq(typeDeclaration.scope, scope));
+
+        return rows.map(
+            ({ key }) => present(this.pool.objects.get(key), `the type ${key}`).typeReference,
+        );
+    }
+
+    /** Store types a scope's client declared and those they refer to. */
+    async store(scope: string, declared: readonly ObjectType[]): Promise<void> {
+        // write nothing for a client that lacks none
+        if (declared.length === 0) {
+            return;
+        }
+
+        // take the types they refer to, refusing a missing one
+        const { listed, missing } = this.#references(declared);
+        const [first] = missing;
+        if (first !== undefined) {
+            throw new TypeError(`type '${first}' is missing`);
+        }
+        await this.#database.transaction(async (transaction) => {
+            // read the stored ones
+            const stored = await transaction
+                .select()
+                .from(typeDeclaration)
+                .where(eq(typeDeclaration.scope, scope));
+            const byKey = new Map(stored.map(({ key, description }) => [key, description]));
+
+            // write the new and changed ones
+            const rows = listed.map((type) => {
+                const description = ObjectDescription.of(type);
+
+                return { scope, key: ObjectDescription.key(description), description };
+            });
+            const changed = rows.filter(({ key, description }) => {
+                const before = byKey.get(key);
+
+                return before === undefined || !JsonValue.equals(before, description);
+            });
+            for (const row of changed) {
+                await transaction
+                    .insert(typeDeclaration)
+                    .values(row)
+                    .onConflictDoUpdate({
+                        target: [typeDeclaration.scope, typeDeclaration.key],
+                        set: row,
+                    });
+            }
+        });
+    }
+
+    /** List the types that stored changes, queries and rows need beside some served ones. */
+    async needed(served: readonly ObjectType[]): Promise<readonly ObjectType[]> {
+        // read the types the queued and refused changes call, and those each scope queries
+        const view = this.#database.snapshot();
+        const mutations = await view.read(sync.mutation).findMany({});
+        const called = mutations.flatMap(({ calls }) =>
+            calls.map(({ type }) => sync.ObjectTypeReference.key(type)),
+        );
+        const queried = await DeviceTypes.#queried(view);
+
+        // delete the stored types without a change, query or row
+        const live = await this.#prune(view, new Set(called), queried);
+
+        // take the ones not served
+        const known = new Set(served.flatMap((type) => DeviceTypes.#keys(type)));
+        const byKey = new Map(
+            [...this.pool.objects.values()].flatMap((type) =>
+                DeviceTypes.#keys(type).map((key) => [key, type] as const),
+            ),
+        );
+        const named = [...called, ...queried.map(({ key }) => key), ...live];
+        const lacking = [...new Set(named)].filter((key) => !known.has(key));
+
+        // take each with the types it refers to, leaving out one that lacks any
+        const missing = new Map<string, readonly string[]>();
+        const types: ObjectType[] = [];
+        for (const key of lacking) {
+            const type = byKey.get(key);
+            const closure = type && this.#references([type]);
+            if (closure === undefined || closure.missing.length > 0) {
+                missing.set(key, closure?.missing ?? [key]);
+            } else {
+                types.push(...closure.listed);
+            }
+        }
+
+        // report the types without a whole description
+        if (missing.size > 0) {
+            this.#instruments.log.warn("destack.client.undescribed", {
+                "destack.object.types": [...missing.keys()],
+                "destack.object.missing": [...new Set([...missing.values()].flat())],
+            });
+        }
+
+        return this.#withSiblings(types).filter((type) => !served.some((each) => each.same(type)));
+    }
+
+    /** Delete the stored types nothing in their scope needs, and list the keys of the others. */
+    async #prune(
+        view: Snapshot,
+        called: ReadonlySet<string>,
+        queried: readonly { readonly scope: string; readonly key: string }[],
+    ): Promise<string[]> {
+        // read each scope's stored types and replicated tables
+        const stored = await this.#database
+            .select({ scope: typeDeclaration.scope, key: typeDeclaration.key })
+            .from(typeDeclaration);
+        const replicas = await view.read(sync.replica).findMany({});
+        const live: string[] = [];
+        for (const [scope, rows] of Map.groupBy(stored, (row) => row.scope)) {
+            // take the types its queries, the changes and its rows need, with their packages' types
+            const queries = new Set(
+                queried.filter((query) => query.scope === scope).map(({ key }) => key),
+            );
+            const tables = new Set(
+                replicas.filter((row) => row.scope === scope).flatMap((row) => row.tables),
+            );
+            const types = rows
+                .map(({ key }) => present(this.pool.objects.get(key), `the type ${key}`))
+                .filter(
+                    (type) =>
+                        DeviceTypes.#keys(type).some(
+                            (key) => queries.has(key) || called.has(key),
+                        ) || tables.has(type.sqlName),
+                );
+            const { listed } = this.#references(this.#withSiblings(types));
+            const keys = new Set(
+                listed.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
+            );
+
+            // log the live and stale types
+            const kept = rows.filter(({ key }) => keys.has(key)).map(({ key }) => key);
+            const stale = rows.filter(({ key }) => !keys.has(key)).map(({ key }) => key);
+            live.push(...kept);
+            this.#instruments.log.debug("destack.client.redeclared", {
+                "destack.scope.id": scope,
+                "destack.object.types": kept,
+                "destack.object.stale": stale,
+            });
+
+            // delete the stale ones
+            if (stale.length > 0) {
+                await this.#database.transaction(async (transaction) => {
+                    await transaction
+                        .delete(typeDeclaration)
+                        .where(
+                            and(
+                                eq(typeDeclaration.scope, scope),
+                                inArray(typeDeclaration.key, stale),
+                            ),
+                        );
+                });
+            }
+        }
+
+        return live;
+    }
+
+    /** Walk some types and every type they refer to: the known ones, and the keys of the others. */
+    #references(types: readonly ObjectType[]): {
+        readonly listed: ObjectType[];
+        readonly missing: string[];
+    } {
+        // walk the references of each definition beyond the exported types
+        const listed = new Map<string, ObjectType>();
+        const missing = new Set<string>();
+        const pending = [...types];
+        for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
+            const key = sync.ObjectTypeReference.key(type.typeReference);
+            if (listed.has(key)) {
+                continue;
+            }
+            listed.set(key, type);
+
+            // take each type it refers to
+            for (const reference of this.#exported.references(ObjectDescription.definition(type))) {
+                const target = sync.ObjectTypeReference.key(reference);
+                const referenced = this.pool.objects.get(target);
+                if (referenced === undefined) {
+                    missing.add(target);
+                } else {
+                    pending.push(referenced);
+                }
+            }
+        }
+
+        return { listed: [...listed.values()], missing: [...missing] };
+    }
+
+    /** List the keys of the types each scope's followers, requests and replicas query. */
+    static async #queried(
+        view: Snapshot,
+    ): Promise<{ readonly scope: string; readonly key: string }[]> {
+        // read the queries of each scope
+        const followers = await view.read(shapeFollower).findMany({});
+        const requests = await view.read(replicaRequest).findMany({});
+        const subscriptions = await view.read(sync.replicaSubscription).findMany({});
+        const queries = [
+            ...followers.map(({ scope, queries: list }) => ({
+                scope,
+                queries: schema.array(ObjectQueryInput).parse(JSON.parse(list)),
+            })),
+            ...requests.map(({ scope, subscription: { publication, parameters } }) => ({
+                scope,
+                queries: DeviceTypes.#namedQueries(publication, parameters),
+            })),
+            ...subscriptions.map(({ scope, publication, parameters }) => ({
+                scope,
+                queries: DeviceTypes.#namedQueries(publication, parameters),
+            })),
+        ];
+
+        return queries.flatMap(({ scope, queries: list }) =>
+            list.map(({ package: packageId, object }) => ({
+                scope,
+                key: sync.ObjectTypeReference.key({ packageId, type: object }),
+            })),
+        );
+    }
+
+    /** Read the named queries of a replica's parameters, none for a publication without them. */
+    static #namedQueries(publication: string, parameters: JsonObject): readonly ObjectQueryInput[] {
+        // read the queries of the durable and external publications
+        if (publication === DURABLE_PUBLICATION || publication === EXTERNAL_PUBLICATION) {
+            return Object.values(DurableParameters.parse(parameters).queries ?? {});
+        }
+        // read the ephemeral ones
+        else if (publication === EPHEMERAL_PUBLICATION) {
+            return Object.values(EphemeralParameters.parse(parameters).queries ?? {});
+        }
+        // read none for the others
+        else {
+            return [];
+        }
+    }
+
+    /** List a type's keys: its reference's, and the one of its queries. */
+    static #keys({ typeReference, package: { id }, name }: ObjectType): readonly string[] {
+        return [
+            sync.ObjectTypeReference.key(typeReference),
+            sync.ObjectTypeReference.key({ packageId: id, type: name }),
+        ];
+    }
+}
