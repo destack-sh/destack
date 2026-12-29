@@ -63,6 +63,7 @@ test("read the state of a version mismatch", () => {
         refused("CONFLICT", "SESSION_CONFLICT"),
         refused("BAD_REQUEST", "FRAME_FORMAT_UNSUPPORTED"),
         refused("PRECONDITION_FAILED", "MIGRATION_BLOCKED"),
+        refused("PRECONDITION_FAILED", "PLAN_BLOCKED"),
         refused("NOT_IMPLEMENTED", "STORE_FORMAT_UNSUPPORTED"),
     ];
 
@@ -72,6 +73,7 @@ test("read the state of a version mismatch", () => {
         "outdated",
         "outdated",
         "unsupported",
+        "incompatible",
         "incompatible",
         "old-computer",
     ]);

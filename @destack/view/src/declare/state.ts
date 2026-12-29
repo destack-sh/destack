@@ -227,7 +227,7 @@ export const ViewState = {
             return "unsupported";
         }
         // the app's new release cannot change the space's data
-        else if (failure.reason === "MIGRATION_BLOCKED") {
+        else if (failure.reason === "MIGRATION_BLOCKED" || failure.reason === "PLAN_BLOCKED") {
             return "incompatible";
         }
         // this computer's store format is too old
