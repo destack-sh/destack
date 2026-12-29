@@ -1,7 +1,7 @@
 import { relationship, TITLE_LINE } from "@destack/object";
 import { anyone, Role } from "@destack/access";
 import { user } from "@destack/account/object";
-import { present } from "@destack/schema";
+import { Duration, present, Retention } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { type Notice, notice, subscription } from "../object/index.ts";
@@ -306,9 +306,9 @@ test("remove a notice for good once it expires", async () => {
     });
     const before = await names();
 
-    // deliver it within two days, then pass the 180 days it stays
+    // deliver it within two days, then pass the year it stays
     await fixture.wait(2 * 24 * 60);
-    await fixture.wait(179 * 24 * 60);
+    await fixture.wait(Duration.milliseconds(Retention.year) / 60_000);
     expect({ before, expired: await names(), refusals: fixture.space.takeRefusals() }).toEqual({
         before: { notices: ["change", "share"], inbox: ["change"] },
         expired: { notices: [], inbox: [] },
