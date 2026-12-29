@@ -67,9 +67,9 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         connection: Observable<ObjectConnectionState>,
         follow: () => Subscription<Read>,
         once: () => Promise<Read> = async () => await Subscription.read(follow()),
-        isEmpty: (read: Read) => boolean = isAbsent,
+        isAbsent: (read: Read) => boolean = isMissing,
     ): ObjectQuery<Read, Read> {
-        const shape = { of: (read: Read) => read, isEmpty };
+        const shape = { of: (read: Read) => read, isAbsent };
 
         return new ObjectQuery(object, options, connection, follow, shape, once);
     }
@@ -83,7 +83,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
             options,
             connection,
             this.#follow,
-            { of: (read) => read, isEmpty: (read) => this.isEmpty(read) },
+            { of: (read) => read, isAbsent: (read) => this.isAbsent(read) },
             this.#once,
         );
     }
@@ -93,7 +93,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         const { object, options, connection } = this;
         const shaped = {
             of: (read: Read) => shape(this.shape(read)),
-            isEmpty: (read: Read) => this.isEmpty(read),
+            isAbsent: (read: Read) => this.isAbsent(read),
         };
 
         return new ObjectQuery(object, options, connection, this.#follow, shaped, this.#once);
@@ -113,9 +113,9 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         return this.#shape.of(read);
     }
 
-    /** Report whether a plain read of the query holds nothing, such as no rows. */
-    isEmpty(read: Read): boolean {
-        return this.#shape.isEmpty(read);
+    /** Report whether a plain read lacks what the query's home alone can tell. */
+    isAbsent(read: Read): boolean {
+        return this.#shape.isAbsent(read);
     }
 
     /** Follow the query live until closed. */
@@ -231,13 +231,13 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
 interface ObjectQueryShape<Value, Read> {
     /** Shape a plain read into the value. */
     of(read: Read): Value;
-    /** Report whether a plain read holds nothing. */
-    isEmpty(read: Read): boolean;
+    /** Report whether a plain read lacks what the query's home alone can tell. */
+    isAbsent(read: Read): boolean;
 }
 
-/** Report whether a read has no items, or no object. */
-function isAbsent(read: unknown): boolean {
-    return Array.isArray(read) ? read.length === 0 : read === undefined || read === null;
+/** Report whether a read has no object, no permission or a count of none, unlike a list. */
+function isMissing(read: unknown): boolean {
+    return read === undefined || read === null || read === false || read === 0;
 }
 
 /** A query's value at a position of the replica, complete once the replica has the query. */

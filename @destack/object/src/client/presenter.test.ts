@@ -252,7 +252,7 @@ test("order limited trees by the type's order and by a count", async () => {
     expect(orders).toEqual([[["open", ["B", "C", "A", "D"]]], [["open", ["C", "B", "D"]]]]);
 });
 
-test("tell whether a read holds nothing", async () => {
+test("report absent reads", async () => {
     // read the tasks by status with every group shown, before the first task and after it
     const client = await openClient();
     const layout = Layout.of({
@@ -269,12 +269,12 @@ test("tell whether a read holds nothing", async () => {
         client.task.totals({ layout }).plain,
     ];
     const read = async () =>
-        await Promise.all(queries.map(async (query) => query.isEmpty(await query)));
+        await Promise.all(queries.map(async (query) => query.isAbsent(await query)));
     const before = await read();
     await client.task.create({ title: "Ship" }).predicted;
 
     expect({ before, after: await read() }).toEqual({
-        before: [true, true, true],
+        before: [false, false, true],
         after: [false, false, false],
     });
 });

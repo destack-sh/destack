@@ -530,8 +530,6 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             { ...rows.options, groupBy },
             this.#source.connection,
             () => listed(rows.subscribe(), (items) => items),
-            undefined,
-            ({ value }) => value.length === 0,
         ).map(({ value, listings }) =>
             // group the objects by their values
             groupBy.length === 0
@@ -785,6 +783,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             this.#source.connection,
             () => Subscription.map(this.#source.results(this.object, asked), shape),
             async () => shape(await this.#source.measure(this.object, asked)),
+            (groups) => groups.length === 0,
         );
     }
 
