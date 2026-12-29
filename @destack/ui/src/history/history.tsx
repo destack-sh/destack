@@ -8,6 +8,7 @@ import {
     type ObjectType,
     Period,
     Place,
+    Revision,
     revision,
 } from "@destack/object";
 import { TimeZone } from "@destack/schema";
@@ -238,23 +239,16 @@ export const HistoryVersion = {
             readonly title: string;
         }[],
     ): HistoryVersion[] {
-        // end each session where the next one starts, the latest at the object as it stands
-        const ended = revisions.flatMap((row, index) => {
-            const next = revisions[index + 1];
-
-            return next === undefined
-                ? []
-                : [
-                      {
-                          key: row.id,
-                          at: next.from,
-                          time: row.endedAt,
-                          author: row.caller,
-                          title: undefined,
-                          change: row,
-                      },
-                  ];
-        });
+        // read each session before the latest where it ends
+        const ends = Revision.ends(revisions);
+        const ended = revisions.slice(0, -1).map((row) => ({
+            key: row.id,
+            at: ends.get(row.id),
+            time: row.endedAt,
+            author: row.caller,
+            title: undefined,
+            change: row,
+        }));
         const current = HistoryVersion.current(revisions.at(-1));
 
         // add each named point
