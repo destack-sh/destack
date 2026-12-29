@@ -602,7 +602,7 @@ export class Origin {
         if (asked.requested.length > 0 || asked.stepUp !== undefined) {
             const [, name] = new URL(back.data, url).pathname.split("/");
 
-            return this.#signIn(url.origin, back.data, page, { ...asked, app: name });
+            return this.#signIn(url.origin, back.data, page, { ...asked, installation: name });
         }
         // request the grant an installation's view asks its person for
         else if (launched.success && page.visitor.kind === "person") {
@@ -642,7 +642,7 @@ export class Origin {
         const app = new URL(client);
         const callback = new URL(redirect);
         const opened = new URL(resource);
-        const name = Origin.#app(app, url);
+        const name = Origin.#installationName(app, url);
         const isCallback =
             callback.origin === app.origin && callback.pathname === OriginPath.callback;
         if (name === undefined || opened.origin !== app.origin || !isCallback) {
@@ -694,7 +694,7 @@ export class Origin {
             return this.#signIn(url.origin, `${again.pathname}${again.search}`, page, {
                 requested: [],
                 stepUp,
-                app: name,
+                installation: name,
             });
         }
 
@@ -738,8 +738,8 @@ export class Origin {
         }
     }
 
-    /** Read the name of an app of this origin's space at a URL, absent for any other URL. */
-    static #app(target: URL, url: URL): string | undefined {
+    /** Read the installation's name at a URL of this origin's space, absent for any other URL. */
+    static #installationName(target: URL, url: URL): string | undefined {
         const [label = ""] = target.hostname.split(".");
         const name = InstallationOrigin.parse(label)?.name;
 
@@ -769,7 +769,7 @@ export class Origin {
             return await this.#exchangeSession(audience, visitor, page.linkSecrets);
         }
         const resource = URL.parse(asked.get("resource") ?? "");
-        const name = resource === null ? undefined : Origin.#app(resource, url);
+        const name = resource === null ? undefined : Origin.#installationName(resource, url);
         if (asked.get("grant_type") !== TOKEN_EXCHANGE || resource === null || name === undefined) {
             throw MachineError.of(
                 "REQUEST_INVALID",
@@ -1067,7 +1067,7 @@ export class Origin {
             /** The fresh sign-in a call requests. */
             readonly stepUp?: StepUp;
             /** The name of the installation whose call requests it, which the issuer shows. */
-            readonly app?: string | undefined;
+            readonly installation?: string | undefined;
             /** The app's ask to sign in without a page (OpenID Connect `prompt`). */
             readonly prompt?: "none";
         },
@@ -1081,7 +1081,7 @@ export class Origin {
         }
 
         // return to the callback with the frame's host
-        const { grant, requested, stepUp, app, prompt } = requesting;
+        const { grant, requested, stepUp, installation: caller, prompt } = requesting;
         const { environment } = this.#space.machine;
         const state = Uuid.v4(environment.random);
         const callback = new URL(OriginPath.callback, origin);
@@ -1096,10 +1096,10 @@ export class Origin {
             const issuer = this.#issuer();
             const own = principal.installation.reference(this.#space.id, page.installation.id);
             const identity = this.#space.identityOf(grant?.delegate ?? own);
-            const asking = stepUp === undefined ? undefined : await this.#asking(app);
+            const asking = stepUp === undefined ? undefined : await this.#asking(caller);
             const details = {
                 ...(grant === undefined ? {} : { authorization_details: [grant] }),
-                ...(asking === undefined ? {} : { app: asking }),
+                ...(asking === undefined ? {} : { package_id: asking }),
             };
             authorization = await issuer.authorizeSigned(
                 origin,
@@ -1157,7 +1157,7 @@ export class Origin {
         });
     }
 
-    /** Read the package of an app that requests a fresh sign-in, none for Home or another path. */
+    /** Read the package that requests a fresh sign-in, none for Home or another path. */
     async #asking(name: string | undefined): Promise<PackageId | undefined> {
         // leave a name no installation has
         const asking = InstallationName.safeParse(name);
@@ -2510,11 +2510,11 @@ export class Origin {
 
         // send a person's page load of an app to its address in the shell
         const navigation = ViewState.navigation(request);
-        const isApp = name !== SCENARIO_VIEW;
+        const isScenario = name === SCENARIO_VIEW;
         if (
             view.audience === "person" &&
             navigation === "document" &&
-            isApp &&
+            !isScenario &&
             (page.mount.kind === "origin" || page.mount.kind === "route")
         ) {
             return this.#redirect(url, page, view);
@@ -2523,7 +2523,7 @@ export class Origin {
         // sign a framed app's visitor in at its space's origin
         const isSignedOut = view.audience === "person" && page.visitor.kind !== "person";
         const asked = `${url.pathname}${url.search}`;
-        if (isSignedOut && navigation === "frame" && isApp) {
+        if (isSignedOut && navigation === "frame" && !isScenario) {
             return await this.#signIn(url.origin, asked, page, { requested: [], prompt: "none" });
         } else if (isSignedOut && navigation === "frame") {
             throw MachineError.of(

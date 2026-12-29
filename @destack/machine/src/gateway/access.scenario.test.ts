@@ -106,9 +106,9 @@ test("tell the issuer which app asks for a fresh sign-in", async () => {
             next = new URL(header(answer, "location"), next).href;
         }
         const uri = present(new URL(next).searchParams.get("request_uri"), "the request");
-        const { app: asking, space } = await visit.browser.issuer.authorization(uri).review();
+        const { packageId, space } = await visit.browser.issuer.authorization(uri).review();
 
-        return [asking, space];
+        return [packageId, space];
     };
     const { title } = await computer.world.owner.client(accountPackage).space.get({
         scope: accountObject.Account.personal(computer.world.owner.id),
