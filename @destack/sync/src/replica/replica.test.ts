@@ -1710,7 +1710,12 @@ test("retry a lost or unavailable source", async () => {
     ]);
 });
 
-test("back off brief streams", async () => {
+test.each([
+    // expect jittered waits below 1, 2, 4, then 5 s
+    { source: "that drop", error: {}, waits: [367, 96, 672, 3141, 2579, 578] },
+    // expect no wait of the follow's own
+    { source: "whose connection waits", error: { retryAfter: 0 }, waits: [0, 0, 0, 0, 0, 0] },
+])("resume brief streams $source", async ({ error, waits }) => {
     const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
@@ -1734,7 +1739,7 @@ test("back off brief streams", async () => {
             throw SyncError.of(
                 "CONNECTION_UNAVAILABLE",
                 "connection is unavailable: the socket closed with '1012'",
-                { retryAfter: 0 },
+                error,
             );
         },
         controller.signal,
@@ -1743,9 +1748,9 @@ test("back off brief streams", async () => {
     await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
 
-    // expect jittered waits below 1, 2, 4, then 5 s
-    const waits = requests.slice(1).map((at, index) => at - nth(requests, index));
-    expect(waits.slice(0, 6)).toEqual([367, 96, 672, 3141, 2579, 578]);
+    // compare the first six
+    const waited = requests.slice(1).map((at, index) => at - nth(requests, index));
+    expect(waited.slice(0, 6)).toEqual(waits);
 });
 
 test("fail after five lapses", async () => {

@@ -1406,7 +1406,15 @@ export class Replica {
                                     : "the source ended the stream early",
                         });
                     }
-                    await losses.wait(signal);
+
+                    // resume at once behind a connection that waits itself
+                    const isPaced =
+                        end.kind === "lost" &&
+                        end.failure.reason === "CONNECTION_UNAVAILABLE" &&
+                        end.failure.retryAfter === 0;
+                    if (!isPaced) {
+                        await losses.wait(signal);
+                    }
                 }
             }
         } catch (error) {
