@@ -4,20 +4,27 @@ import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, size, space, weight } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    icon,
+    radius,
+    size,
+    space,
+    stroke,
+    swatch,
+    weight,
+} from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
     createControllableSignal,
     createEffect,
     createMemo,
-    createSignal,
     createUniqueId,
     For,
     type JSX,
     omit,
     onSettled,
-    type Setter,
     Show,
     untrack,
     useNow,
@@ -55,6 +62,15 @@ import {
 /** The query of a page too narrow for two months beside each other. */
 const NARROW_QUERY = "@media (max-width: 47.999rem)";
 
+/** The height of a day and of the header's buttons at each size. */
+const SIZES = {
+    sm: { day: size.row, button: size[1] },
+    default: { day: size[3], button: size[2] },
+} as const;
+
+/** The size of a calendar. */
+type CalendarSize = keyof typeof SIZES;
+
 /** The styles of a calendar and its days. */
 const styles = style.create({
     calendar: {
@@ -68,15 +84,15 @@ const styles = style.create({
     header: {
         position: "absolute",
         insetBlockStart: 0,
-        insetInlineEnd: `calc((${size[3]} - ${size[2]}) / 2)`,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        minWidth: `calc(2 * ${size[2]})`,
     },
     // stand the arrows over the last month's last two columns
-    above: (months: string, columns: string) => ({
-        width: `calc(((100% - (${months} - 1) * ${space[4]}) / ${months} - ${size[3]}) / (${columns} - 1) + ${size[2]})`,
+    above: (months: string, columns: string, day: string, button: string) => ({
+        insetInlineEnd: `calc((${day} - ${button}) / 2)`,
+        minWidth: `calc(2 * ${button})`,
+        width: `calc(((100% - (${months} - 1) * ${space[4]}) / ${months} - ${day}) / (${columns} - 1) + ${button})`,
     }),
     month: {
         display: "flex",
@@ -89,9 +105,11 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space[1],
-        height: size[2],
         fontWeight: weight.semibold,
     },
+    captionHeight: (button: string) => ({ height: button }),
+    // start the title where an icon centered in the first column starts
+    captionSmall: { paddingInlineStart: `calc((${size.row} - ${icon.base}) / 2)` },
     week: {
         color: color.mutedForeground,
         fontWeight: weight.regular,
@@ -104,15 +122,15 @@ const styles = style.create({
         borderCollapse: "collapse",
     },
     // size a month by its columns, whatever width its days then stretch to
-    columns: (count: string) => ({
+    columns: (count: string, day: string) => ({
         contain: "inline-size",
-        containIntrinsicInlineSize: `calc(${count} * ${size[3]})`,
+        containIntrinsicInlineSize: `calc(${count} * ${day})`,
     }),
     // widen a stretched week, so its first and last days end on the edges
-    flush: {
-        width: `calc((100% - ${size[3]}) * 7 / 6)`,
-        marginInline: `calc((7 * ${size[3]} - 100%) / 12)`,
-    },
+    flush: (day: string) => ({
+        width: `calc((100% - ${day}) * 7 / 6)`,
+        marginInline: `calc((7 * ${day} - 100%) / 12)`,
+    }),
     weekday: {
         paddingBottom: space[1],
         color: color.mutedForeground,
@@ -122,22 +140,38 @@ const styles = style.create({
         textAlign: "center",
     },
     today: {
-        backgroundColor: color.hover,
+        color: swatch.accentText,
         fontWeight: weight.semibold,
     },
     day: {
+        position: "relative",
         width: "100%",
-        height: size[3],
         fontWeight: weight.regular,
         fontVariantNumeric: "tabular-nums",
     },
     // keep a day that stands alone square in a wider column
-    alone: {
-        maxWidth: size[3],
+    alone: (day: string) => ({
+        maxWidth: day,
         marginInline: "auto",
+    }),
+    dayHeight: (day: string) => ({ height: day }),
+    // set a dot at the foot of a marked day, quieter than its number
+    marked: {
+        "::after": {
+            content: "''",
+            position: "absolute",
+            insetBlockEnd: stroke.ring,
+            insetInlineStart: `calc(50% - ${stroke.ring} / 2)`,
+            width: stroke.ring,
+            height: stroke.ring,
+            borderRadius: radius.full,
+            backgroundColor: "currentColor",
+            opacity: 0.5,
+        },
     },
     outside: {
         color: color.mutedForeground,
+        opacity: 0.6,
     },
     middle: {
         borderRadius: 0,
@@ -150,9 +184,12 @@ const CALENDAR_OPTIONS = [
     "selected",
     "defaultSelected",
     "onSelect",
+    "month",
     "defaultMonth",
     "onMonthChange",
     "isDateUnavailable",
+    "isDateMarked",
+    "size",
     "weekStartsOn",
     "today",
     "numberOfMonths",
@@ -185,6 +222,13 @@ const CALENDAR_PROPERTIES = {
         .labeled(t.context("label")`months`)
         .described(t`The months shown side by side.`)
         .default(1),
+    size: field
+        .enum({
+            sm: { title: t.context("option")`Small` },
+            default: { title: t.context("option")`Default` },
+        })
+        .labeled(t.context("label")`size`)
+        .default("default"),
     captionLayout: field
         .enum({
             label: {
@@ -213,10 +257,14 @@ export type CalendarAttributes = Omit<
 > & {
     /** The month shown at first, the selection's or today's by default. */
     readonly defaultMonth?: PlainDate;
-    /** Tell the first day of the first month shown, at first and as it changes. */
+    /** The first day of the first month shown, which makes the month controlled. */
+    readonly month?: PlainDate | undefined;
+    /** Handle another first month being shown, by its first day. */
     readonly onMonthChange?: (month: PlainDate) => void;
     /** Report whether a day cannot be selected, beside the limits. */
     readonly isDateUnavailable?: (day: PlainDate) => boolean;
+    /** Report whether a dot marks a day, such as one with events. */
+    readonly isDateMarked?: (day: PlainDate) => boolean;
     /** The weekday weeks start on, 1 for Monday to 7 for Sunday, the locale's by default. */
     readonly weekStartsOn?: Weekday;
     /** The day the calendar counts as today, the page clock's by default. */
@@ -245,8 +293,10 @@ export class CalendarState {
     readonly first: Accessor<PlainDate>;
     /** Replace the selection and tell the change handler. */
     readonly #setValue: (value: CalendarValue) => void;
-    /** Replace the first month shown. */
-    readonly #setFirst: Setter<PlainDate>;
+    /** Replace the first month shown and tell the change handler. */
+    readonly #setFirst: (month: PlainDate) => void;
+    /** The first month shown once every change applies, which later changes start from. */
+    #month: PlainDate;
     /** The selection the person last made, which a selection from outside differs from. */
     #selected: CalendarValue = undefined;
 
@@ -264,12 +314,26 @@ export class CalendarState {
             onChange: (next) => report(properties, next),
         });
         const start = untrack(() => PlainDate.clamp(month, properties.min, properties.max));
-        const [first, setFirst] = createSignal<PlainDate>(PlainDate.with(start, { day: 1 }));
+        const [first, setFirst] = createControllableSignal<PlainDate>({
+            isControlled: () => properties.month !== undefined,
+            value: () => properties.month ?? start,
+            defaultValue: PlainDate.with(start, { day: 1 }),
+            onChange: (next) => properties.onMonthChange?.(next),
+        });
         this.properties = properties;
         this.value = value;
         this.first = first;
         this.#setValue = setValue;
-        this.#setFirst = setFirst;
+        this.#month = untrack(first);
+        this.#setFirst = (next) => {
+            this.#month = next;
+            setFirst(next);
+        };
+
+        // follow a month set from outside
+        createEffect(first, (next) => {
+            this.#month = next;
+        });
 
         // focus the start day, bringing the month of each focused day into view
         this.focus = new Focus({
@@ -340,7 +404,7 @@ export class CalendarState {
 
     /** Move the months shown and the focus with them. */
     shift(step: number): void {
-        this.#setFirst(PlainDate.add(this.first(), { months: step }));
+        this.#setFirst(PlainDate.add(this.#month, { months: step }));
         this.moveTo(PlainDate.add(this.focused(), { months: step }));
     }
 
@@ -355,7 +419,7 @@ export class CalendarState {
     #show(day: PlainDate): void {
         // read the months shown now
         const month = PlainDate.with(day, { day: 1 });
-        const first = untrack(this.first);
+        const first = this.#month;
         const count = untrack(() => this.count());
 
         // move them back to the month before them
@@ -432,6 +496,7 @@ export const Calendar = defineComponent({
         // take the first start: the given month, the selection's, or today's once known
         const given = untrack(
             () =>
+                properties.month ??
                 properties.defaultMonth ??
                 firstOf(
                     "selected" in properties ? properties.selected : properties.defaultSelected,
@@ -473,12 +538,6 @@ function CalendarMonths(properties: {
     );
     const today = untrack(() => properties.today);
 
-    // tell the month shown, such as to load what its days have
-    createEffect(dates.first, (month) => {
-        const change = untrack(() => calendar.onMonthChange);
-        change?.(month);
-    });
-
     // focus the focused day once mounted when asked
     onSettled(() => {
         if (calendar.autoFocus === true) {
@@ -498,6 +557,7 @@ function CalendarMonths(properties: {
                     <>
                         <CalendarHeader
                             direction={locale().direction}
+                            size={calendar.size}
                             months={calendar.numberOfMonths}
                             columns={calendar.showWeekNumber ? 8 : 7}
                             canMove={(step) => dates.canShift(step)}
@@ -507,6 +567,7 @@ function CalendarMonths(properties: {
                             {(month) => (
                                 <CalendarMonth
                                     month={month}
+                                    size={calendar.size}
                                     layout={calendar.captionLayout}
                                     columns={calendar.showWeekNumber ? 8 : 7}
                                     min={calendar.min}
@@ -522,6 +583,10 @@ function CalendarMonths(properties: {
                                     {(captionId) => (
                                         <CalendarGrid
                                             captionId={captionId}
+                                            size={calendar.size}
+                                            isMarked={(day) =>
+                                                calendar.isDateMarked?.(day) === true
+                                            }
                                             weeks={MonthGrid.of(month, week(), "fit").weeks}
                                             week={week()}
                                             month={month}
@@ -557,6 +622,8 @@ function monthsBetween(from: PlainDate, to: PlainDate): number {
 function CalendarMonth(properties: {
     /** The first day of the month. */
     readonly month: PlainDate;
+    /** The size of its days. */
+    readonly size: CalendarSize;
     /** How the caption reads. */
     readonly layout: "label" | "dropdown";
     /** The columns of the grid, its week numbers included. */
@@ -595,13 +662,21 @@ function CalendarMonth(properties: {
     return (
         <div
             data-slot="calendar-month"
-            {...style.attrs(styles.month, styles.columns(String(properties.columns)))}
+            {...style.attrs(
+                styles.month,
+                styles.columns(String(properties.columns), SIZES[properties.size].day),
+            )}
         >
             <h2
                 id={captionId}
                 aria-live="polite"
                 data-slot="calendar-caption"
-                {...style.attrs(text.sm, styles.caption)}
+                {...style.attrs(
+                    text.sm,
+                    styles.caption,
+                    styles.captionHeight(SIZES[properties.size].button),
+                    properties.size === "sm" && styles.captionSmall,
+                )}
             >
                 <Show
                     when={properties.layout === "dropdown"}
@@ -658,6 +733,10 @@ function CalendarMonth(properties: {
 interface CalendarGridProperties {
     /** The id of the caption naming the month. */
     readonly captionId: string;
+    /** The size of its days. */
+    readonly size: CalendarSize;
+    /** Report whether a dot marks a day. */
+    readonly isMarked: (day: PlainDate) => boolean;
     /** The weeks shown, each of seven days. */
     readonly weeks: readonly (readonly PlainDate[])[];
     /** A day of the month shown. */
@@ -691,10 +770,14 @@ function CalendarGrid(properties: CalendarGridProperties): JSX.Element {
             role="grid"
             aria-labelledby={properties.captionId}
             onKeyDown={(event) => properties.focus.move(event, locale().direction)}
-            {...style.attrs(styles.grid, !properties.weekNumbers && styles.flush)}
+            {...style.attrs(
+                styles.grid,
+                !properties.weekNumbers && styles.flush(SIZES[properties.size].day),
+            )}
         >
             <CalendarWeekdays
                 week={properties.weeks[0] ?? []}
+                size={properties.size}
                 weekNumbers={properties.weekNumbers}
             />
             <tbody>
@@ -718,6 +801,8 @@ function CalendarGrid(properties: CalendarGridProperties): JSX.Element {
                                     >
                                         <CalendarCell
                                             day={day}
+                                            size={properties.size}
+                                            isMarked={properties.isMarked(day)}
                                             month={properties.month}
                                             focus={properties.focus}
                                             state={properties.stateOf(day)}
@@ -744,6 +829,8 @@ function CalendarGrid(properties: CalendarGridProperties): JSX.Element {
 function CalendarWeekdays(properties: {
     /** A week of the month, whose days name the columns. */
     readonly week: readonly PlainDate[];
+    /** The size of the days, a small one's columns named by a letter. */
+    readonly size: CalendarSize;
     /** Whether a column numbers each week. */
     readonly weekNumbers: boolean;
 }): JSX.Element {
@@ -764,7 +851,9 @@ function CalendarWeekdays(properties: {
                             abbr={locale().plainDate(day, { weekday: "long" })}
                             {...style.attrs(text.xs, styles.weekday)}
                         >
-                            {locale().plainDate(day, { weekday: "short" })}
+                            {locale().plainDate(day, {
+                                weekday: properties.size === "sm" ? "narrow" : "short",
+                            })}
                         </th>
                     )}
                 </For>
@@ -777,6 +866,8 @@ function CalendarWeekdays(properties: {
 function CalendarHeader(properties: {
     /** The reading direction, which turns the arrows. */
     readonly direction: Direction;
+    /** The size of the calendar. */
+    readonly size: CalendarSize;
     /** The months shown side by side. */
     readonly months: number;
     /** The columns of a month, its week numbers included. */
@@ -794,11 +885,17 @@ function CalendarHeader(properties: {
             data-slot="calendar-header"
             {...style.attrs(
                 styles.header,
-                styles.above(String(properties.months), String(properties.columns)),
+                styles.above(
+                    String(properties.months),
+                    String(properties.columns),
+                    SIZES[properties.size].day,
+                    SIZES[properties.size].button,
+                ),
             )}
         >
             <Button
                 variant="ghost"
+                size={properties.size}
                 isIconOnly
                 aria-label={locale().render(t`Go to the previous month`)}
                 data-slot="calendar-previous"
@@ -809,6 +906,7 @@ function CalendarHeader(properties: {
             </Button>
             <Button
                 variant="ghost"
+                size={properties.size}
                 isIconOnly
                 aria-label={locale().render(t`Go to the next month`)}
                 data-slot="calendar-next"
@@ -824,6 +922,8 @@ function CalendarHeader(properties: {
 /** Render one day of the grid as a button named by its full date. */
 function CalendarCell(properties: {
     readonly day: PlainDate;
+    readonly size: CalendarSize;
+    readonly isMarked: boolean;
     readonly month: PlainDate;
     readonly focus: Focus<PlainDate>;
     readonly state: DayState;
@@ -869,9 +969,12 @@ function CalendarCell(properties: {
                 onClick={() => properties.onSelect(properties.day)}
                 xstyle={[
                     state.unframed,
+                    properties.size === "sm" && text.xs,
                     styles.day,
+                    styles.dayHeight(SIZES[properties.size].day),
+                    properties.isMarked && styles.marked,
                     (properties.state === "none" || properties.state === "selected") &&
-                        styles.alone,
+                        styles.alone(SIZES[properties.size].day),
                     isOutside() && styles.outside,
                     properties.isToday && styles.today,
                     isSolid() && state.checked,

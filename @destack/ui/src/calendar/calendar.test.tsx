@@ -211,7 +211,7 @@ test("pick month and year from dropdowns", () => {
     );
 });
 
-test("tell the month shown, at first and as it turns", () => {
+test("tell the month shown as it turns", () => {
     // turn the month twice
     const months: PlainDate[] = [];
     const container = drawIn("en-US", () => (
@@ -227,5 +227,5 @@ test("tell the month shown, at first and as it turns", () => {
     previous?.click();
     flush();
 
-    expect(months).toEqual(["2026-10-01", "2026-11-01", "2026-10-01"]);
+    expect(months).toEqual(["2026-11-01", "2026-10-01"]);
 });

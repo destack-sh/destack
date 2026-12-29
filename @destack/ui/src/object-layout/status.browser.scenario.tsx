@@ -11,7 +11,7 @@ export const objectLayoutStatusNone = defineScenario({
     when: [{ set: { path: "/terms", query: { layout: "all" } } }],
     then: [
         { count: { text: "No terms yet" }, is: 1 },
-        { count: { role: "button", name: "Make a term" }, is: 1 },
+        { count: { role: "button", name: "New term" }, is: 1 },
     ],
 });
 
@@ -24,7 +24,7 @@ export const objectLayoutStatusNoneProposals = defineScenario({
     when: [{ set: { path: "/terms", query: { layout: "proposed" } } }],
     then: [
         { count: { text: "No terms yet" }, is: 1 },
-        { count: { role: "button", name: "Make a term" }, is: 1 },
+        { count: { role: "button", name: "New term" }, is: 1 },
         { count: { role: "button", name: "All terms" }, is: 0 },
     ],
 });

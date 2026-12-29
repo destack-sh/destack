@@ -167,7 +167,7 @@ export interface EventCalendarOptions extends CalendarAvailabilityOptions {
     /** Handle the person choosing another view. */
     readonly onViewChange?: (view: EventCalendarView) => void;
     /** The date the view shows, which makes the date controlled. */
-    readonly date?: PlainDate;
+    readonly date?: PlainDate | undefined;
     /** The date shown at first while uncontrolled, today by default. */
     readonly defaultDate?: PlainDate;
     /** Handle the person moving to another date. */

@@ -112,26 +112,44 @@ export function ObjectLayoutTab(properties: { readonly layout: Layout }): JSX.El
     );
 }
 
-/** Render the button saving the layout shown as a new one under a title, then showing it. */
+/** Render the button saving the layout shown after its tabs, which hides before they do. */
 export function ObjectLayoutTabsSave(): JSX.Element {
-    // save as the person sees it, then show the new layout
+    // hide it before the tabs
     const query = useObjectLayoutChoice();
-    const attach = handle(saveLayout, {
-        run: async ({ values }) => {
-            const saving = query.catalog.saveAs(query.name(), values.title);
-            query.pick(await saving.predicted);
-            await saving;
-        },
-    });
-
-    // hide the button before the tabs
     let element: HTMLElement | undefined;
     useOverflow().add({ kind: "item", element: () => element });
 
     return (
+        <ObjectLayoutSave
+            query={query}
+            reference={(created) => {
+                element = created;
+            }}
+        />
+    );
+}
+
+/** Render the button saving the layout shown as a new one under a title, then showing it. */
+export function ObjectLayoutSave(
+    properties: ObjectLayoutChoiceProperties & {
+        /** Take the button. */
+        readonly reference?: (element: HTMLElement) => void;
+    },
+): JSX.Element {
+    // save as the person sees it, then show the new layout
+    const attach = handle(saveLayout, {
+        run: async ({ values }) => {
+            const saving = properties.query.catalog.saveAs(properties.query.name(), values.title);
+            properties.query.pick(await saving.predicted);
+            await saving;
+        },
+    });
+
+    // take the button, and run the action on it
+    return (
         <ActionButton
             ref={(created: HTMLElement) => {
-                element = created;
+                properties.reference?.(created);
                 attach(created);
             }}
             action={saveLayout}

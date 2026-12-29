@@ -14,7 +14,7 @@ import {
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
 import { ObjectReference } from "@destack/sync";
-import type { Moment } from "@destack/db";
+import type { JsonCondition, Moment } from "@destack/db";
 import type { TypeLayout } from "@destack/object/client";
 import {
     isSameList,
@@ -26,9 +26,10 @@ import {
     schema,
     type TimeScale,
     TimeZone,
+    WEEK_DAYS,
 } from "@destack/schema";
 import { text } from "@destack/theme/text";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
 import { createContainer, createNarrow } from "../position/index.ts";
 import {
@@ -42,6 +43,7 @@ import {
     For,
     handle,
     type JSX,
+    LayoutCatalog,
     type LayoutQuery,
     Loading,
     mapArray,
@@ -58,6 +60,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    useLocation,
     useObjects,
     useQuery,
     useRelations,
@@ -88,6 +91,7 @@ import {
     EventCalendarTime,
     useEventCalendar,
 } from "../event-calendar/index.ts";
+import { Calendar } from "../calendar/index.ts";
 import { Feed, FeedItems } from "../feed/index.ts";
 import { LoadMore } from "../load-more/index.ts";
 import type { Scroll } from "../scroll-area/index.ts";
@@ -99,6 +103,7 @@ import {
     GalleryItemTitle,
     GridLayout,
 } from "../gallery/index.ts";
+import { useFrame } from "../frame/context.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
 import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
 import {
@@ -200,6 +205,10 @@ const COLUMN_ALIGNMENTS: Partial<Record<ValueType["kind"], ObjectListColumn["ali
 
 /** The styles of a layout's displays. */
 const styles = style.create({
+    // center the days of its first and last columns under a panel's icons and buttons
+    small: {
+        marginInline: `calc(${space.rowInset} + ${icon.base} / 2 - ${size.row} / 2)`,
+    },
     gallery: {
         flexGrow: 1,
         minHeight: 0,
@@ -1388,13 +1397,13 @@ class CalendarPlacement {
         // read its color and icon, and what the person may do with it
         const { times } = this;
         const { timeZone } = moment;
-        const { title, icon } = looks;
+        const { title } = looks;
         const hue = Hue.safeParse(looks.color);
         const event = {
             key: row.id,
             title,
             ...(hue.success ? { color: hue.data } : {}),
-            ...(icon !== undefined && "icon" in icon ? { icon: icon.icon } : {}),
+            ...(looks.icon !== undefined && "icon" in looks.icon ? { icon: looks.icon.icon } : {}),
             isMovable: this.#isMovable(row),
             isRemovable: this.#isRemovable(row),
         };
@@ -1485,6 +1494,7 @@ class CalendarPlacement {
 function useCalendarLayout(
     { type, layout }: TypeLayout,
     window: Accessor<TimeScale | undefined>,
+    within: Accessor<JsonCondition> = () => ({}),
 ): { readonly objects: Accessor<readonly CalendarObject[]>; readonly status: () => QueryStatus } {
     // skip a type without times
     const { timed } = type;
@@ -1498,14 +1508,14 @@ function useCalendarLayout(
     const appearance = useAppearance(type);
     const placement = new CalendarPlacement(type, timed.property);
     const read = createMemo(() => {
-        const within = window();
+        const shown = window();
 
-        return within === undefined
+        return shown === undefined
             ? undefined
             : useQuery(() =>
                   client.objects.findMany({
                       layout,
-                      where: timed.within(within, locale().timeZone),
+                      where: { AND: [timed.within(shown, locale().timeZone), within()] },
                   }),
               );
     });
@@ -1902,6 +1912,8 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
                 xstyle={styles.days}
                 aria-label={locale().render(query.layout().title)}
                 events={events()}
+                date={query.day()}
+                onDateChange={(day) => query.setDay(day)}
                 status={status()}
                 timeZone={locale().timeZone}
                 reference={reference}
@@ -2212,5 +2224,109 @@ export function ObjectLayoutFeedItem(properties: ObjectLayoutFeedItemProperties)
                 )}
             </For>
         </div>
+    );
+}
+
+/** The properties of a small month that moves the calendar of a type's list. */
+export interface ObjectLayoutMonthProperties {
+    /** The type of the objects, one with times. */
+    readonly object: ObjectType;
+    /** The condition of the objects whose days it marks, every object's by default. */
+    readonly within?: JsonCondition;
+}
+
+/** Render a small month beside a list: dots on the days with objects, and a day shown on click. */
+export function ObjectLayoutMonth(properties: ObjectLayoutMonthProperties): JSX.Element {
+    // read the type's list and the layout that shows a calendar
+    const { object } = untrack(() => properties);
+    const view = useFrame();
+    const route = present(view.listing(object), `the listing of '${object.name}'`);
+    const [location, navigate] = useLocation(view);
+    const catalog = new LayoutCatalog(object);
+    const layout = present(
+        object.layouts.find((each) => each.display.kind === "calendar"),
+        `the calendar of '${object.name}'`,
+    );
+
+    // show the month of the day listed, today's without one, until the person turns it
+    const locale = useLocale();
+    const { clock } = useEnvironment();
+    const isListed = () => location().route === route;
+    const day = createMemo(() => (isListed() ? location().query.day : undefined));
+    const [month, setMonth] = createSignal(() =>
+        PlainDate.with(day() ?? TimeZone.date(locale().timeZone, clock.now()), { day: 1 }),
+    );
+
+    // read the objects of the month, with the days around it
+    const range = createMemo(() => ({
+        from: PlainDate.add(month(), { days: -WEEK_DAYS }),
+        to: PlainDate.add(month(), { months: 1, days: WEEK_DAYS }),
+    }));
+    const window = createMemo(() => {
+        const { from, to } = range();
+        const { timeZone } = locale();
+
+        return {
+            start: TimeZone.instant(timeZone, from, "00:00"),
+            end: TimeZone.instant(timeZone, to, "00:00"),
+        };
+    });
+
+    // follow the objects in it
+    const { objects } = useCalendarLayout(
+        { key: object.name, type: object, layout },
+        window,
+        () => properties.within ?? {},
+    );
+
+    // list the days they take, each repeat on its own
+    const marked = createMemo(() => {
+        // read the days shown and the moment
+        const days = range();
+        const { timeZone } = locale();
+        const moment = { now: clock.now(), timeZone };
+
+        // take each day from an event's first to its last
+        return new Set(
+            objects()
+                .flatMap(({ placement, row, looks }) => placement.event(row, looks, moment))
+                .flatMap((event) => CalendarEvent.occurrences(event, days, timeZone))
+                .flatMap(({ event }) => {
+                    const { start, end } = CalendarEvent.span(event, timeZone);
+                    const count = PlainDate.daysUntil(start, end) + 1;
+
+                    return Array.from({ length: count }, (_, index) =>
+                        PlainDate.add(start, { days: index }),
+                    );
+                }),
+        );
+    });
+
+    // show a day on the calendar, in place of a layout without days
+    const show = (picked: PlainDate): void => {
+        const shown = isListed() ? location().query.layout : undefined;
+        const isCalendar = catalog.shown(shown).display.kind === "calendar";
+        navigate({
+            route,
+            parameters: {},
+            query: {
+                day: picked,
+                phase: undefined,
+                ...(isCalendar ? {} : { layout: layout.name }),
+            },
+        });
+    };
+
+    return (
+        <Calendar
+            size="sm"
+            aria-label={locale().render(layout.title)}
+            selected={day()}
+            month={month()}
+            onSelect={show}
+            onMonthChange={(first) => void setMonth(first)}
+            isDateMarked={(each) => marked().has(each)}
+            xstyle={styles.small}
+        />
     );
 }
