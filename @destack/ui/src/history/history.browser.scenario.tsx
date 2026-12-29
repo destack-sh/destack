@@ -1,0 +1,156 @@
+import { principal, through } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import { checkpoint, defineObject, field, presentable, revision, tracked } from "@destack/object";
+import { defineScenario } from "@destack/scenario";
+import { type JSX, Outlet, Show, useClient, useQuery } from "@destack/view";
+import { defineRoute, defineView } from "@destack/view/declare";
+import { viewInteraction } from "@destack/view/scenario";
+import { ActionDialog } from "../action/index.ts";
+import { Toaster } from "../toast/index.ts";
+import {
+    History,
+    HistoryContent,
+    HistoryList,
+    HistoryPreview,
+    HistorySidebar,
+    HistoryTitle,
+} from "./history.tsx";
+
+/** A note with versions. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        icon: "file-text",
+        scope: [principal.space],
+        fields: {
+            /** The title. */
+            title: field.string().labeled(t.context("label")`title`),
+            /** What it says, in short. */
+            summary: field.string().labeled(t.context("label")`summary`),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        traits: [tracked({ by: "write" }), presentable({ title: "title" })],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+    }),
+);
+
+/** A notebook showing its history. */
+const notebook = defineView({
+    name: "notebook",
+    title: t.context("title")`Notes`,
+    objects: [note, revision, checkpoint],
+    routes: [
+        defineRoute("/note", {
+            title: t.context("title")`Note`,
+            component: async () => ({ default: Note }),
+        }),
+    ],
+    component: async () => ({
+        default: () => (
+            <Toaster>
+                <Outlet view={notebook} />
+                <ActionDialog />
+            </Toaster>
+        ),
+    }),
+});
+
+/** Open the first note at its current version. */
+export const historyVersionPage = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "versionPage",
+    parameters: {},
+    when: [{ set: { path: "/note?version=current" } }],
+});
+
+/** Open a version by its address, then another from the list. */
+export const historyVersion = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "version",
+    from: historyVersionPage,
+    parameters: {},
+    when: [
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite", summary: "Two days" },
+            bind: "note",
+        },
+        { wait: 3_600_000 },
+        {
+            call: "note.update",
+            as: "owner",
+            input: { id: "$note", summary: "Three days" },
+            then: [{ count: { role: "option" }, is: 2 }],
+        },
+        {
+            click: { role: "option", nth: 1 },
+            then: [{ count: { role: "option", selected: true }, is: 1 }],
+        },
+    ],
+});
+
+/** Keep the history closed at an address without a version. */
+export const historyClosed = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "closed",
+    parameters: {},
+    when: [
+        { set: { path: "/note" } },
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite", summary: "Two days" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+});
+
+/** Say that the version of an address is gone. */
+export const historyVersionMissing = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "versionMissing",
+    parameters: {},
+    when: [
+        { set: { path: "/note?version=revision-01996ab0-0000-7000-8000-000000000099" } },
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite", summary: "Two days" },
+            then: [{ count: { text: "This version no longer exists" }, is: 1 }],
+        },
+    ],
+});
+
+/** Render the first note with its history. */
+function Note(): JSX.Element {
+    const client = useClient({ note });
+    const found = useQuery(() => client.note.findFirst({}));
+
+    return (
+        <Show when={found()}>
+            {(row) => (
+                <History object={note} reference={note.reference(row().scope, row().id)}>
+                    <HistoryContent>
+                        <HistoryPreview>{() => row().title}</HistoryPreview>
+                        <HistorySidebar>
+                            <HistoryTitle />
+                            <HistoryList />
+                        </HistorySidebar>
+                    </HistoryContent>
+                </History>
+            )}
+        </Show>
+    );
+}

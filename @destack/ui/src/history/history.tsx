@@ -24,6 +24,7 @@ import {
     useEnvironment,
     useContext,
     useLocale,
+    useOutlet,
     usePageWindow,
     useQuery,
 } from "@destack/view";
@@ -36,6 +37,7 @@ import { touch } from "../position/index.ts";
 import { margin } from "../shell/bands.stylex.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Button } from "../button/index.ts";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { Dialog, DialogContent, DialogTitle } from "../dialog/index.ts";
 import {
     ListBox,
@@ -268,46 +270,80 @@ export class HistoryState {
     readonly reference: Accessor<ObjectReference>;
     /** Whether the history shows. */
     readonly isOpen: Accessor<boolean>;
-    /** The selected version. */
-    readonly version: Accessor<HistoryVersion>;
+    /** The versions, newest first, absent until they are read. */
+    readonly versions: Accessor<readonly HistoryVersion[] | undefined>;
+    /** The version the address selects, absent until it is read and for one that is gone. */
+    readonly version: Accessor<HistoryVersion | undefined>;
+    /** Whether the version the address selects is gone. */
+    readonly isMissing: Accessor<boolean>;
     /** Whether the window is compact. */
     readonly isCompact: Accessor<boolean>;
     /** Whether a compact window shows the preview. */
     readonly isPreviewing: Accessor<boolean>;
     /** Set whether a compact window shows the preview. */
     readonly #setPreviewing: (isPreviewing: boolean) => void;
-    /** Show or hide the history. */
-    readonly #setOpen: (isOpen: boolean) => void;
-    /** Select a version. */
-    readonly #setVersion: (version: HistoryVersion) => void;
+    /** Write the key of the version in the address, none to close. */
+    readonly #navigate: (version: string | undefined) => void;
 
-    /** Start closed, at the object as it stands. */
+    /** Follow the version in the address of the nearest outlet. */
     constructor(object: ObjectType, reference: Accessor<ObjectReference>) {
-        // start closed, at the object as it stands
+        // read and write the version in the address
         this.object = object;
         this.reference = reference;
-        const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
-        const [version, setVersion] = createSignal(HistoryVersion.current(undefined), {
-            ownedWrite: true,
-        });
-        this.isOpen = isOpen;
-        this.version = version;
+        const [location, navigate] = useOutlet();
+        const key = createMemo(() => location().query.version);
+        this.isOpen = createMemo(() => key() !== undefined);
+        this.#navigate = (version) => navigate({ query: { version } });
 
-        // start at the list of versions
+        // follow the object's sessions and named points while it shows
+        const client = useClient({ revision, checkpoint });
+        const read = createMemo(() => {
+            if (!this.isOpen()) {
+                return undefined;
+            }
+            const where = { parent: { id: reference().id } };
+
+            return {
+                revisions: useQuery(() =>
+                    client.revision.findMany({ where, orderBy: { startedAt: "asc" } }),
+                ),
+                checkpoints: useQuery(() =>
+                    client.checkpoint.findMany({ where, orderBy: { createdAt: "asc" } }),
+                ),
+            };
+        });
+        this.versions = createMemo(() => {
+            const queries = read();
+            const isRead =
+                queries !== undefined &&
+                queries.revisions.status() !== "pending" &&
+                queries.checkpoints.status() !== "pending";
+
+            return isRead
+                ? HistoryVersion.list(queries.revisions(), queries.checkpoints())
+                : undefined;
+        });
+
+        // find the version, the latest session being the object as it stands
+        this.version = createMemo(() =>
+            key() === HistoryVersion.CURRENT
+                ? HistoryVersion.current(undefined)
+                : this.versions()?.find((each) => each.key === key() || each.change?.id === key()),
+        );
+        this.isMissing = () => this.versions() !== undefined && this.version() === undefined;
+
+        // start at the preview of a version an address opens
         const pageWindow = usePageWindow();
-        const [isPreviewing, setPreviewing] = createSignal(false, { ownedWrite: true });
+        const [isPreviewing, setPreviewing] = createSignal(true, { ownedWrite: true });
         this.isCompact = () => pageWindow.size() === "compact";
         this.isPreviewing = () => this.isCompact() && isPreviewing();
         this.#setPreviewing = (next) => void setPreviewing(next);
-        this.#setOpen = (next) => void setOpen(next);
-        this.#setVersion = (next) => void setVersion(next);
     }
 
     /** Show the history at the object as it stands, or hide it. */
     open(isOpen: boolean): void {
-        this.#setVersion(HistoryVersion.current(undefined));
-        this.#setPreviewing(false);
-        this.#setOpen(isOpen);
+        this.#setPreviewing(!isOpen);
+        this.#navigate(isOpen ? HistoryVersion.CURRENT : undefined);
     }
 
     /** Show the preview or the versions in a compact window. */
@@ -315,9 +351,9 @@ export class HistoryState {
         this.#setPreviewing(isPreviewing);
     }
 
-    /** Select a version. */
-    select(version: HistoryVersion): void {
-        this.#setVersion(version);
+    /** Select a version by its key. */
+    select(key: string): void {
+        this.#navigate(key);
     }
 }
 
@@ -421,7 +457,7 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
                 {
                     get children() {
                         return (
-                            <Show when={history.version()} keyed>
+                            <Show when={history.version()} keyed fallback={<HistoryMissing />}>
                                 {(version) => (
                                     <AsyncBoundary fallback={<Loader />}>
                                         <EntryScrollContext value={false}>
@@ -443,6 +479,27 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
     );
 }
 
+/** Render the preview of a version that is gone, its loading until that is known. */
+function HistoryMissing(): JSX.Element {
+    const history = useHistory();
+    const locale = useLocale();
+
+    return (
+        <Show when={history.isMissing()} fallback={<Loader />}>
+            <Empty status="complete">
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        <Icon icon="history" />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                        {locale().render(t.context("title")`This version no longer exists`)}
+                    </EmptyTitle>
+                </EmptyHeader>
+            </Empty>
+        </Show>
+    );
+}
+
 /** Render the bar above a compact preview. */
 function HistoryBar(): JSX.Element {
     const history = useHistory();
@@ -460,7 +517,9 @@ function HistoryBar(): JSX.Element {
                 <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
             </Button>
             <span {...style.attrs(styles.name)}>
-                {HistoryVersion.title(history.version(), locale(), "medium")}
+                <Show when={history.version()}>
+                    {(version) => <>{HistoryVersion.title(version(), locale(), "medium")}</>}
+                </Show>
             </span>
         </div>
     );
@@ -519,44 +578,34 @@ export function HistoryTitle(
 
 /** Render the versions newest first by day, the arrows moving through them. */
 export function HistoryList(properties: HistoryElementProperties): JSX.Element {
-    // follow the object's sessions and named points while the list shows
+    // group the versions by the day they were reached
     const history = useHistory();
     const locale = useLocale();
     const environment = useEnvironment();
-    const client = useClient({ revision, checkpoint });
-    const ofObject = () => ({ parent: { id: history.reference().id } });
-    const revisions = useQuery(() =>
-        client.revision.findMany({ where: ofObject(), orderBy: { startedAt: "asc" } }),
-    );
-    const checkpoints = useQuery(() =>
-        client.checkpoint.findMany({ where: ofObject(), orderBy: { createdAt: "asc" } }),
-    );
-    const versions = createMemo(() => HistoryVersion.list(revisions() ?? [], checkpoints() ?? []));
-
-    // group them by the day they were reached
     const catalog = new LayoutCatalog(history.object);
     const moment = () => ({
         now: environment.clock.now(),
         timeZone: locale().timeZone,
     });
     const days = createMemo(() => [
-        ...Map.groupBy(versions(), ({ time }) => TimeZone.date(locale().timeZone, time)),
+        ...Map.groupBy(history.versions() ?? [], ({ time }) =>
+            TimeZone.date(locale().timeZone, time),
+        ),
     ]);
     const select = (key: string | undefined) => {
         // select the version the list chose
-        const version = versions().find((each) => each.key === key);
-        if (version !== undefined) {
-            history.select(version);
+        if (key !== undefined) {
+            history.select(key);
         }
     };
 
     return renderElement("div", "history-list", properties, styles.list, {
         children: (
-            <AsyncBoundary fallback={<SkeletonText lines={4} />}>
+            <Show when={history.versions()} fallback={<SkeletonText lines={4} />}>
                 <ListBox
                     aria-label={locale().render(t.context("title")`Versions`)}
                     selectionBehavior="replace"
-                    selection={{ value: history.version().key, onValueChange: select }}
+                    selection={{ value: history.version()?.key, onValueChange: select }}
                     onAction={() => history.preview(true)}
                 >
                     <For each={days()}>
@@ -577,7 +626,7 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
                         )}
                     </For>
                 </ListBox>
-            </AsyncBoundary>
+            </Show>
         ),
     });
 }
@@ -646,7 +695,7 @@ export function HistoryRestore(): JSX.Element {
     const action = history.object.reverter();
     const restore = async (event: MouseEvent & { readonly currentTarget: HTMLButtonElement }) => {
         // restore, then show the object as it stands
-        const at = history.version().at;
+        const at = history.version()?.at;
         if (at !== undefined) {
             await actions.run(action, event.currentTarget, { at });
             history.open(false);
@@ -655,7 +704,7 @@ export function HistoryRestore(): JSX.Element {
 
     return (
         <Button
-            disabled={history.version().at === undefined}
+            disabled={history.version()?.at === undefined}
             onClick={(event) => void restore(event)}
         >
             {locale().render(action.title)}
