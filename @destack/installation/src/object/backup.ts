@@ -75,6 +75,14 @@ export const backup = defineObject(
     },
     (method) => ({
         create: method.create({ fields: ["title", "expiresAt", "file"], isPredicted: false }),
+
+        /** Record a copy that a change of the space is made after. */
+        record: method.create({
+            visibility: "package",
+            permission: "create",
+            fields: ["status", "before"],
+            isPredicted: false,
+        }),
         update: method.update({
             visibility: "package",
             fields: ["file", "fileExpiresAt", "snapshot", "blobs", "before", "status", "failure"],
