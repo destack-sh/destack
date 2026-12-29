@@ -30,6 +30,7 @@ import {
 import { MachineHome } from "@destack/machine/home";
 import { Command } from "@destack/machine/process";
 import { PrintTransport } from "@destack/email/print";
+import { Failure } from "@destack/error";
 import { Bookmark } from "@destack/object/client";
 import { SpaceMount } from "@destack/object";
 import { Health } from "@destack/object/server";
@@ -444,6 +445,7 @@ export class LocalUniverse {
 
         // start the universe on the distribution
         let isFresh = false;
+        let unpublished: readonly string[] = [];
         {
             await using _started = await this.#phase("start", () =>
                 this.#start(definition, custody, mail, signal),
@@ -468,7 +470,7 @@ export class LocalUniverse {
                 await building.disposeAsync();
 
                 // publish the checkouts against the serving platform
-                await this.#phase("checkout publish", () => this.#publishCheckouts());
+                unpublished = await this.#phase("checkout publish", () => this.#publishCheckouts());
                 shipped = await this.manifest();
             }
 
@@ -483,8 +485,9 @@ export class LocalUniverse {
             }
         }
 
-        // snapshot the seeded state of a fresh universe, for its resets
-        if (!this.isProtected && isFresh && !signal.aborted) {
+        // snapshot the seeded state of a fresh universe with every checkout, for its resets
+        const isWhole = isFresh && unpublished.length === 0;
+        if (!this.isProtected && isWhole && !signal.aborted) {
             await this.#phase("snapshot", () => this.#saveSnapshot());
         }
         this.scope.log.info("platform.universe.signaled", {
@@ -542,8 +545,8 @@ export class LocalUniverse {
         return true;
     }
 
-    /** Publish each checkout's HEAD against the serving platform. */
-    async #publishCheckouts(): Promise<void> {
+    /** Publish each checkout's HEAD, returning the names of those that failed. */
+    async #publishCheckouts(): Promise<readonly string[]> {
         // read the main universe's checkouts
         const main = LocalUniverse.#main(this.environment);
         const checkouts = await LocalUniverse.checkouts(this.environment);
@@ -556,21 +559,32 @@ export class LocalUniverse {
         });
 
         // publish each checkout's HEAD against the serving platform
-        await Promise.all(
+        const failed = await Promise.all(
             checkouts.map(async ({ name, commit }) => {
                 // skip a checkout before its first commit
                 if (commit === undefined) {
                     this.print("checkouts", `skipped ${name}: has no commit`);
 
-                    return;
+                    return [];
                 }
 
-                // publish the commit from a clone
-                const head = await this.#clone(name, main.checkout(`/${name}.git`));
-                await this.cli(["publish", head, "--yes"], device);
-                this.print("checkouts", `published ${name}`);
+                // publish the commit from a clone, reporting a failure while the others go on
+                try {
+                    const head = await this.#clone(name, main.checkout(`/${name}.git`));
+                    await this.cli(["publish", head, "--yes"], device);
+                    this.print("checkouts", `published ${name}`);
+
+                    return [];
+                } catch (error) {
+                    this.scope.captureException(error);
+                    this.print("failed", `cannot publish ${name}: ${Failure.message(error)}`);
+
+                    return [name];
+                }
             }),
         );
+
+        return failed.flat();
     }
 
     /** Read the main universe's home, which holds the checkouts. */
