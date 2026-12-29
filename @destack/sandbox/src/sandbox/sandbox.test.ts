@@ -90,6 +90,7 @@ test("isolate the workload", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -139,6 +140,7 @@ test("write below a readable folder", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -167,6 +169,7 @@ test("drop the parent connection", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -222,6 +225,7 @@ test("isolate network permissions", async () => {
                         network: allowed ? [`127.0.0.1:${port}`] : [],
                         sockets: [],
                         listening: "denied",
+                        isPublicOnly: false,
                     },
                     environment,
                 );
@@ -266,6 +270,7 @@ test("stop gracefully", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -306,6 +311,7 @@ test("preserve arguments and failures", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -335,6 +341,7 @@ test("terminate ignoring workloads", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -372,6 +379,7 @@ test("reject failed cleanup", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -432,6 +440,7 @@ test("stop on client disconnect", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
     });
     await output.first;
@@ -471,6 +480,7 @@ test("pass input and serve the host", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -518,6 +528,7 @@ test("bind loopback ports", async () => {
             network: [],
             sockets: [],
             listening: "loopback",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -560,6 +571,7 @@ test("use temporary Unix sockets", async () => {
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: false,
         },
         environment,
     );
@@ -567,4 +579,71 @@ test("use temporary Unix sockets", async () => {
     const errors = text(sandbox.stderr);
     expect(await sandbox.exited, await errors).toEqual({ code: 0, signal: null });
     expect(await output).toBe("joined\n");
+});
+
+test("refuse private address in public-only sandbox", async () => {
+    // start a local HTTP server on a private loopback address that answers 200
+    const { simulation, environment, directory } = await world("destack-sandbox-private-");
+    await using _simulation = simulation;
+    let hits = 0;
+    const target = testHost().server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => {
+            hits += 1;
+
+            return new Response("secret", { status: 200 });
+        },
+    });
+    // probe the server with isPublicOnly false (allowed) then true (blocked at the proxy)
+    try {
+        const probe = async (isPublicOnly: boolean): Promise<string> => {
+            await using sandbox = await Sandbox.start(
+                {
+                    executable: environment.process.executable,
+                    arguments: [
+                        "--no-env-file",
+                        "-e",
+                        `
+                    try {
+                        const response = await fetch(${JSON.stringify(target.url.href)}, {
+                            signal: AbortSignal.timeout(3000),
+                        });
+                        console.log("status:" + response.status);
+                    } catch (error) {
+                        console.log("refused:" + (error instanceof Error ? error.name : String(error)));
+                    }
+                `,
+                    ],
+                    directory,
+                    environment: {},
+                    read: [],
+                    write: [],
+                    network: ["127.0.0.1"],
+                    sockets: [],
+                    listening: "denied",
+                    isPublicOnly,
+                },
+                environment,
+            );
+            const output = (await text(sandbox.stdout)).trim();
+            const errors = await text(sandbox.stderr);
+            expect(await sandbox.exited, errors).toEqual({ code: 0, signal: null });
+
+            return output;
+        };
+
+        const allowed = await probe(false);
+        const hitsAfterAllowed = hits;
+        const blocked = await probe(true);
+        const hitsAfterBlocked = hits;
+        expect({ allowed, hitsAfterAllowed, blocked, hitsAfterBlocked }).toEqual({
+            allowed: "status:200",
+            hitsAfterAllowed: 1,
+            blocked: "status:403",
+            hitsAfterBlocked: 1,
+        });
+    } finally {
+        await target.stop(true);
+    }
 });

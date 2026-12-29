@@ -1,7 +1,14 @@
+import { createResolvedAddressGuard } from "@anthropic-ai/sandbox-runtime/dist/sandbox/resolved-address-guard.js";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { join } from "node:path";
-import { nestedFolders, relayWait } from "./launcher.ts";
+import { SandboxOptions } from "../sandbox/message.ts";
+import {
+    launcherNetworkConfiguration,
+    nestedFolders,
+    relayWait,
+    SandboxCgroup,
+} from "./launcher.ts";
 
 /** The heading of the kernel's socket tables. */
 const HEADING = "  sl  local_address rem_address   st tx_queue rx_queue";
@@ -71,4 +78,190 @@ test("deny the folders of nested writable paths", async () => {
         "START_BROKEN",
         `cannot write file '${database}' in the readable folder '${data}' on Linux`,
     ]);
+});
+
+test("refuse private resolved addresses on servers", () => {
+    // build launcher network configs through the real production helper for server vs personal computer
+    const serverConfiguration = launcherNetworkConfiguration(
+        {
+            network: ["127.0.0.1:7470", "db.internal.example"],
+            sockets: [],
+            listening: "denied",
+            isPublicOnly: true,
+        },
+        "linux",
+        "/tmp/sandbox",
+    );
+    const computerConfiguration = launcherNetworkConfiguration(
+        {
+            network: ["127.0.0.1:7470", "nas.local"],
+            sockets: [],
+            listening: "denied",
+            isPublicOnly: false,
+        },
+        "darwin",
+        "/tmp/sandbox",
+    );
+    const serverGuard = createResolvedAddressGuard({
+        allowedDomains: serverConfiguration.allowedDomains,
+        deniedDomains: serverConfiguration.deniedDomains,
+        ...(serverConfiguration.deniedResolvedAddresses === undefined
+            ? {}
+            : { deniedResolvedAddresses: serverConfiguration.deniedResolvedAddresses }),
+        localAddresses: () => [],
+    });
+    const computerGuard = createResolvedAddressGuard({
+        allowedDomains: computerConfiguration.allowedDomains,
+        deniedDomains: computerConfiguration.deniedDomains,
+        ...(computerConfiguration.deniedResolvedAddresses === undefined
+            ? {}
+            : { deniedResolvedAddresses: computerConfiguration.deniedResolvedAddresses }),
+        localAddresses: () => [],
+    });
+
+    expect({
+        serverHasPrivateList: serverConfiguration.deniedResolvedAddresses !== undefined,
+        computerHasPrivateList: computerConfiguration.deniedResolvedAddresses !== undefined,
+        serverPrivate: serverGuard.permits("db.internal.example", "10.10.0.5", 5432),
+        serverLinkLocal: serverGuard.permits("db.internal.example", "169.254.169.254", 80),
+        serverEgress: serverGuard.permits("127.0.0.1", "127.0.0.1", 7470),
+        serverPublic: serverGuard.permits("db.internal.example", "93.184.216.34", 443),
+        computerPrivate: computerGuard.permits("nas.local", "10.10.0.5", 80),
+        computerLinkLocal: computerGuard.permits("nas.local", "169.254.169.254", 80),
+    }).toEqual({
+        serverHasPrivateList: true,
+        computerHasPrivateList: false,
+        serverPrivate: false,
+        serverLinkLocal: false,
+        serverEgress: true,
+        serverPublic: true,
+        computerPrivate: true,
+        computerLinkLocal: false,
+    });
+});
+
+test("refuse wildcard network entries", () => {
+    // SandboxOptions.network must reject '*' and '*:port' at the entrance
+    const base = {
+        executable: "/usr/bin/env",
+        arguments: [],
+        directory: "/tmp",
+        environment: {},
+        read: [],
+        write: [],
+        sockets: [],
+        listening: "denied" as const,
+        isPublicOnly: true,
+    };
+    const bare = SandboxOptions.safeParse({ ...base, network: ["*"] });
+    const withPort = SandboxOptions.safeParse({ ...base, network: ["*:443"] });
+
+    expect({
+        bareSuccess: bare.success,
+        bareMessage: bare.success ? "" : bare.error.issues[0]?.message,
+        withPortSuccess: withPort.success,
+        withPortMessage: withPort.success ? "" : withPort.error.issues[0]?.message,
+    }).toEqual({
+        bareSuccess: false,
+        bareMessage:
+            "network entry '*' is not allowed: must name a host, '*.domain', or IP address",
+        withPortSuccess: false,
+        withPortMessage:
+            "network entry '*:443' is not allowed: must name a host, '*.domain', or IP address",
+    });
+});
+
+test("wrap linux command with delegated cgroup path", () => {
+    const cgroup = new SandboxCgroup(
+        "/sys/fs/cgroup/system.slice/destack-server.service/sandbox-1",
+    );
+    expect({
+        limited: SandboxCgroup.command("exec bun", cgroup),
+        unlimited: SandboxCgroup.command("exec bun"),
+    }).toEqual({
+        limited: [
+            "/bin/sh",
+            "-c",
+            'printf "%s\\n" "$$" > "$1/cgroup.procs" && exec /bin/sh -c "$2"',
+            "sh",
+            "/sys/fs/cgroup/system.slice/destack-server.service/sandbox-1",
+            "exec bun",
+        ],
+        unlimited: ["/bin/sh", "-c", "exec bun"],
+    });
+});
+
+test("create and clean up delegated sandbox cgroup", async () => {
+    // simulate a delegated cgroup parent with /server subgroup
+    const host = testHost();
+    const root = await host.files.makeTemporaryDirectory("destack-cgroup-");
+    onTestFinished(() => host.files.remove(root, { recursive: true, force: true }));
+    const unitDirectory = join(root, "system.slice/destack-server.service");
+    await host.files.mkdir(unitDirectory, { recursive: true });
+    const removedPaths: string[] = [];
+    const environment = {
+        ...host,
+        files: {
+            ...host.files,
+            readTextFile: async (path: string) =>
+                path === "/proc/self/cgroup"
+                    ? "0::/system.slice/destack-server.service/server\n"
+                    : await host.files.readTextFile(path),
+            remove: async (
+                path: string,
+                options?: { readonly recursive?: boolean; readonly force?: boolean },
+            ) => {
+                removedPaths.push(path);
+                // real Linux cgroupfs allows rmdir on a directory with kernel control files; simulate that on tmpfs
+                await host.files.remove(path, { ...options, recursive: true });
+            },
+        },
+    };
+    const limits = { memoryBytes: 536_870_912, cpuPercent: 100, maxTasks: 64 };
+    const created = await SandboxCgroup.create(limits, environment, root);
+    const written = {
+        subtree: await host.files.readTextFile(join(unitDirectory, "cgroup.subtree_control")),
+        memoryMax: await host.files.readTextFile(join(created.directory, "memory.max")),
+        swapMax: await host.files.readTextFile(join(created.directory, "memory.swap.max")),
+        cpuMax: await host.files.readTextFile(join(created.directory, "cpu.max")),
+        pidsMax: await host.files.readTextFile(join(created.directory, "pids.max")),
+    };
+    await host.files.writeTextFile(join(created.directory, "cgroup.procs"), "");
+    await created.remove(environment);
+    const existsAfterRemove = await host.files.exists(created.directory);
+
+    // refuse when /proc/self/cgroup is missing (never run without limits)
+    const missingCgroupEnvironment = {
+        ...host,
+        files: {
+            ...host.files,
+            readTextFile: async () => {
+                throw new Error("missing /proc/self/cgroup");
+            },
+        },
+    };
+    let refusedMessage = "";
+    try {
+        await SandboxCgroup.create(limits, missingCgroupEnvironment, root);
+    } catch (error) {
+        refusedMessage = error instanceof Error ? error.message : String(error);
+    }
+
+    expect({
+        written,
+        existsAfterRemove,
+        removedCount: removedPaths.length,
+        refusedMessage,
+    }).toEqual({
+        written: {
+            subtree: "+memory +cpu +pids",
+            memoryMax: "536870912\n",
+            swapMax: "0\n",
+            cpuMax: "100000 100000\n",
+            pidsMax: "64\n",
+        },
+        existsAfterRemove: false,
+        removedCount: 1,
+        refusedMessage: "cannot apply sandbox limits: Linux cgroup v2 hierarchy is unavailable",
+    });
 });

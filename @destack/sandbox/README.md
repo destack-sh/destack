@@ -30,6 +30,7 @@ await using sandbox = await Sandbox.start(
         network: ["api.example.com"],
         sockets: [],
         listening: "denied",
+        isPublicOnly: false,
     },
     environment,
 );
@@ -61,11 +62,24 @@ export const SandboxOptions = schema.object({
     /** The absolute files and directories the process writes (and reads). */
     write: schema.array(schema.string()),
     /** The hosts the process calls through the filtering proxy, each with an optional port. */
-    network: schema.array(schema.string()),
+    network: schema.array(
+        schema.string().superRefine((entry, context) => {
+            if (entry === "*" || entry.startsWith("*:")) {
+                context.addIssue({
+                    code: "custom",
+                    message: `network entry '${entry}' is not allowed: must name a host, '*.domain', or IP address`,
+                });
+            }
+        }),
+    ),
     /** The extra Unix sockets the process connects to. */
     sockets: schema.array(schema.string()),
     /** Where the process listens: `"denied"`, or `"loopback"` for loopback ports. */
     listening: schema.enum(["denied", "loopback"]),
+    /** Whether to deny private and non-global resolved IP addresses in the network proxy. */
+    isPublicOnly: schema.boolean(),
+    /** Optional cgroups v2 resource ceiling enforced on Linux servers. */
+    limits: SandboxLimits.exactOptional(),
 });
 ```
 
