@@ -4,7 +4,7 @@ import { TextEditorGroup } from "../text-editor/group.tsx";
 import { text } from "@destack/theme/text";
 import { color, icon, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
 import { bar, margin } from "../shell/bands.stylex.ts";
-import { createSignal, type JSX, omit } from "@destack/view";
+import { createSignal, type JSX, omit, Reveal } from "@destack/view";
 import {
     type ComponentProperties,
     defineComponent,
@@ -179,17 +179,23 @@ export const PageMain = defineComponent({
                     <AnchorContext value={reveals}>
                         {/* Text editors: one group per page */}
                         <TextEditorGroup>
-                            {renderElement(
-                                "div",
-                                "page-column",
-                                rest,
-                                () => [styles.column, properties.width === "form" && styles.form],
-                                {
-                                    get "data-width"() {
-                                        return properties.width;
+                            {/* Parts, each shown once those above it are */}
+                            <Reveal collapsed>
+                                {renderElement(
+                                    "div",
+                                    "page-column",
+                                    rest,
+                                    () => [
+                                        styles.column,
+                                        properties.width === "form" && styles.form,
+                                    ],
+                                    {
+                                        get "data-width"() {
+                                            return properties.width;
+                                        },
                                     },
-                                },
-                            )}
+                                )}
+                            </Reveal>
                         </TextEditorGroup>
                     </AnchorContext>
                 </ScrollerContext>
