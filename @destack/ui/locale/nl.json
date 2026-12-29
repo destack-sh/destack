@@ -7161,6 +7161,11 @@
             "locations": ["src/object-share/object-share.tsx"],
             "translation": "Iedereen in {$name}"
         },
+        "3onum7kjihmrd": {
+            "source": "The size of its days.",
+            "locations": ["src/calendar/calendar.tsx"],
+            "translation": "De grootte van de dagen."
+        },
         "3oo30b3f0ivvv": {
             "source": "How the badge is filled in its color.",
             "locations": ["src/badge/badge.tsx"],

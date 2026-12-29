@@ -228,6 +228,7 @@ const CALENDAR_PROPERTIES = {
             default: { title: t.context("option")`Default` },
         })
         .labeled(t.context("label")`size`)
+        .described(t`The size of its days.`)
         .default("default"),
     captionLayout: field
         .enum({
