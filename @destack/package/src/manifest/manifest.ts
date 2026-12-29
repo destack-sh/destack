@@ -24,7 +24,7 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 16,
+    current: 17,
     oldest: 13,
 });
 
