@@ -434,6 +434,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 "goBack" in step ||
                 "isolate" in step ||
                 "rejoin" in step ||
+                "partition" in step ||
+                "heal" in step ||
                 "signOut" in step)
         ) {
             await this.#screen.call("synthetic", "act", step);

@@ -21,9 +21,10 @@ import { OriginPath, type PackageId } from "@destack/package";
 import { BuildImage, BuildFileCache, BuildManifest, BuildReader } from "@destack/package/manifest";
 import { CONTEXT_ELEMENT, ViewContext } from "../../declare/context.ts";
 import type { JSX } from "@solidjs/web";
-import { createSignal, flush } from "solid-js";
+import { createSignal, flush, OBSERVE } from "solid-js";
 import { type ActionStep, Globals, Step } from "../index.ts";
 import { DeviceScreen } from "../device.ts";
+import { ScopeProfiler } from "./profiler.ts";
 import { viewInteraction } from "../interaction.ts";
 import { palette } from "../../declare/action.ts";
 import { KeyboardDriver } from "./keyboard.ts";
@@ -43,6 +44,9 @@ import { LOG_PARAMETER } from "../../declare/context.ts";
 
 /** The parameter of a page's address with how its time passes, paused when absent. */
 export const TIME_PARAMETER = "time";
+
+/** The most reads a page logs a change with, several times those one page starts on opening. */
+const READ_LIMIT = 200;
 
 /** The parameter that loads the scenario page without mounting an initial scenario. */
 export const IDLE_PARAMETER = "idle";
@@ -123,7 +127,7 @@ export class SyntheticScreen {
                 flush();
             } while (tasks.size > 0);
         };
-        this.screen = new Screen(container, idle, { sleep: this.#sleep });
+        this.screen = new Screen(container, idle, { sleep: this.#sleep }, frame.isCut);
         this.#tasks = tasks;
     }
 
@@ -337,6 +341,12 @@ export class SyntheticScreen {
         // bring it back
         else if ("rejoin" in step) {
             await this.#frame.memory().rejoin(step.rejoin);
+        }
+        // cut the device from a space's home, or join them again
+        else if ("partition" in step) {
+            await this.#frame.memory().partition(step.partition);
+        } else if ("heal" in step) {
+            await this.#frame.memory().heal(step.heal);
         }
         // go back with the browser
         else if ("goBack" in step) {
@@ -590,6 +600,29 @@ export class ScenarioPage {
             },
             { capture: true },
         );
+
+        // keep the latest reads that landed, with the time each did
+        const landed: { readonly at: number; readonly read: string }[] = [];
+        OBSERVE?.records.subscribe("flight", ({ at, durationMs, outcome, ownerPath, nodeName }) => {
+            if (outcome === "landed") {
+                const read = [...ScopeProfiler.place(ownerPath), nodeName].join(" › ");
+                landed.push({ at: at + durationMs, read });
+                landed.splice(0, landed.length - READ_LIMIT);
+            }
+        });
+
+        // log each change the page showed late, with the reads that landed since, the last first
+        OBSERVE?.records.subscribe("hold", ({ at, holdMs, heldWrites, blockers }) => {
+            const reads = landed.filter((flight) => flight.at >= at && flight.at <= at + holdMs);
+            log.info("destack.test.hold", {
+                "destack.hold.duration": Math.round(holdMs),
+                "destack.hold.changes": heldWrites.map(({ name }) => name),
+                "destack.hold.blockers": blockers,
+                "destack.hold.reads": reads
+                    .toReversed()
+                    .map((flight) => `${flight.read} after ${Math.round(flight.at - at)} ms`),
+            });
+        });
 
         // read the page's context, fetching catalogs lazily for the locale each scenario uses
         const context = readContext();

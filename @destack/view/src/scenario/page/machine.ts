@@ -78,6 +78,8 @@ export class MemoryMachine {
     readonly #open = new Map<ClientSocket, string>();
     /** The scopes whose machine is off, which answer nothing. */
     readonly #off = new Set<string>();
+    /** The scopes the device is cut from, whose messages wait, each settling once healed. */
+    readonly #partitions = new Map<string, PromiseWithResolvers<void>>();
     /** Whether the device is offline, refusing new sockets until it joins again. */
     #isOffline = false;
     /** Whether the device's person signed out. */
@@ -117,7 +119,15 @@ export class MemoryMachine {
         // connect through the first package
         const [first] = servers;
         const [packageId, server] = present(first, `a package of the home of '${home.scope}'`);
-        sockets.serve(packageId, server);
+        sockets.serve(packageId, {
+            sockets: {
+                ...server.sockets,
+                message: async (socket, message) => {
+                    await this.#joined(scopes);
+                    await server.sockets.message(socket, message);
+                },
+            },
+        });
 
         // route each scope's sockets and requests to it
         for (const scope of scopes) {
@@ -180,13 +190,55 @@ export class MemoryMachine {
         const fetch =
             this.#host === null ? (request: Request) => this.fetch(request) : device.fetch;
 
+        // count a call over a cut link from its heal on, as the world settles without it before
+        const { scheduler } = this.#environment;
+        const linked: Environment["scheduler"] = {
+            ...scheduler,
+            task: (start) => {
+                // count a call over a whole link
+                const partition = this.#partitions.get(scope);
+                if (partition === undefined) {
+                    return scheduler.task(start);
+                }
+
+                // start the call, whose caller takes its failure
+                const running = start();
+                partition.promise
+                    .then(() => scheduler.task(async () => Promise.allSettled([running])))
+                    .catch((error: unknown) => globalThis.reportError(error));
+
+                return running;
+            },
+        };
+
         return ObjectConnection.at(MEMORY_ORIGIN, scope, {
             network: {
                 fetch: this.network({ ...device, fetch }).fetch,
                 websocket: (url, protocols = []) => this.socket(url, [protocols].flat()),
             },
-            environment: { ...this.#environment, network },
+            environment: { ...this.#environment, network, scheduler: linked },
         });
+    }
+
+    /** Whether the device is cut from any home. */
+    get isCut(): boolean {
+        return this.#partitions.size > 0;
+    }
+
+    /** Cut the device from a scope's home, whose answers wait without telling the device. */
+    partition(scope: string): void {
+        if (!this.#partitions.has(scope)) {
+            this.#partitions.set(scope, Promise.withResolvers());
+        }
+    }
+
+    /** Join the device to a scope's home again, delivering what waited, or to every home. */
+    heal(scope?: string): void {
+        const scopes = scope === undefined ? [...this.#partitions.keys()] : [scope];
+        for (const each of scopes) {
+            this.#partitions.get(each)?.resolve();
+            this.#partitions.delete(each);
+        }
     }
 
     /** Take the device offline, or turn off the machine of a scope, until it rejoins. */
@@ -369,6 +421,12 @@ export class MemoryMachine {
                 `machine '${scope}' is unavailable: it is off or offline`,
             );
         }
+    }
+
+    /** Settle once the device is cut from none of some scopes. */
+    async #joined(scopes: readonly string[]): Promise<void> {
+        const cuts = scopes.flatMap((scope) => this.#partitions.get(scope) ?? []);
+        await Promise.all(cuts.map(async ({ promise }) => promise));
     }
 
     /** Track an open socket until it closes, so that going offline closes it. */

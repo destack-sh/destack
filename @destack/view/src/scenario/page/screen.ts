@@ -2,6 +2,7 @@ import type { Clock } from "@destack/environment";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
 import { OBSERVE } from "solid-js";
+import { LOADING_DELAY } from "../../solid/loading.ts";
 import { PLACE_DEPTH, ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
 import type { ClipboardFile } from "../step.ts";
 import type { Locator } from "../locator.ts";
@@ -113,7 +114,7 @@ function placeOf(event: {
 }): string {
     // read the nearest components and the source line
     const owned = [
-        ...(event.ownerPath ?? []).filter((name) => name.startsWith("<")).slice(-PLACE_DEPTH),
+        ...ScopeProfiler.place(event.ownerPath),
         ...(event.loc === undefined ? [] : [event.loc]),
     ];
 
@@ -149,42 +150,57 @@ export class Screen {
     readonly #diagnostics: ScreenDiagnostic[] = [];
     /** The fanouts Solid reported with their counts, each waiting for the run that raised it. */
     readonly #fanouts: { readonly diagnostic: ScreenDiagnostic; readonly share: RateData }[] = [];
-    /** The profiler of the page's scopes. */
-    readonly #profiler = new ScopeProfiler();
-    /** The ends of the screen's subscriptions. */
-    readonly #ends: (() => void)[];
+    /** Report whether the page is cut from a home, whose loads it settles without. */
+    readonly #isCut: () => boolean;
+    /** The ends of the screen's recordings. */
+    readonly #ends: (() => void)[] = [];
 
     /** Create a screen of an element, its page settling by a wait. */
-    constructor(container: HTMLElement, idle: () => Promise<void>, clock: Pick<Clock, "sleep">) {
-        // store the container, its wait and its clock
+    constructor(
+        container: HTMLElement,
+        idle: () => Promise<void>,
+        clock: Pick<Clock, "sleep">,
+        isCut: () => boolean = () => false,
+    ) {
+        // store the container, its wait, its clock and its link
         this.container = container;
         this.#idle = idle;
         this.#clock = clock;
+        this.#isCut = isCut;
+
+        // record nothing on an installed page, whose build does not observe Solid
+        if (OBSERVE === undefined) {
+            return;
+        }
+
+        // profile the page's scopes
+        const profiler = new ScopeProfiler();
+        this.#ends.push(() => profiler[Symbol.dispose]());
 
         // place the fanouts a run raised at its code and writes
-        const reruns = OBSERVE?.records.subscribe("rerun", (_event, node) => {
+        const reruns = OBSERVE.records.subscribe("rerun", (_event, node) => {
             if (this.#fanouts.length > 0) {
                 // keep those whose scope ran its share of runs within the window on the real clock
                 const compute: unknown = Reflect.get(node, "_fn");
                 const source = typeof compute === "function" ? compute.toString() : undefined;
                 const fanouts = this.#fanouts
                     .splice(0)
-                    .filter((fanout) => this.#isInWindow(fanout.share, node));
+                    .filter((fanout) => Screen.#isInWindow(fanout.share, node, profiler));
                 this.#diagnostics.push(
                     ...fanouts.map(({ diagnostic }) => ({
                         ...diagnostic,
                         source,
-                        writes: this.#profiler.writes(node),
-                        scopes: this.#profiler.hot(0, HOT_WINDOW).slice(0, HOT_SCOPES),
+                        writes: profiler.writes(node),
+                        scopes: profiler.hot(0, HOT_WINDOW).slice(0, HOT_SCOPES),
                     })),
                 );
             }
         });
 
         // store each diagnostic with the code of its node, which tells anonymous nodes apart
-        const diagnostics = OBSERVE?.diagnostics.subscribe((event, subject) => {
+        const diagnostics = OBSERVE.diagnostics.subscribe((event, subject) => {
             // store only warnings and errors, as the console shows them too
-            if (event.severity === "info" || !this.#isInWindow(event.data, subject)) {
+            if (event.severity === "info" || !Screen.#isInWindow(event.data, subject, profiler)) {
                 return;
             }
 
@@ -209,24 +225,27 @@ export class Screen {
                 queueMicrotask(() =>
                     this.#diagnostics.push({
                         ...diagnostic,
-                        writes: this.#profiler.writes(subject),
+                        writes: profiler.writes(subject),
                     }),
                 );
             }
         });
 
         // end the subscriptions with the screen
-        this.#ends = [reruns, diagnostics].filter((end) => end !== undefined);
+        this.#ends.push(reruns, diagnostics);
     }
 
-    /** End the screen's recording and its subscriptions. */
+    /** End the screen's recordings. */
     [Symbol.dispose](): void {
         this.#ends.splice(0).forEach((end) => end());
-        this.#profiler[Symbol.dispose]();
     }
 
     /** Report whether a diagnostic has no rate, or its events fall in its window of real time. */
-    #isInWindow(data: RateData, subject: object | undefined): boolean {
+    static #isInWindow(
+        data: RateData,
+        subject: object | undefined,
+        profiler: ScopeProfiler,
+    ): boolean {
         // take the count and window of a rate diagnostic about a node
         const runs = data?.["runs"];
         const abandoned = data?.["abandoned"];
@@ -239,9 +258,7 @@ export class Screen {
 
         // time its last runs or abandoned flights on the real clock
         const recorded =
-            typeof runs === "number"
-                ? this.#profiler.times(subject)
-                : this.#profiler.abandons(subject);
+            typeof runs === "number" ? profiler.times(subject) : profiler.abandons(subject);
         const times = recorded.slice(-count);
         const first = times[0];
         const last = times.at(-1);
@@ -490,9 +507,10 @@ export class Screen {
         await this.#idle();
 
         // wait for any loading boundary via DOM mutations, advancing paused time only while still loading
+        const timeout = this.#isCut() ? LOADING_DELAY : WAIT_TIMEOUT;
         for (
             let waited = 0;
-            page.querySelector(LOADING) !== null && waited < WAIT_TIMEOUT;
+            page.querySelector(LOADING) !== null && waited < timeout;
             waited += FRAME_INTERVAL
         ) {
             await this.#waitForLoadingChange();
@@ -503,7 +521,7 @@ export class Screen {
         const loading = [...page.querySelectorAll(LOADING)].map((element) =>
             Screen.#loading(element),
         );
-        if (loading.length > 0) {
+        if (loading.length > 0 && !this.#isCut()) {
             throw new TypeError(
                 `the page still loads after ${WAIT_TIMEOUT} ms: ${JSON.stringify(loading)}`,
             );
@@ -617,9 +635,16 @@ export class Screen {
                 loading: loading.map((each) => Screen.#loading(each)),
             };
         }
-        // describe any other element by its text
+        // describe any other element by the named elements around it, the nearest last, and its text
         else {
-            return element.textContent;
+            const around: string[] = [];
+            let named = element.parentElement?.closest("[data-slot]");
+            while (named instanceof Element && around.length < PLACE_DEPTH) {
+                around.unshift(present(named.getAttribute("data-slot"), "the slot of an element"));
+                named = named.parentElement?.closest("[data-slot]");
+            }
+
+            return { place: around.join(" › "), text: element.textContent };
         }
     }
 

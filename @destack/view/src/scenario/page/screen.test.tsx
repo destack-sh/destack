@@ -219,3 +219,28 @@ test("paste files built in the page's window", async () => {
 
     expect(pasted).toEqual(["rocket.png image/png"]);
 });
+
+test("settle a cut page that loads", async () => {
+    // load a part of a page's header without an end
+    const container = document.createElement("div");
+    container.innerHTML = `<main data-slot="page"><header data-slot="page-header"><span data-slot="loading">Loading tags</span></header></main>`;
+    document.body.append(container);
+    onTestFinished(() => container.remove());
+    let isCut = false;
+    const clock = { sleep: async () => {} };
+    using screen = new Screen(
+        container,
+        async () => {},
+        clock,
+        () => isCut,
+    );
+
+    // tell what loads, and leave it to load once cut
+    await expect(screen.settle()).rejects.toThrow(
+        new TypeError(
+            'the page still loads after 5000 ms: [{"place":"page › page-header","text":"Loading tags"}]',
+        ),
+    );
+    isCut = true;
+    await screen.settle();
+});
