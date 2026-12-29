@@ -194,7 +194,9 @@ export class TransferReplica {
 
     /** List the tables the digest covers: those that store the space's rows alike on both sides. */
     digestTables(): Table[] {
-        return this.tables.filter((table) => !UNDIGESTED_TABLES.has(table));
+        return this.tables
+            .filter((table) => !UNDIGESTED_TABLES.has(table))
+            .map((table) => table[TABLE].ciphertext);
     }
 
     /** Digest the values of a subtree's rows that differ from their defaults. */
