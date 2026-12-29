@@ -3326,6 +3326,7 @@ export class DeviceReplica<
         const scope = this.#readScope(object);
         const left = this.#left.get(scope) ?? this.$store.lapsing(scope, LEFT_FOLLOWER);
         this.#left.set(scope, left);
+        left.catch(() => this.#left.delete(scope));
         const now = this.$environment.clock.now();
         const times = (await left)
             .filter(({ expiresAt }) => expiresAt > now)
