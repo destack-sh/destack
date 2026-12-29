@@ -975,7 +975,7 @@ databaseTest(
                 statements: (await Recording.read(simulation.telemetry))
                     .since(before)
                     .count(TestDatabase.statements(database)),
-                grants: [...access.grants.keys()],
+                grants: [...access.grants.keys()].toSorted(),
             };
         };
         const relateMany = async (count: number, prefix: string) =>
