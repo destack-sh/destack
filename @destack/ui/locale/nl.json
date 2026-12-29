@@ -1802,7 +1802,7 @@
         "1oowtgrqulo5t": {
             "source": "Open",
             "context": "action",
-            "locations": ["src/action/action.ts"],
+            "locations": ["src/action/action.ts", "src/frame/pane.browser.scenario.tsx"],
             "translation": "Openen"
         },
         "1opx2bmnqagb4": {

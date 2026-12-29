@@ -3,6 +3,7 @@ import { OUTAGE_RETRY } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
+import { defineAction } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import {
@@ -69,6 +70,47 @@ const styles = style.create({
 /** A host page that mounts a view. */
 type MountHost = Extract<ViewMount["host"], { readonly kind: "mount" }>;
 
+/** An app in the shell. */
+interface App {
+    /** The shell's element and port. */
+    readonly host: MountHost;
+    /** The app's side of the channel. */
+    readonly channel: FrameChannel<"frame">;
+}
+
+/** An action the app defines, which opens a row. */
+const openRow = defineAction({
+    name: "board.openRow",
+    title: t.context("action")`Open`,
+    icon: "folder-open",
+});
+
+/** The app's rows. */
+const ROWS = ["Groceries", "Reading list", "Travel"];
+
+/** Open a row's menu in the shell, at the row. */
+async function openMenu(app: App, row: string, element: HTMLElement): Promise<void> {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    await app.channel.request("overlay.show", {
+        anchor: { x, y, width, height },
+        overlay: {
+            kind: "menu",
+            entries: [
+                {
+                    action: openRow.reference,
+                    title: `Open ${row}`,
+                    icon: "folder-open",
+                    shortcut: null,
+                    isDestructive: false,
+                    isRemoval: false,
+                    origin: { kind: "app" },
+                    state: { kind: "run" },
+                },
+            ],
+        },
+    });
+}
+
 /** An app that leaves what its shell tells it. */
 const LEFT: FrameHandlers<"frame"> = {
     "keybindings.forward": () => {},
@@ -110,7 +152,7 @@ function Shell(properties: {
     const content = new Frame(QUIET);
     const inspector = new Frame(QUIET);
     const [isUp, setUp] = createSignal(false);
-    const [hosts, setHosts] = createSignal<readonly MountHost[]>([], { ownedWrite: true });
+    const [apps, setApps] = createSignal<readonly App[]>([], { ownedWrite: true });
     const mount = {
         ...page,
         origin: (path: string) => ({
@@ -140,16 +182,18 @@ function Shell(properties: {
         ) => {
             // tell the shell a refused inspector
             const host = present(options.host, "the app's shell");
-            const channel =
-                host.kind === "mount" ? new FrameChannel(host.port, LEFT, signal) : undefined;
+            if (host.kind !== "mount") {
+                return;
+            }
+            const channel = new FrameChannel(host.port, LEFT, signal);
             const refusal = host.panel === null ? null : untrack(() => properties.inspector);
             if (refusal !== null) {
-                channel?.notify("failure.show", refusal);
+                channel.notify("failure.show", refusal);
             }
             // draw any other app
-            else if (host.kind === "mount") {
-                setHosts((before) => [...before, host]);
-                channel?.notify("content.show", {});
+            else {
+                setApps((before) => [...before, { host, channel }]);
+                channel.notify("content.show", {});
             }
         },
     };
@@ -187,10 +231,22 @@ function Shell(properties: {
             </div>
 
             {/* Mounted app */}
-            <For each={hosts()}>
-                {(host) => (
-                    <Portal mount={host.element}>
-                        <p>{host.panel === null ? "Board" : "Details"}</p>
+            <For each={apps()}>
+                {(app) => (
+                    <Portal mount={app.host.element}>
+                        <p>{app.host.panel === null ? "Board" : "Details"}</p>
+                        <For each={app.host.panel === null ? ROWS : []}>
+                            {(row) => (
+                                <p
+                                    onContextMenu={(event) => {
+                                        event.preventDefault();
+                                        openMenu(app, row, event.currentTarget).catch(reportError);
+                                    }}
+                                >
+                                    {row}
+                                </p>
+                            )}
+                        </For>
                     </Portal>
                 )}
             </For>
@@ -221,11 +277,13 @@ function defineShell(name: string, content: Failure | null, inspector: Failure |
 const restarting = defineShell("restarting", DOWN, null);
 /** A shell whose app refuses the person. */
 const refused = defineShell("refused", DENIED, null);
+/** A shell whose app opens at once. */
+const running = defineShell("running", null, null);
 /** A shell whose app opens without its inspector. */
 const partial = defineShell("partial", null, DENIED);
 
 /** The shells' roots, loaded. */
-await Promise.all([restarting, refused, partial].map((view) => view.preload()));
+await Promise.all([restarting, refused, running, partial].map((view) => view.preload()));
 
 /** Wait for a server that restarts, then show the app and its inspector by themselves. */
 export const paneRestart = defineScenario({
@@ -287,5 +345,49 @@ export const paneRefusedPanel = defineScenario({
     then: [
         { count: { text: "Board" }, is: 1 },
         { text: { css: "[data-slot=inspector] [data-slot=empty-title]" }, is: "No access" },
+    ],
+});
+
+/** The menu the shell draws. */
+const MENU = { css: "[data-slot=action-menu]:popover-open" };
+
+/** Open the menu of one row after another. */
+export const paneMenu = defineScenario({
+    of: running,
+    interaction: viewInteraction,
+    name: "menu",
+    layout: "fullscreen",
+    render: () => <ViewContent view={running} />,
+    when: [
+        {
+            click: { text: "Groceries" },
+            button: "secondary",
+            then: [
+                { texts: MENU, is: ["Open Groceries"] },
+                { style: "top", of: MENU, is: "64px" },
+            ],
+        },
+
+        // open another while the first one is open
+        {
+            click: { text: "Reading list" },
+            button: "secondary",
+            then: [
+                { texts: MENU, is: ["Open Reading list"] },
+                { style: "top", of: MENU, is: "88px" },
+            ],
+        },
+
+        // open one after closing the last
+        { press: "Escape", then: [{ count: MENU, is: 0 }] },
+        {
+            click: { text: "Travel" },
+            button: "secondary",
+            then: [
+                { texts: MENU, is: ["Open Travel"] },
+                { style: "top", of: MENU, is: "112px" },
+            ],
+        },
+        { press: "Escape", then: [{ count: MENU, is: 0 }] },
     ],
 });

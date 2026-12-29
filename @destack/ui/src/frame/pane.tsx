@@ -143,8 +143,8 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             </Show>
 
             {/* Menu the app opened over the window */}
-            <Show when={properties.frame.menu()}>
-                {(menu) => <FrameActionMenu menu={menu()} />}
+            <Show when={properties.frame.menu()} keyed>
+                {(menu) => <FrameActionMenu menu={menu} />}
             </Show>
         </div>
     );
