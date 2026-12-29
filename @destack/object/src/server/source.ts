@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { TaskGroup } from "@destack/environment";
+import { TaskGroup, waitAborted } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { QUERY_TTL, Shape } from "../replica/shape.ts";
@@ -817,13 +817,7 @@ export class ObjectSource {
 
             // wait until the store serves others
             const changed = AbortSignal.any([serving, signal]);
-            await new Promise<void>((resolve) => {
-                if (changed.aborted) {
-                    resolve();
-                } else {
-                    changed.addEventListener("abort", () => resolve(), { once: true });
-                }
-            });
+            await waitAborted(changed);
         }
     }
 

@@ -2379,16 +2379,7 @@ export class DeviceReplica<
             async *watch(signal) {
                 // stream local updates as they arrive and merge the remote result once it settles
                 const iterator = Subscription.watch(local, signal)[Symbol.asyncIterator]();
-                const aborted = new Promise<void>((resolve) => {
-                    // resolve immediately when already aborted
-                    if (signal.aborted) {
-                        resolve();
-                    }
-                    // wake any pending race on abort
-                    else {
-                        signal.addEventListener("abort", () => resolve(), { once: true });
-                    }
-                });
+                const aborted = waitAborted(signal);
                 let latest: QuerySnapshot<SearchResult> | undefined;
                 let isRemoteMerged = false;
 
