@@ -49,14 +49,14 @@ const ArchiveHeader = schema.object({
     installations: SpaceManifest.shape.installations,
     /** The resources with content beside the database, each with the digest of its snapshot. */
     resources: SpaceManifest.shape.resources,
-    /** The sensitive values the rows and the resources leave out. */
+    /** What the rows and the resources leave out: values of a column, or whole rows. */
     omitted: schema.array(
         schema.object({
             /** The table's SQL name. */
             table: schema.string(),
-            /** The column's property. */
-            column: schema.string(),
-            /** How many rows had a value. */
+            /** The column's property, absent for whole rows. */
+            column: schema.string().exactOptional(),
+            /** How many values or rows. */
             count: schema.number().int().positive(),
         }),
     ),
@@ -76,6 +76,8 @@ interface TableSize {
     readonly size: number;
     /** How many rows it has. */
     readonly count: number;
+    /** The properties its lines leave out. */
+    readonly properties: ReadonlySet<string>;
     /** The values left out, by column property. */
     readonly omitted: ReadonlyMap<string, number>;
 }
@@ -84,6 +86,8 @@ interface TableSize {
 interface TableOmission {
     /** The table's SQL name. */
     readonly table: string;
+    /** How many rows are left out whole. */
+    readonly rows?: number;
     /** How many values are left out, by column property. */
     readonly omitted: ReadonlyMap<string, number>;
 }
@@ -181,14 +185,45 @@ class ArchiveContent implements Pick<ContentStore, "read" | "missing"> {
         }
     }
 
-    /** Copy a snapshot of rows with sensitive values, answering its own digest without any. */
+    /** List a snapshot's tables apart from those whose rows stay in the space, which it counts. */
+    async tables(digest: Digest): Promise<SnapshotManifest["tables"]> {
+        // sort the tables by where their rows may go
+        const { tables } = await SnapshotManifest.read(this.#store, digest);
+        const included: SnapshotManifest["tables"] = {};
+        for (const [name, table] of Object.entries(tables)) {
+            // take the table
+            if (table.state.snapshot !== "space") {
+                included[name] = table;
+                continue;
+            }
+
+            // count the rows that stay
+            let rows = 0;
+            for (const page of table.pages) {
+                rows += (await SnapshotPage.encoded(this.#store, page, this.#environment)).length;
+            }
+            this.#omitted.push({ table: name, rows, omitted: new Map() });
+        }
+
+        return included;
+    }
+
+    /** Store a snapshot of some of its tables as a copy. */
+    async database(digest: Digest, tables: SnapshotManifest["tables"]): Promise<Digest> {
+        const { position } = await SnapshotManifest.read(this.#store, digest);
+
+        return await SnapshotManifest.write(this.#copying(), { position, tables });
+    }
+
+    /** Copy a snapshot of rows with values to leave out, answering its own digest without any. */
     async #rows(digest: Digest): Promise<Digest> {
-        // copy the pages with sensitive values
+        // copy the pages with values to leave out
         const manifest = await SnapshotManifest.read(this.#store, digest);
+        const included = await this.tables(digest);
         const tables: Record<string, SnapshotTable> = {};
-        let total = 0;
-        for (const [name, table] of Object.entries(manifest.tables)) {
-            const sensitive = sensitiveOf(table.state);
+        let total = Object.keys(manifest.tables).length - Object.keys(included).length;
+        for (const [name, table] of Object.entries(included)) {
+            const sensitive = omittedOf(table.state, manifest.tables);
             const omitted = new Map<string, number>();
             const pages: SnapshotPage[] = [];
             for (const page of sensitive.size === 0 ? [] : table.pages) {
@@ -291,14 +326,15 @@ export class Archive {
         // measure each table's lines, as an entry starts with its size
         const manifest = await SpaceManifest.read(this.#store, digest);
         const { space, database: rows } = manifest;
-        const { position, tables } = await SnapshotManifest.read(this.#store, rows);
+        const { position, tables: all } = await SnapshotManifest.read(this.#store, rows);
+        const content = new ArchiveContent(this.#store, this.#environment);
+        const tables = await content.tables(rows);
         const sizes = new Map<string, TableSize>();
         for (const [name, table] of Object.entries(tables)) {
-            sizes.set(name, await this.#measure(table));
+            sizes.set(name, await this.#measure(table, omittedOf(table.state, all)));
         }
 
-        // take the resources without their sensitive values
-        const content = new ArchiveContent(this.#store, this.#environment);
+        // take the resources without the values to leave out
         const resources: SpaceManifest["resources"] = [];
         for (const each of manifest.resources) {
             resources.push({ ...each, snapshot: await content.snapshot(each) });
@@ -326,7 +362,8 @@ export class Archive {
         };
 
         // give the rows, then the content of the rows and the resources
-        const blobs = this.#blobs({ ...manifest, resources }, content);
+        const included = await content.database(rows, tables);
+        const blobs = this.#blobs({ ...manifest, database: included, resources }, content);
         const entries = this.#entries(header, tables, sizes, content.entries(blobs));
 
         return Tarball.gzip(entries, this.#environment.compression);
@@ -452,37 +489,38 @@ export class Archive {
 
         // give the rows, then the content
         for (const [name, table] of Object.entries(tables)) {
-            const { size } = found(sizes, name);
+            const { size, properties } = found(sizes, name);
             if (size > 0) {
-                yield { path: pathOf(table.state), size, body: this.#lines(table) };
+                yield { path: pathOf(table.state), size, body: this.#lines(table, properties) };
             }
         }
         yield* blobs;
     }
 
     /** Count the bytes of a table's lines, and the values they leave out. */
-    async #measure(table: SnapshotTable): Promise<TableSize> {
-        // count the sensitive values, then the bytes without them
-        const sensitive = sensitiveOf(table.state);
+    async #measure(table: SnapshotTable, properties: ReadonlySet<string>): Promise<TableSize> {
+        // count the values to leave out, then the bytes without them
         const omitted = new Map<string, number>();
         let size = 0;
         let total = 0;
         for (const page of table.pages) {
             const rows = await SnapshotPage.encoded(this.#store, page, this.#environment);
-            countValues(rows, sensitive, omitted);
-            size += linesOf(rows, sensitive).byteLength;
+            countValues(rows, properties, omitted);
+            size += linesOf(rows, properties).byteLength;
             total += rows.length;
         }
 
-        return { size, count: total, omitted };
+        return { size, count: total, properties, omitted };
     }
 
     /** Give a table's rows as lines of canonical JSON, a page at a time. */
-    async *#lines({ state, pages }: SnapshotTable): AsyncGenerator<Uint8Array<ArrayBuffer>> {
-        const sensitive = sensitiveOf(state);
+    async *#lines(
+        { pages }: SnapshotTable,
+        properties: ReadonlySet<string>,
+    ): AsyncGenerator<Uint8Array<ArrayBuffer>> {
         for (const page of pages) {
             const rows = await SnapshotPage.encoded(this.#store, page, this.#environment);
-            yield linesOf(rows, sensitive);
+            yield linesOf(rows, properties);
         }
     }
 
@@ -587,11 +625,14 @@ function countValues(
     return total;
 }
 
-/** Sum the values left out of tables by table and column. */
+/** Sum the rows and the values left out of tables by table and column. */
 function omissionsOf(tables: readonly TableOmission[]): ArchiveHeader["omitted"] {
-    const sums = new Map<string, Map<string, number>>();
-    for (const { table, omitted } of tables) {
-        const columns = sums.get(table) ?? new Map<string, number>();
+    const sums = new Map<string, Map<string | undefined, number>>();
+    for (const { table, rows = 0, omitted } of tables) {
+        const columns = sums.get(table) ?? new Map<string | undefined, number>();
+        if (rows > 0) {
+            columns.set(undefined, (columns.get(undefined) ?? 0) + rows);
+        }
         for (const [column, count] of omitted) {
             columns.set(column, (columns.get(column) ?? 0) + count);
         }
@@ -599,7 +640,11 @@ function omissionsOf(tables: readonly TableOmission[]): ArchiveHeader["omitted"]
     }
 
     return [...sums].flatMap(([table, columns]) =>
-        Array.from(columns, ([column, count]) => ({ table, column, count })),
+        Array.from(columns, ([column, count]) => ({
+            table,
+            ...(column === undefined ? {} : { column }),
+            count,
+        })),
     );
 }
 
@@ -612,12 +657,27 @@ function requireBlob(digest: Digest, digests: ReadonlySet<Digest>): Digest {
     return digest;
 }
 
-/** List the properties of a table's sensitive columns. */
-function sensitiveOf({ table, properties }: TableState): Set<string> {
+/** List the properties a file leaves out: sensitive values, and links to rows that stay. */
+function omittedOf(
+    { table, properties }: TableState,
+    tables: SnapshotManifest["tables"],
+): Set<string> {
+    // find the columns that link to a table whose rows stay in the space
+    const links = new Set(
+        table.constraints.flatMap((constraint) =>
+            constraint.kind === "foreignKey" && tables[constraint.table]?.state.snapshot === "space"
+                ? constraint.columns
+                : [],
+        ),
+    );
+
     return new Set(
         table.columns
-            .filter((column) => column.classification === "sensitive")
-            .map((column) => properties[column.name] ?? column.name),
+            .filter(
+                ({ name, nullable, classification }) =>
+                    classification === "sensitive" || (nullable && links.has(name)),
+            )
+            .map(({ name }) => properties[name] ?? name),
     );
 }
 

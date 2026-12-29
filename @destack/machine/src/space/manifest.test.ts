@@ -2,6 +2,8 @@ import connectionPackage from "@destack/connection/package";
 import { TABLE } from "@destack/db";
 import messagePackage from "@destack/message/package";
 import observabilityPackage from "@destack/observability/package";
+import registryPackage from "@destack/registry/package";
+import vaultPackage from "@destack/vault/package";
 import type { ObjectType } from "@destack/object";
 import { ENGINE_TYPES, SpaceDatabase } from "./database.ts";
 import { BucketManifest } from "@destack/bucket/provider";
@@ -15,16 +17,24 @@ import { testSimulation } from "@destack/test/world";
 import { ids } from "../test/index.ts";
 import { SpaceManifest } from "./manifest.ts";
 
-test("list the tables snapshots leave out", () => {
-    // read the tables of a space with the packages it may have
+/** List the tables of a space with the packages it may have. */
+function tablesOf() {
     const { main } = SpaceDatabase.declare();
     const packages: { objects: Record<string, ObjectType> }[] = [
         connectionPackage,
         messagePackage,
         observabilityPackage,
+        registryPackage,
+        vaultPackage,
     ];
     const types = [...ENGINE_TYPES, ...packages.flatMap(({ objects }) => Object.values(objects))];
-    const tables = [...main.tables, ...types.flatMap((type) => type.tables)];
+
+    return [...main.tables, ...types.flatMap((type) => type.tables)];
+}
+
+test("list the tables snapshots leave out", () => {
+    // read the tables of a space
+    const tables = tablesOf();
     const omitted = tables.filter((table) => table[TABLE].snapshot === "none");
 
     // compare the whole list, which a new table must join on purpose
@@ -97,6 +107,37 @@ test("list the tables snapshots leave out", () => {
         "destack__sync__replica_subscription",
         "destack__sync__subscription",
         "destack__workflow__job",
+    ]);
+});
+
+test("list the tables whose rows stay in their space", () => {
+    // compare the whole list, which a new table must join on purpose
+    const tables = tablesOf();
+    const staying = tables.filter((table) => table[TABLE].snapshot === "space");
+    expect([...new Set(staying.map((table) => table[TABLE].sqlName))].toSorted()).toEqual([
+        "destack__event__person_key",
+        "destack__event__segment",
+        "destack__vault__version",
+    ]);
+
+    // find no other row that requires a value a file leaves out, but sign-ins at the universe
+    const requiring = tables.filter(
+        ({ [TABLE]: { snapshot, columns } }) =>
+            snapshot === "rows" &&
+            Object.values(columns).some(
+                ({ definition }) =>
+                    definition.classification === "sensitive" && !definition.nullable,
+            ),
+    );
+    expect([...new Set(requiring.map((table) => table[TABLE].sqlName))].toSorted()).toEqual([
+        "destack__account__authorization_code",
+        "destack__account__challenge",
+        "destack__account__device_authorization",
+        "destack__account__factor",
+        "destack__account__recovery_code",
+        "destack__account__refresh_token",
+        "destack__account__session",
+        "destack__account__suppression",
     ]);
 });
 

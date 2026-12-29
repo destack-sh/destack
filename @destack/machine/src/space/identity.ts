@@ -6,7 +6,6 @@ import { bucket, database, gitStorage } from "@destack/installation/object";
 import { Order, type Row, Table, TABLE } from "@destack/db";
 import { SnapshotManifest, SnapshotPage } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
-import { eventSegment, personKey } from "@destack/event";
 import type { ContentStore } from "@destack/resource";
 import { canonicalize, type Digest, Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
@@ -20,12 +19,6 @@ const PEOPLE = [user, account, organization].map((type) => `${type.identity}-`);
 
 /** The rows sorted at once: identifiers of one millisecond and counter lie within a page. */
 const SORTED_ROWS = 1024;
-
-/** The tables whose rows stay in their space: its events, and the keys of the people in them. */
-const EVENT_TABLES: ReadonlySet<string> = new Set([
-    eventSegment[TABLE].sqlName,
-    personKey[TABLE].sqlName,
-]);
 
 /** The space that takes a snapshot of another, with what it has before. */
 export interface IdentifierTarget {
@@ -198,17 +191,12 @@ export class IdentifierMap {
         }
     }
 
-    /** Store a database's snapshot with the identifiers of the other space, without events. */
+    /** Store a database's snapshot with the identifiers of the other space. */
     async database(digest: Digest): Promise<Digest> {
         // map each table
         const { position, tables } = await SnapshotManifest.read(this.#store, digest);
         const mapped: SnapshotManifest["tables"] = {};
         for (const [name, { manager, state, pages }] of Object.entries(tables)) {
-            // leave out the events
-            if (EVENT_TABLES.has(name)) {
-                continue;
-            }
-
             // write the rows in pages of their own
             const table = Table.describe(state);
             const written: SnapshotPage[] = [];

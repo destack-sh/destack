@@ -1,10 +1,11 @@
 import installationPackage from "@destack/installation/package";
 import * as object from "@destack/installation/object";
-import { accessRelationship, accessRole, principal } from "@destack/access";
+import { AccessContext, accessRelationship, accessRole, Caller, principal } from "@destack/access";
 import { BucketManifest } from "@destack/bucket/provider";
 import { PackageId } from "@destack/package";
 import { eq, ne, Table, TABLE } from "@destack/db";
-import { GitStorage } from "@destack/git/host";
+import { Account } from "@destack/account/object";
+import { GitStorage, RepositorySnapshot, StorageSnapshot } from "@destack/git/host";
 import { ObjectFile, tag } from "@destack/object";
 import { ObjectFileClient } from "@destack/object/client";
 import { type DatabaseConnection, SnapshotManifest, SnapshotPage } from "@destack/db/database";
@@ -14,7 +15,11 @@ import { type Digest, Identifier, nth, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
-import { FORGE_HOME_OPTIONS } from "../test/home.ts";
+import { differencesOf, textsOf, UUID } from "../../tests/fixture/comparison.ts";
+import { fill, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
+import { CONNECTION, FORGE, FORGE_HOME_OPTIONS, VAULT } from "../test/home.ts";
+import { TestPackage } from "../test/package.ts";
+import type { TestSpaceOptions } from "../test/space.ts";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
 import { Archive } from "./archive.ts";
 import { SpaceManifest } from "./manifest.ts";
@@ -22,10 +27,19 @@ import { SpaceManifest } from "./manifest.ts";
 /** A space of the same account beside the fixture's. */
 const OTHER_SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000f2");
 
+/** The options of a space that serves the journal beside the forge. */
+const JOURNAL_OPTIONS: TestSpaceOptions = {
+    ...FORGE_HOME_OPTIONS,
+    ...TestPackage.options([VAULT, CONNECTION, FORGE, JOURNAL_PACKAGE]),
+};
+
 /** Open a space with an empty bucket and an empty Git storage. */
-async function openSpace(space: Identifier<"space"> = ids.space) {
+async function openSpace(
+    space: Identifier<"space"> = ids.space,
+    options: TestSpaceOptions = FORGE_HOME_OPTIONS,
+) {
     // declare both resources, which the space provisions
-    const fixture = await TestSpace.open({ ...FORGE_HOME_OPTIONS, id: space });
+    const fixture = await TestSpace.open({ ...options, id: space });
     const { environment } = fixture;
     const now = environment.clock.now();
     const declared = (name: string) => ({
@@ -64,8 +78,9 @@ async function openSpace(space: Identifier<"space"> = ids.space) {
 /**
  * Read the pages of each table and the content of each resource in a space's snapshot.
  *
- * Two values belong to the place and are left out: the position in the log of each database, and
- * the row of the space's scope, whose ancestors are those its database knew at the recording.
+ * Rows that stay in their space are left out, as a file has none.
+ * Two values belong to the place and are left out too: the position in the log of each database,
+ * and the row of the space's scope, whose ancestors are those its database knew at the recording.
  */
 async function pagesOf(store: Pick<ContentStore, "read">, digest: Digest) {
     const { database, resources } = await SpaceManifest.read(store, digest);
@@ -73,10 +88,11 @@ async function pagesOf(store: Pick<ContentStore, "read">, digest: Digest) {
         const { tables } = await SnapshotManifest.read(store, snapshot);
 
         return Object.fromEntries(
-            Object.entries(tables).map(([name, { state, pages }]) => [
-                name,
-                { state, rows: pages.map((page) => page.rows) },
-            ]),
+            Object.entries(tables).flatMap(([name, { state, pages }]) =>
+                state.snapshot === "space"
+                    ? []
+                    : [[name, { state, rows: pages.map((page) => page.rows) }] as const],
+            ),
         );
     };
     const { [Scope.table[TABLE].sqlName]: _place, ...rows } = await rowsOf(database);
@@ -108,6 +124,18 @@ async function outsideOf(database: DatabaseConnection) {
     ];
 }
 
+/** List a space's objects that a word finds, as its owner. */
+async function foundOf(fixture: TestSpace, text: string): Promise<readonly string[]> {
+    const store = await fixture.store();
+    const caller = AccessContext.of(
+        Caller.of(fixture.owner.subject),
+        fixture.environment.clock.now(),
+    );
+    const { hits } = await store.search(caller, fixture.id, text, { limit: 10 });
+
+    return hits.map((hit) => hit.reference.id);
+}
+
 /** Read where each UUID of a space's rows stands first, as a table and a property. */
 async function uuidsOf(
     store: Pick<ContentStore, "read">,
@@ -133,6 +161,40 @@ async function uuidsOf(
     }
 
     return found;
+}
+
+/** Read the rows and the content of a space's snapshot. */
+async function contentOf(fixture: TestSpace) {
+    const space = await fixture.space;
+    const { database, resources } = await SpaceManifest.read(space.blobs, await space.snapshot());
+    const contents = await Promise.all(
+        resources.map(async ({ resource, name, snapshot }) => {
+            if (resource.type === object.bucket.name) {
+                const { catalogue, blobs } = await BucketManifest.read(space.blobs, snapshot);
+
+                return {
+                    name,
+                    blobs,
+                    rows: [
+                        ...(await textsOf(space.blobs, catalogue, fixture.environment)).values(),
+                    ].flat(),
+                };
+            }
+            const repositories = await StorageSnapshot.read(space.blobs, snapshot);
+
+            return {
+                name,
+                repositories: await Promise.all(
+                    Object.entries(repositories).map(async ([repository, digest]) => [
+                        repository,
+                        await RepositorySnapshot.read(space.blobs, digest),
+                    ]),
+                ),
+            };
+        }),
+    );
+
+    return { rows: await textsOf(space.blobs, database, fixture.environment), contents };
 }
 
 test("export a space and restore it from its file", async () => {
@@ -292,11 +354,11 @@ async function exportOf(source: Awaited<ReturnType<typeof openSpace>>): Promise<
     const { fixture, bucket } = source;
     await bucket.put("notes/a.txt", "first");
     const { id } = await backupsOf(fixture).create({
-        spaceId: ids.space,
+        spaceId: fixture.id,
         title: "Before the trip",
     });
     await fixture.simulation.idle();
-    await backupsOf(fixture).export({ spaceId: ids.space, id });
+    await backupsOf(fixture).export({ spaceId: fixture.id, id });
     await fixture.simulation.idle();
 
     // read the bytes of its parts
@@ -671,5 +733,127 @@ test("restore while a copy is pending, and refuse to delete it halfway", async (
             `cannot delete backup '${id}': it is 'restoring'`,
         ],
         ended: "restored",
+    });
+});
+
+test("give a home's whole content to another space", async () => {
+    // fill a home with two apps, a person's rows, files and a repository with a commit
+    const home = Account.home(ids.account);
+    const source = await openSpace(home, JOURNAL_OPTIONS);
+    const { fixture } = source;
+    const { environment } = fixture;
+    const ledger = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000bb");
+    const builds = [
+        await fixtureBuild(ids.package, "2026.9.0", environment.crypto),
+        await fixtureBuild(ledger, "2026.9.0", environment.crypto, "@example/ledger"),
+    ];
+    for (const build of builds) {
+        await fixture.install(build);
+    }
+    const now = environment.clock.now();
+    const person = fixture.owner.subject;
+    const tags = ["Urgent", "Later"].map((name) => ({
+        id: tag.generateId(environment),
+        scope: home,
+        name,
+        createdByPackageId: person.packageId,
+        createdByType: person.type,
+        createdByScope: person.scope,
+        createdById: person.id,
+        createdAt: now,
+        updatedAt: now,
+    }));
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.insert(tag.table).values(tags);
+    });
+    await source.bucket.put(`notes/${nth(tags, 0).id}.txt`, "first");
+    await source.bucket.put("large.bin", "0123456789".repeat(100_000));
+    await source.storage.create("site");
+    const path = join(source.storage.directory, "site.git");
+    const git = async (...words: string[]) => {
+        const { stdout } = await environment.process.run([
+            "git",
+            "-C",
+            path,
+            "-c",
+            "user.name=A",
+            "-c",
+            "user.email=a@example.com",
+            ...words,
+        ]);
+
+        return new TextDecoder().decode(stdout).trim();
+    };
+    const tree = await git("hash-object", "-w", "-t", "tree", "/dev/null");
+    await git("update-ref", "refs/heads/main", await git("commit-tree", tree, "-m", "first"));
+
+    // write an object of each type
+    await fixture.install(JOURNAL_PACKAGE.build);
+    await fill(fixture);
+    await fixture.simulation.idle();
+
+    // import its file into another space
+    const bytes = await exportOf(source);
+    const target = await openSpace(OTHER_SPACE, JOURNAL_OPTIONS);
+    for (const build of builds) {
+        await target.fixture.publish(build);
+    }
+    await target.fixture.simulation.sleep(60 * 60_000);
+    const id = await importTo(target.fixture, bytes);
+    await backupsOf(target.fixture).restore({ spaceId: OTHER_SPACE, id });
+    await target.fixture.simulation.idle();
+
+    // compare every row and all content
+    const before = await contentOf(source.fixture);
+    const after = await contentOf(target.fixture);
+    const { differences, pairs } = differencesOf(before.rows, after.rows);
+    const urgent = nth(tags, 0).id.replaceAll(UUID, (uuid) => pairs.get(uuid) ?? uuid);
+    const expected: unknown = JSON.parse(
+        JSON.stringify(before.contents).replaceAll(UUID, (uuid) => pairs.get(uuid) ?? uuid),
+    );
+    expect({
+        status: (await backupOf(target.fixture)).status,
+        differences,
+        empty: [...before.rows].flatMap(([name, rows]) => (rows.length === 0 ? [name] : [])),
+        makers: await target.fixture.database
+            .select({ name: tag.table.name, person: tag.table.createdById })
+            .from(tag.table)
+            .orderBy(tag.table.name),
+        found: await foundOf(target.fixture, "Urgent"),
+        contents: after.contents,
+        reports: [...fixture.takeRefusals(), ...target.fixture.takeRefusals()],
+    }).toEqual({
+        status: "restored",
+        differences: [
+            // the relationships that the installations declare, the events and the vault are the space's own
+            "destack__access__relationship: 3 lost, 3 new, changed ''",
+            "destack__event__segment: 0 lost, 1 new, changed ''",
+            // the space replays the calls of a branch
+            "destack__object__branch: 0 lost, 0 new, changed 'built, revision, updatedAt, updatedById, updatedByType'",
+            "destack__object__branch_change: 2 lost, 2 new, changed ''",
+            // the value of a secret stays in its space
+            "destack__vault__secret: 0 lost, 0 new, changed 'currentVersion, parentId'",
+            "destack__vault__vault: 1 lost, 1 new, changed ''",
+            "destack__vault__version: 1 lost, 0 new, changed ''",
+        ],
+        empty: [
+            // events, which stay in their space
+            "destack__event__person_key",
+            "destack__event__segment",
+            // the platform's schedule, which only a compile service has
+            "destack__installation__compile_trigger",
+            // drafts, which belong to a person's scope
+            "destack__object__draft",
+            // the index of long texts, which triggers fill
+            "destack__object__text_chunk_run_entry",
+        ],
+        found: [urgent],
+        makers: [
+            { name: "Later", person: person.id },
+            { name: "Travel", person: person.id },
+            { name: "Urgent", person: person.id },
+        ],
+        contents: expected,
+        reports: [],
     });
 });

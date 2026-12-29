@@ -209,6 +209,48 @@ test("leave out sensitive values", async () => {
     });
 });
 
+test("leave out rows that stay in their space, and the links to them", async () => {
+    // store an account with a current key
+    const environment = testSimulation().environment("test");
+    const key = defineTable("key", { id: text("id").primaryKey() }, { snapshot: "space" });
+    const member = defineTable("member", {
+        id: text("id").primaryKey(),
+        current: text("current").references(() => key.id),
+    });
+    const tables = [key, member];
+    const source = await TestDatabase.create(tables, { environment, isMigrated: true });
+    onTestFinished(() => source.close());
+    await source.database.insert(key).values([{ id: "first" }, { id: "second" }]);
+    await source.database.insert(member).values([
+        { id: "a", current: "second" },
+        { id: "b", current: null },
+    ]);
+
+    // write its file
+    const store = new MemoryContentStore(environment.crypto);
+    const digest = await SpaceManifest.write(store, {
+        space: SPACE,
+        installations: [],
+        database: await DatabaseHandle.snapshot({ database: source.database, tables }, store),
+        resources: [],
+    });
+    const file = await new Archive(store, environment).write(digest, CREATED_AT);
+    const { "space.json": header = "", ...rows } = await unpack(file, environment);
+
+    // list the rows without the link, and what is left out
+    const { omitted, tables: listed } = schema
+        .looseObject({ tables: schema.record(schema.string(), schema.json()) })
+        .parse(JSON.parse(header));
+    expect({ rows, omitted, tables: Object.keys(listed) }).toEqual({
+        rows: { "object/@destack/machine/member.jsonl": '{"id":"a"}\n{"current":null,"id":"b"}\n' },
+        omitted: [
+            { table: member[TABLE].sqlName, column: "current", count: 1 },
+            { table: key[TABLE].sqlName, count: 2 },
+        ],
+        tables: [member[TABLE].sqlName],
+    });
+});
+
 test("refuse a damaged file", async () => {
     // write a space
     const { environment, store, digest } = await openSpace(200);
