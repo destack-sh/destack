@@ -102,8 +102,22 @@ type LocalConfiguration = schema.Infer<typeof LocalConfiguration>;
 /** The file with a served universe's variables for `just local cli`. */
 const VARIABLES_FILE = "variables.env";
 
-/** The file recording the PID of the supervising `local universe` process for `local restart`. */
-export const SUPERVISOR_PID_FILE = "supervisor.pid";
+/** The file recording the process that supervises a universe, within its directory. */
+const SUPERVISOR_FILE = "supervisor.json";
+
+/** The file a supervising process locks, within the universe's directory. */
+const SUPERVISOR_LOCK = "supervisor.lock";
+
+/** The file `just local` appends the output to, within the universe's directory. */
+const LOG_FILE = "universe.log";
+
+/** The process that supervises a universe. */
+const Supervisor = schema.object({
+    /** The process's identifier. */
+    pid: schema.number().int().positive(),
+    /** The checkout it serves. */
+    checkout: schema.string(),
+});
 
 /** The directories of a local universe's state, in its snapshot and removed by a reset. */
 const STATE_DIRECTORIES = ["universe", "machines"] as const;
@@ -799,10 +813,7 @@ export class LocalUniverse {
         const manifest = await this.manifest();
 
         // skip the wait for a universe nobody serves
-        const isServed = await this.environment.files.exists(
-            join(this.directory, SUPERVISOR_PID_FILE),
-        );
-        if (!isServed) {
+        if ((await this.#supervisor()) === undefined) {
             this.print("served", "no local universe runs");
 
             return isReleased;
@@ -1037,22 +1048,65 @@ export class LocalUniverse {
         signal.throwIfAborted();
     }
 
-    /** Signal a running local universe supervisor to respawn its worker on fresh engine code. */
-    async restart(): Promise<void> {
-        // read the supervising process's PID, failing loudly when no local universe is running
-        const { environment } = this;
-        const pidPath = join(this.directory, SUPERVISOR_PID_FILE);
-        if (!(await environment.files.exists(pidPath))) {
+    /** Take the universe's supervision until disposed, refusing while another process has it. */
+    async supervise(): Promise<AsyncDisposableStack> {
+        // lock it, which the system releases once this process ends
+        const { files, process } = this.environment;
+        await files.mkdir(this.directory, { recursive: true });
+        const lock = await files.tryLock(join(this.directory, SUPERVISOR_LOCK), "exclusive");
+        if (lock === undefined) {
+            const running = await this.#supervisor();
+            const refused = `cannot start local universe '${this.name}'`;
             throw new Error(
-                `cannot restart local universe '${this.deployment.name}': no supervisor PID at '${pidPath}'`,
+                running === undefined
+                    ? `${refused}: another process serves it`
+                    : `${refused}: process ${running.pid} serves it from '${running.checkout}'`,
             );
         }
-        const pid = (await environment.files.readTextFile(pidPath)).trim();
+        await using stack = new AsyncDisposableStack();
+        stack.use(lock);
+
+        // record this process for a publish, a restart and another start
+        const path = join(this.directory, SUPERVISOR_FILE);
+        const supervisor = { pid: process.id, checkout: CHECKOUT };
+        await files.writeTextFile(path, `${JSON.stringify(supervisor)}\n`);
+        stack.defer(() => files.remove(path, { force: true }));
+
+        // empty the log of the last start
+        await files.writeTextFile(join(this.directory, LOG_FILE), "");
+
+        return stack.move();
+    }
+
+    /** Read the process that supervises the universe, absent while none does. */
+    async #supervisor(): Promise<schema.Infer<typeof Supervisor> | undefined> {
+        // read the record
+        const { files } = this.environment;
+        const path = join(this.directory, SUPERVISOR_FILE);
+        const text = await files.readTextFile(path).catch(FileSystemError.absent);
+        if (text === undefined) {
+            return undefined;
+        }
+
+        // ignore the record of a process that ended without removing it
+        await using free = await files.tryLock(join(this.directory, SUPERVISOR_LOCK), "shared");
+
+        return free === undefined ? Supervisor.parse(JSON.parse(text)) : undefined;
+    }
+
+    /** Signal the supervising process to run its worker on fresh engine code. */
+    async restart(): Promise<void> {
+        // require a supervising process
+        const { environment } = this;
+        const supervisor = await this.#supervisor();
+        if (supervisor === undefined) {
+            throw new Error(`cannot restart local universe '${this.name}': no process serves it`);
+        }
 
         // remove the last start before the signal
         await this.clearStart();
-        await Command.run(environment, ["kill", "-USR1", pid], {});
-        this.print("restart", `signaled supervisor ${pid}`);
+        await Command.run(environment, ["kill", "-USR1", String(supervisor.pid)], {});
+        this.print("restart", `signaled supervisor ${supervisor.pid}`);
     }
 
     /** Run a setup or reset phase and print its elapsed seconds. */
@@ -1079,6 +1133,9 @@ export class LocalUniverse {
     async reset(isFresh = false): Promise<boolean> {
         // refuse a protected universe
         this.requireUnprotected("reset");
+
+        // refuse a universe another process serves
+        await using _supervision = await this.supervise();
 
         // restore the seeded snapshot when its stored formats and app commits still match
         const restored = isFresh

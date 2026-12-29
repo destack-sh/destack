@@ -188,3 +188,52 @@ test("refuse a protected universe without its PostgreSQL server", async () => {
         ),
     );
 });
+
+test("refuse a second start of a universe", async () => {
+    // start and reset a universe another process serves
+    const { environment, process, simulation, supervising, universe } = await supervise();
+    const log = join(universe.directory, "universe.log");
+    await environment.files.writeTextFile(log, "served\n");
+    const flags = ["--universe", "scratch"];
+    const refused = [];
+    for (const second of [universeLocal, desktopLocal, resetLocal]) {
+        const answer = second(environment, flags).then(
+            () => "started",
+            (error: unknown) => String(error),
+        );
+        refused.push(await simulation.wait(answer));
+    }
+
+    // leave the log of the first
+    expect(await environment.files.readTextFile(log)).toBe("served\n");
+
+    // stop the first, which leaves the universe to another with an empty log
+    process.raise("SIGINT");
+    await simulation.wait(supervising);
+    await using _supervision = await universe.supervise();
+    expect(await environment.files.readTextFile(log)).toBe("");
+
+    const checkout = join(import.meta.dirname, "../../../..");
+    expect(refused).toEqual(
+        Array(3).fill(
+            `Error: cannot start local universe 'scratch': process 1 serves it from '${checkout}'`,
+        ),
+    );
+});
+
+test("ignore the record of a supervisor that was killed", async () => {
+    // leave a record without its process
+    const simulation = testSimulation();
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const environment = simulation.environment("host");
+    const universe = LocalUniverse.of(["--universe", "scratch"], environment);
+    await environment.files.mkdir(universe.directory, { recursive: true });
+    const record = JSON.stringify({ pid: 1, checkout: "/engine" });
+    await environment.files.writeTextFile(join(universe.directory, "supervisor.json"), record);
+
+    // refuse to signal it, and supervise in its place
+    await expect(universe.restart()).rejects.toThrow(
+        new Error("cannot restart local universe 'scratch': no process serves it"),
+    );
+    await using _supervision = await universe.supervise();
+});

@@ -301,7 +301,7 @@ local *arguments:
         exec "$cli_bin" "${arguments[@]:index}"
     fi
 
-    # serve on the universe's PostgreSQL, and copy the output to the universe's directory
+    # serve on the universe's PostgreSQL, and append the output to the log that a start empties
     case "${arguments[0]}" in
         universe | reset | desktop)
             name=""
@@ -312,7 +312,7 @@ local *arguments:
             read -r name _ <<< "$entry"
             just postgres up "$name"
             mkdir -p "$HOME/.destack-local/$name"
-            bun run --cwd @platform/universe local "${arguments[@]}" 2>&1 | tee -i "$HOME/.destack-local/$name/universe.log"
+            bun run --cwd @platform/universe local "${arguments[@]}" 2>&1 | tee -i -a "$HOME/.destack-local/$name/universe.log"
             ;;
         *) bun run --cwd @platform/universe local "${arguments[@]}" ;;
     esac
