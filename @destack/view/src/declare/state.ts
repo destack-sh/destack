@@ -80,11 +80,14 @@ const STATES = {
     },
     failed: {
         title: t.context("title")`Something went wrong`,
-        description: t`Try again, or reload the page.`,
+        description: null,
     },
 } as const satisfies Readonly<
     Record<ViewState, { readonly title: Message; readonly description: Message | null }>
 >;
+
+/** What a failure that ends by itself says where its state has no better advice. */
+const RECOVERING = t`This comes back by itself.`;
 
 /** The states a failure leaves a page in. */
 export const ViewState = {
@@ -266,5 +269,12 @@ export const ViewState = {
     /** Read how a state reads to the person: its title and its description. */
     describe<State extends ViewState>(state: State): (typeof STATES)[State] {
         return STATES[state];
+    },
+
+    /** Read what a state says below its title, for a failure that ends by itself or not. */
+    description(state: ViewState, isRecovering: boolean): Message | null {
+        const isPlain = state === "failed" || state === "unavailable";
+
+        return isRecovering && isPlain ? RECOVERING : STATES[state].description;
     },
 };

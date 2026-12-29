@@ -214,6 +214,11 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         // leave a value the person may still read
         const isShown = failure === undefined || (hasValue() && !isDenied(Failure.of(failure)));
 
+        // tell the boundaries of a failure that ends by itself
+        if (!isShown && ready.status === "failed" && failure instanceof Error) {
+            retry?.errors.add(failure);
+        }
+
         return isShown ? undefined : { failure };
     });
 

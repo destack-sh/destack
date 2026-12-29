@@ -261,4 +261,14 @@ export interface QueryRetries {
     readonly fault: QueryRetry;
     /** The queries whose rows the person may not read. */
     readonly denial: QueryRetry;
+    /** The errors these queries threw, each of which ends once its query answers. */
+    readonly errors: WeakSet<object>;
 }
+
+/** The verbs of a view's failed queries. */
+export const QueryRetries = {
+    /** Report whether a thrown value is the failure of a query that opens again by itself. */
+    isRecovering(retries: QueryRetries | null, thrown: unknown): boolean {
+        return retries !== null && thrown instanceof Error && retries.errors.has(thrown);
+    },
+};

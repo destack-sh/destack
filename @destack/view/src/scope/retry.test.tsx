@@ -7,7 +7,10 @@ import { ObjectQuery, Observable, Subscription } from "@destack/object/client";
 import { type Random, waitAborted } from "@destack/environment";
 import { nth, Uuid } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
+import type { ViewErroredProperties } from "../declare/view.ts";
+import { Boundary } from "../page/boundary.ts";
 import { MountRoot } from "../page/mount.ts";
+import type { JSX } from "../solid/component.ts";
 import { Errored } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { testWorld } from "../test/browser.ts";
@@ -152,6 +155,20 @@ test("leave the rows after a fault, and follow them again without a click", asyn
     expect([failed, shown()]).toEqual(["Apples failed", "Bread complete"]);
 });
 
+/** Fail to draw. */
+function Broken(): never {
+    throw new TypeError("the drawing is broken");
+}
+
+/** Draw a failure with whether it offers a retry. */
+function Refusal(properties: ViewErroredProperties): JSX.Element {
+    return (
+        <p>
+            {properties.failure.message}: {properties.retry === null ? "none" : "retry"}
+        </p>
+    );
+}
+
 /** Show a query's titles beside why the page's sync says they are out of date. */
 function openSync() {
     const { simulation, tab } = testWorld();
@@ -279,6 +296,38 @@ test("show a failure in place of a query without an answer until it answers", as
     home.refusal = undefined;
     await simulation.sleep(10_000);
     expect([failed, shown()]).toEqual(["INTERNAL_SERVER_ERROR", "Apples complete"]);
+});
+
+test("offer a retry of a failed drawing, and none of a query that opens again by itself", async () => {
+    // fail a query and a drawing, each in a boundary of its own
+    const { simulation, tab } = testWorld();
+    const home = new Home(() => simulation.clock.now());
+    home.refusal = FAULT;
+    const Titles = () => {
+        const titles = useQuery(() => home.query());
+
+        return <p>{titles().join(", ")}</p>;
+    };
+    const { container } = render(
+        () => (
+            <MountRoot mount={testMount(null)}>
+                <Loading fallback={null}>
+                    <Boundary ungranted="show" fallback={Refusal}>
+                        <Titles />
+                    </Boundary>
+                    <Boundary ungranted="show" fallback={Refusal}>
+                        <Broken />
+                    </Boundary>
+                </Loading>
+            </MountRoot>
+        ),
+        { environment: tab },
+    );
+    await simulation.sleep(500);
+
+    expect(container.textContent).toBe(
+        "the query is over the limit: nonethe drawing is broken: retry",
+    );
 });
 
 test("leave the rows when the follow fails again before its value", async () => {

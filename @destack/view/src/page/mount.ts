@@ -41,7 +41,7 @@ import { PageRoot } from "./root.ts";
 import { FrameContext, FrameRegistry } from "../frame/frame.ts";
 import { ShellContext, ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
-import { QueryRetry } from "../scope/retry.ts";
+import { QueryRetries, QueryRetry } from "../scope/retry.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
@@ -304,6 +304,7 @@ export function ViewBoundary(properties: {
     const loading = useContext(ViewLoadingContext);
     const failed = useContext(ViewErroredContext);
     const shell = useContext(ShellContext);
+    const retries = useContext(QueryRetryContext);
     const waiting = (children: () => JSX.Element) =>
         createComponent(Loading, {
             get fallback() {
@@ -337,7 +338,12 @@ export function ViewBoundary(properties: {
             };
             const explained = properties.explain?.(thrown(), retry);
             if (explained === undefined) {
-                return createComponent(failed, { failure: Failure.of(thrown()), retry });
+                const isRecovering = QueryRetries.isRecovering(retries, thrown());
+
+                return createComponent(failed, {
+                    failure: Failure.of(thrown()),
+                    retry: isRecovering ? null : retry,
+                });
             }
 
             // draw why it failed, once known
@@ -396,6 +402,7 @@ export function MountRoot(properties: {
                         value: {
                             fault: new QueryRetry(environment),
                             denial: new QueryRetry(environment),
+                            errors: new WeakSet(),
                         },
                         get children() {
                             return createComponent(StatusContext, {

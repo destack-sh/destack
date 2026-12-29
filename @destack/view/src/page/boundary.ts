@@ -1,10 +1,11 @@
 import { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
 import type { ViewErroredProperties } from "../declare/view.ts";
-import type { Component } from "solid-js";
+import { type Component, useContext } from "solid-js";
 import { createComponent, type JSX } from "../solid/component.ts";
 import { Errored } from "../solid/flow.ts";
-import { useOutdated } from "./context.ts";
+import { QueryRetries } from "../scope/retry.ts";
+import { QueryRetryContext, useOutdated } from "./context.ts";
 
 /** The properties of a view's error boundary. */
 export interface BoundaryProperties {
@@ -19,6 +20,7 @@ export interface BoundaryProperties {
 /** Render children, with their failure in place. */
 export function Boundary(properties: BoundaryProperties): JSX.Element {
     const isOutdated = useOutdated();
+    const retries = useContext(QueryRetryContext);
 
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) => {
@@ -29,10 +31,13 @@ export function Boundary(properties: BoundaryProperties): JSX.Element {
                 throw thrown();
             }
 
-            // draw the failure in place
+            // draw the failure in place, with a retry unless it ends by itself
             const failure = Failure.of(ViewState.error(thrown(), isOutdated()));
 
-            return createComponent(properties.fallback, { failure, retry: reset });
+            return createComponent(properties.fallback, {
+                failure,
+                retry: QueryRetries.isRecovering(retries, thrown()) ? null : reset,
+            });
         },
         get children() {
             return properties.children;
