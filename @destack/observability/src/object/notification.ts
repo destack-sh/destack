@@ -10,7 +10,7 @@ export const alertFiring = defineNotification({
     description: t`An alert you follow goes off.`,
     icon: "triangle-exclamation-point",
     interruption: "timeSensitive",
-    content: { title: t`${argument("title")}` },
+    content: { title: t.context("title")`Alert` },
     summary: t`${plural(argument("count"), { one: "# alert", other: "# alerts" })}`,
     on: {
         object: alert,
@@ -26,7 +26,7 @@ export const alertResolved = defineNotification({
     description: t`An alert you follow is over.`,
     icon: "circle-check",
     interruption: "passive",
-    content: { title: t`Resolved: ${argument("title")}` },
+    content: { title: t.context("title")`Resolved` },
     summary: t`${plural(argument("count"), { one: "# alert", other: "# alerts" })} resolved`,
     on: {
         object: alert,
@@ -42,7 +42,7 @@ export const issueRegressed = defineNotification({
     description: t`A problem you follow is back.`,
     icon: "bug",
     interruption: "active",
-    content: { title: t`Back again: ${argument("title")}` },
+    content: { title: t.context("title")`Happening again` },
     summary: t`${plural(argument("count"), { one: "# issue", other: "# issues" })} regressed`,
     on: {
         object: issue,
@@ -58,7 +58,7 @@ export const issueResolved = defineNotification({
     description: t`Someone resolves a problem you follow.`,
     icon: "circle-check",
     interruption: "passive",
-    content: { title: t`${argument("actor")} resolved ${argument("title")}` },
+    content: { title: t`${argument("actor")} resolved this` },
     summary: t`${plural(argument("count"), { one: "# issue", other: "# issues" })} resolved`,
     on: {
         object: issue,

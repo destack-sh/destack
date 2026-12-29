@@ -98,6 +98,11 @@
             "locations": ["src/object/action.ts"],
             "translation": ".input {$count :number} .match $count one {{ação}} * {{ações}}"
         },
+        "1sm855pakpxds": {
+            "source": "{$actor} resolved this",
+            "locations": ["src/object/notification.ts"],
+            "translation": "{$actor} resolveu isto"
+        },
         "1vak460upjtip": {
             "source": "status",
             "context": "label",
@@ -240,6 +245,12 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Alertas"
         },
+        "312dyysv0czhx": {
+            "source": "Happening again",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Está ocorrendo de novo"
+        },
         "31t7u6fmmddfi": {
             "source": "count",
             "context": "label",
@@ -272,10 +283,11 @@
             "locations": ["src/object/session.ts"],
             "translation": ".input {$count :number} .match $count one {{sessão}} * {{sessões}}"
         },
-        "3dwlks2grikgz": {
-            "source": "Resolved: {$title}",
+        "3dg9988zjidhr": {
+            "source": "Alert",
+            "context": "title",
             "locations": ["src/object/notification.ts"],
-            "translation": "Resolvido: {$title}"
+            "translation": "Alerta"
         },
         "3eqodaxw7kasa": {
             "source": "Resolved alerts",
@@ -288,11 +300,6 @@
             "context": "option",
             "locations": ["src/object/log.ts"],
             "translation": "NÃO ESPECIFICADO"
-        },
-        "3f3097skvq0xl": {
-            "source": "{$title}",
-            "locations": ["src/object/notification.ts"],
-            "translation": "{$title}"
         },
         "3gr2k2tktlk83": {
             "source": "span",
@@ -356,11 +363,6 @@
             ],
             "locations": ["src/object/silence.ts"],
             "translation": ".input {$count :number} .match $count one {{silêncio}} * {{silêncios}}"
-        },
-        "65ai2x3hvezk": {
-            "source": "Back again: {$title}",
-            "locations": ["src/object/notification.ts"],
-            "translation": "De volta: {$title}"
         },
         "69njkldr711r": {
             "source": "resolved",
@@ -436,11 +438,6 @@
             "context": "title",
             "locations": ["src/object/alert.ts"],
             "translation": "Responder"
-        },
-        "r4tnj36lt6n6": {
-            "source": "{$actor} resolved {$title}",
-            "locations": ["src/object/notification.ts"],
-            "translation": "{$actor} resolveu {$title}"
         },
         "sp9dj9lyc8j0": {
             "source": "route",
