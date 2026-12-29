@@ -5,13 +5,15 @@ import {
     checkpoint,
     type Field,
     type FindResult,
+    ObjectAppearance,
+    ObjectRow,
     type ObjectType,
     Period,
     Place,
     Revision,
     revision,
 } from "@destack/object";
-import { TimeZone } from "@destack/schema";
+import { JsonValue, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
@@ -29,6 +31,7 @@ import {
     place,
     Show,
     untrack,
+    useActionContext,
     useActions,
     useClient,
     useEnvironment,
@@ -41,9 +44,16 @@ import {
 import type { ActivitySessionRow } from "../activity/index.ts";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { EntryScrollContext } from "../scroll-area/anchor.ts";
+import {
+    ObjectFieldLabel,
+    ObjectPropertiesValues,
+    ObjectPropertyLabel,
+    ObjectPropertyRow,
+} from "../object-properties/index.ts";
+import { ObjectFieldValue } from "../value-field/value.tsx";
 import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
-import { touch } from "../position/index.ts";
+import { touch, touchLines } from "../position/index.ts";
 import { margin } from "../shell/bands.stylex.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Banner, BannerAction, BannerDescription, BannerTitle } from "../banner/index.ts";
@@ -118,6 +128,10 @@ const styles = style.create({
     banner: {
         gridColumn: "1",
         gridRow: "-3 / -2",
+        flexWrap: "nowrap",
+    },
+    bannerTitle: {
+        flexShrink: 0,
     },
     hidden: {
         display: "none",
@@ -352,6 +366,9 @@ export class HistoryState {
     }
 }
 
+/** The row a version left, null outside a preview. */
+const HistoryRowContext = createContext<Accessor<ObjectRow> | null>(null);
+
 /** The nearest history, null outside one. */
 const HistoryContext = createContext<HistoryState | null>(null);
 
@@ -511,7 +528,90 @@ function HistoryObject<const Type extends ObjectType>(
     );
     const found = useQuery(() => client.object.get(history.reference()));
 
-    return <Show when={found()}>{(row) => properties.children(row, at)}</Show>;
+    return (
+        <Show when={found()}>
+            {(row) => (
+                <HistoryRowContext value={() => ObjectRow.of(row())}>
+                    {properties.children(row, at)}
+                </HistoryRowContext>
+            )}
+        </Show>
+    );
+}
+
+/** Render the fields with a value in the version or today, to read only. */
+export function HistoryFields(properties: HistoryElementProperties): JSX.Element {
+    // read the version's row, and the object as it stands today
+    const { object, reference } = useHistory();
+    const version = useContext(HistoryRowContext);
+    if (version === null) {
+        throw new TypeError("history fields need a preview around them");
+    }
+    const client = useClient({ object }, { scope: () => reference().scope });
+    const today = useQuery(() => client.object.get(reference()));
+
+    // list the type's own fields, then those people added
+    const catalog = new LayoutCatalog(object);
+    const context = useActionContext();
+    const isShown = (name: string, row: ObjectRow) =>
+        !JsonValue.isEmpty(object.value(row, name)) &&
+        ObjectAppearance.isShown(object, name, row, context());
+    const names = createMemo(() => {
+        // start with the version's own fields until today's row is there
+        const current = today.status() === "complete" ? today() : undefined;
+
+        return [...object.properties, ...Object.keys(catalog.properties())].filter(
+            (name) =>
+                isShown(name, version()) ||
+                (current !== undefined && isShown(name, ObjectRow.of(current))),
+        );
+    });
+
+    return (
+        <Show when={names().length > 0}>
+            <ObjectPropertiesValues
+                {...omit(properties, "xstyle")}
+                data-slot="history-fields"
+                xstyle={[text.sm, touch, touchLines, properties.xstyle]}
+            >
+                <For each={names()}>
+                    {(name) => (
+                        <ObjectPropertyRow>
+                            <ObjectPropertyLabel>
+                                <HistoryFieldLabel name={name} field={catalog.properties()[name]} />
+                            </ObjectPropertyLabel>
+                            <ObjectFieldValue
+                                object={object}
+                                row={version()}
+                                name={name}
+                                properties={catalog.properties()}
+                            />
+                        </ObjectPropertyRow>
+                    )}
+                </For>
+            </ObjectPropertiesValues>
+        </Show>
+    );
+}
+
+/** Render the label of a field, or of a property people added. */
+function HistoryFieldLabel(properties: {
+    /** The field's name. */
+    readonly name: string;
+    /** The property people added, absent for a field of the type. */
+    readonly field: Field | undefined;
+}): JSX.Element {
+    const history = useHistory();
+    const locale = useLocale();
+
+    return (
+        <Show
+            when={properties.field?.label}
+            fallback={<ObjectFieldLabel object={history.object} name={properties.name} />}
+        >
+            {(label) => locale().capitalize(locale().render(label()))}
+        </Show>
+    );
 }
 
 /** Render the preview of a version that is gone, its loading until that is known. */
@@ -598,15 +698,20 @@ function HistoryBanner(): JSX.Element {
             {(shown) => (
                 <Banner xstyle={styles.banner}>
                     <Icon icon="history" />
-                    <BannerTitle>{locale().render(t.context("title")`Old version`)}</BannerTitle>
+                    <BannerTitle xstyle={styles.bannerTitle}>
+                        {locale().render(t.context("title")`Old version`)}
+                    </BannerTitle>
                     <BannerDescription>{time(shown().version)}</BannerDescription>
                     <BannerAction>
                         <Button
                             variant="outline"
                             size="sm"
+                            aria-label={locale().render(action.title)}
                             onClick={(event) => void restore(event.currentTarget, shown().at)}
                         >
-                            {locale().render(action.title)}
+                            {locale().render(
+                                history.isCompact() ? t.context("action")`Restore` : action.title,
+                            )}
                         </Button>
                     </BannerAction>
                 </Banner>
