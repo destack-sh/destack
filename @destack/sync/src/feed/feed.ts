@@ -1210,18 +1210,11 @@ export class Feed implements RunCache {
             this.#reading?.abort();
             this.#reading = undefined;
             this.#ready = undefined;
-            this.#changes = [];
+            this.#forget();
             this.#start = Number.POSITIVE_INFINITY;
-            this.#lateStarts.clear();
             this.#sequence = -1;
             this.#settled = -1;
             this.#followed = undefined;
-            this.#touchedScopes.clear();
-            this.#touchedTables.clear();
-            this.windows.clear();
-            this.#snapshots.clear();
-            this.#rows.clear();
-            this.encodings.clear();
             for (const evaluation of this.#evaluations.values()) {
                 evaluation.disarm();
             }
@@ -1230,7 +1223,37 @@ export class Feed implements RunCache {
         }
     }
 
-    /** Read each commit's changes into memory until the signal aborts. */
+    /** Forget the changes read and what was built from them. */
+    #forget(): void {
+        // forget the changes and what they touched
+        this.#changes = [];
+        this.#lateStarts.clear();
+        this.#touchedScopes.clear();
+        this.#touchedTables.clear();
+
+        // clear the caches
+        this.windows.clear();
+        this.#snapshots.clear();
+        this.#rows.clear();
+        this.encodings.clear();
+    }
+
+    /** Start over at the log's latest position, answering its sequence. */
+    async #restart(signal: AbortSignal): Promise<number> {
+        // read the position while the changes read so far still answer
+        const { log, epoch, sequence } = await this.database.log.position();
+        signal.throwIfAborted();
+
+        // forget them, and read on from it
+        this.#forget();
+        this.#start = sequence;
+        this.#sequence = sequence;
+        this.#followed = { log, epoch };
+
+        return sequence;
+    }
+
+    /** Read each commit's changes into memory, starting over past removed ones, until aborted. */
     async #follow(
         signal: AbortSignal,
         added: readonly Table[] | undefined,
@@ -1239,15 +1262,7 @@ export class Feed implements RunCache {
         // start at the latest position, or resume from the followed sequence after declaring tables
         let after = this.#sequence;
         if (after < 0) {
-            const { log, epoch, sequence: latest } = await this.database.log.position();
-            if (signal.aborted) {
-                return;
-            }
-            this.#start = latest;
-            this.#sequence = latest;
-            this.#followed = { log, epoch };
-            this.#lateStarts.clear();
-            after = latest;
+            after = await this.#restart(signal);
             onReady();
             this.#wake();
             this.#settle();
@@ -1260,7 +1275,24 @@ export class Feed implements RunCache {
             onReady();
         }
 
-        // store each page and drop the oldest changes beyond the limit
+        while (!signal.aborted) {
+            try {
+                await this.#store(after, signal);
+            } catch (error) {
+                // start over once the changes were removed, and let every reader read on from there
+                if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                    throw error;
+                }
+                after = await this.#restart(signal);
+                this.#wake();
+                this.#settle();
+            }
+        }
+    }
+
+    /** Store each page of changes after a sequence, dropping the oldest beyond the limit. */
+    async #store(after: number, signal: AbortSignal): Promise<void> {
+        // follow the log page by page
         for await (const page of this.database.log.follow({ tables: this.tables, after }, signal, {
             isAdvancing: true,
         })) {

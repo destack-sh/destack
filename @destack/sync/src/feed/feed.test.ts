@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, testOn } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "@destack/db/test";
 import { type JsonObject, nth, present, schema } from "@destack/schema";
@@ -46,6 +46,9 @@ import { Workload } from "./test/workload.ts";
 import type { Item, Query } from "../query/query.ts";
 import { testSimulation } from "@destack/test/world";
 import { followRuns, readOnce, seededRuns, followAtScale } from "./test/run.ts";
+
+/** Test against SQLite alone, whose log a transaction can truncate. */
+const onSqlite = testOn("sqlite");
 
 /** The commits the stress test writes. */
 const STRESS_COMMITS = 100;
@@ -1758,6 +1761,52 @@ test("apply other queries once the log dropped the stream's position", async () 
         [[true, undefined]],
         [[false, { place: "archive" }]],
     ]);
+});
+
+onSqlite("follow a truncated table from a snapshot and another on", async () => {
+    // follow the notes on two streams, and the projects on another
+    const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
+    const feed = new Feed(database, [note, project]);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const [one, two, projects] = [note, note, project].map((table) =>
+        feed.subscribe({ rows: { table, scopes: ["inbox"] } }, undefined, stopping.signal),
+    );
+    const streams = [one, two, projects].map((pages) => present(pages, "a stream"));
+    const read = async () =>
+        (await Promise.all(streams.map(readRun))).map((run) => ({
+            isReset: run.some((page) => page.reset),
+            rows: run.flatMap((page) => page.changes.map(({ row }) => row["id"])),
+        }));
+    await read();
+
+    // write a note and truncate the log in one transaction, writing a project with it
+    const truncated = read();
+    await database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ ...first, id: "a", scope: "inbox" });
+        await transaction.log.truncate();
+        await transaction.insert(project).values({ id: "p", scope: "inbox", name: "P" });
+    });
+    const listed = await truncated;
+
+    // write one more of each
+    const written = read();
+    await database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ ...first, id: "b", scope: "inbox" });
+        await transaction.insert(project).values({ id: "q", scope: "inbox", name: "Q" });
+    });
+    expect({ listed, followed: await written }).toEqual({
+        listed: [
+            { isReset: true, rows: ["a"] },
+            { isReset: true, rows: ["a"] },
+            { isReset: false, rows: ["p"] },
+        ],
+        followed: [
+            { isReset: false, rows: ["b"] },
+            { isReset: false, rows: ["b"] },
+            { isReset: false, rows: ["q"] },
+        ],
+    });
 });
 
 test("keep the queries of a stream as others leave its evaluation", async () => {
