@@ -1,5 +1,7 @@
 import { expect, test } from "@destack/test";
+import { createMemo, type JSX } from "@destack/view";
 import { render } from "@destack/view/test";
+import { AsyncBoundary } from "../boundary/index.ts";
 import {
     PanelContent,
     PanelGroup,
@@ -9,6 +11,23 @@ import {
     PanelMenuItem,
     PanelMenuSkeleton,
 } from "./index.ts";
+
+/** Render a listing: its title, then its objects once they load. */
+function Listing(properties: {
+    /** The title. */
+    readonly title: string;
+    /** What its objects show. */
+    readonly objects: Promise<string>;
+}): JSX.Element {
+    const objects = createMemo(async () => await properties.objects);
+
+    return (
+        <>
+            <AsyncBoundary fallback={null}>{properties.title}</AsyncBoundary>
+            <AsyncBoundary fallback=" … ">{` ${objects()} `}</AsyncBoundary>
+        </>
+    );
+}
 
 test("render links or buttons in a labelled group", () => {
     const { container } = render(() => (
@@ -57,4 +76,23 @@ test("show loading rows with an icon and a line", () => {
             (row) => row.querySelectorAll("[data-slot=skeleton]").length,
         ),
     ).toEqual([2, 2]);
+});
+
+test("show a listing once those above it show", async () => {
+    // load the lower listing first
+    const [tasks, projects] = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
+    const { container } = render(() => (
+        <PanelContent>
+            <Listing title="Tasks" objects={tasks.promise} />
+            <Listing title="Projects" objects={projects.promise} />
+        </PanelContent>
+    ));
+    const shown = () => container.textContent;
+    projects.resolve("Website");
+    await projects.promise;
+    await expect.poll(shown).toBe("Tasks … ");
+
+    // show both once the upper one loads
+    tasks.resolve("Invoice");
+    await expect.poll(shown).toBe("Tasks Invoice Projects Website ");
 });
