@@ -25,6 +25,16 @@ export const JsonValue = {
         return typeof value === "object" && value !== null && !Array.isArray(value);
     },
 
+    /** Report whether a value holds nothing: none, an empty text or an empty list. */
+    isEmpty(value: JsonValue | undefined): boolean {
+        return (
+            value === undefined ||
+            value === null ||
+            value === "" ||
+            (Array.isArray(value) && value.length === 0)
+        );
+    },
+
     /** Report whether a JSON value is an array. */
     isArray(value: JsonValue): value is readonly JsonValue[] {
         return Array.isArray(value);

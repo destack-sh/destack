@@ -1,4 +1,5 @@
 import { type JsonSchema, REGISTERED } from "../json/schema.ts";
+import { ANNOTATIONS } from "../validate/declarable.ts";
 
 /** How the values a schema accepts changed, from the same values to unrelated ones. */
 export type SchemaComparison = "same" | "wider" | "narrower" | "incompatible";
@@ -7,16 +8,13 @@ export type SchemaComparison = "same" | "wider" | "narrower" | "incompatible";
 const TYPES = ["string", "number", "integer", "boolean", "null", "array", "object"] as const;
 
 /** The keywords that describe a schema without constraining its values. */
-const ANNOTATIONS = new Set([
+const DESCRIPTIVE = new Set<string>([
+    ...ANNOTATIONS,
     "$schema",
     "$id",
     "$comment",
     "$defs",
     "id",
-    "title",
-    "description",
-    "deprecated",
-    "examples",
     "default",
     "readOnly",
     "writeOnly",
@@ -369,7 +367,7 @@ function resolve(node: Node, root: JsonSchema): Node {
     }
 
     // join keywords beside the reference as a conjunction
-    const isBare = Object.keys(rest).every((keyword) => ANNOTATIONS.has(keyword));
+    const isBare = Object.keys(rest).every((keyword) => DESCRIPTIVE.has(keyword));
 
     return isBare ? resolve(found, root) : { allOf: [found, rest] };
 }
@@ -382,13 +380,13 @@ function decodePointer(segment: string): string {
 /** Report whether a node accepts every value. */
 function isAny(node: Node): boolean {
     return (
-        node === true || (node !== false && Object.keys(node).every((key) => ANNOTATIONS.has(key)))
+        node === true || (node !== false && Object.keys(node).every((key) => DESCRIPTIVE.has(key)))
     );
 }
 
 /** Report whether the comparison reads or ignores a keyword. */
 function isKnown(keyword: string): boolean {
-    return KEYWORDS.has(keyword) || ANNOTATIONS.has(keyword);
+    return KEYWORDS.has(keyword) || DESCRIPTIVE.has(keyword);
 }
 
 /** Read the types a node accepts, every type when it lists none. */

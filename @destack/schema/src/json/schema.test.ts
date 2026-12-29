@@ -299,6 +299,17 @@ test("refer to registered schemas by id", () => {
     );
 });
 
+test("read the label of a member back", () => {
+    // describe a member people read by its label
+    const described = toJsonSchema(
+        schema.object({ city: schema.string().meta({ label: "city" }) }),
+    );
+
+    // build the same description from it
+    expect(toJsonSchema(fromJsonSchema(described))).toEqual(described);
+    expect(described["properties"]).toEqual({ city: { type: "string", label: "city" } });
+});
+
 test("refuse unresolved references", () => {
     expect(() => fromJsonSchema({ $ref: "#/$defs/missing" })).toThrow(
         new TypeError("schema reference '#/$defs/missing' does not resolve"),

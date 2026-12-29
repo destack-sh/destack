@@ -48,6 +48,12 @@ test("compare JSON values structurally", () => {
     expect(JsonValue.equals(new Date(0), new Date(0))).toBe(false);
 });
 
+test("tell empty values from others", () => {
+    const values = [undefined, null, "", [], 0, false, " ", {}, [null]];
+
+    expect(values.filter((value) => JsonValue.isEmpty(value))).toEqual([undefined, null, "", []]);
+});
+
 test("refuse values JSON cannot represent", () => {
     // refuse non-finite numbers, class instances and functions
     expect(() => canonicalize(Number.NaN)).toThrow(new TypeError("value is not JSON: 'number'"));

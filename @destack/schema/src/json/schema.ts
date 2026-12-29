@@ -1,5 +1,10 @@
 import * as z from "zod";
-import { HASH_ALGORITHMS, HASH_ENCODINGS, requireDeclarable } from "../validate/declarable.ts";
+import {
+    ANNOTATIONS,
+    HASH_ALGORITHMS,
+    HASH_ENCODINGS,
+    requireDeclarable,
+} from "../validate/declarable.ts";
 import { canonicalize, type JsonObject, JsonValue } from "./json.ts";
 import { present } from "../presence/presence.ts";
 import { isJsonCheck, json, JSON_DESCRIPTION } from "../validate/json.ts";
@@ -105,9 +110,6 @@ const TEXT_BUILDERS: Readonly<Record<string, (text: string) => z.ZodString>> = {
 
 /** The builders of each format with the pattern each describes, described on first use. */
 let formats: ReadonlyMap<string, readonly FormatBuilder[]> | undefined;
-
-/** The descriptive keywords any node may have, which the built validator carries as metadata. */
-const ANNOTATIONS = ["title", "description", "deprecated", "examples"] as const;
 
 /** The options of any JSON value's description in canonical text, compared with a node's. */
 const JSON_VALUE_TEXT = canonicalize(JSON_DESCRIPTION.anyOf);

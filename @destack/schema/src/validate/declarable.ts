@@ -67,8 +67,11 @@ const HASH_FORMATS: ReadonlySet<string> = new Set(
 /** Where a schema sits: an object property's outermost schema, inside one, or any other value. */
 type Position = "property" | "branch" | "value";
 
+/** The keywords that describe a schema to people, on any node and without a rule for its values. */
+export const ANNOTATIONS = ["title", "label", "description", "deprecated", "examples"] as const;
+
 /** Descriptive metadata that cannot replace exported validation rules. */
-const METADATA_KEYS = new Set(["id", "title", "description", "deprecated", "examples", "atomic"]);
+const METADATA_KEYS = new Set<string>(["id", "atomic", ...ANNOTATIONS]);
 
 /** The schema nodes that passed the declarable check, by the positions they passed at. */
 const DECLARABLE = new WeakMap<z.core.$ZodType, Set<Position>>();
