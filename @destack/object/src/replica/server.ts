@@ -1,7 +1,7 @@
 import type { Channel } from "@destack/db";
 import { type Environment, abortable, TaskGroup } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { type JsonObject, JsonValue, present, schema, Uuid } from "@destack/schema";
+import { canonicalize, type JsonObject, JsonValue, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
 import { ObjectDescription } from "../object/description.ts";
 import { type Attributes, TelemetryScope } from "@destack/telemetry";
@@ -64,7 +64,7 @@ export class ObjectChannelServer {
     /** The replica of each scope. */
     readonly #replicas: (scope: string) => Promise<DeviceReplica>;
     /** The serving node, which stores the parties' telemetry. */
-    readonly #node: Pick<ObjectReplica, "$sync"> & Pick<DeviceReplica, "$export">;
+    readonly #node: Pick<ObjectReplica, "$sync"> & Pick<DeviceReplica, "$export" | "$packages">;
     /** Wait until a party ends, such as a tab that closes or crashes, or until a signal aborts. */
     readonly #ended: (party: string, signal: AbortSignal) => Promise<void>;
     /** The spans of the answers. */
@@ -90,7 +90,8 @@ export class ObjectChannelServer {
     constructor(
         channel: Channel<unknown>,
         options: {
-            readonly node: Pick<ObjectReplica, "$sync"> & Pick<DeviceReplica, "$export">;
+            readonly node: Pick<ObjectReplica, "$sync"> &
+                Pick<DeviceReplica, "$export" | "$packages">;
             readonly remote: ObjectRemote;
             readonly replicas: (scope: string) => Promise<DeviceReplica>;
             readonly ended: (party: string, signal: AbortSignal) => Promise<void>;
@@ -138,9 +139,10 @@ export class ObjectChannelServer {
         await closed;
     }
 
-    /** Tell the parties the node and its sync. */
+    /** Tell the parties the node, its sync and its packages. */
     #announce(state: ObjectSync): void {
-        this.#channel.notify({ kind: "serving", node: this.#id, sync: state });
+        const packages = this.#node.$packages;
+        this.#channel.notify({ kind: "serving", node: this.#id, sync: state, packages });
     }
 
     /** Take a party's frame. */
@@ -183,7 +185,7 @@ export class ObjectChannelServer {
             return known;
         }
 
-        // open it, and close it once it ends with ephemeral objects
+        // open it, and close it once it ends
         const party = new ObjectChannelParty(
             id,
             this.#channel,
@@ -261,7 +263,7 @@ export class ObjectChannelServer {
                 send.verb === "hits" ||
                 send.verb === "check"
             ) {
-                const replica = await this.#replica(send);
+                const replica = await this.#replica(send, party);
                 if (send.verb === "rows") {
                     const live = ObjectChannelServer.#rows(send, replica);
                     await party.follow(id, replica, live, rowChanges(), signal);
@@ -274,7 +276,7 @@ export class ObjectChannelServer {
             }
             // send a read's value once, then end
             else if (send.verb === "find" || send.verb === "get" || send.verb === "measure") {
-                const replica = await this.#replica(send);
+                const replica = await this.#replica(send, party);
                 const { object: name, package: packageId, ...query } = send.query;
                 const object = ObjectChannelServer.#object(replica, packageId, name);
                 const value =
@@ -288,7 +290,7 @@ export class ObjectChannelServer {
             }
             // answer a write's prediction, then its home's answer
             else if (send.verb === "mutate") {
-                const replica = await this.#replica(send);
+                const replica = await this.#replica(send, party);
                 if (await ObjectChannelServer.#isQueued(send, replica)) {
                     await this.#resume(frame, party, replica, send, signal);
                     return;
@@ -330,7 +332,7 @@ export class ObjectChannelServer {
             }
             // answer a read method's value
             else if (send.verb === "ask") {
-                const replica = await this.#replica(send);
+                const replica = await this.#replica(send, party);
                 const object = ObjectChannelServer.#object(replica, send.package, send.object);
                 const value = await replica.$ask(object, send.method, send.input, send.actor, {
                     release: send.release,
@@ -345,7 +347,7 @@ export class ObjectChannelServer {
             }
             // open a mutation, predicting the party's invokes as one mutation until it commits
             else if (send.verb === "mutation") {
-                const replica = await this.#replica(send);
+                const replica = await this.#replica(send, party);
                 if (await ObjectChannelServer.#isQueued(send, replica)) {
                     await this.#resume(frame, party, replica, send, signal);
                     return;
@@ -430,10 +432,18 @@ export class ObjectChannelServer {
                 const chain = await (await this.#replicas(send.scope)).$chain(send.of);
                 channel.notify({ kind: "answer", to, id, value: [...chain] });
             }
-            // answer once the scope's node has the caller's access rows
+            // answer once the scope's node has the caller's access rows and the party's later types
             else if (send.verb === "ready") {
-                const replica = await this.#replicas(send.scope);
-                await abortable(replica.$ready, signal);
+                const opened = this.#replicas(send.scope);
+                const upgraded = party.upgrade(
+                    send.scope,
+                    send.types,
+                    opened.then(
+                        async (replica) => await replica.$upgrade(send.types, send.package),
+                    ),
+                );
+                const ready = opened.then(async (replica) => await replica.$ready);
+                await abortable(Promise.all([ready, upgraded]), signal);
                 channel.notify({ kind: "answer", to, id, value: null });
             }
             // remove a refused change at the scope's node
@@ -513,10 +523,14 @@ export class ObjectChannelServer {
     }
 
     /** Read a send's replica and declare its missing types. */
-    async #replica(send: ObjectSend): Promise<DeviceReplica> {
+    async #replica(send: ObjectSend, party: ObjectChannelParty): Promise<DeviceReplica> {
+        // wait for the party's later types, and for the store to change its tables
+        await party.ready(send.scope);
+        const replica = await this.#replicas(send.scope);
+        await replica.$migrated;
+
         // declare the types the send reads that the replica lacks
         const types = ObjectChannelServer.#types(send);
-        const replica = await this.#replicas(send.scope);
         const missing = types.filter(
             (each) => ObjectChannelServer.#find(replica, each.package, each.object) === undefined,
         );
@@ -758,8 +772,15 @@ class ObjectChannelParty {
     readonly #scope: TelemetryScope;
     /** The traces of its predictions. */
     readonly #telemetry: Environment["telemetry"];
-    /** Watch for the party's end, at its first ephemeral object. */
+    /** Watch for the party's end. */
     readonly #watchEnd: () => void;
+    /** Whether the server watches for its end. */
+    #isWatched = false;
+    /** The upgrades to its types that run or failed, by scope and types. */
+    readonly #upgrades = new Map<
+        string,
+        { readonly scope: string; readonly done: Promise<void> }
+    >();
     /** The number of its sends the server is answering. */
     answers = 0;
     /** Its open mutations, by identifier. */
@@ -791,7 +812,47 @@ class ObjectChannelParty {
 
     /** Whether the party has nothing open. */
     get isIdle(): boolean {
-        return this.answers === 0 && this.#ephemerals.size === 0;
+        return this.answers === 0 && this.#ephemerals.size === 0 && this.#upgrades.size === 0;
+    }
+
+    /** Settle once a scope's node has the party's types, failing after a failed upgrade. */
+    async ready(scope: string): Promise<void> {
+        const upgrades = [...this.#upgrades.values()].filter((each) => each.scope === scope);
+        await Promise.all(upgrades.map((each) => each.done));
+    }
+
+    /** Record a scope's upgrade to some of the party's types, until it is done. */
+    async upgrade(
+        scope: string,
+        types: readonly ObjectDescription[],
+        done: Promise<void>,
+    ): Promise<void> {
+        // record it in place of an earlier one to the same types
+        const upgrade = { scope, done };
+        const versions = types.map((each) => [ObjectDescription.key(each), each.package.version]);
+        const key = canonicalize([scope, versions]);
+        this.#upgrades.set(key, upgrade);
+
+        // watch for the party's end once it fails
+        try {
+            await done;
+        } catch (error) {
+            this.#watch();
+            throw error;
+        }
+
+        // delete it once done
+        if (this.#upgrades.get(key) === upgrade) {
+            this.#upgrades.delete(key);
+        }
+    }
+
+    /** Watch for the party's end once. */
+    #watch(): void {
+        if (!this.#isWatched) {
+            this.#isWatched = true;
+            this.#watchEnd();
+        }
     }
 
     /** Follow a read, sending each change with everything else its commit changed. */
@@ -874,7 +935,6 @@ class ObjectChannelParty {
         }
         // record one it creates, watching for its end from the first
         else {
-            const isFirst = this.#ephemerals.size === 0;
             this.#ephemerals.set(key, () =>
                 replica.$call(
                     object,
@@ -883,15 +943,14 @@ class ObjectChannelParty {
                     { id: sync.RequestId.create(replica.$environment), actor },
                 ),
             );
-            if (isFirst) {
-                this.#watchEnd();
-            }
+            this.#watch();
         }
     }
 
-    /** Delete the party's ephemeral objects. */
+    /** Delete the party's ephemeral objects, and forget its upgrades. */
     async close(signal: AbortSignal): Promise<void> {
-        // take its objects
+        // forget its upgrades, and list its objects
+        this.#upgrades.clear();
         const deletes = [...this.#ephemerals.values()].map(async (remove) => await remove());
         this.#ephemerals.clear();
 

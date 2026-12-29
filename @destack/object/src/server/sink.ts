@@ -922,11 +922,16 @@ export class ObjectSink {
             // follow the replica until stopped
             const followed = replica.follow(
                 this.store.database,
-                (from, stream, subscription) =>
-                    publisher.stream(
-                        { ...present(subscription, "the followed subscription"), ...from },
+                (from, stream, given) => {
+                    const subscription = present(given, "the followed subscription");
+
+                    return this.#stream(
+                        publisher,
+                        { ...subscription, ...from },
+                        this.store.source.buildReplica(subscription),
                         stream,
-                    ),
+                    );
+                },
                 until,
                 {
                     get subscription() {
@@ -993,6 +998,31 @@ export class ObjectSink {
                 return;
             }
             throw error;
+        }
+    }
+
+    /** Stream a publisher's pages, ending before the first one once their tables changed. */
+    async *#stream(
+        publisher: sync.Publisher,
+        subscription: sync.Subscription,
+        replica: dataflow.Replica,
+        signal: AbortSignal,
+    ): AsyncGenerator<sync.Page> {
+        // stream a source without packages as it is
+        if (!ObjectRemote.is(publisher)) {
+            yield* publisher.stream(subscription, signal);
+
+            return;
+        }
+        for await (const { packages, ...page } of publisher.stream(subscription, signal)) {
+            // upgrade to the home's packages, and stream again once they changed the tables
+            if (packages !== undefined) {
+                await this.store.upgrade?.(packages, publisher, subscription.scope);
+                if (!replica.hasTablesOf(this.store.source.buildReplica(subscription))) {
+                    return;
+                }
+            }
+            yield page;
         }
     }
 

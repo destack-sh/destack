@@ -148,19 +148,19 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     /** Select and nest each read item of a compiled query as its open form asks. */
     static nest(
         items: Subscription<readonly sync.Item[]>,
-        compiled: sync.Query,
+        compile: () => sync.Query,
         options: Omit<ObjectQueryInput, "object" | "package">,
-        objects: readonly ObjectType[],
+        objects: () => readonly ObjectType[],
     ): Subscription<readonly FindResult[]> {
         const select = ObjectQuery.selecting(options, objects);
 
-        return Subscription.map(items, (read) => read.map((item) => select(item, compiled)));
+        return Subscription.map(items, (read) => read.map((item) => select(item, compile())));
     }
 
     /** Select a query's items, reusing each unchanged item's object across reads. */
     static selecting(
         options: db.FindOptions,
-        objects: readonly ObjectType[],
+        objects: () => readonly ObjectType[],
     ): (item: sync.Item, query: sync.Query) => FindResult {
         const selected = new WeakMap<sync.Item, FindResult>();
 
@@ -172,7 +172,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
             }
 
             // select a new item once
-            const created = ObjectQuery.select(item, options, query, objects);
+            const created = ObjectQuery.select(item, options, query, objects());
             selected.set(item, created);
 
             return created;

@@ -93,7 +93,12 @@ export class ViewSource implements ObjectSource {
             close: async () => {},
         };
 
-        return ObjectQuery.nest(items, compiled, query, this.#relations.objects);
+        return ObjectQuery.nest(
+            items,
+            () => compiled,
+            query,
+            () => this.#relations.objects,
+        );
     }
 
     /** Refuse an aggregate, which a call's reads measure nothing for. */

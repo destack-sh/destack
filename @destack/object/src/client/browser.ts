@@ -4,6 +4,7 @@ import { broadcastChannel } from "@destack/db/channel";
 import { type Environment, waitAborted } from "@destack/environment";
 import type { BrowserTabEnvironment, DeviceElection } from "./election.ts";
 import type {} from "@destack/environment/browser";
+import type { PackageId } from "@destack/package";
 import { ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
 import { type MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
@@ -59,6 +60,8 @@ export class ChannelReplica<
     readonly #actor: Subject | undefined;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
     readonly #base: ChannelReplica | undefined;
+    /** The package of the tab's view. */
+    readonly #package: PackageId;
     /** The types the page's tabs declared, shared with the base tab. */
     readonly #pool: ObjectTypePool;
     /** Aborts as the tab closes, which ends its reads. */
@@ -81,6 +84,7 @@ export class ChannelReplica<
             readonly scope: string;
             readonly caller: Subject;
             readonly actor: Subject | undefined;
+            readonly package: PackageId;
             readonly election: DeviceElection;
             readonly environment: Environment & BrowserTabEnvironment;
         },
@@ -93,6 +97,7 @@ export class ChannelReplica<
         this.$scope = options.scope;
         this.$caller = options.caller;
         this.#actor = options.actor;
+        this.#package = options.package;
         this.$party = RequestId.create(options.environment);
         this.$objects = new Observable<readonly ObjectType[]>(
             RelationGraph.withExtensions(Object.values(options.objects)),
@@ -128,8 +133,8 @@ export class ChannelReplica<
         // join the page's lock and its device
         this.#locked = base === undefined ? this.#join(options.election) : base.#locked;
 
-        // be ready once the device has the scope's access rows
-        this.$ready = remote.ready(options.scope);
+        // be ready once the device has the scope's access rows and the tab's later types
+        this.$ready = remote.ready(options.scope, this.$objects.value, options.package);
         this.$ready.catch(() => {});
 
         // give each object type its collection by key
@@ -178,6 +183,8 @@ export class ChannelReplica<
         readonly caller: Subject;
         /** The installation acting for the person, absent for the page's own. */
         readonly actor: Subject | undefined;
+        /** The package of the tab's view, whose later types the device upgrades to. */
+        readonly package: PackageId;
         /** The page's election of the device, which starts its worker once the page leads. */
         readonly election: DeviceElection;
         /** The environment the tab runs in, with the browser's channels. */
@@ -397,13 +404,14 @@ export class ChannelReplica<
         scope: string,
         objects: Selected,
         actor = this.#actor,
+        packageId = this.#package,
     ): ChannelReplica<Selected> & ObjectClient<Selected> {
         // open the scope's tab over the same device and election
         const { $caller: caller, $environment: environment } = this;
         const election = this.#election;
         const tab = new ChannelReplica(
             this.#remote,
-            { objects, scope, caller, actor, election, environment },
+            { objects, scope, caller, actor, package: packageId, election, environment },
             this.#base ?? this,
         );
 

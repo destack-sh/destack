@@ -12,7 +12,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import { DeclarationName, graph, type Kind, PackageId } from "@destack/package";
+import { DeclarationName, graph, type Kind, PackageId, PackageVersion } from "@destack/package";
 import * as sync from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
@@ -42,6 +42,7 @@ import {
     PushResult,
     StoreDescription,
     ObjectTypeRequest,
+    ObjectStorePage,
 } from "./replica.ts";
 import { ObjectDescription } from "../object/description.ts";
 import { OtlpSignal } from "@destack/telemetry/otlp";
@@ -187,7 +188,14 @@ const Send = schema.discriminatedUnion("verb", [
         state: schema.enum(["done", "undone"]),
     }),
     schema.object({ verb: schema.literal("history"), scope: schema.string() }),
-    schema.object({ verb: schema.literal("ready"), scope: schema.string() }),
+    schema.object({
+        verb: schema.literal("ready"),
+        scope: schema.string(),
+        /** The package of the party's view. */
+        package: PackageId,
+        /** The package's types of a later release than the node's, with the types they refer to. */
+        types: schema.array(ObjectDescription),
+    }),
     schema.object({
         verb: schema.literal("dismiss"),
         scope: schema.string(),
@@ -253,6 +261,8 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
         kind: schema.literal("serving"),
         node: schema.string(),
         sync: ObjectSync,
+        /** The packages of the node's types. */
+        packages: schema.array(PackageVersion),
     }),
     schema.object({ kind: schema.literal("stopped") }),
 
@@ -274,7 +284,7 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
         kind: schema.literal("page"),
         to: schema.string(),
         id: schema.number().int(),
-        page: sync.Page,
+        page: ObjectStorePage,
     }),
     schema.object({
         kind: schema.literal("value"),
@@ -377,12 +387,14 @@ const ChannelSendAddress = schema
 
 /** An open send of a party: its pages, then its answer or failure. */
 interface OpenSend {
-    /** The verb sent. */
-    readonly send: Send;
-    /** Write the verb for the next node, as the node before it ends. */
-    readonly repeat: () => Send;
+    /** The verb it sends. */
+    readonly verb: Send["verb"];
+    /** Write the verb for the serving node. */
+    readonly write: () => Send;
+    /** Write the verb for the next node, as the node before it ends, absent for the same verb. */
+    readonly repeat: (() => Send) | undefined;
     /** Take a page of a stream. */
-    readonly page: (page: sync.Page) => void;
+    readonly page: (page: ObjectStorePage) => void;
     /** Take a value before the answer: a read's items, or a mutation's opening. */
     readonly value: (value: unknown) => void;
     /** Take a follow's or a prediction's position, with its value once changed. */
@@ -430,8 +442,10 @@ export class ObjectChannel implements ObjectRemote {
     readonly #declared = new Map<string, Promise<ObjectDescription[]>>();
     /** The scopes' parent chains, by scope and target. */
     readonly #chains = new Map<string, Promise<readonly string[]>>();
-    /** The scopes whose replica is ready, cleared when the node stops. */
+    /** The scopes whose replica is ready, by scope and packages, cleared when the node stops. */
     readonly #ready = new Map<string, Promise<void>>();
+    /** The packages of the serving node's types. */
+    #packages: readonly PackageVersion[] = [];
     /** The content-addressed build declarations, by build and kind. */
     readonly #declarations = new Map<string, Promise<graph.Declaration[]>>();
     /** The origin's declaration cache handle, opened once per channel when available. */
@@ -498,7 +512,10 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Stream a replica's pages from the node. */
-    async *stream(subscription: sync.Subscription, signal: AbortSignal): AsyncGenerator<sync.Page> {
+    async *stream(
+        subscription: sync.Subscription,
+        signal: AbortSignal,
+    ): AsyncGenerator<ObjectStorePage> {
         yield* this.#iterate({ verb: "stream", subscription }, signal, (take) => ({ page: take }));
     }
 
@@ -1014,24 +1031,40 @@ export class ObjectChannel implements ObjectRemote {
         await this.#send({ verb: "export", signal, body: DECODER.decode(body) });
     }
 
-    /** Settle once the scope's node has the caller's access rows. */
-    ready(scope: string): Promise<void> {
+    /** Settle once the scope's node has the caller's access rows and the party's later types. */
+    ready(scope: string, objects: readonly ObjectType[], packageId: PackageId): Promise<void> {
         // reuse a scope's readiness until the node stops
-        const cached = this.#ready.get(scope);
+        const packages = ObjectType.packages(objects);
+        const key = canonicalize({ scope, package: packageId, packages });
+        const cached = this.#ready.get(key);
         if (cached !== undefined) {
             return cached;
         }
-        const pending = this.#send({ verb: "ready", scope })
+        const pending = this.#send(() => ({
+            verb: "ready",
+            scope,
+            package: packageId,
+            types: this.#later(objects.filter((type) => type.package.id === packageId)),
+        }))
             .then(() => undefined)
             .catch((error: unknown) => {
-                if (this.#ready.get(scope) === pending) {
-                    this.#ready.delete(scope);
+                if (this.#ready.get(key) === pending) {
+                    this.#ready.delete(key);
                 }
                 throw error;
             });
-        this.#ready.set(scope, pending);
+        this.#ready.set(key, pending);
 
         return pending;
+    }
+
+    /** Describe the types later than the node's, with the types they refer to. */
+    #later(objects: readonly ObjectType[]): ObjectDescription[] {
+        const types = objects.filter((type) => type.compare(this.#packages) === "later");
+
+        return [...types, ...ObjectType.dependencies(types)].map((type) =>
+            ObjectDescription.of(type),
+        );
     }
 
     /** The person's undo and redo at the node, for one scope. */
@@ -1100,7 +1133,7 @@ export class ObjectChannel implements ObjectRemote {
         send: Send,
         signal: AbortSignal,
         receive: (take: (value: Value) => void) => {
-            readonly page?: (page: sync.Page) => void;
+            readonly page?: (page: ObjectStorePage) => void;
             readonly value?: (value: unknown) => void;
         },
     ): AsyncGenerator<Value> {
@@ -1344,12 +1377,12 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Send a verb once the node serves, answering its answer until a signal aborts. */
     async #send(
-        send: Send,
+        verb: Send | (() => Send),
         options: {
             /** Abandons the send. */
             readonly signal?: AbortSignal;
             /** Take a page of a stream. */
-            readonly page?: (page: sync.Page) => void;
+            readonly page?: (page: ObjectStorePage) => void;
             /** Take a value before the answer. */
             readonly value?: (value: unknown) => void;
             /** Take a follow's or a prediction's position. */
@@ -1367,10 +1400,13 @@ export class ObjectChannel implements ObjectRemote {
             : abortable(this.#serving.promise, signal));
         const id = this.#next;
         this.#next += 1;
+        const write = typeof verb === "function" ? verb : () => verb;
+        const send = write();
         const answered = Promise.withResolvers<JsonValue>();
         this.#open.set(id, {
-            send,
-            repeat: options.repeat ?? (() => send),
+            verb: send.verb,
+            write,
+            repeat: options.repeat,
             page,
             value,
             advance,
@@ -1458,13 +1494,14 @@ export class ObjectChannel implements ObjectRemote {
         const serving = Promise.withResolvers<void>();
         serving.resolve();
         this.#node = frame.node;
+        this.#packages = frame.packages;
         this.#serving.resolve();
         this.#serving = serving;
 
         // send the open ones again
         if (isNew) {
             for (const [id, open] of this.#open) {
-                this.#channel.notify({ kind: "send", from: this.party, id, send: open.send });
+                this.#channel.notify({ kind: "send", from: this.party, id, send: open.write() });
             }
         }
 
@@ -1515,11 +1552,13 @@ export class ObjectChannel implements ObjectRemote {
         this.connection.setIfChanged(ObjectConnectionState.connecting);
         this.sync.set({ ...this.sync.value, connection: ObjectConnectionState.connecting });
 
-        // keep what the next node takes again, and fail the rest
+        // repeat some sends, and fail the rest
         for (const [id, open] of this.#open) {
-            if (REPEATED.has(open.send.verb)) {
-                this.#open.set(id, { ...open, send: open.repeat() });
-            } else {
+            const isRepeated = REPEATED.has(open.verb);
+            const repeated = isRepeated ? open.repeat?.() : undefined;
+            if (repeated !== undefined) {
+                this.#open.set(id, { ...open, write: () => repeated });
+            } else if (!isRepeated) {
                 this.#open.delete(id);
                 open.fail(
                     ObjectChannel.#unavailable(`the channel's replica is unavailable: ${reason}`),

@@ -169,6 +169,22 @@ export class DeviceCatalog {
         return declared;
     }
 
+    /** Copy the catalog, to declare types that its database does not have yet. */
+    copy(): DeviceCatalog {
+        const { objects, policies } = this.pool;
+        const pool = ObjectTypePool.of([...objects.values(), ...policies.values()]);
+
+        return new DeviceCatalog(pool, this.#database, this.#instruments);
+    }
+
+    /** Add declared types, in place of those of the same references. */
+    add(types: readonly ObjectType[]): void {
+        for (const type of types) {
+            this.pool.add(type);
+        }
+        this.#graph = new RelationGraph([...this.pool.objects.values()]);
+    }
+
     /** List some types with those all their rollups read. */
     withRollups(types: readonly ObjectType[]): ObjectType[] {
         return this.#graph.withRollups(types);
@@ -194,7 +210,11 @@ export class DeviceCatalog {
     }
 
     /** Store types a scope's client declared and those they refer to. */
-    async store(scope: string, declared: readonly ObjectType[]): Promise<void> {
+    async store(
+        transaction: DatabaseConnection,
+        scope: string,
+        declared: readonly ObjectType[],
+    ): Promise<void> {
         // write nothing for a client that lacks none
         if (declared.length === 0) {
             return;
@@ -206,35 +226,34 @@ export class DeviceCatalog {
         if (first !== undefined) {
             throw new TypeError(`type '${first}' is missing`);
         }
-        await this.#database.transaction(async (transaction) => {
-            // read the stored ones
-            const stored = await transaction
-                .select()
-                .from(typeDeclaration)
-                .where(eq(typeDeclaration.scope, scope));
-            const byKey = new Map(stored.map(({ key, description }) => [key, description]));
 
-            // write the new and changed ones
-            const rows = listed.map((type) => {
-                const description = ObjectDescription.of(type);
+        // read the stored ones
+        const stored = await transaction
+            .select()
+            .from(typeDeclaration)
+            .where(eq(typeDeclaration.scope, scope));
+        const byKey = new Map(stored.map(({ key, description }) => [key, description]));
 
-                return { scope, key: ObjectDescription.key(description), description };
-            });
-            const changed = rows.filter(({ key, description }) => {
-                const before = byKey.get(key);
+        // write the new and changed ones
+        const rows = listed.map((type) => {
+            const description = ObjectDescription.of(type);
 
-                return before === undefined || !JsonValue.equals(before, description);
-            });
-            for (const row of changed) {
-                await transaction
-                    .insert(typeDeclaration)
-                    .values(row)
-                    .onConflictDoUpdate({
-                        target: [typeDeclaration.scope, typeDeclaration.key],
-                        set: row,
-                    });
-            }
+            return { scope, key: ObjectDescription.key(description), description };
         });
+        const changed = rows.filter(({ key, description }) => {
+            const before = byKey.get(key);
+
+            return before === undefined || !JsonValue.equals(before, description);
+        });
+        for (const row of changed) {
+            await transaction
+                .insert(typeDeclaration)
+                .values(row)
+                .onConflictDoUpdate({
+                    target: [typeDeclaration.scope, typeDeclaration.key],
+                    set: row,
+                });
+        }
     }
 
     /** List the types that stored changes, queries and rows need beside some served ones. */

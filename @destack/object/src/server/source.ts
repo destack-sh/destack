@@ -1,3 +1,4 @@
+import type { PackageVersion } from "@destack/package";
 import { Failure } from "@destack/error";
 import { TaskGroup, waitAborted } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
@@ -237,6 +238,17 @@ export class ObjectSource {
                 ),
             ),
         ];
+    }
+
+    /** List the packages whose types a subscription reads. */
+    packages(request: sync.Subscription): PackageVersion[] {
+        // list the tables of each known type's queries, as others may be undeclared yet
+        const known = [...this.store.objects, ...this.store.followed.objects];
+        const tables = new Set(
+            known.flatMap((object) => this.replicaOf(request, object)?.tables ?? []),
+        );
+
+        return ObjectType.packages(known.filter((object) => tables.has(object.table)));
     }
 
     /** Stream a publication's replica to the caller its audience allows. */

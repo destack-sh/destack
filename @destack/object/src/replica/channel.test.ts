@@ -1,3 +1,4 @@
+import { abortable } from "@destack/environment";
 import { schema, toJsonShape } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
@@ -9,7 +10,8 @@ import { ObjectChannelServer } from "./server.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectConnectionState, ObjectSync } from "./remote.ts";
 import { ObjectError } from "../error/error.ts";
-import { defineObject, field } from "../index.ts";
+import { defineObject, field, ObjectType } from "../index.ts";
+import { labelledLane, titledLane } from "../test/lane.ts";
 import { space } from "../test/space.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -48,7 +50,7 @@ test("digest the channel beside its format", async () => {
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
         format: "destack.object.channel/27",
         oldest: 27,
-        digest: "e7769dd7339dd4ac9c8d4278d9436a97d2401e26bcb9663d526a4a7d9c09d2a0",
+        digest: "b7e69e7dae5911c202b3bdc7c3842fadb5be450cfba646b2f52a080c78fe45bb",
     });
 });
 
@@ -108,7 +110,7 @@ test("resend reads and fail writes after a node change", async () => {
             to: "parties",
             trace: {},
             isTraced: false,
-            frame: { kind: "serving", node, sync: ObjectSync.connecting },
+            frame: { kind: "serving", node, sync: ObjectSync.connecting, packages: [] },
         });
 
     // record the verbs the nodes hear, by send number
@@ -153,6 +155,59 @@ test("resend reads and fail writes after a node change", async () => {
     await described;
 });
 
+test("describe later types to the next node", async () => {
+    // join the party of a tab with the later lanes to the device channel
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    const other = broadcastChannel("destack:notes", environment);
+    onTestFinished(async () => {
+        await other.close();
+        await party.close();
+    });
+    const serve = (node: string, lane: ObjectType) =>
+        other.notify({
+            format: CHANNEL_FORMAT.tag,
+            to: "parties",
+            trace: {},
+            isTraced: false,
+            frame: {
+                kind: "serving",
+                node,
+                sync: ObjectSync.connecting,
+                packages: ObjectType.packages([lane]),
+            },
+        });
+
+    // record the types each node hears
+    const heard: string[][] = [];
+    other.listen({
+        receive: (message) => {
+            const { data } = ChannelFrame.safeParse(SentFrame.safeParse(message).data?.frame);
+            if (data?.kind === "send" && data.send.verb === "ready") {
+                heard.push(data.send.types.map(({ name }) => name));
+            }
+        },
+    });
+    const wait = async (count: number) => {
+        for (let tick = 0; tick < 20 && heard.length < count; tick += 1) {
+            await environment.clock.sleep(0);
+        }
+    };
+
+    // join a node with the later lanes, then one with the earlier ones
+    party.ready("inbox", [labelledLane], labelledLane.package.id).catch(() => undefined);
+    serve("node-1", labelledLane);
+    await wait(1);
+    serve("node-2", titledLane);
+    await wait(2);
+
+    expect(heard).toEqual([[], ["lane", "space"]]);
+});
+
 test("send a mutation to a serving node once", async () => {
     // join a tab's party to the device channel
     const environment = new BrowserSimulation(testSimulation()).environment("browser");
@@ -169,7 +224,7 @@ test("send a mutation to a serving node once", async () => {
             to: "parties",
             trace: {},
             isTraced: false,
-            frame: { kind: "serving", node: "node-1", sync: ObjectSync.connecting },
+            frame: { kind: "serving", node: "node-1", sync: ObjectSync.connecting, packages: [] },
         });
 
     // record the verbs the node hears
@@ -238,6 +293,7 @@ function openParty() {
             kind: "serving",
             node,
             sync: { ...ObjectSync.connecting, connection },
+            packages: [],
         });
 
     return { party, heard, notify, serve };
@@ -346,13 +402,59 @@ test("end the undo history once a later build serves", async () => {
     expect(await Promise.all([next, later])).toEqual([end, end]);
 });
 
+test("forget a failed upgrade with its party", async () => {
+    // serve a node whose replicas do not open
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const watched: string[] = [];
+    const server = new ObjectChannelServer(
+        broadcastChannel("destack:notes", environment),
+        {
+            node: {
+                $sync: new Observable(ObjectSync.connecting),
+                $export: async () => {},
+                $packages: [],
+            },
+            remote: new ObjectChannel(
+                broadcastChannel("destack:remote", environment),
+                "node",
+                environment,
+            ),
+            replicas: async () => await Promise.reject(new Error("the node reads no replica")),
+            ended: async (party, signal) => {
+                watched.push(party);
+                await abortable(Promise.withResolvers<void>().promise, signal);
+            },
+        },
+        environment,
+    );
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    onTestFinished(async () => {
+        await party.close();
+        await server.close();
+    });
+
+    // fail two scopes of one party
+    await refusal(party.ready("inbox", [note], note.package.id));
+    await refusal(party.ready("archive", [note], note.package.id));
+
+    expect(watched).toEqual(["tab"]);
+});
+
 test("fail a send the node refuses", async () => {
     // serve a node to a tab's party, never reaching its replicas
     const environment = new BrowserSimulation(testSimulation()).environment("browser");
     const server = new ObjectChannelServer(
         broadcastChannel("destack:notes", environment),
         {
-            node: { $sync: new Observable(ObjectSync.connecting), $export: async () => {} },
+            node: {
+                $sync: new Observable(ObjectSync.connecting),
+                $export: async () => {},
+                $packages: [],
+            },
             remote: new ObjectChannel(
                 broadcastChannel("destack:remote", environment),
                 "node",

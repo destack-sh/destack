@@ -56,7 +56,6 @@ import {
     present,
     schema,
     Uuid,
-    Version,
     zip,
 } from "@destack/schema";
 import {
@@ -102,6 +101,7 @@ import {
 } from "./telemetry.ts";
 import { DeviceCatalog, typeDeclaration } from "./catalog.ts";
 import { Follower } from "../server/follower.ts";
+import type { PackageId, PackageVersion } from "@destack/package";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
@@ -265,6 +265,8 @@ export class DeviceReplica<
     #declaration: Promise<void> = Promise.resolve();
     /** The last migration of a base client's store. */
     #migration: Promise<void> = Promise.resolve();
+    /** The base client's clients by scope, itself among them. */
+    readonly #clients = new Set<DeviceReplica>();
     /** The replica of the access rows the caller's checks read along the scope chain. */
     readonly $access: dataflow.Replica;
     /** The node's queued mutations, predicted here and pushed to the remote. */
@@ -339,6 +341,7 @@ export class DeviceReplica<
         this.$database = options.database;
         this.#options = options;
         this.#base = base;
+        (base ?? this).#clients.add(this);
         this.#types = [...Object.values(options.objects), ...stored];
         this.#catalog = catalog;
         this.$database.state.declare(DeviceReplica.tables(options.objects));
@@ -442,15 +445,16 @@ export class DeviceReplica<
                 this.#queries.subscribe(QueryCache.key("rows", object, query), () => {
                     const live = this.#followRows(object, query);
 
-                    return ObjectQuery.nest(live, live.query, query, this.$objects.value);
+                    return ObjectQuery.nest(live, live.compile, query, () => this.$objects.value);
                 }),
             results: (object, query) =>
                 this.#queries.subscribe(QueryCache.key("results", object, query), () =>
                     this.#followGroups(object, query),
                 ),
-            find: (object, query) => this.#find(object, query),
-            get: (object, query, references) => this.#get(object, query, references),
-            measure: (object, query) => this.#measure(object, query),
+            find: (object, query) => this.#once(() => this.#find(object, query)),
+            get: (object, query, references) =>
+                this.#once(() => this.#get(object, query, references)),
+            measure: (object, query) => this.#once(() => this.#measure(object, query)),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a device's replica"),
@@ -512,6 +516,7 @@ export class DeviceReplica<
             ...(options.device === undefined ? {} : { device: options.device }),
             ...(storage === undefined ? {} : { storage }),
             ...(refresh === undefined ? {} : { refresh }),
+            upgrade: (packages, remote, scope) => this.#upgrade(packages, remote, scope),
             log: { retention: options.log?.retention ?? LOCAL_LOG_RETENTION },
             outbox: {
                 ...(branch === undefined ? {} : { branch }),
@@ -695,7 +700,9 @@ export class DeviceReplica<
 
         // open the store with them, and declare the scope's
         const client = new DeviceReplica(options, catalog, stored);
-        await client.#apply(client.#declare(await catalog.stored(options.scope), []));
+        const declared = client.#declare(await catalog.stored(options.scope), []);
+        await client.#migrate(declared, client.$database);
+        await client.#apply(declared);
 
         // follow what a closed client left for a time, and its scope's access rows when it replicates any
         await client.#followLeft();
@@ -718,7 +725,9 @@ export class DeviceReplica<
 
         // declare the types an earlier client declared in it
         await client.#migrateNext(async () => {
-            await client.#apply(client.#declare(await this.#catalog.stored(scope), []));
+            const declared = client.#declare(await this.#catalog.stored(scope), []);
+            await (client.#base ?? client).#migrate(declared, client.$database);
+            await client.#apply(declared);
         });
 
         // follow the scope's access rows when it replicates any
@@ -754,7 +763,7 @@ export class DeviceReplica<
             const described = await this.#describe(bare);
             await this.#migrateNext(async () => {
                 const declared = this.#declare(bare, described);
-                await this.#catalog.store(this.$scope, declared);
+                await (this.#base ?? this).#store(new Map([[this, declared]]), this.#catalog);
                 await this.#apply(declared);
             });
         });
@@ -848,33 +857,56 @@ export class DeviceReplica<
     }
 
     /** List some types with the types their rollups read that the client lacks. */
-    #withRollups(types: readonly ObjectType[]): ObjectType[] {
+    #withRollups(types: readonly ObjectType[], catalog = this.#catalog): ObjectType[] {
         const known = this.$objects.value;
 
-        return this.#catalog
+        return catalog
             .withRollups(types)
             .filter((type) => types.includes(type) || !known.some((each) => each.same(type)));
     }
 
-    /** Serve declared types in the client's store, creating the tables it lacks. */
-    async #serve(declared: readonly ObjectType[]): Promise<void> {
-        // keep the store while it has them all
+    /** List the store's types with declared ones in place of those of the same references. */
+    #typesWith(declared: readonly ObjectType[]): readonly ObjectType[] {
         const added = declared.filter((object) => !this.#types.includes(object));
-        if (added.length === 0) {
+        const others = this.#types.filter((type) => !added.some((object) => object.same(type)));
+
+        return added.length === 0 ? this.#types : [...others, ...added];
+    }
+
+    /** Create the tables of declared types that the store lacks. */
+    async #migrate(declared: readonly ObjectType[], database: DatabaseConnection): Promise<void> {
+        const types = this.#typesWith(declared);
+        if (types !== this.#types) {
+            await DeviceReplica.#create(database, types);
+        }
+    }
+
+    /** Store the types each client declared and create their tables, all or none. */
+    async #store(
+        declared: ReadonlyMap<DeviceReplica, readonly ObjectType[]>,
+        catalog: DeviceCatalog,
+        database: DatabaseConnection = this.$database,
+    ): Promise<void> {
+        await database.transaction(async (transaction) => {
+            for (const [client, types] of declared) {
+                await catalog.store(transaction, client.$scope, types);
+            }
+            await this.#migrate([...new Set([...declared.values()].flat())], transaction);
+        });
+    }
+
+    /** Serve types in the client's store, whose tables it has. */
+    #serve(types: readonly ObjectType[]): void {
+        // return early while the store serves them
+        if (types === this.#types) {
             return;
         }
-
-        // replace its types of the same references, and create their tables
-        this.#types = [
-            ...this.#types.filter((type) => !added.some((object) => object.same(type))),
-            ...added,
-        ];
-        await DeviceReplica.#create(this.$database, this.#types);
+        this.#types = types;
 
         // serve them with their extensions, as the store opened
         this.$store.apply(this.#servers(), []);
 
-        // push the changes of the added types
+        // push the changes of the types
         this.#outbox.prediction.wake();
     }
 
@@ -887,7 +919,7 @@ export class DeviceReplica<
 
         // serve them in the store, which every scope's client shares
         const base = this.#base ?? this;
-        await base.#serve(declared);
+        base.#serve(base.#typesWith(declared));
 
         // relate, replicate and feed the declared types beside the client's own
         const known = this.$objects.value;
@@ -905,65 +937,91 @@ export class DeviceReplica<
         await this.#followAccess();
     }
 
-    /** Declare the home's later releases of the types calls name. */
-    async #upgrade(calls: readonly Pick<sync.Call, "type" | "release">[]): Promise<void> {
-        // take the types the calls name at a later release
-        const later = new Map(
-            calls
-                .filter((call) => this.#isLater(call))
-                .map((call) => [sync.ObjectTypeReference.key(call.type), call.type] as const),
-        );
-        if (later.size === 0) {
+    /** Settles once the store finished the migrations queued so far. */
+    get $migrated(): Promise<void> {
+        return (this.#base ?? this).#migration;
+    }
+
+    /** The packages of the store's types. */
+    get $packages(): PackageVersion[] {
+        return ObjectType.packages((this.#base ?? this).#types);
+    }
+
+    /** Upgrade to a home's later packages of the store's types, as the home describes them. */
+    async #upgrade(
+        packages: readonly PackageVersion[],
+        remote: ObjectRemote,
+        scope: string,
+    ): Promise<void> {
+        // read the descriptions of the later packages
+        const earlier = this.#types.filter((type) => type.compare(packages) === "earlier");
+        const types = earlier.map((type) => type.typeReference);
+        if (types.length > 0) {
+            await this.$upgrade(await remote.types(scope, { types }, this.#closing.signal));
+        }
+    }
+
+    /** Add described types the store lacks, and replace earlier ones, of one package if given. */
+    async $upgrade(described: readonly ObjectDescription[], packageId?: PackageId): Promise<void> {
+        // skip an upgrade to nothing
+        if (described.length === 0) {
             return;
         }
-
-        // declare the home's descriptions of later releases
-        const described = await this.#remote.types(
-            this.$scope,
-            { types: [...later.values()] },
-            this.#closing.signal,
-        );
+        const base = this.#base ?? this;
         await this.#migrateNext(async () => {
-            // take the ones later than the client's
-            const upgraded = this.#catalog
-                .declare(described)
-                .filter((type) =>
-                    this.#isLater({ type: type.typeReference, release: type.package.version }),
+            // select the types the store lacks, and the later ones of the package
+            const later = described.filter((each) => {
+                const known = base.#types.find((type) =>
+                    type.isTypeOf(ObjectDescription.reference(each)),
                 );
 
-            // store and serve them with the types their rollups read
-            const declared = this.#withRollups(upgraded);
-            await this.#catalog.store(this.$scope, declared);
-            await this.#apply(declared);
+                return known === undefined
+                    ? !base.#catalog.pool.objects.has(ObjectDescription.key(each))
+                    : (packageId === undefined || packageId === each.package.id) &&
+                          known.compare([each.package]) === "earlier";
+            });
+            if (later.length === 0) {
+                return;
+            }
+            const catalog = base.#catalog.copy();
+            const upgraded = catalog.declare(later);
+
+            // group them by the scopes that have them, with the types their rollups read
+            const declared = new Map(
+                [...base.#clients].map((client) => {
+                    const known = client.$objects.value;
+                    const own = upgraded.filter((type) => known.some((each) => each.same(type)));
+
+                    return [client, client.#withRollups(own, catalog)] as const;
+                }),
+            );
+
+            // change the tables below the queued changes, and predict those over the later types
+            const change = async (transaction: DatabaseConnection) => {
+                await base.#store(declared, catalog, transaction);
+                base.#serve(base.#typesWith([...declared.values()].flat()));
+            };
+            const served = base.#types;
+            try {
+                await base.$database.transaction(
+                    async (transaction) =>
+                        await base.$prediction.rebase(transaction, () => change(transaction), {
+                            reason: "release",
+                        }),
+                    { constraints: "deferred" },
+                );
+            } catch (error) {
+                // serve the earlier types again, whose tables the database still has
+                base.#serve(served);
+                throw error;
+            }
+            base.#catalog.add(upgraded);
+
+            // tell each scope's readers
+            for (const [client, types] of declared) {
+                await client.#apply(types);
+            }
         });
-    }
-
-    /** Decide whether a call's type release is later than the client's. */
-    #isLater(call: Pick<sync.Call, "type" | "release">): boolean {
-        const current = ObjectType.find(this.$objects.value, call);
-
-        return current !== undefined && Version.compare(call.release, current.package.version) > 0;
-    }
-
-    /** Submit calls once the client knows the releases they name. */
-    #awaitReleases<Value>(
-        calls: readonly Pick<sync.Call, "type" | "release">[],
-        submit: () => Submission<Value>,
-    ): Submission<Value> {
-        // submit at once when the client knows every release
-        if (!calls.some((call) => this.#isLater(call))) {
-            return submit();
-        }
-
-        // submit after the upgrade, queued behind earlier declarations
-        const upgrading = this.#declaration.then(async () => await this.#upgrade(calls));
-        this.#declaration = upgrading.catch(() => undefined);
-        const submitted = upgrading.then(() => ({ submission: submit() }));
-
-        return new Submission(
-            submitted.then(async ({ submission }) => await submission.predicted),
-            submitted.then(async ({ submission }) => await submission),
-        );
     }
 
     /** Read a client as holding a collection per object type, which its constructor defined. */
@@ -1054,11 +1112,12 @@ export class DeviceReplica<
         objects: Readonly<Record<string, ObjectType>>,
         extra: readonly Table[] = [],
     ): Promise<void> {
-        const { replicated, local } = DeviceReplica.#divide(objects);
+        const { replicated, reloaded, local } = DeviceReplica.#divide(objects);
         await database.migrate(replicated, {
             scope,
             isReplica: true,
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
+            reloaded: new Set(reloaded.map((table) => table[TABLE].sqlName)),
             local: [...local, ...extra],
         });
     }
@@ -1106,9 +1165,10 @@ export class DeviceReplica<
         return graph;
     }
 
-    /** Split a client's tables into replicated tables and local tables. */
+    /** Split a client's tables into replicated and local ones, with those homes send again. */
     static #divide(objects: Readonly<Record<string, ObjectType>>): {
         readonly replicated: Table[];
+        readonly reloaded: Table[];
         readonly local: Table[];
     } {
         // keep access, scope and replicated object tables replicated, leaving device tables local
@@ -1124,7 +1184,14 @@ export class DeviceReplica<
         ];
         const local = DeviceReplica.tables(objects).filter((table) => !replicated.includes(table));
 
-        return { replicated, local };
+        // list the tables whose every row comes from a home
+        const access = new Set([...accessTables, ...decisionTables]);
+        const reloaded = graph
+            .filter(({ storage }) => storage !== "local" && storage !== "ephemeral")
+            .map((object) => object.table)
+            .filter((table) => !access.has(table));
+
+        return { replicated, reloaded, local };
     }
 
     /** Call an object type's mutating method by name as one mutation, as recorded calls do. */
@@ -1154,33 +1221,28 @@ export class DeviceReplica<
             return new Submission(done, done);
         }
 
-        // predict the call once the client has its release, on the main line for a branch's methods
-        const release = { type: object.typeReference, release: version.release };
+        // queue the prediction, on the main line for a branch's methods
+        const queued = this.#queue(
+            (context) => context.call(object, name, input, version),
+            this.#isBranchType(object),
+            options,
+        );
+        const predicted = queued.then((entry) => entry.result.value);
+        const answered = queued.then(async (entry) => {
+            // answer its prediction once settled where it composed into the latest mutation
+            if (entry.result.isComposed) {
+                await this.$outcome(entry.id);
 
-        return this.#awaitReleases([release], () => {
-            // queue the prediction, answering once the home settles it
-            const queued = this.#queue(
-                (context) => context.call(object, name, input, version),
-                this.#isBranchType(object),
-                options,
-            );
-            const predicted = queued.then((entry) => entry.result.value);
-            const answered = queued.then(async (entry) => {
-                // answer its prediction once settled where it composed into the latest mutation
-                if (entry.result.isComposed) {
-                    await this.$outcome(entry.id);
+                return entry.result.value;
+            }
 
-                    return entry.result.value;
-                }
+            // else the home's result of the mutation's one call
+            const [result] = await this.#outbox.results(entry.id);
 
-                // else the home's result of the mutation's one call
-                const [result] = await this.#outbox.results(entry.id);
-
-                return result;
-            });
-
-            return new Submission(predicted, answered);
+            return result;
         });
+
+        return new Submission(predicted, answered);
     }
 
     /** Run an action's call on resolved inputs as one mutation, predicted and undone as one. */
@@ -1352,19 +1414,13 @@ export class DeviceReplica<
 
     /** Predict recorded calls and queue them as one mutation. */
     $submit(calls: readonly sync.Call[]): Submission<void> {
-        return this.#awaitReleases(calls, () =>
-            this.#mutation(
-                async (mutation) => {
-                    for (const entry of calls) {
-                        const { object, name } = this.$method(entry);
-                        const { input, release, edition } = entry;
-                        await mutation.call(object, name, input, { release, edition });
-                    }
-                },
-                false,
-                this.#identify(),
-            ),
-        );
+        return this.$mutation(async (mutation) => {
+            for (const entry of calls) {
+                const { object, name } = this.$method(entry);
+                const { input, release, edition } = entry;
+                await mutation.call(object, name, input, { release, edition });
+            }
+        });
     }
 
     /** Check out a branch by identifier, following its rows, or the main line if undefined. */
@@ -1458,6 +1514,7 @@ export class DeviceReplica<
     async $close(): Promise<void> {
         // stop the scope's queries, closing the outbox when the client owns the store
         this.#closing.abort(new DOMException("the client closed", "AbortError"));
+        (this.#base ?? this).#clients.delete(this);
         this.#stopListening();
         await Promise.all([
             this.#queries.close(),
@@ -1606,9 +1663,7 @@ export class DeviceReplica<
 
         // decide again as access, the caller's groups or the object's parents change
         const isInside = id !== null && id !== this.$scope;
-        const lineage = isInside ? this.#lineage(this.$type({ packageId, type })) : [];
-        const tables = [...decisionTables, accessGrant, sync.replica, ...lineage];
-        const isDeciding = (change: Change): boolean => {
+        const isDeciding = (change: Change, lineage: readonly Table[]): boolean => {
             // compare the fields of its two images
             const [before, after] = [Change.before(change), Change.after(change)];
             const isChanged = (field: string) =>
@@ -1629,9 +1684,12 @@ export class DeviceReplica<
 
             return true;
         };
+        const readLineage = () => (isInside ? this.#lineage(this.$type({ packageId, type })) : []);
         const changes = async function* (
             signal: AbortSignal,
         ): AsyncGenerator<QuerySnapshot<boolean>> {
+            const lineage = readLineage();
+            const tables = [...decisionTables, accessGrant, sync.replica, ...lineage];
             while (!signal.aborted) {
                 // decide at the log's position
                 const position = await database.log.position();
@@ -1644,7 +1702,9 @@ export class DeviceReplica<
                     const options = { isAdvancing: true };
                     for await (const page of database.log.follow(selection, signal, options)) {
                         // decide again after a change
-                        value = page.changes.some(isDeciding) ? await decide() : value;
+                        value = page.changes.some((change) => isDeciding(change, lineage))
+                            ? await decide()
+                            : value;
                         const at = { ...position, sequence: page.sequence };
                         yield { value, position: at, isComplete: true };
                     }
@@ -1661,7 +1721,7 @@ export class DeviceReplica<
             ready: this.#access(),
             read: decide,
             latest: () => undefined,
-            watch: changes,
+            watch: (signal) => this.#current(signal, changes),
             close: async () => {},
         });
     }
@@ -1924,24 +1984,24 @@ export class DeviceReplica<
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
         source: QuerySource = "home",
-    ): Subscription<readonly Item[]> & { readonly query: sync.Query } {
+    ): Subscription<readonly Item[]> & Pick<QueryFollow, "compile"> {
         // follow the query, tracing how long the replica takes to have it
         const followed = this.#follow(object, query, source);
-        const { compiled, named } = followed;
+        const { compile, named } = followed;
         this.#traceReady(object, followed);
 
         // trace each read with the query's filter and the rows it found
         const attributes = this.#attributes(object, query);
         const read = async () =>
             await this.#instruments.span("destack.client.query.read", attributes, async (span) => {
-                const items = await this.#rows(await named, compiled);
+                const items = await this.#rows(await named, compile());
                 span.setAttribute("destack.query.rows", items.length);
 
                 return items;
             });
 
         return {
-            query: compiled,
+            compile,
             ...Subscription.from({
                 ready: followed.ready,
                 read,
@@ -1951,7 +2011,7 @@ export class DeviceReplica<
                         (stop) =>
                             this.#complete(
                                 followed,
-                                (name, halt) => this.#watch(name, compiled, halt),
+                                (name, halt) => this.#watch(name, compile, halt),
                                 stop,
                                 attributes,
                             ),
@@ -1999,20 +2059,20 @@ export class DeviceReplica<
     ): Subscription<readonly sync.AggregateGroup[]> {
         // read local groups here, and other groups through their replica
         const followed = this.#follow(object, query);
-        const { compiled, named } = followed;
+        const { compile, named } = followed;
         this.#traceReady(object, followed);
         const attributes = this.#attributes(object, query);
 
         return Subscription.from({
             ready: followed.ready,
-            read: async () => await this.#groups(object, await named, compiled),
+            read: async () => await this.#groups(object, await named, compile()),
             latest: () => undefined,
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) =>
                         this.#complete(
                             followed,
-                            (name, halt) => this.#watchResults(name, compiled, halt),
+                            (name, halt) => this.#watchResults(name, compile, halt),
                             stop,
                             attributes,
                         ),
@@ -2030,7 +2090,7 @@ export class DeviceReplica<
         source: QuerySource = "home",
     ): QueryFollow {
         // follow the storage query and its lookups
-        const { split, compiled } = this.#prepare(object, query);
+        const { split, compile } = this.#prepare(object, query);
         const closed = new AbortController();
         const signal = AbortSignal.any([closed.signal, this.#closing.signal]);
         const subscribed = this.#subscribe(split, signal, source);
@@ -2060,7 +2120,7 @@ export class DeviceReplica<
         ready.catch(() => {});
 
         return {
-            compiled,
+            compile,
             containment: subscribed.containment,
             digest: DeviceReplica.#queryName(split.query, this.$environment.crypto),
             named: subscribed.named,
@@ -2087,7 +2147,9 @@ export class DeviceReplica<
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
     ): Promise<readonly FindResult[]> {
-        const { name, compiled } = await this.#acquire(object, query);
+        // read the items over the types once the replica has the query
+        const { name, compile } = await this.#acquire(object, query);
+        const compiled = compile();
         const items = await this.#rows(name, compiled);
 
         return items.map((item) => ObjectQuery.select(item, query, compiled, this.$objects.value));
@@ -2100,8 +2162,9 @@ export class DeviceReplica<
         references: readonly { readonly scope?: string; readonly id: string }[],
     ): Promise<readonly FindResult[]> {
         // read the addressed objects the replica has, without following them
-        const { split, compiled } = this.#prepare(object, query);
+        const { split, compile } = this.#prepare(object, query);
         const name = await DeviceReplica.#queryName(split.query, this.$environment.crypto);
+        const compiled = compile();
         const items = await this.#rows(name, compiled);
 
         // answer once every reference is here, else wait for the home
@@ -2119,23 +2182,41 @@ export class DeviceReplica<
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
     ): Promise<readonly sync.AggregateGroup[]> {
-        const { name, compiled } = await this.#acquire(object, query);
+        const { name, compile } = await this.#acquire(object, query);
 
-        return await this.#groups(object, name, compiled);
+        return await this.#groups(object, name, compile());
+    }
+
+    /** Read once, and again when a release replaced the types during the read. */
+    async #once<Result>(read: () => Promise<Result>): Promise<Result> {
+        for (;;) {
+            // read over the types served now
+            const { replacing } = this.#local;
+            const [outcome] = await Promise.allSettled([read()]);
+
+            // answer unless they were replaced meanwhile
+            if (!replacing.aborted) {
+                if (outcome.status === "rejected") {
+                    throw outcome.reason;
+                }
+
+                return outcome.value;
+            }
+        }
     }
 
     /** Follow a query and its lookups for a while, once the replica has them, to read it once. */
     async #acquire(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-    ): Promise<{ readonly name: string; readonly compiled: sync.Query }> {
+    ): Promise<{ readonly name: string } & Pick<QueryFollow, "compile">> {
         // hold the storage query and its lookups, with the caller's access for objects it follows
-        const { split, compiled } = this.#prepare(object, query);
+        const { split, compile } = this.#prepare(object, query);
         const accessed = object.storage === "local" ? true : this.#access();
         const leased = Promise.all([this.#lease(split), accessed]);
         const [name] = await Promise.race([leased, this.#refusal.failed]);
 
-        return { name, compiled };
+        return { name, compile };
     }
 
     /** Lease a storage query and the rows its lookups key for a query's time to live. */
@@ -2172,7 +2253,7 @@ export class DeviceReplica<
     #prepare(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-    ): { readonly split: StorageQuery; readonly compiled: sync.Query } {
+    ): { readonly split: StorageQuery } & Pick<QueryFollow, "compile"> {
         // refuse a type the client lacks
         if (!this.$objects.value.some((type) => type.same(object))) {
             throw new TypeError(`object '${object.name}' unknown to the client`);
@@ -2187,10 +2268,11 @@ export class DeviceReplica<
         });
 
         // refuse a condition past its limit
-        const compiled = this.#compile(whole);
+        const compile = this.#compiler(whole);
+        const compiled = compile();
         Condition.resolve(compiled.where ?? {}, Namespace.fields(compiled.table));
 
-        return { split, compiled };
+        return { split, compile };
     }
 
     /** Read a query's rows from the replica, recording how long the read takes. */
@@ -2779,8 +2861,7 @@ export class DeviceReplica<
         const orderBy = OrderBy.schema.parse(options.orderBy);
         const followed = Object.entries(members).map(([name, member]) => ({
             name,
-            table: member.object.table,
-            select: ObjectQuery.selecting(member.options, this.$objects.value),
+            select: ObjectQuery.selecting(member.options, () => this.$objects.value),
             live: this.#followRows(
                 member.object,
                 { ...member.options, orderBy, limit: options.limit },
@@ -2793,9 +2874,9 @@ export class DeviceReplica<
             const items = new Map(lists.flatMap((list) => list.map((item) => [item.row, item])));
             const merged = Order.merge(
                 Order.of(orderBy),
-                zip(followed, lists).map(([{ name, table }, list]) => ({
+                zip(followed, lists).map(([{ name, live }, list]) => ({
                     name,
-                    table,
+                    table: live.compile().table,
                     rows: list.map((item) => item.row),
                 })),
                 options.limit,
@@ -2807,7 +2888,7 @@ export class DeviceReplica<
                 return mapValues<
                     { readonly name: string; readonly row: FindResult },
                     UnionEntry<Members>
-                >({ name, row: select(found(items, row), live.query) }, (value) => value);
+                >({ name, row: select(found(items, row), live.compile()) }, (value) => value);
             });
         };
 
@@ -2872,12 +2953,14 @@ export class DeviceReplica<
     /** Watch a query's items through the local feed until aborted. */
     async *#watch(
         named: Promise<string>,
-        query: sync.Query,
+        compile: () => sync.Query,
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
         // yield each change of the items
-        yield* this.#rescoped(named, query, signal, (name, read, audience, stop) =>
-            this.#local.watch(name, read, audience, stop),
+        yield* this.#current(signal, (current) =>
+            this.#rescoped(named, compile(), current, (name, read, audience, stop) =>
+                this.#local.watch(name, read, audience, stop),
+            ),
         );
     }
 
@@ -3046,15 +3129,37 @@ export class DeviceReplica<
     /** Watch an aggregate query's groups through the local feed until aborted. */
     #watchResults(
         named: Promise<string>,
-        query: sync.Query,
+        compile: () => sync.Query,
         signal: AbortSignal,
     ): AsyncGenerator<{
         readonly value: readonly sync.AggregateGroup[];
         readonly position: LogPosition;
     }> {
-        return this.#rescoped(named, query, signal, (name, read, audience, stop) =>
-            this.#local.watchResults(name, read, audience, stop),
+        return this.#current(signal, (current) =>
+            this.#rescoped(named, compile(), current, (name, read, audience, stop) =>
+                this.#local.watchResults(name, read, audience, stop),
+            ),
         );
+    }
+
+    /** Watch over the client's types, again each time later ones replace some of them. */
+    async *#current<Result>(
+        signal: AbortSignal,
+        watch: (signal: AbortSignal) => AsyncGenerator<Result>,
+    ): AsyncGenerator<Result> {
+        // watch again each time later types end the watch
+        let replacing: AbortSignal;
+        do {
+            ({ replacing } = this.#local);
+            try {
+                yield* watch(AbortSignal.any([signal, replacing]));
+            } catch (error) {
+                if (signal.aborted || !replacing.aborted) {
+                    throw error;
+                }
+            }
+        } while (replacing.aborted && !signal.aborted);
+        signal.throwIfAborted();
     }
 
     /** Watch a query over the scopes the replica reads, again each time its pages change them. */
@@ -3470,14 +3575,14 @@ export class DeviceReplica<
         }
 
         // key lookups from the query's rows, ready once the replica and the first lookups are
-        const compiled = this.#compile(split.query);
+        const compile = this.#compiler(split.query);
         const { promise: ready, resolve: isReady } = Promise.withResolvers<void>();
         const signalReady = async () => {
             await replicated;
             await Promise.all([...lookups.values()].map((entry) => entry.subscribed.ready));
             isReady();
         };
-        const done = this.#watchLookups(split, compiled, named, lookups, signal, signalReady);
+        const done = this.#watchLookups(split, compile, named, lookups, signal, signalReady);
         done.catch((error: unknown) => {
             // capture a failed lookup
             this.#instruments.captureException(error, { isEscaped: true });
@@ -3504,23 +3609,17 @@ export class DeviceReplica<
     /** Watch a query's rows and replace each lookup whose keys changed, until stopped. */
     async #watchLookups(
         split: StorageQuery,
-        compiled: sync.Query,
+        compile: () => sync.Query,
         named: Promise<string>,
         lookups: Map<Lookup, LookupSubscription>,
         signal: AbortSignal,
         onReady: () => Promise<void>,
     ): Promise<void> {
         // watch the query's rows
-        const name = await named;
         let isFirst = true;
         try {
             let last: readonly Item[] | undefined;
-            for await (const { value: rows } of this.#local.watch(
-                name,
-                await this.#read(compiled),
-                await this.#audience(compiled),
-                signal,
-            )) {
+            for await (const { value: rows } of this.#watch(named, compile, signal)) {
                 // replace each lookup whose keys changed, once the rows changed
                 if (rows !== last) {
                     last = rows;
@@ -3965,6 +4064,21 @@ export class DeviceReplica<
         return replica;
     }
 
+    /** Compile a query over the client's types, again only once later ones replace some of them. */
+    #compiler(query: ObjectQueryInput): () => sync.Query {
+        let last: { readonly replacing: AbortSignal; readonly compiled: sync.Query } | undefined;
+
+        return () => {
+            // compile again over later types
+            const { replacing } = this.#local;
+            if (last?.replacing !== replacing) {
+                last = { replacing, compiled: this.#compile(query) };
+            }
+
+            return last.compiled;
+        };
+    }
+
     /** Compile one object query of the scope its objects live in here. */
     #compile(query: ObjectQueryInput): sync.Query {
         // compile in the scope of the query's object type
@@ -4159,8 +4273,8 @@ interface Lookup {
 
 /** A query in its open form followed over the local replica until closed. */
 interface QueryFollow {
-    /** The compiled query. */
-    readonly compiled: sync.Query;
+    /** Compile the query over the client's types now. */
+    readonly compile: () => sync.Query;
     /** How the query's storage shape relates to the followed shapes. */
     readonly containment: Containment;
     /** The digest the device names the query by, before its storage follows it. */

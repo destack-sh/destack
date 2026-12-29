@@ -73,13 +73,14 @@ import {
     type ObjectStoreProcedures,
     type CheckRequest,
     type ObjectTypeRequest,
+    type ObjectStorePage,
 } from "./replica.ts";
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 28, oldest: 27 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 29, oldest: 29 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -297,7 +298,10 @@ export class ObjectConnection implements ObjectRemote {
     }
 
     /** Stream a replica's pages from the store serving the scope. */
-    async *stream(subscription: sync.Subscription, signal: AbortSignal): AsyncGenerator<sync.Page> {
+    async *stream(
+        subscription: sync.Subscription,
+        signal: AbortSignal,
+    ): AsyncGenerator<ObjectStorePage> {
         yield* await this.#call((store, options) => store.stream(subscription, options), signal);
     }
 

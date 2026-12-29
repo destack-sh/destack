@@ -334,6 +334,7 @@ test("end the presence of a crashed tab alone", async () => {
     const open = async (node: string) => {
         const tab = browsers.environment(node);
         const client = ChannelReplica.open({
+            package: import.meta.destack.package.id,
             actor: undefined,
             environment: tab,
             name: "notes",

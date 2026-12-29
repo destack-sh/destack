@@ -628,9 +628,9 @@ test("digest the store's connection beside its format", async () => {
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/28",
-        oldest: 27,
-        digest: "46391747b46a3a0b6ad45bf10b20ed3a8c252f1873a7622a7ff50a4043731798",
+        format: "destack.object.store/29",
+        oldest: 29,
+        digest: "66fd2a6526f9635dfb9e59e8065edaca6a598a58bb6a9e76e64b2f045f2a26cc",
     });
 });
 
@@ -788,41 +788,6 @@ test("refuse an older store format", async () => {
         "STORE_FORMAT_UNSUPPORTED",
         `format '${older}' is not supported: this reads '${oldest}' to '${STORE_FORMAT.protocol}'`,
     ]);
-});
-
-test("connect to an older store", async () => {
-    // serve alice as a store does that reads no format newer than the oldest
-    const served = await serveNotes();
-    const network = served.network(users.alice);
-    const oldest = `${STORE_FORMAT.stem}.${String(STORE_FORMAT.oldest)}`;
-    const selected: string[] = [];
-    const connection = ObjectConnection.open({
-        scope: spaceId,
-        url: TEST_CONNECTION_URL,
-        authorize: served.authorize(users.alice),
-        network: {
-            ...network,
-            websocket: (url, protocols = []) => {
-                const offered = [protocols].flat();
-                const read = offered.filter(
-                    (each) => each === oldest || !each.startsWith(STORE_FORMAT.stem),
-                );
-                const socket = network.websocket(url, read);
-                socket.addEventListener("open", () => selected.push(socket.protocol));
-
-                return socket;
-            },
-        },
-        environment: served.environment,
-    });
-
-    // answer a call over the oldest format
-    const watermark = await connection.store.watermark({ scope: spaceId, homes: [] });
-    const current = await connect();
-    const expected = await current.connection.store.watermark({ scope: spaceId, homes: [] });
-    connection.close("the test finished");
-    current.connection.close("the test finished");
-    expect({ watermark, selected }).toEqual({ watermark: expected, selected: [oldest] });
 });
 
 test("refuse pushes outside the scope", async () => {

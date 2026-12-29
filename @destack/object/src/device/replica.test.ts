@@ -1,3 +1,4 @@
+import { Expression } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { expect, test, onTestFinished, refusal, vi } from "@destack/test";
@@ -46,6 +47,8 @@ import {
     through,
     accessTables,
     relation,
+    none,
+    type AccessExpression,
     Role,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
@@ -101,6 +104,7 @@ import { Observable } from "../client/observable.ts";
 import { ObjectConnectionState, ObjectSync } from "../replica/remote.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/index.ts";
+import type { QuerySnapshot } from "../client/query.ts";
 import { ChannelEnvelope, ChannelFrame, ObjectChannel } from "../replica/channel.ts";
 import { ObjectStore, defineServer, serveObject } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
@@ -164,8 +168,10 @@ function noteOf(id: string, name: string) {
 /** The longest wait to reopen a lost socket, the sync replica's loss retry cap. */
 const OUTAGE_WAIT_MILLISECONDS = 5000;
 
-/** The failure of a home whose machine is off. */
-const HOME_OFF = ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is off");
+/** Fail as a home whose machine is off. */
+function homeOff(): Error {
+    return ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is off");
+}
 
 test("key same-named types apart", () => {
     const notes = noteOf("package-01996ab0-0000-7000-8000-0000000000a1", "@example/notes");
@@ -204,6 +210,7 @@ test("read local objects across tabs", async () => {
     });
     const open = () =>
         ChannelReplica.open({
+            package: import.meta.destack.package.id,
             actor: undefined,
             environment,
             name: "notes",
@@ -261,6 +268,7 @@ test("replace a local object on conflict, at once across tabs", async () => {
     });
     const open = () =>
         ChannelReplica.open({
+            package: import.meta.destack.package.id,
             actor: undefined,
             environment,
             name: "notes",
@@ -599,6 +607,7 @@ test("deliver a tab's telemetry through the device", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -662,6 +671,7 @@ test("read an incomplete list offline", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -794,7 +804,7 @@ async function openOutage(connection: Observable<ObjectConnectionState>, outages
         caller: async (asked, signal) => {
             counts.questions += 1;
             if (counts.questions <= outages) {
-                throw HOME_OFF;
+                throw homeOff();
             }
 
             return await served.caller(asked, signal);
@@ -823,7 +833,7 @@ async function openOutage(connection: Observable<ObjectConnectionState>, outages
 
 test("open a scope once its home is back", async () => {
     // read on a new device while the home is off
-    const connection = new Observable(ObjectConnectionState.offline(HOME_OFF));
+    const connection = new Observable(ObjectConnectionState.offline(homeOff()));
     const { objects, notes, counts } = await openOutage(connection, 1);
     const found = notes.notebook.findMany().subscribe();
     onTestFinished(() => found.close());
@@ -1281,6 +1291,7 @@ test("open another scope over a party", async () => {
         environment,
     );
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -1326,6 +1337,7 @@ test("share a page's reads among its panels until the last closes", async () => 
         environment,
     );
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -1430,6 +1442,7 @@ test("show a person in the panels left on a board", async () => {
         environment,
     );
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -1478,6 +1491,7 @@ test("declare described types through the device", async () => {
         environment,
     );
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -1947,6 +1961,50 @@ test("keep the follows of another scope's types through a device restart", async
     expect(followers).toEqual(["notebook"]);
 });
 
+test("read and write at a home of an earlier release", async () => {
+    // open a page and a device later than their home, whose lanes have no note
+    const { openPage, lanesAtHome, declared, telemetry, simulation } = await openLanePages(
+        notedLane,
+        sourcedLane,
+    );
+    const earlier = openPage("first", sourcedLane);
+    const { id } = await earlier.lane.create({ spaceId, title: "One", source: { kind: "file" } });
+    const page = openPage("second", notedLane);
+    await page.lane.update({ spaceId, id, title: "One here" });
+    const lanes = await page.lane.findMany();
+
+    // change the note, which the home does not know, then this lane and another one
+    const other = await page.lane.create({ spaceId, title: "Two", source: { kind: "file" } });
+    await page.lane.update({ spaceId, id, note: "New" }).predicted;
+    await page.lane.update({ spaceId, id, title: "One later" }).predicted;
+    await page.lane.update({ spaceId, id: other.id, title: "Two later" });
+    await simulation.sleep(60_000);
+    const { push } = page.$sync.value;
+
+    // expect the other lane at the home, and this one's changes waiting in their order
+    const reports = new Set(telemetry.take().map(({ message }) => message));
+    expect({
+        lanes: lanes.map(laneFields),
+        home: (await lanesAtHome()).map(laneFields),
+        declared: await declared(),
+        waiting: ObjectSync.waiting(page.$sync.value),
+        refusals: push.refusals,
+        failing: push.failing?.error.message,
+        reports: [...reports],
+    }).toEqual({
+        lanes: [{ title: "One here", source: { kind: "file" }, note: null }],
+        home: [
+            { title: "One here", source: { kind: "file" }, note: null },
+            { title: "Two later", source: { kind: "file" }, note: null },
+        ],
+        declared: [],
+        waiting: 2,
+        refusals: [],
+        failing: 'invalid input: unrecognized key: "note"',
+        reports: ['invalid input: unrecognized key: "note"'],
+    });
+});
+
 test("reopen a device with waiting and refused changes of another scope's type", async () => {
     // serve a device of drafts in alice's own scope, over one database
     const simulation = testSimulation();
@@ -2275,6 +2333,7 @@ test("declare a type with its package's types", async () => {
         environment,
     );
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -2597,6 +2656,7 @@ test("ready space tabs after chains", async () => {
 
     // open the tab on the space, then let the machine answer
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -2644,6 +2704,7 @@ test("reconnect the device's remote from a tab", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -3014,6 +3075,7 @@ test("report why a database failed", async () => {
     const alice = Identifier.create("user", world);
     const environment = new BrowserSimulation(simulation).environment("browser");
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -3106,6 +3168,7 @@ async function openOwnScope() {
     });
     const open = () => ({
         tab: ChannelReplica.open({
+            package: import.meta.destack.package.id,
             actor: undefined,
             environment,
             name: "notes",
@@ -3236,6 +3299,7 @@ test("leave typed text on a page once a later build leads its device", async () 
     });
     const open = async (build: string) => {
         const page = ChannelReplica.open({
+            package: import.meta.destack.package.id,
             actor: undefined,
             environment,
             name: "notes",
@@ -3340,6 +3404,7 @@ test("write and read a text field through a tab", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -3465,6 +3530,7 @@ test("write a text once while a hidden tab gives the device away", async () => {
             environment,
         );
         const opened = ChannelReplica.open({
+            package: import.meta.destack.package.id,
             actor: undefined,
             environment,
             name: "notes",
@@ -3515,14 +3581,64 @@ function laneNames(lanes: readonly { readonly name: string }[]): string[] {
     return lanes.map((lane) => lane.name).toSorted();
 }
 
-test("convert the calls of an earlier page", async () => {
+/** Connect a caller to a package's store over sockets that a test ends. */
+function openLink(caller: TestCaller, handle: Package, environment: Environment) {
+    // end the open sockets, as a lost network does
+    const authorize = caller.authorize(handle);
+    const network = caller.network(handle);
+    const sockets: ReturnType<typeof network.websocket>[] = [];
+    let isOff = false;
+    const end = () => {
+        for (const socket of sockets.splice(0)) {
+            socket.close();
+        }
+    };
+
+    return {
+        /** Connect to a scope's store. */
+        connect: (scope: string) =>
+            ObjectConnection.open({
+                scope,
+                url: TEST_CONNECTION_URL,
+                authorize: async (upgrade) => {
+                    if (isOff) {
+                        throw homeOff();
+                    }
+
+                    return await authorize(upgrade);
+                },
+                network: {
+                    ...network,
+                    websocket: (url, protocols = []) => {
+                        const socket = network.websocket(url, protocols);
+                        sockets.push(socket);
+
+                        return socket;
+                    },
+                },
+                environment,
+            }),
+        /** Turn the home off. */
+        disconnect: () => {
+            isOff = true;
+            end();
+        },
+        /** Turn the home on again. */
+        reconnect: () => {
+            isOff = false;
+        },
+    };
+}
+
+/** Serve a release of lanes to pages on a device that has a release of them. */
+async function openLanePages(local: ObjectType, served: ObjectType) {
     // serve lanes whose title became a name
     const simulation = testSimulation();
     const world = simulation.environment("test");
     const caller = principal.user.reference("universe", users.alice);
     const lanes = definePackage(
-        { ...testIdentity, objects: [labelledLane] },
-        { package: LANES_NEXT },
+        { ...testIdentity, objects: [served] },
+        { package: served.package },
     );
     const objects = await TestObjectStore.open({
         packages: [lanes],
@@ -3532,13 +3648,13 @@ test("convert the calls of an earlier page", async () => {
     });
     onTestFinished(() => objects[Symbol.asyncDispose]());
 
-    // define the device's worker with the later release
+    // define the device's worker with the release it has
     const browsers = new BrowserSimulation(simulation);
-    const types = { lane: labelledLane };
-    const database = await deviceDatabase(types, browsers.environment("later"));
-    const remote = (home: string) => objects.as(users.alice).connect(lanes, { scope: home });
+    const types = { lane: local };
+    const database = await deviceDatabase(types, browsers.environment("first"));
+    const link = openLink(objects.as(users.alice), lanes, objects.environment);
     const open = async () => {
-        const environment = browsers.environment("later");
+        const environment = browsers.environment("first");
         await DeviceReplica.migrate(database, users.alice, types);
 
         return await BrowserDevice.open({
@@ -3548,8 +3664,8 @@ test("convert the calls of an earlier page", async () => {
             scope: spaceId,
             caller,
             device: principal.device.reference("universe", Identifier.create("device", world)),
-            remote: remote(spaceId),
-            publisher: remote,
+            remote: link.connect(spaceId),
+            publisher: link.connect,
             deliver: async () => {},
             environment,
         });
@@ -3562,8 +3678,12 @@ test("convert the calls of an earlier page", async () => {
         );
     });
 
-    // open a page of each release on the device
-    const openPage = async <Lane extends ObjectType>(page: string, lane: Lane) => {
+    // open a page with its own release of the lanes
+    const openPage = <Lane extends ObjectType>(
+        page: string,
+        lane: Lane,
+        packageId = lane.package.id,
+    ) => {
         const environment = browsers.environment(page);
         const worker = DeviceElection.worker(
             DEVICE_WORKER,
@@ -3572,6 +3692,7 @@ test("convert the calls of an earlier page", async () => {
             environment,
         );
         const opened = ChannelReplica.open({
+            package: packageId,
             actor: undefined,
             environment,
             name: "lanes",
@@ -3581,12 +3702,93 @@ test("convert the calls of an earlier page", async () => {
             election: openElection(worker, environment),
         });
         onTestFinished(() => opened.$close());
-        await opened.$ready;
 
         return opened;
     };
-    const later = await openPage("later", labelledLane);
-    const earlier = await openPage("earlier", titledLane);
+
+    // read the names at the home
+    const named = definePackage(
+        { ...testIdentity, objects: [labelledLane] },
+        { package: labelledLane.package },
+    );
+    const home = objects.as(users.alice).client(named).lane;
+    const atHome = async () => laneNames(await home.findMany({ scope: spaceId }));
+
+    const { disconnect } = link;
+
+    // list the releases of the types the device stored
+    const declared = async () => {
+        const records = await database.select().from(typeDeclaration);
+        const versions = records.map((record) => ObjectDescription.parse(record.description));
+
+        return versions.filter(({ name }) => name === "lane").map((each) => each.package.version);
+    };
+
+    // read the lanes at the home in its own release
+    const lanesAtHome = async () =>
+        await objects.as(users.alice).connect(lanes, { scope: spaceId }).list(served);
+
+    return {
+        openPage,
+        atHome,
+        lanesAtHome,
+        declared,
+        disconnect,
+        telemetry: worldTelemetry(world),
+        simulation,
+    };
+}
+
+test("show a queued change throughout an upgrade", async () => {
+    // change a lane of an earlier page without a connection
+    const { openPage, disconnect, telemetry, simulation } = await openLanePages(
+        sourcedLane,
+        sourcedLane,
+    );
+    const page = openPage("first", sourcedLane);
+    const { id } = await page.lane.create({ spaceId, title: "One", source: { kind: "file" } });
+    await page.lane.findMany();
+    disconnect();
+    await page.lane.update({ spaceId, id, title: "Two" }).predicted;
+
+    // follow the lanes while a later page upgrades the device
+    const names: unknown[] = [];
+    const stopping = new AbortController();
+    const following = (async () => {
+        for await (const lanes of page.lane.findMany().watch(stopping.signal)) {
+            names.push(lanes.map(({ title }) => title));
+        }
+    })().catch((error: unknown) => {
+        if (!stopping.signal.aborted) {
+            throw error;
+        }
+    });
+    await simulation.sleep(1000);
+    const later = openPage("second", notedLane);
+    const upgraded = (await later.lane.findMany()).map(laneFields);
+    await simulation.sleep(1000);
+    telemetry.take();
+    stopping.abort();
+    await following;
+
+    // expect the change in every value
+    expect({
+        isRepeated: names.length > 1,
+        names: [...new Set(names.map(String))],
+        upgraded,
+    }).toEqual({
+        isRepeated: true,
+        names: ["Two"],
+        upgraded: [{ title: "Two", source: { kind: "file" }, note: null }],
+    });
+});
+
+test("convert the calls of an earlier page", async () => {
+    // open a page of each release on a device with the later one
+    const { openPage, atHome } = await openLanePages(labelledLane, labelledLane);
+    const later = openPage("first", labelledLane);
+    await later.$ready;
+    const earlier = openPage("second", titledLane);
 
     // write from both pages, the earlier one by single calls and in one mutation
     const { id } = await later.lane.create({ spaceId, name: "Later" });
@@ -3597,13 +3799,216 @@ test("convert the calls of an earlier page", async () => {
     });
 
     // expect the names on the device and at the home
-    const home = objects.as(users.alice).client(lanes).lane;
     expect({
         device: laneNames(await later.lane.findMany()),
-        home: laneNames(await home.findMany({ scope: spaceId })),
+        home: await atHome(),
     }).toEqual({
         device: ["Earlier", "Renamed", "Together"],
         home: ["Earlier", "Renamed", "Together"],
+    });
+});
+
+test("upgrade a device to the release of a later page", async () => {
+    // open a page of each release on a device with the earlier one
+    const { openPage, atHome } = await openLanePages(titledLane, labelledLane);
+    const earlier = openPage("first", titledLane);
+    await earlier.$ready;
+    const later = openPage("second", labelledLane);
+
+    // write a mutation as the later page's first action
+    await later.$mutation(async (context) => {
+        await context.collection(labelledLane).create({ name: "Together" });
+    });
+
+    // expect the name on the device and at the home
+    expect({
+        device: laneNames(await later.lane.findMany()),
+        home: await atHome(),
+    }).toEqual({ device: ["Together"], home: ["Together"] });
+});
+
+test("upgrade the types of the page's package alone", async () => {
+    // open a view of another package with later lanes, then one of the lanes' package
+    const { openPage, declared } = await openLanePages(titledLane, titledLane);
+    const other = openPage("first", labelledLane, objectPackage.id);
+    await other.$ready;
+    const others = await declared();
+    const own = openPage("second", labelledLane);
+    await own.$ready;
+
+    // expect the device to replace the lanes for their own package alone
+    expect({ others, own: await declared() }).toEqual({ others: [], own: ["2026.9.1"] });
+});
+
+test("upgrade a device offline", async () => {
+    // read a lane on a device with the earlier release, then lose the home
+    const { openPage, disconnect, telemetry } = await openLanePages(titledLane, titledLane);
+    const earlier = openPage("first", titledLane);
+    await earlier.lane.create({ spaceId, title: "Cached" });
+    await earlier.lane.findMany();
+    disconnect();
+
+    // write from a later page as its first action
+    const later = openPage("second", labelledLane);
+    await later.lane.create({ spaceId, name: "Offline" }).predicted;
+
+    // expect both lanes on the later page, and one report of the lost home
+    const names = laneNames(await later.lane.findMany());
+    const reports = telemetry.take().map(({ message }) => message);
+    expect({ names, reports }).toEqual({
+        names: ["Cached", "Offline"],
+        reports: [
+            `connection is unavailable: the credential for '${TEST_CONNECTION_URL}' did not arrive: server is unavailable: it is off`,
+        ],
+    });
+});
+
+/** Define a later release of lanes with names, each converted from an expression. */
+function namedLane(version: string, name: Expression) {
+    return defineObject(
+        {
+            name: "lane",
+            plural: "lanes",
+            title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
+            scope: space,
+            convert: { 2: { name } },
+            fields: { name: field.string(), note: field.string().optional() },
+            traits: [shareable({})],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+        { package: PackageVersion.parse({ ...LANES, version }) },
+    );
+}
+
+test("refuse reads after a failed upgrade", async () => {
+    // read a lane on a device
+    const { openPage } = await openLanePages(labelledLane, labelledLane);
+    const earlier = openPage("first", labelledLane);
+    await earlier.lane.create({ spaceId, name: "Cached" });
+    await earlier.lane.findMany();
+
+    // open a page with another conversion, then upgrade the device in another scope of the page
+    const later = openPage("second", namedLane("2026.9.2", Expression.column("id")));
+    const refused = await refusal(later.$ready);
+    const noted = namedLane("2026.9.3", Expression.column("title"));
+    later.$at(users.alice, { lane: noted }).$ready.catch(() => undefined);
+    const lanes = openPage("third", noted).lane;
+    const upgraded = laneNames(await lanes.findMany());
+
+    // expect the refusal of the page's own scope still
+    expect({ refused, upgraded, read: await refusal(later.lane.findMany()) }).toEqual({
+        refused: [
+            "PRECONDITION_FAILED",
+            "PLAN_BLOCKED",
+            "cannot reach the desired state: table/example__lanes__lane: changes the conversion to edition 2 that release 2026.9.1 applied: add a new edition",
+        ],
+        upgraded: ["Cached"],
+        read: refused,
+    });
+});
+
+/** Define a release of lanes whose letter has a schema. */
+function letteredLane(release: PackageVersion, letter: schema.Schema<string>) {
+    return defineObject(
+        {
+            name: "lane",
+            plural: "lanes",
+            title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
+            scope: space,
+            fields: { title: field.string(), sign: field.json(schema.object({ letter })) },
+            traits: [shareable({})],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+        { package: release },
+    );
+}
+
+/** The earlier lanes with any letter, and the later ones with a single character. */
+const [wordLane, letterLane] = [
+    letteredLane(LANES, schema.string()),
+    letteredLane(LANES_NEXT, schema.string().max(1)),
+];
+
+/** Open a device with a lane whose letter is a word, which its home did not get. */
+async function openWordLane() {
+    // serve lanes at the home
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const lanes = definePackage(
+        { ...testIdentity, objects: [wordLane] },
+        { package: wordLane.package },
+    );
+    const objects = await TestObjectStore.open({
+        packages: [lanes],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+
+    // open a device that has the lanes by their description alone
+    const local = await TestDatabase.create(DeviceReplica.tables({ draft }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { draft });
+    const open = async () => {
+        const client = await DeviceReplica.open({
+            environment: world,
+            database: local.database,
+            objects: { draft },
+            scope: spaceId,
+            caller: principal.user.reference("universe", users.alice),
+            remote: objects.as(users.alice).connect(lanes, { scope: spaceId }),
+        });
+        onTestFinished(() => client.$close());
+
+        return client;
+    };
+    const client = await open();
+    await simulation.wait(client.$declare([wordLane.typeReference]));
+    const written = client
+        .$collection(wordLane)
+        .create({ spaceId, title: "Cached", sign: { letter: "Word" } });
+    await simulation.wait(written.predicted);
+
+    return { client, open, simulation };
+}
+
+test("load rows again after an incompatible release", async () => {
+    // open a device with a lane
+    const { client, open, simulation } = await openWordLane();
+    const read = async (reader: Awaited<ReturnType<typeof open>>) => {
+        const lanes = reader
+            .$collection(reader.$type(wordLane.typeReference))
+            .findMany()
+            .subscribe();
+        onTestFinished(() => lanes.close());
+        const { value, isComplete } = await new Promise<QuerySnapshot<readonly unknown[]>>(
+            (resolve, reject) => {
+                lanes.listen({ next: resolve, error: reject, complete: () => undefined });
+            },
+        );
+
+        return { lanes: value.length, isComplete };
+    };
+
+    // expect the lanes unfinished after a release whose letters refuse them, and once opened again
+    await simulation.wait(
+        client.$upgrade(
+            [letterLane, ...ObjectType.dependencies([letterLane])].map((type) =>
+                ObjectDescription.of(type),
+            ),
+        ),
+    );
+    const upgraded = await simulation.wait(read(client));
+    await client.$close();
+    const reopened = await simulation.wait(read(await open()));
+    expect({ upgraded, reopened }).toEqual({
+        upgraded: { lanes: 0, isComplete: false },
+        reopened: { lanes: 0, isComplete: false },
     });
 });
 
@@ -3683,6 +4088,7 @@ test("read another package's object after a declare", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -3781,6 +4187,7 @@ test("follow nested cards through reopen", async () => {
             environment,
         });
         const tab = ChannelReplica.open({
+            package: import.meta.destack.package.id,
             actor: undefined,
             environment,
             name: "notes",
@@ -3992,6 +4399,7 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
             });
 
             return ChannelReplica.open({
+                package: import.meta.destack.package.id,
                 actor: undefined,
                 environment,
                 name: "notes",
@@ -5322,6 +5730,13 @@ test("take a transition input a later release adds", async () => {
 
     // apply the later release, then close the lane with a new title
     served.apply([testLocal(defineServer(renamingPackage, {}))]);
+    await simulation.wait(
+        client.$upgrade(
+            [renamingLane, ...ObjectType.dependencies([renamingLane])].map((type) =>
+                ObjectDescription.of(type),
+            ),
+        ),
+    );
     const closing = client.$collection(renamingLane).close({ id: lane.id, title: "Done" });
     const closed = await simulation.wait(closing.predicted);
     await simulation.wait(closing);
@@ -5337,7 +5752,7 @@ test("take a transition input a later release adds", async () => {
 });
 
 /** Define the database of a space serving a release's lanes. */
-function laneTables(lane: typeof sourcedLane | typeof notedLane) {
+function laneTables(lane: ObjectType) {
     return defineDatabase({
         name: "main",
         ...tablesOf({
@@ -5357,6 +5772,260 @@ function laneFields(row: Readonly<Record<string, unknown>>) {
 function byTitle(left: { readonly title: unknown }, right: { readonly title: unknown }): number {
     return String(left.title).localeCompare(String(right.title));
 }
+
+test("upgrade once for homes of different releases", async () => {
+    // serve lanes at a home of each release
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const [earlier, later] = await Promise.all(
+        [titledLane, labelledLane].map(async (lane, index) => {
+            const lanes = definePackage(
+                { ...testIdentity, objects: [lane] },
+                { package: lane.package },
+            );
+            const home = await TestObjectStore.open({
+                packages: [lanes],
+                scope: space.reference(Scope.universe.id, spaceId),
+                simulation,
+                node: `home-${index}`,
+            });
+            onTestFinished(() => home[Symbol.asyncDispose]());
+
+            return home.as(users.alice).connect(lanes, { scope: spaceId });
+        }),
+    );
+
+    // open a device that has the earlier lanes
+    const local = await TestDatabase.create(DeviceReplica.tables({ draft }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { draft });
+
+    // connect it to a home, and read the release it stored and its lane's columns
+    const connect = async (remote: ObjectRemote) => {
+        const client = await DeviceReplica.open({
+            environment: world,
+            database: local.database,
+            objects: { draft },
+            scope: spaceId,
+            caller: principal.user.reference("universe", users.alice),
+            remote,
+        });
+        await simulation.wait(client.$declare([titledLane.typeReference]));
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$follow(signal));
+        const type = client.$type(titledLane.typeReference);
+        const query = client.$collection(type).findMany();
+        await simulation.wait(query);
+        await simulation.sleep(20_000);
+        await simulation.idle();
+        const { package: release, fields } = client.$type(titledLane.typeReference);
+        await tasks.close();
+        await client.$close();
+
+        return [release.version, "name" in fields];
+    };
+
+    // expect the later release from its first connection on
+    const releases = [];
+    for (const remote of [earlier, later, earlier, later]) {
+        releases.push(await connect(present(remote, "the home's connection")));
+    }
+    expect(releases).toEqual([
+        ["2026.9.0", false],
+        ["2026.9.1", true],
+        ["2026.9.1", true],
+        ["2026.9.1", true],
+    ]);
+});
+
+test("serve the earlier types after a failed upgrade", async () => {
+    // change a lane on a device without a home
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const local = await TestDatabase.create(DeviceReplica.tables({ lane: titledLane }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { lane: titledLane });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { lane: titledLane },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(() => client.$close());
+    await client.lane.create({ spaceId, title: "One" }).predicted;
+
+    // fail the transaction of an upgrade at its end, then write another lane
+    const prediction = client.$prediction;
+    const rebase = prediction.rebase.bind(prediction);
+    vi.spyOn(prediction, "rebase").mockImplementationOnce(async (...options) => {
+        await rebase(...options);
+        throw new Error("the disk is full");
+    });
+    const described = [labelledLane, ...ObjectType.dependencies([labelledLane])].map((type) =>
+        ObjectDescription.of(type),
+    );
+    const refused = await client.$upgrade(described).catch(String);
+    await client.lane.create({ spaceId, title: "Two" }).predicted;
+    const failed = {
+        release: client.$type(titledLane.typeReference).package.version,
+        stored: client.$packages.find(({ id }) => id === titledLane.package.id)?.version,
+        titles: (await client.$database.select().from(titledLane.table)).map(({ title }) => title),
+    };
+
+    // upgrade again
+    await client.$upgrade(described);
+    const upgraded = client.$type(labelledLane.typeReference);
+    const names = laneNames(await client.$database.select().from(labelledLane.table));
+
+    // expect the earlier release until the second upgrade, and both lanes in each
+    expect({ refused, failed, names, release: upgraded.package.version }).toEqual({
+        refused: "Error: the disk is full",
+        failed: { release: "2026.9.0", stored: "2026.9.0", titles: ["One", "Two"] },
+        names: ["One", "Two"],
+        release: "2026.9.1",
+    });
+});
+
+test("load the rows a later release refuses from their home", async () => {
+    // serve a lane with a word at the home
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const first = definePackage({ ...testIdentity, objects: [wordLane] }, { package: LANES });
+    const second = definePackage(
+        { ...testIdentity, objects: [letterLane] },
+        { package: LANES_NEXT },
+    );
+    const storage = await TestDatabase.create(laneTables(wordLane), {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(defineServer(first, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(first) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+    const home = served.as(users.alice).client(first).lane;
+    const { id } = await simulation.wait(
+        home.create({ spaceId, title: "One", sign: { letter: "Word" } }),
+    );
+
+    // read it on a device, and close the device with a change it did not send
+    const local = await TestDatabase.create(DeviceReplica.tables({ draft }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { draft });
+    const open = async () => {
+        const client = await DeviceReplica.open({
+            environment: world,
+            database: local.database,
+            objects: { draft },
+            scope: spaceId,
+            caller: principal.user.reference("universe", users.alice),
+            remote: served.as(users.alice).connect(first, { scope: spaceId }),
+        });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$follow(signal));
+
+        return {
+            client,
+            tasks,
+            close: async () => {
+                await tasks.close();
+                await client.$close();
+            },
+        };
+    };
+    const away = await open();
+    await simulation.wait(away.client.$declare([wordLane.typeReference]));
+    const read = async ({ client }: Awaited<ReturnType<typeof open>>) => {
+        const type = client.$type(wordLane.typeReference);
+        const lanes = await simulation.wait(client.$collection(type).findMany());
+
+        return lanes.map((lane) => {
+            const { title, sign } = schema.looseObject({}).parse(lane);
+
+            return { title, sign };
+        });
+    };
+    const cached = await read(away);
+    const changed = away.client.$collection(wordLane).update({ spaceId, id, title: "One here" });
+    await simulation.wait(changed.predicted);
+    await away.close();
+
+    // correct the lane at the home, and release letters
+    await simulation.wait(home.update({ spaceId, id, sign: { letter: "W" } }));
+    await storage.database.migrate(laneTables(letterLane).tables, { scope: TEST_SCOPE });
+    served.apply([testLocal(defineServer(second, {}))]);
+
+    // open the device again, and send the change
+    const back = await open();
+    onTestFinished(() => back.close());
+    const loading = new AbortController();
+    const loadedAll = simulation
+        .sleep(20_000)
+        .then(() => simulation.idle())
+        .finally(() => loading.abort());
+
+    // read at each step until then
+    const reads: Promise<unknown>[] = [];
+    while (!loading.signal.aborted) {
+        const lanes = back.client.$collection(back.client.$type(wordLane.typeReference));
+        reads.push(Promise.resolve(lanes.findMany()));
+        await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+        });
+    }
+    await loadedAll;
+    const outcomes = await simulation.wait(Promise.allSettled(reads));
+    const failed = outcomes.filter(({ status }) => status === "rejected");
+    const loaded = await read(back);
+    back.tasks.run((signal) => back.client.$push(signal));
+    await simulation.sleep(20_000);
+    await simulation.idle();
+    const atHome = await simulation.wait(
+        served.as(users.alice).client(second).lane.findMany({ scope: spaceId }),
+    );
+
+    // expect the corrected lane with the change, on the device and at the home
+    const corrected = { title: "One here", sign: { letter: "W" } };
+    expect({
+        cached,
+        failed,
+        loaded,
+        sent: await read(back),
+        refused: await back.client.$prediction.refused(local.database),
+        home: atHome.map(({ title, sign }) => ({ title, sign })),
+    }).toEqual({
+        cached: [{ title: "One", sign: { letter: "Word" } }],
+        failed: [],
+        loaded: [corrected],
+        sent: [corrected],
+        refused: [],
+        home: [corrected],
+    });
+});
 
 test("read rows again after a later release", async () => {
     // serve lanes at the home in a first release
@@ -5389,7 +6058,8 @@ test("read rows again after a later release", async () => {
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
 
-    // follow the lanes on a device, which pushes later
+    // follow the lanes on a device, pushing later
+    const link = openLink(served.as(users.alice), firstPackage, world);
     const local = await TestDatabase.create(DeviceReplica.tables({ draft }), {
         environment: world,
         dialect: "sqlite",
@@ -5403,7 +6073,7 @@ test("read rows again after a later release", async () => {
         objects: { draft },
         scope: spaceId,
         caller: principal.user.reference("universe", users.alice),
-        remote: served.as(users.alice).connect(firstPackage, { scope: spaceId }),
+        remote: link.connect(spaceId),
     });
     onTestFinished(() => client.$close());
     const tasks = new TaskGroup();
@@ -5414,8 +6084,44 @@ test("read rows again after a later release", async () => {
         former.create({ spaceId, title: "One", source: { kind: "file" } }),
     );
     await simulation.wait(client.$declare([sourcedLane.typeReference]));
+
+    // count the lanes by title, as the home measures them
+    const counted = client
+        .$collection(sourcedLane)
+        .aggregate({ groupBy: ["title"], values: { lanes: { function: "count" } } })
+        .subscribe();
+    onTestFinished(() => counted.close());
+    let counts: unknown;
+    counted.listen({
+        next: ({ value }) => {
+            counts = value
+                .map(({ group, values }) => ({ title: group.title, lanes: values.lanes }))
+                .toSorted(byTitle);
+        },
+        error: (error) => {
+            counts = error;
+        },
+        complete: () => {
+            counts = "closed";
+        },
+    });
+    await simulation.wait(counted.ready);
+
+    // list the lanes
     const subscription = client.$collection(sourcedLane).findMany().subscribe();
     onTestFinished(() => subscription.close());
+    let listed: unknown;
+    subscription.listen({
+        next: ({ value }) => {
+            listed = value.map(laneFields).toSorted(byTitle);
+        },
+        error: (error) => {
+            listed = error;
+        },
+        complete: () => {
+            listed = "closed";
+        },
+    });
     await simulation.wait(subscription.ready);
 
     // read the lanes on the device and at the home
@@ -5427,6 +6133,8 @@ test("read rows again after a later release", async () => {
         return {
             lanes: lanes.map(laneFields).toSorted(byTitle),
             gaps: (await client.$inspect()).replica.gaps,
+            listed,
+            counts,
         };
     };
     const atHome = async () =>
@@ -5438,7 +6146,8 @@ test("read rows again after a later release", async () => {
         await simulation.idle();
     };
 
-    // leave out what the device's release cannot read
+    // show the first release while the home is off
+    link.disconnect();
     await storage.database.migrate(laneTables(notedLane).tables, { scope: TEST_SCOPE });
     served.apply([testLocal(defineServer(secondPackage, {}))]);
     await simulation.wait(home.update({ spaceId, id: one.id, note: "New" }));
@@ -5446,10 +6155,12 @@ test("read rows again after a later release", async () => {
     await settle();
     expect(await stored()).toEqual({
         lanes: [{ title: "One", source: { kind: "file" }, note: null }],
-        gaps: 1,
+        gaps: 0,
+        listed: [{ title: "One", source: { kind: "file" }, note: null }],
+        counts: [{ title: "One", lanes: 1 }],
     });
 
-    // upgrade the device by a change of the later release, unsent as the home moves on
+    // change a lane without sending it, then connect again
     const snapshots = () =>
         simulation.telemetry.spans.filter(
             (span) =>
@@ -5459,16 +6170,22 @@ test("read rows again after a later release", async () => {
         ).length;
     const before = snapshots();
     const changed = client
-        .$collection(notedLane)
+        .$collection(sourcedLane)
         .update({ spaceId, id: one.id, title: "One here" });
     await simulation.wait(changed.predicted);
+    link.reconnect();
     await simulation.wait(home.update({ spaceId, id: one.id, note: "Newer" }));
     await settle();
     const two = { title: "Two", source: { kind: "web" }, note: null };
     const upgraded = { title: "One here", source: { kind: "file" }, note: "Newer" };
     expect({ ...(await stored()), home: await atHome(), snapshots: snapshots() - before }).toEqual({
         lanes: [upgraded, two],
+        listed: [upgraded, two],
         gaps: 0,
+        counts: [
+            { title: "One here", lanes: 1 },
+            { title: "Two", lanes: 1 },
+        ],
         home: [{ ...upgraded, title: "One" }, two],
         snapshots: 1,
     });
@@ -5481,10 +6198,80 @@ test("read rows again after a later release", async () => {
     const last = [{ ...upgraded, note: "Newest" }, two];
     expect({ ...(await stored()), home: await atHome(), snapshots: snapshots() - before }).toEqual({
         lanes: last,
+        listed: last,
         gaps: 0,
+        counts: [
+            { title: "One here", lanes: 1 },
+            { title: "Two", lanes: 1 },
+        ],
         home: last,
         snapshots: 1,
     });
+});
+
+/** Define a release of files that a permission alone lets its owner write. */
+function ownedFile(handle: PackageVersion, write: AccessExpression) {
+    return defineObject(
+        {
+            name: "file",
+            plural: "files",
+            title: t`${plural(argument("count"), { one: "file", other: "files" })}`,
+            scope: space,
+            fields: { owner: field.subject().caller() },
+            access: { permissions: { read: relation("owner"), write } },
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+        { package: handle },
+    );
+}
+
+test("check again after a later release", async () => {
+    // serve files their owner may write
+    const earlier = ownedFile(LANES, relation("owner"));
+    const files = definePackage({ ...testIdentity, objects: [earlier] }, { package: LANES });
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    await using home = await TestObjectStore.open({
+        packages: [files],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+    });
+
+    // create a file on a device that follows them
+    const { environment, scope } = home;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { file: earlier });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { file: earlier },
+        scope,
+        caller,
+        remote: home.as(alice).connect(files, { scope }),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(() => tasks.close());
+    const listed = client.file.findMany().subscribe();
+    onTestFinished(() => listed.close());
+    await listed.ready;
+    const { id } = await client.file.create({});
+
+    // follow whether alice may write it, through a release that lets nobody
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const values = Subscription.values(client.$check(earlier, id, "write"), closing.signal);
+    const before = await values.next();
+    const later = ownedFile(LANES_NEXT, none());
+    await client.$upgrade(
+        [later, ...ObjectType.dependencies([later])].map((type) => ObjectDescription.of(type)),
+    );
+    const after = await values.next();
+
+    expect([before.value, after.value]).toEqual([true, false]);
 });
 
 test("follow a live check as the caller leaves a group", async () => {

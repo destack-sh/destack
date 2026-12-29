@@ -106,6 +106,7 @@ import {
     type Uuid,
     type UuidEnvironment,
     zip,
+    Version,
 } from "@destack/schema";
 
 import type { AuditAction } from "../audit/action.ts";
@@ -124,7 +125,7 @@ import {
     Variable,
     type VariableInput,
 } from "../declare/variable.ts";
-import { ModuleMetadata, type PackageId, type PackageVersion } from "@destack/package";
+import { ModuleMetadata, type PackageId, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { type Delivery, EventKind, EventTable } from "@destack/event";
 import {
@@ -5611,6 +5612,33 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Object.fromEntries(
             objects.map((object) => [ObjectTypeReference.key(object.typeReference), object]),
         );
+    }
+
+    /** List the packages of some types, each in its earliest version. */
+    static packages(types: readonly ObjectType[]): PackageVersion[] {
+        const packages = new Map<PackageId, PackageVersion>();
+        for (const type of types) {
+            const known = packages.get(type.package.id);
+            if (known === undefined || Version.compare(type.package.version, known.version) < 0) {
+                packages.set(type.package.id, PackageVersion.of(type.package));
+            }
+        }
+
+        return [...packages.values()];
+    }
+
+    /** Compare the version of the type's package with that among some, absent without it. */
+    compare(packages: readonly PackageVersion[]): "earlier" | "same" | "later" | undefined {
+        // find the type's package
+        const known = packages.find(({ id }) => id === this.package.id);
+        if (known === undefined) {
+            return undefined;
+        }
+
+        // place the type's own against it
+        const order = Version.compare(this.package.version, known.version);
+
+        return order < 0 ? "earlier" : order > 0 ? "later" : "same";
     }
 
     /** Find the type of a call's method among some types. */

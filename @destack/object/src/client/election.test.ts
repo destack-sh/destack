@@ -276,7 +276,11 @@ function serveChannel(tab: string, environment: SimulatedBrowserEnvironment): Ob
     return new ObjectChannelServer(
         broadcastChannel("destack:notes", environment),
         {
-            node: { $sync: new Observable(ObjectSync.connecting), $export: async () => {} },
+            node: {
+                $sync: new Observable(ObjectSync.connecting),
+                $export: async () => {},
+                $packages: [],
+            },
             remote,
             replicas: async () => await Promise.reject(new Error("the node reads no replica")),
             ended: async () => await Promise.withResolvers<void>().promise,

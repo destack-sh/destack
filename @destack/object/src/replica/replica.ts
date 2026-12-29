@@ -34,6 +34,13 @@ export const ViewFields = {
     branch: schema.string().min(1).exactOptional(),
 };
 
+/** A page a store streams, the first with the packages of its types. */
+export const ObjectStorePage = Page.extend({
+    packages: schema.array(PackageVersion).exactOptional(),
+});
+/** A page a store streams, the first with the packages of its types. */
+export type ObjectStorePage = schema.Infer<typeof ObjectStorePage>;
+
 /** The fields of a relation query as servers follow it, without client-selected columns. */
 const RelationFields = {
     /** Values computed from each row's fields and relations, read like fields. */
@@ -454,7 +461,7 @@ export const objectStoreProcedures = {
         audit: false,
     })
         .input(Subscription)
-        .output(eventIterator(Page)),
+        .output(eventIterator(ObjectStorePage)),
     apply: Procedure.of({
         package: DEFINING_PACKAGE,
         authentication: "identity",

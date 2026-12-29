@@ -564,6 +564,8 @@ interface StoreComposition {
     readonly storage?: { readonly rows: number };
     /** How often merged changes arrive, such as for a background tab. */
     readonly refresh?: { readonly every: Duration };
+    /** Upgrade to a home's later packages before its pages. */
+    readonly upgrade?: ObjectStore["upgrade"];
     /** How long the log retains followed changes, absent for the database's own. */
     readonly log?: { readonly retention: Duration };
     /** The publications served and followed beside the objects' and policies' ones. */
@@ -673,6 +675,14 @@ export class ObjectStore {
     readonly storage: { readonly rows: number } | undefined;
     /** How often the followed replicas' merged changes arrive, absent for each change. */
     readonly refresh: { readonly every: Duration } | undefined;
+    /** Upgrade to a home's later packages, absent where only servers replace the types. */
+    readonly upgrade:
+        | ((
+              packages: readonly PackageVersion[],
+              remote: ObjectRemote,
+              scope: string,
+          ) => Promise<void>)
+        | undefined;
     /** How long the log retains followed changes in milliseconds, absent for none. */
     readonly #retention: number | undefined;
     /** The moment after which compacting the log is due, at once on start. */
@@ -876,6 +886,7 @@ export class ObjectStore {
         this.device = given.device;
         this.storage = given.storage;
         this.refresh = given.refresh;
+        this.upgrade = given.upgrade;
         this.#retention =
             given.log === undefined ? undefined : Duration.milliseconds(given.log.retention);
 
@@ -1956,7 +1967,7 @@ export class ObjectStore {
                     !lackingKeys.has(ObjectTypeReference.key(reference)),
             );
 
-        // describe each, then its references and the attachments its traits take
+        // describe each, then its references and the attachments of its traits
         const pending = [...siblings, ...lacking];
         const described = new Map<string, ObjectDescription>();
         for (let reference = pending.pop(); reference !== undefined; reference = pending.pop()) {
@@ -2866,9 +2877,13 @@ export class ObjectStore {
                 return {};
             }),
             stream: store.stream.handler(async function* ({ input, context }) {
-                // send each page in messages that hosts and tunnels take
+                // send each page in messages within the size limits, the first with the packages
+                let isFirst = true;
                 for await (const page of source.relay(input, context)) {
-                    yield* sync.Page.split(page);
+                    for (const message of sync.Page.split(page)) {
+                        yield isFirst ? { ...message, packages: source.packages(input) } : message;
+                        isFirst = false;
+                    }
                 }
             }),
             apply: store.apply.handler(async ({ input, context }) => {

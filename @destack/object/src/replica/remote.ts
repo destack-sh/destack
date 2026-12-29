@@ -20,6 +20,7 @@ import {
     type PushResult,
     type StoreDescription,
     type ObjectTypeRequest,
+    type ObjectStorePage,
 } from "./replica.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 import type { ObjectDescription } from "../object/description.ts";
@@ -318,6 +319,11 @@ export class ObjectConnectionSet {
 export interface ObjectRemote extends sync.Publisher {
     /** Whether the remote answers now, followed through each change. */
     readonly connection: Observable<ObjectConnectionState>;
+    /** Stream a subscription's pages from its position, or a snapshot without one. */
+    readonly stream: (
+        subscription: sync.Subscription,
+        signal: AbortSignal,
+    ) => AsyncIterable<ObjectStorePage>;
     /** Push one home's mutations, answering their outcomes and watermark. */
     readonly push: (home: string, push: Push, signal?: AbortSignal) => Promise<PushResult>;
     /** Apply pages to a replica at its target's home, as a signing principal or the caller. */

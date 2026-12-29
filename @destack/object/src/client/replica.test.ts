@@ -1992,6 +1992,7 @@ test("share a device between tabs", async () => {
     });
     const open = () =>
         ChannelReplica.open({
+            package: import.meta.destack.package.id,
             actor: undefined,
             environment,
             name: "notes",
@@ -2068,6 +2069,7 @@ test("share a device between tabs", async () => {
 
     // find notebooks through a tab with only edits, which adds the notebook type as the device describes it
     const edits = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -2119,6 +2121,7 @@ test("show the device's connection and waiting changes in a tab", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -2265,6 +2268,7 @@ test("fail a tab's reads and writes once its device cannot open", async () => {
     );
     const worker: BrowserTabWorker = () => Promise.reject(unavailable);
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -2300,6 +2304,7 @@ async function openTab() {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -2440,6 +2445,7 @@ test("refuse a tab a notebook after its access is revoked", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -2575,6 +2581,7 @@ async function renameArchived() {
         environment,
     });
     const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
@@ -4323,6 +4330,7 @@ test("send a mounted app's calls as the app", async () => {
         environment,
     });
     const page = ChannelReplica.open({
+        package: import.meta.destack.package.id,
         actor: undefined,
         environment,
         name: "notes",
