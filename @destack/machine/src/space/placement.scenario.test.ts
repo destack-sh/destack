@@ -1,9 +1,14 @@
+import { basename, dirname, join } from "node:path";
+import { MemoryBucket } from "@destack/bucket";
+import { MachineError } from "../error/index.ts";
+import { SpaceArchiveStore } from "./archive/index.ts";
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import { eq } from "@destack/db";
 import { testSignal } from "@destack/test/world";
 import { expect, refusal, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
 import { installation, database } from "@destack/installation/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
@@ -214,5 +219,198 @@ test("install Home at birth", async () => {
         mains: [{ provider: "space" }],
         // install Home once, targeting its release
         installed: [[HOME_INSTALLATION, home.id, true]],
+    });
+});
+
+test("open a starting space without disk", async () => {
+    // create a fresh space placed on a bucket-backed machine while starting at epoch 1, then wipe its local disk
+    const bucket = new MemoryBucket(testHost());
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "fresh-starting",
+        title: "Fresh Starting",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    const localPath = fixture.databasePath(created.id);
+    await fixture.machine.pool.closeAll();
+    await fixture.environment.files.remove(localPath, { force: true });
+
+    // reopening succeeds with no local file or bucket copy because epoch 1 is still starting
+    await fixture.machine.open(created.id);
+    const isFilePresent = await fixture.environment.files.exists(localPath);
+    expect({ isFilePresent }).toEqual({ isFilePresent: true });
+});
+
+test("refuse a serving space without disk or archive", async () => {
+    // create a space, mark its universe placement serving, then close and wipe local disk and bucket copies
+    const bucket = new MemoryBucket(testHost());
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "lost-serving",
+        title: "Lost Serving",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    await fixture.markServing(created.id);
+    await fixture.simulation.idle();
+    const localPath = fixture.databasePath(created.id);
+    await fixture.machine.pool.closeAll();
+    await fixture.environment.files.remove(localPath, { force: true });
+    const copies = await bucket.list({ prefix: `archives/${created.id}/` });
+    await Promise.all(copies.files.map((file) => bucket.delete(file.key)));
+
+    // reopening refuses loudly without creating a local database or writing anything to the bucket
+    const denied = await refusal(fixture.machine.open(created.id));
+    const isFilePresent = await fixture.environment.files.exists(localPath);
+    const remainingCopies = (await bucket.list({ prefix: `archives/${created.id}/` })).files;
+    expect({ denied, isFilePresent, remainingCopies }).toEqual({
+        denied: [
+            "SERVICE_UNAVAILABLE",
+            "SERVER_UNAVAILABLE",
+            `space '${created.id}' is unavailable: cannot start: cannot open space: local files are missing and no archive exists`,
+        ],
+        isFilePresent: false,
+        remainingCopies: [],
+    });
+});
+
+test("refuse a space behind live placement", async () => {
+    // mark universe placement serving, close space, wipe disk and copies, and rewind local directory replica to starting
+    const bucket = new MemoryBucket(testHost());
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "lagging-directory",
+        title: "Lagging Directory",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    await fixture.markServing(created.id);
+    const localPath = fixture.databasePath(created.id);
+    await fixture.machine.pool.closeAll();
+    await fixture.environment.files.remove(localPath, { force: true });
+    const copies = await bucket.list({ prefix: `archives/${created.id}/` });
+    await Promise.all(copies.files.map((file) => bucket.delete(file.key)));
+    await fixture.machine.database.commit(async (transaction) => {
+        const local = await transaction
+            .view()
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: created.id } } });
+        if (local !== undefined) {
+            await transaction.write({
+                table: accountObject.placement.table,
+                before: local,
+                after: { ...local, status: "starting", epoch: 1 },
+            });
+        }
+    });
+
+    // live placement lookup against the universe sees serving and refuses without creating local or bucket files
+    const denied = await refusal(fixture.machine.open(created.id));
+    const isFilePresent = await fixture.environment.files.exists(localPath);
+    const remainingCopies = (await bucket.list({ prefix: `archives/${created.id}/` })).files;
+    expect({ denied, isFilePresent, remainingCopies }).toEqual({
+        denied: [
+            "SERVICE_UNAVAILABLE",
+            "SERVER_UNAVAILABLE",
+            `space '${created.id}' is unavailable: cannot start: cannot open space: local files are missing and no archive exists`,
+        ],
+        isFilePresent: false,
+        remainingCopies: [],
+    });
+});
+
+test("keep local files on failed restore", async () => {
+    // set up a bucket that can fail base downloads on demand
+    const host = testHost();
+    let shouldFailDownload = false;
+    /** Memory bucket failing base downloads on demand. */
+    class FaultBucket extends MemoryBucket {
+        /** Fail base copy downloads while failure injection is enabled. */
+        override async get(...arguments_: Parameters<MemoryBucket["get"]>) {
+            const [key] = arguments_;
+            if (shouldFailDownload && key.endsWith(".zst")) {
+                throw MachineError.of("ARCHIVE_BROKEN", "simulated download failure");
+            }
+
+            return await super.get(...arguments_);
+        }
+    }
+    const bucket = new FaultBucket(host);
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "fault-real-space",
+        title: "Fault Real Space",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    await fixture.machine.open(created.id);
+    await fixture.simulation.idle();
+    const spaceDirectory = fixture.machine.spaceDirectory(created.id);
+    const localPath = fixture.databasePath(created.id);
+
+    // write an undeclared junk text file named notes.db inside the space directory: copy must ignore it
+    await fixture.environment.files.mkdir(spaceDirectory, { recursive: true });
+    await fixture.environment.files.writeTextFile(
+        join(spaceDirectory, "notes.db"),
+        "not a sqlite file",
+    );
+
+    // mark the space serving so on-demand mode does not auto-reopen it after close
+    await fixture.markServing(created.id);
+    await fixture.simulation.idle();
+
+    // close the space and stop the machine cleanly (retiring its start and flushing without choking on notes.db)
+    await fixture.machine.pool.closeAll();
+    await fixture.stop();
+
+    // push an epoch 2 copy into the bucket while epoch 1 sits on local disk, and fail download mid-restore
+    const copy = new SpaceArchiveStore(bucket, host, created.id);
+    const existing = await copy.read();
+    const pushed = await copy.base({
+        position: { epoch: 2, sequence: 1 },
+        databases: [{ name: "", filePath: localPath }],
+        mode: "current",
+        expectedEtag: existing?.etag ?? null,
+    });
+    shouldFailDownload = true;
+    const midRestoreFailed = await refusal(
+        copy.restore({
+            entry: pushed.entry,
+            mainPath: localPath,
+            spaceDirectory,
+        }),
+    );
+    const hasLocalAfterFailedRestore = await fixture.environment.files.exists(localPath);
+
+    // clear the download fault, bump placement to epoch 2, and restart: restored file replaces epoch 1 with no .earlier-* left
+    shouldFailDownload = false;
+    await fixture.markServing(created.id, 2);
+    await fixture.start({});
+    await fixture.machine.open(created.id);
+    await fixture.simulation.idle();
+    const parentEntries = (await fixture.environment.files.readDirectory(dirname(localPath))).map(
+        (entry) => entry.name,
+    );
+    const hasLeftoverEarlierFile = parentEntries.some((name) =>
+        name.startsWith(`${basename(localPath)}.earlier-`),
+    );
+
+    expect({
+        midRestoreFailedReason: midRestoreFailed[1],
+        hasLocalAfterFailedRestore,
+        hasLeftoverEarlierFile,
+    }).toEqual({
+        midRestoreFailedReason: "ARCHIVE_BROKEN",
+        hasLocalAfterFailedRestore: true,
+        hasLeftoverEarlierFile: false,
     });
 });

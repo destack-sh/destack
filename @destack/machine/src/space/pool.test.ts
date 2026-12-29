@@ -3,13 +3,13 @@ import { Identifier, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { MachineError } from "../error/index.ts";
-import { type HostedPartition, type HostedPlacement, SpaceHost } from "./host.ts";
+import { type SpaceEntry, type SpacePlacement, SpacePool } from "./pool.ts";
 
 /** Build a placement entry for host activation tests. */
 function placementRow(
     space: Identifier<"space">,
     target: Identifier<"machine"> | null = null,
-): HostedPlacement {
+): SpacePlacement {
     return {
         space: { id: space },
         target: target === null ? null : { id: target },
@@ -40,7 +40,7 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
     const destroyed: Identifier<"space">[] = [];
     const unplaced: Identifier<"space">[] = [];
 
-    const host = new SpaceHost<HostedPartition>({
+    const host = new SpacePool<SpaceEntry>({
         machineId,
         health,
         list: storage.list,
@@ -115,7 +115,7 @@ test("eager policy activates all stored and placed spaces on sync and never idle
 
     const started: Identifier<"space">[] = [];
     const { storage } = fakeStorage([spaceA]);
-    const host = new SpaceHost<HostedPartition>({
+    const host = new SpacePool<SpaceEntry>({
         machineId,
         health,
         list: storage.list,
@@ -154,7 +154,7 @@ test("waitActive resolves once an asleep space activates or its caller aborts", 
     const health = new Health(machineId, environment.telemetry);
     health.set("up", "enabled");
     const { storage } = fakeStorage([]);
-    const host = new SpaceHost<HostedPartition>({
+    const host = new SpacePool<SpaceEntry>({
         machineId,
         health,
         list: storage.list,
@@ -203,8 +203,9 @@ test("open an evicted space after it closed", async () => {
     health.set("up", "enabled");
     let running = 0;
     let most = 0;
+    const closing = Promise.withResolvers<void>();
     const closed = Promise.withResolvers<void>();
-    const host = new SpaceHost<HostedPartition>({
+    const host = new SpacePool<SpaceEntry>({
         machineId,
         health,
         list: fakeStorage([]).storage.list,
@@ -218,6 +219,7 @@ test("open an evicted space after it closed", async () => {
                 start: async () => {},
                 restartIfRoleChanged: async () => "primary",
                 close: async () => {
+                    closing.resolve();
                     await closed.promise;
                     running -= 1;
                 },
@@ -232,16 +234,15 @@ test("open an evicted space after it closed", async () => {
         now: () => 0,
     });
 
-    // evict it twice, and call it before and after it closed
+    // evict twice concurrently, then activate while close is in flight: activate waits for close and reopens
     const first = await host.activate(space);
     const evicting = [host.evict(space), host.evict(space)];
-    const during = await host.activate(space);
+    await closing.promise;
+    const reopening = host.activate(space);
     closed.resolve();
-    const evicted = await Promise.all(evicting);
-    const second = await host.activate(space);
-    expect({ evicted, isFirst: during === first, isNew: second !== first, most }).toEqual({
-        evicted: [true, true],
-        isFirst: true,
+    const [evicted, second] = await Promise.all([Promise.all(evicting), reopening]);
+    expect({ evicted, isNew: second !== first, most }).toEqual({
+        evicted: [true, false],
         isNew: true,
         most: 1,
     });

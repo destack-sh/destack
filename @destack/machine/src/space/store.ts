@@ -464,6 +464,7 @@ export class SpaceStore {
                 const store = await space.store();
                 await store.events.flush();
             },
+            stageFirstBase: (epoch) => space.stageFirstBase(epoch),
         };
     }
 }

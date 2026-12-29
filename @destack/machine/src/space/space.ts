@@ -22,9 +22,17 @@ import { TelemetryScope } from "@destack/telemetry";
 import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import * as packageRuntime from "@destack/package/runtime";
-import { and, eq, isNotNull, TABLE, type TableState } from "@destack/db";
+import { and, eq, isNotNull, sql, TABLE, type TableState } from "@destack/db";
 import { Failure } from "@destack/error";
+import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { SpaceStore } from "./store.ts";
+import {
+    ARCHIVE_GRACE_MILLISECONDS,
+    SpaceArchive,
+    type SpaceArchiveIndex,
+    SpaceArchiveStore,
+    SpaceSource,
+} from "./archive/index.ts";
 import { SpaceNetwork } from "./network.ts";
 import {
     type UniverseDirectory,
@@ -34,7 +42,7 @@ import {
     type HealthState,
     type PackageImplementation,
     ObjectSink,
-    type ObjectStore,
+    ObjectStore,
     type PackageHandler,
     type PackageServer,
     type PackageSource,
@@ -125,7 +133,8 @@ import {
     ResourceRecord,
 } from "@destack/resource";
 import { BucketKind } from "@destack/bucket";
-import type { CatalogueBucketHost } from "@destack/bucket/provider";
+import { BucketBlobStorage } from "@destack/bucket/blob";
+import { CatalogueBucketHost } from "@destack/bucket/catalogue";
 import { ResourceContext } from "@destack/resource/context";
 import {
     Bookmark,
@@ -161,11 +170,12 @@ import type {
 import { InstallationTarget } from "../installation/target.ts";
 import registryPackage from "@destack/registry/package";
 import { S3Credentials, type S3Server } from "@destack/bucket/s3";
-import { PartitionRemote } from "./remote.ts";
+import { SpaceRemote } from "./remote.ts";
 import { BuildBundle } from "@destack/build/bundle";
 import { type BuildPull, BuildOrigin, BuildStore } from "@destack/build/store";
-import { join } from "node:path";
-import { LocalBlobStorage, LocalBucketHost } from "@destack/bucket/file";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { LocalBlobStorage } from "@destack/bucket/file";
 import { bucketProvider } from "@destack/bucket/provider";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { GraphIndex } from "./graph.ts";
@@ -324,7 +334,7 @@ export interface SpaceStart {
     /** The connections the start opened, closed as it retires. */
     readonly connections: DisposableStack;
     /** The start's remotes of scopes at other homes, by scope. */
-    readonly remotes: Map<string, PartitionRemote>;
+    readonly remotes: Map<string, SpaceRemote>;
 }
 
 /** An installed server as a start reads it once: its types, its providers and its server. */
@@ -355,7 +365,7 @@ export class Space {
     /** The space's database: its SQLite file, or its schema in a cluster. */
     readonly database: DatabaseConnection & { readonly close: () => Promise<void> };
     /** The space's blobs, in a directory of its own. */
-    readonly blobs: BlobStore<LocalBlobStorage>;
+    readonly blobs: BlobStore;
     /** The space's events, their segments in its blobs. */
     readonly events: EventStore;
     /** The providers of the space's resources: databases, Git and mail. */
@@ -371,15 +381,28 @@ export class Space {
     /** What the space opened, closed once the space stops. */
     readonly #lifetime: AsyncDisposableStack;
     /** The space's buckets, once served. */
-    #buckets: LocalBucketHost | undefined;
+    #buckets: CatalogueBucketHost | undefined;
     /** The graph views of the space's builds, once read. */
     #graphs: GraphIndex | undefined;
     /** The images pulled into the machine's builds or pulling, by image. */
     readonly #pulled = new Map<Digest, Promise<BuildImage>>();
     /** The packages whose runs share no isolate with other spaces, as a shared one ended. */
     readonly #unshared = new Set<PackageId>();
-    /** Number of active in-flight requests/calls on this partition. */
+    /** Number of active in-flight requests/calls on this space. */
     #inFlight = 0;
+    /** Number of active reconciliation passes keeping this space from idle eviction. */
+    #reconciling = 0;
+    /** Regional archiver owned by this space when serving as primary. */
+    #archive: SpaceArchive | undefined;
+    /** Bucket index read when opening this space, passed into `SpaceArchive`. */
+    readonly #initialArchive:
+        | { readonly index: SpaceArchiveIndex; readonly etag: string }
+        | null
+        | undefined;
+    /** Whether this space opened cleanly at the bucket's position with an empty WAL. */
+    readonly #canResumeDirectly: boolean;
+    /** Whether this space was restored from a copy and needs machine state cleared. */
+    #needsForgetMachine: boolean;
     /** Whether the space serves every installation at its revision, and why not. */
     readonly health: Health;
     /** The identities of the space and its installations, reusing their tokens, by subject. */
@@ -441,6 +464,15 @@ export class Space {
             readonly lifetime: AsyncDisposableStack;
             /** The universe's registry of identities, which the space's keystore publishes to. */
             readonly identities: IdentityRegistry;
+            /** Bucket index read when opening this space. */
+            readonly initialArchive?: {
+                readonly index: SpaceArchiveIndex;
+                readonly etag: string;
+            } | null;
+            /** Whether this space opened cleanly at the bucket's position with an empty WAL. */
+            readonly canResumeDirectly?: boolean;
+            /** Whether this space was restored from a copy and needs machine state cleared. */
+            readonly needsForgetMachine?: boolean;
         },
     ) {
         // set the space, its machine and stores, and its keys under the machine's keyring
@@ -453,6 +485,9 @@ export class Space {
         this.connectors = fields.connectors;
         this.universe = fields.universe;
         this.#lifetime = fields.lifetime;
+        this.#initialArchive = fields.initialArchive;
+        this.#canResumeDirectly = fields.canResumeDirectly ?? false;
+        this.#needsForgetMachine = fields.needsForgetMachine ?? false;
         this.builds = new BuildStore({
             blobs: fields.blobs,
             environment: fields.machine.environment,
@@ -472,6 +507,64 @@ export class Space {
         this.#prepared.promise.catch(() => undefined);
     }
 
+    /** Timestamp of the oldest unarchived commit or failure on this space, absent when clean. */
+    oldestArchiveDirtyAt(): number | undefined {
+        return this.#archive?.dirtySince();
+    }
+
+    /** Flush any pending regional archive changes for this space immediately. */
+    async flushArchive(): Promise<void> {
+        await this.#archive?.sync();
+    }
+
+    /** Collect main and existing extra SQLite database files for this space. */
+    async #archiveDatabases(
+        localPath: string,
+    ): Promise<readonly { readonly name: string; readonly filePath: string }[]> {
+        // include main database first, then any existing extra databases
+        const extras = await this.#spaceDatabases(localPath);
+        const allDatabases: { readonly name: string; readonly filePath: string }[] = [
+            { name: "", filePath: localPath },
+        ];
+        for (const extra of extras) {
+            if (await this.machine.environment.files.exists(extra.filePath)) {
+                allDatabases.push({ name: extra.path, filePath: extra.filePath });
+            }
+        }
+
+        return allDatabases;
+    }
+
+    /** Stage the first verified regional archive at `epoch` before placement updates. */
+    async stageFirstBase(epoch: number): Promise<void> {
+        // snapshot main and existing extra databases as a staged archive at epoch
+        const { bucket: regionalBucket, databases, environment, archiveSemaphore } = this.machine;
+        if (regionalBucket === undefined) {
+            return;
+        }
+        const localPath = localDatabasePath(databases, databases.reference(this.id, this.id));
+        if (localPath === undefined || !(await environment.files.exists(localPath))) {
+            throw MachineError.of(
+                "ARCHIVE_BROKEN",
+                `cannot stage first base of space '${this.id}': local database file is missing`,
+            );
+        }
+        const allDatabases = await this.#archiveDatabases(localPath);
+        const archive = new SpaceArchiveStore(
+            regionalBucket,
+            environment,
+            this.id,
+            archiveSemaphore,
+        );
+        const existing = await archive.read();
+        await archive.base({
+            position: { epoch, sequence: 1 },
+            databases: allDatabases,
+            mode: "staged",
+            expectedEtag: existing?.etag ?? null,
+        });
+    }
+
     /** Open a space on its machine: its database, blobs, events, keys and gateway. */
     static open(machine: Machine, id: Identifier<"space">): Promise<Space> {
         // open the space in a span of its own, linked to the pass that asked for it
@@ -482,26 +575,144 @@ export class Space {
                 "destack.space.open",
                 { "destack.space.id": id },
                 async () => {
-                    // open and migrate the space's database, closed last
+                    // decide where the space's data comes from before creating or modifying any file
                     const lifetime = new AsyncDisposableStack();
                     try {
                         const reference = databases.reference(id, id);
+                        const localPath = localDatabasePath(databases, reference);
+                        const hasLocal = await databases.exists(reference);
+                        const hasLocalFile =
+                            hasLocal &&
+                            localPath !== undefined &&
+                            (await environment.files.exists(localPath));
+                        const filePosition = hasLocalFile
+                            ? SpaceDatabase.readFilePosition(localPath, id)
+                            : hasLocal
+                              ? { epoch: 0, sequence: 0 }
+                              : null;
+
+                        let placed = await machine.directory.snapshot
+                            .read(accountObject.placement.table)
+                            .findFirst({ where: { space: { id } } });
+                        const archiveStore =
+                            machine.bucket !== undefined && localPath !== undefined
+                                ? new SpaceArchiveStore(
+                                      machine.bucket,
+                                      environment,
+                                      id,
+                                      machine.archiveSemaphore,
+                                  )
+                                : undefined;
+                        let archiveRead =
+                            archiveStore === undefined ? null : await archiveStore.read();
+
+                        // dial the universe only when local placement is missing, behind the bucket, or looks brand-new with no file/archive
+                        if (
+                            archiveStore !== undefined &&
+                            (placed === undefined ||
+                                (filePosition === null &&
+                                    archiveRead === null &&
+                                    placed.servedAt === null &&
+                                    placed.status === "starting") ||
+                                (archiveRead !== null &&
+                                    ((archiveRead.index.current?.position.epoch ?? 0) >
+                                        placed.epoch ||
+                                        (archiveRead.index.staged?.position.epoch ?? 0) >
+                                            placed.epoch)))
+                        ) {
+                            placed = await machine.livePlacement(id);
+                        }
+
+                        const sourcePlacement =
+                            placed === undefined
+                                ? null
+                                : {
+                                      epoch: placed.epoch,
+                                      isPrimary: placed.machine.id === machine.id,
+                                      isTarget: placed.target?.id === machine.id,
+                                      status: placed.status,
+                                      servedAt: placed.servedAt ?? null,
+                                  };
+                        let source: SpaceSource = { kind: hasLocal ? "file" : "new" };
+                        let canResumeDirectly = false;
+                        if (archiveStore !== undefined && localPath !== undefined) {
+                            const opened = await archiveStore.open({
+                                placement: sourcePlacement,
+                                file: filePosition,
+                                archiveRead,
+                                mainPath: localPath,
+                                spaceDirectory: machine.spaceDirectory(id),
+                                extraDestination: (name) =>
+                                    name.startsWith("buckets/")
+                                        ? join(machine.data, name)
+                                        : join(machine.spaceDirectory(id), name),
+                                scope: machine.scope,
+                                prepare: async (stagedPath, entry) => {
+                                    // migrate kernel tables, renew log, and stamp position (app replicas drop after #migrate)
+                                    const staged = await connectBunSqlite(
+                                        stagedPath,
+                                        spaceSchema.main,
+                                        { environment },
+                                    );
+                                    try {
+                                        await staged.migrate(spaceSchema.main.tables, {
+                                            scope: id,
+                                        });
+                                        await staged.declareApplied(spaceSchema.replicated);
+                                        await staged.log.renew();
+                                        await SpaceDatabase.writePosition(staged, id, {
+                                            epoch: placed?.epoch ?? entry.position.epoch,
+                                            sequence: entry.position.sequence,
+                                        });
+                                    } finally {
+                                        await staged.close();
+                                    }
+                                },
+                            });
+                            source = opened.source;
+                            archiveRead = opened.archiveRead;
+                            canResumeDirectly = opened.canResumeDirectly;
+                        }
+
                         await databases.create(reference);
                         const database = await databases.connect(reference, spaceSchema.main);
                         lifetime.defer(() => database.close());
+
                         await database.migrate(spaceSchema.main.tables, { scope: id });
                         await database.declareApplied(spaceSchema.replicated);
 
-                        // open its blobs in a directory of its own, and its events over them
-                        const blobStorage = await LocalBlobStorage.open(
-                            machine.spaceBlobsDirectory(id),
-                            environment,
-                            { synchronous: "full" },
-                        );
+                        // ensure a primary database has a valid position row stamped at its placement epoch
+                        if (placed?.machine.id === machine.id) {
+                            const stored = await SpaceDatabase.readPosition(database, id);
+                            if (stored === undefined || stored.epoch < placed.epoch) {
+                                await SpaceDatabase.writePosition(database, id, {
+                                    epoch: placed.epoch,
+                                    sequence: stored?.sequence ?? 0,
+                                });
+                            }
+                        }
+
+                        // open its blobs in the regional bucket when configured, else locally
+                        const blobStorage =
+                            machine.bucket === undefined
+                                ? await LocalBlobStorage.open(
+                                      machine.spaceBlobsDirectory(id),
+                                      environment,
+                                      { synchronous: "full" },
+                                  )
+                                : new BucketBlobStorage(
+                                      machine.bucket,
+                                      `blobs/${id}/`,
+                                      environment,
+                                      { kind: "file" },
+                                  );
                         const blobs = new BlobStore({
                             storage: blobStorage,
                             database,
                             environment,
+                            ...(machine.bucket === undefined
+                                ? {}
+                                : { graceMilliseconds: ARCHIVE_GRACE_MILLISECONDS }),
                         });
                         const events = new EventStore({
                             environment,
@@ -533,6 +744,9 @@ export class Space {
                             lifetime,
                             universe: await machine.universe(),
                             identities: await machine.identities(),
+                            initialArchive: archiveRead,
+                            canResumeDirectly,
+                            needsForgetMachine: source.kind === "archive",
                         });
 
                         // key it, its pages reading their sessions with its keys
@@ -562,7 +776,7 @@ export class Space {
                 { "destack.space.id": id },
                 async () => {
                     try {
-                        // start the machine workload serving the space
+                        // start the machine workload serving the space, then record it open
                         this.#instance = await WorkloadInstance.start(spaceWorkload, {
                             environment,
                             sockets: this.#sockets,
@@ -580,6 +794,7 @@ export class Space {
                                 schemas: machine.schemas,
                             }),
                         });
+                        await machine.recordOpen(id);
                     }
                     // mark the space down, refuse the requests it runs with why, and close its resources
                     catch (error) {
@@ -639,9 +854,54 @@ export class Space {
                         : { installed: [], unavailable: [], rows: [], failed: new Map() };
                 await this.#root(installed, unavailable);
 
-                // close the start's connections as it retires
+                // close the start's connections and primary copy manager as this start retires
                 const connections = new DisposableStack();
                 context.defer(() => connections.dispose());
+                if (role === "primary" && machine.bucket !== undefined) {
+                    const localPath = localDatabasePath(
+                        machine.databases,
+                        machine.databases.reference(this.id, this.id),
+                    );
+                    if (localPath !== undefined) {
+                        if (placed === undefined) {
+                            throw MachineError.of(
+                                "ARCHIVE_BROKEN",
+                                `cannot start archive for primary space '${this.id}': placement is missing`,
+                            );
+                        }
+                        const stored = await SpaceDatabase.readPosition(this.database, this.id);
+                        const archive = new SpaceArchive({
+                            bucket: machine.bucket,
+                            environment: machine.environment,
+                            spaceId: this.id,
+                            database: this.database,
+                            epoch: placed.epoch,
+                            sequence: stored?.sequence ?? 0,
+                            mainPath: localPath,
+                            databases: () => this.#spaceDatabases(localPath),
+                            universeContactAt: () => this.machine.lastUniverseContactAt,
+                            scope: machine.scope,
+                            semaphore: machine.archiveSemaphore,
+                            ...(this.#initialArchive === undefined
+                                ? {}
+                                : { initial: this.#initialArchive }),
+                            canResumeDirectly: this.#canResumeDirectly,
+                            onFenced: () => {
+                                // stop serving immediately when another owner advances the bucket epoch
+                                this.close().catch((error: unknown) =>
+                                    machine.scope.captureException(error, { isEscaped: true }),
+                                );
+                            },
+                        });
+                        this.#archive = archive;
+                        archive.start(this.database.log);
+                    }
+                }
+                const waking = new AbortController();
+                connections.defer(() => waking.abort());
+                this.#followerWakeLoop(waking.signal).catch((error: unknown) =>
+                    machine.scope.captureException(error, { isEscaped: true }),
+                );
                 const remote = this.remote();
                 const rates =
                     role === "primary" ? await machine.rates() : new Map<string, string>();
@@ -885,6 +1145,11 @@ export class Space {
                         this.#storeServers(servers),
                         handlerClients,
                     );
+                    // clear machine-local replicas and leases once the store has declared every installed table
+                    if (this.#needsForgetMachine) {
+                        await ObjectStore.forgetMachine(this.database);
+                        this.#needsForgetMachine = false;
+                    }
                     const started = Space.#started(serving);
                     store.setPending(Space.#pending(start.rows, started));
                     start.store.resolve(store);
@@ -1037,20 +1302,84 @@ export class Space {
         };
     }
 
+    /** List every additional SQLite database and app bucket catalogue of this space. */
+    async #spaceDatabases(
+        mainPath: string,
+    ): Promise<{ readonly path: string; readonly filePath: string }[]> {
+        // resolve additional SQLite databases from the space's database resource table
+        const spaceDirectory = this.machine.spaceDirectory(this.id);
+        const found: { readonly path: string; readonly filePath: string }[] = [];
+        const databases = await this.database
+            .select({
+                id: stackObject.database.table.id,
+                reference: stackObject.database.table.reference,
+            })
+            .from(stackObject.database.table)
+            .where(isNotNull(stackObject.database.table.reference));
+        for (const row of databases) {
+            if (row.reference === null) {
+                continue;
+            }
+            const filePath = localDatabasePath(this.machine.databases, row.reference);
+            if (filePath === undefined || filePath === mainPath) {
+                continue;
+            }
+            const relativePath = relative(spaceDirectory, filePath);
+            if (relativePath === "" || relativePath.startsWith("..")) {
+                throw MachineError.of(
+                    "ARCHIVE_BROKEN",
+                    `declared database '${row.id}' at '${filePath}' lies outside space directory '${spaceDirectory}'`,
+                );
+            }
+            found.push({ path: relativePath, filePath });
+        }
+
+        // include each declared app bucket's SQLite catalogue below <spaceDirectory>/buckets/
+        const buckets = await this.database
+            .select({ id: stackObject.bucket.table.id })
+            .from(stackObject.bucket.table);
+        for (const row of buckets) {
+            found.push({
+                path: `buckets/${row.id}/bucket.db`,
+                filePath: join(this.machine.data, "buckets", row.id, "bucket.db"),
+            });
+        }
+
+        return found;
+    }
+
     /** Open the space's buckets once at its own S3 origin. */
     #openBuckets(
         credentials: (scope: string) => Promise<S3Credentials | undefined>,
-    ): LocalBucketHost {
+    ): CatalogueBucketHost {
         // answer S3 at the listener's port below the space's own host name
         const endpoint = new URL(this.machine.endpoint);
         endpoint.hostname = S3Origin.format(this.id, LOOPBACK_DOMAIN);
+        const regional = this.machine.bucket;
         this.#buckets ??= this.#lifetime.use(
-            new LocalBucketHost({
+            new CatalogueBucketHost({
                 directory: join(this.machine.data, "buckets"),
                 endpoint,
                 region: S3_REGION,
                 credentials,
                 environment: this.machine.environment,
+                ...(regional === undefined
+                    ? {}
+                    : {
+                          blobs: (target) =>
+                              new BucketBlobStorage(
+                                  regional,
+                                  `buckets/${this.id}/${target.bucketId}/`,
+                                  this.machine.environment,
+                                  { kind: "file" },
+                              ),
+                          graceMilliseconds: ARCHIVE_GRACE_MILLISECONDS,
+                          onWrite: (target) =>
+                              this.#archive?.notify(`buckets/${target.bucketId}/bucket.db`),
+                          beforeWrite: async () => {
+                              await this.#archive?.checkLease();
+                          },
+                      }),
             }),
         );
 
@@ -1653,9 +1982,37 @@ export class Space {
         });
     }
 
-    /** Report whether this partition has no active calls or open sockets and can be evicted. */
-    isIdle(): boolean {
-        return this.#inFlight === 0 && !this.machine.socketRegistry.hasOpen(this.id);
+    /** Report whether this space can be evicted without interrupting active work. */
+    async isIdle(): Promise<boolean> {
+        if (
+            this.#inFlight > 0 ||
+            this.#reconciling > 0 ||
+            this.#archive?.isDirty === true ||
+            this.machine.socketRegistry.hasOpen(this.id)
+        ) {
+            return false;
+        }
+        // never idle-evict a standby transfer target or a leaving space
+        if ((await this.role()) !== "primary") {
+            return false;
+        }
+        const dueAt = this.machine.alarm.nextDue(this.id);
+        if (dueAt !== undefined && dueAt <= this.machine.clock.now()) {
+            return false;
+        }
+
+        // query failed instances and behind followers without side effects
+        const instances = await this.database
+            .snapshot()
+            .read(instance.table)
+            .findMany({ where: { scope: this.id } });
+        if (instances.some((each) => each.status === "failed")) {
+            return false;
+        }
+        const { sequence } = await this.database.log.position();
+        const hasBehindFollower = await this.machine.hasBehindFollowers(this.id, sequence);
+
+        return !hasBehindFollower;
     }
 
     /** Report a build the space cannot serve, once per failure. */
@@ -1688,18 +2045,20 @@ export class Space {
 
     /** Read the space's role on this machine. */
     async role(): Promise<SpaceRole> {
-        // read the space's placement and whether its rows here are stale
+        // read the space's placement and the epoch stored in its own database
         const placed = await this.machine.directory.snapshot
             .read(accountObject.placement.table)
             .findFirst({ where: { space: { id: this.id } } });
-        const isStale =
-            placed !== undefined &&
-            (await SpaceTransfer.isStale(this.database, this.id, this.machine.id, placed.epoch));
+        const storedPosition = await SpaceDatabase.readPosition(this.database, this.id);
+        const storedEpoch = storedPosition?.epoch;
 
-        // decide the role of a placed space
+        // decide the role of a placed space: a machine the directory calls primary never destroys it
         if (placed?.machine.id === this.machine.id) {
             return "primary";
-        } else if (placed?.target?.id === this.machine.id && !isStale) {
+        } else if (
+            placed?.target?.id === this.machine.id &&
+            (storedEpoch === undefined || storedEpoch >= placed.epoch)
+        ) {
             return "standby";
         }
 
@@ -1707,12 +2066,7 @@ export class Space {
         const isGone =
             placed === undefined
                 ? await this.#isDeleted()
-                : !(await SpaceTransfer.isNewer(
-                      this.database,
-                      this.id,
-                      this.machine.id,
-                      placed.epoch,
-                  ));
+                : storedEpoch === undefined || storedEpoch <= placed.epoch;
         if (!isGone) {
             throw MachineError.of(
                 "SPACE_UNAVAILABLE",
@@ -1786,13 +2140,100 @@ export class Space {
                 // destroy the resources restored here
                 await SpaceTransfer.forgetRestores(this.database, providers, this.id, undefined);
 
-                // clear its blobs and builds, and forget its keys
-                await this.blobs.clear();
+                // snapshot a deleted or moved space into the regional bucket before removing local files
+                const isDeleted = await this.#isDeleted();
+                const hasArchive = this.#archive !== undefined;
+                await this.#archive?.close();
+                const localPath = localDatabasePath(
+                    this.machine.databases,
+                    this.machine.databases.reference(this.id, this.id),
+                );
+                // tag a deleted or cross-region moved archive so regional purge removes it after retention
+                if (
+                    this.machine.bucket !== undefined &&
+                    localPath !== undefined &&
+                    (await this.machine.environment.files.exists(localPath))
+                ) {
+                    const [placed] = await accountObject.Placement.find(
+                        this.machine.directory.snapshot,
+                        [this.id],
+                    );
+                    let mark:
+                        | { readonly tag: "deleted" | "moved"; readonly epoch: number }
+                        | undefined;
+                    if (isDeleted) {
+                        const stored = await SpaceDatabase.readPosition(this.database, this.id);
+                        mark = {
+                            tag: "deleted",
+                            epoch: placed?.epoch ?? stored?.epoch ?? 1,
+                        };
+                    } else if (
+                        hasArchive &&
+                        placed !== undefined &&
+                        placed.machine !== this.machine.id
+                    ) {
+                        const [ownRow, targetRow] = await Promise.all([
+                            this.machine.directory.snapshot
+                                .read(accountObject.machine.table)
+                                .findFirst({ where: { id: this.machine.id } }),
+                            this.machine.directory.snapshot
+                                .read(accountObject.machine.table)
+                                .findFirst({ where: { id: placed.machine } }),
+                        ]);
+                        if (ownRow?.kind === "managed") {
+                            if (ownRow.region?.id === undefined) {
+                                throw MachineError.of(
+                                    "ARCHIVE_BROKEN",
+                                    `cannot check move region for space '${this.id}': machine region is missing in directory`,
+                                );
+                            }
+                            if (
+                                targetRow?.kind === "managed" &&
+                                targetRow.region?.id === undefined
+                            ) {
+                                throw MachineError.of(
+                                    "ARCHIVE_BROKEN",
+                                    `cannot check move region for space '${this.id}': target machine region is missing in directory`,
+                                );
+                            }
+                        }
+                        const isDifferentRegion =
+                            ownRow?.kind === "managed"
+                                ? ownRow.region?.id !== targetRow?.region?.id
+                                : true;
+                        if (isDifferentRegion) {
+                            mark = { tag: "moved", epoch: placed.epoch };
+                        }
+                    }
+                    if (mark !== undefined) {
+                        await this.#archive?.close(false);
+                        const stored = await SpaceDatabase.readPosition(this.database, this.id);
+                        await SpaceArchive.mark(
+                            this.machine.bucket,
+                            this.machine.environment,
+                            this.id,
+                            {
+                                position: {
+                                    epoch: mark.epoch,
+                                    sequence: (stored?.sequence ?? 0) + 1,
+                                },
+                                databases: await this.#archiveDatabases(localPath),
+                                tag: mark.tag,
+                            },
+                        );
+                    }
+                }
+
+                // keep regional S3 blobs intact for 30-day soft delete; clear local blobs on personal computers
+                if (this.machine.bucket === undefined) {
+                    await this.blobs.clear();
+                }
                 await this.builds.clear();
                 await this.keystore.forget(this.database, this.id);
 
                 // close and delete the space's database and blobs
                 await this.#lifetime.disposeAsync();
+                await this.machine.recordClosed(this.id);
                 this.health.set("stopped", "the space closed");
                 await this.machine.deleteSpace(this.id);
             },
@@ -1962,7 +2403,7 @@ export class Space {
         if (known !== undefined) {
             return known;
         }
-        const remote = start.connections.use(new PartitionRemote(this, start, scope));
+        const remote = start.connections.use(new SpaceRemote(this, start, scope));
         start.remotes.set(scope, remote);
 
         return remote;
@@ -2300,6 +2741,20 @@ export class Space {
 
     /** Reconcile the space in one ordered pass, or restart one serving moved partitions. */
     async #reconcile(
+        store: ObjectStore,
+        binder: Binder,
+        reconciliation: Reconciliation,
+    ): Promise<void> {
+        this.#reconciling += 1;
+        try {
+            await this.#reconcilePass(store, binder, reconciliation);
+        } finally {
+            this.#reconciling -= 1;
+        }
+    }
+
+    /** Run one reconciliation pass for the space. */
+    async #reconcilePass(
         store: ObjectStore,
         binder: Binder,
         reconciliation: Reconciliation,
@@ -3299,10 +3754,10 @@ export class Space {
 
         // serve below the installation's mount at this machine's origin, on the network its sandbox lists
         const named = row;
-        const network = new SpaceNetwork(this.machine.environment.network).for(
-            named.name,
-            PackageDescription.sandbox(description),
-        );
+        const network = new SpaceNetwork(
+            this.machine.environment.network,
+            this.machine.isPublicOnly,
+        ).for(named.name, PackageDescription.sandbox(description));
         const { clock, scheduler, random, crypto, compression, telemetry, locale, timeZone } =
             machine.environment;
 
@@ -3550,15 +4005,49 @@ export class Space {
                     await scope.span("destack.space.close.servers", {}, async () =>
                         this.#instance?.close(),
                     );
+
+                    // stop the archive loop and flush remaining WAL frames cleanly on every close or drain
+                    if (this.#archive !== undefined) {
+                        await this.#archive.close();
+                    } else if (this.database.dialect === "sqlite") {
+                        await this.database.all(sql.raw("PRAGMA wal_checkpoint(TRUNCATE)"));
+                    }
                 } finally {
+                    const isEvicting = this.machine.health.status === "up";
                     await this.#lifetime.disposeAsync();
-                    if (this.machine.health.status === "up") {
+                    await this.machine.recordClosed(this.id);
+                    if (isEvicting) {
                         this.machine.alarm.evicted(this.id);
                     }
                     this.health.set("stopped", "the space closed");
                 }
             },
         );
+    }
+
+    /** Wake closed local followers on commit and block eviction while any are behind. */
+    async #followerWakeLoop(signal: AbortSignal): Promise<void> {
+        // check on start so crash recovery wakes followers left behind across an unclean exit
+        let lastSequence = -1;
+        while (!signal.aborted) {
+            const { sequence } = await this.database.log.position();
+            if (sequence > lastSequence) {
+                lastSequence = sequence;
+                await this.machine.wakeBehindFollowers(this.id, sequence);
+            }
+            const observed = lastSequence;
+            try {
+                await this.database.log.waitUntil(
+                    async () => (await this.database.log.position()).sequence > observed,
+                    signal,
+                );
+            } catch (error) {
+                if (signal.aborted) {
+                    return;
+                }
+                throw error;
+            }
+        }
     }
 
     /** Retain the builds the space runs, waits for or has in open pages in the machine's builds. */
@@ -3730,6 +4219,15 @@ export class Space {
             return;
         }
         const { placement } = placed;
+
+        // push the initial copy before reporting serving so serving always implies a copy
+        if (
+            this.machine.bucket !== undefined &&
+            this.#archive !== undefined &&
+            !this.#archive.hasArchived
+        ) {
+            await this.#archive.sync();
+        }
 
         // report it at the placement's epoch
         await this.machine.scope.span("destack.space.serve.report", {}, () =>
@@ -4153,6 +4651,19 @@ export class Space {
     #current(): SpaceStart {
         return present(this.#start, `the workload of ${this.id}`);
     }
+}
+
+/** Resolve a local SQLite database reference to a filesystem path, absent for non-file hosts. */
+function localDatabasePath(
+    databases: Pick<Machine["databases"], "resolve">,
+    reference: string,
+): string | undefined {
+    const resolved = databases.resolve?.(reference);
+    if (resolved === undefined) {
+        return undefined;
+    }
+
+    return resolved.startsWith("file://") ? fileURLToPath(resolved) : resolved;
 }
 
 /** A machine's space, which the process running the machine binds for its workload. */

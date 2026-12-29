@@ -1,4 +1,4 @@
-import type { CatalogueBucketHost } from "@destack/bucket/provider";
+import type { CatalogueBucketHost } from "@destack/bucket/catalogue";
 import { and, eq, isNotNull, Key, Table, TABLE } from "@destack/db";
 import {
     batchesOf,
@@ -223,7 +223,7 @@ export class SpaceRestore {
     /** Open the space again without waiting, as its closing waits for its controllers. */
     reopen(): void {
         const { id, machine } = this.#space;
-        machine.partitions.reopen(id).catch((error: unknown) => {
+        machine.pool.reopen(id).catch((error: unknown) => {
             machine.scope.captureException(error, { isEscaped: true });
         });
     }

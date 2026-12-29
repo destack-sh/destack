@@ -1,0 +1,172 @@
+import { join } from "node:path";
+import { CatalogueBucket } from "@destack/bucket/catalogue";
+import { S3Client, S3Server } from "@destack/bucket/s3";
+import { eq } from "@destack/db";
+import { LocalKeyring } from "@destack/identity";
+import * as accountObject from "@destack/account/object";
+import * as stackObject from "@destack/installation/object";
+import { Digest } from "@destack/schema";
+import { expect, onTestFinished, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
+import { SpaceArchiveIndex } from "../space/archive/index.ts";
+import { echo, openComputers } from "../test/transfer.ts";
+
+test("fail over a space and fence server 1", async () => {
+    // serve a real S3 HTTP endpoint backed by CatalogueBucket shared by two regional servers
+    const host = testHost();
+    const bucketDirectory = await host.files.makeTemporaryDirectory("destack-failover-s3-");
+    onTestFinished(() => host.files.remove(bucketDirectory, { recursive: true, force: true }));
+    const sharedStorage = await CatalogueBucket.open(
+        join(bucketDirectory, "region-eu"),
+        "region-eu",
+        host,
+    );
+    onTestFinished(() => sharedStorage[Symbol.asyncDispose]());
+    const credentials = { accessKeyId: "test-key", secretAccessKey: "test-secret" };
+    const s3Server = new S3Server({
+        region: "eu-central-1",
+        environment: host,
+        open: async (name) => (name === "region-eu" ? sharedStorage : undefined),
+        credentials: async () => credentials,
+    });
+    const s3Listener = host.server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) => s3Server.fetch(request),
+    });
+    onTestFinished(() => s3Listener.stop(true));
+
+    const makeS3Bucket = () =>
+        S3Client.of(
+            {
+                location: {
+                    endpoint: s3Listener.url,
+                    bucket: "region-eu",
+                    region: "eu-central-1",
+                },
+                credentials,
+            },
+            host,
+        );
+
+    const sharedKeyring = await LocalKeyring.read(LocalKeyring.generate(host), host);
+    const { world, source, caller, call } = await openComputers({
+        buckets: {
+            source: () => makeS3Bucket(),
+            caller: () => makeS3Bucket(),
+        },
+        keyring: sharedKeyring,
+    });
+
+    // write objects (bucket resource), a blob, and verify the app responds on server 1
+    const bucketId = await source.computer.provision(source.space, {
+        name: "failover-app",
+        spec: {},
+        package: echo,
+    });
+    const server1Space = await source.computer.machine.space(source.space);
+    const blobContent = new TextEncoder().encode("failover-blob-payload");
+    const blobDigest = await Digest.of(blobContent, host.crypto);
+    await server1Space.blobs.put([
+        {
+            digest: blobDigest,
+            size: blobContent.byteLength,
+            open: async () => ({
+                async *[Symbol.asyncIterator]() {
+                    yield blobContent;
+                },
+            }),
+        },
+    ]);
+    const beforeCall = await call("/failover-app");
+
+    // flush server 1's current archive to S3 over real HTTP (simulating >5s durability before server 1 dies)
+    await server1Space.flushArchive();
+    await source.computer.machine.alarm.stop();
+
+    // promote server 2 as the new primary at epoch 2 in one transaction while server 1 keeps its old disk
+    const reassigned = await accountObject.Placement.replace(
+        world.universe.storage.database,
+        source.computer.machine.id,
+        caller.computer.machine.id,
+    );
+    await caller.computer.waitUntil(caller.computer.machine.database, async () => {
+        const placed = await caller.computer.machine.directory.snapshot
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: source.space } } });
+
+        return placed?.machine.id === caller.computer.machine.id && placed.epoch === 2;
+    });
+
+    // server 2 has an empty disk for this space: it restores from S3 over real HTTP and serves
+    const server2Space = await caller.computer.machine.space(source.space);
+    await server2Space.health.waitUp(caller.computer.clock.timeout(15_000));
+    await server2Space.flushArchive();
+
+    // compare objects and blobs on server 2 with what server 1 confirmed
+    const restoredBuckets = await server2Space.database
+        .select({ id: stackObject.bucket.table.id })
+        .from(stackObject.bucket.table);
+    const restoredChunks: Uint8Array[] = [];
+    for await (const chunk of server2Space.blobs.read(blobDigest)) {
+        restoredChunks.push(chunk);
+    }
+    const restoredBlobText = new TextDecoder().decode(Buffer.concat(restoredChunks));
+
+    // let server 1 come back with its old disk: attempt a write, assert exact refusal, and verify server 2 lacks it
+    const indexBeforeReturn = await sharedStorage.get(`archives/${source.space}/index.json`);
+    const epochBeforeReturn = indexBeforeReturn
+        ? SpaceArchiveIndex.parse(JSON.parse(await new Response(indexBeforeReturn.body).text()))
+              .current?.position.epoch
+        : undefined;
+    await source.computer.waitUntil(source.computer.machine.database, async () => {
+        const placed = await source.computer.machine.directory.snapshot
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: source.space } } });
+
+        return placed?.epoch === 2;
+    });
+    let server1WriteRefusal = "";
+    try {
+        await server1Space.database
+            .update(stackObject.bucket.table)
+            .set({ name: "stale-server1-write" })
+            .where(eq(stackObject.bucket.table.id, bucketId));
+    } catch (error) {
+        server1WriteRefusal = error instanceof Error ? error.message : String(error);
+    }
+    const indexAfterReturn = await sharedStorage.get(`archives/${source.space}/index.json`);
+    const epochAfterReturn = indexAfterReturn
+        ? SpaceArchiveIndex.parse(JSON.parse(await new Response(indexAfterReturn.body).text()))
+              .current?.position.epoch
+        : undefined;
+    const server2BucketsAfterReturn = await server2Space.database
+        .select({ id: stackObject.bucket.table.id, name: stackObject.bucket.table.name })
+        .from(stackObject.bucket.table);
+
+    const captured = world.telemetry.take().map((entry) => entry.message);
+
+    expect({
+        beforeStatus: beforeCall[0],
+        reassignedSpace: reassigned.find((entry) => entry.space === source.space),
+        hasBucket: restoredBuckets.some((row) => row.id === bucketId),
+        restoredBlobText,
+        epochBeforeReturn,
+        epochAfterReturn,
+        server1WriteRefusal,
+        hasStaleWriteOnServer2: server2BucketsAfterReturn.some(
+            (row) => row.name === "stale-server1-write",
+        ),
+        captured,
+    }).toEqual({
+        beforeStatus: 200,
+        reassignedSpace: { space: source.space, epoch: 2 },
+        hasBucket: true,
+        restoredBlobText: "failover-blob-payload",
+        epochBeforeReturn: 2,
+        epochAfterReturn: 2,
+        server1WriteRefusal: `space '${source.space}' is unavailable: archive is closed`,
+        hasStaleWriteOnServer2: false,
+        captured: [],
+    });
+});

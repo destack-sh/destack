@@ -1,11 +1,16 @@
+import { Database } from "bun:sqlite";
 import {
     type DatabaseKind,
     DatabaseState,
     defineDatabase,
+    defineTable,
     ENGINE,
+    eq,
+    integer,
     replicatedState,
     Table,
     TABLE,
+    text,
     type TableState,
 } from "@destack/db";
 import {
@@ -28,9 +33,26 @@ import objectPackage from "@destack/object/package";
 import { PackageId } from "@destack/package";
 import { packageObject } from "@destack/registry/object";
 import type { ResourceRecord } from "@destack/resource";
-import { canonicalize, Digest, type JsonObject, schema, Version } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    type Identifier,
+    type JsonObject,
+    schema,
+    Version,
+} from "@destack/schema";
 import settingPackage from "@destack/setting/package";
 import workflowPackage from "@destack/workflow/package";
+
+/** The placement epoch and copy sequence stored inside a space's main database. */
+export const spacePosition = defineTable("space_position", {
+    /** The space's identifier, the single key of this database's row. */
+    spaceId: text("space_id").primaryKey(),
+    /** The placement epoch at which this machine serves the space. */
+    epoch: integer("epoch").notNull(),
+    /** Monotonic sequence incremented inside this database right before each upload. */
+    sequence: integer("sequence").notNull(),
+});
 
 /** The object types of the engine's packages. */
 export const ENGINE_TYPES: readonly ObjectType[] = [
@@ -112,10 +134,14 @@ export class SpaceDatabase {
         const owned = new Set(tablesOf({ packages: served, follows: [], tables: [] }).tables);
         const installed = new Set(SpaceDatabase.replicas(additions));
 
-        // store the stack's and the additions' other tables, the space's identity keys and the calls
-        const tables = [...derived.tables, ...owned, identityKey, ...call.tables].filter(
-            (table) => !replicated.has(table) && (owned.has(table) || !installed.has(table)),
-        );
+        // store the stack's and the additions' other tables, the space's identity keys, epoch and calls
+        const tables = [
+            ...derived.tables,
+            ...owned,
+            identityKey,
+            spacePosition,
+            ...call.tables,
+        ].filter((table) => !replicated.has(table) && (owned.has(table) || !installed.has(table)));
 
         return defineDatabase({
             name: MAIN_DATABASE,
@@ -137,6 +163,71 @@ export class SpaceDatabase {
         const replicated = derived.replicated ?? [];
 
         return [...new Set(replicated)].filter((table) => !kernel.has(table));
+    }
+
+    /** Read the position stored in this space's database, absent on pre-position databases. */
+    static async readPosition(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+    ): Promise<{ readonly epoch: number; readonly sequence: number } | undefined> {
+        const [row] = await database
+            .select({ epoch: spacePosition.epoch, sequence: spacePosition.sequence })
+            .from(spacePosition)
+            .where(eq(spacePosition.spaceId, spaceId));
+
+        return row === undefined ? undefined : { epoch: row.epoch, sequence: row.sequence };
+    }
+
+    /** Record the position stored in this space's database. */
+    static async writePosition(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+        position: { readonly epoch: number; readonly sequence: number },
+    ): Promise<void> {
+        await database.transaction(
+            async (transaction) => {
+                await transaction
+                    .insert(spacePosition)
+                    .values({ spaceId, epoch: position.epoch, sequence: position.sequence })
+                    .onConflictDoUpdate({
+                        target: spacePosition.spaceId,
+                        set: { epoch: position.epoch, sequence: position.sequence },
+                    });
+            },
+            { isUnchecked: true },
+        );
+    }
+
+    /** Read `space_position` directly from a SQLite file before opening or migrating it. */
+    static readFilePosition(
+        databasePath: string,
+        spaceId: Identifier<"space">,
+    ): { readonly epoch: number; readonly sequence: number } {
+        // open with query_only (not readonly) so SQLite recovers uncheckpointed WAL frames after a crash
+        const tableName = spacePosition[TABLE].sqlName;
+        const handle = new Database(databasePath);
+        try {
+            handle.run("PRAGMA query_only = ON");
+            const exists = handle
+                .query<{ readonly name: string }, [string]>(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                )
+                .get(tableName);
+            if (exists === null) {
+                return { epoch: 0, sequence: 0 };
+            }
+            const row = handle
+                .query<{ readonly epoch: number; readonly sequence: number }, [string]>(
+                    `SELECT epoch, sequence FROM "${tableName}" WHERE space_id = ?`,
+                )
+                .get(spaceId);
+
+            return row === null
+                ? { epoch: 0, sequence: 0 }
+                : { epoch: row.epoch, sequence: row.sequence };
+        } finally {
+            handle.close();
+        }
     }
 
     /** Describe the tables a release requires. */

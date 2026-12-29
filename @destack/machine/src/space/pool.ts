@@ -4,40 +4,40 @@ import { MachineError } from "../error/index.ts";
 import type { Health } from "@destack/object/server";
 import type { Identifier } from "@destack/schema";
 
-/** Minimal placement fields a partition host reads during sync. */
-export interface HostedPlacement {
+/** Minimal placement fields a space pool reads during sync. */
+export interface SpacePlacement {
     /** The placed space. */
     readonly space: { readonly id: Identifier<"space"> };
     /** The target machine while the space moves, null or absent when steady. */
     readonly target?: { readonly id: Identifier<"machine"> } | null;
 }
 
-/** How a SpaceHost activates and retains partitions. */
+/** How a SpacePool activates and retains spaces. */
 export type ActivationPolicy =
     | { readonly kind: "eager" }
-    | { readonly kind: "on-demand"; readonly idleMilliseconds: number };
+    | { readonly kind: "on-demand"; readonly idleMilliseconds?: number };
 
-/** Default idle window before an on-demand partition is evicted. */
+/** Default idle window before an on-demand space is evicted. */
 export const DEFAULT_IDLE_MILLISECONDS = 300_000;
 
-/** Minimal lifecycle contract of an active hosted space partition. */
-export interface HostedPartition {
+/** Active space hooks managed by SpacePool. */
+export interface SpaceEntry {
     /** The space identifier. */
     readonly id: Identifier<"space">;
-    /** Start the opened partition once. */
+    /** Start the opened space once. */
     readonly start: () => Promise<void>;
     /** Restart if the space's role in the directory changed, returning the current role. */
     readonly restartIfRoleChanged: () => Promise<"primary" | "standby" | "leaving">;
-    /** Report whether this partition can be evicted without dropping active work. */
-    readonly isIdle?: () => boolean;
-    /** Close the partition and release its resources. */
+    /** Report whether this space can be evicted without dropping active work. */
+    readonly isIdle?: () => boolean | Promise<boolean>;
+    /** Close the space and release its resources. */
     readonly close: () => Promise<void>;
-    /** Close and delete the partition's stored volume. */
+    /** Close and delete the space's stored database. */
     readonly destroy: () => Promise<void>;
 }
 
-/** Options for constructing a SpaceHost. */
-export interface SpaceHostOptions<Partition extends HostedPartition> {
+/** Options for constructing a SpacePool. */
+export interface SpacePoolOptions<Entry extends SpaceEntry> {
     /** The hosting machine identifier. */
     readonly machineId: Identifier<"machine">;
     /** The machine's health gate. */
@@ -46,8 +46,10 @@ export interface SpaceHostOptions<Partition extends HostedPartition> {
     readonly list: () => Promise<readonly Identifier<"space">[]>;
     /** Activation policy: eager (always-on) or on-demand (scale-to-zero). */
     readonly policy: ActivationPolicy;
-    /** Open a partition on demand, which the host then starts. */
-    readonly open: (space: Identifier<"space">) => Promise<Partition>;
+    /** Open a space on demand, which the pool then starts. */
+    readonly open: (space: Identifier<"space">) => Promise<Entry>;
+    /** List spaces that remained open across an unclean exit, to re-open on startup. */
+    readonly recover?: () => Promise<readonly Identifier<"space">[]>;
     /** Prune retained builds for spaces no longer stored on this machine. */
     readonly prune: (stored: readonly Identifier<"space">[]) => Promise<void>;
     /** Report the stored spaces that have no placement and stay. */
@@ -58,41 +60,41 @@ export interface SpaceHostOptions<Partition extends HostedPartition> {
     readonly now: () => number;
 }
 
-/** Manages active space partitions on a machine with composable activation. */
-export class SpaceHost<Partition extends HostedPartition> {
+/** Manages active spaces on a machine with eager or on-demand activation. */
+export class SpacePool<Entry extends SpaceEntry> {
     /** The activation policy. */
     readonly policy: ActivationPolicy;
-    /** Active or starting partitions by space identifier. */
-    readonly #active = new Map<Identifier<"space">, Promise<Partition>>();
-    /** Open partitions and those opening, before they start, by space identifier. */
-    readonly #opened = new Map<Identifier<"space">, Promise<Partition>>();
-    /** Partitions that close, by space identifier. */
+    /** Active or starting spaces by space identifier. */
+    readonly #active = new Map<Identifier<"space">, Promise<Entry>>();
+    /** Open spaces and those opening, before they start, by space identifier. */
+    readonly #opened = new Map<Identifier<"space">, Promise<Entry>>();
+    /** Spaces currently closing, by space identifier. */
     readonly #closing = new Map<Identifier<"space">, Promise<void>>();
     /** Last touch timestamp per active space for idle eviction. */
     readonly #touched = new Map<Identifier<"space">, number>();
     /** Callbacks awaiting a space's activation, by space identifier. */
     readonly #waiters = new Map<Identifier<"space">, Set<() => void>>();
-    /** Host options. */
-    readonly #options: SpaceHostOptions<Partition>;
+    /** Pool options. */
+    readonly #options: SpacePoolOptions<Entry>;
 
-    /** Create a partition host with the given activation policy. */
-    constructor(options: SpaceHostOptions<Partition>) {
+    /** Create a space pool with the given activation policy. */
+    constructor(options: SpacePoolOptions<Entry>) {
         this.#options = options;
         this.policy = options.policy;
     }
 
-    /** List active partitions, awaiting any still starting. */
-    async list(): Promise<Partition[]> {
+    /** List active spaces, awaiting any still starting. */
+    async list(): Promise<Entry[]> {
         return await Promise.all(this.#active.values());
     }
 
-    /** Return entries of active or starting partitions. */
-    entries(): readonly (readonly [Identifier<"space">, Promise<Partition>])[] {
+    /** Return entries of active or starting spaces. */
+    entries(): readonly (readonly [Identifier<"space">, Promise<Entry>])[] {
         return [...this.#active];
     }
 
-    /** Return an active partition promise if already started. */
-    get(space: Identifier<"space">): Promise<Partition> | undefined {
+    /** Return an active space promise if already started. */
+    get(space: Identifier<"space">): Promise<Entry> | undefined {
         return this.#active.get(space);
     }
 
@@ -123,16 +125,16 @@ export class SpaceHost<Partition extends HostedPartition> {
         });
     }
 
-    /** Open a space partition on demand and start it, answering before it started. */
-    open(space: Identifier<"space">): Promise<Partition> {
+    /** Open a space on demand and start it, answering before it started. */
+    open(space: Identifier<"space">): Promise<Entry> {
         const starting = this.activate(space);
 
         return this.#opened.get(space) ?? starting;
     }
 
-    /** Activate a space partition on demand, deduplicating concurrent starts. */
-    activate(space: Identifier<"space">): Promise<Partition> {
-        // touch and reuse an active or starting partition
+    /** Activate a space on demand, deduplicating concurrent starts. */
+    activate(space: Identifier<"space">): Promise<Entry> {
+        // touch and reuse an active or starting space
         this.#touched.set(space, this.#options.now());
         const existing = this.#active.get(space);
         if (existing !== undefined) {
@@ -145,7 +147,7 @@ export class SpaceHost<Partition extends HostedPartition> {
             return Promise.reject(refused);
         }
 
-        // open and start once, mapping unexpected failures to SERVER_UNAVAILABLE
+        // open and start once after any in-flight close settles, mapping failures to SERVER_UNAVAILABLE
         const refuse = (error: unknown): never => {
             if (ObjectError.is(error, "SERVER_UNAVAILABLE")) {
                 throw error;
@@ -160,17 +162,20 @@ export class SpaceHost<Partition extends HostedPartition> {
                 },
             );
         };
-        const opening = this.#options.open(space).catch(refuse);
-        const starting = opening.then(async (partition) => {
-            await partition.start().catch(refuse);
+        const closing = this.#closing.get(space);
+        const opening = (closing === undefined ? Promise.resolve() : closing.catch(() => {}))
+            .then(() => this.#options.open(space))
+            .catch(refuse);
+        const starting = opening.then(async (entry) => {
+            await entry.start().catch(refuse);
 
-            return partition;
+            return entry;
         });
         this.#opened.set(space, opening);
         starting.catch(() => {
-            this.#active.delete(space);
-            this.#opened.delete(space);
-            this.#touched.delete(space);
+            if (this.#active.get(space) === starting) {
+                this.#forget(space);
+            }
         });
         this.#active.set(space, starting);
         const waiters = this.#waiters.get(space);
@@ -184,39 +189,38 @@ export class SpaceHost<Partition extends HostedPartition> {
         return starting;
     }
 
-    /** Close a partition once, and forget it once it closed. */
-    #close(space: Identifier<"space">, partition: Partition): Promise<void> {
+    /** Close a space once, detaching it from active so callers await close then reopen. */
+    #close(space: Identifier<"space">, entry: Entry): Promise<void> {
         // join a close under way
         const known = this.#closing.get(space);
         if (known !== undefined) {
             return known;
         }
 
-        // answer calls with the closing partition until its database is free
-        const closing = partition.close().finally(() => {
-            // forget it
-            this.#active.delete(space);
-            this.#opened.delete(space);
-            this.#touched.delete(space);
-            this.#closing.delete(space);
+        // detach from active before awaiting close so concurrent callers never receive a closing space
+        this.#forget(space);
+        const closing = entry.close().finally(() => {
+            if (this.#closing.get(space) === closing) {
+                this.#closing.delete(space);
+            }
         });
         this.#closing.set(space, closing);
 
         return closing;
     }
 
-    /** Close an active partition and open it again. */
-    async reopen(space: Identifier<"space">): Promise<Partition> {
-        const partition = await this.#active.get(space);
-        if (partition !== undefined) {
-            await this.#close(space, partition);
+    /** Close an active space and open it again. */
+    async reopen(space: Identifier<"space">): Promise<Entry> {
+        const entry = await this.#active.get(space);
+        if (entry !== undefined) {
+            await this.#close(space, entry);
         }
 
         return await this.activate(space);
     }
 
-    /** Sync hosted partitions against the machine's current placements. */
-    async sync(rows: readonly HostedPlacement[], isFirstUp: boolean): Promise<void> {
+    /** Sync active spaces against the machine's current placements. */
+    async sync(rows: readonly SpacePlacement[], isFirstUp: boolean): Promise<void> {
         // prune retained builds for removed volumes on first transition to up
         const stored: Identifier<"space">[] = [];
         if (isFirstUp) {
@@ -234,14 +238,17 @@ export class SpaceHost<Partition extends HostedPartition> {
                 ),
             );
         }
-        // on-demand policy only activates spaces moving here and removes stale volumes
+        // on-demand policy activates incoming transfers, crash-recovered spaces and stale volumes
         else {
+            const recovered = isFirstUp ? ((await this.#options.recover?.()) ?? []) : [];
             const incoming = rows.filter((row) => row.target?.id === this.#options.machineId);
+            const wake = new Set([
+                ...incoming.map((row) => row.space.id),
+                ...recovered.filter((id) => placedIds.has(id)),
+            ]);
             await Promise.all(
-                incoming.map((row) =>
-                    this.activate(row.space.id).catch((error: unknown) =>
-                        this.#options.capture(error),
-                    ),
+                [...wake].map((space) =>
+                    this.activate(space).catch((error: unknown) => this.#options.capture(error)),
                 ),
             );
 
@@ -268,23 +275,26 @@ export class SpaceHost<Partition extends HostedPartition> {
             }
         }
 
-        // reconcile role changes on already-active partitions, ignoring failed starts handled by their callers
+        // reconcile role changes on already-active spaces, ignoring failed starts handled by their callers
         const active = [...this.#active];
         await Promise.all(
             active.map(async ([id, starting]) => {
-                const partition = await starting.catch(() => undefined);
-                if (partition === undefined) {
+                const entry = await starting.catch(() => undefined);
+                if (entry === undefined) {
                     return;
                 }
                 try {
-                    const role = await partition.restartIfRoleChanged();
+                    const role = await entry.restartIfRoleChanged();
                     if (role === "leaving") {
+                        this.#forget(id);
+                        const destroying = entry.destroy();
+                        this.#closing.set(id, destroying);
                         try {
-                            await partition.destroy();
+                            await destroying;
                         } finally {
-                            this.#active.delete(id);
-                            this.#opened.delete(id);
-                            this.#touched.delete(id);
+                            if (this.#closing.get(id) === destroying) {
+                                this.#closing.delete(id);
+                            }
                         }
 
                         // restart immediately if it is already moving back here
@@ -294,7 +304,11 @@ export class SpaceHost<Partition extends HostedPartition> {
                     }
                 } catch (error) {
                     // leave a space without a placement to its callers
-                    if (!MachineError.is(error, "SPACE_UNAVAILABLE")) {
+                    const isUnplaced =
+                        MachineError.is(error, "SPACE_UNAVAILABLE") ||
+                        (error instanceof Error &&
+                            MachineError.is(error.cause, "SPACE_UNAVAILABLE"));
+                    if (!isUnplaced) {
                         this.#options.capture(error);
                     }
                 }
@@ -302,36 +316,46 @@ export class SpaceHost<Partition extends HostedPartition> {
         );
     }
 
-    /** Evict an idle partition, returning true if it was closed. */
-    async evict(space: Identifier<"space">): Promise<boolean> {
+    /** Evict an idle space, returning true if it was closed. */
+    async evict(space: Identifier<"space">, idleBefore?: number): Promise<boolean> {
         // skip spaces that are not active or still busy
         const starting = this.#active.get(space);
         if (starting === undefined) {
             return false;
         }
-        const partition = await starting.catch(() => undefined);
-        if (partition === undefined || partition.isIdle?.() === false) {
+        const entry = await starting.catch(() => undefined);
+
+        // check active identity, idle window and busyness before detaching
+        if (
+            entry === undefined ||
+            this.#active.get(space) !== starting ||
+            (idleBefore !== undefined && (this.#touched.get(space) ?? Infinity) > idleBefore) ||
+            (await entry.isIdle?.()) === false ||
+            this.#active.get(space) !== starting ||
+            (idleBefore !== undefined && (this.#touched.get(space) ?? Infinity) > idleBefore)
+        ) {
             return false;
         }
 
-        // close the idle partition
-        await this.#close(space, partition);
+        // close the idle space
+        await this.#close(space, entry);
 
         return true;
     }
 
-    /** Evict all idle partitions past the policy's idle window. */
+    /** Evict all idle spaces past the policy's idle window. */
     async sweepIdle(now: number = this.#options.now()): Promise<number> {
-        // skip eviction under eager policy
-        if (this.policy.kind !== "on-demand") {
+        // skip eviction under eager policy or when no idle window is configured
+        if (this.policy.kind !== "on-demand" || this.policy.idleMilliseconds === undefined) {
             return 0;
         }
 
-        // evict every partition past the idle window
+        // evict every space past the idle window
         let evicted = 0;
-        for (const [space, lastUsed] of this.#touched) {
-            if (now - lastUsed >= this.policy.idleMilliseconds) {
-                if (await this.evict(space)) {
+        const idleBefore = now - this.policy.idleMilliseconds;
+        for (const [space, lastUsed] of this.#touched.entries()) {
+            if (lastUsed <= idleBefore) {
+                if (await this.evict(space, idleBefore)) {
                     evicted += 1;
                 }
             }
@@ -340,7 +364,7 @@ export class SpaceHost<Partition extends HostedPartition> {
         return evicted;
     }
 
-    /** Close every active partition, refusing with any that failed to close. */
+    /** Close every active space, refusing with any that failed to close. */
     async closeAll(): Promise<void> {
         // release any callers waiting on asleep spaces
         for (const waiters of this.#waiters.values()) {
@@ -350,16 +374,16 @@ export class SpaceHost<Partition extends HostedPartition> {
         }
         this.#waiters.clear();
 
-        // await every starting partition even if one failed
+        // await every starting space even if one failed
         const started = await Promise.allSettled(
-            [...this.#active].map(async ([id, partition]) => ({ id, partition: await partition })),
+            [...this.#active].map(async ([id, entry]) => ({ id, entry: await entry })),
         );
 
-        // close each started partition and remove it from the active table
+        // close each started space and remove it from the active table
         const closed = await Promise.allSettled(
             started.flatMap((result) =>
                 result.status === "fulfilled"
-                    ? [this.#close(result.value.id, result.value.partition)]
+                    ? [this.#close(result.value.id, result.value.entry)]
                     : [],
             ),
         );
@@ -371,5 +395,12 @@ export class SpaceHost<Partition extends HostedPartition> {
         if (failures.length > 0) {
             throw new AggregateError(failures, "some spaces did not close");
         }
+    }
+
+    /** Detach a space from active, opening and touched maps together. */
+    #forget(space: Identifier<"space">): void {
+        this.#active.delete(space);
+        this.#opened.delete(space);
+        this.#touched.delete(space);
     }
 }

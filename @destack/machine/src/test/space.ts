@@ -9,7 +9,7 @@ import {
 import { SpaceDatabase } from "../space/database.ts";
 import * as accountObject from "@destack/account/object";
 import { FORGE_INSTALLATION } from "@destack/forge/package";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
     type Environment,
     type HostCapability,
@@ -20,7 +20,8 @@ import { TestTelemetry } from "@destack/telemetry/test";
 import { Refusal } from "./refusal.ts";
 import type { Connector, Plan } from "@destack/resource";
 import { join } from "node:path";
-import type { CatalogueBucketHost } from "@destack/bucket/provider";
+import type { Bucket } from "@destack/bucket";
+import type { CatalogueBucketHost } from "@destack/bucket/catalogue";
 import { and, defineDatabase, eq, hashName, type Table, TABLE } from "@destack/db";
 import {
     type ControllerSet,
@@ -191,6 +192,13 @@ class TestDatabaseCluster extends SqliteDatabaseHost {
         return database;
     }
 
+    /** Report whether this in-memory test cluster stores the space's database. */
+    override async exists(reference: string): Promise<boolean> {
+        const space = schema.identifier("space").safeParse(reference.split("/")[0]);
+
+        return space.success && this.#databases.has(space.data);
+    }
+
     /** Skip creating a file for an in-memory test space database. */
     override async create(_reference: string): Promise<void> {}
 
@@ -235,6 +243,7 @@ type Defer = (cleanup: () => Promise<void> | void) => void;
 
 /** The options a fixture world leaves unset: those making another space or universe. */
 const WORLD_OPTIONS = [
+    "bucket",
     "world",
     "owner",
     "machine",
@@ -251,6 +260,7 @@ const FIXTURE_DESCRIPTIONS: {
         options: SpaceFixtureOptions,
     ) => JsonValue;
 } = {
+    bucket: ({ bucket }) => bucket !== undefined,
     roles: ({ roles }) => (roles === undefined ? null : [...roles]),
     isEnforcingEntitlements: ({ isEnforcingEntitlements }) => isEnforcingEntitlements ?? null,
     isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
@@ -567,6 +577,35 @@ export class TestSpace implements AsyncDisposable, TestScope {
         this.stops = fields.stops;
         this.images = fields.images;
         this.#defer = fields.defer;
+    }
+
+    /** Resolve the local SQLite database path of a space on this machine, failing if absent. */
+    databasePath(spaceId: Identifier<"space">): string {
+        const reference = this.machine.databases.reference(spaceId, spaceId);
+        const resolved = present(
+            this.machine.databases.resolve?.(reference),
+            `local database path for '${spaceId}'`,
+        );
+
+        return resolved.startsWith("file://") ? fileURLToPath(resolved) : resolved;
+    }
+
+    /** Mark a space's placement as serving in the universe database, optionally at a new epoch. */
+    async markServing(spaceId: Identifier<"space">, epoch?: number): Promise<void> {
+        await this.universe.storage.database.commit(async (transaction) => {
+            const placed = present(
+                await transaction
+                    .view()
+                    .read(accountObject.placement.table)
+                    .findFirst({ where: { space: { id: spaceId } } }),
+                `placement for '${spaceId}'`,
+            );
+            await transaction.write({
+                table: accountObject.placement.table,
+                before: placed,
+                after: { ...placed, status: "serving", ...(epoch === undefined ? {} : { epoch }) },
+            });
+        });
     }
 
     /** The account the space belongs to, referenced in its owner's scope. */
@@ -1353,24 +1392,27 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 .flatMap((handle): unknown[] => Object.values(handle.objects))
                 .filter((type): type is ObjectType => type instanceof ObjectType),
         });
-        const cluster = new TestDatabaseCluster(
-            pathToFileURL(`${main}/`),
-            environment,
-            lifetime.databases ?? new Map(),
-            lifetime.create ??
-                (async (space) => {
-                    // create a new space's database in its scope, closed with the others once the machine stops
-                    const database = await TestDatabase.create(TestSpace.#base(options), {
-                        environment: storage,
-                        dialect,
-                        isMigrated: true,
-                        scope: space,
-                    });
-                    created.add(database);
+        const cluster =
+            options.bucket === undefined
+                ? new TestDatabaseCluster(
+                      pathToFileURL(`${main}/`),
+                      environment,
+                      lifetime.databases ?? new Map(),
+                      lifetime.create ??
+                          (async (space) => {
+                              // create a new space's database in its scope, closed with the others once the machine stops
+                              const database = await TestDatabase.create(TestSpace.#base(options), {
+                                  environment: storage,
+                                  dialect,
+                                  isMigrated: true,
+                                  scope: space,
+                              });
+                              created.add(database);
 
-                    return database;
-                }),
-        );
+                              return database;
+                          }),
+                  )
+                : new SqliteDatabaseHost(pathToFileURL(`${main}/`), environment);
         const socketRegistry = await SocketRegistry.open({
             scope: test.id,
             objects: spaceSchema.ephemeral,
@@ -1442,10 +1484,16 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 new Set(builtins.keys()),
             );
 
-            // ensure the test machine's database has the machine_alarm table
-            await test.database.migrate([...TestMachine.database.tables, MachineAlarm.table], {
-                scope: "test",
-            });
+            // ensure the test machine's database has the machine alarm, open-space and follower tables
+            await test.database.migrate(
+                [
+                    ...TestMachine.database.tables,
+                    MachineAlarm.table,
+                    Machine.openTable,
+                    Machine.followerTable,
+                ],
+                { scope: "test" },
+            );
 
             // build the machine over the options as changed, its runtime keeping its instances' sockets
             const runtime =
@@ -1481,6 +1529,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 schema: spaceSchema,
                 databases: cluster,
                 data: directory,
+                ...(options.bucket === undefined ? {} : { bucket: options.bucket }),
                 providers,
                 connectors,
                 socketRegistry,
@@ -1490,6 +1539,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 roles: changed.roles ?? ["host", "runner"],
                 isEnforcingEntitlements: changed.isEnforcingEntitlements ?? false,
                 isServingHostnames: options.isServingHostnames ?? true,
+                isPublicOnly: false,
                 domain: "localhost",
                 runtime,
                 instances: (instanceId, path, request) =>
@@ -2796,6 +2846,8 @@ export type SpaceFixtureOptions = Omit<TestSpaceOptions, "runtime">;
 
 /** How a test opens a space and the machine hosting it. */
 export interface TestSpaceOptions {
+    /** Optional regional bucket storing space snapshots, blobs and buckets. */
+    readonly bucket?: Bucket;
     /** The roles the hosting machine serves, `["host", "runner"]` by default. */
     readonly roles?: readonly Machine["roles"][number][];
     /** Whether the hosting machine checks use against entitlements, false by default. */

@@ -56,7 +56,7 @@ const machineError = defineErrorFamily({
 
         // unauthenticated
         CONNECTION_UNAUTHENTICATED: {},
-        COPY_CREDENTIAL_UNAUTHENTICATED: {},
+        ARCHIVE_CREDENTIAL_UNAUTHENTICATED: {},
         FRAME_UNAUTHENTICATED: {},
         INSTANCE_SECRET_UNAUTHENTICATED: {},
         ORIGIN_UNAUTHENTICATED: {},
@@ -112,8 +112,10 @@ const machineError = defineErrorFamily({
 
         // conflict
         SESSION_CONFLICT: {},
+        ARCHIVE_CONFLICT: {},
 
         // unavailable
+        ARCHIVE_UNAVAILABLE: {},
         DEPLOYMENT_UNAVAILABLE: {},
         ENTITLEMENTS_UNAVAILABLE: {},
         INSTALLATION_UNAVAILABLE: {},
@@ -140,6 +142,7 @@ const machineError = defineErrorFamily({
         CHECKOUT_WATCH_BROKEN: {},
         COMMAND_BROKEN: {},
         CONFIGURATION_BROKEN: {},
+        DATABASE_BROKEN: {},
         LISTENER_BROKEN: {},
         MACHINE_ANSWER_BROKEN: {},
         OBJECT_BROKEN: {},
@@ -147,6 +150,7 @@ const machineError = defineErrorFamily({
         RUNNER_BROKEN: {},
         RUNTIME_BROKEN: {},
         SERVER_BROKEN: {},
+        ARCHIVE_BROKEN: {},
         START_BROKEN: {},
         STOP_BROKEN: {},
 
