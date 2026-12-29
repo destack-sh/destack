@@ -401,13 +401,13 @@ function union(sets: readonly ReadonlyMap<Table, Condition>[]): Map<Table, Condi
     return new Map([...conditions].map(([table, each]) => [table, { OR: each }]));
 }
 
-/** Resolve conditions the engine builds, such as reads of many keys, unbounded, matching any. */
+/** Resolve conditions a row matches any of, each bounded, however many there are. */
 function any(conditions: readonly Condition[], table: Table): Predicate {
     const fields = Namespace.fields(table);
 
     return {
         kind: "any",
-        predicates: conditions.map((condition) => resolveCondition(condition, fields)),
+        predicates: conditions.map((condition) => resolve(condition, fields)),
     };
 }
 

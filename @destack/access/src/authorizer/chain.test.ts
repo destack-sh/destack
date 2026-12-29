@@ -265,22 +265,26 @@ test("replicate a chain's relationships and grants", () => {
     ]).toEqual([
         [
             true,
-            {
-                OR: [
-                    { scope: { ne: "universe" } },
-                    { object: { id: { in: ["universe", "personal", "account-1"] } } },
-                ],
-            },
-            { OR: [{ delegate: { scope: "personal" } }, { delegateSpaceId: "personal" }] },
+            [
+                {
+                    OR: [
+                        { scope: { ne: "universe" } },
+                        { object: { id: { in: ["universe", "personal", "account-1"] } } },
+                    ],
+                },
+            ],
+            [{ OR: [{ delegate: { scope: "personal" } }, { delegateSpaceId: "personal" }] }],
         ],
         [
             false,
-            {
-                OR: [
-                    { scope: { ne: "universe" } },
-                    { object: { id: { in: ["universe", "account-1"] } } },
-                ],
-            },
+            [
+                {
+                    OR: [
+                        { scope: { ne: "universe" } },
+                        { object: { id: { in: ["universe", "account-1"] } } },
+                    ],
+                },
+            ],
         ],
     ]);
 });
@@ -391,7 +395,7 @@ test("replicate scope rows", () => {
         chain.everywhere.has(accountTable),
         accountChainOf(storing, policy.typeReference).tables.includes(policyTable),
         accountChainOf(relating, policy.typeReference).tables.includes(policyTable),
-    ]).toEqual([{ id: { in: ["account-1"] } }, true, true, false]);
+    ]).toEqual([[{ id: { in: ["account-1"] } }], true, true, false]);
 });
 
 test("list types in one order for any order of declaration", () => {

@@ -1,9 +1,10 @@
 import { expect, test } from "@destack/test";
 import { eq, type Row, type Table, type Change, type LogPosition } from "@destack/db";
-import { first, note, open, project, START } from "../test/fixture.ts";
-import { type Audience, Invalidation, Watch } from "./audience.ts";
+import { comment, first, note, open, project, relations, START, task } from "../test/fixture.ts";
+import { type Audience, EVERYONE, Invalidation, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import { Feed } from "./feed.ts";
+import { Replica } from "../replica/replica.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import { ConditionAudience } from "./test/audience.ts";
 import { SimulatedClock } from "@destack/environment/simulation";
@@ -318,6 +319,63 @@ function imagesOf(changes: readonly RowChange[]) {
         change.row["subtitle"] ?? null,
     ]);
 }
+
+/** Build the queries of a replica of some tasks with their comments. */
+function followTasks(...followed: readonly string[]) {
+    return new Replica({
+        name: "tasks",
+        scope: "a",
+        tables: [task],
+        where: new Map([[task, followed.map((id) => ({ id }))]]),
+        includes: new Map([[task, { comments: true }]]),
+        relations,
+        isRelayed: false,
+    }).queries;
+}
+
+test("read the added conditions of a replica alone", async () => {
+    // evaluate a replica of three tasks with their comments
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation, tables: [task, comment] });
+    const row = { scope: "a", projectId: null, points: null, title: null, isSecret: false };
+    const ids = ["t1", "t2", "t3", "t4"];
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(task)
+                .values(ids.map((id, rank) => ({ ...row, id, state: "open" as const, rank }))),
+    );
+    const evaluation = new Evaluation(
+        new Feed(database, [task, comment]),
+        followTasks("t1", "t2", "t3"),
+        EVERYONE,
+    );
+    const hydrated = await evaluation.hydrate(await database.log.position());
+    while ((await hydrated.next()).done !== true) {
+        // read every page
+    }
+
+    // drop the first task, then add another before the rest
+    const reshapes: unknown[] = [];
+    for (const followed of [
+        ["t2", "t3"],
+        ["t4", "t2", "t3"],
+    ]) {
+        const spans = simulation.telemetry.spans.length;
+        const { changes } = await evaluation.reshape(followTasks(...followed));
+        reshapes.push({
+            read: simulation.telemetry.spans
+                .slice(spans)
+                .filter((span) => span.name === "destack.dataflow.hydrate").length,
+            changes: changes.map((change) => [change.operation, change.row["id"]]),
+        });
+    }
+
+    expect(reshapes).toEqual([
+        { read: 0, changes: [["delete", "t1"]] },
+        { read: 1, changes: [["insert", "t4"]] },
+    ]);
+});
 
 test("send changed images only", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
