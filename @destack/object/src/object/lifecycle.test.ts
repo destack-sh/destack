@@ -56,9 +56,9 @@ test("allow methods by phase", () => {
         isParent: lifecycle.allowsChild(phase),
     }));
 
-    // allow every kind but the trash's and the archive's own outside those phases
+    // allow every kind but those that only the trash and the archive have elsewhere
     const others = METHOD_KINDS.filter((kind) => !["restore", "purge", "unarchive"].includes(kind));
-    const trash = ["get", "restore", "purge"];
+    const trash = ["get", "restore", "purge", "revert"];
     expect(matrix).toEqual([
         {
             phase: "deleting",
@@ -72,7 +72,7 @@ test("allow methods by phase", () => {
         {
             phase: "archived",
             reads: METHOD_KINDS,
-            writes: ["delete", "unarchive"],
+            writes: ["delete", "unarchive", "revert"],
             isParent: false,
         },
         {

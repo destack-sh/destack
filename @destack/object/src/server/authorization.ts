@@ -1055,23 +1055,36 @@ export class Authorization extends access.Authorization {
 
     /** List the texts of an object the caller may both read and write. */
     async editable(object: ObjectType, record: Row): Promise<string[]> {
-        // leave out the texts hidden from the caller
+        const visible = await this.visible(object, record, object.text);
+
+        return await this.writable(object, record, visible);
+    }
+
+    /** List the fields and texts among some that the caller may read on an object. */
+    async visible(object: ObjectType, record: Row, names: readonly string[]): Promise<string[]> {
         const row = object.table[TABLE].row(record);
         const hidden = nth((await this.concealed(object, [row], this.snapshot)).hidden, 0);
-        const texts: string[] = [];
-        for (const name of object.text.filter((each) => !hidden.includes(each))) {
-            // take those without a write permission, or with one the caller has
+
+        return names.filter((name) => !hidden.includes(name));
+    }
+
+    /** List the fields among some that the caller may write on an object. */
+    async writable(object: ObjectType, record: Row, names: readonly string[]): Promise<string[]> {
+        // take those without a write permission, or with one the caller has
+        const row = object.table[TABLE].row(record);
+        const fields: string[] = [];
+        for (const name of names) {
             const write = object.fields[name]?.access?.write;
             const isWritable =
                 write === undefined ||
                 (await this.checkRows(object.permission(write), this.access.scope, [row])).permitted
                     .size > 0;
             if (isWritable) {
-                texts.push(name);
+                fields.push(name);
             }
         }
 
-        return texts;
+        return fields;
     }
 
     /** Require the write permission of every guarded field a call sets. */

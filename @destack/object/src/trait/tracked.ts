@@ -1,5 +1,13 @@
 import type { Permission } from "@destack/access";
-import { Duration, present, schema } from "@destack/schema";
+import {
+    Duration,
+    type Identifier,
+    type JsonObject,
+    JsonValue,
+    present,
+    schema,
+} from "@destack/schema";
+import type { Call } from "@destack/sync";
 import { TABLE, type Row, Table, LogPosition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineMethod, type Method } from "../method/method.ts";
@@ -10,10 +18,27 @@ import type { ObjectType } from "../object/object.ts";
 import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
 import { type TraitPermission, type TraitBehavior, callableTrait } from "./trait.ts";
 import { t } from "@destack/locale";
+import { ObjectError } from "../error/error.ts";
+import { FieldRevision, REVISION_KINDS } from "../history/line.ts";
 import { Transitions } from "./transition.ts";
 import { Chunk } from "../text/chunk.ts";
 import { TextEdit } from "../sequence/index.ts";
 import { RecordSeries, RecordSeriesQuery, SeriesResult } from "../history/series.ts";
+
+/**
+ * The fields of a revision that a revert reads, as JSON.
+ *
+ * It repeats their types, since the declaration of `revision` imports the traits.
+ */
+const RevisionSession = schema.looseObject({
+    kind: schema.enum(REVISION_KINDS),
+    startedAt: schema.number(),
+    from: LogPosition,
+    edition: schema.number().int(),
+    fields: schema.record(schema.string(), FieldRevision),
+    texts: schema.array(schema.string()),
+    contents: schema.array(schema.string()),
+});
 
 /** The options of history tracking. */
 export interface TrackedDefinition<
@@ -48,7 +73,12 @@ export type TrackedMethodMap<History> = History extends TrackedDefinition
 /** The procedures history derives. */
 export type TrackedProcedures<Object extends ObjectType> = {
     revert: Procedure<
-        schema.Object<TargetFields<Object> & ReplayFields<Object> & PositionField>,
+        schema.Union<
+            [
+                schema.Object<TargetFields<Object> & ReplayFields<Object> & PositionField>,
+                schema.Object<TargetFields<Object> & ReplayFields<Object> & RevisionField>,
+            ]
+        >,
         typeof Reversion
     >;
     series: Procedure<
@@ -57,18 +87,26 @@ export type TrackedProcedures<Object extends ObjectType> = {
     >;
 };
 
-/** The result of a revert: the edits undoing its text, and the contents it returned. */
+/** The result of a revert: the edits undoing its text, its contents, and what it left. */
 export const Reversion = schema.object({
     /** The edits undoing the revert, in order, by text field. */
     inverse: schema.record(schema.string(), schema.array(TextEdit)),
     /** The content relations whose objects the revert returned to the position. */
     contents: schema.array(schema.string()),
+    /** The fields and content relations it left, changed since or not the caller's to write. */
+    left: schema.array(schema.string()),
 });
-/** The result of a revert: the edits undoing its text, and the contents it returned. */
+/** The result of a revert: the edits undoing its text, its contents, and what it left. */
 export type Reversion = schema.Infer<typeof Reversion>;
+
+/** The schema of a revision's identifier. */
+const REVISION_ID = schema.identifier("revision");
 
 /** The input field with the log position an object is read or reverted at. */
 type PositionField = { readonly at: typeof LogPosition };
+
+/** The input field with the revision to take back. */
+type RevisionField = { readonly of: typeof REVISION_ID };
 
 /** Objects recording their history, grouped into revisions. */
 const trackedTrait: TraitBehavior<TrackedDefinition> = {
@@ -77,7 +115,10 @@ const trackedTrait: TraitBehavior<TrackedDefinition> = {
     options: (definition) => definition.tracked,
     columns: () => ({}),
     constraints: () => [],
-    methods: (options) => ({ revert: Tracked.revert(options.by), series: Tracked.series() }),
+    methods: (options) => ({
+        revert: Tracked.revert(options.by),
+        series: Tracked.series(),
+    }),
     validate: (options, object) => {
         // require a valid session
         if (options.session !== undefined) {
@@ -122,7 +163,7 @@ export const Tracked = {
         });
     },
 
-    /** Revert an object's fields and texts to a position. */
+    /** Revert an object to a position, or one of its revisions alone. */
     revert(permission: string): Method {
         return defineMethod<{
             kind: "revert";
@@ -139,128 +180,285 @@ export const Tracked = {
             result: "value",
             procedure: (_name, schemas) => ({
                 route: { method: "POST", path: "/{id}/revert" },
-                input: schemas.target.extend({ ...schemas.replay, at: LogPosition }),
+                input: schema.union([
+                    schemas.target.extend({ ...schemas.replay, at: LogPosition }),
+                    schemas.target.extend({ ...schemas.replay, of: REVISION_ID }),
+                ]),
                 output: Reversion,
             }),
             handler: async (context) => {
-                // write back the changed fields the history records, sensitive ones being unlogged
-                const snapshot = context.transaction.database.log.at(
-                    LogPosition.parse(context.input["at"]),
-                );
-                const row = await Tracked.earlier(
-                    context,
-                    present(
-                        context.object.reading,
-                        `the read permission of ${context.object.name}`,
-                    ),
-                    snapshot,
-                );
-                const target: Row = context.target;
-                const earlier = context.object.table[TABLE].encodeRecord(row);
-                const current = context.object.table[TABLE].encodeRecord(target);
-                const guarded = new Set(context.object.concealable(context.object.reading?.name));
-                const sensitive = new Set(context.object.sensitive);
-                const excepted = new Set(context.object.declared.tracked?.except);
-                const changes = Object.fromEntries(
-                    context.object.written.flatMap((name) => {
-                        // skip guarded, sensitive and excepted fields
-                        const isGuarded =
-                            guarded.has(name) ||
-                            context.object.fields[name]?.access?.write !== undefined;
-                        if (isGuarded || sensitive.has(name) || excepted.has(name)) {
-                            return [];
-                        }
-                        const value = earlier[name];
+                const { at, of } = context.input;
 
-                        return value === undefined || Step.same(value, current[name])
-                            ? []
-                            : [[name, value] as const];
-                    }),
-                );
-
-                // return each text the caller reads and writes to the position, as edits that merge
-                const reference = context.reference();
-                const view = context.transaction.view();
-                const inverse: Record<string, TextEdit[]> = {};
-                for (const field of await context.authorization.editable(context.object, target)) {
-                    const version = await Chunk.sequence(snapshot, context.scope, reference, field);
-                    const text = await Chunk.sequence(view, context.scope, reference, field);
-                    const edits = text.restore(version);
-                    if (edits.length > 0) {
-                        inverse[field] = await Chunk.apply(context, context.id, field, edits);
-                    }
-                }
-
-                // return each content's objects to the position
-                const contents: string[] = [];
-                for (const content of context.execution.store.relations.contents(context.object)) {
-                    if (await Tracked.revertContents(context, content, snapshot)) {
-                        contents.push(content.relation);
-                    }
-                }
-
-                // move each state back only as a transition does
-                for (const name of Object.keys(changes).filter((each) =>
-                    context.object.states.includes(each),
-                )) {
-                    await Transitions.require(
-                        context,
-                        name,
-                        schema.string().parse(changes[name]),
-                        false,
-                    );
-                }
-
-                // write the fields, and answer the edits undoing the texts
-                if (Object.keys(changes).length > 0) {
-                    await context.update(changes);
-                }
-
-                return { inverse, contents };
+                return of === undefined
+                    ? await Tracked.revertTo(context, LogPosition.parse(at))
+                    : await Tracked.revertRevision(context, REVISION_ID.parse(of));
             },
-            inverse: (step) => {
-                // restore reverted fields unchanged since, each state only along a transition back
-                const current = step.current;
-                if (
-                    current === undefined ||
-                    step.result === undefined ||
-                    Reversion.parse(step.result).contents.length > 0
-                ) {
-                    return undefined;
-                }
-                const restored = Object.fromEntries(
-                    step.object.written
-                        .filter((name) => !Step.same(step.before?.[name], step.after?.[name]))
-                        .filter((name) => Step.same(current[name], step.after?.[name]))
-                        .map((name) => [name, step.before?.[name] ?? null]),
-                );
-
-                // update them, refusing a state moved back off its transitions
-                const fields = Object.keys(restored);
-                const update =
-                    fields.length === 0
-                        ? undefined
-                        : Step.call(step, "update", { ...Step.target(step), ...restored });
-                if (
-                    fields.length > 0 &&
-                    (update === undefined || !Step.isReversible(step, fields))
-                ) {
-                    return undefined;
-                }
-
-                // apply each text field's recorded inverse edits
-                const texts = Object.entries(Reversion.parse(step.result).inverse).map(
-                    ([field, edits]) =>
-                        Step.call(step, "edit", { ...Step.target(step), field, edits }),
-                );
-                if (texts.includes(undefined)) {
-                    return undefined;
-                }
-                const calls = [update, ...texts].filter((call) => call !== undefined);
-
-                return calls.length === 0 ? undefined : calls;
-            },
+            inverse: (step) => Tracked.inverse(step),
         });
+    },
+
+    /** Revert an object's fields, texts and contents to a position. */
+    async revertTo(
+        context: MethodCall<{ readonly table: Table }, unknown>,
+        at: LogPosition,
+    ): Promise<Reversion> {
+        // read the object then and now
+        const { object } = context;
+        const snapshot = context.transaction.database.log.at(at);
+        const reading = present(object.reading, `the read permission of ${object.name}`);
+        const row = await Tracked.earlier(context, reading, snapshot);
+        const target: Row = context.target;
+        const earlier = object.table[TABLE].encodeRecord(row);
+        const current = object.table[TABLE].encodeRecord(target);
+
+        // take the changed fields history has, and leave those the caller may not write
+        const changed = Tracked.revertible(object).filter(
+            (name) => earlier[name] !== undefined && !Step.same(earlier[name], current[name]),
+        );
+        const writable = await context.authorization.writable(object, target, changed);
+        const changes = Object.fromEntries(
+            writable.map((name) => [name, earlier[name] ?? null] as const),
+        );
+
+        // write the fields, texts and contents back
+        return await Tracked.write(context, snapshot, {
+            changes,
+            texts: object.text,
+            contents: context.execution.store.relations
+                .contents(object)
+                .map(({ relation }) => relation),
+            left: changed.filter((name) => !writable.includes(name)),
+        });
+    },
+
+    /** Revert one revision: write what stood before it where nothing changed it since. */
+    async revertRevision(
+        context: MethodCall<{ readonly table: Table }, unknown>,
+        id: Identifier<"revision">,
+    ): Promise<Reversion> {
+        // read the revision, one of this object's changes
+        const { object } = context;
+        const { store } = context.execution;
+        const { object: revision } = store.relations.related(object, "revisions");
+        const revisions = context.transaction.read(revision.table);
+        const parent = object.parentOf(object, context.id);
+        const row = await revisions.findFirst({ where: { id, parent } });
+        if (row === undefined) {
+            throw ObjectError.of("OBJECT_NOT_FOUND", `revision '${id}' not found`);
+        }
+        const stored = RevisionSession.parse(revision.table[TABLE].encodeRecord(row));
+        const session = { ...stored, ...object.upgradeRevision(stored) };
+
+        // refuse one without a method that takes it back
+        const refusal = ObjectError.of(
+            "REQUEST_CONFLICT",
+            `cannot revert revision '${id}': it left nothing to take back`,
+        );
+        const inverse = object.inverse(session);
+        if (inverse === undefined) {
+            throw refusal;
+        }
+        // take back a creation or a phase by the method for it, as the caller
+        else if (object.method(inverse).kind !== "revert") {
+            await context.mutate(context.caller, [
+                object.call(inverse, object.target({ scope: context.scope, id: context.id })),
+            ]);
+
+            return { inverse: {}, contents: [], left: [] };
+        }
+
+        // find the texts and contents another revision changed since its start
+        const others = await revisions.findMany({
+            where: { parent, endedAt: { gte: session.startedAt }, id: { ne: id } },
+        });
+        const later = new Set(
+            others.flatMap((other) => {
+                const { texts, contents } = RevisionSession.parse(
+                    revision.table[TABLE].encodeRecord(other),
+                );
+
+                return [...texts, ...contents];
+            }),
+        );
+
+        // take the fields and texts the caller sees
+        const { authorization, target } = context;
+        const names = [...Object.keys(session.fields), ...session.texts];
+        const visible = new Set(await authorization.visible(object, target, names));
+        const fields = Object.entries(session.fields).filter(([name]) => visible.has(name));
+        const shown = session.texts.filter((name) => visible.has(name));
+
+        // take what stands as the revision left it, of the texts those the caller edits
+        const { changes, left } = await Tracked.readBefore(context, Object.fromEntries(fields));
+        const editable = await authorization.editable(object, target);
+        const texts = shown.filter((name) => !later.has(name) && editable.includes(name));
+        const contents = session.contents.filter((name) => !later.has(name));
+        if (Object.keys(changes).length === 0 && texts.length + contents.length === 0) {
+            throw refusal;
+        }
+
+        // write it back
+        return await Tracked.write(context, context.transaction.database.log.at(session.from), {
+            changes,
+            texts,
+            contents,
+            left: [
+                ...left,
+                ...shown.filter((name) => !texts.includes(name)),
+                ...session.contents.filter((name) => !contents.includes(name)),
+            ],
+        });
+    },
+
+    /** List the fields a revert writes: those history has and any reader sees. */
+    revertible(object: ObjectType): readonly string[] {
+        const skipped = new Set([
+            ...object.concealable(object.reading?.name),
+            ...object.sensitive,
+            ...(object.declared.tracked?.except ?? []),
+        ]);
+
+        return object.written.filter((name) => !skipped.has(name));
+    },
+
+    /** Read the values before a revision of the fields unchanged since, and the other fields. */
+    async readBefore(
+        context: MethodCall<{ readonly table: Table }, unknown>,
+        fields: Readonly<Record<string, FieldRevision>>,
+    ): Promise<{ readonly changes: JsonObject; readonly left: readonly string[] }> {
+        // compare each written field with its value now
+        const { object } = context;
+        const target: Row = context.target;
+        const writable = await context.authorization.writable(
+            object,
+            target,
+            Tracked.revertible(object),
+        );
+        const current = object.table[TABLE].encodeRecord(target);
+        const written = Object.entries(fields).filter(([name]) => object.updated.includes(name));
+        const changes: Record<string, JsonValue> = {};
+        const left: string[] = [];
+        for (const [name, value] of written) {
+            // leave a field the caller may not write
+            const now = current[name] ?? null;
+            if (!writable.includes(name)) {
+                left.push(name);
+            }
+            // take back each key of an object's value on its own
+            else if (object.fields[name]?.patch !== undefined) {
+                const merged = revertKeys(value, now);
+                left.push(...merged.left.map((key) => `${name}.${key}`));
+                if (!Step.same(merged.value, now)) {
+                    changes[name] = merged.value;
+                }
+            }
+            // take back a whole value unchanged since
+            else if (Step.same(value.after, now)) {
+                changes[name] = value.before;
+            } else {
+                left.push(name);
+            }
+        }
+
+        return { changes, left };
+    },
+
+    /** Write fields, and return texts and contents to a position, as the caller may. */
+    async write(
+        context: MethodCall<{ readonly table: Table }, unknown>,
+        snapshot: Snapshot,
+        reversion: {
+            /** The encoded value of each field to write. */
+            readonly changes: JsonObject;
+            /** The text fields to return. */
+            readonly texts: readonly string[];
+            /** The content relations to return. */
+            readonly contents: readonly string[];
+            /** The fields and content relations to leave. */
+            readonly left: readonly string[];
+        },
+    ): Promise<Reversion> {
+        // refuse an object whose phase refuses changes
+        const target: Row = context.target;
+        const { lifecycle } = context.object;
+        if (lifecycle.isLocked(target, context.now)) {
+            throw context.object.refusal(context.id, lifecycle.phase(target, context.now));
+        }
+
+        // return each text the caller reads and writes to the position, as edits that merge
+        const { changes, texts } = reversion;
+        const reference = context.reference();
+        const view = context.transaction.view();
+        const inverse: Record<string, TextEdit[]> = {};
+        const editable = await context.authorization.editable(context.object, target);
+        for (const field of editable.filter((name) => texts.includes(name))) {
+            const version = await Chunk.sequence(snapshot, context.scope, reference, field);
+            const text = await Chunk.sequence(view, context.scope, reference, field);
+            const edits = text.restore(version);
+            if (edits.length > 0) {
+                inverse[field] = await Chunk.apply(context, context.id, field, edits);
+            }
+        }
+
+        // return each content's objects to the position
+        const contents: string[] = [];
+        for (const content of context.execution.store.relations.contents(context.object)) {
+            const isReturned = reversion.contents.includes(content.relation);
+            if (isReturned && (await Tracked.revertContents(context, content, snapshot))) {
+                contents.push(content.relation);
+            }
+        }
+
+        // move each state back only as a transition does
+        for (const name of Object.keys(changes).filter((each) =>
+            context.object.states.includes(each),
+        )) {
+            await Transitions.require(context, name, schema.string().parse(changes[name]), false);
+        }
+
+        // write the fields, and answer the edits undoing the texts
+        if (Object.keys(changes).length > 0) {
+            await context.update(changes);
+        }
+
+        return { inverse, contents, left: [...reversion.left] };
+    },
+
+    /** Undo a reversion: its fields unchanged since, and its texts. */
+    inverse(step: Step): readonly Call[] | undefined {
+        // restore reverted fields unchanged since, each state only along a transition back
+        const current = step.current;
+        const reversion = step.result === undefined ? undefined : Reversion.parse(step.result);
+        if (current === undefined || reversion === undefined || reversion.contents.length > 0) {
+            return undefined;
+        }
+        const restored = Object.fromEntries(
+            step.object.written
+                .filter((name) => !Step.same(step.before?.[name], step.after?.[name]))
+                .filter((name) => Step.same(current[name], step.after?.[name]))
+                .map((name) => [name, step.before?.[name] ?? null]),
+        );
+
+        // update them, refusing a state moved back off its transitions
+        const fields = Object.keys(restored);
+        const update =
+            fields.length === 0
+                ? undefined
+                : Step.call(step, "update", { ...Step.target(step), ...restored });
+        if (fields.length > 0 && (update === undefined || !Step.isReversible(step, fields))) {
+            return undefined;
+        }
+
+        // apply each text field's recorded inverse edits
+        const texts = Object.entries(reversion.inverse).map(([field, edits]) =>
+            Step.call(step, "edit", { ...Step.target(step), field, edits }),
+        );
+        if (texts.includes(undefined)) {
+            return undefined;
+        }
+        const calls = [update, ...texts].filter((call) => call !== undefined);
+
+        return calls.length === 0 ? undefined : calls;
     },
 
     /** Return a content relation's objects to a position, reporting whether any changed. */
@@ -340,3 +538,32 @@ export const Tracked = {
         return context.authorization.readIn(context, context.id, snapshot, permission);
     },
 };
+
+/** Revert the keys of an object's value that stand as a revision left them. */
+function revertKeys(
+    { before, after }: FieldRevision,
+    current: JsonValue,
+): { readonly value: JsonObject; readonly left: readonly string[] } {
+    // find the keys the revision changed
+    const [earlier, later, now] = [before, after, current].map((value) =>
+        JsonValue.object(value ?? {}),
+    );
+    const keys = [...new Set([...Object.keys(earlier ?? {}), ...Object.keys(later ?? {})])];
+    const changed = keys.filter((key) => !Step.same(earlier?.[key], later?.[key]));
+
+    // write each key back, removing one the revision added
+    const isLeft = (key: string) => !Step.same(later?.[key], now?.[key]);
+    const returned = changed.filter((key) => !isLeft(key));
+    const value = {
+        ...Object.fromEntries(Object.entries(now ?? {}).filter(([key]) => !returned.includes(key))),
+        ...Object.fromEntries(
+            returned.flatMap((key) => {
+                const own = earlier?.[key];
+
+                return own === undefined || own === null ? [] : [[key, own] as const];
+            }),
+        ),
+    };
+
+    return { value, left: changed.filter(isLeft) };
+}

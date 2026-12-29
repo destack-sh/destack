@@ -2,7 +2,7 @@ import { PRESENT, principal, relation, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { argument, plural, t } from "@destack/locale";
-import { Identifier } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test, vi } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
@@ -158,6 +158,12 @@ async function callReports(
     const other = await alice.report.create({ scope, title: "Other", ...secret });
     await alice.reply.create({ scope, report: report.reference(scope, first.id) });
 
+    // find the revision that wrote both texts
+    const [texts] = await alice.revision.findMany({
+        scope,
+        where: { parent: report.parentOf(report, first.id), kind: "update" },
+    });
+
     // call each method as a person
     const written = { ...target, field: "findings" } as const;
     const insert = new TextSequence().change(
@@ -172,6 +178,11 @@ async function callReports(
         get: () => client.report.get(target),
         list: () => client.report.findMany({ scope }),
         included: () => client.reply.findMany({ scope, with: { report: true } }),
+        revertRevision: () =>
+            client.report.revert({
+                ...target,
+                of: schema.identifier("revision").parse(texts?.id),
+            }),
         update: () => client.report.update({ ...target, title: "First" }),
         copy: () => client.report.copy({ ...target, title: "Copy" }),
         contains: () => client.report.contains({ ...written, elements: [{ run: "a", offset: 0 }] }),
@@ -195,14 +206,14 @@ async function callReports(
         answers[name] = await outcomeOf(call());
     }
 
-    return { target, answers };
+    return { target, answers, texts: texts?.id };
 }
 
 test("answer every method without the fields hidden from the caller", async () => {
     // call each method as bob, then read the report as alice
     const served = await serveReports();
     await using _objects = served.objects;
-    const { target, answers } = await callReports(served, "bob");
+    const { target, answers, texts } = await callReports(served, "bob");
     const { findings, verdict } = await served.alice.report.get(target);
 
     // expect the secret and the verdict as alice left them
@@ -214,6 +225,7 @@ test("answer every method without the fields hidden from the caller", async () =
             get: "left out",
             list: "left out",
             included: "left out",
+            revertRevision: `cannot revert revision '${texts}': it left nothing to take back`,
             update: "left out",
             copy: "left out",
             contains: denied,
@@ -253,6 +265,7 @@ test("answer every method with the fields its caller reads", async () => {
         get: "shown",
         list: "shown",
         included: "shown",
+        revertRevision: "left out",
         update: "shown",
         copy: "shown",
         contains: "left out",
@@ -738,5 +751,33 @@ test("list a thread without its byline and subtitle to a caller seeing titles al
     expect({ reader: await listed(reader), viewer: await listed(viewer) }).toEqual({
         reader: [{ title: "Lease", sender: "Mira", preview: "Sign here" }],
         viewer: [{ title: "Lease", sender: null, preview: null }],
+    });
+});
+
+test("revert a revision without telling the fields hidden from the caller", async () => {
+    // write a title, a hidden budget and findings, and a verdict only the author writes
+    const served = await serveReports();
+    await using _objects = served.objects;
+    const { scope, alice, bob } = served;
+    const { id } = await alice.report.create({ scope, title: "First" });
+    const target = { scope, id };
+    await alice.report.update({ ...target, title: "Second", budget: "zinc" });
+    const [findings, verdict] = [[{ text: "zinc" }], [{ text: "Pass" }]];
+    await alice.report.replace({ ...target, field: "findings", text: findings, run: "a" });
+    await alice.report.replace({ ...target, field: "verdict", text: verdict, run: "b" });
+    const [changed] = await alice.revision.findMany({
+        scope,
+        where: { parent: report.parentOf(report, id), kind: "update" },
+    });
+
+    // revert it as an editor who reads neither the budget nor the findings
+    const of = present(changed, "the revision").id;
+    const reversion = await bob.report.revert({ ...target, of });
+    const { title, budget, ...after } = await alice.report.get(target);
+    expect({ reversion, title, budget, texts: [after.findings, after.verdict] }).toEqual({
+        reversion: { inverse: {}, contents: [], left: ["verdict"] },
+        title: "First",
+        budget: "zinc",
+        texts: [findings, verdict],
     });
 });

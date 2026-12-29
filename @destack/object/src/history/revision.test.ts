@@ -77,6 +77,32 @@ const page = defineObject(
     }),
 );
 
+/** Proposals that editors write, their budget only for those who manage them. */
+const proposal = defineObject(
+    {
+        name: "proposal",
+        plural: "proposals",
+        title: t`${plural(argument("count"), { one: "proposal", other: "proposals" })}`,
+        scope: space,
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            budget: field
+                .integer()
+                .guardWrite("manage")
+                .labeled(t.context("label")`budget`),
+        },
+        traits: [
+            presentable({ title: "title" }),
+            shareable({ isPublic: true }),
+            tracked({ by: "write" }),
+        ],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+    }),
+);
+
 /** Documents with a text body and history, as Pages' pages. */
 const document = defineObject(
     {
@@ -580,6 +606,15 @@ test("record trash, restore, archive and unarchive as revisions", async () => {
         [`archived ${isolate("ticket")}`],
         [`unarchived ${isolate("ticket")}`],
     ]);
+
+    // take each back by the opposite verb
+    expect(sessions.map((each) => ticket.inverse(each))).toEqual([
+        "delete",
+        "restore",
+        "delete",
+        "unarchive",
+        "archive",
+    ]);
 });
 
 test("drop a session whose changes undo each other", async () => {
@@ -597,6 +632,22 @@ test("drop a session whose changes undo each other", async () => {
     // keep only its creation
     const listed = await call(revision, "list", {});
     expect(listed.items.map((each) => each.kind)).toEqual(["create"]);
+});
+
+test("record an edit and a move to the trash apart", async () => {
+    // retitle a ticket, then trash it in the same minute
+    const { call } = await servePages();
+    const created = await call(ticket, "create", { title: "Plan" });
+    await call(ticket, "update", { id: created.id, title: "Trip" });
+    await call(ticket, "delete", { id: created.id });
+
+    // list the fields of each revision
+    const { items } = await call(revision, "list", { orderBy: { endedAt: "asc", id: "asc" } });
+    expect(items.map((each) => [each.kind, Object.keys(each.fields)])).toEqual([
+        ["create", ["owner", "title"]],
+        ["update", ["title"]],
+        ["update", ["deletedAt"]],
+    ]);
 });
 
 test("skip excepted fields", async () => {
@@ -1040,6 +1091,7 @@ async function servePages() {
         revision,
         checkpointHandler.object,
         page,
+        proposal,
         document,
         board,
         card,
@@ -1092,6 +1144,7 @@ async function servePages() {
     return {
         environment: world,
         storage,
+        store,
         call: <Object extends ObjectType, Name extends CallableName<Object>>(
             object: Object,
             name: Name,
@@ -1304,6 +1357,253 @@ test("read, revert and undo a document's title and body", async () => {
     expect(undone.body).toEqual(edited.body);
 });
 
+test("revert one revision of a page", async () => {
+    // change both fields as alice, then the title again as bob
+    const { call, as, at } = await servePages();
+    const created = await call(page, "create", { title: "Plan", body: "draft" });
+    await call(relationship, "create", {
+        object: page.reference(spaceId, created.id),
+        role: Role.EDITOR,
+        subject: principal.user.reference("universe", users.bob),
+    });
+    await at(30 * MINUTE);
+    await call(page, "update", { id: created.id, title: "Roadmap", body: "outline" });
+    as(users.bob);
+    await at(60 * MINUTE);
+    await call(page, "update", { id: created.id, title: "Launch" });
+    const newest = async () => {
+        const { items } = await call(revision, "list", {});
+
+        return items.toSorted((left, right) => right.startedAt - left.startedAt);
+    };
+    const [, edited] = await newest();
+    const { id } = present(edited, "alice's edit");
+
+    // undo alice's edit as bob, leaving the title he changed since
+    await at(90 * MINUTE);
+    const undone = await call(page, "revert", { id: created.id, of: id });
+    const { title, body } = await call(page, "get", { id: created.id });
+    expect({ undone, title, body }).toEqual({
+        undone: { inverse: {}, contents: [], left: ["title"] },
+        title: "Launch",
+        body: "draft",
+    });
+
+    // record the undo as bob's change, and undo it as any other
+    const [latest] = await newest();
+    const { id: undo, caller, kind, fields } = present(latest, "the undo's revision");
+    await at(120 * MINUTE);
+    await call(page, "revert", { id: created.id, of: undo });
+    const again = await call(page, "get", { id: created.id });
+    expect({ caller, kind, fields, body: again.body }).toEqual({
+        caller: principal.user.reference("universe", users.bob),
+        kind: "update",
+        fields: { body: { before: "outline", after: "draft" } },
+        body: "outline",
+    });
+
+    // refuse a creation, and a revision of another page
+    const creation = present((await newest()).at(-1), "the creation");
+    const other = await call(page, "create", { title: "Trip", body: "" });
+    expect([
+        await refusal(call(page, "revert", { id: created.id, of: creation.id })),
+        await refusal(call(page, "revert", { id: other.id, of: id })),
+    ]).toEqual([
+        [
+            "CONFLICT",
+            "REQUEST_CONFLICT",
+            `cannot revert revision '${creation.id}': it left nothing to take back`,
+        ],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `revision '${id}' not found`],
+    ]);
+});
+
+test("revert a change and its revert at once", async () => {
+    // change the title long after the creation
+    const { call, at } = await servePages();
+    const created = await call(page, "create", { title: "Plan", body: "draft" });
+    await at(30 * MINUTE);
+    await call(page, "update", { id: created.id, title: "Roadmap" });
+
+    // undo it and its undo within the session, each a revision of its own
+    const undo = async () => {
+        const { items } = await call(revision, "list", {});
+        const [latest] = items.toSorted((left, right) => right.startedAt - left.startedAt);
+        const { id } = present(latest, "the latest revision");
+        await call(page, "revert", { id: created.id, of: id });
+    };
+    await at(31 * MINUTE);
+    await undo();
+    await at(32 * MINUTE);
+    await undo();
+    const { items } = await call(revision, "list", {});
+    const titles = items
+        .toSorted((left, right) => left.startedAt - right.startedAt)
+        .map(({ fields }) => fields["title"]);
+    expect(titles).toEqual([
+        { before: null, after: "Plan" },
+        { before: "Plan", after: "Roadmap" },
+        { before: "Roadmap", after: "Plan" },
+        { before: "Plan", after: "Roadmap" },
+    ]);
+});
+
+test("revert a creation and a move to trash", async () => {
+    // create a ticket, then take back its newest revision, twice
+    const { call, at, environment, store } = await servePages();
+    const { id } = await call(ticket, "create", { title: "Plan" });
+    const isTrashed = async () => (await call(ticket, "get", { id })).deletedAt !== null;
+    const takeBack = async (requestId: string) => {
+        const { items } = await call(revision, "list", {});
+        const [latest] = items.toSorted((left, right) => right.startedAt - left.startedAt);
+        const { id: of } = present(latest, "the latest revision");
+
+        return await call(ticket, "revert", { requestId, id, of });
+    };
+    await at(30 * MINUTE);
+    const trashed = [await takeBack(RequestId.create(environment)), await isTrashed()];
+
+    // refuse writing back a field meanwhile
+    const { items } = await call(revision, "list", {});
+    const { from } = present(
+        items.find(({ kind }) => kind === "update"),
+        "the move to trash",
+    );
+    const refused = await refusal(call(ticket, "revert", { id, at: from }));
+    await at(60 * MINUTE);
+    const requestId = RequestId.create(environment);
+    const restored = [await takeBack(requestId), await isTrashed()];
+
+    // undo the second by its request
+    await store.mutate(userContext(users.alice, spaceId, { environment }).access(), {
+        id: RequestId.create(environment),
+        calls: [ticket.record("undo", { id, request: requestId }, spaceId)],
+    });
+    const none = { inverse: {}, contents: [], left: [] };
+    expect({ trashed, refused, restored, undone: await isTrashed() }).toEqual({
+        trashed: [none, true],
+        refused: [
+            "PRECONDITION_FAILED",
+            "TRASH_BLOCKED",
+            `cannot change ticket '${id}': in the trash, so call 'restore' first`,
+        ],
+        restored: [none, false],
+        undone: true,
+    });
+});
+
+test("revert only the fields the caller may write", async () => {
+    // share a proposal, then change its title and its guarded budget
+    const { call, as, at } = await servePages();
+    const { id } = await call(proposal, "create", { title: "Plan", budget: 0 });
+    await call(relationship, "create", {
+        object: proposal.reference(spaceId, id),
+        role: Role.EDITOR,
+        subject: principal.user.reference("universe", users.bob),
+    });
+    await at(30 * MINUTE);
+    await call(proposal, "update", { id, title: "Roadmap", budget: 500 });
+    const { items } = await call(revision, "list", {});
+    const changed = present(
+        items.find((item) => item.startedAt === 30 * MINUTE),
+        "the revision of the change",
+    );
+
+    // undo it as an editor, then as the owner
+    const undo = async () => {
+        const { left } = await call(proposal, "revert", { id, of: changed.id });
+        const { title, budget } = await call(proposal, "get", { id });
+
+        return { left, title, budget };
+    };
+    await at(60 * MINUTE);
+    as(users.bob);
+    const byEditor = await undo();
+    as(users.alice);
+    const byOwner = await undo();
+
+    // return to the position before the change as the editor
+    await call(proposal, "update", { id, title: "Launch", budget: 700 });
+    as(users.bob);
+    const { left } = await call(proposal, "revert", { id, at: changed.from });
+    const { title, budget } = await call(proposal, "get", { id });
+    expect({ byEditor, byOwner, returned: { left, title, budget } }).toEqual({
+        byEditor: { left: ["budget"], title: "Plan", budget: 500 },
+        byOwner: { left: ["title"], title: "Plan", budget: 0 },
+        returned: { left: ["budget"], title: "Plan", budget: 700 },
+    });
+});
+
+test("revert a revision's text until another changes it", async () => {
+    // write a body, then change it in two later sessions
+    const { call, at } = await servePages();
+    const created = await call(document, "create", { title: "Plan" });
+    const insert = (text: string, run: string) =>
+        call(document, "edit", {
+            id: created.id,
+            field: "body",
+            edits: [{ insert: text, run, start: 0 }],
+        });
+    await insert("Ship it", "ada");
+    const { body: first } = await call(document, "get", { id: created.id });
+    const undo = async (startedAt: number) => {
+        const { items } = await call(revision, "list", {});
+        const { id } = present(
+            items.find((item) => item.startedAt === startedAt),
+            "the session",
+        );
+        const { left } = await call(document, "revert", { id: created.id, of: id });
+
+        return left;
+    };
+    await at(30 * MINUTE);
+    await insert("Now ", "bea");
+    await call(document, "update", { id: created.id, title: "Roadmap" });
+    const { body: second } = await call(document, "get", { id: created.id });
+    await at(60 * MINUTE);
+    await insert("Then ", "cal");
+
+    // undo the last session whole
+    await at(90 * MINUTE);
+    expect(await undo(60 * MINUTE)).toEqual([]);
+    expect((await call(document, "get", { id: created.id })).body).toEqual(second);
+
+    // undo the title of the one before, leaving its body
+    await at(120 * MINUTE);
+    const left = await undo(30 * MINUTE);
+    const { title, body } = await call(document, "get", { id: created.id });
+    expect({ left, title, body, isFirst: body === first }).toEqual({
+        left: ["body"],
+        title: "Plan",
+        body: second,
+        isFirst: false,
+    });
+});
+
+test("revert a revision of a board's cards", async () => {
+    // add a card, then relabel it and add another in a later session
+    const { call, at } = await servePages();
+    const created = await call(board, "create", { title: "Sprint" });
+    const kept = await call(card, "create", { board: { id: created.id }, label: "One" });
+    await at(30 * MINUTE);
+    await call(card, "update", { id: kept.id, label: "First" });
+    await call(card, "create", { board: { id: created.id }, label: "Two" });
+
+    // undo the later session
+    const { items } = await call(revision, "list", {});
+    const { id } = present(
+        items.find((item) => item.startedAt === 30 * MINUTE),
+        "the later session",
+    );
+    await at(60 * MINUTE);
+    const undone = await call(board, "revert", { id: created.id, of: id });
+    const cards = await call(card, "list", {});
+    expect({ undone, labels: cards.items.map(({ label }) => label) }).toEqual({
+        undone: { inverse: {}, contents: ["cards"], left: [] },
+        labels: ["One"],
+    });
+});
+
 test("attribute each run to its writer", async () => {
     // write the body as alice, then as bob once he edits the document
     const { call, as } = await servePages();
@@ -1387,7 +1687,7 @@ test("undo a revert", () => {
                 object: page,
                 name: "revert",
                 input,
-                result: { inverse: {}, contents: [] },
+                result: { inverse: {}, contents: [], left: [] },
                 before,
                 after,
                 current: { title: "Plan", body: "edited" },

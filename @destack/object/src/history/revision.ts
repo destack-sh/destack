@@ -7,34 +7,38 @@ import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
 import { defineObject, type ObjectScope } from "../object/object.ts";
 import { FieldRevision, REVISION_KINDS, RevisionShare } from "./line.ts";
-import { nested } from "../trait/index.ts";
+import { Layout } from "../presentation/layout.ts";
+import { nested, presentable } from "../trait/index.ts";
 
 /** The fields of a revision: one writer's session of changes to an object. */
 const revisionFields = {
     /** Who the changes are for. */
-    caller: field.subject().caller(),
+    caller: field
+        .subject()
+        .caller()
+        .labeled(t.context("label")`person`),
     /** The principals acting for the caller in order, the last writing the changes. */
-    actors: field.json(schema.array(Subject)),
+    actors: field.json(schema.array(Subject)).hidden(),
     /** What the session did to the object. */
-    kind: field.enum(REVISION_KINDS),
+    kind: field.enum(REVISION_KINDS).hidden(),
     /** When the session's first change committed, in UTC epoch milliseconds. */
-    startedAt: field.time(),
+    startedAt: field.time().hidden(),
     /** When its latest change committed, in UTC epoch milliseconds. */
-    endedAt: field.time(),
+    endedAt: field.time().labeled(t.context("label")`time`),
     /** The log position before the session. */
-    from: field.position(),
+    from: field.position().hidden(),
     /** The edition of the object's fields its values are in, which later conversions upgrade. */
-    edition: field.integer(),
+    edition: field.integer().hidden(),
     /** The first and the latest value of each changed or overridden field. */
-    fields: field.json(schema.record(schema.string(), FieldRevision)),
+    fields: field.json(schema.record(schema.string(), FieldRevision)).hidden(),
     /** The text fields the session edited, whose values stay in their text history. */
-    texts: field.json(schema.array(schema.string())),
+    texts: field.json(schema.array(schema.string())).hidden(),
     /** The content relations whose objects the session changed, such as a canvas's shapes. */
-    contents: field.json(schema.array(schema.string())),
+    contents: field.json(schema.array(schema.string())).hidden(),
     /** The share a grant or revoke records, null for the other kinds. */
-    share: field.json(RevisionShare).optional(),
+    share: field.json(RevisionShare).optional().hidden(),
     /** How many changes the session folds. */
-    changes: field.integer(),
+    changes: field.integer().hidden(),
 };
 
 /** The revisions of an object's relationships. */
@@ -52,12 +56,17 @@ export type RevisionTable = ObjectTable<
 export const revision = defineObject({
     name: "revision",
     plural: "revisions",
-    title: t`${plural(argument("count"), { one: "revision", other: "revisions" })}`,
+    title: t`${plural(argument("count"), { one: "change", other: "changes" })}`,
+    icon: "history",
     fields: revisionFields,
     constraints: {
         session: {
             kind: "index",
             on: ["parent", "caller", "endedAt"],
+        },
+        recent: {
+            kind: "index",
+            on: ["scope", "endedAt"],
         },
     },
     access: {
@@ -71,7 +80,24 @@ export const revision = defineObject({
         private: SHARING,
     },
     on: [{ trait: "tracked" }],
-    traits: [nested({ in: "any", add: "revision" })],
+    traits: [
+        nested({ in: "any", add: "revision" }),
+        presentable({
+            title: "parent",
+            byline: "caller",
+            layouts: [
+                Layout.of({
+                    name: "history",
+                    title: t.context("title")`History`,
+                    icon: "history",
+                    orderBy: { endedAt: "desc" },
+                    groupBy: [{ field: "endedAt", by: "day" }],
+                    display: { kind: "list" },
+                    fields: ["caller", "endedAt"],
+                }),
+            ],
+        }),
+    ],
 });
 
 /** One writer's session of changes to an object. */

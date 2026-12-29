@@ -233,7 +233,7 @@
         "1b0hshv95fa44": {
             "source": "Today",
             "context": "title",
-            "locations": ["src/presentation/choice.ts"],
+            "locations": ["src/presentation/layout.ts"],
             "translation": "Hoje"
         },
         "1bbca6nh6btgr": {
@@ -631,7 +631,7 @@
         "1r52ntqqa8mpy": {
             "source": "Next 7 days",
             "context": "title",
-            "locations": ["src/presentation/choice.ts"],
+            "locations": ["src/presentation/layout.ts"],
             "translation": "Próximos 7 dias"
         },
         "1rc7wgzfn0pao": {
@@ -778,7 +778,7 @@
         "1vim09ost9g0h": {
             "source": "Yesterday",
             "context": "title",
-            "locations": ["src/presentation/choice.ts"],
+            "locations": ["src/presentation/layout.ts"],
             "translation": "Ontem"
         },
         "1vrepi06wola7": {
@@ -841,6 +841,12 @@
             "context": "option",
             "locations": ["src/object/object.ts"],
             "translation": "Em atraso"
+        },
+        "1xtu0pasq4lsa": {
+            "source": "person",
+            "context": "label",
+            "locations": ["src/history/revision.ts"],
+            "translation": "pessoa"
         },
         "1y92x9g8sqaxh": {
             "source": "Favorite",
@@ -956,21 +962,6 @@
             "source": "Changes added to {$objects}",
             "locations": ["src/branch/object.ts"],
             "translation": "Alterações adicionadas: {$objects}"
-        },
-        "25ocl9gnmzcs8": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{revision}}",
-                "* {{revisions}}"
-            ],
-            "locations": ["src/history/revision.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{revisão}}",
-                "* {{revisões}}"
-            ]
         },
         "25qn9l4pa1rnf": {
             "source": "State of {$objects} changed",
@@ -1274,7 +1265,7 @@
         "2k5afna288t33": {
             "source": "Later this month",
             "context": "title",
-            "locations": ["src/presentation/choice.ts"],
+            "locations": ["src/presentation/layout.ts"],
             "translation": "Mais tarde neste mês"
         },
         "2kd4tsqpb4fh6": {
@@ -1317,7 +1308,7 @@
         "2lnavznz0shkm": {
             "source": "time",
             "context": "label",
-            "locations": ["src/trait/timed.ts"],
+            "locations": ["src/history/revision.ts", "src/trait/timed.ts"],
             "translation": "horário"
         },
         "2lvw93q5yfhjd": {
@@ -1718,7 +1709,7 @@
         "34zsu1rcu2v9": {
             "source": "Last 7 days",
             "context": "title",
-            "locations": ["src/presentation/choice.ts"],
+            "locations": ["src/presentation/layout.ts"],
             "translation": "Últimos 7 dias"
         },
         "351oodunj5m4m": {
@@ -1839,10 +1830,31 @@
             "locations": ["src/presentation/layout.ts"],
             "translation": "Árvore"
         },
+        "3ab7otd5z0fsl": {
+            "source": "History",
+            "context": "title",
+            "locations": ["src/history/revision.ts"],
+            "translation": "Histórico"
+        },
         "3b7ocklus0x90": {
             "source": "joined as {$role}",
             "locations": ["src/history/line.ts"],
             "translation": "entrou como {$role}"
+        },
+        "3bh99d9zxz2vi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{change}}",
+                "* {{changes}}"
+            ],
+            "locations": ["src/history/revision.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{alteração}}",
+                "* {{alterações}}"
+            ]
         },
         "3brlbhlx8otro": {
             "source": "No {$type} yet",
@@ -2784,7 +2796,7 @@
         "oki7ey0llu4c": {
             "source": "Tomorrow",
             "context": "title",
-            "locations": ["src/presentation/choice.ts"],
+            "locations": ["src/presentation/layout.ts"],
             "translation": "Amanhã"
         },
         "oy8di63ntwxn": {
@@ -2808,7 +2820,7 @@
         "pst8yhp27kzh": {
             "source": "Earlier this month",
             "context": "title",
-            "locations": ["src/presentation/choice.ts"],
+            "locations": ["src/presentation/layout.ts"],
             "translation": "Mais cedo neste mês"
         },
         "q8ugn4bpyr7": {

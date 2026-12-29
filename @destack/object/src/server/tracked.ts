@@ -53,8 +53,8 @@ export const TrackedHistory = {
         if (before === undefined) {
             return "create";
         }
-        // restore a version through the history's revert
-        else if (context.method.kind === "revert") {
+        // restore a version through the history's revert, one change taken back being an update
+        else if (context.method.kind === "revert" && context.input["of"] === undefined) {
             return "revert";
         }
         // update it otherwise
@@ -129,11 +129,19 @@ export const TrackedHistory = {
         const isSameTransaction =
             latest !== undefined && canonicalize(latest.from) === canonicalize(change.from);
 
-        // continue a recent update by the same actors with another update
+        // tell a change of phase, such as a move to the trash, from an edit
+        const marksOf = (names: readonly string[]) =>
+            object.recordedMarks.filter((mark) => names.includes(mark));
+        const marks = marksOf(values.map(([name]) => name));
+        const latestMarks = marksOf(Object.keys(latest?.fields ?? {}));
+
+        // continue a recent update by the same actors with another of one phase or none
         const session = Duration.milliseconds(options.session ?? SESSION);
         const isSession =
             latest !== undefined &&
             kind === "update" &&
+            context.method.kind !== "revert" &&
+            canonicalize(marks) === canonicalize(latestMarks) &&
             latest.kind === "update" &&
             latest.endedAt > context.now - session &&
             canonicalize(latest.actors) === canonicalize(actors);
