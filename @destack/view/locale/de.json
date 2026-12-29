@@ -95,11 +95,6 @@
             "locations": ["src/declare/action.ts"],
             "translation": "Absenden"
         },
-        "1liday2jsilsq": {
-            "source": "Try again, or reload the page.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Versuche es noch einmal oder lade die Seite neu."
-        },
         "1lnv0erpsqsdv": {
             "source": "Huge",
             "context": "option",
@@ -228,6 +223,11 @@
             "context": "title",
             "locations": ["src/palette/setting.ts"],
             "translation": "Tastenkürzel der Befehlspalette"
+        },
+        "2lhlpe1tdkhst": {
+            "source": "This comes back by itself.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Es kommt von selbst wieder."
         },
         "2py48jfgyqkdy": {
             "source": "Layouts",

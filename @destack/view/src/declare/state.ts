@@ -80,11 +80,14 @@ const STATES = {
     },
     failed: {
         title: t.context("title")`Something went wrong`,
-        description: t`Try again, or reload the page.`,
+        description: null,
     },
 } as const satisfies Readonly<
     Record<ViewState, { readonly title: Message; readonly description: Message | null }>
 >;
+
+/** The description of a failure that recovers by itself. */
+const RECOVERING = t`This comes back by itself.`;
 
 /** The states a failure leaves a page in. */
 export const ViewState = {
@@ -118,6 +121,11 @@ export const ViewState = {
         }
 
         return failure;
+    },
+
+    /** Report whether a failure recovers by itself, as a query of a failing home does. */
+    isRecovering(thrown: unknown): boolean {
+        return ViewError.is(thrown, "HOME_UNAVAILABLE");
     },
 
     /** Read a thrown value, a lost module or refused format of an outdated page as its build. */
@@ -266,5 +274,12 @@ export const ViewState = {
     /** Read how a state reads to the person: its title and its description. */
     describe<State extends ViewState>(state: State): (typeof STATES)[State] {
         return STATES[state];
+    },
+
+    /** Read the description of a state, for a failure that recovers by itself or not. */
+    description(state: ViewState, isRecovering: boolean): Message | null {
+        const isPlain = state === "failed" || state === "unavailable";
+
+        return isRecovering && isPlain ? RECOVERING : STATES[state].description;
     },
 };

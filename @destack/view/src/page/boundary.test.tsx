@@ -1,5 +1,6 @@
 import { expect, test, vi } from "@destack/test";
 import { present } from "@destack/schema";
+import type { ViewErroredProperties } from "../declare/view.ts";
 import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import { ObjectError } from "@destack/object";
@@ -103,7 +104,7 @@ test("load, fail and retry a section beside its page", async () => {
     vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
     const reads = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
     let count = 0;
-    let retry: (() => void) | undefined;
+    const retries: ViewErroredProperties["retry"][] = [];
     const { container } = render(() => {
         const links = createMemo(async () => await present(reads[count++], "the read").promise);
 
@@ -113,7 +114,7 @@ test("load, fail and retry a section beside its page", async () => {
                 <Boundary
                     ungranted="ask"
                     fallback={(properties) => {
-                        retry = properties.retry;
+                        retries.push(properties.retry);
 
                         return <p>{ViewState.of(properties.failure)}</p>;
                     }}
@@ -139,7 +140,7 @@ test("load, fail and retry a section beside its page", async () => {
     await shows("Taskloading");
     reads[0]?.reject(new RangeError("invalid link"));
     await shows("Taskfailed");
-    present(retry, "the retry")();
+    present(retries.at(-1), "the retry")();
     reads[1]?.resolve("linked");
     await shows("Tasklinked");
     expect(count).toBe(2);

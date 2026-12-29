@@ -202,12 +202,12 @@ export class Panel {
     }
 }
 
-/** What a view's error part draws with: how the view failed, and a way to try again. */
+/** The properties of a view's error part. */
 export interface ViewErroredProperties {
     /** How the view failed. */
     readonly failure: Failure;
-    /** Draw the view again. */
-    readonly retry: () => void;
+    /** Draw the view again, null for a failure that recovers by itself. */
+    readonly retry: (() => void) | null;
 }
 
 /** The parameters of a route's path: a schema reads a text parameter, an object type an object. */

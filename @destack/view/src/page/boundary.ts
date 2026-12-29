@@ -32,7 +32,10 @@ export function Boundary(properties: BoundaryProperties): JSX.Element {
             // draw the failure in place
             const failure = Failure.of(ViewState.error(thrown(), isOutdated()));
 
-            return createComponent(properties.fallback, { failure, retry: reset });
+            return createComponent(properties.fallback, {
+                failure,
+                retry: ViewState.isRecovering(thrown()) ? null : reset,
+            });
         },
         get children() {
             return properties.children;

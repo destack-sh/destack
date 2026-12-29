@@ -95,11 +95,6 @@
             "locations": ["src/declare/action.ts"],
             "translation": "Enviar"
         },
-        "1liday2jsilsq": {
-            "source": "Try again, or reload the page.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Inténtalo de nuevo o recarga la página."
-        },
         "1lnv0erpsqsdv": {
             "source": "Huge",
             "context": "option",
@@ -228,6 +223,11 @@
             "context": "title",
             "locations": ["src/palette/setting.ts"],
             "translation": "Atajo de la paleta de comandos"
+        },
+        "2lhlpe1tdkhst": {
+            "source": "This comes back by itself.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Volverá por sí solo."
         },
         "2py48jfgyqkdy": {
             "source": "Layouts",

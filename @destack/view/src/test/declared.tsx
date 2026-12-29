@@ -11,7 +11,7 @@ export function TestLoading(): JSX.Element {
 /** Show a failure's code as a button that retries, as a test page draws it. */
 export function TestErrored(properties: ViewErroredProperties): JSX.Element {
     return (
-        <button type="button" role="alert" onClick={() => properties.retry()}>
+        <button type="button" role="alert" onClick={() => properties.retry?.()}>
             {properties.failure.code}
         </button>
     );

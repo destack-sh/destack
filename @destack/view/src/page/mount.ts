@@ -335,7 +335,10 @@ export function ViewBoundary(properties: {
             };
             const explained = properties.explain?.(thrown(), retry);
             if (explained === undefined) {
-                return createComponent(failed, { failure: Failure.of(thrown()), retry });
+                return createComponent(failed, {
+                    failure: Failure.of(thrown()),
+                    retry: ViewState.isRecovering(thrown()) ? null : retry,
+                });
             }
 
             // draw why it failed, once known

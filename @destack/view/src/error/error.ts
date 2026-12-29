@@ -59,6 +59,7 @@ export const ViewError = defineErrorFamily({
         // unavailable
         CATALOG_UNAVAILABLE: {},
         GEOLOCATION_UNAVAILABLE: {},
+        HOME_UNAVAILABLE: {},
         QUERY_UNAVAILABLE: {},
         RENDER_UNAVAILABLE: {},
         SIGN_IN_UNAVAILABLE: { description: t`This app could not sign you in.` },
