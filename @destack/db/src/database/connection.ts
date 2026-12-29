@@ -11,7 +11,7 @@ import {
 } from "../sql/index.ts";
 import { Cache, type Clock, type Environment } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
-import { canonicalize, Digest, schema, Version } from "@destack/schema";
+import { present, canonicalize, Digest, schema, Version } from "@destack/schema";
 import {
     type Counter,
     type DomainAttributes,
@@ -47,11 +47,12 @@ import {
     deleteStamps,
     writeStamp,
 } from "../migration/state.ts";
-import { applyPlan } from "../migration/apply.ts";
+import { applyPlan, validateColumn } from "../migration/apply.ts";
 import {
     changedTables,
     droppedTables,
     type DatabasePlan,
+    type PlanInput,
     planTables,
     type TablePlan,
 } from "../migration/plan.ts";
@@ -511,6 +512,7 @@ export class DatabaseConnection<
             states = [],
             local = [],
             purged = [],
+            reloaded: _reloaded,
             replicated,
             others,
             log,
@@ -573,6 +575,7 @@ export class DatabaseConnection<
             states = [],
             local = [],
             purged = [],
+            reloaded,
             ...declaring
         } = options;
         const { scope } = this.state;
@@ -661,7 +664,10 @@ export class DatabaseConnection<
         // plan the declared and given tables
         const merged = mergeStates(await describe());
         const plan = await scope.span("destack.database.plan", {}, () =>
-            this.plan({ ...merged, purged }, manager),
+            this.plan(
+                { ...merged, purged, ...(reloaded === undefined ? {} : { reloaded }) },
+                manager,
+            ),
         );
 
         // log a migration before it changes the tables, as a large one takes long
@@ -754,6 +760,8 @@ export class DatabaseConnection<
                 readonly purged?: readonly string[];
                 /** Whether to retain undeclared tables and columns. */
                 readonly isRetaining?: boolean;
+                /** The replicated tables to empty when a change cannot convert their rows. */
+                readonly reloaded?: ReadonlySet<string>;
             },
         manager: string,
     ): Promise<DatabasePlan> {
@@ -832,7 +840,10 @@ export class DatabaseConnection<
 
         // plan, recording each read table's applied time
         const read = isAlone ? stored.filter(isPlanned) : stored;
-        const plan = planTables({
+        const reloaded = new Set(
+            [...(state.reloaded ?? [])].map((name) => relation(name, namespace)),
+        );
+        const input: PlanInput = {
             applied,
             others,
             existing,
@@ -847,13 +858,41 @@ export class DatabaseConnection<
             dialect: this.dialect,
             log: this.state.log,
             triggers: this.state.triggers,
+            reloaded,
             ...(namespace === undefined ? {} : { namespace }),
-        });
+        };
+
+        // plan again without the rows of a reloaded table that its new schemas refuse
+        const drafted = planTables(input);
+        const refused = await this.#findRefused(drafted, reloaded);
+        const plan = refused.size === 0 ? drafted : planTables({ ...input, refused });
 
         return {
             ...plan,
             appliedAt: Object.fromEntries(read.map((entry) => [entry.table, entry.appliedAt])),
         };
+    }
+
+    /** List a plan's reloaded tables with a value that its new schema refuses, by applied name. */
+    async #findRefused(plan: TablePlan, reloaded: ReadonlySet<string>): Promise<Set<string>> {
+        // check the stored values of each unconverted column
+        const refused = new Set<string>();
+        for (const { checked } of plan.steps) {
+            if (checked?.applied === undefined || !reloaded.has(checked.table)) {
+                continue;
+            }
+            const { table, column } = checked.applied;
+            const declared = plan.state
+                .find(({ state }) => state.table.name === checked.table)
+                ?.state.table.columns.find(({ name }) => checked.columns.includes(name));
+            const description = present(declared, `the column checked in ${checked.table}`);
+            const error = await validateColumn(this, table, column, description, this.dialect);
+            if (error !== undefined) {
+                refused.add(table);
+            }
+        }
+
+        return refused;
     }
 
     /** Report whether a manager's tables meet the declaration of a stamp. */
@@ -1055,6 +1094,8 @@ export interface MigrateOptions extends DeclareOptions {
     readonly manager?: string;
     /** The packages whose kept tables the migration drops, by id, as a data deletion asks. */
     readonly purged?: readonly string[];
+    /** The replicated tables, by SQL name, to empty when a change cannot convert their rows. */
+    readonly reloaded?: ReadonlySet<string>;
 }
 
 /** A migration's described states: its stored ones, its local tables' and its tables'. */

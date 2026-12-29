@@ -3055,3 +3055,66 @@ test("refuse a purge that leaves a column a newer engine changed", async () => {
         },
     ]);
 });
+
+/** Define a release of styles whose color has a schema. */
+function styleRelease(version: string, color: schema.Schema<string>) {
+    return defineTable(
+        "style",
+        {
+            id: text("id").primaryKey(),
+            style: json("style", schema.object({ color })).notNull(),
+        },
+        {},
+        { package: { ...import.meta.destack.package, version: Version.parse(version) } },
+    );
+}
+
+test.each([
+    { name: "read replicated rows after a release", color: "r", rows: 1 },
+    { name: "delete replicated rows a release refuses", color: "red", rows: 0 },
+])("$name", async ({ color, rows }) => {
+    // store a style in a table whose rows load again
+    const earlier = styleRelease("2026.10.0", schema.string());
+    const later = styleRelease("2026.11.0", schema.string().max(1));
+    const database = await open([earlier]);
+    const names = new Set([earlier[TABLE].sqlName]);
+    const options = { scope: TEST_SCOPE, replicated: names, reloaded: names };
+    await database.migrate([earlier], options);
+    await database.insert(earlier).values({ id: "1", style: { color } });
+
+    // migrate to colors of one character
+    await database.migrate([later], options);
+    expect(await database.select().from(later)).toHaveLength(rows);
+});
+
+test("delete the rows of a reloaded table alone", async () => {
+    // store a folder in a replicated table
+    const short = defineTable(
+        "folder",
+        { id: text("id").primaryKey(), extra: text("extra").validate(schema.string().max(1)) },
+        {},
+        { package: { ...import.meta.destack.package, version: Version.parse("2026.11.0") } },
+    );
+    const name = folderOne[TABLE].sqlName;
+    const migrate = async (reloaded: ReadonlySet<string>) => {
+        const database = await open([folderOne]);
+        const options = { scope: TEST_SCOPE, replicated: new Set([name]), reloaded };
+        await database.migrate([folderOne], options);
+        await database.insert(folderOne).values({ id: "1", extra: "long" });
+
+        // migrate to folders with a short extra
+        const outcome = await database.migrate([short], options).then(
+            () => "migrated",
+            (error: unknown) => (ResourceError.is(error, "PLAN_BLOCKED") ? "blocked" : error),
+        );
+        const rows = await database.select({ id: folderOne.id }).from(folderOne);
+
+        return { outcome, rows: rows.length };
+    };
+
+    // expect the rows deleted only where a home sends them again
+    expect({ other: await migrate(new Set()), reloaded: await migrate(new Set([name])) }).toEqual({
+        other: { outcome: "blocked", rows: 1 },
+        reloaded: { outcome: "migrated", rows: 0 },
+    });
+});

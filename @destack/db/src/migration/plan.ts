@@ -58,6 +58,8 @@ export interface TableStep extends Step {
     readonly checked?: {
         readonly table: string;
         readonly columns: readonly string[];
+        /** The applied table and column with the values, absent for values the plan converts. */
+        readonly applied?: { readonly table: string; readonly column: string };
     };
     /** The table a SQLite replace step rebuilds, written with the plan's other rebuilds. */
     readonly rebuild?: statement.TableRebuild;
@@ -123,6 +125,10 @@ export interface PlanInput {
     readonly others?: readonly TableState[];
     /** The packages whose kept tables drop although no declaration names the package, by id. */
     readonly purged?: ReadonlySet<string>;
+    /** The tables whose rows load again from their homes, emptied when they block a change. */
+    readonly reloaded?: ReadonlySet<string>;
+    /** The reloaded tables with a stored value that its new schema refuses, by applied name. */
+    readonly refused?: ReadonlySet<string>;
 }
 
 /** What a plan knows of a table's stored values. */
@@ -186,7 +192,7 @@ export function planTables(input: PlanInput): TablePlan {
 
     // plan each agreeing table, and rebuild the tables not declared here that reference a rebuilt one
     const planned = planDeclared({ ...input, declared }, remaining, problems, following);
-    const { created } = planned;
+    const { created, emptied } = planned;
     const followed = others.filter((state) => following.has(state.table.name));
     const rebuilt = [
         ...planned.steps.filter((each) => each.rebuild !== undefined),
@@ -318,6 +324,8 @@ export function planTables(input: PlanInput): TablePlan {
         steps: ordered,
         ...triggers,
         before: [
+            // delete the rows while the triggers still maintain their indexes
+            ...emptied.map((name) => `DELETE FROM ${quote(name)}`),
             ...triggers.before,
             ...removed.flatMap((state) => TRIGGERS.flatMap((set) => set.remove(state, dialect))),
         ],
@@ -393,9 +401,14 @@ function planDeclared(
     remaining: Map<string, TableState>,
     problems: Problem[],
     following: ReadonlySet<string>,
-): { readonly steps: TableStep[]; readonly created: TableDescription[] } {
-    // collect the steps and the created tables
+): {
+    readonly steps: TableStep[];
+    readonly created: TableDescription[];
+    readonly emptied: string[];
+} {
+    // collect the steps, the created tables and those whose rows load again
     const steps: TableStep[] = [];
+    const emptied: string[] = [];
     const created: TableDescription[] = [];
     const conflicting = new Set((input.conflicts ?? []).map((conflict) => conflict.table));
     for (const state of input.declared) {
@@ -436,14 +449,41 @@ function planDeclared(
         }
         // change an applied table whose declared state differs, or which follows a rebuilt table
         else if (input.changed.has(previous.table.name) || following.has(name)) {
-            const isEmpty = input.empty.has(name);
-            steps.push(
-                ...planChange(state, previous, isEmpty, problems, following.has(name), input),
-            );
+            const plan = (isEmpty: boolean, found: Problem[]) =>
+                planChange(state, previous, isEmpty, found, following.has(name), input);
+            const found: Problem[] = [];
+            const changes = plan(input.empty.has(name), found);
+
+            // empty a table whose rows load again when they block the change
+            const applied = previous.table.name;
+            const isBlocked =
+                found.length > 0 ||
+                input.refused?.has(applied) === true ||
+                changes.some((change) => isUncheckable(change, state));
+            if (isBlocked && input.reloaded?.has(name) === true) {
+                emptied.push(applied);
+                const target = Address.join("table", name, "rows");
+                steps.push(step("delete", target, "safe", "load the rows again", []));
+                steps.push(...plan(true, problems));
+            }
+            // change any other table with its rows
+            else {
+                steps.push(...changes);
+                problems.push(...found);
+            }
         }
     }
 
-    return { steps, created };
+    return { steps, created, emptied };
+}
+
+/** Report whether a step converts rows into a JSON column, whose values only its apply checks. */
+function isUncheckable({ checked }: TableStep, { table }: TableState): boolean {
+    return (
+        checked !== undefined &&
+        checked.applied === undefined &&
+        table.columns.some(({ name, kind }) => kind === "json" && checked.columns.includes(name))
+    );
 }
 
 /** Plan the creation of a missing table. */
@@ -1486,7 +1526,11 @@ function changeValues(
                 const target = Address.join("table", name, "column", column.name);
                 steps.push({
                     ...step("convert", target, "fallible", "check the stored values", [], "rows"),
-                    checked: { table: name, columns: [column.name] },
+                    checked: {
+                        table: name,
+                        columns: [column.name],
+                        applied: { table: previous.table.name, column: old.name },
+                    },
                 });
             } else {
                 problems.push(...error.data.problems);
