@@ -231,15 +231,28 @@ export class ObjectChannelServer {
                 const replica = await this.#replicas(send.scope);
                 await replica.$declare(send.types);
                 const known = new Set(send.known);
-                const related = replica.$store.related(send.types);
-                const value: DeclareAnswer = {
-                    types: related.map((type) => sync.ObjectTypeReference.of(type.typeReference)),
-                    descriptions: related
-                        .filter(
+                const value = await this.#scope.span(
+                    "destack.object.describe",
+                    { "destack.scope.id": send.scope },
+                    (span): DeclareAnswer => {
+                        // describe each type the party lacks, which encodes its methods' schemas
+                        const related = replica.$store.related(send.types);
+                        const lacking = related.filter(
                             (type) => !known.has(sync.ObjectTypeReference.key(type.typeReference)),
-                        )
-                        .map((type) => ObjectDescription.of(type)),
-                };
+                        );
+                        span.setAttributes({
+                            "destack.object.related": related.length,
+                            "destack.object.described": lacking.length,
+                        });
+
+                        return {
+                            types: related.map((type) =>
+                                sync.ObjectTypeReference.of(type.typeReference),
+                            ),
+                            descriptions: lacking.map((type) => ObjectDescription.of(type)),
+                        };
+                    },
+                );
                 channel.notify({ kind: "answer", to, id, value });
             }
             // stream a read's values from the scope's node until abandoned, a measure or check whole
