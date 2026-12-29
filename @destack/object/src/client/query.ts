@@ -262,9 +262,13 @@ export interface SubscriptionObserver<Value> {
 
 /** A query a client follows on its replica until closed, predictions included. */
 export interface Subscription<Value> {
-    /** Settles once the replica has the query, or once the query closes. */
+    /** Settles once the query's value is complete, or once the query closes. */
     readonly ready: Promise<void>;
-    /** Read the query's value: its items with their includes, or its groups when aggregating. */
+    /**
+     * Read the value the replica has now, which may be incomplete.
+     *
+     * Wait for `ready` first where the value must be complete.
+     */
     readonly read: () => Promise<Value>;
     /** Read the value the client has now, with its position, absent before its first value. */
     readonly latest: () => QuerySnapshot<Value> | undefined;

@@ -1,5 +1,6 @@
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
+import { Subscription } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
 import { type Accessor, mapArray, untrack } from "solid-js";
 import { ViewState } from "../declare/state.ts";
@@ -78,7 +79,7 @@ async function read(mount: ViewMount, object: LookupObject): Promise<void> {
     const { unread } = type.presentation;
     if (unread !== undefined) {
         const { permission } = type.method(unread.read);
-        const isPermitted = await replica.$check(type, id, permission).read();
+        const isPermitted = await Subscription.read(replica.$check(type, id, permission));
         if (isPermitted) {
             await replica.$call(type, unread.read, { id });
         }

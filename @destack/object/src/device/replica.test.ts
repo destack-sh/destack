@@ -732,6 +732,46 @@ test("show a party the rows its device has before their home answers", async () 
     ]);
 });
 
+test("open an unknown list and text through a tab while its home is offline", async () => {
+    // serve a device whose home never answers
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const objects = { memoir };
+    const caller = principal.user.reference("universe", Identifier.create("user", environment));
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", Identifier.create("device", environment)),
+        remote: () => ObjectRemote.unanswered(),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        actor: undefined,
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.$close());
+
+    // list the memoirs, and open the text of one the device lacks
+    const listed = tab.memoir.findMany().subscribe();
+    onTestFinished(() => listed.close());
+    const read = await listed.read();
+    const text = tab.$text(memoir, Identifier.create("memoir", environment), "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+
+    // expect no memoirs yet, which the home may still add to, and an empty text
+    expect({
+        read,
+        isComplete: listed.latest()?.isComplete,
+        text: text.read().read().text(),
+    }).toEqual({ read: [], isComplete: false, text: "" });
+});
+
 test("cancel a closed follow's call", async () => {
     // follow the space's notebooks through a party, then close the follow
     const { simulation, query } = await openParty();
@@ -4173,7 +4213,9 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
         await second.$declare(Object.values(types).map((each) => each.typeReference));
         const reloaded = second.$type(present(types["notebook"], "the notebook").typeReference);
         await second.$call(reloaded, "create", { name: "Travel" });
-        const names = await second.$collection(reloaded).findMany().subscribe().read();
+        const listed = second.$collection(reloaded).findMany().subscribe();
+        await listed.ready;
+        const names = await listed.read();
         expect({ declared, redeclared, names: names.map((row) => row["name"]) }).toEqual({
             declared: ["draft", "edit", "note", "notebook", "space"],
             redeclared: ["draft", "edit", "note", "notebook", "space"],
@@ -4285,6 +4327,21 @@ function openElection(
 
     return election;
 }
+
+/** Memoirs with a long text. */
+const memoir = defineObject(
+    {
+        name: "memoir",
+        plural: "memoirs",
+        title: t`${plural(argument("count"), { one: "memoir", other: "memoirs" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller(), body: field.text() },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+    },
+    (method) => ({ create: method.create({ permission: "read" }), update: method.update() }),
+);
 
 /** Labels with names unique in their space, created and trashed many at a time by their owner. */
 const label = defineObject(
