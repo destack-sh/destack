@@ -3,9 +3,10 @@ import { principal } from "@destack/access";
 import { Table, TABLE } from "@destack/db";
 import { GitStorage } from "@destack/git/host";
 import { tag } from "@destack/object";
-import { SnapshotManifest } from "@destack/db/database";
+import { SnapshotManifest, SnapshotPage } from "@destack/db/database";
+import type { Environment } from "@destack/environment";
 import type { ContentStore } from "@destack/resource";
-import { type Digest, Identifier } from "@destack/schema";
+import { type Digest, Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
@@ -14,17 +15,20 @@ import { ids, TestSpace } from "../test/index.ts";
 import { Archive } from "./archive.ts";
 import { SpaceManifest } from "./manifest.ts";
 
+/** A space of the same account beside the fixture's. */
+const OTHER_SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000f2");
+
 /** Open a space with an empty bucket and an empty Git storage. */
-async function openSpace() {
+async function openSpace(space: Identifier<"space"> = ids.space) {
     // declare both resources, which the space provisions
-    const fixture = await TestSpace.open(FORGE_HOME_OPTIONS);
+    const fixture = await TestSpace.open({ ...FORGE_HOME_OPTIONS, id: space });
     const { environment } = fixture;
     const now = environment.clock.now();
     const declared = (name: string) => ({
-        scope: ids.space,
+        scope: space,
         createdAt: now,
         updatedAt: now,
-        owner: principal.space.reference(Scope.universe.id, ids.space),
+        owner: principal.space.reference(Scope.universe.id, space),
         name,
         definitionPackageId: ids.package,
         definitionVersion: "2026.9.0",
@@ -67,6 +71,33 @@ async function pagesOf(store: Pick<ContentStore, "read">, digest: Digest) {
         ),
         resources: resources.map(({ name, snapshot }) => [name, snapshot]),
     };
+}
+
+/** Read where each UUID of a space's rows stands first, as a table and a property. */
+async function uuidsOf(
+    store: Pick<ContentStore, "read">,
+    digest: Digest,
+    environment: Pick<Environment, "compression" | "crypto">,
+) {
+    const { database } = await SpaceManifest.read(store, digest);
+    const { tables } = await SnapshotManifest.read(store, database);
+    const found = new Map<string, string>();
+    for (const [name, { pages }] of Object.entries(tables)) {
+        for (const page of pages) {
+            const rows = await SnapshotPage.encoded(store, page, environment);
+            for (const [property, value] of rows.flatMap((row) => Object.entries(row))) {
+                for (const [uuid] of JSON.stringify(value).matchAll(
+                    /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu,
+                )) {
+                    if (!found.has(uuid)) {
+                        found.set(uuid, `${name}.${property}`);
+                    }
+                }
+            }
+        }
+    }
+
+    return found;
 }
 
 test("export a space and restore it from its file", async () => {
@@ -128,4 +159,62 @@ test("export a space and restore it from its file", async () => {
         "RESTORE_BLOCKED",
         `cannot restore space '${ids.space}': it has rows in '${tag.table[TABLE].sqlName}'`,
     ]);
+});
+
+test("export a space and restore it into another", async () => {
+    // store two tags, the second with the first one's identifier in its name
+    const source = await openSpace();
+    const { environment, database } = source.fixture;
+    const now = environment.clock.now();
+    const first = tag.generateId(environment);
+    const row = { scope: ids.space, createdAt: now, updatedAt: now };
+    await database.transaction(async (transaction) => {
+        await transaction.insert(tag.table).values([
+            { ...row, id: first, name: "Urgent" },
+            { ...row, id: tag.generateId(environment), name: `After ${first}` },
+        ]);
+    });
+    await source.bucket.put("notes/a.txt", "first");
+    await source.storage.create("site");
+
+    // write the space's file and restore it into a space with another identifier
+    const space = await source.fixture.space;
+    const digest = await space.snapshot();
+    const file = await new Archive(space.blobs, environment).write(digest, now);
+    const target = await openSpace(OTHER_SPACE);
+    const restored = await target.fixture.space;
+    const read = await new Archive(restored.blobs, environment).read(file);
+    await restored.restore(read);
+
+    // read the same content with identifiers of its own
+    const tags = await target.fixture.database
+        .select({ id: tag.table.id, name: tag.table.name, scope: tag.table.scope })
+        .from(tag.table)
+        .orderBy(tag.table.name);
+    const urgent = tags.find(({ name }) => name === "Urgent");
+    const before = await uuidsOf(space.blobs, digest, environment);
+    const after = await uuidsOf(restored.blobs, await restored.snapshot(), environment);
+    expect({
+        tags: tags.map(({ name, scope }) => ({ name, scope })),
+        isSame: urgent?.id === first,
+        file: await (await target.bucket.get("notes/a.txt"))?.text(),
+        repositories: await target.storage.list(),
+        shared: [...before].flatMap(([uuid, place]) => (after.has(uuid) ? [place] : [])),
+        reports: [...source.fixture.takeRefusals(), ...target.fixture.takeRefusals()],
+    }).toEqual({
+        tags: [
+            { name: `After ${urgent?.id}`, scope: OTHER_SPACE },
+            { name: "Urgent", scope: OTHER_SPACE },
+        ],
+        isSame: false,
+        file: "first",
+        repositories: ["site"],
+        // the account, its owner and the package of its type
+        shared: [
+            "destack__sync__scope.ancestors",
+            "destack__sync__scope.ancestors",
+            "destack__sync__scope.packageId",
+        ],
+        reports: [],
+    });
 });

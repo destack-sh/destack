@@ -65,6 +65,7 @@ import {
     Caller,
     CONTAINED,
     Grant,
+    accessRelationship,
     accessTables,
     principal,
 } from "@destack/access";
@@ -176,11 +177,12 @@ import { join } from "node:path";
 import { LocalBlobStorage, LocalBucketHost } from "@destack/bucket/file";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { GraphIndex } from "./graph.ts";
-import { ReleaseTypes, SpaceDatabase, SpaceDatabaseHost } from "./database.ts";
+import { ENGINE_TYPES, ReleaseTypes, SpaceDatabase, SpaceDatabaseHost } from "./database.ts";
 import { Traffic } from "../gateway/traffic.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
 import { appliedDigests, ProviderIndex } from "../resource/resource.ts";
+import { IdentifierMap } from "./identity.ts";
 import { SpaceManifest } from "./manifest.ts";
 import { SpaceTransfer } from "../transfer/transfer.ts";
 import { stopInstances } from "../installation/deployment.ts";
@@ -1693,10 +1695,31 @@ export class Space {
         return resources;
     }
 
+    /** List the space and the scopes below it, apart from those whose objects no snapshot has. */
+    async #copiedScopes(): Promise<string[]> {
+        // find the types of the scopes to leave out
+        const omitted = new Set(
+            ENGINE_TYPES.filter((type) => type.table[TABLE].snapshot === "none").map((type) =>
+                ObjectTypeReference.key(type.typeReference),
+            ),
+        );
+
+        // leave them out with the scopes below them
+        const reader = this.database.snapshot();
+        const rows = await Scope.read(reader, await Scope.subtree(reader, this.id));
+        const left = new Set(
+            rows.filter((row) => omitted.has(ObjectTypeReference.key(row))).map((row) => row.scope),
+        );
+
+        return rows
+            .filter((row) => ![row.scope, ...row.ancestors].some((scope) => left.has(scope)))
+            .map((row) => row.scope);
+    }
+
     /** Copy the space into its blobs: its database at one moment, then each resource at its own. */
     async snapshot(): Promise<Digest> {
         // copy the rows of the space and the scopes below it
-        const scopes = await Scope.subtree(this.database.snapshot(), this.id);
+        const scopes = await this.#copiedScopes();
         const database = await DatabaseHandle.snapshot(
             { database: this.database, tables: await DatabaseHandle.applied(this.database) },
             this.blobs,
@@ -1722,7 +1745,19 @@ export class Space {
             resources.push({ resource: reference, name, snapshot });
         }
 
-        return SpaceManifest.write(this.blobs, { space: this.id, database, resources });
+        // list its installations, which another space matches by name
+        const installed = await this.database
+            .snapshot()
+            .read(installation.table)
+            .findMany({ where: { scope: this.id }, orderBy: { name: "asc" } });
+        const installations = installed.map(({ id, name, packageId }) => ({ id, name, packageId }));
+
+        return SpaceManifest.write(this.blobs, {
+            space: this.id,
+            installations,
+            database,
+            resources,
+        });
     }
 
     /** Restore a snapshot into the empty space: its resources, then its database at once. */
@@ -1767,22 +1802,54 @@ export class Space {
                 );
             }
 
-            return { ...found, snapshot };
+            return { ...found, source: resource.id, snapshot };
         });
 
+        // give the objects of another space identifiers of their own here
+        const isSame = manifest.space === this.id;
+        const identifiers = isSame
+            ? undefined
+            : await IdentifierMap.read(
+                  this.blobs,
+                  manifest,
+                  this.id,
+                  new Map(resources.map(({ source, reference }) => [source, reference.id])),
+                  this.machine.environment,
+              );
+        const mapped = async (snapshot: Digest) =>
+            identifiers === undefined ? snapshot : await identifiers.database(snapshot);
+
         // restore their content before the rows that refer to it
-        for (const { snapshotter, record, states, snapshot } of resources) {
-            await snapshotter.restore(record, states, snapshot, this.blobs);
+        const databaseType = ObjectTypeReference.key(stackObject.database.typeReference);
+        for (const { reference, snapshotter, record, states, snapshot } of resources) {
+            const isDatabase = ObjectTypeReference.key(reference) === databaseType;
+            const content = isDatabase ? await mapped(snapshot) : snapshot;
+            await snapshotter.restore(record, states, content, this.blobs);
         }
 
         // place the pages of its rows, as the transaction takes the connection that places them
-        const pages = SnapshotManifest.pages(
-            await SnapshotManifest.read(this.blobs, manifest.database),
+        const rows = await mapped(manifest.database);
+        const content = await SnapshotManifest.read(this.blobs, rows);
+        const own = tables.filter(
+            (table) => isSame || content.tables[table[TABLE].sqlName] !== undefined,
         );
         await DatabaseHandle.restore(
-            { database: this.database, tables },
-            manifest.database,
-            await this.blobs.reader([manifest.database, ...pages]),
+            { database: this.database, tables: own },
+            rows,
+            await this.blobs.reader([rows, ...SnapshotManifest.pages(content)]),
+            {
+                // leave the space's place, and the people another space does not bring
+                filter: (table, row) => {
+                    // match the row's table and what it relates
+                    const name = table[TABLE].sqlName;
+                    const isPlace = name === Scope.table[TABLE].sqlName && row["scope"] === this.id;
+                    const isPerson =
+                        name === accessRelationship[TABLE].sqlName &&
+                        (row["subjectType"] === principal.user.name || row["linkDigest"] != null);
+
+                    return !isPlace && (isSame || !isPerson);
+                },
+            },
         );
     }
 

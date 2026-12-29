@@ -45,6 +45,8 @@ const ArchiveHeader = schema.object({
             count: schema.number().int().nonnegative(),
         }),
     ),
+    /** The installations by name. */
+    installations: SpaceManifest.shape.installations,
     /** The resources with content beside the database, each with the digest of its snapshot. */
     resources: SpaceManifest.shape.resources,
     /** The sensitive values the rows and the resources leave out. */
@@ -315,6 +317,7 @@ export class Archive {
                     return [name, { manager, state, count }];
                 }),
             ),
+            installations: manifest.installations,
             resources,
             omitted: omissionsOf([
                 ...Array.from(sizes, ([table, { omitted }]) => ({ table, omitted })),
@@ -323,7 +326,7 @@ export class Archive {
         };
 
         // give the rows, then the content of the rows and the resources
-        const blobs = this.#blobs({ space, database: rows, resources }, content);
+        const blobs = this.#blobs({ ...manifest, resources }, content);
         const entries = this.#entries(header, tables, sizes, content.entries(blobs));
 
         return Tarball.gzip(entries, this.#environment.compression);
@@ -386,7 +389,8 @@ export class Archive {
             ),
         };
         const rows = await SnapshotManifest.write(this.#store, snapshot);
-        const manifest = { space: header.space, database: rows, resources: header.resources };
+        const { space, installations, resources } = header;
+        const manifest = { space, installations, database: rows, resources };
 
         // require all content of the rows and the resources
         const read = new Set([rows, ...SnapshotManifest.pages(snapshot), ...stored]);

@@ -5,6 +5,7 @@ import type { Environment } from "@destack/environment";
 import { SnapshotManifest } from "@destack/db/database";
 import { RepositorySnapshot, StorageSnapshot } from "@destack/git/host";
 import { bucket, database, gitStorage } from "@destack/installation/object";
+import { DeclarationName, PackageId } from "@destack/package";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 
 /** What a snapshot's pages are read with. */
@@ -14,6 +15,17 @@ type ManifestEnvironment = Pick<Environment, "compression" | "crypto">;
 const manifestSchema = schema.object({
     /** The space. */
     space: schema.identifier("space"),
+    /** The space's installations by name. */
+    installations: schema.array(
+        schema.object({
+            /** The installation. */
+            id: schema.identifier("installation"),
+            /** Its name, unique in the space. */
+            name: DeclarationName,
+            /** The installed package. */
+            packageId: PackageId,
+        }),
+    ),
     /** The digest of the snapshot of the space's database, with the tables of its apps. */
     database: Digest,
     /** The space's resources with content beside that database, in the order of their keys. */

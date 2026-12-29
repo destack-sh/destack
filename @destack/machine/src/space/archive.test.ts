@@ -81,6 +81,7 @@ async function openSpace(count: number) {
     );
     const digest = await SpaceManifest.write(store, {
         space: SPACE,
+        installations: [],
         database: rows,
         resources: [],
     });
@@ -333,7 +334,12 @@ async function openResources() {
             snapshot: repositories,
         },
     ];
-    const digest = await SpaceManifest.write(store, { space: SPACE, database: rows, resources });
+    const digest = await SpaceManifest.write(store, {
+        space: SPACE,
+        installations: [],
+        database: rows,
+        resources,
+    });
 
     return { environment, store, digest };
 }

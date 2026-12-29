@@ -129,6 +129,7 @@ test("list the blobs of a space's resources", async () => {
     ];
     const digest = await SpaceManifest.write(store, {
         space: ids.space,
+        installations: [],
         database: rows,
         resources,
     });
