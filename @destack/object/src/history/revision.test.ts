@@ -19,6 +19,7 @@ import { asc, defineDatabase, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
 import {
+    ACTIVITY,
     revision,
     type CallableName,
     checkpoint,
@@ -49,6 +50,12 @@ import { RelationGraph } from "../query/query.ts";
 
 /** The space containing the pages. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000007");
+
+/** An agent. */
+const AGENT = "agent-01996ab0-0000-7000-8000-0000000000a1";
+
+/** An app that acts by itself. */
+const APP = "installation-01996ab0-0000-7000-8000-0000000000a2";
 
 /** A minute in milliseconds, the step between the test's changes. */
 const MINUTE = 60_000;
@@ -162,13 +169,17 @@ const ticket = defineObject(
         fields: {
             owner: field.reference(principal.user).caller().hidden(),
             title: field.string().labeled(t.context("label")`title`),
+            views: field
+                .integer()
+                .default(0)
+                .labeled(t.context("label")`views`),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
         traits: [
             presentable({ title: "title" }),
-            tracked({ by: "write" }),
+            tracked({ by: "write", except: ["views"] }),
             trashable({ within: { days: 30 }, by: "write" }),
             archivable({ by: "write" }),
         ],
@@ -593,6 +604,82 @@ test("drop a session whose changes undo each other", async () => {
     // keep only its creation
     const listed = await call(revision, "list", {});
     expect(listed.items.map((each) => each.kind)).toEqual(["create"]);
+});
+
+test("leave a field without a history out of revisions and reverts", async () => {
+    // count a view, retitle the ticket with another, and count one more
+    const { call, at } = await servePages();
+    const { id } = await call(ticket, "create", { title: "Plan", views: 1 });
+    await at(30 * MINUTE);
+    await call(ticket, "update", { id, views: 2 });
+    await at(60 * MINUTE);
+    await call(ticket, "update", { id, title: "Trip", views: 3 });
+    await at(90 * MINUTE);
+    await call(ticket, "update", { id, views: 4 });
+
+    // revert to before the title changed
+    const listed = await call(revision, "list", {});
+    const sessions = listed.items.toSorted((left, right) => left.startedAt - right.startedAt);
+    await call(ticket, "revert", { id, at: present(sessions[1], "the retitling").from });
+    const { title, views } = await call(ticket, "get", { id });
+
+    // expect a revision of the title alone, and the last count
+    expect({
+        sessions: sessions.map(({ kind, fields }) => [kind, fields["title"], fields["views"]]),
+        reverted: { title, views },
+    }).toEqual({
+        sessions: [
+            ["create", { before: null, after: "Plan" }, undefined],
+            ["update", { before: "Plan", after: "Trip" }, undefined],
+        ],
+        reverted: { title: "Plan", views: 4 },
+    });
+});
+
+test("list the activity of people and agents, without an app that acts by itself", async () => {
+    // revise a ticket as a person, an agent and an app
+    const { call, at, storage } = await servePages();
+    const { id } = await call(ticket, "create", { title: "Plan" });
+    const [created] = await storage.database.select().from(revision.table);
+    const first = present(created, "the creation");
+    const callers = [
+        { callerType: principal.agent.name, callerId: AGENT, endedAt: MINUTE },
+        { callerType: principal.installation.name, callerId: APP, endedAt: 2 * MINUTE },
+    ];
+    await at(MINUTE);
+    await storage.database.transaction(async (transaction) => {
+        await transaction.insert(revision.table).values(
+            callers.map((caller, index) => ({
+                ...first,
+                ...caller,
+                id: schema.identifier("revision").parse(`${first.id.slice(0, -1)}${index}`),
+            })),
+        );
+    });
+
+    // expect the latest first, the app's in the history of the ticket alone
+    const order = { orderBy: { endedAt: "desc" } } as const;
+    const activity = await call(revision, "list", { ...order, where: ACTIVITY });
+    const history = await call(revision, "list", { ...order, where: { parent: { id } } });
+    expect([activity, history].map(({ items }) => items.map((each) => each.caller.type))).toEqual([
+        ["agent", "user"],
+        ["installation", "agent", "user"],
+    ]);
+});
+
+test("refuse to except a field that the object does not have", () => {
+    const poll = defineObject({
+        name: "poll",
+        plural: "polls",
+        title: t`${plural(argument("count"), { one: "poll", other: "polls" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller().hidden() },
+        access: { permissions: { read: relation("owner") } },
+        traits: [tracked({ by: "read", except: ["votes"] })],
+    });
+    expect(() => poll.requireValid()).toThrow(
+        new TypeError("history of 'poll' is invalid: 'votes' in except is not a field"),
+    );
 });
 
 test("open a device after a session undid its changes", async () => {

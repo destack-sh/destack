@@ -1,7 +1,7 @@
 import { Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
-import { intersection, readersOf, resource, through, union } from "@destack/access";
+import { intersection, principal, readersOf, resource, through, union } from "@destack/access";
 import type { RecordImage } from "@destack/db";
 import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
@@ -76,3 +76,8 @@ export const revision = defineObject({
 
 /** One writer's session of changes to an object. */
 export type Revision = RecordImage<RevisionTable>;
+
+/** The revisions of a scope's activity: all but those of apps that act by themselves. */
+export const ACTIVITY = {
+    caller: { type: { ne: principal.installation.name } },
+} as const;
