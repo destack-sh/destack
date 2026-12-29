@@ -380,7 +380,6 @@ function useParameters<State extends schema.Object>(
                     type,
                     text,
                     controller.signal,
-                    route.scope,
                 );
 
                 return [name, found] as const;

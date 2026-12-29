@@ -2,7 +2,7 @@ import { ViewMount } from "../page/context.ts";
 import { none, principal } from "@destack/access";
 import { t } from "@destack/locale";
 import { space, user } from "@destack/account/object";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, review } from "@destack/object";
 import { PackageId, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -201,8 +201,13 @@ test("reference an identifier without reading it", async () => {
     );
 
     // reference the project in the view's space
+    const { signal } = new AbortController();
     const id = "project-01996ab0-0000-7000-8000-000000000003";
-    expect(await lookup.resolve(project, id, new AbortController().signal)).toEqual(
-        project.reference(CONTEXT.space, id),
+    expect(await lookup.resolve(project, id, signal)).toEqual(project.reference(CONTEXT.space, id));
+
+    // reference the review, which its type publishes there, in the universe
+    const shared = "review-01996ab0-0000-7000-8000-000000000004";
+    expect(await lookup.resolve(review, shared, signal)).toEqual(
+        review.reference(Scope.universe.id, shared),
     );
 });

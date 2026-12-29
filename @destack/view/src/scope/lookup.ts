@@ -3,13 +3,14 @@ import {
     ObjectConnectionState,
     ObjectFile,
     ObjectRow,
+    Published,
     type ObjectType,
     ScopePath,
 } from "@destack/object";
 import { principal } from "@destack/access";
 import { Observable, Subscription } from "@destack/object/client";
 import { canonicalize, present, schema } from "@destack/schema";
-import { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { useContext } from "solid-js";
 import type { Localization } from "@destack/locale";
 import { ViewError } from "../error/error.ts";
@@ -183,13 +184,12 @@ export class ObjectLookup {
         );
     }
 
-    /** Reference the object a text addresses in a scope, by its id, key or number. */
-    async resolve(
-        type: ObjectType,
-        text: string,
-        signal: AbortSignal,
-        scope: string = scopeOf(this.mount.context, type, {}),
-    ): Promise<ObjectReference> {
+    /** Reference the object a text addresses, by its id, key or number. */
+    async resolve(type: ObjectType, text: string, signal: AbortSignal): Promise<ObjectReference> {
+        // look a type published to the universe up there, another where it lives
+        const isUniversal = Published.is(type) && Published.of(type).to === "universe";
+        const scope = isUniversal ? Scope.universe.id : scopeOf(this.mount.context, type, {});
+
         // take an identifier as it is
         if (type.identifies(text)) {
             return type.reference(type.scopeOf(text, scope), text);
