@@ -101,9 +101,8 @@ export async function list(call: MethodCall) {
         return { items: [], cursor: null, groups: read.groups };
     }
 
-    // filter the items the caller could read and split includes and computed values
-    const readable = await readableAt(read.items, call);
-    const listed = listing.result(readable, (item) =>
+    // split includes and computed values
+    const listed = listing.result(read.items, (item) =>
         node.table[TABLE].encode(node.position(item.row)),
     );
 
@@ -301,7 +300,7 @@ async function readList<Value>(
     // read the call's own view: a prediction, a requested position, or its uncommitted writes
     const audience = call.isPredicted
         ? EVERYONE
-        : await listAudience(call, call.execution.store, call.authorization, compiled);
+        : await listAudience(call, call.execution.store, call.authorization, compiled, requested);
     const dataflow = listDataflow(call, compiled, audience);
     await dataflow.load(await Run.of(view.database, requested, audience), after);
 
@@ -314,8 +313,12 @@ async function listAudience(
     store: ObjectStore,
     authorization: Authorization,
     compiled: sync.Query,
+    requested?: Snapshot,
 ): Promise<Follower> {
-    const audience = await store.audience(call.scope, authorization, call.object.storage);
+    // decide the rows of a past moment by the access then too
+    const { table, storage } = call.object;
+    const moment = requested?.position === undefined ? undefined : { table, snapshot: requested };
+    const audience = await store.audience(call.scope, authorization, storage, moment);
     audience.requireListed(compiled.table);
 
     return audience;
@@ -334,30 +337,6 @@ function listDataflow(call: MethodCall, compiled: sync.Query, audience: Audience
             isMaterialized: true,
         },
     );
-}
-
-/** Filter the items whose rows the caller could read at the snapshot position. */
-async function readableAt(
-    read: readonly sync.Item[],
-    call: MethodCall,
-): Promise<readonly sync.Item[]> {
-    // take every item at the latest position
-    const snapshot = call.execution.view;
-    if (snapshot?.position === undefined || call.isPredicted) {
-        return read;
-    }
-
-    // filter the items whose rows access permits at the snapshot position
-    const permitted = new Set(
-        await call.authorization.filterAt(
-            read.map((item) => item.row),
-            call.permission(),
-            snapshot,
-            call.scope,
-        ),
-    );
-
-    return read.filter((item) => permitted.has(item.row));
 }
 
 /** Split listed items into their rows with rollups, their includes nested, and requested values. */

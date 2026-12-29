@@ -1,5 +1,5 @@
 import type { Failure } from "@destack/error";
-import { Follower } from "./follower.ts";
+import { Follower, type Moment } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { type Health, STARTING_RETRY_MILLISECONDS } from "./health.ts";
@@ -5071,14 +5071,15 @@ export class ObjectStore {
         return lists.list(call);
     }
 
-    /** Open the audience of a scope's reader or of a fixed authorization. */
+    /** Open the audience of a scope's reader or of a fixed authorization, at a moment if given. */
     async audience(
         scope: string,
         reader: AccessContext | Authorization,
         storage: ObjectStorage = "durable",
+        moment?: Moment,
     ): Promise<Follower> {
         return reader instanceof Authorization
-            ? await Follower.bound(this, scope, reader, storage)
+            ? await Follower.bound(this, scope, reader, storage, moment)
             : await Follower.of(this, scope, reader, { storage });
     }
 

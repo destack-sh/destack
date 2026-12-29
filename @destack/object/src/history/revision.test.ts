@@ -106,6 +106,36 @@ const proposal = defineObject(
     }),
 );
 
+/** Binders that count the papers a reader sees in them. */
+const binder = defineObject(
+    {
+        name: "binder",
+        plural: "binders",
+        title: t`${plural(argument("count"), { one: "binder", other: "binders" })}`,
+        scope: space,
+        fields: { title: field.string(), paperCount: field.rollup("count", "papers") },
+        attachments: [checkpoint.attach({ by: "write" })],
+        traits: [shareable({ isPublic: true }), tracked({ by: "write" })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** Papers of a binder, each shared on its own. */
+const paper = defineObject(
+    {
+        name: "paper",
+        plural: "papers",
+        title: t`${plural(argument("count"), { one: "paper", other: "papers" })}`,
+        scope: space,
+        fields: {
+            binder: field.reference(binder, { delete: "cascade" }).local().inverse("papers"),
+            title: field.string(),
+        },
+        traits: [shareable({ isPublic: true }), tracked({ by: "write" })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** Documents with a text body and history, as Pages' pages. */
 const document = defineObject(
     {
@@ -461,6 +491,96 @@ test("read a page at a version", async () => {
         "NOT_FOUND",
         "CHANGES_NOT_FOUND",
         `changes after '${unmarked.sequence}' not found: they were compacted, so list the tables again`,
+    ]);
+});
+
+test("list full pages at a version", async () => {
+    // share five of six pages with bob, one of them after a version, and take one back since
+    const { storage, call, as, at } = await servePages();
+    const titles = ["A", "B", "C", "D", "E", "F"];
+    const pages = new Map<string, Identifier<"page">>();
+    for (const title of titles) {
+        const { id } = await call(page, "create", { title, body: "" });
+        pages.set(title, page.identifier(id));
+    }
+    const pageOf = (title: string) => present(pages.get(title), `page '${title}'`);
+    const share = (title: string) =>
+        call(relationship, "create", {
+            object: page.reference(spaceId, pageOf(title)),
+            role: Role.EDITOR,
+            subject: principal.user.reference("universe", users.bob),
+        });
+    const back = await share("B");
+    for (const title of ["A", "D", "F"]) {
+        await share(title);
+    }
+    const parent = { packageId: page.policy.definition.packageId, type: "page", id: pageOf("A") };
+    const named = await call(checkpoint, "create", { parent, title: "Shared" });
+    await at(30 * MINUTE);
+    await share("C");
+    await call(relationship, "delete", { id: back.id });
+    await call(page, "update", { id: pageOf("D"), title: "Later" });
+
+    // read bob's pages at the version two by two, each but the last with a cursor
+    as(users.bob);
+    const read = async () => {
+        const titled: string[][] = [];
+        let cursor: string | null | undefined;
+        while (cursor !== null) {
+            const listed = await call(page, "list", {
+                at: named.id,
+                orderBy: { title: "asc" },
+                limit: 2,
+                ...(cursor === undefined ? {} : { cursor }),
+            });
+            titled.push(listed.items.map(({ title }) => title));
+            cursor = listed.cursor;
+        }
+
+        return titled;
+    };
+    const before = await read();
+    await storage.database.log.compact(30 * MINUTE + 1, 30 * MINUTE);
+    expect([before, await read()]).toEqual([
+        [["A", "D"], ["F"]],
+        [["A", "D"], ["F"]],
+    ]);
+});
+
+test("count what the caller sees at a version", async () => {
+    // share a binder and two of its three papers with bob
+    const { storage, call, as, at } = await servePages();
+    const { id } = await call(binder, "create", { title: "Taxes" });
+    const bob = { role: Role.EDITOR, subject: principal.user.reference("universe", users.bob) };
+    const file = (title: string) => call(paper, "create", { binder: { id }, title });
+    const [first, second, third] = [await file("First"), await file("Second"), await file("Third")];
+    const shared = async (object: { readonly id: string }) =>
+        await call(relationship, "create", { object: paper.reference(spaceId, object.id), ...bob });
+    await call(relationship, "create", { object: binder.reference(spaceId, id), ...bob });
+    await shared(first);
+    const back = await shared(second);
+
+    // name the version, then take one paper back, share the other and file a fourth
+    const parent = { packageId: binder.policy.definition.packageId, type: "binder", id };
+    const { id: version } = await call(checkpoint, "create", { parent, title: "Filed" });
+    await at(30 * MINUTE);
+    await call(relationship, "delete", { id: back.id });
+    await shared(third);
+    await shared(await file("Fourth"));
+
+    // count bob's papers at the version and now
+    as(users.bob);
+    const counts = async () => {
+        const past = await call(binder, "list", { at: version });
+        const now = await call(binder, "list", {});
+
+        return [past, now].map((listed) => listed.items.map(({ paperCount }) => paperCount));
+    };
+    const before = await counts();
+    await storage.database.log.compact(30 * MINUTE + 1, 30 * MINUTE);
+    expect([before, await counts()]).toEqual([
+        [[1], [3]],
+        [[1], [3]],
     ]);
 });
 
@@ -1254,6 +1374,8 @@ async function servePages() {
         checkpointHandler.object,
         page,
         proposal,
+        binder,
+        paper,
         document,
         board,
         card,

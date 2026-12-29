@@ -94,6 +94,8 @@ export class Follower implements Audience {
     readonly #isContained: boolean;
     /** What the guard conceals from the reader: whole rows, or guarded fields. */
     readonly #concealment: Concealment;
+    /** The past moment a call lists a type at, absent for the latest. */
+    readonly #moment: Moment | undefined;
     /** The scopes below the followed one whose access decided rows. */
     readonly #below = new Set<string>();
     /** The scopes an outside follower replicates via, with the rows deciding its replication. */
@@ -111,6 +113,7 @@ export class Follower implements Audience {
         isContained: boolean,
         via: readonly Relay[],
         concealment: Concealment,
+        moment?: Moment,
     ) {
         // set the inputs and watch access
         this.#store = store;
@@ -124,6 +127,7 @@ export class Follower implements Audience {
         this.#isContained = isContained;
         this.#via = via;
         this.#concealment = concealment;
+        this.#moment = moment;
     }
 
     /** Resolve a reader's access to a scope's objects: a remote caller or a replica's principal. */
@@ -199,6 +203,7 @@ export class Follower implements Audience {
         scope: string,
         authorization: Authorization,
         storage: ObjectStorage,
+        moment?: Moment,
     ): Promise<Follower> {
         // decide ephemeral and external objects at the durable position
         const decided = storage === "durable" ? undefined : await store.database.log.position();
@@ -214,6 +219,7 @@ export class Follower implements Audience {
             false,
             [],
             "fields",
+            moment,
         );
     }
 
@@ -433,8 +439,31 @@ export class Follower implements Audience {
             this.#below.add(scope);
         }
 
+        // keep the rows of a past moment that the caller can read now too
+        let permitted = filtered.rows;
+        if (this.#moment !== undefined) {
+            const { object, permission: listed } = listing;
+            const { snapshot } = this.#authorization;
+            const scope = this.#scope;
+            const now = await this.#authorization.filter(object, listed, permitted, {
+                scope,
+                snapshot,
+            });
+
+            // decide the listed type's rows by the caller's roles then
+            permitted =
+                this.#moment.table === table
+                    ? await this.#authorization.filterAt(
+                          now.rows,
+                          listed,
+                          this.#moment.snapshot,
+                          scope,
+                      )
+                    : now.rows;
+        }
+
         // answer the positions of the rows left
-        const shown = new Set<Row>(filtered.rows);
+        const shown = new Set<Row>(permitted);
 
         return new Set(rows.flatMap((row, index) => (shown.has(row) ? [index] : [])));
     }
@@ -515,6 +544,7 @@ export class Follower implements Audience {
             this.#isContained,
             this.#via,
             this.#concealment,
+            this.#moment,
         );
         copy.#digest = this.#digest;
 
@@ -1107,6 +1137,14 @@ export class Follower implements Audience {
     #snapshot(position: LogPosition): Snapshot {
         return this.#store.feed.at(this.#decided ?? position);
     }
+}
+
+/** A past moment a call lists a type at. */
+export interface Moment {
+    /** The listed type's table. */
+    readonly table: Table;
+    /** The database at the moment. */
+    readonly snapshot: Snapshot;
 }
 
 /** A scope an outside follower replicates its chain via, replicated at every decision. */
