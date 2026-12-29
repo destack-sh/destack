@@ -446,7 +446,7 @@ export class TableDefinition<
     readonly columns: Columns;
     /** How long the log retains the table's changes. */
     readonly retention: ChangeRetention;
-    /** Whether snapshots have the rows. */
+    /** Which snapshots have the rows. */
     readonly snapshot: SnapshotContent;
     /** The column whose time deletes a row once passed, absent for rows kept until deleted. */
     readonly expiry: string | undefined;
@@ -1336,7 +1336,7 @@ interface TableDeclaration {
     readonly constraints: () => readonly TableConstraint[];
     /** How long the log retains the table's changes. */
     readonly retention: ChangeRetention;
-    /** Whether snapshots have the rows. */
+    /** Which snapshots have the rows. */
     readonly snapshot: SnapshotContent;
     /** The column whose time deletes a row once passed, absent for rows kept until deleted. */
     readonly expiry: string | undefined;
@@ -1410,8 +1410,12 @@ export interface Parent {
     readonly onDelete: "cascade" | "restrict";
 }
 
-/** What a snapshot of a database has of a table: its rows, or none of them. */
-export type SnapshotContent = "rows" | "none";
+/**
+ * Which snapshots of a database have a table's rows.
+ *
+ * All have "rows", the ones that stay in their space have "space", and no snapshot has "none".
+ */
+export type SnapshotContent = "rows" | "space" | "none";
 
 /** Where a table's rows live. */
 export type TableStorage = "table" | "log";
@@ -1438,7 +1442,7 @@ export interface TableOptions<
     readonly constraints?: (columns: Columns) => Constraints;
     /** Log committed changes under the scope column, or the database's scope without one. */
     readonly log?: LogOptions;
-    /** Whether snapshots of the database have the rows, which they do by default. */
+    /** Which snapshots of the database have the rows, all by default. */
     readonly snapshot?: SnapshotContent;
     /** The time column past which a row is deleted, like a MongoDB TTL index. */
     readonly expiry?: keyof Columns & string;

@@ -45,6 +45,16 @@ const attachmentLease = defineTable(
     { snapshot: "none" },
 );
 
+/** Keys of attachments, which stay in their space. */
+const attachmentKey = defineTable(
+    "attachment_key",
+    {
+        /** The attachment with the key. */
+        id: text("id").primaryKey(),
+    },
+    { snapshot: "space" },
+);
+
 /** The digest of the file most attachments share. */
 const SHARED = "a".repeat(64);
 
@@ -157,6 +167,67 @@ test("refuse rows that reference a table without snapshots", async () => {
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
         `table '${referencing[TABLE].sqlName}' is invalid: references '${attachmentLease[TABLE].sqlName}', which snapshots leave out`,
+    ]);
+});
+
+test("leave rows that stay in their space as they are", async () => {
+    // store an attachment and its key
+    const environment = testSimulation().environment("test");
+    const tables = [attachment, attachmentKey];
+    const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const store = new MemoryContentStore(environment.crypto);
+    const row = { id: "a", scope: "space", title: "notes", file: SHARED };
+    await database.insert(attachment).values(row);
+    await database.insert(attachmentKey).values({ id: "a" });
+
+    // take the key out of a snapshot, as a file does
+    const digest = await DatabaseHandle.snapshot({ database, tables }, store);
+    const { position, tables: all } = await SnapshotManifest.read(store, digest);
+    const { [attachmentKey[TABLE].sqlName]: _key, ...included } = all;
+    const file = await SnapshotManifest.write(store, { position, tables: included });
+
+    // restore the attachment beside a newer key, then both from the whole snapshot
+    await database.delete(attachment);
+    await database.insert(attachmentKey).values({ id: "b" });
+    const read = async () => ({
+        attachments: await database.select().from(attachment),
+        keys: await database.select().from(attachmentKey).orderBy(attachmentKey.id),
+    });
+    await DatabaseHandle.restore({ database, tables }, file, store);
+    const beside = await read();
+    await DatabaseHandle.restore({ database, tables }, digest, store);
+    expect({ beside, whole: await read() }).toEqual({
+        beside: { attachments: [row], keys: [{ id: "a" }, { id: "b" }] },
+        whole: { attachments: [row], keys: [{ id: "a" }] },
+    });
+});
+
+test("refuse a required reference to rows that stay in their space", async () => {
+    // reference a key from two tables, one of them without need
+    const environment = testSimulation().environment("test");
+    const optional = defineTable("attachment_note", {
+        id: text("id").primaryKey(),
+        key: text("key").references(() => attachmentKey.id),
+    });
+    const required = defineTable("attachment_seal", {
+        id: text("id").primaryKey(),
+        key: text("key")
+            .notNull()
+            .references(() => attachmentKey.id),
+    });
+    const storage = await TestDatabase.create([attachmentKey], { environment });
+    onTestFinished(() => storage.close());
+
+    // apply the optional one, and refuse the other
+    const { database } = storage;
+    await database.migrate([attachmentKey, optional], { scope: TEST_SCOPE });
+    const refused = database.migrate([attachmentKey, optional, required], { scope: TEST_SCOPE });
+    expect(await refusal(refused)).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "MIGRATION_BROKEN",
+        `table '${required[TABLE].sqlName}' is invalid: references '${attachmentKey[TABLE].sqlName}', which snapshots leave out`,
     ]);
 });
 

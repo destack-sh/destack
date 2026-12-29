@@ -89,7 +89,7 @@ export const DatabaseHandle = {
 
     /** List the tables whose rows a snapshot has. */
     copied(tables: readonly Table[]): Table[] {
-        return tables.filter((table) => table[TABLE].snapshot === "rows");
+        return tables.filter((table) => table[TABLE].snapshot !== "none");
     },
 
     /** Copy the rows of the handle's tables at one moment into a store, as stored. */
@@ -145,7 +145,13 @@ export const DatabaseHandle = {
         const { state } = handle.database;
         const triggers = state.triggerLog?.snapshot();
         const declared = [...state.tables];
-        const names = DatabaseHandle.copied(handle.tables).map((table) => table[TABLE].sqlName);
+        const names = DatabaseHandle.copied(handle.tables)
+            .filter(
+                ({ [TABLE]: { snapshot, sqlName } }) =>
+                    // leave the rows as they are that a file of the space lacks
+                    snapshot === "rows" || manifest.tables[sqlName] !== undefined,
+            )
+            .map((table) => table[TABLE].sqlName);
         const reset = () => {
             state.undeclare(state.tables.map((table) => table[TABLE].sqlName));
             state.declare(declared);

@@ -48,8 +48,8 @@ export const TableState = schema.object({
     log: ChangeDescription.exactOptional(),
     /** The key of the change triggers the table has, absent for an unlogged table. */
     logTriggerKey: schema.number().exactOptional(),
-    /** Whether snapshots leave the rows out. */
-    snapshot: schema.literal("none").exactOptional(),
+    /** Which snapshots have the rows, absent where all have them. */
+    snapshot: schema.enum(["space", "none"]).exactOptional(),
     /** The table's multikey indexes. */
     multikeyIndexes: schema.array(MultikeyIndexDescription).exactOptional(),
     // TODO #Cleanup: drop once every database applied a state without aggregates
@@ -281,21 +281,33 @@ export function declareState(
         );
     }
 
-    // refuse rows in a snapshot that reference rows no snapshot has
-    const omitted = new Set(
-        stored
-            .filter((table) => table[TABLE].snapshot === "none")
-            .map((table) => table[TABLE].sqlName),
+    // refuse rows that reference rows a snapshot of them lacks, unless a file can leave the link out
+    const contents = new Map(
+        stored.map((table) => [table[TABLE].sqlName, table[TABLE].snapshot] as const),
     );
-    const [dangling] = (omitted.size === 0 ? [] : stored)
-        .filter((table) => table[TABLE].snapshot === "rows")
-        .flatMap((table) =>
-            describe(table).constraints.flatMap((constraint) =>
-                constraint.kind === "foreignKey" && omitted.has(constraint.table)
-                    ? [{ table: table[TABLE].sqlName, references: constraint.table }]
-                    : [],
-            ),
+    const [dangling] = stored.flatMap((table) => {
+        // find the columns that may be empty
+        const { snapshot, sqlName } = table[TABLE];
+        const { columns, constraints } = describe(table);
+        const optional = new Set(
+            columns.filter((column) => column.nullable).map((column) => column.name),
         );
+
+        return constraints.flatMap((constraint) => {
+            const other =
+                constraint.kind === "foreignKey" ? contents.get(constraint.table) : undefined;
+            const isDangling =
+                (other === "none" && snapshot !== "none") ||
+                (other === "space" &&
+                    snapshot === "rows" &&
+                    constraint.kind === "foreignKey" &&
+                    !constraint.columns.some((column) => optional.has(column)));
+
+            return isDangling && constraint.kind === "foreignKey"
+                ? [{ table: sqlName, references: constraint.table }]
+                : [];
+        });
+    });
     if (dangling !== undefined) {
         throw DatabaseError.of(
             "MIGRATION_BROKEN",
@@ -363,7 +375,7 @@ export function declareState(
             properties: describeProperties(table, kept),
             ...(isReplicated ? { isReplicated: true as const } : {}),
             ...(log === undefined ? {} : { log, logTriggerKey: logTriggerKey(dialect) }),
-            ...(definition.snapshot === "none" ? { snapshot: "none" as const } : {}),
+            ...(definition.snapshot === "rows" ? {} : { snapshot: definition.snapshot }),
             ...(multikeyIndexes.length === 0 ? {} : { multikeyIndexes }),
             ...(dependents.length === 0 ? {} : { dependents }),
             ...(definition.fullText === undefined
