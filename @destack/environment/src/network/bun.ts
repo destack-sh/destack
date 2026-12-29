@@ -20,8 +20,8 @@ export class BunNetwork implements Network {
 
     /** Send a request, presenting a client certificate and through a Unix socket when given. */
     async fetch(request: Request, options?: FetchOptions): Promise<Response> {
-        // present the certificate, send through the socket, and pass the encoding and protocol given
-        const { certificate, unix, decompress, isPublicOnly, protocol } = options ?? {};
+        // present the certificate, send through the socket, and pass the other options given
+        const { certificate, unix, decompress, isPublicOnly, protocol, timeout } = options ?? {};
         const presented =
             certificate === undefined
                 ? {}
@@ -30,6 +30,7 @@ export class BunNetwork implements Network {
             ...(unix === undefined ? {} : { unix }),
             ...(decompress === undefined ? {} : { decompress }),
             ...(protocol === undefined ? {} : { protocol }),
+            ...(timeout === undefined ? {} : { timeout }),
         };
         if (isPublicOnly !== true) {
             return await this.#send(request, { ...sent, tls: presented });

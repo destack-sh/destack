@@ -31,6 +31,8 @@ export interface FetchOptions {
     readonly isPublicOnly?: boolean;
     /** The HTTP version to send over where the host's fetch takes one, such as HTTP/2. */
     readonly protocol?: "http2";
+    /** False to leave a silent connection open, which Bun's fetch ends after five minutes. */
+    readonly timeout?: false;
 }
 
 /** A WebSocket a client opened, its binary messages arriving as ArrayBuffers. */
