@@ -1101,16 +1101,19 @@ export class LocalUniverse {
         return result;
     }
 
-    /** Drop scratch's state, answering whether a matching snapshot matches the checkout. */
-    async reset(isFresh = false): Promise<boolean> {
-        // refuse main, which has a person's data
+    /** Refuse a command that is for scratch alone at main, which has a person's data. */
+    requireScratch(command: string): void {
         if (this.name === "main") {
             throw new Error(
-                "cannot reset local universe 'main': it has your data, use --universe scratch",
+                `local universe 'main' refuses '${command}': it has your data, use --universe scratch`,
             );
         }
+    }
 
-        // refuse a universe another process serves
+    /** Drop scratch's state, answering whether a matching snapshot matches the checkout. */
+    async reset(isFresh = false): Promise<boolean> {
+        // refuse main, and a universe another process serves
+        this.requireScratch("reset");
         await using _supervision = await this.supervise();
 
         // restore the seeded snapshot when its stored formats and app commits still match

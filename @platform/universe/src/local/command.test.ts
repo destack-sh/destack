@@ -3,6 +3,7 @@ import type { Subprocess } from "@destack/environment";
 import { SimulatedProcess } from "@destack/environment/simulation";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
+import { checkLocal } from "./check.ts";
 import { desktopLocal, resetLocal, restartLocal, universeLocal } from "./command.ts";
 import { LocalUniverse } from "./local.ts";
 
@@ -157,7 +158,8 @@ test("refuse to reset main, leaving its state", async () => {
         );
         refused.push(await answer);
     }
-    const refusing = "cannot reset local universe 'main': it has your data, use --universe scratch";
+    const refusing =
+        "local universe 'main' refuses 'reset': it has your data, use --universe scratch";
     expect(refused).toEqual(Array(3).fill(`Error: ${refusing}`));
     expect(await Promise.all(paths.map((path) => files.readTextFile(path)))).toEqual(
         paths.map(() => "main"),
@@ -205,4 +207,14 @@ test("ignore the record of a supervisor that was killed", async () => {
         new Error("cannot restart local universe 'scratch': no process serves it"),
     );
     await using _supervision = await universe.supervise();
+});
+
+test("refuse to check main", async () => {
+    // check main before anything is unpacked
+    const environment = testSimulation().environment("host");
+    await expect(checkLocal(environment, ["archive", "toolchain"])).rejects.toThrow(
+        new Error(
+            "local universe 'main' refuses 'check': it has your data, use --universe scratch",
+        ),
+    );
 });
