@@ -58,12 +58,13 @@ export function serveDevice(
                 LineExporter.reportToConsole,
             );
 
-            // print the device's records from its page's level
+            // print the device's records from its page's level, and keep every trace then
             const local = LineExporter.at(source.version, request.log);
             const telemetry = await startWorkerTelemetry(
                 exporter.options(source, {
                     local,
                     meters: () => TelemetryMeterProvider.none(),
+                    ...(request.log === null ? {} : { ratio: 1 }),
                 }),
                 environment,
                 scope,
