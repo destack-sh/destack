@@ -20,7 +20,7 @@ import {
     suspendable,
 } from "@destack/object";
 import { argument, LocaleTag, plural, t } from "@destack/locale";
-import { type Identifier, schema, TimeZone } from "@destack/schema";
+import { type Identifier, Retention, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { AccountHandle, HandleAvailability } from "../address/handle.ts";
 import { sudo } from "../authentication/sudo.ts";
@@ -103,7 +103,7 @@ export const user = defineObject(
                 icon: { accept: ["image/*"], size: PICTURE_BYTES },
                 color: true,
             }),
-            trashable({ within: { days: 30 }, by: "delete" }),
+            trashable({ within: Retention.month, by: "delete" }),
             shareable({ by: "delegate" }),
             suspendable({ by: "manage", read: "act" }),
         ],

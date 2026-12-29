@@ -160,6 +160,7 @@ export const day: PlainDate = "2026-12-03";
 | ----------- | ---------------------------------------------------------------- |
 | `Instant`   | UTC epoch milliseconds                                           |
 | `Duration`  | `{ days, hours, minutes, seconds, milliseconds }`, each optional |
+| `Retention` | the periods data is retained: `week`, `month`, `year`, `decade`  |
 | `TimeZone`  | an IANA name, such as `Europe/Zurich`                            |
 | `PlainDate` | `YYYY-MM-DD` in the ISO 8601 calendar                            |
 | `Week`      | `{ firstDay, weekend, minimalDays }`                             |

@@ -2,14 +2,11 @@ import { installation } from "./installation.ts";
 import { through } from "@destack/access";
 import { account, space } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
 /** When readings flush into a segment: hourly, in 2,000 readings each. */
 const READING_FLUSH = { maxAge: { hours: 1 }, maxRows: 2000 } as const;
-
-/** How long a space keeps its readings: a yearly period plus Stripe's 35 days for late meters. */
-const READING_RETENTION = { days: 365 + 35 } as const;
 
 /** What a reading keeps beside its keys: the level of an averaged meter when read. */
 export const ReadingData = schema.object({
@@ -29,7 +26,7 @@ export const reading = defineObject(
         storage: {
             kind: "events",
             flush: READING_FLUSH,
-            retention: READING_RETENTION,
+            retention: Retention.year,
             delivery: "exactly-once",
         },
         fields: {

@@ -2,14 +2,11 @@ import { installation } from "./installation.ts";
 import { through, union } from "@destack/access";
 import { account, machine, space } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
 /** When usage flushes into a segment: hourly, in 2,000 uses each. */
 const USAGE_FLUSH = { maxAge: { hours: 1 }, maxRows: 2000 } as const;
-
-/** How long the payer's home stores usage: ten years, as long as the invoices billing it. */
-const USAGE_RETENTION = { days: 3650 } as const;
 
 /** What a use has beside its keys. */
 export const UsageData = schema.object({
@@ -29,7 +26,7 @@ export const usage = defineObject(
         storage: {
             kind: "events",
             flush: USAGE_FLUSH,
-            retention: USAGE_RETENTION,
+            retention: Retention.decade,
             delivery: "exactly-once",
             isLocked: true,
         },

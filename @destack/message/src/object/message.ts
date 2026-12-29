@@ -2,7 +2,7 @@ import type { Environment } from "@destack/environment";
 import { Expression, type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import * as identity from "@destack/identity";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { EmailContent, ObjectDestination, PersonDestination } from "../email/message.ts";
 import { PushContent, PushDestination } from "../push/message.ts";
@@ -192,7 +192,7 @@ export const message = defineObject(
             controlled(),
             expiring([
                 {
-                    after: { days: 7 },
+                    after: Retention.week,
                     from: "settledAt",
                     where: { status: { in: ["sent", "delivered", "failed"] } },
                 },

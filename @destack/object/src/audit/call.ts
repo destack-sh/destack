@@ -2,6 +2,7 @@ import { AUDIT_CATEGORIES, AUDIT_OUTCOMES, JournalEntry } from "./execution.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { argument, plural, t } from "@destack/locale";
+import { Retention } from "@destack/schema";
 
 /** A call executed in a scope. */
 export const call = defineObject(
@@ -12,7 +13,7 @@ export const call = defineObject(
         storage: {
             kind: "events",
             flush: { maxAge: { minutes: 15 }, maxRows: 2000 },
-            retention: { days: 400 },
+            retention: Retention.year,
             delivery: "exactly-once",
             buffer: "log",
             isLocked: true,

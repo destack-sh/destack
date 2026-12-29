@@ -2,7 +2,7 @@ import { AuditActionName, call, defineObject, field, controlled } from "@destack
 import type { SelectRecord } from "@destack/db";
 import type { DatabaseConnection, LogCursor } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
-import { Duration, schema } from "@destack/schema";
+import { Duration, Retention, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { WEBHOOK_FORMATS, WebhookAuthentication } from "../webhook/message.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -10,8 +10,8 @@ import { argument, plural, t } from "@destack/locale";
 /** The most event types one endpoint subscribes to, a screen of event names. */
 const MAX_ENDPOINT_EVENTS = 100;
 
-/** How long the log keeps an endpoint's undelivered calls: a week, past its longest retry. */
-const ENDPOINT_HOLD: Duration = { days: 7 };
+/** How long the log retains an endpoint's undelivered calls, past its longest retry. */
+const ENDPOINT_HOLD: Duration = Retention.week;
 
 /** Whether an endpoint delivered the last message sent to it. */
 export const DELIVERED_CONDITION = "delivered";

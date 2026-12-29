@@ -3,7 +3,7 @@ import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type MethodCall, type MethodInput, defineObject, field, trashable } from "@destack/object";
 import { Runtime } from "@destack/package/runtime";
-import { canonicalize, type Identifier, schema } from "@destack/schema";
+import { canonicalize, type Identifier, Retention, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import type { AssertionKey } from "@destack/access/token";
 import { CompactProof, PublicKey } from "@destack/identity";
@@ -257,7 +257,7 @@ export const machine = defineObject(
             },
             reserved: ["rotate", "serve", "replicate", "write", "announce", "relay"],
         },
-        traits: [trashable({ within: { days: 30 }, by: "delete" })],
+        traits: [trashable({ within: Retention.month, by: "delete" })],
     },
     (method) => ({
         list: method.list(),

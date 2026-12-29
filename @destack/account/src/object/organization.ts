@@ -1,7 +1,7 @@
 import type { SelectRecord } from "@destack/db";
 import { contained, none, permission, principal, relation, union } from "@destack/access";
 import { defineObject, field } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { AccountHandle } from "../address/handle.ts";
 import { RegionCode } from "./region.ts";
 import { sudo } from "../authentication/sudo.ts";
@@ -71,7 +71,7 @@ export const organization = defineObject(
             reserved: ["administer", "replicate", "place", "provision"],
             elevated: { delete: sudo, administer: sudo },
         },
-        traits: [trashable({ within: { days: 30 }, by: "delete" })],
+        traits: [trashable({ within: Retention.month, by: "delete" })],
     },
     (method) => ({
         list: method.list(),

@@ -12,7 +12,7 @@ import { account, space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { authored, defineObject, field, trashable } from "@destack/object";
 import { Lease } from "@destack/resource";
-import { schema, present } from "@destack/schema";
+import { present, Retention, schema } from "@destack/schema";
 import { GitListing, GitReference } from "@destack/git";
 import { RepositoryName } from "@destack/package";
 import { RegistryError } from "../error/index.ts";
@@ -282,7 +282,7 @@ export const repository = defineObject(
         traits: [
             authored({ by: "write" }),
             trashable({
-                within: { days: 30 },
+                within: Retention.month,
                 by: "write",
                 prepared: OriginColumns.extend({ id: schema.identifier("repository") }),
             }),

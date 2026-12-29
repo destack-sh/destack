@@ -1,12 +1,9 @@
-import type { Duration } from "@destack/schema";
+import { type Duration, Retention } from "@destack/schema";
 import { callableTrait, type TraitBehavior, type TraitPermission } from "./trait.ts";
 import { presentable } from "./presentable.ts";
 import { searchable } from "./searchable.ts";
 import { tracked, type TrackedDefinition } from "./tracked.ts";
 import { trashable } from "./trashable.ts";
-
-/** How long deleted authored objects stay restorable, as in common document trash. */
-const TRASH_WINDOW: Duration = { days: 30 };
 
 /** The options of objects people author. */
 export interface AuthoredDefinition<Permission extends string = string>
@@ -35,7 +32,7 @@ export const authored = Object.assign(
                 ...(options.contents === undefined ? {} : { contents: options.contents }),
             }),
             trashable<{ readonly within: Duration; readonly by: Permission }>({
-                within: TRASH_WINDOW,
+                within: Retention.month,
                 by: options.by,
             }),
             presentable(),

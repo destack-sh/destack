@@ -27,7 +27,7 @@ import {
     trashable,
     shareable,
 } from "@destack/object";
-import { Identifier, schema } from "@destack/schema";
+import { Identifier, Retention, schema } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { Label } from "../address/label.ts";
 import { AccountHandle, HANDLE_LENGTH, type HandleAvailability } from "../address/handle.ts";
@@ -134,7 +134,7 @@ export const account = defineObject(
             reserved: ["administer", "replicate", "serve", "sell", "claim", "place", "provision"],
             elevated: { delete: sudo, administer: sudo, impersonate: sudo },
         },
-        traits: [trashable({ within: { days: 30 }, by: "delete" }), shareable({})],
+        traits: [trashable({ within: Retention.month, by: "delete" }), shareable({})],
     },
     (method) => ({
         list: method.list(),

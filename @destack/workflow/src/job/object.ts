@@ -3,7 +3,7 @@ import { machine, space } from "@destack/account/object";
 import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, expiring, field } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { Call } from "@destack/sync";
 
 /** Placed work a space dispatches to a runner machine, ending with output, failure, or cancel. */
@@ -31,7 +31,7 @@ export const job = defineObject(
             /** When the job ended, absent while open. */
             completedAt: field.time().optional(),
         },
-        traits: [expiring([{ after: { days: 7 }, from: "completedAt" }])],
+        traits: [expiring([{ after: Retention.week, from: "completedAt" }])],
         access: {
             relations: { runner: { subjects: [machine] } },
             permissions: {

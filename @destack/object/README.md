@@ -347,6 +347,7 @@ import {
     shareable,
     trashable,
 } from "@destack/object";
+import { Retention } from "@destack/schema";
 
 export const task = defineObject({
     name: "task",
@@ -358,7 +359,7 @@ export const task = defineObject({
     traits: [
         shareable({}),
         searchable({ text: ["title"] }),
-        trashable({ within: { days: 30 }, by: "delete" }),
+        trashable({ within: Retention.month, by: "delete" }),
     ],
 });
 ```
@@ -373,10 +374,10 @@ export const task = defineObject({
 | `orderable`    | orders objects among their siblings                                         | `orderable({ within: "state", move: "write" })`                   |
 | `presentable`  | shows objects with an icon, a cover, a color and layouts                    | `presentable({ subtitle: "summary" })`                            |
 | `numbered`     | numbers objects, each number issued once                                    | `numbered({ within: "team", identifier: "live" })`                |
-| `trashable`    | deletes objects to a restorable trash                                       | `trashable({ within: { days: 30 }, by: "delete" })`               |
+| `trashable`    | deletes objects to a restorable trash                                       | `trashable({ within: Retention.month, by: "delete" })`            |
 | `mergeable`    | merges duplicates into one object, undone by restoring the duplicate        | `mergeable({ by: "write" })`                                      |
 | `archivable`   | archives objects out of lists until they are unarchived                     | `archivable({ by: "manage" })`                                    |
-| `expiring`     | removes objects once a window passes                                        | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`           |
+| `expiring`     | removes objects once a window passes                                        | `expiring([{ after: Retention.week, from: "expiresAt" }])`        |
 | `tracked`      | records the history of objects as revisions                                 | `tracked({ by: "update" })`                                       |
 | `authored`     | makes objects people author: tracked, trashable, presentable and searchable | `authored({ by: "write" })`                                       |
 | `controlled`   | reconciles records, one condition per controller                            | `controlled({ conditions: { deployed: { controller, title } } })` |
@@ -1346,6 +1347,7 @@ The value is unique among the live objects of its scope, and deleting the object
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, trashable, shareable } from "@destack/object";
+import { Retention } from "@destack/schema";
 import type { DeviceClient } from "@destack/object/device";
 
 // declare projects, each a scope
@@ -1366,7 +1368,7 @@ const board = defineObject(
         scope: project,
         key: "name",
         fields: { name: field.string() },
-        traits: [shareable({}), trashable({ within: { days: 30 }, by: "write" })],
+        traits: [shareable({}), trashable({ within: Retention.month, by: "write" })],
     },
     (method) => ({
         get: method.get(),
@@ -1569,6 +1571,7 @@ export const contact = defineObject({
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, nested, trashable } from "@destack/object";
+import { Retention } from "@destack/schema";
 
 // declare notebooks with a count of their live notes
 const notebook = defineObject({
@@ -1592,7 +1595,7 @@ export const note = defineObject({
     fields: { title: field.string().default("") },
     traits: [
         nested({ in: notebook, delete: "cascade", add: "write" }),
-        trashable({ within: { days: 30 }, by: "write" }),
+        trashable({ within: Retention.month, by: "write" }),
     ],
 });
 ```

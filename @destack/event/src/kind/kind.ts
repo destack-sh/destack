@@ -10,7 +10,7 @@ import {
     type TableStorage,
 } from "@destack/db";
 import type { PackageVersion } from "@destack/package";
-import { JsonValue, schema, toJsonSchema } from "@destack/schema";
+import { JsonValue, Retention, schema, toJsonSchema } from "@destack/schema";
 import { Histogram } from "./histogram.ts";
 
 /** The microseconds in a millisecond, the unit of event times. */
@@ -23,7 +23,7 @@ export const OUT_OF_ORDER_MILLISECONDS = 5 * 60_000;
 const DAY_MILLISECONDS = 86_400_000;
 
 /** The retentions a locked kind may take, in days, each a lock class of the cloud's buckets. */
-export const LOCKED_RETENTION_DAYS = [400, 3650] as const;
+export const LOCKED_RETENTION_DAYS = [Retention.year.days, Retention.decade.days] as const;
 
 /** The query keys of an event kind: a schema per key. */
 export type EventKeyFields = Readonly<Record<string, schema.Schema>>;
