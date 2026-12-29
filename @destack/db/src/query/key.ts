@@ -2,11 +2,16 @@ import { and, isNull, sql, type SQL, type SQLWrapper } from "../sql/index.ts";
 import { TABLE, Table, type Select } from "../table/table.ts";
 import { Column, type ColumnValue } from "../table/column.ts";
 import type { Row } from "../table/row.ts";
+import type { DatabaseEnvironment } from "../database/connection.ts";
+import { Uuid } from "@destack/schema";
 import { DatabaseError } from "../error/error.ts";
 import { Condition, Scalar } from "./condition.ts";
 
 /** Plain ASCII keys that need no JSON escaping. */
 const PLAIN_KEY = /^[A-Za-z0-9_$-]+$/u;
+
+/** The largest integer of a 32 bit column. */
+const LARGEST_INTEGER = 2 ** 31 - 1;
 
 /** The properties of a table's primary key, any property of a table whose columns are unknown. */
 type KeyProperty<Definition extends Table> =
@@ -99,6 +104,42 @@ export const Key = {
         }
 
         return `${name}]`;
+    },
+
+    /** Write a value that no row has into a column of a unique key, a count making it different. */
+    free(
+        table: Table,
+        columns: readonly string[],
+        count: number,
+        environment: DatabaseEnvironment,
+    ): Row {
+        // number an integer below or above any other, and write a new text
+        const { key, uniqueKeys } = table[TABLE];
+        const free = columns.filter((property) => !key.includes(property));
+        for (const property of free) {
+            const { kind, reference, schema } = table[TABLE].column(property).definition;
+            const values =
+                kind === "integer"
+                    ? [-count, LARGEST_INTEGER - count]
+                    : kind === "text" && reference === undefined
+                      ? [Uuid.v7(environment)]
+                      : [];
+            const value = values.find((each) => schema.safeParse(each).success);
+            if (value !== undefined) {
+                return { [property]: value };
+            }
+        }
+
+        // else clear a column whose empty values repeat
+        const cleared = free.find(
+            (property) =>
+                table[TABLE].column(property).definition.nullable &&
+                !uniqueKeys.some(
+                    (each) => each.isNullsNotDistinct && each.columns.includes(property),
+                ),
+        );
+
+        return cleared === undefined ? {} : { [cleared]: null };
     },
 
     /** Read a row's key from a record of its columns, failing for missing or non-scalar values. */
