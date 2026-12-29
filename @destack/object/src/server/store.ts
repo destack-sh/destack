@@ -2379,17 +2379,21 @@ export class ObjectStore {
         });
     }
 
-    /** List the shapes followed in a scope now. */
-    async shapes(scope: string): Promise<Shape[]> {
+    /** List the shapes of a scope a follower follows until a time to come. */
+    async lapsing(
+        scope: string,
+        follower: string,
+    ): Promise<readonly (Shape & { readonly expiresAt: number })[]> {
         const rows = await this.database
             .snapshot()
             .read(shapeFollower)
-            .findMany({ where: { scope } });
-        const now = this.clock.now();
+            .findMany({ where: { scope, follower, expiresAt: { gt: this.clock.now() } } });
 
-        return rows
-            .filter(({ expiresAt }) => expiresAt === null || expiresAt > now)
-            .map((row) => ObjectStore.#shapeOf(row));
+        return rows.flatMap((row) =>
+            row.expiresAt === null
+                ? []
+                : [{ ...ObjectStore.#shapeOf(row), expiresAt: row.expiresAt }],
+        );
     }
 
     /** List the shapes' followers, with their expiries. */

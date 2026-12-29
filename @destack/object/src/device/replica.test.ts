@@ -888,7 +888,9 @@ async function openRecent() {
 
     // list the queries followed, each once
     const queries = async (client: Awaited<ReturnType<typeof open>>["client"]) => {
-        const shapes = await client.$store.shapes(scope);
+        const shapes = (await client.$store.followers()).filter(
+            (each) => each.expiresAt === null || each.expiresAt > environment.clock.now(),
+        );
 
         return [
             ...new Set(

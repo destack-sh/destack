@@ -317,6 +317,8 @@ export class DeviceReplica<
     readonly $sync: Observable<ObjectSync>;
     /** The client's live queries, shared by their readers and kept live a while after the last. */
     readonly #queries: QueryCache;
+    /** The shapes closed clients left followed, by scope, each scope read once. */
+    readonly #left = new Map<string, ReturnType<ObjectStore["lapsing"]>>();
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
     #refusal = new FollowRefusal();
     /** The remote's refusal of the connection for good, which fails replicated types' follows. */
@@ -3312,7 +3314,7 @@ export class DeviceReplica<
         return await DeviceReplica.#queryName(split.query, this.$environment.crypto);
     }
 
-    /** Read the last time up to now a query with exact times is followed at. */
+    /** Read the last time up to now a closed client followed a query with exact times at. */
     async #lastBound(object: ObjectType, query: SourceQuery): Promise<number | undefined> {
         // read a local query at the present time
         if (!this.#isFollowed(object)) {
@@ -3321,9 +3323,12 @@ export class DeviceReplica<
 
         // take the latest time of the same query, none after the present
         const { query: stored } = this.#split(object, query);
-        const shapes = await this.$store.shapes(this.#readScope(object));
+        const scope = this.#readScope(object);
+        const left = this.#left.get(scope) ?? this.$store.lapsing(scope, LEFT_FOLLOWER);
+        this.#left.set(scope, left);
         const now = this.$environment.clock.now();
-        const times = shapes
+        const times = (await left)
+            .filter(({ expiresAt }) => expiresAt > now)
             .flatMap(({ queries }) => queries)
             .flatMap((each) => QueryTime.since(stored, each) ?? [])
             .filter((time) => time <= now);
