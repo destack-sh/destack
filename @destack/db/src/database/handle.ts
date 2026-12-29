@@ -8,7 +8,7 @@ import type { SQLWrapper } from "../sql/index.ts";
 import { TABLE, Table } from "../table/table.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { Kind, Provisioning } from "@destack/package";
-import { type RowRewrite, SnapshotManifest, SnapshotPage } from "./page.ts";
+import { PageWriter, type RowRewrite, SnapshotManifest, SnapshotPage } from "./page.ts";
 import { DatabaseRestore, type RestoreOptions } from "./restore.ts";
 
 /** Which rows a snapshot copies, and how. */
@@ -95,7 +95,7 @@ export const DatabaseHandle = {
     /** Copy the rows of the handle's tables at one moment into a store, as stored. */
     snapshot(
         handle: Pick<DatabaseHandle, "database" | "tables">,
-        store: Pick<ContentStore, "write">,
+        store: Pick<ContentStore, "write" | "fetch">,
         options: SnapshotOptions = {},
     ): Promise<Digest> {
         const { rewrite, where } = options;
@@ -110,6 +110,7 @@ export const DatabaseHandle = {
             );
 
             // store each table's pages, none of a table that triggers fill
+            const writer = new PageWriter(store, environment);
             const tables: SnapshotManifest["tables"] = {};
             for (const table of DatabaseHandle.copied(handle.tables)) {
                 const name = table[TABLE].sqlName;
@@ -123,11 +124,12 @@ export const DatabaseHandle = {
                             : { rewrite: (_described, row) => rewrite(table, row) }),
                     });
                     for await (const page of listed) {
-                        pages.push(await SnapshotPage.write(store, page, environment));
+                        pages.push(await writer.write(page));
                     }
                 }
                 tables[name] = { manager, state, pages };
             }
+            await writer.flush();
 
             return await SnapshotManifest.write(store, { position, tables });
         });

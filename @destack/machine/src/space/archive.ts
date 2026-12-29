@@ -1,6 +1,11 @@
 import { BucketManifest } from "@destack/bucket/provider";
 import { LogPosition, Order, type Row, TABLE, Table, TableState } from "@destack/db";
-import { SnapshotManifest, SnapshotPage, type SnapshotTable } from "@destack/db/database";
+import {
+    PageWriter,
+    SnapshotManifest,
+    SnapshotPage,
+    type SnapshotTable,
+} from "@destack/db/database";
 import { type Environment, Pipe } from "@destack/environment";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { bucket, database } from "@destack/installation/object";
@@ -65,7 +70,7 @@ const ArchiveHeader = schema.object({
 type ArchiveHeader = schema.Infer<typeof ArchiveHeader>;
 
 /** What an archive reads its content from and stores it in. */
-type ArchiveStore = Pick<ContentStore, "read" | "write" | "batch" | "missing">;
+type ArchiveStore = Pick<ContentStore, "read" | "write" | "fetch" | "batch" | "missing">;
 
 /** What an archive runs with. */
 type ArchiveEnvironment = Pick<Environment, "compression" | "crypto">;
@@ -268,16 +273,7 @@ class ArchiveContent implements Pick<ContentStore, "read" | "missing"> {
         // write the rows as a snapshot does
         const rows = await SnapshotPage.encoded(this.#store, page, this.#environment);
         const text = `[${rows.map((row) => canonicalize(without(row, sensitive))).join(",")}]`;
-        let bytes = new Uint8Array(0);
-        const store = {
-            write: async (body: AsyncIterable<Uint8Array>) => {
-                bytes = await bytesOf(body);
-
-                return await Digest.of(bytes, this.#environment.crypto);
-            },
-        };
-        const copy = await SnapshotPage.write(
-            store,
+        const { page: copy, bytes } = await SnapshotPage.compress(
             { text, first: page.first },
             this.#environment,
         );
@@ -384,6 +380,7 @@ export class Archive {
         const names = new Map(
             Object.entries(header.tables).map(([name, { state }]) => [pathOf(state), name]),
         );
+        const writer = new PageWriter(this.#store, this.#environment);
         const pages = new Map<string, readonly SnapshotPage[]>();
         const stored = new Set<Digest>();
         for (let next = await entries.next(); next.done !== true; next = await entries.next()) {
@@ -395,7 +392,7 @@ export class Archive {
                 : undefined;
             // store the rows of a table
             if (name !== undefined && table !== undefined && !pages.has(name)) {
-                pages.set(name, await this.#pages(next.value, table));
+                pages.set(name, await this.#pages(next.value, table, writer));
             }
             // store content under its digest
             else if (blob !== undefined && !stored.has(blob)) {
@@ -407,6 +404,9 @@ export class Archive {
                 throw invalid(`has an unexpected entry '${path}'`);
             }
         }
+
+        // store the pages of the last pack
+        await writer.flush();
 
         // require every table with rows
         for (const [name, { state, count }] of Object.entries(header.tables)) {
@@ -528,13 +528,14 @@ export class Archive {
     async #pages(
         entry: TarballEntry,
         { state, count }: ArchiveHeader["tables"][string],
+        writer: PageWriter,
     ): Promise<SnapshotPage[]> {
         // store the pages
         const table = Table.describe(state);
         const pages: SnapshotPage[] = [];
         let total = 0;
         for await (const page of SnapshotPage.split(table, rowsOf(entry, table))) {
-            pages.push(await SnapshotPage.write(this.#store, page, this.#environment));
+            pages.push(await writer.write(page));
             total += page.rows.length;
         }
 

@@ -1,7 +1,9 @@
 import { Digest, present, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
 import { TEST_SCOPE, TestDatabase } from "../test/database.ts";
-import { MemoryContentStore } from "@destack/resource";
+import { MemoryBlobStorage, MemoryContentStore } from "@destack/resource";
+import { BlobStore } from "../blob/store.ts";
+import { BLOB_TABLES } from "../blob/table.ts";
 import {
     DatabaseError,
     defineTable,
@@ -151,6 +153,51 @@ testOn("sqlite")("read the pages of a space along the key", async () => {
     // seek in the key's index without a sort
     expect(plan.map((row) => Plan.parse(row).detail)).toEqual([
         "SEARCH destack__db__attachment USING INDEX sqlite_autoindex_destack__db__attachment_1 (id>?)",
+    ]);
+});
+
+test("store the pages a store lacks in one pack", async () => {
+    // count the blobs of each pack a store writes
+    const environment = testSimulation().environment("test");
+    const opened = await TestDatabase.create([attachment, ...BLOB_TABLES], {
+        environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => opened.close());
+    const { database } = opened;
+    const storage = new MemoryBlobStorage(environment.crypto);
+    const packs: number[] = [];
+    const write = storage.write.bind(storage);
+    storage.write = (bodies, lockedUntil) => {
+        packs.push(bodies.length);
+
+        return write(bodies, lockedUntil);
+    };
+    const store = new BlobStore({ storage, database, environment });
+    const handle = { database, tables: [attachment] };
+    const row = { scope: "space", title: "notes", file: SHARED };
+    await database
+        .insert(attachment)
+        .values(Array.from({ length: 1000 }, (_, id) => ({ ...row, id: String(id) })));
+
+    // snapshot the rows, again without a change, and again with one row changed
+    const taken: { readonly pages: number; readonly packs: number[] }[] = [];
+    const take = async () => {
+        const snapshot = await DatabaseHandle.snapshot(handle, store);
+        const { tables } = await SnapshotManifest.read(store, snapshot);
+        const { pages } = present(tables[attachment[TABLE].sqlName], "the table");
+        taken.push({ pages: pages.length, packs: packs.splice(0) });
+    };
+    await take();
+    await take();
+    await database.update(attachment).set({ title: "plan" }).where(eq(attachment.id, "500"));
+    await take();
+
+    // write the pages in one pack, then the changed page alone, each beside the manifest
+    expect(taken).toEqual([
+        { pages: 9, packs: [9, 1] },
+        { pages: 9, packs: [1] },
+        { pages: 9, packs: [1, 1] },
     ]);
 });
 
@@ -751,18 +798,18 @@ test("restore an older release's rows into the present tables", async () => {
 });
 
 test("commit writes while a snapshot reads its moment", async () => {
-    // write a task once the snapshot stores its first page
+    // write a task once the snapshot reads its first row
     const { database, handle, environment } = await openWorkspace();
     const store = new MemoryContentStore(environment.crypto);
     let writing: Promise<void> | undefined;
-    const digest = await DatabaseHandle.snapshot(handle, {
-        write: async (body) => {
+    const digest = await DatabaseHandle.snapshot(handle, store, {
+        rewrite: async (_table, row) => {
             writing ??= database.transaction(async (transaction) => {
                 await transaction.insert(task).values({ id: "t9", projectId: "p1", number: 9 });
             });
             await writing;
 
-            return await store.write(body);
+            return row;
         },
     });
 

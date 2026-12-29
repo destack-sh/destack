@@ -208,7 +208,7 @@ export interface ContentStore {
     readonly batch: (digests: readonly Digest[]) => AsyncIterable<BlobEntry>;
     /** Store bytes under their digest, refusing another than an expected one, and answer it. */
     readonly write: (body: AsyncIterable<Uint8Array>, expected?: Digest) => Promise<Digest>;
-    /** Store the blobs the store lacks among some digests, read from another store in one pack. */
+    /** Retain some blobs for a row to reference, those the store lacks read from another store. */
     readonly fetch: (
         digests: readonly Digest[],
         source: Pick<ContentStore, "batch">,

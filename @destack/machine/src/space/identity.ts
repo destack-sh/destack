@@ -4,7 +4,7 @@ import { BucketManifest } from "@destack/bucket/provider";
 import { StorageSnapshot } from "@destack/git/host";
 import { bucket, database, gitStorage } from "@destack/installation/object";
 import { Order, type Row, Table, TABLE } from "@destack/db";
-import { SnapshotManifest, SnapshotPage } from "@destack/db/database";
+import { PageWriter, SnapshotManifest, SnapshotPage } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import type { ContentStore } from "@destack/resource";
 import { canonicalize, type Digest, Identifier, present, schema } from "@destack/schema";
@@ -71,7 +71,7 @@ export class IdentifierMap {
     /** The bits that differ in the UUID of a row. */
     readonly #mask: UuidMask;
     /** The store with the snapshot. */
-    readonly #store: Pick<ContentStore, "read" | "write">;
+    readonly #store: Pick<ContentStore, "read" | "write" | "fetch">;
     /** The compression and digests. */
     readonly #environment: Pick<Environment, "compression" | "crypto">;
 
@@ -80,7 +80,7 @@ export class IdentifierMap {
         rows: ReadonlySet<string>,
         places: ReadonlyMap<string, string>,
         mask: UuidMask,
-        store: Pick<ContentStore, "read" | "write">,
+        store: Pick<ContentStore, "read" | "write" | "fetch">,
         environment: Pick<Environment, "compression" | "crypto">,
     ) {
         // store what the identifiers map to, and what the snapshots are read with
@@ -93,7 +93,7 @@ export class IdentifierMap {
 
     /** Read the identifiers of a space's snapshot for another space. */
     static async read(
-        store: Pick<ContentStore, "read" | "write">,
+        store: Pick<ContentStore, "read" | "write" | "fetch">,
         manifest: SpaceManifest,
         { space, resources, declared }: IdentifierTarget,
         environment: Pick<Environment, "compression" | "crypto">,
@@ -195,16 +195,18 @@ export class IdentifierMap {
     async database(digest: Digest): Promise<Digest> {
         // map each table
         const { position, tables } = await SnapshotManifest.read(this.#store, digest);
+        const writer = new PageWriter(this.#store, this.#environment);
         const mapped: SnapshotManifest["tables"] = {};
         for (const [name, { manager, state, pages }] of Object.entries(tables)) {
             // write the rows in pages of their own
             const table = Table.describe(state);
             const written: SnapshotPage[] = [];
             for await (const page of SnapshotPage.split(table, this.#sorted(table, pages))) {
-                written.push(await SnapshotPage.write(this.#store, page, this.#environment));
+                written.push(await writer.write(page));
             }
             mapped[name] = { manager, state, pages: written };
         }
+        await writer.flush();
 
         return SnapshotManifest.write(this.#store, { position, tables: mapped });
     }

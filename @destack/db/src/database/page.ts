@@ -33,6 +33,9 @@ const FNV_PRIME = 0x01000193;
 /** The format of a page's blob: raw deflate, whose bytes have no header of their platform. */
 const PAGE_COMPRESSION = "deflate-raw";
 
+/** The bytes of pages a writer gathers into one pack: 4 MiB, about 1,000 compressed pages. */
+const PACK_BYTES = 4 * 1024 * 1024;
+
 /** What a snapshot's blobs are written and read with. */
 type PageEnvironment = Pick<DatabaseEnvironment, "compression" | "crypto">;
 
@@ -119,23 +122,27 @@ export const SnapshotPage = Object.assign(pageSchema, {
         }
     },
 
-    /** Store a page's rows compressed. */
-    async write(
-        store: Pick<ContentStore, "write">,
+    /** Compress a page's rows, answering the page and the bytes of its blob. */
+    async compress(
         { text, first }: Pick<PageContent, "text" | "first">,
         environment: PageEnvironment,
-    ): Promise<SnapshotPage> {
-        const bytes = new TextEncoder().encode(text);
+    ): Promise<{ readonly page: SnapshotPage; readonly bytes: Uint8Array<ArrayBuffer> }> {
+        // compress the canonical JSON
+        const rows = new TextEncoder().encode(text);
         const compressed = Pipe.through(
-            new Blob([bytes]).stream(),
+            new Blob([rows]).stream(),
             environment.compression.compress(PAGE_COMPRESSION),
         );
+        const bytes = new Uint8Array(await new Response(compressed).arrayBuffer());
 
-        return {
-            rows: await Digest.of(bytes, environment.crypto),
-            blob: await store.write(compressed),
+        // digest the rows and the blob
+        const page = {
+            rows: await Digest.of(rows, environment.crypto),
+            blob: await Digest.of(bytes, environment.crypto),
             first,
         };
+
+        return { page, bytes };
     },
 
     /** Read a page's rows from a store. */
@@ -284,6 +291,59 @@ export const SnapshotManifest = Object.assign(manifestSchema, {
         }
     },
 });
+
+/** Writes pages into a store, gathered into packs of those the store lacks. */
+export class PageWriter {
+    /** The store the pages go to. */
+    readonly #store: Pick<ContentStore, "fetch">;
+    /** The compression and digests. */
+    readonly #environment: PageEnvironment;
+    /** The bytes of the pages for the next pack, by digest. */
+    readonly #gathered = new Map<Digest, Uint8Array<ArrayBuffer>>();
+    /** How many bytes those pages have. */
+    #size = 0;
+
+    /** Write pages into a store. */
+    constructor(store: Pick<ContentStore, "fetch">, environment: PageEnvironment) {
+        this.#store = store;
+        this.#environment = environment;
+    }
+
+    /** Write a page, which the store has once the writer is flushed. */
+    async write(content: Pick<PageContent, "text" | "first">): Promise<SnapshotPage> {
+        // gather the page
+        const { page, bytes } = await SnapshotPage.compress(content, this.#environment);
+        if (!this.#gathered.has(page.blob)) {
+            this.#gathered.set(page.blob, bytes);
+            this.#size += bytes.byteLength;
+        }
+
+        // store a full pack
+        if (this.#size >= PACK_BYTES) {
+            await this.flush();
+        }
+
+        return page;
+    }
+
+    /** Store the gathered pages. */
+    async flush(): Promise<void> {
+        // hand them over by digest
+        const gathered = this.#gathered;
+        await this.#store.fetch([...gathered.keys()], {
+            batch: async function* (digests) {
+                for (const digest of digests) {
+                    const bytes = present(gathered.get(digest), `the page '${digest}'`);
+                    yield { digest, size: bytes.byteLength, body: new Blob([bytes]).stream() };
+                }
+            },
+        });
+
+        // start the next pack
+        gathered.clear();
+        this.#size = 0;
+    }
+}
 
 /** Read a table's rows in key order, in batches, each row rewritten if given. */
 async function* rowsOf(
