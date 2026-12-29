@@ -13,8 +13,7 @@ import {
 import type { QueryPhase } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { icon, radius, size, space } from "@destack/theme/tokens.stylex";
-import { surface } from "@destack/theme/surface";
+import { color, icon, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
 import { ActionButton, MenuAction } from "../action/index.ts";
 import { ContextMenu, ContextMenuContent, ContextMenuControl } from "../context-menu/index.ts";
@@ -41,17 +40,17 @@ const styles = style.create({
     // stand on the line of the page's header
     bar: {
         display: "flex",
-        alignItems: "center",
-        gap: space[1],
+        gap: space[2],
         padding: space[1],
         paddingInline: space[2],
     },
+    menu: { flexGrow: 1 },
+    // draw the search as the field of a comment, without moving what is in it
     search: {
-        flexGrow: 1,
-        minWidth: 0,
-        borderRadius: radius[3],
+        borderRadius: radius[4],
+        boxShadow: `inset 0 0 0 ${stroke.border} ${color.border}`,
     },
-    // stand as high as the search, the plus over those of the headings
+    // stand as tall as a row, its icon over the buttons of the headings
     create: {
         width: `calc(${icon.base} + 2 * ${space.rowInset})`,
         height: size.row,
@@ -76,11 +75,9 @@ export function PanelNavigation(properties: {
         <>
             {/* Search and a new object */}
             <div data-slot="panel-bar" {...style.attrs(styles.bar)}>
-                <div {...style.attrs(surface.track, styles.search)}>
-                    <PanelMenu>
-                        <PanelMenuSearch />
-                    </PanelMenu>
-                </div>
+                <PanelMenu xstyle={styles.menu}>
+                    <PanelMenuSearch />
+                </PanelMenu>
                 <PanelCreate />
             </div>
             <PanelContent xstyle={styles.content}>
@@ -173,7 +170,7 @@ export function PanelMenuSearch(): JSX.Element {
     const locale = useLocale();
 
     return (
-        <PanelMenuItem>
+        <PanelMenuItem xstyle={styles.search}>
             <PanelMenuActionButton action={palette} icon="search">
                 {locale().render(t.context("action")`Search`)}
             </PanelMenuActionButton>
@@ -203,7 +200,6 @@ export function PanelCreate(): JSX.Element {
                             icon="plus"
                             isIconOnly
                             size="sm"
-                            variant="ghost"
                             xstyle={styles.create}
                         />
                     </ContextMenuControl>
