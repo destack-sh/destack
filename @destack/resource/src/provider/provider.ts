@@ -1,3 +1,4 @@
+import type { ChangeCount } from "./count.ts";
 import type { Environment } from "@destack/environment";
 import { type Digest, type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { ResourceId, type ResourceDeclaration } from "../declare/declaration.ts";
@@ -208,13 +209,15 @@ export interface ContentStore {
     readonly batch: (digests: readonly Digest[]) => AsyncIterable<BlobEntry>;
     /** Store bytes under their digest, refusing another than an expected one, and answer it. */
     readonly write: (body: AsyncIterable<Uint8Array>, expected?: Digest) => Promise<Digest>;
-    /** Store the blobs the store lacks among some digests, read from another store in one pack. */
+    /** Retain some blobs for a row to reference, those the store lacks read from another store. */
     readonly fetch: (
         digests: readonly Digest[],
         source: Pick<ContentStore, "batch">,
     ) => Promise<void>;
     /** List the digests the store lacks, in the given order. */
     readonly missing: (digests: readonly Digest[]) => Promise<readonly Digest[]>;
+    /** Count the bytes of some blobs, each digest once. */
+    readonly size: (digests: readonly Digest[]) => Promise<number>;
 }
 
 /** The blobs one write stored, and when the storage's lock on their packs ends. */
@@ -261,6 +264,11 @@ export interface BlobEntry {
 export interface Snapshotter<
     Provisioned extends Kind<schema.Schema, Provisioning> = Kind<schema.Schema, Provisioning>,
 > {
+    /** Read a mark of the resource's content, another one after each write to it. */
+    mark(
+        record: ResourceRecord<Provisioned>,
+        desired: readonly schema.Output<Provisioned["provisioned"]["state"]>[],
+    ): Promise<string>;
     /** Copy the resource's content into the store, and answer the digest of the copy. */
     snapshot(
         record: ResourceRecord<Provisioned>,
@@ -268,15 +276,38 @@ export interface Snapshotter<
         store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">,
         recipient?: Recipient,
     ): Promise<Digest>;
+    /** Count what a restore of a copy changes, all of it for a missing resource. */
+    compare(
+        resource:
+            | {
+                  readonly record: ResourceRecord<Provisioned>;
+                  readonly states: readonly schema.Output<Provisioned["provisioned"]["state"]>[];
+              }
+            | undefined,
+        digest: Digest,
+        store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">,
+        copiedAt: number,
+    ): Promise<ChangeCount>;
     /** Restore the copy a digest identifies into a provisioned resource. */
     restore(
         record: ResourceRecord<Provisioned>,
         desired: readonly schema.Output<Provisioned["provisioned"]["state"]>[],
         digest: Digest,
         store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">,
-        recipient?: Recipient,
-        base?: Digest,
+        options: ResourceRestoreOptions,
     ): Promise<void>;
+}
+
+/** How a copy is restored into a resource. */
+export interface ResourceRestoreOptions {
+    /** Whose key opens the copy's sealed values, absent for a copy without any. */
+    readonly recipient?: Recipient | undefined;
+    /** The copy that the resource has, which spares reading its content. */
+    readonly base?: Digest | undefined;
+    /** Whether to replace a history, which deletes what the copy lacks, or to add to it. */
+    readonly mode: "replace" | "add";
+    /** When the copy was made, which names what another history already has. */
+    readonly copiedAt?: number | undefined;
 }
 
 /** Refuse writes into a resource's content while a transfer copies it. */

@@ -98,9 +98,9 @@ export class MemoryContentStore implements ContentStore {
         this.#crypto = crypto;
     }
 
-    /** Count the stored blobs. */
-    get size(): number {
-        return this.#blobs.size;
+    /** Count the bytes of some blobs. */
+    async size(digests: readonly Digest[]): Promise<number> {
+        return digests.reduce((sum, each) => sum + (this.#blobs.get(each)?.byteLength ?? 0), 0);
     }
 
     /** Read a blob's bytes as one chunk. */
