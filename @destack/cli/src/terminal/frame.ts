@@ -259,7 +259,7 @@ export class Frame {
             list: (type, where) => remote.list(type, { where: Condition.schema.parse(where) }),
             address: async (subject) =>
                 ADDRESSED.some((each) => each.is(subject))
-                    ? await context.address(Location.of(Subject.object(subject)))
+                    ? ((await context.address(Location.of(Subject.object(subject)))) ?? subject.id)
                     : undefined,
         });
     }
@@ -1241,7 +1241,7 @@ export class References {
         const discovery = await context.discovery();
         const read = new Map<string, Map<string, Referenced>>();
         for (const reference of references) {
-            // address people, accounts, spaces and installations
+            // address people, accounts, spaces and installations that are there
             const byId = read.get(reference.column) ?? new Map<string, Referenced>();
             read.set(reference.column, byId);
             const addressed = ADDRESSED.find(
@@ -1258,7 +1258,9 @@ export class References {
                 for (const [id, scope] of reference.ids) {
                     const object = { ...addressed.typeReference, scope, id };
                     const address = await context.address(Location.of(object));
-                    byId.set(id, { type: addressed, row: { id }, address });
+                    if (address !== undefined) {
+                        byId.set(id, { type: addressed, row: { id }, address });
+                    }
                 }
             }
             // read other objects through their type's noun

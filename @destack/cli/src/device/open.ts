@@ -128,5 +128,7 @@ async function addressOf(
     const located = await context.resolve(absolute);
 
     // address the view asked for
-    return view === undefined ? absolute : await context.address({ ...located, view });
+    const addressed = view === undefined ? absolute : await context.address({ ...located, view });
+
+    return present(addressed, `the address of '${located.object.id}'`);
 }

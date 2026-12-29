@@ -496,32 +496,28 @@ export class Session<Principal extends Credential = Credential> {
         }
     }
 
-    /** Write a location's address, relative to the space it is read within. */
+    /** Write a location's address relative to a space, absent for an account that is gone. */
     async address(
         this: Session<UserIdentity>,
         location: Location,
         within: Identifier<"space"> | undefined,
         locate: (space: Identifier<"space">) => Promise<PlacementEndpoint>,
-    ): Promise<Address> {
-        // address a person by the handle of their personal account
+    ): Promise<Address | undefined> {
+        // address an account by its handle, and a person by their personal account's
         const { object, state } = location;
-        if (object.packageId === user.typeReference.packageId && object.type === user.name) {
-            const { handle } = await this.personal(user.identifier(object.id));
-
-            return Address.of({ account: handle, path: [], state });
-        }
-        // address an account by its handle
-        else if (
-            object.packageId === account.typeReference.packageId &&
-            object.type === account.name
-        ) {
-            const items = await this.client(accountPackage).account.findMany({
-                scope: object.scope,
-                where: { id: account.identifier(object.id) },
+        if (user.is(object) || account.is(object)) {
+            const found = await this.client(accountPackage).account.findFirst({
+                scope: EVERY_SCOPE,
+                where: {
+                    id: user.is(object)
+                        ? Account.personal(object.id)
+                        : account.identifier(object.id),
+                },
             });
-            const handle = present(items[0], `the account '${object.id}'`).handle;
 
-            return Address.of({ account: handle, path: [], state });
+            return found === undefined
+                ? undefined
+                : Address.of({ account: found.handle, path: [], state });
         }
 
         // address a space by its handle and name, the home by its handle alone

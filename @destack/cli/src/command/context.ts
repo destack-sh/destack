@@ -225,8 +225,8 @@ export class CommandContext implements AsyncDisposable {
         return await session.resolve(address, within, (space) => this.place(space));
     }
 
-    /** Write a location's address as the signed-in person. */
-    async address(location: Location): Promise<Address> {
+    /** Write a location's address as the signed-in person, absent for an account that is gone. */
+    async address(location: Location): Promise<Address | undefined> {
         const session = await this.session();
 
         return await session.address(location, undefined, (space) => this.place(space));
