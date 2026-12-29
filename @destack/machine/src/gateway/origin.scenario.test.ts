@@ -14,7 +14,6 @@ import {
 } from "@destack/object";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { ObjectConnection } from "@destack/object/client";
-import { Failure } from "@destack/error";
 import { OriginPath, PackageModule, PackageVersion } from "@destack/package";
 import { nth, present, schema } from "@destack/schema";
 import { testHost } from "@destack/test/host";
@@ -272,32 +271,15 @@ test("act as each app mounted in Home over its one socket", async () => {
         {
             origin: home.origin,
             fetch: (request) => {
-                // send the upgrade with Home's cookie
-                const headers = new Headers(request.headers);
-                headers.set("cookie", home.cookie);
-                headers.set("sec-fetch-site", "same-origin");
                 upgrades.push(new URL(request.url).pathname);
 
-                return computer.computer.fetch(new Request(request, { headers }));
+                return home.send(request);
             },
         },
         spaceId,
     );
 
-    // call with the session Home's page exchanged for an installation
-    const sessionOf = async (audience: string) => {
-        const body = new URLSearchParams({
-            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
-            audience,
-        });
-        const answer = await home.fetch(OriginPath.token, { method: "POST", body });
-        if (!answer.ok) {
-            throw Failure.error(await Failure.read(answer));
-        }
-
-        return schema.looseObject({ access_token: schema.string() }).parse(await answer.json())
-            .access_token;
-    };
+    // call as an installation in the session that Home's worker exchanges for it
     const installations = await page.list(installationObject.installation);
     const idOf = (name: string) =>
         schema.string().parse(
@@ -306,14 +288,13 @@ test("act as each app mounted in Home over its one socket", async () => {
                 name,
             )["id"],
         );
-    const [notesSession, tasksSession] = [
-        await sessionOf(idOf("notes")),
-        await sessionOf(idOf("tasks")),
-    ];
+    const asNotes = home.callAs(page, idOf("notes"));
+    const asTasks = home.callAs(page, idOf("tasks"));
+    const notesSession = await home.sessionOf(idOf("notes"));
 
     // write as notes, and read as tasks, then as Home again
-    await callAs(page, notesSession).run(note, "create", { slug: "bread", title: "Bread" });
-    const refused = await refusal(callAs(page, tasksSession).list(note));
+    await asNotes.run(note, "create", { slug: "bread", title: "Bread" });
+    const refused = await refusal(asTasks.list(note));
     const listed = (await page.list(installationObject.installation)).length;
 
     // send the session of notes from the page of tasks, and a forged one from Home
@@ -324,11 +305,13 @@ test("act as each app mounted in Home over its one socket", async () => {
         upgrades,
         refused,
         listed,
-        titles: (await callAs(page, notesSession).list(note)).map((row) => row["title"]),
+        titles: (await asNotes.list(note)).map((row) => row["title"]),
         foreign,
         forged: forged.slice(0, 2),
         unknown: (
-            await refusal(sessionOf("installation-00000000-0000-7000-8000-000000000001"))
+            await refusal(
+                home.callAs(page, "installation-00000000-0000-7000-8000-000000000001").list(note),
+            )
         ).slice(0, 2),
     }).toEqual({
         upgrades: [`${ScopePath.of(spaceId)}${ObjectStorePath.connect}`],

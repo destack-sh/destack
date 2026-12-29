@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
-import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
+import { OriginPath, PackageId, PackageModule, Sandbox, SessionToken } from "@destack/package";
 import type { PackageFile } from "@destack/package/file";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import {
@@ -133,9 +133,6 @@ const TOKEN_FORM_BYTES = 16 * 1024;
 
 /** The grant type of a token exchange (RFC 8693 2.1). */
 const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
-
-/** The type of the token an exchange issues (RFC 8693 3). */
-const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
 
 /** How long an origin's session lasts from its launch: two weeks. */
 const SESSION_SECONDS = 14 * 24 * 60 * 60;
@@ -768,10 +765,7 @@ export class Origin {
     ): Response {
         return Response.json(
             {
-                access_token: session,
-                issued_token_type: ACCESS_TOKEN_TYPE,
-                token_type: "Bearer",
-                expires_in: SESSION_SECONDS,
+                ...SessionToken.of(session, SESSION_SECONDS),
                 ...mount,
             },
             { headers: { "cache-control": "no-store" } },
