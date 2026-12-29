@@ -121,12 +121,15 @@ export class S3Signature {
 
     /** Sign a request with an Authorization header. */
     async sign(request: Request, credentials: S3Credentials, now: number): Promise<Request> {
-        // stamp the payload hash the signature covers
+        // stamp the payload hash and optional temporary session token the signature covers
         const headers = new Headers(request.headers);
         const payloadHash =
             headers.get(PAYLOAD_HASH_HEADER) ??
             (request.body === null ? EMPTY_HASH : UNSIGNED_PAYLOAD);
         headers.set(PAYLOAD_HASH_HEADER, payloadHash);
+        if (credentials.sessionToken !== undefined) {
+            headers.set("x-amz-security-token", credentials.sessionToken);
+        }
 
         // sign every header clients and proxies keep, with the host and the time
         const url = new URL(request.url);

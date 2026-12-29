@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { ResourceId } from "@destack/resource";
 import { nth, schema, present } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
-import { LocalBucketHost } from "../file/index.ts";
+import { CatalogueBucketHost } from "../catalogue/index.ts";
 import { segment } from "../catalogue/stack/index.ts";
 import { bucketProvider } from "./provider.ts";
 
@@ -24,7 +24,7 @@ test("provision and destroy once", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-provider-");
-    await using buckets = new LocalBucketHost({
+    await using buckets = new CatalogueBucketHost({
         environment: world,
         directory,
         endpoint: new URL("http://s3.localhost"),
@@ -51,7 +51,7 @@ test("refer by identifier", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const host = (directory: string) =>
-        new LocalBucketHost({
+        new CatalogueBucketHost({
             environment: world,
             directory,
             endpoint: new URL("http://s3.localhost"),
@@ -81,7 +81,7 @@ test("fence and declare prunes", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-provider-");
-    await using buckets = new LocalBucketHost({
+    await using buckets = new CatalogueBucketHost({
         environment: world,
         directory,
         endpoint: new URL("http://s3.localhost"),
@@ -119,7 +119,7 @@ test("open the catalogue by scope", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-provider-");
-    await using buckets = new LocalBucketHost({
+    await using buckets = new CatalogueBucketHost({
         environment: world,
         directory,
         endpoint: new URL("http://s3.localhost"),
@@ -155,12 +155,12 @@ test("snapshot and restore across hosts", async () => {
         region: "local",
         credentials: async () => CREDENTIALS,
     };
-    await using source = new LocalBucketHost({
+    await using source = new CatalogueBucketHost({
         environment: world,
         directory: await world.files.makeTemporaryDirectory("bucket-provider-"),
         ...options,
     });
-    await using target = new LocalBucketHost({
+    await using target = new CatalogueBucketHost({
         environment: world,
         directory: await world.files.makeTemporaryDirectory("bucket-provider-"),
         ...options,
@@ -187,7 +187,7 @@ test("mark each write", async () => {
     // open a bucket with a file
     await using simulation = testSimulation();
     const world = simulation.environment("host");
-    await using buckets = new LocalBucketHost({
+    await using buckets = new CatalogueBucketHost({
         environment: world,
         directory: await world.files.makeTemporaryDirectory("bucket-provider-"),
         endpoint: new URL("http://s3.localhost"),

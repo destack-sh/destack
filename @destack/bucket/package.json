@@ -9,6 +9,7 @@
         "./declare": "./src/declare/index.ts",
         "./error": "./src/error/index.ts",
         "./inspect": "./src/inspect/index.ts",
+        "./catalogue": "./src/catalogue/index.ts",
         "./file": "./src/file/index.ts",
         "./s3": "./src/s3/index.ts",
         "./blob": "./src/blob/index.ts",

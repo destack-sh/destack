@@ -48,6 +48,8 @@ export interface BucketPutOptions {
     onlyIf?: BucketCondition;
     /** The HTTP headers the file is served with, such as `contentType`. */
     httpMetadata?: BucketHttpMetadata;
+    /** Exact byte length of a streamed body so S3 sets Content-Length without chunked transfer. */
+    contentLength?: number;
     /** The names and values of your own, at most 2 KiB together. */
     customMetadata?: Record<string, string>;
     /** The MD5 digest the body must match, as hexadecimal text or bytes. */

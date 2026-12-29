@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { expect, test, refusal } from "@destack/test";
 import { type Bucket, BucketFile } from "../bucket/index.ts";
 import { BucketError } from "../error/index.ts";
-import { LocalBucket } from "../file/index.ts";
+import { CatalogueBucket } from "../catalogue/index.ts";
 import { S3Client } from "./client.ts";
 import { S3Server } from "./server.ts";
 
@@ -87,7 +87,7 @@ async function listings(bucket: Bucket) {
 /** Serve a fresh local bucket over S3, authenticating signed requests by the known credentials. */
 async function serveBucket(world: Environment<HostCapability>) {
     const directory = await world.files.makeTemporaryDirectory("s3-client-");
-    const bucket = await LocalBucket.open(join(directory, "files"), ACCESS_KEY_ID, world);
+    const bucket = await CatalogueBucket.open(join(directory, "files"), ACCESS_KEY_ID, world);
     const server = new S3Server({
         region: "auto",
         environment: world,
@@ -315,4 +315,37 @@ test("read encoded files raw", async () => {
         encoding: file?.httpMetadata.contentEncoding,
         isStored: (await file?.bytes())?.every((byte, index) => byte === encoded[index]),
     }).toEqual({ encoding: "gzip", isStored: true });
+});
+
+test("refuse a whole object for a range", async () => {
+    // serve an endpoint that ignores Range and answers 200 with the whole object
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const served = world.server.http({
+        hostname: "s3.test",
+        port: 443,
+        fetch: async () =>
+            new Response("whole-object-bytes", {
+                status: 200,
+                headers: {
+                    etag: '"abc"',
+                    "content-length": "18",
+                    "last-modified": new Date(0).toUTCString(),
+                },
+            }),
+    });
+    const client = S3Client.of(
+        {
+            location: { endpoint: served.url, bucket: "files", region: "auto" },
+            credentials: CREDENTIALS,
+        },
+        world,
+    );
+
+    // refuse 200 when a byte range was requested
+    expect(await refusal(client.get("pack.bin", { range: { offset: 4, length: 4 } }))).toEqual([
+        "NOT_IMPLEMENTED",
+        "OPERATION_UNSUPPORTED",
+        "range read of 'pack.bin' is not supported: answered 200 instead of 206",
+    ]);
 });
