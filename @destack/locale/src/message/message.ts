@@ -4,6 +4,9 @@ import { type JsonValue, schema } from "@destack/schema";
 /** An argument's name: a camel case MessageFormat 2 variable name. */
 const ARGUMENT_NAME = /^[a-z][a-zA-Z0-9]*$/u;
 
+/** A variable in a message's source, such as `{$actor}`. */
+const VARIABLE = /\{\$([a-z][a-zA-Z0-9]*)/gu;
+
 /** The names of the positional placeholders a template's values take. */
 const POSITIONAL_NAME = /^p[0-9]+$/u;
 
@@ -145,6 +148,13 @@ export const Message = Object.assign(definition.Message.extend({}), {
     /** Report whether the text of a message varies with a value other than a count. */
     selects({ source }: definition.Message, name: string): boolean {
         return source.includes(`.input {$${name} :string}`);
+    },
+
+    /** List the arguments a message leaves to its readers. */
+    arguments({ source, values }: definition.Message): readonly string[] {
+        const names = [...source.matchAll(VARIABLE)].flatMap(([, name]) => name ?? []);
+
+        return [...new Set(names)].filter((name) => !Object.hasOwn(values ?? {}, name));
     },
 
     /** Write a template's text and interpolations as a message's source and values. */
