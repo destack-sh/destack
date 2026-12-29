@@ -391,6 +391,11 @@ export class Dismissal {
         const isClosing = isDismissible && !("closedBy" in HTMLDialogElement.prototype);
         const stopPresses = isClosing ? closeByPress(content) : () => undefined;
 
+        // hide a hint where the platform shows it as a manual popover
+        const isHint = content.getAttribute("popover") === "hint";
+        const isManual = content instanceof HTMLElement && content.popover === "manual";
+        const stopHint = isHint && isManual ? hideHint(content) : () => undefined;
+
         // close as focus leaves the document for another frame, which the platform misses
         const view = present(ownerDocument.defaultView, "the window of an open overlay");
         const leave = (event: FocusEvent) => {
@@ -411,6 +416,7 @@ export class Dismissal {
             ownerDocument.removeEventListener("pointerdown", allow, true);
             view.removeEventListener("blur", leave);
             stopPresses();
+            stopHint();
 
             // allow a press outside again
             if (isDismissible) {
@@ -494,6 +500,32 @@ function closeByPress(content: Element): () => void {
         ownerDocument.removeEventListener("pointerdown", press, true);
         ownerDocument.removeEventListener("pointerup", release, true);
         ownerDocument.removeEventListener("pointercancel", cancel, true);
+    };
+}
+
+/** Hide a hint by Escape and by each press outside, until stopped. */
+function hideHint(content: HTMLElement): () => void {
+    // hide it by a press outside
+    const { ownerDocument } = content;
+    const press = (event: PointerEvent) => {
+        if (isOutside(event, content)) {
+            content.hidePopover();
+        }
+    };
+
+    // hide it alone by Escape, leaving what is below open
+    const escape = (event: KeyboardEvent) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+            event.preventDefault();
+            content.hidePopover();
+        }
+    };
+    ownerDocument.addEventListener("pointerdown", press, true);
+    ownerDocument.addEventListener("keydown", escape, true);
+
+    return () => {
+        ownerDocument.removeEventListener("pointerdown", press, true);
+        ownerDocument.removeEventListener("keydown", escape, true);
     };
 }
 
