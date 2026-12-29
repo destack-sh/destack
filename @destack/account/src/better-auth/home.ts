@@ -20,11 +20,11 @@ export const HomeLocator = {
         universe: UniverseOrigin,
         now: number,
     ): Promise<HomeLocation> {
-        // find the machine answering for the person's home space
+        // find the answering machine serving the person's home space
         const accountId = Account.personal(userId);
         const snapshot = database.snapshot();
         const located = await new Directory(snapshot).serving(Account.home(accountId), now);
-        if (located?.status !== "serving") {
+        if (located === undefined) {
             return { status: "starting" };
         }
 

@@ -15,7 +15,8 @@ import { PackageId } from "@destack/package";
 const MACHINE = schema.identifier("machine").parse("machine-01a0f4c2-c400-7425-abe7-d5f2cb80c824");
 
 /** A universe at Destack's origin and domains. */
-const UNIVERSE = new UniverseOrigin("https://destack.app", {
+const UNIVERSE = new UniverseOrigin("https://universe.destack.app", {
+    home: "destack.app",
     space: "destack.space",
     machine: "destack.computer",
     site: "destack.sh",
@@ -36,7 +37,8 @@ test("cover universe domains", () => {
 
 test("write name URLs", () => {
     // address a local universe on a port, beside the one at Destack's origin
-    const local = new UniverseOrigin("http://destack.localhost:4100", {
+    const local = new UniverseOrigin("http://universe.destack.localhost:4100", {
+        home: "destack.localhost",
         space: "space.localhost",
         machine: "computer.localhost",
         site: "site.localhost",
@@ -58,16 +60,19 @@ test("write name URLs", () => {
             local.space(space, "http://127.0.0.1:4101"),
         ],
         serves: [
-            local.serves("http://destack.localhost:4100/oauth/oauth2/token"),
-            local.serves("http://destack.localhost:4100/@ada/home.git"),
-            local.serves("http://destack.localhost:4100/.npm/universe-1/@ada%2fapp"),
-            local.serves("http://destack.localhost:4100/schemas/destack.json"),
-            local.serves("http://destack.localhost:4100/sign-in"),
+            local.serves("http://universe.destack.localhost:4100/oauth/oauth2/token"),
+            local.serves("http://universe.destack.localhost:4100/@ada/home.git"),
+            local.serves("http://universe.destack.localhost:4100/.npm/universe-1/@ada%2fapp"),
+            local.serves("http://universe.destack.localhost:4100/schemas/destack.json"),
+            local.serves("http://universe.destack.localhost:4100/sign-in"),
             local.serves("http://ada.space.localhost:4100/oauth"),
         ],
         json: UniverseOrigin.of(UniverseOrigin.schema.parse(local.toJSON())),
     }).toEqual({
-        issuer: ["https://destack.app/oauth", "http://destack.localhost:4100/oauth"],
+        issuer: [
+            "https://universe.destack.app/oauth",
+            "http://universe.destack.localhost:4100/oauth",
+        ],
         page: ["https://destack.app/sign-in", "http://destack.localhost:4100/sign-in"],
         machine: [
             "https://machine-01a0f4c2-c400-7425-abe7-d5f2cb80c824.destack.computer",
@@ -186,7 +191,12 @@ test("tell installations apart", () => {
 });
 
 /** The parent domains of the universe the names are read and written below. */
-const DOMAINS = { space: "destack.space", machine: "destack.computer", site: "destack.sh" };
+const DOMAINS = {
+    home: "destack.app",
+    space: "destack.space",
+    machine: "destack.computer",
+    site: "destack.sh",
+};
 
 test("read machine addresses", () => {
     expect(

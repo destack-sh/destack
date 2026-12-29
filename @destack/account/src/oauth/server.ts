@@ -91,6 +91,8 @@ export interface AuthorizationServerOptions {
     >;
     /** The pages a person signs in, confirms it is them, consents and approves devices on. */
     readonly pages: Readonly<Record<"signIn" | "confirm" | "consent" | "verification", URL>>;
+    /** Whether federated OIDC issuer fetches are restricted to public addresses. */
+    readonly isPublicOnly: boolean;
 }
 
 /** An endpoint of the server. */

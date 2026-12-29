@@ -30,10 +30,10 @@ export class RelyingParty {
     /** The randomness of challenges. */
     readonly #random: Environment["random"];
 
-    /** Describe a universe as passkeys know it. */
+    /** Bind passkeys to Home's domain and origin. */
     constructor(universe: UniverseOrigin, random: Environment["random"]) {
-        this.id = new URL(universe.issuer).hostname;
-        this.origin = universe.origin;
+        this.id = universe.domains.home;
+        this.origin = universe.pages;
         this.#random = random;
     }
 
