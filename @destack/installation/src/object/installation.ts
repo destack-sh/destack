@@ -336,6 +336,7 @@ export const installation = defineObject(
         name: "installation",
         plural: "installations",
         title: t`${plural(argument("count"), { one: "installation", other: "installations" })}`,
+        restore: "missing",
         scope: [principal.space],
         key: "name",
         fields: {

@@ -14,6 +14,7 @@ export const bucket = defineObject(
         name: "bucket",
         plural: "buckets",
         title: t`${plural(argument("count"), { one: "bucket", other: "buckets" })}`,
+        restore: "missing",
         scope: space,
         fields: {},
         access: {
@@ -48,6 +49,7 @@ export const bucket = defineObject(
             title: t.context("action")`Upload part`,
             isHidden: true,
             permission: "write",
+            isWriting: true,
             input: FileInput.uploadPart,
             output: Lease,
         }),

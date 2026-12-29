@@ -7,11 +7,34 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Eliminado: {$objects}"
         },
+        "11vqu2iwjm2b0": {
+            "source": "Import",
+            "context": "action",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Importar"
+        },
         "13zd1ppfrrxu7": {
             "source": "installation",
             "context": "label",
             "locations": ["src/object/deployment.ts", "src/object/revision.ts"],
             "translation": "instalación"
+        },
+        "14d8of7qzkjy1": {
+            "source": "contents",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "contenido"
+        },
+        "17z3uazwb3f3u": {
+            "source": "Restore {$objects}?",
+            "locations": ["src/object/backup.ts"],
+            "translation": "¿Restaurar {$objects}?"
+        },
+        "18c6159lznbkc": {
+            "source": "Compare",
+            "context": "action",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Comparar"
         },
         "18cv2c7hy52dq": {
             "source": [
@@ -53,6 +76,12 @@
             "source": "Starting the app it belongs to.",
             "locations": ["src/object/installation.ts"],
             "translation": "Iniciando la aplicación a la que pertenece."
+        },
+        "1cgmnhwwejrh9": {
+            "source": "Backup",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Copia de seguridad"
         },
         "1dgls4tadfdcd": {
             "source": "Could not remove {$objects}",
@@ -135,6 +164,11 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Añadir"
         },
+        "1ro49ygt15d9d": {
+            "source": "Could not restore {$objects}",
+            "locations": ["src/object/backup.ts"],
+            "translation": "No se pudo restaurar {$objects}"
+        },
         "1sbls12tj6exu": {
             "source": [
                 ".input {$count :number}",
@@ -155,6 +189,18 @@
             "source": "Files removed from {$objects}",
             "locations": ["src/object/bucket.ts"],
             "translation": "Archivos quitados: {$objects}"
+        },
+        "1umex5vbbtf4a": {
+            "source": "Export",
+            "context": "option",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Exportación"
+        },
+        "1uuycns67k2az": {
+            "source": "Automatic",
+            "context": "option",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Automática"
         },
         "1v9g0m903zvta": {
             "source": "{$objects} canceled",
@@ -178,10 +224,28 @@
             "locations": ["src/object/installation.ts"],
             "translation": "actual"
         },
+        "1zlh4z3k4pg35": {
+            "source": "Import",
+            "context": "option",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Importación"
+        },
         "20bcxnufc0evu": {
             "source": "Setup of {$objects} started again",
             "locations": ["src/object/installation.ts"],
             "translation": "Configuración reiniciada: {$objects}"
+        },
+        "22ehi64tkvd2m": {
+            "source": "Backups",
+            "context": "title",
+            "locations": ["src/object/backup.ts", "src/setting/backup.ts"],
+            "translation": "Copias de seguridad"
+        },
+        "239utwjdwp9e6": {
+            "source": "Before a restore",
+            "context": "option",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Antes de restaurar"
         },
         "23iohwd5fqpe5": {
             "source": "build",
@@ -198,6 +262,12 @@
             ],
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{catálogo}} * {{catálogos}}"
+        },
+        "24322t2ka0urw": {
+            "source": "made before restoring",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "creada antes de restaurar"
         },
         "246ukd7gays8v": {
             "source": "Could not cancel {$objects}",
@@ -236,6 +306,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Rellena los ajustes de la app para abrirla."
         },
+        "2dfbhluchvj9f": {
+            "source": "date",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "fecha"
+        },
         "2f1jzdwoiiptp": {
             "source": "deployed",
             "context": "label",
@@ -255,7 +331,7 @@
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",
-            "locations": ["src/object/installation.ts"],
+            "locations": ["src/object/backup.ts", "src/object/installation.ts"],
             "translation": "título"
         },
         "2i73u12g1ol50": {
@@ -274,6 +350,12 @@
             "locations": ["src/object/installation.ts"],
             "translation": "confianza"
         },
+        "2ldwe2t0h2f8q": {
+            "source": "Manual",
+            "context": "option",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Manual"
+        },
         "2neypl22fzs2k": {
             "source": "release",
             "context": "label",
@@ -284,6 +366,12 @@
             "source": "This app has no version yet.",
             "locations": ["src/object/installation.ts"],
             "translation": "Esta aplicación aún no tiene versión."
+        },
+        "2o6osmy9b9749": {
+            "source": "expires",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "caduca"
         },
         "2oeb6r5ruy6": {
             "source": "Install apps in a space with their dependencies, and apply their resources, bindings and deployments.",
@@ -312,6 +400,11 @@
             "source": "Could not start the setup of {$objects} again",
             "locations": ["src/object/installation.ts"],
             "translation": "No se pudo reiniciar la configuración de {$objects}"
+        },
+        "2s33jphy4q7s2": {
+            "source": "Your space closes until this is done. You can undo it with the backup made before.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Tu espacio se cierra hasta que termine. Puedes deshacerlo con la copia de seguridad creada antes."
         },
         "2sseo5qnrxb1": {
             "source": "Could not delete the data from {$objects}",
@@ -353,10 +446,21 @@
             "locations": ["src/object/git.ts"],
             "translation": ".input {$count :number} .match $count one {{almacén Git}} * {{almacenes Git}}"
         },
+        "2yxtfuypkaay8": {
+            "source": "changes",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "cambios"
+        },
         "2z42all0lzufw": {
             "source": "Remove the files from {$objects}?",
             "locations": ["src/object/bucket.ts"],
             "translation": "¿Quitar los archivos de {$objects}?"
+        },
+        "30k5eewrgbssm": {
+            "source": "Made after changes. Older ones are thinned out.",
+            "locations": ["src/setting/backup.ts"],
+            "translation": "Se crean después de los cambios. Las más antiguas se van reduciendo."
         },
         "30yvgxq975sqq": {
             "source": "saved",
@@ -369,6 +473,12 @@
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "actualizaciones"
+        },
+        "349szgbw5w9nf": {
+            "source": "Back up now",
+            "context": "action",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Crear copia ahora"
         },
         "35cppzm8nblh9": {
             "source": "data after removal",
@@ -418,6 +528,18 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Pila"
+        },
+        "3ewao7bsdnr9": {
+            "source": "Automatic backups",
+            "context": "title",
+            "locations": ["src/setting/backup.ts"],
+            "translation": "Copias de seguridad automáticas"
+        },
+        "3i2cqstda37w3": {
+            "source": "reason",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "motivo"
         },
         "3i4qctavzh6zu": {
             "source": "workload",
@@ -485,6 +607,18 @@
             "source": "An owner of the space has to approve the app.",
             "locations": ["src/object/installation.ts"],
             "translation": "Alguien propietario del espacio tiene que aprobar la aplicación."
+        },
+        "3uxt1gje96nvf": {
+            "source": "Export",
+            "context": "action",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Exportar"
+        },
+        "5eu527w7lqs9": {
+            "source": "Restore",
+            "context": "action",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Restaurar"
         },
         "7if66wxqcr2q": {
             "source": [
@@ -587,6 +721,26 @@
             "locations": ["src/object/revision.ts"],
             "translation": ".input {$count :number} .match $count one {{revisión de instalación}} * {{revisiones de instalación}}"
         },
+        "kb8c0lpb45wl": {
+            "source": "Restore of {$objects} started",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Restauración de {$objects} iniciada"
+        },
+        "lkb3ofkcg7l6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{backup}}",
+                "* {{backups}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{copia de seguridad}}",
+                "* {{copias de seguridad}}"
+            ]
+        },
         "mgil7cf1fbgb": {
             "source": "The app has no release yet.",
             "locations": ["src/error/error.ts"],
@@ -606,6 +760,12 @@
             ],
             "locations": ["src/object/instance.ts"],
             "translation": ".input {$count :number} .match $count one {{instancia}} * {{instancias}}"
+        },
+        "qdy53elbdgse": {
+            "source": "size",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "tamaño"
         },
         "qni7q8kqq236": {
             "source": [

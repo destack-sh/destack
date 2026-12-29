@@ -4,6 +4,7 @@ import { BUILD_STORE_TABLES } from "@destack/build/table";
 import { defineMount, definePackage } from "@destack/object";
 import { catalog, declaration, module, symbol } from "./object/graph.ts";
 import {
+    backup,
     build,
     compile,
     deployment,
@@ -30,6 +31,9 @@ export const PUSH_PATH = "/push";
 /** The path of installations' handler sessions below the stack package's mount. */
 export const HANDLER_PATH = "/handlers";
 
+/** The path of the files of backups below the stack package's mount. */
+export const EXPORT_PATH = "/exports";
+
 /** The handle spaces serve their stack through, and machines and people call it by. */
 export default definePackage({
     title: t.context("title")`Stack`,
@@ -44,6 +48,7 @@ export default definePackage({
         transfer,
         snapshot,
         restore,
+        backup,
         build,
         ...compile.objects,
         route,
@@ -61,6 +66,7 @@ export default definePackage({
         defineMount({ name: "handoff", path: HANDOFF_PATH, callers: [principal.machine] }),
         defineMount({ name: "push", path: PUSH_PATH, callers: [principal.machine] }),
         defineMount({ name: "handler", path: HANDLER_PATH, callers: [principal.installation] }),
+        defineMount({ name: "export", path: EXPORT_PATH, callers: [principal.user] }),
     ],
     capabilities: [
         {

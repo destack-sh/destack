@@ -9,6 +9,7 @@ export const mail = defineObject({
     name: "mail",
     plural: "mails",
     title: t`${plural(argument("count"), { one: "mail service", other: "mail services" })}`,
+    restore: "missing",
     scope: space,
     fields: {},
     access: {

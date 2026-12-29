@@ -34,6 +34,7 @@ export const InstallationError = defineErrorFamily({
         PLACEMENT_CONFLICT: {},
 
         // invalid
+        BACKUP_INVALID: {},
         DEFINITION_INVALID: {},
         EXPIRY_IN_PAST_INVALID: {},
         INSTALLATIONS_INVALID: {},
@@ -59,6 +60,7 @@ export const InstallationError = defineErrorFamily({
 
         // blocked
         MOUNT_BLOCKED: {},
+        BACKUP_BLOCKED: {},
         BINDING_BLOCKED: {},
         BUILD_BLOCKED: {},
         CAPABILITY_BLOCKED: {},

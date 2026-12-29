@@ -15,6 +15,7 @@ export const instance = defineObject(
         name: "instance",
         plural: "instances",
         title: t`${plural(argument("count"), { one: "instance", other: "instances" })}`,
+        restore: "none",
         scope: space,
         fields: {
             /** The immutable deployment being executed. */

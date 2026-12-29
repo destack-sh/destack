@@ -9,6 +9,7 @@
         "./declare": "./src/declare/index.ts",
         "./inspect": "./src/inspect/index.ts",
         "./object": "./src/object/index.ts",
+        "./setting": "./src/setting/index.ts",
         "./package": "./src/package.ts",
         "./client": "./src/client/index.ts",
         "./workload": "./src/workload/index.ts",
