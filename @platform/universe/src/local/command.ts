@@ -1,7 +1,6 @@
 import { type Environment, type HostCapability, waitAborted } from "@destack/environment";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LocalUniverse, SUPERVISOR_PID_FILE } from "./local.ts";
+import { LocalUniverse } from "./local.ts";
 
 /** The path to the universe package's CLI entrypoint, spawned by the local supervisor. */
 const ENTRYPOINT = fileURLToPath(new URL("../main.ts", import.meta.url));
@@ -29,6 +28,8 @@ export async function universeLocal(
     }
 
     // supervise workers until an interrupt
+    const flags = arguments_.filter((argument) => argument !== "--restored");
+    await using _supervision = await LocalUniverse.of(flags, environment).supervise();
     using listening = new DisposableStack();
     await superviseLocal(environment, arguments_, interruption(environment, listening));
 }
@@ -39,13 +40,10 @@ async function superviseLocal(
     arguments_: readonly string[],
     stopping: AbortSignal,
 ): Promise<void> {
-    // record the supervisor for `local publish` and `local restart`
+    // restart the worker on a signal, and stop it with the supervisor
     let isRestored = arguments_.includes("--restored");
     const flags = arguments_.filter((argument) => argument !== "--restored");
     const local = LocalUniverse.of(flags, environment);
-    const pidPath = join(local.directory, SUPERVISOR_PID_FILE);
-    await environment.files.mkdir(local.directory, { recursive: true });
-    await environment.files.writeTextFile(pidPath, `${String(environment.process.id)}\n`);
     using listening = new DisposableStack();
     let activeChild: ReturnType<typeof environment.process.spawn> | undefined;
     let restarting = new AbortController();
@@ -60,40 +58,36 @@ async function superviseLocal(
     });
 
     // loop spawning fresh Bun workers until interrupted
-    try {
-        while (!stopping.aborted) {
-            // spawn a fresh Bun child importing the latest workspace engine source
-            restarting = new AbortController();
-            const workerFlags = isRestored ? ["--restored", ...flags] : flags;
-            const child = environment.process.spawn(
-                [
-                    environment.process.executable,
-                    ENTRYPOINT,
-                    "local",
-                    "universe",
-                    "--worker",
-                    ...workerFlags,
-                ],
-                { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
-            );
-            activeChild = child;
-            const code = await child.exited;
-            activeChild = undefined;
+    while (!stopping.aborted) {
+        // spawn a fresh Bun child importing the latest workspace engine source
+        restarting = new AbortController();
+        const workerFlags = isRestored ? ["--restored", ...flags] : flags;
+        const child = environment.process.spawn(
+            [
+                environment.process.executable,
+                ENTRYPOINT,
+                "local",
+                "universe",
+                "--worker",
+                ...workerFlags,
+            ],
+            { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+        );
+        activeChild = child;
+        const code = await child.exited;
+        activeChild = undefined;
 
-            // serve the last publish from here on, unless the worker ended before it published
-            isRestored ||= code === 0 && !restarting.signal.aborted;
+        // serve the last publish from here on, unless the worker ended before it published
+        isRestored ||= code === 0 && !restarting.signal.aborted;
 
-            // stay up after a failed worker until the next restart
-            const resumed = AbortSignal.any([stopping, restarting.signal]);
-            if (code !== 0 && !resumed.aborted) {
-                const message = `its worker exited with code '${String(code)}'`;
-                await using _start = await local.recordStart({ message });
-                local.print("failed", `${message}: fix it, then run 'local restart'`);
-                await waitAborted(resumed);
-            }
+        // stay up after a failed worker until the next restart
+        const resumed = AbortSignal.any([stopping, restarting.signal]);
+        if (code !== 0 && !resumed.aborted) {
+            const message = `its worker exited with code '${String(code)}'`;
+            await using _start = await local.recordStart({ message });
+            local.print("failed", `${message}: fix it, then run 'local restart'`);
+            await waitAborted(resumed);
         }
-    } finally {
-        await environment.files.remove(pidPath, { force: true });
     }
 }
 
@@ -116,8 +110,9 @@ export async function desktopLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
-    // remove the start an earlier supervisor left
+    // supervise the universe, removing the start an earlier supervisor left
     const local = LocalUniverse.of(arguments_, environment);
+    await using _supervision = await local.supervise();
     await local.clearStart();
 
     // supervise the universe until an interrupt, or until the desktop app exits
