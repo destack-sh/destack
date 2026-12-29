@@ -898,14 +898,17 @@ export class SourceReconciliation {
         }
         const caller = this.store.as(source, this.now);
         const read: Snapshot["read"] = (table) => this.store.database.snapshot().read(table);
-        const app = await Provider.app({ read, scope: this.row.scope }, this.row.definition);
+        const follower = await Provider.installation(
+            { read, scope: this.row.scope },
+            this.row.definition,
+        );
         const { subject, title } = this.row;
         const known = title === null ? null : { subject, title };
         const leased = await this.#environment.lease(
             lent,
             {
                 personId: delegator.id,
-                allows: (each) => app !== undefined && Subject.same(each, app),
+                allows: (each) => follower !== undefined && Subject.same(each, follower),
                 collection,
                 known,
             },

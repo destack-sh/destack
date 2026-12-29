@@ -44,7 +44,7 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     // require the app for an account, then create a due source
                     const { definition, loan: lent } = call.input;
                     if (lent !== undefined && lent !== null) {
-                        await requireApp(call, definition);
+                        await requireInstallation(call, definition);
                     }
                     const address =
                         lent === undefined || lent === null
@@ -81,7 +81,7 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
             add: {
                 authorize: async (call) => {
                     const { definition } = call.input;
-                    await requireApp(call, definition);
+                    await requireInstallation(call, definition);
                     await call.requireCreation(await requireFilled(call, definition));
                 },
                 prepare: async (call) => {
@@ -151,7 +151,7 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
 
                 // require the app for an account
                 if (lent !== null) {
-                    await requireApp(call, call.target.definition);
+                    await requireInstallation(call, call.target.definition);
                 }
 
                 // restart an ended source from the beginning
@@ -213,7 +213,7 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
             },
             preview: {
                 authorize: async (call) => {
-                    await requireApp(call, call.input.definition);
+                    await requireInstallation(call, call.input.definition);
                     await requireTarget(call);
                 },
                 prepare: async (call) => {
@@ -302,24 +302,25 @@ async function requireReader(
     call: MethodCallOf<typeof source, "providers" | "bridges", unknown>,
 ): Promise<void> {
     // require the app or a reader
-    const app = await Provider.app(call, call.input.definition);
+    const follower = await Provider.installation(call, call.input.definition);
     const isReader =
-        app !== undefined && (await call.check(installation.permission("read"), app)).isAllowed;
+        follower !== undefined &&
+        (await call.check(installation.permission("read"), follower)).isAllowed;
     if (!isReader) {
-        await requireApp(call, call.input.definition);
+        await requireInstallation(call, call.input.definition);
     }
 
     // require the parent, or the creation of one
     await requireTarget(call);
 }
 
-/** Refuse a source of another app. */
-async function requireApp(
+/** Refuse a source of another installation. */
+async function requireInstallation(
     call: Pick<MethodCall, "read" | "scope" | "caller">,
     definition: DeclarationReference,
 ): Promise<void> {
-    const app = await Provider.app(call, definition);
-    if (!Provider.isFrom(call.caller, app)) {
+    const follower = await Provider.installation(call, definition);
+    if (!Provider.isFrom(call.caller, follower)) {
         throw unavailable("Forbidden");
     }
 }

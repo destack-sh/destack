@@ -141,9 +141,9 @@ async function markCreation(
         orderBy: { createdAt: "asc", id: "asc" },
     });
     for (const row of sources) {
-        const isApp = row.definition.packageId === type.package.id;
+        const isSamePackage = row.definition.packageId === type.package.id;
         const isLater = schema.number().parse(object["createdAt"]) >= row.createdAt;
-        if (!isApp || !isLater) {
+        if (!isSamePackage || !isLater) {
             continue;
         }
         const declaration = await SourceDeclaration.open(store, row);

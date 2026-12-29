@@ -89,8 +89,8 @@ export const ProviderDescription = ProviderAppearance.extend({
     packageId: PackageId,
     /** The installation that borrows an account. */
     borrower: ObjectReference,
-    /** The installation of the app. */
-    app: ObjectReference,
+    /** The installation whose sources follow the collections. */
+    follower: ObjectReference,
     /** The handle of the integration for sign-in. */
     publisher: schema.string().min(1),
     /** The account, null for public addresses. */
@@ -106,7 +106,7 @@ export const ProviderDescription = ProviderAppearance.extend({
             isPublic: schema.boolean(),
         }),
     ),
-    /** The loans of the caller for the app, null for a sender who may not see them. */
+    /** The loans of the caller for the follower, null for a sender who may not see them. */
     loans: schema
         .array(
             schema.object({

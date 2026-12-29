@@ -357,14 +357,14 @@ export class Provider {
     static async all(
         call: MethodCallOf<typeof source, "providers", unknown>,
     ): Promise<ProviderDescription[]> {
-        // find the app, the collections and the caller's loans
+        // find the follower, the collections and the caller's loans
         const collections = await Provider.collections(call, call.input.definition);
         const person = call.caller.subject;
-        const app = await Provider.app(call, call.input.definition);
-        if (app === undefined) {
+        const follower = await Provider.installation(call, call.input.definition);
+        if (follower === undefined) {
             throw unavailable("Uninstalled");
         }
-        const isVisible = principal.user.is(person) && Provider.isFrom(call.caller, app);
+        const isVisible = principal.user.is(person) && Provider.isFrom(call.caller, follower);
         const isLendable =
             isVisible && collections.some(({ description }) => description.account !== null);
         const lent = isLendable
@@ -390,7 +390,7 @@ export class Provider {
                 ...appearance,
                 packageId: description.package.id,
                 borrower,
-                app,
+                follower,
                 publisher: nth(description.package.name.slice(1).split("/"), 0),
                 account,
                 collections: [
@@ -407,7 +407,7 @@ export class Provider {
                           .filter(
                               (each) =>
                                   each.object.id === bridge.id &&
-                                  Subject.same(each.installation, app) &&
+                                  Subject.same(each.installation, follower) &&
                                   account !== null &&
                                   CollectionAccount.matches(account, each),
                           )
@@ -510,8 +510,8 @@ export class Provider {
         });
     }
 
-    /** Find the installation of the app that declares a source, undefined without it. */
-    static async app(
+    /** Find the installation that declares a source, undefined without it. */
+    static async installation(
         context: InstallationReader,
         { packageId }: DeclarationReference,
     ): Promise<ObjectReference | undefined> {
