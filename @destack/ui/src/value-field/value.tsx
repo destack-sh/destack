@@ -139,7 +139,9 @@ export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.El
                     when={ObjectAppearance.tones(properties.object, properties.name)}
                     fallback={<DeclaredValue {...properties} />}
                 >
-                    <TonedValue {...properties} />
+                    <ObjectFieldTone {...properties}>
+                        <DeclaredValue {...properties} />
+                    </ObjectFieldTone>
                 </Show>
             }
         >
@@ -155,18 +157,27 @@ export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.El
     );
 }
 
-/** Render the value of a field with tones in the one its object meets now. */
-function TonedValue(properties: ObjectFieldValueProperties): JSX.Element {
+/** The properties of the tone of an object's field. */
+export interface ObjectFieldToneProperties extends Pick<
+    ObjectFieldValueProperties,
+    "object" | "row" | "name"
+> {
+    /** What takes the tone. */
+    readonly children: JSX.Element;
+}
+
+/** Render content in the tone an object's field has now, such as an overdue date. */
+export function ObjectFieldTone(properties: ObjectFieldToneProperties): JSX.Element {
     // decide the tone at the reader's time
     const context = useActionContext();
     const tone = () =>
         ObjectAppearance.tone(properties.object, properties.name, properties.row, context());
 
     return (
-        <Show when={tone()} fallback={<DeclaredValue {...properties} />}>
+        <Show when={tone()} fallback={properties.children}>
             {(shown) => (
                 <span data-tone={shown()} {...style.attrs(styles.title, styles[shown()])}>
-                    <DeclaredValue {...properties} />
+                    {properties.children}
                 </span>
             )}
         </Show>
