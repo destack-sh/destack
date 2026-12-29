@@ -214,7 +214,7 @@ postgres action universe="":
     fi
     "$bin/pg_ctl" --pgdata "$data" --log "$data/server.log" --options "$options" --wait "{{action}}"
 
-# run the local universe: universe, reset, restart, publish, desktop or cli; `--release` first runs it as this month's release, in scratch
+# run the local universe: universe, reset, restart, publish, desktop, cli or export; `--release` first runs it as this month's release, in scratch
 [no-exit-message]
 [positional-arguments]
 local *arguments:
@@ -229,6 +229,7 @@ local *arguments:
             "just local publish         publish the checkout's releases to it" \
             "just local desktop         serve it and run the desktop app" \
             "just local cli <command>   run the cli on its device" \
+            "just local export          write each space into a file in iCloud Drive" \
             "" \
             "--universe <name>          use another universe than main, such as scratch"
         exit 0
@@ -313,6 +314,18 @@ local *arguments:
             printf '%s' "$key" > "$cli_stamp"
         fi
         exec "$cli_bin" "${arguments[@]:index}"
+    fi
+
+    # write each space into a file in a new directory of iCloud Drive
+    if [ "${arguments[0]}" = "export" ]; then
+        options=("${arguments[@]:1}")
+        directory="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Destack/$(date +%Y-%m-%d-%H%M)"
+        spaces="$(just local cli ${options[@]+"${options[@]}"} switch --json | jq -r '.[].space')"
+        mkdir -p "$directory"
+        while IFS= read -r space <&3; do
+            just local cli ${options[@]+"${options[@]}"} --space "$space" export "$directory/$(tr -d @ <<< "$space" | tr / -).destack"
+        done 3<<< "$spaces"
+        exit 0
     fi
 
     # serve on the universe's PostgreSQL, and append the output to the log that a start empties
