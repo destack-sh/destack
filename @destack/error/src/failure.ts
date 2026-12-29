@@ -194,6 +194,14 @@ export const Failure = Object.assign(failureSchema, {
 
             return `${error.message}: ${gathered.map((each) => Failure.message(each)).join("; ")}`;
         }
+        // name each value a schema refuses, whose own message is JSON over several lines
+        else if (error instanceof schema.Error) {
+            return error.issues
+                .map(({ path, message }) =>
+                    path.length === 0 ? message : `${path.map(String).join(".")}: ${message}`,
+                )
+                .join("; ");
+        }
         // read an error's own message, and any other value as text
         else {
             return error instanceof Error ? error.message : String(error);

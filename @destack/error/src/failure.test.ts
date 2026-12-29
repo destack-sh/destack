@@ -1,3 +1,4 @@
+import { schema } from "@destack/schema";
 import { expect, test } from "vitest";
 import { CallErrorCode, type DomainError, ERROR_CONDITIONS } from "./error.ts";
 import { Failure, FailureReason } from "./failure.ts";
@@ -186,6 +187,22 @@ test("name what an aggregate gathers in its message", () => {
     expect(Failure.message(gathered)).toEqual(
         "the servers reported failures: disk full; run failed, then 'close failed'; stale; 1; undefined",
     );
+});
+
+test("name each value a schema refuses in one line", () => {
+    // refuse a whole value, then two values inside another
+    const address = schema.object({
+        lines: schema.array(schema.string().min(1)),
+        zone: schema.int(),
+    });
+    const refused = ["street", { lines: ["street", ""], zone: "8000" }].map(
+        (value) => address.safeParse(value).error,
+    );
+
+    expect(refused.map((error) => Failure.message(error))).toEqual([
+        "Invalid input: expected object, received string",
+        "lines.1: Too small: expected string to have >=1 characters; zone: Invalid input: expected number, received string",
+    ]);
 });
 
 test("read HTTP reason codes", () => {
