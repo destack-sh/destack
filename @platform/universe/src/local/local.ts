@@ -341,6 +341,7 @@ export class LocalUniverse {
             writeSync: (chunk: string | Uint8Array) => {
                 target.push(typeof chunk === "string" ? chunk : decoder.decode(chunk));
             },
+            onFailure: () => ({ [Symbol.dispose]: () => {} }),
             isTerminal: false,
             columns: undefined,
             rows: undefined,
