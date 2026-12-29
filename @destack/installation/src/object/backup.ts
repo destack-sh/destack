@@ -4,19 +4,13 @@ import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
-import {
-    defineObject,
-    expiring,
-    field,
-    InstallationName,
-    InstallationSource,
-} from "@destack/object";
-import { PackageId } from "@destack/package";
+import { defineObject, expiring, field } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 
-/** What a backup waits for or how it ended: its snapshot, its file, its restore or a failure. */
+/** What a backup waits for or how it ended, `waiting` for the restore it was made before. */
 export const BACKUP_STATUSES = [
     "pending",
+    "waiting",
     "ready",
     "exporting",
     "installing",
@@ -26,21 +20,13 @@ export const BACKUP_STATUSES = [
     "failed",
 ] as const;
 
-/** The installations of a space as another space adds them again. */
-export const BackupInstallations = schema.array(
-    schema.object({
-        /** The installation. */
-        id: schema.identifier("installation"),
-        /** Its name, unique in the space. */
-        name: InstallationName,
-        /** The installed package. */
-        packageId: PackageId,
-        /** Where its code comes from. */
-        source: InstallationSource,
-        /** Whether a person added it, or another installation requires it. */
-        kind: schema.enum(["manual", "automatic"]),
-    }),
-);
+/** The change of the whole space that a backup was made before. */
+export const BackupCause = schema.object({
+    /** The change. */
+    method: schema.enum(["restore"]),
+    /** The backup it restored. */
+    target: schema.identifier("backup"),
+});
 
 /** A copy of a space's objects and files, taken here or read from a file. */
 export const backup = defineObject(
@@ -65,12 +51,13 @@ export const backup = defineObject(
             snapshot: field.string(Digest).optional(),
             /** The blobs of the snapshot, which stay stored with the backup. */
             blobs: field.blobs().default([]).hidden(),
-            /** The space's installations, which a restore adds to a space without them. */
-            installations: field.json(BackupInstallations).default([]),
+
+            /** The change it was made before, absent for one a person or the schedule made. */
+            before: field.json(BackupCause).optional(),
 
             /** What it waits for, or how its last step ended. */
             status: field.enum(BACKUP_STATUSES).default("pending"),
-            /** Why its last step failed, absent unless it did. */
+            /** Why its last step failed or cannot go on, absent unless it did. */
             failure: field.json(Failure).optional(),
         },
         access: {
@@ -90,15 +77,7 @@ export const backup = defineObject(
         create: method.create({ fields: ["title", "expiresAt", "file"], isPredicted: false }),
         update: method.update({
             visibility: "package",
-            fields: [
-                "file",
-                "fileExpiresAt",
-                "snapshot",
-                "blobs",
-                "installations",
-                "status",
-                "failure",
-            ],
+            fields: ["file", "fileExpiresAt", "snapshot", "blobs", "before", "status", "failure"],
         }),
         delete: method.delete({ isUndoable: false }),
 
