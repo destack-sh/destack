@@ -143,6 +143,7 @@ class BrowserMount {
             context,
             clients,
             relations: view.relations,
+            covers: view.covers,
             open: async (scope, closing) => {
                 const opened = await scopes;
 

@@ -1126,13 +1126,17 @@ src/
 └── view/
     ├── main/
     │   ├── view.ts                      the view's declaration, with every type's routes
-    │   └── root.tsx                     the frame, and the queries every route shares
+    │   ├── root.tsx                     the frame, and the queries every route shares
+    │   ├── phase.tsx                    the archive, the trash and the templates, by type
+    │   ├── navigation.tsx               the panel at the start: the lists of the view
+    │   └── inspector.tsx                the panel at the end: the object the route shows
     ├── project/
     │   └── ...
     └── task/
         ├── route.ts                     the routes of tasks: tasks and task
         ├── tasks.tsx                    the route of many tasks: reads the address, runs the queries
         ├── task.tsx                     the route of one task
+        ├── cover.ts                     the cover of a task, where the standard one does not do
         ├── row.tsx                      a task as a row of a list: takes the row, runs no queries
         ├── page.tsx                     a task as a page
         └── tasks.browser.scenario.tsx   the journeys through the routes of tasks

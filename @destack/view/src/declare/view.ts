@@ -20,6 +20,8 @@ import {
     ActionDescription,
     Keybinding,
     ObjectType,
+    cover,
+    revision,
 } from "@destack/object";
 import {
     draft,
@@ -144,6 +146,8 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly routes?: readonly Route[];
     /** The view's panels, which a shell draws beside its tabs. */
     readonly panels?: readonly PanelDefinition[];
+    /** The covers the view draws for its objects, over the standard one of their type. */
+    readonly covers?: readonly ViewCover[];
     /** The view's own state, which its address's query writes. */
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
@@ -175,7 +179,7 @@ export interface PanelDefinition {
 }
 
 /** A component whose module loads as it first draws. */
-export type LazyComponent<Properties extends Record<string, unknown> = Record<string, never>> =
+export type LazyComponent<Properties extends object = Record<string, never>> =
     Component<Properties> & {
         /** Load the module ahead of the first draw. */
         readonly preload: () => Promise<unknown>;
@@ -200,6 +204,37 @@ export class Panel {
         this.region = definition.region;
         this.component = lazyModule(definition.component);
     }
+}
+
+/** What a view draws a cover with. */
+export interface ViewCoverProperties {
+    /** The object. */
+    readonly reference: ObjectReference;
+}
+
+/** A cover a view draws for the objects of a type. */
+export interface ViewCover {
+    /** The type. */
+    readonly type: ObjectType;
+    /** The component, loaded as it first draws. */
+    readonly component: LazyComponent<ViewCoverProperties>;
+}
+
+/** Declare how a view draws the cover of a type's objects. */
+export function defineCover(
+    type: ObjectType,
+    component: () => Promise<{ readonly default: Component<ViewCoverProperties> }>,
+): ViewCover {
+    // refuse a type that cannot store one, or tell when it changed
+    const types = ObjectType.compose([type, cover, revision]);
+    const lacking = [cover, revision].find((each) => each.parents(types).length === 0);
+    if (lacking !== undefined) {
+        throw new TypeError(
+            `cover of '${type.name}' is invalid: it cannot have '${lacking.plural}'`,
+        );
+    }
+
+    return { type, component: lazyModule(component) };
 }
 
 /** The properties of a view's error part. */
@@ -682,6 +717,8 @@ export class View<State extends schema.Object = schema.Object> {
     readonly routes: readonly Route[];
     /** The view's panels, which a shell draws beside its tabs. */
     readonly panels: readonly Panel[];
+    /** The covers the view draws for its objects. */
+    readonly covers: readonly ViewCover[];
     /** The schema of the view's own state. */
     readonly state: State;
     /** The roles clients open the view in. */
@@ -722,6 +759,7 @@ export class View<State extends schema.Object = schema.Object> {
         this.objects = definition.objects ?? [];
         this.routes = definition.routes ?? [];
         this.panels = (definition.panels ?? []).map((panel) => new Panel(panel));
+        this.covers = definition.covers ?? [];
         this.state = state;
         this.categories = definition.categories ?? [];
         this.actions = distinct([...this.#creations(), ...(definition.actions ?? [])]);
@@ -993,7 +1031,7 @@ function keysOf(
 }
 
 /** Load a view's module lazily, failing as MODULE_UNREACHABLE. */
-function lazyModule<Properties extends Record<string, unknown>>(
+function lazyModule<Properties extends object>(
     load: () => Promise<{ readonly default: Component<Properties> }>,
 ): LazyComponent<Properties> {
     return lazy(

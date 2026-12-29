@@ -18,7 +18,7 @@ import {
     PANEL_PARAMETER,
     type ViewContext,
 } from "../declare/context.ts";
-import type { View, ViewErroredProperties } from "../declare/view.ts";
+import type { View, ViewCover, ViewErroredProperties } from "../declare/view.ts";
 import type { Component } from "../solid/component.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import type { ActionRegistry } from "./action.ts";
@@ -34,6 +34,8 @@ export interface ViewMount {
     readonly clients: Accessor<ReadonlyMap<string, ObjectReplica>>;
     /** The relations between the types the view opens. */
     readonly relations: RelationGraph;
+    /** The covers the view draws for its objects. */
+    readonly covers: readonly ViewCover[];
     /** Open another space with the objects the view opens in spaces, until the signal aborts. */
     readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>;
     /** Describe what the machine serves. */
@@ -83,6 +85,7 @@ export const ViewMount = {
             context: options.context,
             clients: options.clients,
             relations: new RelationGraph(types),
+            covers: [],
             signal: options.signal,
             open: options.open ?? requireBrowser("open"),
             packages: options.packages ?? new Map(),
