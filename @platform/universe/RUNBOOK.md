@@ -1,187 +1,161 @@
-# Deployment runbook
+# Universe runbook
 
-Deploy the platform Destack operates: its universe and managed machines on Cloudflare over OpenTofu roots, or the local universe on this computer.
+How to run a universe on your own computer, and how to look after the real one.
 
-## Commands
+## Overview
 
-`src/main.ts` runs every deployment command as `<noun> <verb> [arguments]`, which the recipes and the release workflow call.
+A universe is everything Destack needs to run: accounts, spaces, machines, and the apps on top.
+The real one is at `https://destack.app`, and you can run your own on your laptop.
 
-```sh
-bun run src/main.ts platform validate            # platform: validate, format, format-check, init, diff, build, deploy, publish, seed
-bun run src/main.ts custody seal production      # custody: seal
-bun run src/main.ts site deploy                  # site: deploy
-bun run src/main.ts local universe               # local: universe, reset, publish, seed, login, desktop, cli
-```
+1. **Local universes**: run the whole platform on your own computer with `just local`.
+2. **Roots**: change the infrastructure of production with OpenTofu.
+3. **Root keys**: see who can touch the keys that encrypt everything else.
+4. **Releases**: get a new version of the platform out to people.
 
-## Deployments
-
-`Deployment` is the platform deployed for one universe: its address, its tag, each region's machine and relay origin, and where its mail goes.
-The address is the universe's origin with the domains of its spaces, machines and site, and the platform's home routes its hostnames.
-`Deployment.cloudflare` reads production, and `Deployment.local` reads a local universe on its loopback ports.
-
-```ts
-const production = Deployment.cloudflare("production", host); // https://destack.app, tag latest
-const local = Deployment.local(LocalPorts.at(4100), host); // http://destack.localhost:4100, tag local
-local.universe.domains; // { space: "space.localhost", machine: "computer.localhost", site: "site.localhost" }
-production.machineOrigin(REGIONS[0]); // https://eu-central--platform.destack.computer
-```
-
-`Cloudflare` runs a Cloudflare deployment: `deploy` applies the roots and releases the Workers, `release` deploys the Workers alone, and `seal` seals the keys the custody record lacks.
-Each step of a release can run again, and changes only what differs.
-
-1. **Deploy**: `platform deploy production` applies the roots and releases the Workers.
-2. **Publish the platform**: `platform publish production` publishes the checkout's releases through the universe, signed in as the workflow's trusted publisher.
-3. **Publish the apps**: publish each app again, so that a new space finds its packages in the Workers.
-4. **Approve the updates**: `destack approvals --space @destack` lists the updates that ask for more access, and `destack approvals <id> approve --space @destack` approves one as the operator.
-   The platform's home (and its sign-in page) stays on the previous release until you approve.
-5. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
-   Run it on your own computer, with Destack installed and signed in at `https://destack.app`.
-
-`platform seed` refuses a changed price, which only archiving replaces.
-It registers the Google client of `@bridge/google` from `GOOGLE_BRIDGE_CLIENT_ID` and `GOOGLE_BRIDGE_CLIENT_SECRET`.
-Google accounts need this client.
-
-## Local universe
-
-`just local` runs a universe on loopback, with its database on PostgreSQL.
-A fresh local universe signs the operator in, accredits the platform's publishers, seeds the platform's home, and publishes Home, Tasks and Pages from `~/Destack/destack.app/`.
-
-| Command                               | What it does                                                   |
-| ------------------------------------- | -------------------------------------------------------------- |
-| `just local universe`                 | Serve the universe until Ctrl-C.                               |
-| `just local reset --universe scratch` | Drop its database, directory and machine, then serve it fresh. |
-| `just local restart`                  | Restart it on the checkout's code, without publishing.         |
-| `just local publish`                  | Publish the checkout's platform releases to the universe.      |
-| `just local desktop`                  | Serve it and run the desktop app on its device, signed in.     |
-| `just local cli <command>`            | Run the cli on its device.                                     |
-
-`local.json` lists the local universes, each with its port, its PostgreSQL server and whether it is protected.
-The first one is the default, and `--universe <name>` selects another.
-Each has its own database, directory and ports, so they run side by side.
-`main` is protected: it has your data and refuses `reset` and `check`.
-`scratch` is for trying things out.
-
-A protected universe has a PostgreSQL server of its own, with its data in `~/.destack-local/<name>/postgres` and its password beside it.
-Another one uses the tests' server, which loses data in a crash.
-`just local` starts the server it needs, and `just postgres stop main` stops the one of `main`.
-A second start of a universe is refused with the process and the checkout that serve it.
-
-| Universe                        | Database          | Directory                  | Ports                                                          |
-| ------------------------------- | ----------------- | -------------------------- | -------------------------------------------------------------- |
-| `main`, the default             | `destack_main`    | `~/.destack-local/main`    | 4100 universe and eu-central, 4101 this computer, 4102 us-east |
-| `scratch`, `--universe scratch` | `destack_scratch` | `~/.destack-local/scratch` | 4110 universe and eu-central, 4111 this computer, 4112 us-east |
-
-## Servers
-
-`Universe.open` opens the universe over Postgres, its blobs and its root keys, opening the distribution's releases from its layer and every other release at its publisher's forge.
-The platform region's machine serves the universe's domain: it hands the universe's paths to the universe in process, and serves the rest from the routes of the platform's home, Home's start among them.
+If you just want to try something, this is all you need:
 
 ```sh
-# seal the keys custody/production.json lacks under each root's KMS key, once per key, then commit the record
-bun run --cwd @platform/universe custody seal production
-# apply global, universe, eu and us
-bun run --cwd @platform/universe deploy production
+just local universe --universe scratch
 ```
 
-### Bundles
+## Reference
 
-Each bundle carries the data its deploy supplies as `destack:` modules, since a Worker variable holds at most 5 KB.
+### Local universes
 
-```ts
-import distribution from "destack:distribution"; // the distribution's manifest
-import universe from "destack:universe"; // the universe's declaration
-```
+We keep two local universes around: one to live in, and one to break.
 
-## Key custody
+| Universe  | What it's for                                                          | Port | PostgreSQL                                         |
+| --------- | ---------------------------------------------------------------------- | ---- | -------------------------------------------------- |
+| `main`    | your actual notes and tasks, so it refuses anything that would wipe it | 4100 | its own server on port 4105                        |
+| `scratch` | everything you try out; a crash can take it with it                    | 4110 | the tests' server on port 55432, fast but not safe |
 
-Each Worker's root keys are sealed by an AWS KMS key, as Vault's auto-unseal and the Kubernetes KMS provider seal theirs.
-The record `custody/<universe>.json` holds ciphertexts and public keys only: root key versions generated inside KMS (`GenerateDataKeyWithoutPlaintext`), and each machine's P-256 key, generated once by `custody seal` and encrypted for that machine.
+Run `just local` to see what you can do.
+All of these work on `main` unless you add `--universe scratch`.
 
-```json
-{
-    "universe": { "seal": "alias/destack-universe", "rootKey": ["<ciphertext>"] },
-    "machines": {
-        "<machine id>": {
-            "seal": "alias/destack-eu-central",
-            "rootKey": ["<ciphertext>"],
-            "publicKey": "<P-256 public key>",
-            "key": "<ciphertext>"
-        }
-    }
-}
-```
+| Command                    | What it does                                                   |
+| -------------------------- | -------------------------------------------------------------- |
+| `just local universe`      | runs the universe until you press Ctrl-C                       |
+| `just local reset`         | throws everything away and starts fresh (not on `main`)        |
+| `just local restart`       | restarts a running universe with your latest code              |
+| `just local publish`       | publishes the packages you changed                             |
+| `just local desktop`       | runs the universe and opens the desktop app, already signed in |
+| `just local cli <command>` | runs the CLI against the universe                              |
 
-A Worker unseals both with one `Decrypt` each per isolate.
-
-```ts
-const keyring = await Envelope.keyring(env.DESTACK_ROOT_KEY);
-const machineKey = await Envelope.open(env.DESTACK_MACHINE_KEY);
-```
-
-### Key boundaries
-
-Who may use, change or reach the root keys.
-
-- **Keys:** the universe root and each region root declare their key, its replica in a second region of the same jurisdiction, and the Worker's IAM user.
-- **At rest:** no root key exists in the clear; the account may generate and encrypt under the keys, never decrypt, so the record is committed.
-- **Decrypt:** only a Worker's IAM user decrypts, under its own `owner` context, and every unwrap lands in CloudTrail.
-- **Network:** the key policy names no source addresses, as Cloudflare publishes none for Workers' outgoing requests.
-- **Access keys:** the operator deploys each Worker's access key, so alert on any `Decrypt` by a `*-kms` user outside a Worker's start.
-- **Sealing:** `custody seal` generates only missing keys and refuses a key sealed under another KMS key; rewrap it, never regenerate it, as regenerating orphans everything it sealed.
-- **Deploys:** they only read the record, and refuse it when it lacks a key or keeps one under another key than its root's.
-- **Operator:** the Identity Center role `kms_operators` creates the root keys and their Workers' IAM users, and alone may repolicy, regrant or replicate a key.
-- **Deletion:** no IAM principal may disable or schedule the deletion of a root key, so only the account's root user can.
-- **Deploy role:** it creates no key, tag or key policy and seals nothing, so a deploy that would change a key fails until the operator applies it.
-- **Policy rewrite:** the operator can grant itself `Decrypt` by rewriting a key's policy, behind Identity Center's sign-in MFA and CloudTrail.
-- **Pipeline:** the state it reads holds the Workers' access keys and the code it deploys decrypts, so the GitHub `production` environment's required reviewer is the boundary against a compromised pipeline.
-- **Tags:** root keys carry `destack-root` from their creation, and the Workers' IAM users sit under the `destack-kms-decrypt-boundary` permissions boundary.
-- **Loss:** losing the record loses the roots.
-
-## Roots
-
-The roots `access`, `global`, `universe` and `region` live under `src/deployment/roots` with the modules `database`, `kms` and `worker`, and `deployment/<universe>.tfvars` configures each per universe.
-Each root keeps its own remote state, which the operator plans and applies through the deployment commands.
+Everything a universe stores is in `~/.destack-local/<name>/`, no matter which checkout you start it from.
+When something goes wrong, look at the log first:
 
 ```sh
-bun run src/main.ts platform validate                 # validate every root offline
-bun run src/main.ts platform diff production universe # plan
-bun run src/main.ts platform deploy production us     # plan and apply one root
+tail -f ~/.destack-local/scratch/universe.log
 ```
 
-### State encryption
+### Roots
 
-Each root's state and plans are encrypted under the KMS key `alias/destack-state` in `eu-central-1` with OpenTofu's `aes_gcm` over `aws_kms`, which only the deploy role and the operator may use.
-The operator applies the universe and region roots first, which creates their keys, and the deploy role applies them afterwards.
-Only an operator applies the access root, which holds every platform identity, the workflows' roles and the people's permission sets.
-A state written before encryption moves under the key once.
+The infrastructure of production is split into a few OpenTofu roots that you change one at a time.
+Their code is in `src/deployment/roots/`, and OpenTofu encrypts their state and plans because both contain secrets.
 
-1. Add the blocks below beside `state` in the root's `encryption.tf`.
-2. Apply the root as the operator.
-3. Remove both blocks.
+| Root       | What you type                      | What's in it                                         |
+| ---------- | ---------------------------------- | ---------------------------------------------------- |
+| `access`   | `access`                           | who can do what, both people and GitHub workflows    |
+| `global`   | `global`                           | domains, mail, and the buckets we ship releases from |
+| `universe` | `production universe`              | the database, the files, and a KMS key               |
+| `region`   | `production eu` or `production us` | the bucket of that region, and a KMS key             |
 
-```hcl
-method "unencrypted" "migrate" {}
+### Root keys
 
-state {
-    method = method.aes_gcm.state
-    fallback {
-        method = method.unencrypted.migrate
-    }
-}
+The keys that encrypt our data are themselves encrypted with a KMS key in AWS, one for the universe and one for each region.
+Lose a KMS key and its data is gone for good, so we split up who can do what:
+
+| To do this                          | You need to be                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| encrypt a new key                   | signed in to our AWS account                                             |
+| decrypt a key                       | the AWS user of that root (not a person)                                 |
+| change who can use it, or delete it | one of the `kms_operators`; AWS waits 30 days before it deletes anything |
+
+### Release environment
+
+The release workflow reads its secrets from the `production` environment on GitHub.
+
+| Name                           | What it's for                                     |
+| ------------------------------ | ------------------------------------------------- |
+| `CLOUDFLARE_COMPANY_API_TOKEN` | changing our Cloudflare account                   |
+| `GH_CLIENT_SECRET`             | signing in with GitHub                            |
+| `GOOGLE_CLIENT_SECRET`         | signing in with Google                            |
+| `MICROSOFT_CLIENT_SECRET`      | signing in with Microsoft                         |
+| `DESTACK_OPERATOR`             | the account that runs the universe (not a secret) |
+
+## Examples
+
+### Start over
+
+You broke `scratch`, or you just want a clean one.
+The new universe signs you in and publishes every app you have checked out in `~/Destack/destack.app/`.
+
+```sh
+just local reset --universe scratch
 ```
 
-## Environment
+### Try out a change
 
-The GitHub `production` environment holds only the secrets and variables the deploy and publish jobs use.
+If you only changed the engine, a restart is enough.
+If you changed a package that people install, publish it too.
 
-```yaml
-production:
-    secrets:
-        [
-            CLOUDFLARE_COMPANY_API_TOKEN,
-            GH_CLIENT_SECRET,
-            GOOGLE_CLIENT_SECRET,
-            MICROSOFT_CLIENT_SECRET,
-        ]
-    variables: [DESTACK_OPERATOR]
+```sh
+just local restart --universe scratch
+just local publish --universe scratch
+```
+
+### Shut `main` down completely
+
+Ctrl-C stops the universe, but its PostgreSQL keeps running in the background.
+
+```sh
+just postgres stop main
+```
+
+### Change the infrastructure
+
+Look at the plan first; `platform deploy` shows it again and waits for your yes.
+If you change several roots, start with `global`, then the universe, then the regions.
+
+```sh
+cd @platform/universe
+bun run src/main.ts platform validate
+bun run src/main.ts platform diff production universe
+bun run src/main.ts platform deploy production universe
+```
+
+### Release the platform
+
+There is nothing to run by hand here: only the release workflow is allowed to publish, so you start that instead.
+
+```sh
+cd @platform/distribution
+bun run release
+```
+
+### Approve an update
+
+Sometimes a new version of an app wants access to more than before.
+It then waits for your approval, and the old version simply keeps running.
+
+```sh
+destack approvals --space @destack
+destack approvals <id> approve --space @destack
+```
+
+### Set up a new production universe
+
+Seeding installs finance, creates our plans and prices, and points `destack.app` at Home.
+Do this from your own computer, signed in as the operator, and again whenever a plan changes.
+
+```sh
+cd @platform/universe
+bun run src/main.ts platform seed production
+```
+
+To let people connect Google as well, give it our Google client too:
+
+```sh
+export GOOGLE_BRIDGE_CLIENT_ID=… GOOGLE_BRIDGE_CLIENT_SECRET=…
+bun run src/main.ts platform seed production
 ```

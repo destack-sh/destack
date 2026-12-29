@@ -4,23 +4,19 @@ The universe Destack operates: its organization and regions, deployed on servers
 
 ## Overview
 
-`@platform/universe` defines the universe Destack operates, deploys it, and seeds its home.
-It runs production on Cloudflare, or a local universe on loopback.
+`@platform/universe` defines the universe that Destack operates.
+You serve it on loopback for development, manage the infrastructure of production, and seed the home of the platform.
 
 1. **Platform**: declare the operating organization in `PLATFORM` and the regions in `REGIONS`.
 2. **Seed**: set up the platform's homes as its operator, with ordinary calls.
-3. **Deployments**: deploy the platform for one universe, on Cloudflare or locally.
+3. **Deployments**: read the addresses and the mail of one universe with `Deployment`.
 4. **Roots**: plan and apply each OpenTofu root with encrypted remote state.
-5. **Custody**: keep each Worker's root keys encrypted under an AWS KMS key.
+5. **Custody**: read the encrypted root keys of a universe with `Custody`.
 6. **Local universes**: serve a local universe at `destack.localhost`.
 
-For example, this is how you review, deploy, publish and seed production, or serve a local universe.
+[RUNBOOK.md](RUNBOOK.md) lists the commands for each task.
 
 ```sh
-bun run diff production universe
-bun run deploy production
-bun run src/main.ts platform publish production
-bun run src/main.ts platform seed production
 just local universe
 ```
 
@@ -67,12 +63,12 @@ just local reset --universe scratch
 
 ### Deployments
 
-`deploy` applies a Cloudflare deployment's roots and releases its Workers.
-[RUNBOOK.md](RUNBOOK.md) covers the roots, the Workers, key custody and the local universe.
+A `Deployment` is one universe: its addresses, its mail and its organization.
 
-```sh
-bun run deploy production
-```
+| Deployment              | Address                                                 |
+| ----------------------- | ------------------------------------------------------- |
+| `Deployment.cloudflare` | `https://destack.app`                                   |
+| `Deployment.local`      | `http://destack.localhost`, on the port of the universe |
 
 ### Roots
 
@@ -84,11 +80,14 @@ bun run diff production universe
 
 ### Custody
 
-`custody seal` encrypts the root keys a universe's record lacks under KMS, in `custody/<universe>.json`.
+`custody/<universe>.json` contains the root keys of a universe and its managed machines, encrypted with KMS.
+`Custody.read` refuses a record without a key, or with a key of another KMS key.
 
-```sh
-bun run custody seal production
-```
+| Key         | What it encrypts or proves                 |
+| ----------- | ------------------------------------------ |
+| `rootKey`   | the root keys of the universe or a machine |
+| `key`       | the private key of a machine               |
+| `publicKey` | the identity of a machine                  |
 
 ### Local universes
 
