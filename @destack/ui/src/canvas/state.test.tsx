@@ -1,3 +1,5 @@
+import { t } from "@destack/locale";
+import { Preset } from "@destack/object";
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
@@ -26,6 +28,7 @@ const LOOK = {
     text: "medium",
     font: "sans",
     align: "center",
+    verticalAlign: "middle",
     opacity: 1,
 } as const;
 
@@ -484,6 +487,58 @@ test("write each gesture as one change", () => {
     ]).toEqual([1, 1, 1, 1, 1]);
 });
 
+test("swap the width and height of the selected shapes at their corners", () => {
+    // select a frame and an arrow
+    const arrow: CanvasForm = {
+        kind: "arrow",
+        start: { kind: "free", point: { x: 0, y: 0 } },
+        end: { kind: "free", point: { x: 10, y: 0 } },
+        bend: 0,
+        route: "arc",
+        startHead: "none",
+        endHead: "arrow",
+    };
+    const { canvas, changes } = canvasOf([
+        shapeOf("frame", null, { kind: "frame", width: 390, height: 844 }, 20),
+        shapeOf("line", null, arrow),
+    ]);
+    canvas.select(["frame", "line"]);
+    canvas.swapSides();
+
+    expect(changes).toEqual([{ id: "frame", form: { kind: "frame", width: 844, height: 390 } }]);
+});
+
+test("draft a frame in the picked size, and a dragged one as drawn", () => {
+    // offer one size
+    const frameSizes = new Preset("size", {
+        label: t`size`,
+        choices: {
+            phone: {
+                title: t`Phone`,
+                values: { form: { kind: "frame", width: 390, height: 844 } },
+            },
+        },
+    });
+    const canvas = flushed(
+        createRoot(
+            () => new CanvasState({ shapes: [], name: "Plan", newId: () => "new", frameSizes }),
+        ),
+    );
+    const at = { x: 0, y: 0 };
+
+    // click before and after a pick, then drag
+    const before = canvas.draft("frame", at).form;
+    canvas.useFrame("phone");
+    const picked = canvas.draft("frame", at).form;
+    const dragged = canvas.draft("frame", { ...at, width: 100, height: 60 }).form;
+
+    expect([before, picked, dragged]).toEqual([
+        { kind: "frame", width: 480, height: 320 },
+        { kind: "frame", width: 390, height: 844 },
+        { kind: "frame", width: 100, height: 60 },
+    ]);
+});
+
 test("scale a selection by the box around it, a group's shapes and a stroke's points with it", () => {
     // select a box, a stroke and a group of one box side by side, 240 wide
     const stroke: CanvasForm = {
@@ -640,6 +695,16 @@ test("lock the selection, and unlock it once all of it is locked", () => {
         mixed: [["free", true]],
         all: [["held", false]],
     });
+});
+
+test("take the fill of a selection away", () => {
+    const filled = { ...shapeOf("filled", null, BOX), style: { ...LOOK, fill: "semi" } } as const;
+
+    const { canvas, changes } = canvasOf([filled]);
+    canvas.select(["filled"]);
+    canvas.clearFill();
+
+    expect(changes).toEqual([{ id: "filled", style: LOOK }]);
 });
 
 test("align the selection to an edge or middle, and spread it with equal gaps", () => {

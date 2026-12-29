@@ -45,15 +45,16 @@ const CORNERS: Readonly<Partial<Record<CanvasOutline, readonly CanvasPoint[]>>> 
 
 /** The outline of a box: the path it draws, and where a line from its middle leaves it. */
 export const Outline = {
-    /** Read the path of an outline in the box's own pixels, a rectangle's corners rounded. */
+    /** Read the path of an outline in the box's own pixels, its corners rounded. */
     path(outline: CanvasOutline, box: CanvasBox, radius: number): string {
         // join the corners of straight sides
         const { width, height } = box;
         const corners = CORNERS[outline];
         if (corners !== undefined) {
-            const places = corners.map(({ x, y }) => `${String(x * width)} ${String(y * height)}`);
-
-            return `M ${places.join(" L ")} Z`;
+            return roundPath(
+                corners.map(({ x, y }) => ({ x: x * width, y: y * height })),
+                radius,
+            );
         }
 
         // draw a rounded rectangle, an ellipse or a cloud of bumps
@@ -108,6 +109,40 @@ function cross(direction: CanvasPoint, from: CanvasPoint, to: CanvasPoint): numb
     const share = (from.x * direction.y - from.y * direction.x) / turn;
 
     return turn !== 0 && along > 0 && share >= 0 && share <= 1 ? along : Infinity;
+}
+
+/** Read the path of straight sides, each corner rounded as far as half its shorter side. */
+function roundPath(corners: readonly CanvasPoint[], radius: number): string {
+    const turns = corners.map((corner, index) => {
+        // cut the corner on both of its sides
+        const before = corners[(index + corners.length - 1) % corners.length] ?? corner;
+        const after = corners[(index + 1) % corners.length] ?? corner;
+        const least = Math.min(distance(corner, before), distance(corner, after)) / 2;
+        const cut = Math.min(radius, least);
+        const point = `${String(corner.x)} ${String(corner.y)}`;
+        if (cut <= 0) {
+            return point;
+        }
+
+        // bend around it
+        const [start, end] = [pointToward(corner, before, cut), pointToward(corner, after, cut)];
+
+        return `${String(start.x)} ${String(start.y)} Q ${point} ${String(end.x)} ${String(end.y)}`;
+    });
+
+    return `M ${turns.join(" L ")} Z`;
+}
+
+/** Measure the distance between two points. */
+function distance(from: CanvasPoint, to: CanvasPoint): number {
+    return Math.hypot(to.x - from.x, to.y - from.y);
+}
+
+/** Find the point some way from one point to another. */
+function pointToward(from: CanvasPoint, to: CanvasPoint, way: number): CanvasPoint {
+    const share = way / distance(from, to);
+
+    return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
 }
 
 /** Read the path of a cloud: bumps around an ellipse inside the box. */

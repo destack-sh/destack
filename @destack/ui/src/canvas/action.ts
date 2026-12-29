@@ -115,6 +115,10 @@ export const useTool = defineAction({
             .enum(OUTLINES)
             .optional()
             .labeled(t.context("label")`outline`),
+        size: field
+            .string()
+            .optional()
+            .labeled(t.context("label")`size`),
     },
 });
 
@@ -351,6 +355,22 @@ export const tidyShapes = defineAction({
     category: t.context("title")`Canvas`,
 });
 
+/** Fill the selected shapes as they were filled last. */
+export const fillShapes = defineAction({
+    name: "canvas.fill",
+    title: t.context("action")`Add fill`,
+    icon: "paint-bucket",
+    category: t.context("title")`Canvas`,
+});
+
+/** Take the fill of the selected shapes away. */
+export const clearFill = defineAction({
+    name: "canvas.clearFill",
+    title: t.context("action")`Remove fill`,
+    icon: "minus",
+    category: t.context("title")`Canvas`,
+});
+
 /** Mirror the selected shapes across the middle of the box around them. */
 export const flipShapes = defineAction({
     name: "canvas.flip",
@@ -366,6 +386,14 @@ export const flipShapes = defineAction({
         { keys: "shift+v", input: { axis: "vertical" } },
     ],
     input: { axis: MIRRORS },
+});
+
+/** Swap the width and height of the selected shapes. */
+export const swapShapeSides = defineAction({
+    name: "canvas.swapSides",
+    title: t.context("action")`Swap width and height`,
+    icon: "proportions",
+    category: t.context("title")`Canvas`,
 });
 
 /** The formats a canvas exports to. */

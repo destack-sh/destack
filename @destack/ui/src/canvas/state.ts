@@ -1,6 +1,7 @@
 import { Opacity, SwatchName } from "@destack/style";
 import { Search } from "@destack/db";
 import { isSameList, JsonValue, present, schema } from "@destack/schema";
+import type { Preset } from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "@destack/view/declare";
@@ -23,6 +24,8 @@ import {
 import {
     copyLook,
     lockTool,
+    clearFill,
+    fillShapes,
     pasteLook,
     snapToGrid,
     tidyShapes,
@@ -32,6 +35,7 @@ import {
     distributeShapes,
     editShape,
     flipShapes,
+    swapShapeSides,
     groupShapes,
     lockShapes,
     nudgeShapes,
@@ -137,6 +141,15 @@ const SIZES = {
     frame: { width: 480, height: 320 },
 } as const;
 
+/** The values a frame's size sets. */
+const FrameValues = schema.object({
+    form: schema.object({
+        kind: schema.literal("frame"),
+        width: schema.number(),
+        height: schema.number(),
+    }),
+});
+
 /** The screen pixels a nudge moves the selection: one, or ten for a large step. */
 const NUDGES = { small: 1, large: 10 } as const;
 
@@ -193,6 +206,7 @@ const FIRST_STYLE: CanvasStyle = {
     text: "medium",
     font: "sans",
     align: "center",
+    verticalAlign: "middle",
     opacity: 1,
 };
 
@@ -225,12 +239,26 @@ export const CanvasStyle = schema
         font: schema.enum(["sans", "serif", "mono"]),
         /** The side its text lines up at. */
         align: schema.enum(["start", "center", "end"]),
+        /** Where its text stands between top and bottom. */
+        verticalAlign: schema.enum(["top", "middle", "bottom"]),
         /** How much of what is under it it covers. */
         opacity: Opacity,
     })
     .readonly();
 /** How a shape is drawn. */
 export type CanvasStyle = schema.Infer<typeof CanvasStyle>;
+
+/** What lies behind the shapes of a canvas. */
+export const CanvasBackdrop = schema
+    .object({
+        /** The swatch whose tint covers it. */
+        color: SwatchName,
+        /** What repeats over it, a step of the grid apart. */
+        pattern: schema.enum(["none", "dots", "lines"]),
+    })
+    .readonly();
+/** What lies behind the shapes of a canvas. */
+export type CanvasBackdrop = schema.Infer<typeof CanvasBackdrop>;
 
 /** Where an arrow ends: at a point from the arrow's origin, or on a shape at a share of its box. */
 export const CanvasEnd = schema.discriminatedUnion("kind", [
@@ -512,9 +540,10 @@ export const CANVAS_STYLES: Readonly<Record<CanvasForm["kind"], ReadonlySet<keyo
         "text",
         "font",
         "align",
+        "verticalAlign",
         "opacity",
     ]),
-    note: new Set(["color", "text", "font", "align", "opacity"]),
+    note: new Set(["color", "fill", "text", "font", "align", "verticalAlign", "opacity"]),
     text: new Set(["color", "text", "font", "align", "opacity"]),
     arrow: new Set(["color", "dash", "stroke", "text", "font", "opacity"]),
     stroke: new Set(["color", "background", "fill", "stroke", "opacity"]),
@@ -591,6 +620,19 @@ export interface CanvasOptions {
     readonly onShapeSelect?: (identifiers: readonly string[]) => void;
     /** The shapes the owner selects, such as by an outline beside the canvas, none for its own. */
     readonly selected?: readonly string[] | undefined;
+    /** The sizes a new frame takes by name, none to offer no sizes. */
+    readonly frameSizes?: Preset | undefined;
+    /** What lies behind the shapes, dots on the page where a person edits by default. */
+    readonly backdrop?: CanvasBackdrop | undefined;
+}
+
+/** Report whether a shape has a width and height of its own, which swap. */
+function isSwappable(shape: CanvasShape): shape is CanvasShape & {
+    readonly form: Extract<CanvasForm, { readonly width: number; readonly height: number }>;
+} {
+    const { form } = shape;
+
+    return "width" in form && "height" in form;
 }
 
 /** The shapes of a canvas as a person sees and edits them, with the camera and the tool. */
@@ -609,6 +651,8 @@ export class CanvasState {
     readonly tool: Accessor<CanvasTool>;
     /** The outline a new box draws. */
     readonly outline: Accessor<CanvasOutline>;
+    /** The name of the size a new frame takes, none for the default. */
+    readonly frameSize: Accessor<string | undefined>;
     /** The selected shapes' identifiers, without the shapes that are gone. */
     readonly selection: Accessor<readonly string[]>;
     /** The shape whose text a person edits. */
@@ -643,6 +687,8 @@ export class CanvasState {
     readonly #setTool: (tool: CanvasTool) => void;
     /** Pick the outline a new box draws. */
     readonly #setOutline: (outline: CanvasOutline) => void;
+    /** Pick the size a new frame takes. */
+    readonly #setFrameSize: (size: string | undefined) => void;
     /** The path the pen draws, none between paths. */
     readonly sketch: Accessor<CanvasSketch | undefined>;
     /** Where the pointer rests on the canvas, none away from it. */
@@ -663,6 +709,8 @@ export class CanvasState {
     readonly #setGridOn: (isGridOn: boolean) => void;
     /** The look a person copied, none before. */
     #look: CanvasStyle | undefined;
+    /** The fill a person took away last, which filling gives back. */
+    #fill: CanvasStyle["fill"] = "semi";
     /** Replace the path the pen draws. */
     readonly #setSketch: (sketch: CanvasSketch | undefined) => void;
     /** Pick a point of the path under edit. */
@@ -706,6 +754,7 @@ export class CanvasState {
         const [camera, setCamera] = createSignal<CanvasCamera>({ x: 0, y: 0, zoom: 1 }, owned);
         const [tool, setTool] = createSignal<CanvasTool>("select", owned);
         const [outline, setOutline] = createSignal<CanvasOutline>("rectangle", owned);
+        const [frameSize, setFrameSize] = createSignal<string | undefined>(undefined, owned);
         const [selection, setSelection] = createSignal<readonly string[]>([], owned);
         const [editing, setEditing] = createSignal<string | undefined>(undefined, owned);
         const [marquee, setMarquee] = createSignal<CanvasBox | undefined>(undefined, owned);
@@ -744,6 +793,8 @@ export class CanvasState {
         this.camera = camera;
         this.tool = tool;
         this.outline = outline;
+        this.frameSize = frameSize;
+        this.#setFrameSize = (next) => void setFrameSize(next);
         this.editing = editing;
         this.marquee = marquee;
         this.style = createMemo(() => (this.tool() === "note" ? note() : drawing()), {
@@ -1467,6 +1518,28 @@ export class CanvasState {
         return kinds.some((kind) => CANVAS_STYLES[kind].has(part));
     }
 
+    /** Report whether one of the selected shapes has a fill. */
+    isFilled(): boolean {
+        return this.selection().some((id) => {
+            const shape = this.byId().get(id);
+
+            return (
+                shape !== undefined &&
+                CANVAS_STYLES[shape.form.kind].has("fill") &&
+                shape.style.fill !== "none"
+            );
+        });
+    }
+
+    /** Take the fill of the selected shapes away, and remember the first. */
+    clearFill(): void {
+        const fills = untrack(this.selection).flatMap(
+            (id) => untrack(this.byId).get(id)?.style.fill ?? [],
+        );
+        this.#fill = fills.find((fill) => fill !== "none") ?? this.#fill;
+        this.restyle({ fill: "none" });
+    }
+
     /** Fit the shapes until the camera shows them, as they may arrive after the view has a size. */
     place(): void {
         if (this.#fitting === "shapes") {
@@ -1529,6 +1602,12 @@ export class CanvasState {
         this.#setTool(tool);
         this.#setOutline(outline);
         this.#setEditing(undefined);
+    }
+
+    /** Pick the frame tool with the size a click gives a frame, none for the default. */
+    useFrame(size: string | undefined): void {
+        this.use("frame");
+        this.#setFrameSize(size);
     }
 
     /** Select some shapes, or add them to the selection, answering the selection. */
@@ -1680,6 +1759,11 @@ export class CanvasState {
                         this.finishPath();
                         this.use(values.tool, values.outline ?? undefined);
                     }
+
+                    // take the size of new frames, an empty one for the default
+                    if (values.tool === "frame" && typeof values.size === "string") {
+                        this.useFrame(values.size === "" ? undefined : values.size);
+                    }
                 },
             }),
             handle(clearSelection, {
@@ -1776,9 +1860,25 @@ export class CanvasState {
                 run: () => this.ungroup(),
             }),
             handle(lockShapes, { isEnabled: isChangeable, run: () => this.lock() }),
+            handle(fillShapes, {
+                isEnabled: () => isChangeable() && this.isDrawn("fill") && !this.isFilled(),
+                run: () => this.restyle({ fill: this.#fill }),
+            }),
+            handle(clearFill, {
+                isEnabled: () => isChangeable() && this.isDrawn("fill") && this.isFilled(),
+                run: () => this.clearFill(),
+            }),
             handle(flipShapes, {
                 isEnabled: isChangeable,
                 run: ({ values }) => this.flip(values.axis),
+            }),
+            handle(swapShapeSides, {
+                isEnabled: () =>
+                    isChangeable() &&
+                    untrack(() => this.movable(this.selection())).some((shape) =>
+                        isSwappable(shape),
+                    ),
+                run: () => this.swapSides(),
             }),
             handle(alignShapes, {
                 isEnabled: () =>
@@ -2825,6 +2925,19 @@ export class CanvasState {
         this.commit();
     }
 
+    /** Swap the width and height of the selected shapes, each at its top left corner. */
+    swapSides(): void {
+        const shapes = untrack(() => this.movable(this.selection())).filter(isSwappable);
+        this.preview(
+            shapes.map((shape) => {
+                const { width, height } = shape.form;
+
+                return { ...shape, form: { ...shape.form, width: height, height: width } };
+            }),
+        );
+        this.commit();
+    }
+
     /** Mirror the selection across the middle of its box, with the shapes inside it. */
     flip(axis: "horizontal" | "vertical"): void {
         // take the movable selection and the middle of its box
@@ -2951,7 +3064,7 @@ export class CanvasState {
     /** Read a new shape of a tool's kind over a dragged box, or a click's default size. */
     draft(tool: "box" | "note" | "text" | "frame", box: CanvasBox | CanvasPoint): CanvasDraft {
         // span a dragged box, and center the default size on a click
-        const size = SIZES[tool];
+        const size = tool === "frame" ? untrack(() => this.#newFrameSize()) : SIZES[tool];
         const placed =
             "width" in box
                 ? {
@@ -2984,14 +3097,31 @@ export class CanvasState {
             y: placed.y - base.y,
             rotation: 0,
             isLocked: false,
-            // center a box's text, and start a note's or a text's at the side
+            // center a box's text, and start a note's or a text's at the top
             style: {
                 ...untrack(tool === "note" ? this.#noteStyle : this.style),
                 align: tool === "box" ? "center" : "start",
+                verticalAlign: tool === "box" ? "middle" : "top",
             },
             label: "",
             form,
         };
+    }
+
+    /** Read the size a click gives a new frame. */
+    #newFrameSize(): Pick<CanvasBox, "width" | "height"> {
+        // find the picked choice
+        const size = this.frameSize();
+        const choice =
+            size === undefined ? undefined : this.options.frameSizes?.definition.choices[size];
+        if (choice === undefined) {
+            return SIZES.frame;
+        }
+
+        // read its size
+        const { width, height } = FrameValues.parse(choice.values).form;
+
+        return { width, height };
     }
 
     /** Move shapes from where they stood by a distance, settling each in the frame it lands in. */

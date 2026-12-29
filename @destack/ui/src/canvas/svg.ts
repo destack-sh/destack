@@ -1,6 +1,7 @@
 import { swatches } from "@destack/theme/swatch";
 import { color, font } from "@destack/theme/tokens.stylex";
 import { ArrowPath } from "./arrow.ts";
+import { backdropFill } from "./backdrop.ts";
 import { Ink } from "./ink.ts";
 import { Outline } from "./outline.ts";
 import { CanvasPath } from "./path.ts";
@@ -10,6 +11,7 @@ import {
     CanvasState,
     type CanvasStyle,
     DASHES,
+    GRID,
     HIGHLIGHT_UNDER,
     STROKES,
     TEXT_LINE,
@@ -64,13 +66,46 @@ export class CanvasSvg {
         const [x, y] = [Math.floor(box.x - MARGIN), Math.floor(box.y - MARGIN)];
         const [width, height] = [box.width + MARGIN * 2, box.height + MARGIN * 2].map(Math.ceil);
         const sizes = `width="${String(width)}" height="${String(height)}"`;
+        const extent = { x, y, width: width ?? 0, height: height ?? 0 };
+
+        // lay the backdrop under the whole canvas, left out of a selection
+        const isWhole = shapes.length === this.canvas.shapes().length;
+        const backdrop = isWhole ? this.#backdrop(extent) : [];
         const drawn = shapes.map((shape) => this.#shape(shape)).filter((each) => each !== "");
 
         return [
             `<svg xmlns="http://www.w3.org/2000/svg" ${sizes} viewBox="${String(x)} ${String(y)} ${String(width)} ${String(height)}">`,
+            ...backdrop,
             ...drawn,
             "</svg>",
         ].join("\n");
+    }
+
+    /** Write the canvas's own backdrop over a box: its color, then its pattern. */
+    #backdrop(box: CanvasBox): string[] {
+        // fill the box with its color
+        const { backdrop } = this.canvas.options;
+        if (backdrop === undefined) {
+            return [];
+        }
+        const fill = rectangle(box, 0, `fill="${this.#color(backdropFill(backdrop.color))}"`);
+        if (backdrop.pattern === "none") {
+            return [fill];
+        }
+
+        // repeat a dot or two lines for each step of the grid
+        const ink = this.#color(color.border);
+        const step = String(GRID);
+        const mark =
+            backdrop.pattern === "dots"
+                ? `<circle cx="${String(GRID / 2)}" cy="${String(GRID / 2)}" r="1" fill="${ink}"/>`
+                : `<path d="M0 0.5H${step}M0.5 0V${step}" stroke="${ink}"/>`;
+
+        return [
+            fill,
+            `<defs><pattern id="backdrop" width="${step}" height="${step}" patternUnits="userSpaceOnUse">${mark}</pattern></defs>`,
+            rectangle(box, 0, `fill="url(#backdrop)"`),
+        ];
     }
 
     /** Write one shape as a group, turned and faded as it is. */
@@ -86,7 +121,17 @@ export class CanvasSvg {
             parts.push(`<path d="${line}" ${at} ${this.#paint(style, true)}/>`);
         } else if (form.kind === "note") {
             parts.push(
-                rectangle(box, ROUNDING, `fill="${this.#color(swatches[style.color].tint)}"`),
+                rectangle(
+                    box,
+                    ROUNDING,
+                    `fill="${this.#color(
+                        {
+                            none: color.background,
+                            semi: swatches[style.color].tint,
+                            solid: swatches[style.color].solid,
+                        }[style.fill],
+                    )}"`,
+                ),
             );
         } else if (form.kind === "frame" || form.kind === "embed") {
             const edge = `fill="${this.#color(color.background)}" stroke="${this.#color(color.border)}"`;
@@ -162,7 +207,7 @@ export class CanvasSvg {
         const isTitle = form.kind === "frame";
         const size = isTitle ? TITLE_SIZE : TEXT_SIZES[style.text];
         const face = this.#read("font-family", isTitle ? font.text : faces[style.font]);
-        const { text, tintText } = swatches[style.color];
+        const { text, tintText, label: own } = swatches[style.color];
         const { label: over } = swatches[style.background];
         const ink = isTitle
             ? color.mutedForeground
@@ -171,11 +216,12 @@ export class CanvasSvg {
                   ? over
                   : tintText
               : form.kind === "note"
-                ? tintText
+                ? style.fill === "solid"
+                    ? own
+                    : tintText
                 : text;
 
-        // wrap it, centered in a box or an arrow, else from the top
-        const isMiddle = form.kind === "box" || form.kind === "arrow";
+        // wrap it
         const inset = form.kind === "box" || form.kind === "note" ? INSETS[form.kind] : 0;
         const width = form.kind === "arrow" || isTitle ? Infinity : box.width - inset * 2;
         this.#context.font = `${String(size)}px ${face}`;
@@ -187,9 +233,13 @@ export class CanvasSvg {
                 ? middle.y - height / 2
                 : isTitle
                   ? box.y - height
-                  : isMiddle
-                    ? box.y + (box.height - height) / 2
-                    : box.y + inset;
+                  : form.kind === "text"
+                    ? box.y
+                    : {
+                          top: box.y + inset,
+                          middle: box.y + (box.height - height) / 2,
+                          bottom: box.y + box.height - inset - height,
+                      }[style.verticalAlign];
 
         // align its lines
         const align = middle !== undefined ? "center" : isTitle ? "start" : style.align;

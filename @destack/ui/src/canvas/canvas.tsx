@@ -19,6 +19,7 @@ import {
     embedObject,
     exportShapes,
     flipShapes,
+    swapShapeSides,
     groupShapes,
     importShapes,
     laser,
@@ -37,6 +38,7 @@ import {
     viewport,
 } from "./action.ts";
 import { ArrowPath } from "./arrow.ts";
+import { backdropFill } from "./backdrop.ts";
 import { CanvasSvg } from "./svg.ts";
 import { Ink } from "./ink.ts";
 import { Outline } from "./outline.ts";
@@ -74,12 +76,14 @@ import { loopFrames } from "@destack/view/primitives/raf";
 import { isMotionReduced } from "@destack/view/motion";
 import { MOTION_SCALE } from "@destack/theme";
 import { followPerson } from "../object-presence/action.ts";
-import { Place } from "@destack/object";
+import type { IconName } from "@destack/icon";
+import { Choice, Place, type Preset } from "@destack/object";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import type { ObjectReference } from "@destack/sync";
 import { Loader } from "../loader/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
-import { isSameList, present } from "@destack/schema";
+import { isSameList, present, schema } from "@destack/schema";
 import {
     duplicateItems,
     removeItems,
@@ -233,6 +237,9 @@ const ALIGNS = {
     end: { title: t.context("option")`End`, icon: "text-align-end" },
 } as const;
 
+/** The alignment of a label between top and bottom. */
+const LEVELS = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
+
 /** The names of the fills. */
 const FILLS = {
     none: t.context("option")`None`,
@@ -273,8 +280,15 @@ const styles = style.create({
         // measure from the left, as canvases do
         direction: "ltr",
     },
-    grid: (step: string, x: string, y: string) => ({
+    // draw a pattern in the ink of borders, a dot or a line for each step
+    dots: {
         backgroundImage: `radial-gradient(circle, ${color.border} 1px, transparent 1.2px)`,
+    },
+    lines: {
+        backgroundImage: `linear-gradient(to right, ${color.border} 1px, transparent 1px), linear-gradient(to bottom, ${color.border} 1px, transparent 1px)`,
+    },
+    backdrop: (fill: string) => ({ backgroundColor: fill }),
+    grid: (step: string, x: string, y: string) => ({
         backgroundSize: `${step} ${step}`,
         backgroundPosition: `${x} ${y}`,
     }),
@@ -347,7 +361,7 @@ const styles = style.create({
     }),
     fade: (opacity: number) => ({ opacity }),
     face: (face: string) => ({ fontFamily: face }),
-    sideAt: (at: string) => ({ justifyContent: at }),
+    sideAt: (side: string, level: string) => ({ justifyContent: side, alignItems: level }),
     // let a fill take presses
     pressable: {
         pointerEvents: "all",
@@ -1052,14 +1066,21 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         onFiles([...event.dataTransfer.files], (embeds) => canvas.embed(embeds, at));
     };
 
-    // show the grid where the camera stands while editable, and the tool's cursor
+    // show the backdrop where the camera stands, and the tool's cursor
     const placed = () => {
+        // place the pattern by the camera
         const { x, y, zoom } = canvas.camera();
         const step = `${String(GRID * zoom)}px`;
 
+        // lay dots under a canvas a person edits without its own pattern
+        const { backdrop } = canvas.options;
+        const pattern = backdrop?.pattern ?? (canvas.isEditable() ? "dots" : "none");
+
         return [
             styles.viewport,
-            canvas.isEditable() && styles.grid(step, `${String(x)}px`, `${String(y)}px`),
+            backdrop !== undefined && styles.backdrop(backdropFill(backdrop.color)),
+            pattern !== "none" && styles[pattern],
+            pattern !== "none" && styles.grid(step, `${String(x)}px`, `${String(y)}px`),
             styles.pointer(cursorOf(isSpaceHeld() ? "hand" : canvas.tool())),
         ];
     };
@@ -1161,6 +1182,7 @@ function SelectionItems(): JSX.Element {
             <MenuAction action={distributeShapes} />
             <MenuAction action={tidyShapes} />
             <MenuAction action={flipShapes} />
+            <MenuAction action={swapShapeSides} />
             <MenuAction action={groupShapes} />
             <MenuAction action={ungroupShapes} />
             <MenuAction action={lockShapes} />
@@ -1526,16 +1548,20 @@ function BoxView(properties: {
         );
     };
     const ink = () => {
-        const { fill } = properties.shape.style;
+        const { fill, background } = properties.shape.style;
+        if (fill !== "solid") {
+            return colors().tintText;
+        }
 
-        return kind() === "box" && fill === "solid"
-            ? swatches[properties.shape.style.background].label
-            : colors().tintText;
+        return kind() === "box" ? swatches[background].label : colors().label;
     };
     const look = () => {
         const kindOf = kind();
         if (kindOf === "note") {
-            return [styles.note, styles.fillAt(colors().tint)];
+            const { tint, solid } = colors();
+            const fills = { none: color.background, semi: tint, solid };
+
+            return [styles.note, styles.fillAt(fills[properties.shape.style.fill])];
         }
 
         return kindOf === "frame"
@@ -1604,7 +1630,12 @@ function BoxView(properties: {
                         kind() === "text" && styles.textLabel,
                         styles.labelAt(kind() === "text" ? colors().text : ink()),
                         textOf(properties.shape.style),
-                        styles.sideAt(properties.shape.style.align),
+                        styles.sideAt(
+                            properties.shape.style.align,
+                            kind() === "text"
+                                ? LEVELS.top
+                                : LEVELS[properties.shape.style.verticalAlign],
+                        ),
                     )}
                 >
                     <Show when={isEditing()} fallback={properties.shape.label}>
@@ -2357,11 +2388,10 @@ function CanvasToolGroup(): JSX.Element {
                         </Show>
                         <CanvasToolItem tool={tool} />
                         <Show when={tool === "box"}>
-                            <OutlineMenu
-                                onPick={(outline) =>
-                                    actions.start(useTool, element ?? null, { tool, outline })
-                                }
-                            />
+                            <OutlineMenu />
+                        </Show>
+                        <Show when={tool === "frame"}>
+                            <FrameSizeMenu />
                         </Show>
                     </>
                 )}
@@ -2516,46 +2546,111 @@ function CanvasToolLock(): JSX.Element {
     );
 }
 
-/** Render the menu of the outlines a new box draws. */
-function OutlineMenu(properties: {
-    /** Draw boxes in an outline. */
-    readonly onPick: (outline: CanvasOutline) => void;
+/** Render the menu of what a tool draws, such as a box's outline. */
+function ToolMenu(properties: {
+    /** What the menu picks, as people read it. */
+    readonly label: string;
+    /** The picked choice. */
+    readonly value: string;
+    /** The icon of the menu among the tools that do not fit. */
+    readonly icon: IconName;
+    /** The choices. */
+    readonly choices: readonly Choice[];
+    /** Pick a choice, from the menu's button. */
+    readonly onPick: (value: string, element: HTMLElement | null) => void;
 }): JSX.Element {
-    // hide the button when it does not fit
-    const canvas = useCanvas();
-    const locale = useLocale();
+    // list the choices
     let element: HTMLElement | undefined;
-    useOverflow().add({ kind: "item", element: () => element });
+    const items = (): JSX.Element => (
+        <DropdownMenuRadioGroup
+            value={properties.value}
+            onValueChange={(value: string) => properties.onPick(value, element ?? null)}
+        >
+            <For each={properties.choices} keyed={(choice) => choice.value}>
+                {(choice) => (
+                    <DropdownMenuRadioItem value={schema.string().parse(choice().value)}>
+                        <DropdownMenuMedia>
+                            <ChoiceIcon choice={choice()} />
+                        </DropdownMenuMedia>
+                        {choice().title}
+                    </DropdownMenuRadioItem>
+                )}
+            </For>
+        </DropdownMenuRadioGroup>
+    );
+
+    // move them into the toolbar's menu when the button does not fit
+    useOverflow().add({
+        kind: "item",
+        element: () => element,
+        icon: () => <Icon icon={properties.icon} />,
+        menu: items,
+    });
 
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
                 ref={(created: HTMLElement) => (element = created)}
                 render={(trigger) => <Button variant="ghost" isIconOnly size="sm" {...trigger} />}
-                aria-label={locale().render(t.context("label")`Outline`)}
+                aria-label={properties.label}
             >
                 <Icon icon="chevron-down" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="center" side="top">
-                <DropdownMenuRadioGroup
-                    value={canvas.outline()}
-                    onValueChange={(value: string) =>
-                        pickFrom(value, CanvasOutline.options, properties.onPick)
-                    }
-                >
-                    <For each={CanvasOutline.options}>
-                        {(outline) => (
-                            <DropdownMenuRadioItem value={outline}>
-                                <DropdownMenuMedia>
-                                    <Icon icon={OUTLINES[outline].icon} />
-                                </DropdownMenuMedia>
-                                {locale().render(OUTLINES[outline].title)}
-                            </DropdownMenuRadioItem>
-                        )}
-                    </For>
-                </DropdownMenuRadioGroup>
+                {items()}
             </DropdownMenuContent>
         </DropdownMenu>
+    );
+}
+
+/** Render the menu of the outlines a new box draws. */
+function OutlineMenu(): JSX.Element {
+    // list the outlines
+    const canvas = useCanvas();
+    const locale = useLocale();
+    const actions = useActions();
+    const choices = () =>
+        CanvasOutline.options.map((value) => Choice.of({ value, ...OUTLINES[value] }, locale()));
+
+    return (
+        <ToolMenu
+            label={locale().render(t.context("label")`Outline`)}
+            icon={OUTLINES[canvas.outline()].icon}
+            value={canvas.outline()}
+            choices={choices()}
+            onPick={(value, element) =>
+                pickFrom(value, CanvasOutline.options, (outline) => {
+                    actions.start(useTool, element, { tool: "box", outline });
+                })
+            }
+        />
+    );
+}
+
+/** Render the menu of the sizes a new frame takes, nothing without sizes. */
+function FrameSizeMenu(): JSX.Element {
+    // list the sizes after the default
+    const canvas = useCanvas();
+    const locale = useLocale();
+    const actions = useActions();
+    const custom = { value: "", title: t.context("option")`Custom`, icon: "frame" } as const;
+    const choices = (preset: Preset) =>
+        [custom, ...preset.choices].map((choice) => Choice.of(choice, locale()));
+
+    return (
+        <Show when={canvas.options.frameSizes}>
+            {(preset) => (
+                <ToolMenu
+                    label={locale().render(t.context("label")`Frame size`)}
+                    icon="proportions"
+                    value={canvas.frameSize() ?? ""}
+                    choices={choices(preset())}
+                    onPick={(size, element) =>
+                        actions.start(useTool, element, { tool: "frame", size })
+                    }
+                />
+            )}
+        </Show>
     );
 }
 
@@ -3865,11 +3960,19 @@ async function pictureOf(canvas: CanvasState, view: HTMLElement, network: Networ
         height: Math.ceil(box.height + PICTURE_MARGIN * 2),
     };
     const kept = new Set(shapes.map((shape) => shape.id));
+    const isWhole = shapes.length === canvas.shapes().length;
 
     // draw a copy with those shapes alone, at their own size
     const adapt = (copy: HTMLElement): void => {
-        // leave out the grid, the overlays and the other shapes
-        copy.style.backgroundImage = "none";
+        // move the backdrop with the shapes, left out of a selection's picture
+        if (isWhole && canvas.options.backdrop !== undefined) {
+            copy.style.backgroundSize = `${String(GRID)}px ${String(GRID)}px`;
+            copy.style.backgroundPosition = `${String(PICTURE_MARGIN - box.x)}px ${String(PICTURE_MARGIN - box.y)}px`;
+        } else {
+            copy.style.background = "none";
+        }
+
+        // leave out the overlays and the other shapes
         for (const overlay of copy.querySelectorAll(OVERLAYS)) {
             overlay.remove();
         }

@@ -55,6 +55,7 @@ function boxAt(x: number): CanvasShape {
             text: "medium",
             font: "sans",
             align: "center",
+            verticalAlign: "middle",
             opacity: 1,
         },
         label: "box",

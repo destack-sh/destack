@@ -25,6 +25,7 @@ const STEP: CanvasStyle = {
     text: "medium",
     font: "sans",
     align: "center",
+    verticalAlign: "middle",
     opacity: 1,
 };
 
@@ -38,6 +39,7 @@ const LINK: CanvasStyle = {
     text: "medium",
     font: "sans",
     align: "center",
+    verticalAlign: "middle",
     opacity: 1,
 };
 
@@ -61,7 +63,7 @@ export const PLAN: readonly CanvasShape[] = [
         y: -120,
         rotation: 0,
         isLocked: false,
-        style: { ...LINK, color: "gray", background: "gray", align: "start" },
+        style: { ...LINK, color: "gray", background: "gray", align: "start", verticalAlign: "top" },
         label: "How a release ships",
         form: { kind: "text", width: 420 },
     },
@@ -192,7 +194,14 @@ export const PLAN: readonly CanvasShape[] = [
         y: -40,
         rotation: 0,
         isLocked: false,
-        style: { ...LINK, color: "yellow", background: "yellow", align: "start" },
+        style: {
+            ...LINK,
+            color: "yellow",
+            background: "yellow",
+            fill: "semi",
+            align: "start",
+            verticalAlign: "top",
+        },
         label: "Ask design for the new hero image before we ship",
         form: { kind: "note", width: 200, height: 200 },
     },
