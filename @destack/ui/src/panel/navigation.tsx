@@ -10,8 +10,7 @@ import {
     useLocale,
     useLocation,
 } from "@destack/view";
-import type { View } from "@destack/view/declare";
-import type { ObjectType, QueryPhase } from "@destack/object";
+import type { QueryPhase } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { icon, radius, size, space } from "@destack/theme/tokens.stylex";
@@ -71,7 +70,7 @@ export function PanelNavigation(properties: {
     /** What the app arranges, by default its favorites and a listing for each listed type. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    const types = listedTypes(useFrame());
+    const types = useFrame().collections;
 
     return (
         <>
@@ -121,7 +120,7 @@ export function PanelListings(properties: {
 export function PanelPhases(): JSX.Element {
     // read them where the view has a route showing them
     const view = useFrame();
-    const types = view.phases() === undefined ? [] : listedTypes(view);
+    const types = view.phases() === undefined ? [] : view.collections;
     const phases = PHASES.filter((phase) =>
         types.some((type) =>
             phase === "template" ? type.isTemplated : type.lifecycle.phases.includes(phase),
@@ -187,7 +186,7 @@ export function PanelCreate(): JSX.Element {
     // list the app's types that stand on their own, those the view lists first
     const view = useFrame();
     const own = view.objects.filter((type) => type.package.id === view.package.id);
-    const types = new Set([...listedTypes(view), ...own]);
+    const types = new Set([...view.collections, ...own]);
     const creations = [...types].flatMap((type) => {
         const action = type.creation();
 
@@ -257,9 +256,4 @@ export function PanelMenuActions(): JSX.Element {
             </PanelGroup>
         </Show>
     );
-}
-
-/** List the types a view lists, in the order of their routes. */
-function listedTypes(view: View): readonly ObjectType[] {
-    return view.routes.flatMap((route) => (route.collection === null ? [] : [route.collection]));
 }
