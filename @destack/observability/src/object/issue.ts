@@ -226,7 +226,13 @@ export const issue = defineObject(
                 detect: through("scope", "serve"),
             },
         },
-        traits: [presentable({ card: ["status", "level"] }), tracked({ by: "read" })],
+        traits: [
+            presentable({ card: ["status", "level"] }),
+            tracked({
+                by: "read",
+                except: ["level", "lastSeenAt", "lastRevision", "count", "people"],
+            }),
+        ],
     },
     (method) => ({
         /** Open an issue for its first exceptions. */
