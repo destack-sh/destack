@@ -198,7 +198,7 @@ function Steps(properties: {
     return (
         <ObjectChildren object={chore} row={properties.chore}>
             <Show when={steps().length > 0} fallback={<ObjectChildrenAdd />}>
-                <ObjectChildrenHeader rows={steps()} />
+                <ObjectChildrenHeader rows={steps()} status={steps.status()} />
                 <ObjectChildrenList>
                     <For each={steps()} keyed={(row) => row.id}>
                         {(row) => (

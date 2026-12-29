@@ -14,7 +14,6 @@ import {
     createContext,
     For,
     type JSX,
-    LOADING_DELAY,
     type LinkAttributes,
     Loading,
     omit,
@@ -224,7 +223,6 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
                 )}
             >
                 <Loading
-                    delay={LOADING_DELAY}
                     fallback={
                         <ObjectChipContext value={unread("waiting")}>
                             {properties.children}
@@ -425,7 +423,7 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
     );
 }
 
-/** Give a read object's chip parts how it looks, as no access where it is missing. */
+/** Give an object's chip parts how it looks: blank until its home answers, then no access. */
 function Found(properties: {
     /** The object. */
     readonly reference: ObjectReference;
@@ -434,12 +432,13 @@ function Found(properties: {
     /** The chip's parts. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // follow how it looks, as no access while missing
+    // follow how it looks, or why it is absent
     const locale = useLocale();
     const appearance = useObjectAppearance(
         () => properties.reference,
         () => properties.name,
     );
+    const isWaiting = () => appearance() === undefined && !appearance.isComplete();
     const state: ObjectChipState = {
         get reference() {
             return properties.reference;
@@ -447,9 +446,13 @@ function Found(properties: {
         get name() {
             return properties.name;
         },
-        appearance: () => appearance() ?? absent("missing", locale()),
-        isRead: true,
-        isWaiting: false,
+        appearance: () => appearance() ?? absent(isWaiting() ? "waiting" : "missing", locale()),
+        get isRead() {
+            return !isWaiting();
+        },
+        get isWaiting() {
+            return isWaiting();
+        },
     };
 
     return <ObjectChipContext value={state}>{properties.children}</ObjectChipContext>;

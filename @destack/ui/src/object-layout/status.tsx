@@ -109,7 +109,11 @@ function ObjectLayoutSources(properties: {
     const isRead = () =>
         !unread().some(({ definition }) => definition.packageId === properties.type.package.id);
 
-    return <Show when={isRead()}>{properties.children}</Show>;
+    return (
+        <Show when={unread.status() !== "pending"} fallback={<Loader />}>
+            <Show when={isRead()}>{properties.children}</Show>
+        </Show>
+    );
 }
 
 /** Render the reason: no objects, none matching the filter, or a narrow layout. */

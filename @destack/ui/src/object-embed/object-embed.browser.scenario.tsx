@@ -74,7 +74,9 @@ function Embeds(): JSX.Element {
         <>
             {/* The page */}
             <div data-slot="page">
-                <For each={embedded()}>{(each) => <ObjectEmbed reference={each} />}</For>
+                <For each={embedded()} keyed={(each) => each.id}>
+                    {(each) => <ObjectEmbed reference={each()} />}
+                </For>
             </div>
 
             {/* The preview */}
@@ -82,8 +84,8 @@ function Embeds(): JSX.Element {
                 {(each) => (
                     <PreviewCaptureContext value={note.reference(each.scope, each.id)}>
                         <div data-slot="capture">
-                            <For each={embedded()}>
-                                {(reference) => <ObjectEmbed reference={reference} />}
+                            <For each={embedded()} keyed={({ id }) => id}>
+                                {(reference) => <ObjectEmbed reference={reference()} />}
                             </For>
                         </div>
                     </PreviewCaptureContext>

@@ -7,6 +7,7 @@ import {
     createUniqueId,
     type JSX,
     place,
+    type QueryStatus,
     Show,
     untrack,
     useAction,
@@ -111,6 +112,8 @@ export function ObjectChildren(properties: ObjectChildrenProperties): JSX.Elemen
 export function ObjectChildrenHeader(properties: {
     /** The objects. */
     readonly rows: readonly ObjectRow[];
+    /** Whether the objects are whole, which their number waits for. */
+    readonly status: QueryStatus;
     /** The styles of the heading's title, those of a section's by default. */
     readonly xstyle?: style.Styles;
 }): JSX.Element {
@@ -122,7 +125,9 @@ export function ObjectChildrenHeader(properties: {
             <SectionTitle xstyle={properties.xstyle}>
                 {locale().capitalize(locale().render(title, { count: 2 }))}
             </SectionTitle>
-            <ObjectChildrenCount rows={properties.rows} />
+            <Show when={properties.status !== "pending"}>
+                <ObjectChildrenCount rows={properties.rows} />
+            </Show>
             <SectionActions data-edge="end">
                 <ObjectChildrenAdd isIconOnly />
             </SectionActions>

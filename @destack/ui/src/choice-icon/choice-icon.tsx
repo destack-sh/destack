@@ -53,26 +53,29 @@ export function ChoiceIcon(properties: {
     readonly choice: Choice;
 }): JSX.Element {
     // read the object to show as an avatar
-    const subject = () => {
-        // read a group's members as the group
-        const parsed = Subject.safeParse(properties.choice.value).data;
-        const reference = parsed === undefined ? undefined : Subject.object(parsed);
+    const subject = createMemo(
+        () => {
+            // read a group's members as the group
+            const parsed = Subject.safeParse(properties.choice.value).data;
+            const reference = parsed === undefined ? undefined : Subject.object(parsed);
 
-        // show a principal's avatar
-        const isPrincipal =
-            reference !== undefined &&
-            (principal.user.is(reference) ||
-                principal.installation.is(reference) ||
-                principal.agent.is(reference) ||
-                principal.group.is(reference));
+            // show a principal's avatar
+            const isPrincipal =
+                reference !== undefined &&
+                (principal.user.is(reference) ||
+                    principal.installation.is(reference) ||
+                    principal.agent.is(reference) ||
+                    principal.group.is(reference));
 
-        // show portraits and principals as avatars
-        const isAvatar =
-            properties.choice.isPortrait === true ||
-            (properties.choice.icon === undefined && isPrincipal);
+            // show portraits and principals as avatars
+            const isAvatar =
+                properties.choice.isPortrait === true ||
+                (properties.choice.icon === undefined && isPrincipal);
 
-        return isAvatar ? reference : undefined;
-    };
+            return isAvatar ? reference : undefined;
+        },
+        { equals: (one, other) => ObjectReference.isSame(one, other) },
+    );
 
     return (
         <Show

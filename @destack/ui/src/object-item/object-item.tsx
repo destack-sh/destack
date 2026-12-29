@@ -4,7 +4,7 @@ import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
-import { For, type JSX, Show, useContext, useObject } from "@destack/view";
+import { For, type JSX, Show, useContext, useObjects } from "@destack/view";
 import { Item, ItemActions, ItemContent, ItemLink, ItemMedia, ItemTitle } from "../item/index.ts";
 import {
     ObjectChip,
@@ -102,11 +102,11 @@ export function ObjectItem(properties: ObjectItemProperties): JSX.Element {
 
 /** Render an object's picture as a thumbnail, else its icon. */
 function ObjectItemMedia(properties: Pick<ObjectItemProperties, "reference">): JSX.Element {
-    const found = useObject(() => properties.reference);
+    const found = useObjects(() => [properties.reference]);
 
     return (
         <ItemMedia aria-hidden="true" xstyle={styles.picture}>
-            <Show when={found()} fallback={<ObjectChipIcon />}>
+            <Show when={found()[0]} fallback={<ObjectChipIcon />}>
                 {(object) => (
                     <ObjectPicture object={object().type} row={object().row}>
                         <ObjectChipIcon />
@@ -121,10 +121,10 @@ function ObjectItemMedia(properties: Pick<ObjectItemProperties, "reference">): J
 function FoundItemFields(
     properties: Pick<ObjectItemProperties, "reference" | "without">,
 ): JSX.Element {
-    const found = useObject(() => properties.reference);
+    const found = useObjects(() => [properties.reference]);
 
     return (
-        <Show when={found()} keyed>
+        <Show when={found()[0]} keyed>
             {(object) => (
                 <ObjectItemFields
                     object={object.type}

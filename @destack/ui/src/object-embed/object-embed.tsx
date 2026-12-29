@@ -6,6 +6,7 @@ import { text } from "@destack/theme/text";
 import { icon, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type JSX,
+    Loading,
     type LookupObject,
     PreviewCaptureContext,
     Show,
@@ -61,22 +62,27 @@ export function ObjectEmbed(properties: ObjectEmbedProperties): JSX.Element {
     };
 
     return (
-        <Show
-            when={isShown()}
-            fallback={
-                <span data-slot="object-embed-icon" {...style.attrs(styles.card)}>
-                    <Icon icon="box" />
-                </span>
-            }
-        >
-            <Show when={found()} fallback={<ObjectEmbedCard reference={properties.reference} />}>
-                {(object) => (
-                    <ObjectPicture object={object().type} row={object().row}>
-                        <ObjectEmbedCard reference={properties.reference} />
-                    </ObjectPicture>
-                )}
+        <Loading fallback={<ObjectEmbedCard reference={properties.reference} />}>
+            <Show
+                when={isShown()}
+                fallback={
+                    <span data-slot="object-embed-icon" {...style.attrs(styles.card)}>
+                        <Icon icon="box" />
+                    </span>
+                }
+            >
+                <Show
+                    when={found()}
+                    fallback={<ObjectEmbedCard reference={properties.reference} />}
+                >
+                    {(object) => (
+                        <ObjectPicture object={object().type} row={object().row}>
+                            <ObjectEmbedCard reference={properties.reference} />
+                        </ObjectPicture>
+                    )}
+                </Show>
             </Show>
-        </Show>
+        </Loading>
     );
 }
 

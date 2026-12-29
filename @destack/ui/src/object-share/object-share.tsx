@@ -21,6 +21,7 @@ import {
     createSignal,
     For,
     type JSX,
+    QueryStatus,
     Show,
     useActionContext,
     useActions,
@@ -327,14 +328,17 @@ export function ObjectAccess(properties: {
         return predefined ?? role.reference(present(found, `the role '${id}'`).scope, id);
     };
     const titleOf = (id: RoleId) => {
+        // read the title of a predefined role
         const predefined = Role.predefined(id);
+        if (predefined !== undefined) {
+            return locale().render(ROLE_TITLES[predefined.name]);
+        }
 
-        return predefined === undefined
-            ? present(
-                  defined().find((each) => each.id === id),
-                  `the role '${id}'`,
-              ).name
-            : locale().render(ROLE_TITLES[predefined.name]);
+        // leave the title blank until the roles are whole
+        const found = defined().find((each) => each.id === id);
+        const isWhole = defined.status() === "complete";
+
+        return found === undefined && !isWhole ? "" : present(found, `the role '${id}'`).name;
     };
     const custom = () =>
         // leave out the roles an app manages for itself, and the universe's
@@ -383,6 +387,9 @@ export function ObjectAccess(properties: {
             .filter((each) => !Subject.isWildcard(each.subject) && !isSelf(each.subject))
             .toSorted((one, other) => rank(one.role) - rank(other.role));
     const link = () => shares().find((each) => Subject.isWildcard(each.subject));
+
+    // tell who has general access once every relationship is read
+    const isWhole = () => QueryStatus.join([outside.status(), inside.status()]) !== "pending";
 
     // follow who holds each permission, through the object or the scopes around it
     const subjects = Object.fromEntries(
@@ -680,31 +687,33 @@ export function ObjectAccess(properties: {
                             {locale().render(t.context("title")`General access`)}
                         </h3>
                         <div {...style.attrs(styles.rows)}>
-                            <ObjectShareLink
-                                link={link()}
-                                isEditable={isEditable()}
-                                roles={offered()}
-                                titleOf={titleOf}
-                                onShare={share}
-                                onRoleChange={(next) => {
-                                    const current = link();
-                                    if (current !== undefined) {
-                                        change(current, next);
-                                    }
-                                }}
-                                onRemove={() => {
-                                    const current = link();
-                                    if (current !== undefined) {
-                                        startOn("delete", current);
-                                    }
-                                }}
-                                onReset={() => {
-                                    const current = link();
-                                    if (current !== undefined) {
-                                        share(current.role);
-                                    }
-                                }}
-                            />
+                            <Show when={isWhole()} fallback={<Skeleton xstyle={styles.waiting} />}>
+                                <ObjectShareLink
+                                    link={link()}
+                                    isEditable={isEditable()}
+                                    roles={offered()}
+                                    titleOf={titleOf}
+                                    onShare={share}
+                                    onRoleChange={(next) => {
+                                        const current = link();
+                                        if (current !== undefined) {
+                                            change(current, next);
+                                        }
+                                    }}
+                                    onRemove={() => {
+                                        const current = link();
+                                        if (current !== undefined) {
+                                            startOn("delete", current);
+                                        }
+                                    }}
+                                    onReset={() => {
+                                        const current = link();
+                                        if (current !== undefined) {
+                                            share(current.role);
+                                        }
+                                    }}
+                                />
+                            </Show>
                         </div>
                     </Stack>
                 </Show>

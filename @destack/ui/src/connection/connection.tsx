@@ -19,6 +19,7 @@ import {
     omit,
     onCleanup,
     place,
+    QueryStatus,
     Show,
     useActions,
     useAppearance,
@@ -26,7 +27,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
-    useObject,
+    useObjects,
     useQuery,
     useView,
 } from "@destack/view";
@@ -239,11 +240,12 @@ function ConnectionUses(): JSX.Element {
         return handle === undefined ? row.name : SpaceAddress.of({ space: row.name, handle });
     };
 
+    // tell that nothing uses the account once both lists are whole
+    const isWhole = () => QueryStatus.join([loans.status(), spaces.status()]) === "complete";
+    const unused = () => (isWhole() ? locale().render(t.context("label")`Not used`) : undefined);
+
     return (
-        <Show
-            when={spaces().length > 0}
-            fallback={<>{locale().render(t.context("label")`Not used`)}</>}
-        >
+        <Show when={spaces().length > 0} fallback={<>{unused()}</>}>
             <For each={spaces()} keyed={(each) => each.id}>
                 {(row, index) => (
                     <>
@@ -282,18 +284,25 @@ function ConnectionSpaceUses(properties: {
     const appearance = useAppearance(installation);
     const apps = () => installations().map((each) => appearance(each).title);
 
-    return (
-        <>
-            {apps().length === 0
-                ? locale().render(t`Not used in ${argument("space")}`, {
-                      space: properties.address,
-                  })
-                : locale().render(t`${argument("apps")} in ${argument("space")}`, {
-                      apps: locale().list(apps()),
-                      space: properties.address,
-                  })}
-        </>
-    );
+    // say which apps of the space use the account
+    const uses = () => {
+        // list the apps
+        const { address } = properties;
+        if (apps().length > 0) {
+            return locale().render(t`${argument("apps")} in ${argument("space")}`, {
+                apps: locale().list(apps()),
+                space: address,
+            });
+        }
+        // tell that none is left once the list is whole, the space alone until then
+        else {
+            return installations.status() === "complete"
+                ? locale().render(t`Not used in ${argument("space")}`, { space: address })
+                : address;
+        }
+    };
+
+    return <>{uses()}</>;
 }
 
 /** Render the button to sign in again where it helps, and the menu of the account. */
@@ -374,11 +383,15 @@ function needsSignIn(row: connections.Connection): boolean {
 function useProvider(): () => ObjectAppearance | undefined {
     // read the integration at its home
     const current = useConnection();
-    const found = useObject(() => current().integration ?? undefined);
+    const found = useObjects(() => {
+        const { integration } = current();
+
+        return integration == null ? [] : [integration];
+    });
     const appearance = useAppearance(connections.integration);
 
     return () => {
-        const row = found()?.row;
+        const row = found()[0]?.row;
 
         return row === undefined ? undefined : appearance(row);
     };

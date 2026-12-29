@@ -28,7 +28,7 @@ import {
     useEnvironment,
     useLocale,
     useLookup,
-    useObject,
+    useObjects,
     useObjectAppearance,
 } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
@@ -186,11 +186,11 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
     const [dragged, setDragged] = createSignal<number | undefined>(undefined);
     const [isCaptioning, setCaptioning] = createSignal(false, { ownedWrite: true });
     const width = () => dragged() ?? embed().width;
-    const found = useObject(reference);
+    const found = useObjects(() => [reference()]);
     const appearance = useObjectAppearance(reference);
     const picture = () => {
         // show the cover once the object and its appearance load
-        const object = found();
+        const [object] = found();
         const presented = appearance();
         const cover = object?.type.presentation.cover;
         if (object === undefined || presented === undefined || cover === undefined) {
