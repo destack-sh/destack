@@ -3,5 +3,5 @@ module "kms" {
   operators = var.kms_operators
   name      = "destack-${var.environment}-universe"
   owner     = "universe"
-  worker    = module.worker.arn
+  principal = module.server.role_arn
 }

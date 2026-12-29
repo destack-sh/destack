@@ -6,3 +6,12 @@ removed {
     destroy = false
   }
 }
+
+# forget the retired R2 bucket without deleting any existing objects
+removed {
+  from = cloudflare_r2_bucket.region
+
+  lifecycle {
+    destroy = false
+  }
+}

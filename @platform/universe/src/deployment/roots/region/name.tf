@@ -14,8 +14,8 @@ resource "cloudflare_dns_record" "name" {
   for_each = toset([local.host, local.relay])
   zone_id  = data.cloudflare_zone.computer.zone_id
   name     = each.key
-  type     = "AAAA"
-  content  = "100::"
+  type     = "A"
+  content  = module.region.server_public_ip
   proxied  = true
   ttl      = 1
 }

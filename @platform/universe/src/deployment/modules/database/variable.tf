@@ -24,6 +24,6 @@ variable "role" {
 }
 
 variable "clients" {
-  description = "The IPv4 ranges that may connect: Cloudflare's, where Hyperdrive and the release's deploys reach it from."
+  description = "The IPv4 ranges allowed to connect to PostgreSQL over VPC peering."
   type        = list(string)
 }
