@@ -80,18 +80,12 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 }
 
                 // add them as the person, with the entry that the restore completes
-                const entry = backup.call("create", backup.in(space.id));
-                await call.mutate(
-                    call.caller,
-                    releases.map((each) =>
+                await call.mutate(call.caller, [
+                    ...releases.map((each) =>
                         installation.call("create", { ...installation.in(space.id), ...each }),
                     ),
-                );
-                const [{ id }] = await call.mutate(call.caller, [entry]);
-                await call.mutate(call.self, [
-                    backup.call("update", {
+                    backup.call("record", {
                         ...backup.in(space.id),
-                        id,
                         status: "waiting",
                         before: { method: "restore", target: call.target.id },
                     }),
@@ -100,8 +94,23 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 return await call.update({ status: "installing", failure: null });
             },
             delete: async (call, next) => {
+                // refuse a restore that writes, and the entry of one, to anybody but the space
+                const { id, status, before } = call.target;
+                const isOwn = call.caller.subject.type === principal.space.name;
+                if (!isOwn && (status === "checking" || status === "restoring")) {
+                    throw InstallationError.of(
+                        "RESTORE_BLOCKED",
+                        `cannot delete backup '${id}': it is '${status}'`,
+                    );
+                } else if (!isOwn && status === "waiting") {
+                    throw InstallationError.of(
+                        "RESTORE_BLOCKED",
+                        `cannot delete backup '${id}': delete backup '${before?.target ?? ""}' to stop its restore`,
+                    );
+                }
+
                 // delete the entry of a restore that did not end, which stops it
-                await call.mutate(call.self, await discarding(call, call.target));
+                await call.mutate(call.self, await deletions(call, call.target));
 
                 return await next(call);
             },
@@ -284,7 +293,7 @@ function step(
                 // end it at a refusal, along with the entry of its restore
                 if (!signal.aborted && (otherwise === "fail" || Failure.isRefusal(error))) {
                     const failure = Failure.of(error);
-                    await mutate(await discarding(store.database.snapshot(), row));
+                    await mutate(await deletions(store.database.snapshot(), row));
                     await record(row, { status: "failed", failure }, mutate);
                 }
                 // run it again otherwise
@@ -339,7 +348,7 @@ async function entryOf(view: Pick<Snapshot, "read">, row: Backup): Promise<Backu
 }
 
 /** Delete the entries of restores of a backup that did not end. */
-async function discarding(view: Pick<Snapshot, "read">, row: Pick<Backup, "id" | "scope">) {
+async function deletions(view: Pick<Snapshot, "read">, row: Pick<Backup, "id" | "scope">) {
     const entries = await entriesOf(view, row);
 
     return entries.map((entry) => backup.call("delete", backup.target(entry)));

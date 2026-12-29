@@ -514,7 +514,7 @@ test("go on with a restore after a stop halfway", async () => {
     const { id: bucketId } = nth(await fixture.database.select().from(object.bucket.table), 0);
     const reopened = await (await fixture.buckets()).open({ bucketId });
     const { status, failure } = await backupOf(fixture);
-    expect(before).toEqual(["first", before[1]]);
+    expect(before).toEqual(["first", 8]);
     expect({
         status,
         failure,
@@ -564,7 +564,8 @@ test("take a backup after one that failed or was deleted", async () => {
     const { fixture, storage } = await openSpace(OTHER_SPACE);
     const backups = backupsOf(fixture);
     const pending = await backups.create({ spaceId: OTHER_SPACE });
-    const second = await refusal(backups.create({ spaceId: OTHER_SPACE }));
+    const secondId = Identifier.create("backup", fixture.environment);
+    const second = await refusal(backups.create({ spaceId: OTHER_SPACE, id: secondId }));
     const imported = await importTo(fixture, bytes);
     await backups.delete({ spaceId: OTHER_SPACE, id: pending.id });
 
@@ -584,7 +585,11 @@ test("take a backup after one that failed or was deleted", async () => {
         second,
         statuses: Object.fromEntries(rows.map(({ id, status }) => [id, status])),
     }).toEqual({
-        second: ["PRECONDITION_FAILED", "RESTORE_BLOCKED", second[2]],
+        second: [
+            "PRECONDITION_FAILED",
+            "RESTORE_BLOCKED",
+            `cannot take backup '${secondId}': backup '${pending.id}' is 'pending'`,
+        ],
         statuses: { [imported]: "ready", [broken.id]: "failed", [next.id]: "ready" },
     });
     fixture.takeRefusals();
@@ -625,4 +630,46 @@ test("refuse a file with apps this universe has no release of", async () => {
         "release of 'ledger' is unavailable: publish it first",
     ]);
     fixture.takeRefusals();
+});
+
+test("restore while a copy is pending, and refuse to delete it halfway", async () => {
+    // restore beside a copy, and delete the entry
+    const source = await openSpace();
+    const bytes = await exportOf(source);
+    const { fixture } = await openSpace(OTHER_SPACE);
+    const id = await importTo(fixture, bytes);
+    const backups = backupsOf(fixture);
+    await backups.create({ spaceId: OTHER_SPACE });
+    await backups.restore({ spaceId: OTHER_SPACE, id });
+    const { table } = object.backup;
+    const rows = await fixture.database.select().from(table);
+    const entry = present(
+        rows.find((row) => row.before !== null),
+        "the entry",
+    );
+    const waiting = await refusal(backups.delete({ spaceId: OTHER_SPACE, id: entry.id }));
+
+    // end the restore, and delete the backup as if it still wrote, without its entry
+    const statusOf = async () =>
+        (await fixture.database.select().from(table).where(eq(table.id, id)))[0]?.status;
+    await fixture.simulation.idle();
+    const ended = await statusOf();
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.update(table).set({ status: "restoring" }).where(eq(table.id, id));
+    });
+    const writing = await refusal(backups.delete({ spaceId: OTHER_SPACE, id }));
+    fixture.telemetry.take();
+    expect({ waiting, writing, ended }).toEqual({
+        waiting: [
+            "PRECONDITION_FAILED",
+            "RESTORE_BLOCKED",
+            `cannot delete backup '${entry.id}': delete backup '${id}' to stop its restore`,
+        ],
+        writing: [
+            "PRECONDITION_FAILED",
+            "RESTORE_BLOCKED",
+            `cannot delete backup '${id}': it is 'restoring'`,
+        ],
+        ended: "restored",
+    });
 });
