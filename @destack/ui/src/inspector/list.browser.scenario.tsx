@@ -116,6 +116,7 @@ export const inspectorList = defineScenario({
             input: { title: "Take out glass", status: "done" },
         },
         { call: "tag.create", as: "owner", input: { name: "Home", color: "blue" }, bind: "home" },
+        { wait: 1000 },
         {
             call: "chore.create",
             as: "owner",
