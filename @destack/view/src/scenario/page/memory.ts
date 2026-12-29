@@ -58,6 +58,7 @@ import {
     EVERY_SCOPE,
     grant,
     Method,
+    ObjectError,
     ObjectType,
     Package,
     relationship,
@@ -1720,11 +1721,44 @@ export class MemorySpace {
 
     /** Group object types by their package. */
     static #packages(objects: readonly ObjectType[]): ObjectPackage[] {
-        const byPackage = Map.groupBy(objects, (object) => object.package.id);
+        const reachable = objects.map((object) => MemorySpace.#withoutServer(object));
+        const byPackage = Map.groupBy(reachable, (object) => object.package.id);
 
         return [...byPackage.values()].map((types) =>
             Package.of(nth(types, 0).package, { objects: types }),
         );
+    }
+
+    /** Answer the methods whose work only the package's own server prepares as unavailable. */
+    static #withoutServer(object: ObjectType): ObjectType {
+        // leave a provisioned type without code, as a home without its provider does
+        if (object.provisioned !== undefined) {
+            return object;
+        }
+
+        // find the methods without the code of that work
+        const missing = Object.entries(object.methods).filter(
+            ([, method]) => method.prepared !== undefined && method.prepare === undefined,
+        );
+        if (missing.length === 0) {
+            return object;
+        }
+
+        // refuse each as a machine does while the server is down
+        const methods = missing.map(([name, { authorization }]) => {
+            const refuse = async () =>
+                await Promise.reject(
+                    ObjectError.of(
+                        "SERVER_UNAVAILABLE",
+                        `server '${object.package.name}' is unavailable: a scenario's page cannot prepare '${object.name}.${name}'`,
+                    ),
+                );
+            const authorize = authorization === "server" ? { authorize: refuse } : {};
+
+            return [name, { ...authorize, prepare: refuse }] as const;
+        });
+
+        return object.implement({ methods: Object.fromEntries(methods) });
     }
 
     /** Declare the packages' tables, the account and space tables, and the followed ones. */
