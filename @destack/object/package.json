@@ -12,6 +12,7 @@
         "./package": "./src/package.ts",
         "./server": "./src/server/index.ts",
         "./inspect": "./src/inspect/index.ts",
+        "./device/cache": "./src/device/cache.ts",
         "./client": "./src/client/index.ts",
         "./client/browser": "./src/client/browser.ts",
         "./client/election": "./src/client/election.ts",

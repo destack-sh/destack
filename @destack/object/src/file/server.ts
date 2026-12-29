@@ -1,4 +1,5 @@
 import { ObjectStorePath } from "../declare/store.ts";
+import { FileResponse, VERSION_PARAMETER } from "@destack/package/file";
 import { Subject } from "@destack/sync";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
@@ -21,13 +22,6 @@ const PART_LIMIT = "file:part";
 
 /** How many parts a caller sends: 8192 of 8 MiB are 64 GiB an hour, 150 Mbit/s without end. */
 const PART_RATE: NonNullable<Limits["rate"]> = { count: 8192, every: { hours: 1 } };
-
-/** The media types a browser shows in a page of its own, which run no scripts. */
-const SHOWN =
-    /^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/.+|audio\/.+|application\/pdf|text\/plain)$/u;
-
-/** A range of bytes a request asks for, as RFC 9110 writes one. */
-const RANGE = /^bytes=(\d*)-(\d*)$/u;
 
 /** Read an object's row through its own `get` as a request's caller. */
 export type ReadObject = (
@@ -245,60 +239,14 @@ export class ObjectFileServer {
             throw ObjectFileServer.#missing(key, id, name);
         }
 
-        return this.#answer(request, found.file);
-    }
+        // answer the bytes from the store, unchanging where the address has their version
+        const { file } = found;
+        const version = new URL(request.url).searchParams.get(VERSION_PARAMETER);
+        const headers = ObjectFile.headers(file, version === file.signature);
 
-    /** Answer a file's bytes, those a range asks for, or that a caller has them. */
-    #answer(request: Request, file: ObjectFile): Response {
-        // describe it, shown where it runs nothing and downloaded elsewhere
-        const headers = new Headers({
-            "accept-ranges": "bytes",
-            "cache-control": "private, no-cache",
-            "content-disposition": `${SHOWN.test(file.type) ? "inline" : "attachment"}; filename*=UTF-8''${encodeName(file.name)}`,
-            "content-security-policy": "default-src 'none'; sandbox",
-            "content-type": file.type,
-            etag: `"${file.signature}"`,
-            "x-content-type-options": "nosniff",
-        });
-        const held = request.headers.get("if-none-match")?.split(",") ?? [];
-        if (held.some((tag) => tag.trim().replace(/^W\//u, "") === headers.get("etag"))) {
-            return new Response(null, { status: 304, headers });
-        }
-
-        // answer the range, refusing one past the end
-        const range = ObjectFileServer.#range(request.headers.get("range"), file.size);
-        if (range === "outside") {
-            headers.set("content-range", `bytes */${String(file.size)}`);
-
-            return new Response(null, { status: 416, headers });
-        }
-        const { offset, length } = range ?? { offset: 0, length: file.size };
-        headers.set("content-length", String(length));
-        if (range !== undefined) {
-            const last = String(offset + length - 1);
-            headers.set("content-range", `bytes ${String(offset)}-${last}/${String(file.size)}`);
-        }
-        const body =
-            request.method === "HEAD" ? null : streamOf(this.read(file, { offset, length }));
-
-        return new Response(body, { status: range === undefined ? 200 : 206, headers });
-    }
-
-    /** Read the range a header asks for, absent for none or several. */
-    static #range(
-        header: string | null,
-        size: number,
-    ): { readonly offset: number; readonly length: number } | "outside" | undefined {
-        // read its first and last bytes, or how many at the end
-        const match = RANGE.exec(header ?? "");
-        const [, first = "", last = ""] = match ?? [];
-        if (match === null || (first === "" && last === "")) {
-            return undefined;
-        }
-        const offset = first === "" ? Math.max(0, size - Number(last)) : Number(first);
-        const end = first === "" || last === "" ? size : Math.min(size, Number(last) + 1);
-
-        return offset < end ? { offset, length: end - offset } : "outside";
+        return FileResponse.of(request, headers, file.size, (range) =>
+            streamOf(this.read(file, range)),
+        );
     }
 
     /** Read the key of a request's caller, refusing an anonymous one. */
@@ -355,14 +303,6 @@ function stepsOf(path: string): string[] {
             cause: error,
         });
     }
-}
-
-/** Encode a file name for a header, with the marks a URI leaves and RFC 8187 does not. */
-function encodeName(name: string): string {
-    return encodeURIComponent(name).replace(
-        /['()*]/gu,
-        (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`,
-    );
 }
 
 /** Read an iterable of bytes as a stream, ending it as the reader leaves. */

@@ -1,4 +1,5 @@
 import { ObjectStorePath } from "../declare/store.ts";
+import { FileResponse, VERSION_PARAMETER } from "@destack/package/file";
 import { canonicalize, Digest, JsonValue, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { TABLE } from "@destack/db";
@@ -12,6 +13,10 @@ import type { Localization } from "@destack/locale";
 
 /** The bytes of each part of a file but the last: 8 MiB, 6 seconds at 10 Mbit/s. */
 export const PART_BYTES = 8 * 1024 * 1024;
+
+/** The media types a browser shows in a page of its own, which run no scripts. */
+const SHOWN =
+    /^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/.+|audio\/.+|application\/pdf|text\/plain)$/u;
 
 /** The start of every image media type (RFC 2046 4.2). */
 const IMAGE_TYPE = "image/";
@@ -78,11 +83,35 @@ export const ObjectFile = Object.assign(objectFile, {
         return [file.name, file.type, ...dimensions, size].join(" · ");
     },
 
-    /** Write the address of an object's file at the URL its store is mounted at. */
-    address(url: string, object: ObjectReference, field: string): string {
+    /** Write the address of an object's file, or of a version, at the URL of its store. */
+    address(url: string, object: ObjectReference, field: string, file?: ObjectFile): string {
+        // address the field
         const steps = [object.scope, object.type, object.id, field].map(encodeURIComponent);
+        const address = new URL(addressOf(url, `/${steps.join("/")}`));
 
-        return addressOf(url, `/${steps.join("/")}`);
+        // mark the version by its signature, so a replaced file loads anew
+        if (file !== undefined) {
+            address.searchParams.set(VERSION_PARAMETER, file.signature);
+        }
+
+        return address.href;
+    },
+
+    /** Describe a file for HTTP, unchanging at an address with its version. */
+    headers(file: ObjectFile, isVersioned: boolean): Headers {
+        // show it where it runs nothing, and download it elsewhere
+        const disposition = SHOWN.test(file.type) ? "inline" : "attachment";
+        const caching = isVersioned ? "immutable" : "revalidate";
+
+        return new Headers({
+            "cache-control": FileResponse.cacheControl(caching, "private"),
+            "content-disposition": `${disposition}; filename*=UTF-8''${encodeName(file.name)}`,
+            "content-length": String(file.size),
+            "content-security-policy": "default-src 'none'; sandbox",
+            "content-type": file.type,
+            etag: `"${file.signature}"`,
+            "x-content-type-options": "nosniff",
+        });
     },
 
     /** Sign a file with a store's key. */
@@ -268,5 +297,13 @@ export function isAccepted(type: string, { accept }: ObjectFileLimits): boolean 
                 ? essence.startsWith(range.slice(0, -1))
                 : essence.trim() === range,
         )
+    );
+}
+
+/** Encode a file name for a header, with the marks a URI leaves and RFC 8187 does not. */
+function encodeName(name: string): string {
+    return encodeURIComponent(name).replace(
+        /['()*]/gu,
+        (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`,
     );
 }

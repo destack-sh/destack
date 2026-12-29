@@ -1,4 +1,5 @@
 import { type Environment, HttpTransport } from "@destack/environment";
+import { VERSION_PARAMETER } from "@destack/package/file";
 import { Digest } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { CallError, ObjectError } from "../error/index.ts";
@@ -31,6 +32,11 @@ export interface Endpoint {
 export interface ObjectFileClientOptions extends Endpoint {
     /** The clock of retries, the crypto of hashes, and the scheduler counting the work. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "scheduler">;
+    /** The files of the device, absent for a client that stores none. */
+    readonly cache?: {
+        /** Store a file at an address. */
+        readonly put: (address: URL, response: Response) => Promise<void>;
+    };
 }
 
 /** The bytes of a file to send, as a Blob has them. */
@@ -242,7 +248,35 @@ class PartUpload implements Upload {
             body: JSON.stringify({ ...this.input, parts } satisfies ObjectFileInput),
         });
 
-        return ObjectFile.parse(answer);
+        // store it on the device, whose page shows it before the server has its object
+        const file = ObjectFile.parse(answer);
+        const response = new Response(this.#stream(), { headers: ObjectFile.headers(file, true) });
+        const address = new URL(this.#options.url);
+        address.searchParams.set(VERSION_PARAMETER, file.signature);
+        await this.#options.cache?.put(address, response).catch(reportError);
+
+        return file;
+    }
+
+    /** Read the bytes as a stream, a part at a time. */
+    #stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+        let offset = 0;
+
+        return new ReadableStream({
+            pull: async (controller) => {
+                // end after the last part
+                if (offset >= this.size) {
+                    controller.close();
+
+                    return;
+                }
+
+                // read the next one
+                const end = Math.min(offset + PART_BYTES, this.size);
+                controller.enqueue(await this.#body.slice(offset, end).bytes());
+                offset = end;
+            },
+        });
     }
 
     /** Send parts until none waits. */
