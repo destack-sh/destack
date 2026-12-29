@@ -48,6 +48,9 @@ const NARROW_QUERY = "@container event-calendar (max-width: 36rem)";
 /** An event too narrow for its time beside a title of six root text sizes. */
 const COMPACT_QUERY = "@container (max-width: 9rem)";
 
+/** An event of one line too narrow for its times beside a title. */
+const SHORT_COMPACT_QUERY = "@container (max-height: 2.5rem) and (max-width: 9rem)";
+
 /** A day's column too narrow for times below a title. */
 const SLIM_QUERY = "@container (max-width: 6rem)";
 
@@ -213,7 +216,7 @@ const styles = style.create({
         gridRow: { default: null, [NARROW_QUERY]: "2" },
     },
     span: {
-        display: { default: null, [SLIM_QUERY]: "none" },
+        display: { default: null, [SLIM_QUERY]: "none", [SHORT_COMPACT_QUERY]: "none" },
     },
     clipped: {
         textOverflow: "ellipsis",
