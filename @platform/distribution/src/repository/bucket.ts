@@ -2,6 +2,7 @@ import * as S3 from "@destack/bucket/s3";
 import type { Bucket } from "@destack/bucket";
 import { S3Client } from "bun";
 import type { Environment } from "@destack/environment";
+import { FileResponse } from "@destack/package/file";
 import { BLOBS, PACKS } from "@destack/update/publish";
 import { RepositoryConfiguration } from "./configuration.ts";
 
@@ -169,7 +170,9 @@ export class R2ReleaseBucket {
         const headers = new Headers({
             "content-type": type,
             "content-length": String((await source.stat()).size),
-            "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-store",
+            "cache-control": immutable
+                ? FileResponse.cacheControl("immutable", "public")
+                : "no-store",
         });
         headers.set(revision === undefined ? "if-none-match" : "if-match", revision ?? "*");
 
