@@ -9,13 +9,19 @@ import type { Display } from "./display/display.ts";
 import { MemoryNavigation } from "./navigation/navigation.ts";
 import type { Broadcast, BroadcastPort } from "./broadcast/broadcast.ts";
 import type { HeldLock, LockMode, LockOptions, LockManager } from "./lock/lock.ts";
-import { MemoryStorageArea, type Storage } from "./storage/storage.ts";
+import {
+    MemoryResponseCache,
+    MemoryStorageArea,
+    type ResponseCache,
+    type Storage,
+} from "./storage/storage.ts";
 import type { Environment } from "../environment/environment.ts";
 import type { SimulatedClock } from "../clock/simulated.ts";
 import { abortable } from "../clock/wait.ts";
 import type { SimulatedScheduler } from "../scheduler/simulated.ts";
 import type { Simulation } from "../simulation/simulation.ts";
 import type { BrowserCapability } from "./capability.ts";
+import { ServiceWorkerContainer } from "./worker/worker.ts";
 
 /** The URL every node's session history starts at unless the browser gives another. */
 const URL_START = "https://app.test/";
@@ -29,6 +35,8 @@ export class SimulatedStorage implements Storage {
     readonly local = new MemoryStorageArea();
     /** The browser tab's own area. */
     readonly session = new MemoryStorageArea();
+    /** The origin's caches of responses, by name. */
+    readonly #caches = new Map<string, MemoryResponseCache>();
     /** The state of the persistent-storage permission, which a prompt leaves to the person. */
     readonly #permission: PermissionState;
     /** The person's answer to the persistence prompt, which a prompted request waits for. */
@@ -39,6 +47,14 @@ export class SimulatedStorage implements Storage {
     /** Make a node's storage under a persistent-storage permission. */
     constructor(permission: PermissionState = "granted") {
         this.#permission = permission;
+    }
+
+    /** Open a cache of responses, the same one for a name. */
+    async cache(name: string): Promise<ResponseCache> {
+        const cache = this.#caches.get(name) ?? new MemoryResponseCache();
+        this.#caches.set(name, cache);
+
+        return cache;
     }
 
     /** Persist the storage, at once or once the person answers the browser's prompt. */
@@ -485,6 +501,8 @@ export type SimulatedBrowserEnvironment = Omit<Environment<"workers">, BrowserCa
     readonly navigation: MemoryNavigation;
     /** The node's display. */
     readonly display: SimulatedDisplay;
+    /** The node's service workers, of which a simulation runs none. */
+    readonly serviceWorker: ServiceWorkerContainer;
 };
 
 /** What a browser simulation starts each node with. */
@@ -543,6 +561,7 @@ export class BrowserSimulation {
             broadcast: this.broadcast.of(node),
             navigation: new MemoryNavigation(options.url ?? URL_START),
             display: new SimulatedDisplay(clock, options.media ?? {}),
+            serviceWorker: ServiceWorkerContainer.none,
         };
         this.#environments.set(node, environment);
 

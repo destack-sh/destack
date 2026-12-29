@@ -5,6 +5,7 @@ import type { BrowserCapability } from "./capability.ts";
 import { BrowserError } from "./error.ts";
 import { LockManager } from "./lock/lock.ts";
 import { Navigation } from "./navigation/navigation.ts";
+import { ServiceWorkerContainer } from "./worker/worker.ts";
 import { Storage } from "./storage/storage.ts";
 import { WorkerHost } from "../worker/worker.ts";
 import { Network } from "../network/network.ts";
@@ -33,6 +34,7 @@ export const BrowserEnvironment = {
             broadcast: Broadcast.system,
             navigation: Navigation.system,
             display: Display.system,
+            serviceWorker: ServiceWorkerContainer.system,
         };
 
         return system;
@@ -54,6 +56,9 @@ export const BrowserEnvironment = {
             },
             get display(): never {
                 return refuse("display");
+            },
+            get serviceWorker(): never {
+                return refuse("serviceWorker");
             },
         };
     },
