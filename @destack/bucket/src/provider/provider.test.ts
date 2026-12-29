@@ -175,10 +175,38 @@ test("snapshot and restore across hosts", async () => {
     // snapshot it, provision the bucket on the target and restore the snapshot there
     const digest = await sending.snapshot.snapshot(sent, [], store);
     const received = { ...record, ...(await receiving.provision.provision(record)) };
-    await receiving.snapshot.restore(received, [], digest, store);
+    await receiving.snapshot.restore(received, [], digest, store, { mode: "replace" });
 
     // read the file on the target
     expect(await (await (await target.open({ bucketId })).get("notes/a.txt"))?.text()).toBe(
         "first",
     );
+});
+
+test("mark each write", async () => {
+    // open a bucket with a file
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    await using buckets = new LocalBucketHost({
+        environment: world,
+        directory: await world.files.makeTemporaryDirectory("bucket-provider-"),
+        endpoint: new URL("http://s3.localhost"),
+        region: "local",
+        credentials: async () => CREDENTIALS,
+    });
+    const { provision, snapshot } = bucketProvider(buckets, null);
+    const placed = { ...record, ...(await provision.provision(record)) };
+    const bucket = await buckets.open({ bucketId: schema.identifier("bucket").parse(record.id) });
+    await bucket.put("notes/a.txt", "first");
+    const marks = [await snapshot.mark(placed, [])];
+
+    // change with a write and a delete, and stay the same with a read
+    await bucket.get("notes/a.txt");
+    marks.push(await snapshot.mark(placed, []));
+    await bucket.put("notes/a.txt", "other");
+    marks.push(await snapshot.mark(placed, []));
+    await bucket.delete("notes/a.txt");
+    marks.push(await snapshot.mark(placed, []));
+    expect(marks[1]).toBe(marks[0]);
+    expect(new Set(marks).size).toBe(3);
 });

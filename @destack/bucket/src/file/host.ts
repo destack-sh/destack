@@ -29,7 +29,7 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
     /** The directory with one directory per bucket. */
     readonly directory: string;
     /** The files the buckets live in, and their catalogues' clock and randomness. */
-    readonly #environment: LocalBucketEnvironment;
+    readonly environment: LocalBucketEnvironment;
 
     /** Keep a host's buckets under a directory. */
     constructor(options: LocalBucketHostOptions) {
@@ -37,7 +37,7 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
         super(options);
         this.provider = "local";
         this.directory = options.directory;
-        this.#environment = options.environment;
+        this.environment = options.environment;
     }
 
     /** Build the directory of a bucket. */
@@ -57,7 +57,7 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
         if (!bucketId.success) {
             return undefined;
         }
-        const isPresent = await this.#environment.files.exists(
+        const isPresent = await this.environment.files.exists(
             this.path({ bucketId: bucketId.data }),
         );
 
@@ -68,7 +68,7 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
     override async fence(bucket: Pick<BucketReference, "bucketId">): Promise<boolean> {
         // mark the bucket fenced in its directory, then refuse its writes
         const opened = await this.open(bucket);
-        const { files } = this.#environment;
+        const { files } = this.environment;
         await files.writeFile(join(this.path(bucket), FENCE_FILE), new Uint8Array());
         await files.sync(this.path(bucket), "device");
 
@@ -79,7 +79,7 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
     override async lift(bucket: Pick<BucketReference, "bucketId">): Promise<void> {
         // remove the fence file, then accept the bucket's writes
         const opened = await this.open(bucket);
-        const { files } = this.#environment;
+        const { files } = this.environment;
         await files.remove(join(this.path(bucket), FENCE_FILE), { force: true });
         await files.sync(this.path(bucket), "device");
         await opened.lift();
@@ -88,7 +88,7 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
     /** Close a bucket and remove its directory with its files. */
     override async destroy(bucket: Pick<BucketReference, "bucketId">): Promise<void> {
         await this.close(bucket);
-        await this.#environment.files.remove(this.path(bucket), { recursive: true, force: true });
+        await this.environment.files.remove(this.path(bucket), { recursive: true, force: true });
     }
 
     /** Open a bucket's directory, fenced when its fence file remains from a transfer. */
@@ -97,8 +97,8 @@ export class LocalBucketHost extends CatalogueBucketHost<LocalBucket> {
         scope: string | undefined,
     ): Promise<LocalBucket> {
         // read whether a transfer fenced the bucket, then open it
-        const isFenced = await this.#environment.files.exists(join(this.path(bucket), FENCE_FILE));
-        const opened = await LocalBucket.open(this.path(bucket), scope, this.#environment);
+        const isFenced = await this.environment.files.exists(join(this.path(bucket), FENCE_FILE));
+        const opened = await LocalBucket.open(this.path(bucket), scope, this.environment);
 
         // refuse writes while the fence file remains
         if (isFenced) {

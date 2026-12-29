@@ -1,11 +1,11 @@
 import type { Table } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
+import type { DatabaseConnection, PageEnvironment } from "@destack/db/database";
 import type { LeaseMode } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import { BucketError } from "../error/index.ts";
 import type { BucketEndpoint, BucketHost, BucketReference, S3Credentials } from "../s3/index.ts";
 import type { CatalogueBucket } from "./bucket.ts";
-import type { CatalogueProvider } from "./storage.ts";
+import type { CatalogueEnvironment, CatalogueProvider } from "./storage.ts";
 
 /** The databases a host keeps its buckets' catalogues in, one each. */
 export interface CatalogueStore {
@@ -24,6 +24,8 @@ export interface CatalogueStore {
 export abstract class CatalogueBucketHost<Opened extends CatalogueBucket = CatalogueBucket>
     implements BucketHost, AsyncDisposable
 {
+    /** The clock, randomness, network and telemetry the buckets run on. */
+    abstract readonly environment: CatalogueEnvironment & PageEnvironment;
     /** The provider code of the host's buckets, such as `local` or `r2`. */
     abstract readonly provider: CatalogueProvider;
     /** The URL serving the host's buckets over S3. */

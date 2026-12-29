@@ -6,6 +6,7 @@ import {
     type ResourceRecord,
     type Snapshotter,
 } from "@destack/resource";
+import { DatabaseHandle } from "@destack/db/database";
 import { schema } from "@destack/schema";
 import {
     BucketSnapshot,
@@ -50,12 +51,23 @@ export function bucketProvider<Object>(
             lift: (resource) => buckets.lift(bucketOf(resource)),
         },
         snapshot: {
+            // read the position of the catalogue's log, as each write to the bucket is a row there
+            mark: async (resource) =>
+                DatabaseHandle.mark((await buckets.open(bucketOf(resource))).database().database),
             // copy the bucket's catalogue and the blobs of the files it lists
             snapshot: async (resource, _desired, store) =>
                 BucketSnapshot.take((await buckets.open(bucketOf(resource))).database(), store),
-            restore: async (resource, _desired, digest, store, _recipient, base) => {
+            compare: async (resource, digest, store) => {
+                const bucket =
+                    resource === undefined
+                        ? undefined
+                        : (await buckets.open(bucketOf(resource.record))).database();
+
+                return await BucketSnapshot.compare(bucket, digest, store, buckets.environment);
+            },
+            restore: async (resource, _desired, digest, store, options) => {
                 const bucket = (await buckets.open(bucketOf(resource))).database();
-                await BucketSnapshot.restore(bucket, digest, store, base);
+                await BucketSnapshot.restore(bucket, digest, store, options.base);
             },
         },
     };

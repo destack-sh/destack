@@ -1,8 +1,15 @@
-import { type BlobStore, DatabaseHandle } from "@destack/db/database";
-import type { ContentStore } from "@destack/resource";
+import { Table } from "@destack/db";
+import {
+    type BlobStore,
+    DatabaseHandle,
+    DatabaseSnapshot,
+    type PageEnvironment,
+    SnapshotPage,
+} from "@destack/db/database";
+import type { ChangeCount, ContentStore } from "@destack/resource";
 import { canonicalize, Digest, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
-import { part, segment } from "./stack/index.ts";
+import { file, part, segment } from "./stack/index.ts";
 import type { CatalogueEnvironment, CatalogueProvider } from "./storage.ts";
 
 /** A snapshot of a bucket. */
@@ -36,11 +43,43 @@ export const BucketSnapshot = {
         return trace(bucket, "take", () => take(bucket, store));
     },
 
+    /** Count the files that a restore of a copy changes, all of them for a missing bucket. */
+    async compare(
+        bucket: CatalogueHandle | undefined,
+        digest: Digest,
+        store: Pick<ContentStore, "read">,
+        environment: PageEnvironment,
+    ): Promise<ChangeCount> {
+        // list the version of each file in the copy
+        const { catalogue } = await read(store, digest);
+        const snapshot = await DatabaseSnapshot.read(store, catalogue);
+        const wanted = new Map<string, string>();
+        for await (const rows of DatabaseSnapshot.rows(store, snapshot, file, environment)) {
+            for (const { key, version } of rows.map((row) => Table.completeRow(file, row))) {
+                wanted.set(key, version);
+            }
+        }
+
+        // compare the present ones with them
+        const counts = { changed: 0, deleted: 0 };
+        const pages = bucket === undefined ? [] : SnapshotPage.list(bucket.database, file);
+        for await (const { rows } of pages) {
+            for (const { key, version } of rows.map((row) => Table.completeRow(file, row))) {
+                const other = wanted.get(key);
+                wanted.delete(key);
+                counts.changed += other !== undefined && other !== version ? 1 : 0;
+                counts.deleted += other === undefined ? 1 : 0;
+            }
+        }
+
+        return { added: wanted.size, ...counts };
+    },
+
     /** Restore a copy into a bucket, its blobs before the rows that reference them. */
     restore(
         bucket: CatalogueHandle,
         digest: Digest,
-        store: Pick<ContentStore, "read" | "batch">,
+        store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">,
         base?: Digest,
     ): Promise<void> {
         return trace(bucket, "restore", () => restore(bucket, digest, store, base));
@@ -72,12 +111,14 @@ async function take(
 ): Promise<Digest> {
     // copy the rows in one read, noting the blobs their segments and parts reference
     const blobs = new Set<Digest>();
-    const catalogue = await DatabaseHandle.snapshot(bucket, store, async (table, row) => {
-        if (table === segment || table === part) {
-            blobs.add(Digest.parse(row["blob"]));
-        }
+    const catalogue = await DatabaseHandle.snapshot(bucket, store, {
+        rewrite: async (table, row) => {
+            if (table === segment || table === part) {
+                blobs.add(Digest.parse(row["blob"]));
+            }
 
-        return row;
+            return row;
+        },
     });
 
     // copy the referenced blobs beside the rows, which a collection deletes only a grace after their last reference
@@ -91,7 +132,7 @@ async function take(
 async function restore(
     bucket: CatalogueHandle,
     digest: Digest,
-    store: Pick<ContentStore, "read" | "batch">,
+    store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">,
     base: Digest | undefined,
 ): Promise<void> {
     // store the blobs the base lacks, leased until their rows commit
