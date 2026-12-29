@@ -501,6 +501,65 @@ test("install the apps of a backup before its restore", async () => {
     });
 });
 
+test("restore into a space with a suspended app", async () => {
+    // import a space with an app that is suspended in the other one
+    const source = await openSpace();
+    const build = await fixtureBuild(ids.package, "2026.9.0", source.fixture.environment.crypto);
+    await source.fixture.install(build);
+    const bytes = await exportOf(source);
+    const { fixture, bucket } = await openSpace(OTHER_SPACE);
+    const app = await fixture.install(build);
+    const installations = fixture
+        .as(fixture.owner.subject)
+        .client(installationPackage).installation;
+    await installations.update({ scope: OTHER_SPACE, id: app, status: "suspended" });
+    const id = await importTo(fixture, bytes);
+    await backupsOf(fixture).restore({ spaceId: OTHER_SPACE, id });
+    await fixture.simulation.idle();
+
+    // leave it suspended, with the content restored
+    const { status, failure } = await backupOf(fixture);
+    expect({
+        status,
+        failure,
+        app: (await installations.get({ scope: OTHER_SPACE, id: app })).status,
+        file: await (await bucket.get("notes/a.txt"))?.text(),
+    }).toEqual({ status: "restored", failure: null, app: "suspended", file: "first" });
+});
+
+test("say which app a restore waits for", async () => {
+    // import a space with an app that does not run on the other machine
+    const source = await openSpace();
+    const { crypto } = source.fixture.environment;
+    const engines = { destack: ">=2026.9.0" };
+    const build = await fixtureBuild(ids.package, "2026.12.2", crypto, "@example/notes", engines);
+    await source.fixture.install(build);
+    const bytes = await exportOf(source);
+    const { fixture, bucket } = await openSpace(OTHER_SPACE, {
+        ...FORGE_HOME_OPTIONS,
+        destack: "2026.1.0",
+    });
+    await fixture.publish(build);
+    const id = await importTo(fixture, bytes);
+    await backupsOf(fixture).restore({ spaceId: OTHER_SPACE, id });
+    await fixture.simulation.idle();
+
+    // write nothing while it waits, with the reason
+    const { status, failure } = await backupOf(fixture);
+    expect({
+        status,
+        failure: [failure?.reason, failure?.message],
+        file: await bucket.get("notes/a.txt"),
+    }).toEqual({
+        status: "installing",
+        failure: [
+            "RELEASE_UNAVAILABLE",
+            "installation 'notes' is unavailable: release '2026.12.2' does not run on Destack '2026.1.0'",
+        ],
+        file: null,
+    });
+});
+
 test("restore again after a failure halfway", async () => {
     // put a file where the space's repository goes
     const source = await openSpace();

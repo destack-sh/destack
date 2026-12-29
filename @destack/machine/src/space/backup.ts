@@ -177,7 +177,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                     },
                 ],
                 reconcile: step(async (row, store) => {
-                    // find the apps whose tables are not there yet, which a disabled one has too
+                    // find the apps whose tables are not there yet
                     const { installations } = await SpaceManifest.read(
                         store.blobs,
                         requireSnapshot(row),
@@ -191,7 +191,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                         (each) =>
                             wanted.has(each.packageId) &&
                             !(each.status === "suspended"
-                                ? Installation.isApplied(each)
+                                ? each.deployed !== null
                                 : Installation.isServed(each)),
                     );
 
@@ -200,7 +200,9 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                         (each) => installation.cause(each)?.progress === "failed",
                     );
                     const stalled = waiting.find(
-                        (each) => installation.cause(each)?.progress === "stalled",
+                        (each) =>
+                            each.status === "suspended" ||
+                            installation.cause(each)?.progress === "stalled",
                     );
                     if (failed !== undefined) {
                         throw Installation.unavailable(failed);
