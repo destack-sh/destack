@@ -38,7 +38,9 @@ test("refuse a lasting failure", async () => {
     const storage = await TestDatabase.create(pageDatabase, { environment, isMigrated: true });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    const name = Shape.replicaName(Shape.typeOf(plans.queries[0], [page]).publication);
+    const name = Shape.replicaName(
+        Shape.typeOf(present(plans.queries[0], "the query"), [page]).publication,
+    );
     const fail = (error: Error) =>
         new ReplicaSet(database).fail({ name, scope: plans.scope }, Failure.of(error));
 
