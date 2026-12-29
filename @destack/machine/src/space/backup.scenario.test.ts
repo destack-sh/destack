@@ -8,12 +8,15 @@ import { Account } from "@destack/account/object";
 import { GitStorage, RepositorySnapshot, StorageSnapshot } from "@destack/git/host";
 import { ObjectFile, tag } from "@destack/object";
 import { ObjectFileClient } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
+import objectPackage from "@destack/object/package";
 import { type DatabaseConnection, SnapshotManifest, SnapshotPage } from "@destack/db/database";
-import type { Environment } from "@destack/environment";
+import { TestDatabase } from "@destack/db/test";
+import { type Environment, TaskGroup } from "@destack/environment";
 import type { ContentStore } from "@destack/resource";
 import { type Digest, Identifier, nth, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { join } from "node:path";
 import { differencesOf, textsOf, UUID } from "../../tests/fixture/comparison.ts";
 import { fill, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
@@ -346,6 +349,38 @@ async function backupOf(fixture: TestSpace) {
         rows.filter((row) => row.before === null),
         0,
     );
+}
+
+/** Follow a space's tags on its owner's device. */
+async function followTags(fixture: TestSpace) {
+    // open a device replica of the space
+    const environment = fixture.simulation.environment("device");
+    const local = await TestDatabase.create(DeviceReplica.tables({ tag }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, fixture.id, { tag });
+    const client = await DeviceReplica.open({
+        environment,
+        database: local.database,
+        objects: { tag },
+        scope: fixture.id,
+        caller: fixture.owner.subject,
+        remote: fixture.as(fixture.owner.subject).connect(objectPackage, { scope: fixture.id }),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await client.$close();
+    });
+
+    // follow every tag by name
+    const tags = client.tag.findMany({ orderBy: { name: "asc" } }).subscribe();
+    await tags.ready;
+
+    return tags;
 }
 
 /** Export a space with a file in its bucket, answering the bytes of the export. */
@@ -862,6 +897,7 @@ test("give a home's whole content to another space", async () => {
     });
     await target.fixture.simulation.sleep(60 * 60_000);
     const id = await importTo(target.fixture, bytes);
+    const followed = await followTags(target.fixture);
     await backupsOf(target.fixture).restore({ spaceId: OTHER_SPACE, id });
     await target.fixture.simulation.idle();
 
@@ -922,4 +958,15 @@ test("give a home's whole content to another space", async () => {
         contents: expected,
         reports: [],
     });
+
+    // write a tag, which search and a device following since before the restore both read
+    const tagged = await target.fixture
+        .as(target.fixture.owner.subject)
+        .client(objectPackage)
+        .tag.create({ scope: OTHER_SPACE, name: "Fresh" });
+    await target.fixture.simulation.until(async () => (await followed.read()).length === 4, 5000);
+    expect({
+        found: await foundOf(target.fixture, "Fresh"),
+        followed: (await followed.read()).map((row) => row.name),
+    }).toEqual({ found: [tagged.id], followed: ["Fresh", "Later", "Travel", "Urgent"] });
 });
