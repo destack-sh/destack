@@ -11,7 +11,7 @@ export function isRenderedAtOnce(): boolean {
 
 /** Run once an element comes near the screen, at once in a capture or where nothing observes it. */
 export function onNear(element: () => Element | undefined, run: () => void): void {
-    const isCaptured = useContext(PreviewCaptureContext);
+    const isCaptured = useContext(PreviewCaptureContext) !== null;
     onSettled(() => {
         // run at once
         const observed = element();
