@@ -202,11 +202,16 @@ export class PageMenu implements MenuSource {
                 ),
         );
 
-        // describe each action in its own memo
+        // describe each action in its own memo, deleting last
         const locale = useLocale();
         this.#locale = locale;
         const described = mapArray(
-            () => [...this.#listed().values()],
+            () =>
+                [...this.#listed().values()].toSorted(
+                    (one, other) =>
+                        Number(one.call?.isDeletion ?? false) -
+                        Number(other.call?.isDeletion ?? false),
+                ),
             (action) => createMemo(() => actions.entry(action, element(), locale(), given)),
         );
         this.entries = createMemo(() => described().flatMap((entry) => entry() ?? []));

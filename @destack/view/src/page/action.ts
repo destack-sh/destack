@@ -2691,7 +2691,11 @@ export class ActionRegistry {
         const isPointed = isLooseTarget(event.target) && focus !== null;
         const isOutside = this.element?.contains(focus) === false;
 
-        return !action.isDestructive || (!isPointed && !isOutside);
+        // count a removal the view handles as destroying
+        const isDestroying =
+            action.isDestructive || (action.call === undefined && action.isRemoval);
+
+        return !isDestroying || (!isPointed && !isOutside);
     }
 
     /** Run the innermost action a key press binds, of a part where one asks. */
