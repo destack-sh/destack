@@ -227,7 +227,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
 
     // lay the previews over each read
     const actions = useContext(ActionRegistryContext);
-    const isCaptured = useContext(PreviewCaptureContext);
+    const isCaptured = useContext(PreviewCaptureContext) !== null;
     const rows = createMemo(() => {
         const stored = read();
 

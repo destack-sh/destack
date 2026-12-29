@@ -177,7 +177,9 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
     return (
         <Show when={isDue()}>
             <div ref={start} aria-hidden="true" inert {...style.attrs(styles.holder)}>
-                <PreviewCaptureContext value={true}>{properties.children}</PreviewCaptureContext>
+                <PreviewCaptureContext value={properties.reference()}>
+                    {properties.children}
+                </PreviewCaptureContext>
             </div>
         </Show>
     );
