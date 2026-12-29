@@ -3509,12 +3509,30 @@ test("leave out rows of a later kind until an upgrade", async () => {
     await local.migrate([later, ...replicaTables], { scope: TEST_SCOPE });
     const upgraded = new Replica({ name: "work", scope: "inbox", tables: [later] });
     const resumed = await upgraded.position(local);
+    const unavailable = [
+        "SERVICE_UNAVAILABLE",
+        "REPLICA_UNAVAILABLE",
+        "replica of 'inbox' is unavailable: missing snapshot of its tables",
+    ];
+    const staged = { ...page({ import: "web" }), complete: false };
+    expect([
+        await refusal(replicate(upgraded, local, [page({ digest: "web" })])),
+        await refusal(replicate(upgraded, local, [staged, page({ digest: "web" })])),
+        await read(later, upgraded),
+    ]).toEqual([unavailable, unavailable, { shown: ["digest: file", "export: file"], gaps: 1 }]);
     await replicate(upgraded, local, [
         page({ export: "file", backup: "web", digest: "file" }, { reset: true }),
     ]);
     expect({ resumed, ...(await read(later, upgraded)) }).toEqual({
         resumed: undefined,
         shown: ["backup: web", "digest: file", "export: file"],
+        gaps: 0,
+    });
+
+    // follow on from the snapshot
+    await replicate(upgraded, local, [page({ digest: "web" })]);
+    expect(await read(later, upgraded)).toEqual({
+        shown: ["backup: web", "digest: web", "export: file"],
         gaps: 0,
     });
 });

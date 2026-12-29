@@ -1495,9 +1495,17 @@ export class Replica {
         const completed = await database.state.serialize(() =>
             database.transaction(
                 async (transaction) => {
-                    // require the recorded epoch outside a snapshot
+                    // require a recorded position outside a snapshot
                     const layouts = await this.#layouts(transaction);
                     const recorded = this.#recordedPosition(record, layouts);
+                    if (!run.isSnapshot && recorded === undefined) {
+                        throw SyncError.of(
+                            "REPLICA_UNAVAILABLE",
+                            `replica of '${this.scope}' is unavailable: missing snapshot of its tables`,
+                        );
+                    }
+
+                    // require its log and epoch
                     const isContinued =
                         recorded?.log === page.position.log &&
                         recorded.epoch === page.position.epoch;
