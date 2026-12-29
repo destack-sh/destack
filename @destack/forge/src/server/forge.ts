@@ -236,10 +236,7 @@ export class Forge {
                       where: { scope: home, id: repository.identifier(claimed.objectId) },
                   });
         if (found === undefined) {
-            throw ForgeError.of(
-                "REPOSITORY_NOT_FOUND",
-                `repository '@${handle}/${name}' not found`,
-            );
+            throw ForgeError.of("REPOSITORY_NOT_FOUND", "repository not found");
         }
 
         return found;
