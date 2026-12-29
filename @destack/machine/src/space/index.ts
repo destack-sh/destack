@@ -6,3 +6,4 @@ export * from "./space.ts";
 export * from "./placement.ts";
 export * from "./socket.ts";
 export * from "./store.ts";
+export * from "./manifest.ts";
