@@ -6,7 +6,7 @@ import { and, eq, now, Table, TABLE } from "@destack/db";
 import type { BlobStore, DatabaseConnection, Reconciliation, Watch } from "@destack/db/database";
 import { Address, Plan, type Provider, ResourceRecord, type Step } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
-import { nth, Digest, Duration, type Identifier, present, schema, zip } from "@destack/schema";
+import { Digest, Duration, type Identifier, present, schema, zip } from "@destack/schema";
 import type { ObjectStore } from "./store.ts";
 import { ObjectController, type ObjectReconciliation } from "../object/controller.ts";
 import { AWAITING_APPROVAL, type Decision, Report, SYNCED } from "../object/status.ts";
@@ -126,8 +126,12 @@ export class ResourceController {
 
     /** Declare the kind's controllers: one converging resources, one ending retention windows. */
     controllers(): ObjectController<ResourceType<"space">>[] {
-        const reconcile = (reconciliation: ObjectReconciliation<ResourceType<"space">>) =>
-            this.#reconcile(nth(reconciliation.rows, 0), reconciliation);
+        // leave a resource that is gone, such as one that a restore took back
+        const reconcile = async (reconciliation: ObjectReconciliation<ResourceType<"space">>) => {
+            const [row] = reconciliation.rows;
+
+            return row === undefined ? undefined : await this.#reconcile(row, reconciliation);
+        };
 
         return [
             {
