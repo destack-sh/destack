@@ -8,9 +8,7 @@ import {
     createUniqueId,
     latest,
     untrack,
-    useEnvironment,
 } from "@destack/view";
-import { requestFrame } from "@destack/view/primitives/raf";
 
 /** The elements the Tab key stops at, before leaving out the ones inert or hidden. */
 const TABBABLE = [
@@ -56,14 +54,15 @@ export interface FocusOptions<Key> {
     readonly onChange?: (key: Key) => void;
     /** Bring a key's item into view after the keys move the focus, its element by id by default. */
     readonly reveal?: (key: Key) => void;
+    /** Scroll to the start as the focus starts over. */
+    readonly onReset?: () => void;
     /** Write a key as text, unique among the keys, its string form by default. */
     readonly keyText?: (key: Key) => string;
 }
 
-/** Whether the focus is on the initial key, one that is shown, or one the person focused. */
+/** Whether the focus is on the initial key, or on one the person focused. */
 type FocusState<Key> =
     | { readonly kind: "initial" }
-    | { readonly kind: "shown"; readonly key: Key }
     | { readonly kind: "focused"; readonly key: Key };
 
 /** The keys of a collection in order, and the one of them with the focus. */
@@ -72,8 +71,6 @@ interface FocusPlace<Key> {
     readonly keys: readonly Key[];
     /** The focused key, absent in an empty collection. */
     readonly active: Key | undefined;
-    /** The first key, absent unless the focus is on a shown one. */
-    readonly first: Key | undefined;
 }
 
 /** The one focused key of a collection, moved by a keyboard delegate. */
@@ -106,7 +103,7 @@ export class Focus<Key> {
             { kind: "initial" },
             {
                 equals: (one, other) =>
-                    one.kind !== "initial" && other.kind === one.kind
+                    one.kind === "focused" && other.kind === "focused"
                         ? this.#text(one.key) === this.#text(other.key)
                         : one.kind === other.kind,
             },
@@ -126,39 +123,10 @@ export class Focus<Key> {
             (before) => ({
                 keys: focused().kind === "focused" ? (options.delegate.keys?.() ?? []) : [],
                 active: this.#resolve(focused(), before),
-                first: focused().kind === "shown" ? options.delegate.first() : undefined,
             }),
             { equals: (one, other) => this.#isSamePlace(one, other), name: "focus place" },
         );
         this.active = createMemo(() => this.#place().active, { name: "focus active" });
-
-        // stay on a virtually focused key once a frame shows it
-        if (options.mode === "virtual") {
-            const environment = useEnvironment();
-            createEffect(
-                this.#place,
-                ({ active, first }) => {
-                    // leave a focused key
-                    if (active === undefined || untrack(focused).kind === "focused") {
-                        return;
-                    }
-
-                    // bring it back into view
-                    if (first !== undefined && this.#text(first) !== this.#text(active)) {
-                        this.reveal(active);
-                    }
-
-                    return requestFrame(
-                        () =>
-                            setFocused((own) =>
-                                own.kind === "focused" ? own : { kind: "shown", key: active },
-                            ),
-                        environment.display,
-                    );
-                },
-                { name: "focus shown" },
-            );
-        }
 
         // mark the focused key alone, so a move reruns only the items it leaves and lands on
         this.#actives = createProjection<Record<string, boolean>>((draft) => {
@@ -189,18 +157,14 @@ export class Focus<Key> {
             one.keys.length === other.keys.length &&
             one.keys.every((key, index) => text(key) === text(other.keys[index]));
 
-        return (
-            isSameKeys &&
-            text(one.active) === text(other.active) &&
-            text(one.first) === text(other.first)
-        );
+        return isSameKeys && text(one.active) === text(other.active);
     }
 
     /** Focus a key without moving the DOM focus there unless the collection has it. */
     focus(key: Key): void {
         // tell the owner of the first key a person focuses, and of any key other than the one shown
         const current = untrack(() => this.current());
-        const isFirst = untrack(this.#focused).kind !== "focused";
+        const isFirst = untrack(this.#focused).kind === "initial";
         const isChanged =
             isFirst || current === undefined || this.#text(current) !== this.#text(key);
         this.#setFocused({ kind: "focused", key });
@@ -218,6 +182,7 @@ export class Focus<Key> {
     /** Forget the focused key, returning to the initial or first one, as a new search does. */
     reset(): void {
         this.#setFocused({ kind: "initial" });
+        this.#options.onReset?.();
     }
 
     /** Move the focus on a key press the layout takes. */
@@ -313,9 +278,7 @@ export class Focus<Key> {
         // take the owner's key, else the focused or initial one, while the layout takes it
         const delegate = this.#options.delegate;
         const controlled = this.#options.controlled?.();
-        const isShown = own.kind === "shown" && delegate.has(own.key);
-        const key =
-            controlled ?? (own.kind === "focused" || isShown ? own.key : this.#options.initial?.());
+        const key = controlled ?? (own.kind === "focused" ? own.key : this.#options.initial?.());
 
         // use it while the layout takes it
         if (key !== undefined && delegate.has(key)) {

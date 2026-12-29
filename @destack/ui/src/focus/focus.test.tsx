@@ -1,8 +1,7 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { TEST_START } from "@destack/test/world";
 import type { Direction } from "@destack/locale";
 import { createEffect, createSignal, flush } from "@destack/view";
-import { createPageRoot, render, testWorld } from "@destack/view/test";
+import { createPageRoot, render } from "@destack/view/test";
 import { Collection, type CollectionSection } from "../collection/index.ts";
 import { Focus, isTypeaheadKey, type KeyboardDelegate, tabbablesIn } from "./focus.ts";
 import { GridDelegate, gridMoveOf } from "./grid.ts";
@@ -246,11 +245,10 @@ test("start on the initial key", () => {
     });
 });
 
-test("stay on the shown key as keys arrive before it", async () => {
+test("stay on the first key until a person moves", () => {
     // follow the names of a searched list
-    const { simulation } = testWorld();
     const [names, setNames] = createSignal(["Quote"], { ownedWrite: true });
-    const revealed: string[] = [];
+    const resets: string[] = [];
     const focus = rooted(() => {
         const list = new Collection<string>({
             sections: () => [{ key: "names", items: names() }],
@@ -264,36 +262,32 @@ test("stay on the shown key as keys arrive before it", async () => {
             isTypeahead: false,
         });
 
-        return new Focus({ delegate, mode: "virtual", reveal: (each) => revealed.push(each) });
+        return new Focus({ delegate, mode: "virtual", onReset: () => void resets.push("reset") });
     });
-    flush();
-
-    // put a name first before and after a frame
     const read = () => [focus.active(), focus.current()];
-    setNames(["Link", "Quote"]);
-    flush();
-    const mounting = read();
-    await simulation.run(TEST_START + 20);
-    flush();
-    setNames(["Bold", "Link", "Quote"]);
-    flush();
-    const shown = read();
+    const show = (next: string[]) => {
+        setNames(next);
+        flush();
 
-    // start over, then remove the shown name
+        return read();
+    };
+    flush();
+
+    // put a name first before and after the person focuses one, then start over
+    const first = show(["Link", "Quote"]);
+    focus.focus("Quote");
+    flush();
+    const moved = show(["Bold", "Link", "Quote"]);
     focus.reset();
     flush();
     const searched = read();
-    await simulation.run(TEST_START + 40);
-    flush();
-    setNames(["Italic", "Quote"]);
-    flush();
 
-    expect({ mounting, shown, searched, removed: read(), revealed }).toEqual({
-        mounting: ["Link", "Link"],
-        shown: ["Link", "Link"],
+    expect({ first, moved, searched, later: show(["Italic", "Bold"]), resets }).toEqual({
+        first: ["Link", "Link"],
+        moved: ["Quote", "Quote"],
         searched: ["Bold", "Bold"],
-        removed: ["Italic", "Italic"],
-        revealed: ["Link"],
+        later: ["Italic", "Italic"],
+        resets: ["reset"],
     });
 });
 

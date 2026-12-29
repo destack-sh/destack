@@ -250,6 +250,7 @@ export class ListBoxState {
             mode: autocomplete === undefined ? "roving" : "virtual",
             controlled: () => this.keyOf(options.activeValue),
             initial: () => this.keyOf(options.defaultActiveValue) ?? this.#firstSelected(),
+            onReset: () => document.getElementById(this.id)?.scrollTo({ top: 0 }),
             onChange: (key) => {
                 // tell the owner of the value and select it when selection follows the focus
                 const option = this.collection.item(key);

@@ -333,6 +333,7 @@ export class GridListState<Item> {
             delegate: this.delegate,
             mode: options.autocomplete === undefined ? "roving" : "virtual",
             reveal: (key) => this.#reveal(key),
+            onReset: () => this.#virtualizer.scrollToOffset(0),
             onChange: (key) => {
                 // tell the owner of the item that takes the focus, as it takes it
                 const item = this.collection.item(key);
