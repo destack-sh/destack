@@ -11,9 +11,10 @@ import { TestUniverse, type TestUniverseOptions, UNIVERSE_NODE } from "../test/i
 import { Universe } from "./index.ts";
 import { BasicCredential } from "@destack/environment";
 import { PackageId } from "@destack/package";
-import { PackageMount } from "@destack/object";
+import { Claim, PackageMount } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
+import { repository } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { MCP_PATH } from "@destack/mcp/http";
@@ -22,7 +23,7 @@ import { Failure } from "@destack/error";
 import { FailurePage } from "@destack/view/static/failure";
 import { ViewError } from "@destack/view/error";
 import accountPackage from "@destack/account/package";
-import { TestBrowser } from "@destack/account/test";
+import { TestBrowser, type TestPerson } from "@destack/account/test";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
 test("start a universe", async () => {
@@ -285,6 +286,111 @@ test("forward Git requests", async () => {
         urls: [registry, registry, registry, registry.replace("/site.git/", "/private.git/")],
         anonymous: null,
         claims: [exchanged, exchanged],
+    });
+});
+
+test("forward Git requests to a repository's space", async () => {
+    // create ada's second space on a machine
+    await using started = await TestUniverse.open();
+    const ada = await started.signIn("ada@example.test");
+    const stranger = await started.signIn("stranger@example.test");
+    const machine = await started.machine();
+    await started.simulation.idle();
+    const work = Identifier.create("space", started.environment);
+    await ada.client(accountPackage).space.create({
+        accountId: ada.account,
+        id: work,
+        name: "work",
+        title: "Work",
+        machine: machine.id,
+    });
+
+    // claim a repository's name there
+    const { database } = started.storage;
+    const objectId = Identifier.create("repository", started.environment);
+    const object = { objectId, objectScope: work, owner: ada.account };
+    const claimant = {
+        ...object,
+        indexes: [Claim.index(repository, "name")],
+        claims: [
+            {
+                ...object,
+                ...Claim.key(repository, "name", [ada.account, "site"]),
+                packageId: registryPackage.id,
+            },
+        ],
+        state: "active" as const,
+        formerIndexes: [],
+        isRemoved: false,
+    };
+    await database.transaction((transaction) =>
+        Claim.replace(transaction, claimant, started.environment),
+    );
+
+    // answer as the registry of each space
+    const url = new URL(await machine.directory.answering(machine.id, started.clock.now()));
+    const received: (string | null)[][] = [];
+    let isServing = true;
+    const listener = started.simulation.network.server("registry-machine").http({
+        hostname: url.hostname,
+        port: Number(url.port || "443"),
+        fetch: async (request) => {
+            const isWork = request.url.includes(`/spaces/${work}/`);
+            const text = await request.text();
+            received.push([
+                isWork ? "work" : "home",
+                request.method,
+                text,
+                request.headers.get("content-type"),
+            ]);
+
+            return !isWork
+                ? new Response("repository not found", { status: 404 })
+                : isServing
+                  ? new Response("pushed")
+                  : new Response("unavailable", { status: 503 });
+        },
+    });
+    onTestFinished(() => listener.stop(true));
+
+    // push as a person to a repository of ada's
+    const push = async (person: TestPerson, name = "site") => {
+        const { token } = await person.token();
+        const response = await started.universe.fetch(
+            new Request(`${TEST_UNIVERSE.origin}/@${ada.handle}/${name}.git/git-receive-pack`, {
+                method: "POST",
+                headers: {
+                    authorization: `Bearer ${token}`,
+                    "content-type": "application/x-git-receive-pack-request",
+                },
+                body: "commits",
+            }),
+        );
+
+        return [response.status, await response.text()];
+    };
+
+    // push while the space answers, then while it fails
+    const served = await push(ada);
+    isServing = false;
+    expect({
+        served,
+        failed: await push(ada),
+        stranger: await push(stranger),
+        unknown: await push(stranger, "unknown"),
+        received,
+    }).toEqual({
+        served: [200, "pushed"],
+        failed: [503, "unavailable"],
+        stranger: [404, "repository not found"],
+        unknown: [404, "repository not found"],
+        received: [
+            ["work", "POST", "commits", "application/x-git-receive-pack-request"],
+            ["work", "POST", "commits", "application/x-git-receive-pack-request"],
+            ["work", "POST", "commits", "application/x-git-receive-pack-request"],
+            ["home", "GET", "", null],
+            ["home", "POST", "commits", "application/x-git-receive-pack-request"],
+        ],
     });
 });
 

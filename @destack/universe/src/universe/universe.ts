@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { AccessContext } from "@destack/access";
+import { AccessContext, AccessError, type Authentication } from "@destack/access";
 import { LocalBlobStorage } from "@destack/bucket/file";
 import { connectPostgres } from "@destack/db/postgres";
 import { LocalKeyring } from "@destack/identity";
@@ -20,7 +20,7 @@ import { ApprovalRequestEndpoint } from "./approval.ts";
 import { SuppressionEndpoint } from "./suppression.ts";
 import { UniverseMcpBackend } from "./mcp.ts";
 import { Directory, Issuer, Session } from "@destack/account/client";
-import { defineDatabase, defineTable, eq, text } from "@destack/db";
+import { defineDatabase, defineTable, eq, type SelectRecord, text } from "@destack/db";
 import {
     type Alarm,
     BlobStore,
@@ -42,8 +42,8 @@ import { account, Account, claim, HOME_INSTALLATION, Region, space } from "@dest
 import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
-import { Release, packageObject } from "@destack/registry/object";
-import { favorite, review } from "@destack/object";
+import { Release, packageObject, repository } from "@destack/registry/object";
+import { Claim, claimTable, favorite, review } from "@destack/object";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
@@ -93,6 +93,9 @@ export const UNIVERSE_SCHEMA = "public";
 /** The longest drain on shutdown, in milliseconds. */
 const DRAIN_MILLISECONDS = 5000;
 
+/** The first HTTP status of an error, RFC 9110 section 15.5. */
+const ERROR_STATUS = 400;
+
 /** The realm a repository link challenges git clients for. */
 const REALM = "destack";
 
@@ -112,6 +115,9 @@ const REQUEST_HEADERS = [
     "range",
     "user-agent",
 ];
+
+/** The headers that describe a request's body. */
+const BODY_HEADERS = ["content-encoding", "content-length", "content-type"];
 
 /** The headers of a home's answer that git and npm clients read: content, ranges and caches. */
 const RESPONSE_HEADERS = [
@@ -783,7 +789,7 @@ export class Universe implements AsyncDisposable {
         // forward it with the npm address its listings link to
         const { pathname } = new URL(UniverseOrigin.npm(this.origin.origin, this.id));
 
-        return await this.#forward(request, owner, snapshot, registryPackage.id, {
+        return await this.#forward(request, Account.home(owner.id), snapshot, registryPackage.id, {
             mount: registryPackage.mounts.npm.path,
             path,
             headers: { [NPM_PREFIX_HEADER]: pathname },
@@ -863,18 +869,109 @@ export class Universe implements AsyncDisposable {
             });
         }
 
-        // forward a repository to its owner's registry, refusing an unclaimed handle
+        // forward a repository to the registry of its space, refusing an unclaimed handle
         const snapshot = this.store.database.snapshot();
         const owner = await Account.byHandle(snapshot, link.handle);
         if (owner === undefined) {
             return new Response(null, { status: 404 });
         }
-        const { pathname } = new URL(request.url);
 
-        return await this.#forward(request, owner, snapshot, registryPackage.id, {
+        return await this.#forwardRepository(request, owner, link.name, snapshot);
+    }
+
+    /** Forward a request to a repository's space, or to its account's home for an unknown name. */
+    async #forwardRepository(
+        request: Request,
+        owner: Account,
+        name: string,
+        snapshot: Snapshot,
+    ): Promise<Response> {
+        // find the space of the repository among its account's
+        const claimed = await Claim.owner(
+            snapshot.read(claimTable),
+            Claim.key(repository, "name", [owner.id, name]),
+        );
+        const home = Account.home(owner.id);
+        const found = schema.identifier("space").safeParse(claimed?.objectScope);
+        const row =
+            found.success && found.data !== home
+                ? await snapshot
+                      .read(space.table)
+                      .findFirst({ where: { id: found.data, scope: owner.id } })
+                : undefined;
+        const target = {
             mount: registryPackage.mounts.git.path,
-            path: pathname,
+            path: new URL(request.url).pathname,
+        };
+        if (row === undefined) {
+            return await this.#forward(request, home, snapshot, registryPackage.id, target);
+        }
+
+        // answer a served caller, and tell one who may list the space its failure
+        const [answer] = await Promise.allSettled([
+            this.#forward(request, row.id, snapshot, registryPackage.id, target),
+        ]);
+        const isServed = answer.status === "fulfilled" && answer.value.status < ERROR_STATUS;
+        if (isServed || (await this.#isListed(row, await this.#caller(request)))) {
+            if (answer.status === "rejected") {
+                throw answer.reason;
+            }
+
+            return answer.value;
+        }
+
+        // answer anyone else as the home answers an unknown name
+        const headers = new Headers(request.headers);
+        for (const header of BODY_HEADERS) {
+            headers.delete(header);
+        }
+        const unread = new Request(request.url, { headers });
+
+        return await this.#forward(unread, home, snapshot, registryPackage.id, target);
+    }
+
+    /** Authenticate a request's account token, absent without a valid one. */
+    async #caller(request: Request): Promise<Authentication | undefined> {
+        const token = presentedToken(request);
+
+        return token === undefined
+            ? undefined
+            : await this.#verifier
+                  .verify(token, {
+                      audience: accountPackage.id,
+                      now: this.store.environment.clock.now(),
+                  })
+                  .catch((error: unknown) => {
+                      // take a refused token as none, failing loudly on anything else
+                      if (!AccessError.is(error)) {
+                          throw error;
+                      }
+
+                      return undefined;
+                  });
+    }
+
+    /** Report whether a caller may list a space. */
+    async #isListed(
+        row: SelectRecord<typeof space.table>,
+        authentication: Authentication | undefined,
+    ): Promise<boolean> {
+        // list nothing for an anonymous caller
+        if (authentication === undefined) {
+            return false;
+        }
+
+        // decide it as the space's account does
+        const now = this.store.environment.clock.now();
+        const caller = AccessContext.authenticated(authentication, now);
+        const reading = Transaction.reading(this.store.database);
+        const authorization = await this.store.authorize(reading, row.scope, caller);
+        const type = this.store.requireType(space.typeReference);
+        const { rows: listed } = await authorization.filter(type, type.permission("list"), [row], {
+            snapshot: authorization.snapshot,
         });
+
+        return listed.length > 0;
     }
 
     /** Redirect an object's permalink to its space's Home, for a person who may list the space. */
@@ -900,17 +997,7 @@ export class Universe implements AsyncDisposable {
         }
 
         // tell a person who may not list the space nothing of whether it exists
-        const caller = AccessContext.authenticated(
-            authentication,
-            this.store.environment.clock.now(),
-        );
-        const reading = Transaction.reading(this.store.database);
-        const authorization = await this.store.authorize(reading, row.scope, caller);
-        const type = this.store.requireType(space.typeReference);
-        const { rows: listed } = await authorization.filter(type, type.permission("list"), [row], {
-            snapshot: authorization.snapshot,
-        });
-        if (listed.length === 0) {
+        if (!(await this.#isListed(row, authentication))) {
             return Universe.#missing(request);
         }
 
@@ -934,10 +1021,10 @@ export class Universe implements AsyncDisposable {
         });
     }
 
-    /** Forward a request below a package's mount in the owner's home, as its caller. */
+    /** Forward a request below a package's mount in a space, as its caller. */
     async #forward(
         request: Request,
-        owner: Account,
+        spaceId: Identifier<"space">,
         snapshot: Snapshot,
         packageId: PackageId,
         target: {
@@ -949,22 +1036,19 @@ export class Universe implements AsyncDisposable {
             readonly headers?: Readonly<Record<string, string>>;
         },
     ): Promise<Response> {
-        // locate the package in the owner's home, on its machine now
-        const home = Account.home(owner.id);
+        // locate the package in the space, on its machine now
         const now = this.store.environment.clock.now();
-        const endpoint = await new Directory(snapshot).package(home, packageId, now);
+        const endpoint = await new Directory(snapshot).package(spaceId, packageId, now);
         const { search } = new URL(request.url);
         const url = `${endpoint}${target.mount}${target.path}${search}`;
 
-        // exchange the caller's account token for the package's in the home, an anonymous caller going on as one
+        // exchange the caller's account token for the package's in the space, an anonymous caller going on as one
         const headers = selectHeaders(request.headers, REQUEST_HEADERS, target.headers);
-        const authorization = request.headers.get("authorization");
-        const presented =
-            Bearer.token(authorization) ?? BasicCredential.read(authorization)?.password;
+        const presented = presentedToken(request);
         if (presented !== undefined) {
             const exchanged = await this.#exchanger
                 .exchange({ token: presented, type: ACCESS_TOKEN_TYPE }, packageId, {
-                    partition: home,
+                    partition: spaceId,
                 })
                 .then(
                     (granted) => ({ granted }),
@@ -986,7 +1070,7 @@ export class Universe implements AsyncDisposable {
             headers.set("authorization", `Bearer ${exchanged.granted.accessToken}`);
         }
 
-        // send it on to the home, refusing as a gateway does when the network cannot reach its machine
+        // send it on to the space, refusing as a gateway does when the network cannot reach its machine
         const answer = await this.#send(
             new Request(url, {
                 method: request.method,
@@ -1029,6 +1113,13 @@ export class Universe implements AsyncDisposable {
         this.#publishers.dispose();
         await this.#owned?.disposeAsync();
     }
+}
+
+/** Read the account token a request presents, as a bearer or as git's password. */
+function presentedToken(request: Request): string | undefined {
+    const authorization = request.headers.get("authorization");
+
+    return Bearer.token(authorization) ?? BasicCredential.read(authorization)?.password;
 }
 
 /** Select the listed headers, adding others. */
