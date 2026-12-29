@@ -36,7 +36,14 @@ import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import type { ContextScope } from "./context.ts";
 import { argument, type Localization, Message, select, Shortcut, t } from "@destack/locale";
-import { canonicalize, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    type JsonObject,
+    JsonValue,
+    PlainDate,
+    present,
+    schema,
+} from "@destack/schema";
 
 /** The grant's installation. */
 const OWN_INSTALLATION = { placeholder: "installation" };
@@ -644,6 +651,8 @@ const viewQuery = schema.object({
     layout: schema.string().min(1).exactOptional(),
     /** The lifecycle phase whose objects alone the list shows, the live ones when absent. */
     phase: QueryPhase.exactOptional(),
+    /** The day the calendar of the list shows, today when absent. */
+    day: PlainDate.exactOptional(),
 });
 
 /** The state every view's address keeps in its query, beside the view's own. */

@@ -2007,6 +2007,29 @@ test("preview the last value of a setter", async () => {
     });
 });
 
+test("create on the page around a panel, with the values an element gives", async () => {
+    // relay to a page around the panel, whose list gives a title
+    const { actions } = await openPage();
+    const page = { isEnabled: () => true, run: vi.fn<ActionPage["run"]>(), setPreview: vi.fn() };
+    const relaying = new AbortController();
+    onTestFinished(() => relaying.abort());
+    actions.relay(page, relaying.signal);
+    const [bare, list] = [document.createElement("section"), document.createElement("section")];
+    document.body.append(bare, list);
+    onTestFinished(() => [bare, list].forEach((each) => each.remove()));
+    actions.place(() => new Place().with(creating(card), () => ({ title: "Dates" })), list);
+
+    // create where nothing gives values, then in the list
+    const create = card.action("create");
+    await actions.run(create, bare);
+    await actions.run(create, list);
+
+    expect(page.run.mock.calls).toEqual([
+        [create.reference, {}],
+        [create.reference, { title: "Dates" }],
+    ]);
+});
+
 test("preview nothing for an action the page lacks", async () => {
     // preview a setter, then one of another page
     const { actions, cards } = await openPage();

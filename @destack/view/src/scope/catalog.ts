@@ -23,6 +23,7 @@ import {
     canonicalize,
     JsonValue,
     MergePatch,
+    type PlainDate,
     present,
     type TimeScale,
     TimeZone,
@@ -416,6 +417,10 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly #window: Accessor<TimeScale | undefined>;
     /** Replace the time a calendar shows. */
     readonly #setWindow: (window: TimeScale) => void;
+    /** The name of the layout shown: the address's, else the catalog's first. */
+    readonly name: Accessor<string>;
+    /** The lifecycle phase whose objects alone it shows, none for the live. */
+    readonly phase: Accessor<QueryPhase | undefined>;
     /** How many objects of each group it reads. */
     readonly #limit: ReturnType<typeof useLimit>;
 
@@ -456,6 +461,9 @@ export class LayoutQuery<Row extends ObjectRow> {
 
         // read and write the layout in the nearest outlet's address
         this.#outlet = useOutlet();
+        const [location] = this.#outlet;
+        this.name = createMemo(() => this.catalog.shown(location().query.layout).name);
+        this.phase = createMemo(() => location().query.phase);
 
         // show the list in the page's entry, except in a phase, whose page lists several types
         const isPhase = createMemo(() => this.phase() !== undefined);
@@ -545,20 +553,6 @@ export class LayoutQuery<Row extends ObjectRow> {
                 });
             }),
         );
-    }
-
-    /** Read the name of the layout shown: the address's, else the catalog's first. */
-    name(): string {
-        const [location] = this.#outlet;
-
-        return this.catalog.shown(location().query.layout).name;
-    }
-
-    /** Read the lifecycle phase whose objects alone it shows, none for the live. */
-    phase(): QueryPhase | undefined {
-        const [location] = this.#outlet;
-
-        return location().query.phase;
     }
 
     /** Count the objects within by each value of a field, under the given filter. */
@@ -706,6 +700,19 @@ export class LayoutQuery<Row extends ObjectRow> {
     pick(name: string): void {
         const [, navigate] = this.#outlet;
         navigate({ query: { layout: name } });
+    }
+
+    /** Read the day its calendar shows, none for today. */
+    day(): PlainDate | undefined {
+        const [location] = this.#outlet;
+
+        return location().query.day;
+    }
+
+    /** Show another day on its calendar. */
+    setDay(day: PlainDate): void {
+        const [, navigate] = this.#outlet;
+        navigate({ query: { day } });
     }
 
     /** Replace the person's filter. */

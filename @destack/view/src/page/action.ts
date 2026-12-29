@@ -139,9 +139,6 @@ const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
     "phone",
 ]);
 
-/** The kinds of input a person picks from a list. */
-const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice", "person"]);
-
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
 
@@ -516,8 +513,7 @@ export const ActionQuestion = {
     isBeside(question: ActionQuestion): boolean {
         // read whether it is one input to pick from a list, and whether it creates
         const [first, ...others] = question.asked;
-        const isPick =
-            others.length === 0 && first !== undefined && PICKED_KINDS.has(first.type.kind);
+        const isPick = others.length === 0 && first?.isPicked === true;
         const isCreation = question.action.call?.isCreation === true;
 
         return question.anchor !== null && (isPick || !isCreation);
@@ -1382,14 +1378,10 @@ export class ActionRegistry {
         // search the objects in the action's scope by the given values
         if (handled.length === 0 && taken.kind === "object" && taken.under === undefined) {
             const scope = this.#scopeAt(action, element);
+            const types = this.objectTypes(action, input, element, given);
             const where = await this.where(action, input, element, given);
 
-            return this.search(
-                { ...taken, types: this.objectTypes(action, input, element, given), where },
-                text,
-                scope,
-                localization,
-            );
+            return this.search({ ...taken, types, where }, text, scope, localization);
         }
 
         // else find the text in the titles and descriptions of the listed ones
@@ -1633,15 +1625,10 @@ export class ActionRegistry {
         element: Element | null,
         values: JsonObject,
     ): Promise<JsonCondition> {
-        // meet the input's own condition, and share a field with every target where it says so
+        // refuse an input of a value
         const taken = input.type;
         if (taken.kind !== "object") {
             throw new TypeError(`input '${input.name}' takes no objects`);
-        }
-        const conditions: JsonCondition[] = taken.where === undefined ? [] : [taken.where];
-        if (taken.within !== undefined) {
-            const shared = await this.#within(action, taken.within, element);
-            conditions.push(shared ?? { id: { in: [] } });
         }
 
         // leave out the action's targets, the objects other inputs have, such as a link's parent,
@@ -1656,6 +1643,13 @@ export class ActionRegistry {
         const excluded = [...this.targets(action, element), ...others, ...refused].map(
             ({ id }) => id,
         );
+
+        // meet the input's own condition, and share a field with every target where it says so
+        const conditions: JsonCondition[] = taken.where === undefined ? [] : [taken.where];
+        if (taken.within !== undefined) {
+            const shared = await this.#within(action, taken.within, element);
+            conditions.push(shared ?? { id: { in: [] } });
+        }
         if (excluded.length > 0) {
             conditions.push({ id: { notIn: excluded } });
         }
@@ -2017,6 +2011,9 @@ export class ActionRegistry {
         else if (this.#host === undefined) {
             return undefined;
         }
+
+        // follow whether the page around a panel creates it
+        this.#creator(action, element);
 
         // check the method's permission on each target whose access a scope of the page decides
         const { object } = call;
@@ -3150,6 +3147,14 @@ export class ActionRegistry {
             throw new TypeError(`the page runs no action '${key}' now`);
         }
 
+        // create on the page around a panel, whose list gives the values the panel lacks
+        const page = Object.keys(given).length === 0 ? this.#creator(action, element) : undefined;
+        if (page !== undefined) {
+            page.run(action.reference, {});
+
+            return undefined;
+        }
+
         // log the start with what runs it
         this.#telemetry?.log.info("destack.action.started", {
             "destack.action.key": key,
@@ -4044,6 +4049,18 @@ export class ActionRegistry {
                   element: undefined,
                   handler: { run: ({ values }) => page.run(action, JsonValue.object(values)) },
               };
+    }
+
+    /** Find the page around a panel that runs a creation, none where an element gives it values. */
+    #creator(action: Action, element: Element | null): ActionPage | undefined {
+        // stay in the panel for an action on an object, or at an element with places
+        const page = this.#around;
+        const isPlaced = this.places(element).length > this.places(null).length;
+        if (page === undefined || action.call?.isCreation !== true || isPlaced) {
+            return undefined;
+        }
+
+        return page.isEnabled(action.reference) ? page : undefined;
     }
 
     /** Report whether an action calls a method on a type that a scope of the page opens. */
