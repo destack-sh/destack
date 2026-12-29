@@ -1,4 +1,5 @@
-import { schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
+import { PAGE_BYTES } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 
 /** The rows a page returns unless a list asks for another number. */
@@ -94,13 +95,23 @@ export class Page<Position extends schema.Schema> {
         }
     }
 
-    /** Return the page's records and a cursor when more exist. */
+    /** Return the records that fit the page, a larger one alone, and a cursor when more exist. */
     result<Item>(rows: readonly Item[], position: (item: Item) => schema.Infer<Position>) {
-        // cut to the limit and build the cursor
-        const items = rows.slice(0, this.limit);
+        // take records up to the limit while they fit one message
+        const items: Item[] = [];
+        let bytes = 0;
+        for (const row of rows.slice(0, this.limit)) {
+            bytes += JsonValue.bytes(row);
+            if (items.length > 0 && bytes > PAGE_BYTES) {
+                break;
+            }
+            items.push(row);
+        }
+
+        // continue after the last one when more exist
         const last = items.at(-1);
         const cursor =
-            rows.length > this.limit && last !== undefined
+            rows.length > items.length && last !== undefined
                 ? JSON.stringify({ scope: this.scope, after: position(last) })
                 : null;
 

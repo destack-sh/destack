@@ -20,6 +20,7 @@ import { testCallKey } from "@destack/object/test";
 import { Environment, TaskGroup } from "@destack/environment";
 import { ObjectStore } from "../server/store.ts";
 import { testLocal } from "../test/server.ts";
+import { Page } from "./page.ts";
 
 /** An installation of the space that a person lets act for them. */
 const APP_INSTALLATION = "installation-01996ab0-0000-7000-8000-0000000000b1";
@@ -936,4 +937,23 @@ test("refuse undoing another caller's request", async () => {
         refused: ["NOT_FOUND", "REQUEST_NOT_FOUND", `request '${request}' not found`],
         trashed: [id],
     });
+});
+
+test("end a list's page at the bytes one message has", () => {
+    // read four records of which two fit, one larger than a page, and a small one
+    const rows = [100_000, 50_000, 200_000, 1].map((length, id) => ({
+        id,
+        text: "a".repeat(length),
+    }));
+    const pages: number[][] = [];
+    let cursor: string | null | undefined;
+    while (cursor !== null) {
+        const paged = new Page(cursor === undefined ? {} : { cursor }, ["page"], schema.number());
+        const { after = -1 } = paged;
+        const read = paged.result(rows.slice(after + 1), (row) => row.id);
+        pages.push(read.items.map((row) => row.id));
+        cursor = read.cursor;
+    }
+
+    expect(pages).toEqual([[0, 1], [2], [3]]);
 });
