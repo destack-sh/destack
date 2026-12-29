@@ -24,7 +24,7 @@ import { relation } from "../table/namespace.ts";
 import { bridgeTriggers } from "./bridge.ts";
 import type { TriggerSet } from "./trigger.ts";
 import type { Merge } from "./merge.ts";
-import { canonicalize, Edition, type JsonValue, nth, present, Version } from "@destack/schema";
+import { canonicalize, Edition, JsonValue, nth, present, Version } from "@destack/schema";
 import { Expression } from "../expression/expression.ts";
 import { DatabaseError } from "../error/error.ts";
 import { inline } from "../sql/render.ts";
@@ -142,7 +142,7 @@ export function changedTables(
     const changed = new Set<string>();
     for (const entry of declared) {
         const previous = previousOf(entry, applied)?.state;
-        if (previous !== undefined && canonicalize(previous) !== canonicalize(entry)) {
+        if (previous !== undefined && !JsonValue.equals(previous, entry)) {
             changed.add(previous.table.name);
         }
     }
@@ -382,8 +382,7 @@ function retainNewer(
 /** Record a declared table with the engine that last changed it. */
 function record(state: TableState, applied: readonly AppliedState[]): AppliedState {
     const previous = previousOf(state, applied);
-    const isUnchanged =
-        previous !== undefined && canonicalize(previous.state) === canonicalize(state);
+    const isUnchanged = previous !== undefined && JsonValue.equals(previous.state, state);
 
     return { state, engine: isUnchanged ? previous.engine : ENGINE };
 }
