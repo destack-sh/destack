@@ -1,2 +1,2 @@
 export * from "./provider.ts";
-export type { CatalogueBucketHost } from "../catalogue/index.ts";
+export { BucketManifest, type CatalogueBucketHost } from "../catalogue/index.ts";

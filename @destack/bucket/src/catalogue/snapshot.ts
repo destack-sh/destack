@@ -5,16 +5,30 @@ import { TelemetryScope } from "@destack/telemetry";
 import { part, segment } from "./stack/index.ts";
 import type { CatalogueEnvironment, CatalogueProvider } from "./storage.ts";
 
-/** A snapshot of a bucket. */
-const BucketManifest = schema.object({
+/** A bucket at one moment. */
+const manifestSchema = schema.object({
     /** The digest of the catalogue's row snapshot. */
     catalogue: Digest,
     /** The digests of the blobs the catalogue's rows reference. */
     blobs: schema.array(Digest),
 });
+/** A bucket at one moment. */
+export type BucketManifest = schema.Infer<typeof manifestSchema>;
 
-/** A snapshot of a bucket. */
-type BucketManifest = schema.Infer<typeof BucketManifest>;
+/** A bucket at one moment. */
+export const BucketManifest = Object.assign(manifestSchema, {
+    /** Store a manifest under its digest. */
+    write(store: Pick<ContentStore, "write">, manifest: BucketManifest): Promise<Digest> {
+        return store.write(new Blob([canonicalize(manifest)]).stream());
+    },
+
+    /** Read a manifest from a store. */
+    async read(store: Pick<ContentStore, "read">, digest: Digest): Promise<BucketManifest> {
+        const chunks = await Array.fromAsync(store.read(digest), (chunk) => new Uint8Array(chunk));
+
+        return manifestSchema.parse(JSON.parse(await new Blob(chunks).text()));
+    },
+});
 
 /** A bucket opened for copying. */
 export interface CatalogueHandle extends DatabaseHandle {
@@ -86,7 +100,7 @@ async function take(
     const referenced = [...blobs].toSorted();
     await store.fetch(referenced, bucket.blobs);
 
-    return write(store, { catalogue, blobs: referenced });
+    return BucketManifest.write(store, { catalogue, blobs: referenced });
 }
 
 /** Restore a copy into a bucket, its blobs before the rows that reference them. */
@@ -97,8 +111,8 @@ async function restore(
     base: Digest | undefined,
 ): Promise<void> {
     // store the blobs the base lacks, leased until their rows commit
-    const manifest = await read(store, digest);
-    const earlier = base === undefined ? undefined : await read(store, base);
+    const manifest = await BucketManifest.read(store, digest);
+    const earlier = base === undefined ? undefined : await BucketManifest.read(store, base);
     const added = manifest.blobs.filter((blob) => earlier?.blobs.includes(blob) !== true);
     await bucket.blobs.fetch(added, store);
 
@@ -114,29 +128,4 @@ async function restore(
     // retire the blobs only the base referenced, whose rows the restore replaced
     const released = earlier?.blobs.filter((blob) => !manifest.blobs.includes(blob)) ?? [];
     await bucket.blobs.retire(released);
-}
-
-/** Store a manifest under its digest. */
-async function write(
-    store: Pick<ContentStore, "write">,
-    manifest: BucketManifest,
-): Promise<Digest> {
-    return store.write(chunked(new TextEncoder().encode(canonicalize(manifest))));
-}
-
-/** Read a manifest from a store. */
-async function read(store: Pick<ContentStore, "read">, digest: Digest): Promise<BucketManifest> {
-    // decode the chunks as one text
-    const decoder = new TextDecoder();
-    let text = "";
-    for await (const chunk of store.read(digest)) {
-        text += decoder.decode(chunk, { stream: true });
-    }
-
-    return BucketManifest.parse(JSON.parse(text + decoder.decode()));
-}
-
-/** Yield bytes as one chunk. */
-async function* chunked(bytes: Uint8Array): AsyncIterable<Uint8Array> {
-    yield bytes;
 }
