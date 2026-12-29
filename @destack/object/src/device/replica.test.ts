@@ -64,7 +64,7 @@ import {
     SyncError,
 } from "@destack/sync";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
-import { TestDatabase } from "@destack/db/test";
+import { TEST_SCOPE, TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import {
@@ -119,7 +119,10 @@ import { relationship } from "../access/relationship.ts";
 import {
     closingLane,
     closingPackage,
+    LANES,
     LANES_NEXT,
+    notedLane,
+    sourcedLane,
     renamingLane,
     renamingPackage,
 } from "../test/lane.ts";
@@ -5208,6 +5211,157 @@ test("take a transition input a later release adds", async () => {
         release: client.$type(renamingLane.typeReference).package.version,
         title: stored?.title,
     }).toEqual({ status: "closed", release: LANES_NEXT.version, title: "Done" });
+});
+
+/** Define the database of a space serving a release's lanes. */
+function laneTables(lane: typeof sourcedLane | typeof notedLane) {
+    return defineDatabase({
+        name: "main",
+        ...tablesOf({
+            packages: [objectPackage, { objects: { lane }, tables: [] }],
+            follows: [],
+            tables: [],
+        }),
+    });
+}
+
+/** Read what a person writes in a lane, its note null in a release without notes. */
+function laneFields(row: Readonly<Record<string, unknown>>) {
+    return { title: row["title"], source: row["source"], note: row["note"] ?? null };
+}
+
+/** Order lanes by title. */
+function byTitle(left: { readonly title: unknown }, right: { readonly title: unknown }): number {
+    return String(left.title).localeCompare(String(right.title));
+}
+
+test("read rows again after a later release", async () => {
+    // serve lanes at the home in a first release
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const firstPackage = definePackage(
+        { ...testIdentity, objects: [sourcedLane] },
+        { package: LANES },
+    );
+    const secondPackage = definePackage(
+        { ...testIdentity, objects: [notedLane] },
+        { package: LANES_NEXT },
+    );
+    const storage = await TestDatabase.create(laneTables(sourcedLane), {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(defineServer(firstPackage, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(firstPackage) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // follow the lanes on a device, which pushes later
+    const local = await TestDatabase.create(DeviceReplica.tables({ draft }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { draft });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { draft },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(firstPackage, { scope: spaceId }),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
+    onTestFinished(() => tasks.close());
+    const former = served.as(users.alice).client(firstPackage).lane;
+    const one = await simulation.wait(
+        former.create({ spaceId, title: "One", source: { kind: "file" } }),
+    );
+    await simulation.wait(client.$declare([sourcedLane.typeReference]));
+    const subscription = client.$collection(sourcedLane).findMany().subscribe();
+    onTestFinished(() => subscription.close());
+    await simulation.wait(subscription.ready);
+
+    // read the lanes on the device and at the home
+    const home = served.as(users.alice).client(secondPackage).lane;
+    const stored = async () => {
+        const { table } = client.$type(sourcedLane.typeReference);
+        const lanes = await client.$database.select().from(table);
+
+        return {
+            lanes: lanes.map(laneFields).toSorted(byTitle),
+            gaps: (await client.$inspect()).replica.gaps,
+        };
+    };
+    const atHome = async () =>
+        (await simulation.wait(home.findMany({ scope: spaceId })))
+            .map(laneFields)
+            .toSorted(byTitle);
+    const settle = async () => {
+        await simulation.sleep(20_000);
+        await simulation.idle();
+    };
+
+    // leave out what the device's release cannot read
+    await storage.database.migrate(laneTables(notedLane).tables, { scope: TEST_SCOPE });
+    served.apply([testLocal(defineServer(secondPackage, {}))]);
+    await simulation.wait(home.update({ spaceId, id: one.id, note: "New" }));
+    await simulation.wait(home.create({ spaceId, title: "Two", source: { kind: "web" } }));
+    await settle();
+    expect(await stored()).toEqual({
+        lanes: [{ title: "One", source: { kind: "file" }, note: null }],
+        gaps: 1,
+    });
+
+    // upgrade the device by a change of the later release, unsent as the home moves on
+    const snapshots = () =>
+        simulation.telemetry.spans.filter(
+            (span) =>
+                span.name === "destack.replica.apply" &&
+                span.attributes["destack.replica.name"] === client.$replica.name &&
+                span.attributes["destack.replica.snapshot"] === true,
+        ).length;
+    const before = snapshots();
+    const changed = client
+        .$collection(notedLane)
+        .update({ spaceId, id: one.id, title: "One here" });
+    await simulation.wait(changed.predicted);
+    await simulation.wait(home.update({ spaceId, id: one.id, note: "Newer" }));
+    await settle();
+    const two = { title: "Two", source: { kind: "web" }, note: null };
+    const upgraded = { title: "One here", source: { kind: "file" }, note: "Newer" };
+    expect({ ...(await stored()), home: await atHome(), snapshots: snapshots() - before }).toEqual({
+        lanes: [upgraded, two],
+        gaps: 0,
+        home: [{ ...upgraded, title: "One" }, two],
+        snapshots: 1,
+    });
+
+    // send the change, and follow on without another snapshot
+    tasks.run((signal) => client.$push(signal));
+    await simulation.wait(changed);
+    await simulation.wait(home.update({ spaceId, id: one.id, note: "Newest" }));
+    await settle();
+    const last = [{ ...upgraded, note: "Newest" }, two];
+    expect({ ...(await stored()), home: await atHome(), snapshots: snapshots() - before }).toEqual({
+        lanes: last,
+        gaps: 0,
+        home: last,
+        snapshots: 1,
+    });
 });
 
 test("follow a live check as the caller leaves a group", async () => {

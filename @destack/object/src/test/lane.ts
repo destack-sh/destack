@@ -1,5 +1,6 @@
 import { PackageVersion } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
+import { schema } from "@destack/schema";
 import { defineObject, definePackage, field, shareable } from "../index.ts";
 import { testIdentity } from "./index.ts";
 import { space } from "./space.ts";
@@ -71,5 +72,40 @@ export const closingPackage = definePackage(
 /** The later lanes release. */
 export const renamingPackage = definePackage(
     { ...testIdentity, objects: [renamingLane] },
+    { package: LANES_NEXT },
+);
+
+/** The lanes package's lanes with sources that are files. */
+export const sourcedLane = defineObject(
+    {
+        name: "lane",
+        plural: "lanes",
+        title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            source: field.json(schema.object({ kind: schema.enum(["file"]) })),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+    { package: LANES },
+);
+
+/** The next release's lanes with notes, and sources that are files or pages. */
+export const notedLane = defineObject(
+    {
+        name: "lane",
+        plural: "lanes",
+        title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            source: field.json(schema.object({ kind: schema.enum(["file", "web"]) })),
+            note: field.string().optional(),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
     { package: LANES_NEXT },
 );
