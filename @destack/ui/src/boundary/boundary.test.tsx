@@ -39,7 +39,7 @@ test("show a failure in place, and pass on the view's failures", () => {
         container.querySelector("[data-slot=boundary-failure]")?.getAttribute("aria-label"),
         container.textContent,
         signedOut.querySelector("[data-slot=view-failure]")?.textContent,
-    ]).toEqual(["No access", "drawn", "UNAUTHORIZED"]);
+    ]).toEqual(["No access", "No accessdrawn", "UNAUTHORIZED"]);
 });
 
 /** Render the view's failure by its code. */
@@ -115,8 +115,8 @@ test("load and fail in place, with what is around it as it was", async () => {
     // expect the failure's mark all along, and the text once it is there
     const marks = container.querySelectorAll("[data-slot=boundary-failure]").length;
     expect({ before, after: read(container), marks }).toEqual({
-        before: ["Around ", true],
-        after: ["Around arrived", false],
+        before: ["Around No access", true],
+        after: ["Around arrivedNo access", false],
         marks: 1,
     });
 });
@@ -188,7 +188,7 @@ test("clear a failure by itself once the value answers again", () => {
     flush();
     expect({ before, during, after: shown(), draws }).toEqual({
         before: ["sidebar rows", undefined],
-        during: ["sidebar ", "Not available right now"],
+        during: ["sidebar Not available right now", "Not available right now"],
         after: ["sidebar rows", undefined],
         draws: 1,
     });

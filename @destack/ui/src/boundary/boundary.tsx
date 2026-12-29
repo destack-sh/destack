@@ -1,10 +1,39 @@
 import { t } from "@destack/locale";
 import { Boundary, type Component, type JSX, Loading, merge, useLocale } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
+import * as style from "@destack/style";
+import { color, size, space } from "@destack/theme/tokens.stylex";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+
+/** The room a failure's title takes beside its mark, about three words. */
+const WIDE_QUERY = "@container (min-width: 10rem)";
+
+/** The styles of a boundary's failure: a mark, with its title where the place has the room. */
+const styles = style.create({
+    // take the width of a block, and a mark's beside other content
+    place: {
+        containerType: "inline-size",
+        minInlineSize: size[1],
+    },
+    mark: {
+        maxInlineSize: "100%",
+        width: { default: size[1], [WIDE_QUERY]: "fit-content" },
+        gap: { default: 0, [WIDE_QUERY]: space[2] },
+        color: color.mutedForeground,
+        // read as text while there is nothing to press
+        opacity: 1,
+    },
+    title: {
+        display: { default: "none", [WIDE_QUERY]: "block" },
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        fontWeight: "normal",
+    },
+});
 
 /** The properties of a part that loads and fails by itself. */
 export interface AsyncBoundaryProperties {
@@ -59,30 +88,34 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
     };
 
     return (
-        <Tooltip>
-            {/* Mark */}
-            <TooltipTrigger
-                render={(attributes) => (
-                    <Button
-                        {...attributes}
-                        role="alert"
-                        isIconOnly
-                        variant="ghost"
-                        size="sm"
-                        aria-label={title()}
-                        data-slot="boundary-failure"
-                        aria-disabled={properties.retry === null ? "true" : undefined}
-                        onClick={() => properties.retry?.()}
-                    >
-                        <Icon icon="triangle-exclamation-point" />
-                    </Button>
-                )}
-            />
+        <div {...style.attrs(styles.place)}>
+            <Tooltip>
+                {/* Mark, and its title in a wide place */}
+                <TooltipTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...attributes}
+                            role="alert"
+                            isIconOnly
+                            variant="ghost"
+                            size="sm"
+                            aria-label={title()}
+                            data-slot="boundary-failure"
+                            xstyle={styles.mark}
+                            aria-disabled={properties.retry === null ? "true" : undefined}
+                            onClick={() => properties.retry?.()}
+                        >
+                            <Icon icon="triangle-exclamation-point" />
+                            <span {...style.attrs(styles.title)}>{title()}</span>
+                        </Button>
+                    )}
+                />
 
-            {/* Description */}
-            <TooltipContent>
-                {title()}. {description()}
-            </TooltipContent>
-        </Tooltip>
+                {/* Description */}
+                <TooltipContent>
+                    {title()}. {description()}
+                </TooltipContent>
+            </Tooltip>
+        </div>
     );
 }
