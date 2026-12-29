@@ -1753,6 +1753,11 @@ export class MemorySpace {
 
     /** Answer the methods whose work only the package's own server prepares as unavailable. */
     static #withoutServer(object: ObjectType): ObjectType {
+        // leave a provisioned type without code, as a home without its provider does
+        if (object.provisioned !== undefined) {
+            return object;
+        }
+
         // find the methods without the code of that work
         const missing = Object.entries(object.methods).filter(
             ([, method]) => method.prepared !== undefined && method.prepare === undefined,
