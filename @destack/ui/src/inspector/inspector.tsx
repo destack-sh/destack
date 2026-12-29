@@ -25,7 +25,6 @@ import {
     onCleanup,
     For,
     type JSX,
-    LOADING_DELAY,
     useAction,
     type LookupObject,
     ObjectLookupContext,
@@ -43,6 +42,7 @@ import {
     useDocument,
     useLocation,
     useSelection,
+    Reveal,
 } from "@destack/view";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -153,12 +153,15 @@ export function Inspector(properties: InspectorElementProperties): JSX.Element {
     // set its fields and text small, as a dense sheet of properties
     return (
         <FieldSizeContext value="sm">
-            {renderElement("div", "inspector", properties, [
-                contentMarker,
-                text.sm,
-                touchLines,
-                styles.inspector,
-            ])}
+            {/* Sections, each shown once those above it are */}
+            <Reveal collapsed>
+                {renderElement("div", "inspector", properties, [
+                    contentMarker,
+                    text.sm,
+                    touchLines,
+                    styles.inspector,
+                ])}
+            </Reveal>
         </FieldSizeContext>
     );
 }
@@ -337,7 +340,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     );
 }
 
-/** Render a section of one object, which loads and fails by itself, new for each object. */
+/** Render a section of one object, which may stay empty and loads by itself, new for each. */
 function InspectorSection(properties: {
     /** The object, none where the section does not show. */
     readonly object: LookupObject | undefined;
@@ -349,7 +352,7 @@ function InspectorSection(properties: {
     return (
         <For each={objects()} keyed={(object) => object.row.id}>
             {(object) => (
-                <AsyncBoundary delay={LOADING_DELAY}>{properties.children(object)}</AsyncBoundary>
+                <AsyncBoundary fallback={null}>{properties.children(object)}</AsyncBoundary>
             )}
         </For>
     );

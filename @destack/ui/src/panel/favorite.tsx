@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
-import { BoundaryFailure } from "../boundary/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { favorite } from "@destack/object";
-import { Boundary, For, type JSX, Show, useClient, useQuery } from "@destack/view";
+import { For, type JSX, Show, useClient, useQuery } from "@destack/view";
 import { useFrame } from "../frame/context.ts";
 import { PanelGroupCollapsible } from "./group.tsx";
 import { PanelMenuObject } from "./object.tsx";
@@ -16,7 +16,7 @@ export function PanelFavorites(): JSX.Element {
     const favorites = () => starred().filter((row) => row.object.packageId === view.package.id);
 
     return (
-        <Boundary ungranted="ask" fallback={BoundaryFailure}>
+        <AsyncBoundary fallback={null}>
             <Show when={favorites().length > 0}>
                 <PanelGroupCollapsible name="favorites" title={t.context("title")`Favorites`}>
                     <PanelMenu>
@@ -26,6 +26,6 @@ export function PanelFavorites(): JSX.Element {
                     </PanelMenu>
                 </PanelGroupCollapsible>
             </Show>
-        </Boundary>
+        </AsyncBoundary>
     );
 }

@@ -4,7 +4,6 @@ import * as style from "@destack/style";
 import { color, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
-    Boundary,
     createContext,
     createMemo,
     createSignal,
@@ -12,7 +11,6 @@ import {
     type JSX,
     LayoutCatalog,
     Loading,
-    LOADING_DELAY,
     place,
     Show,
     useAppearance,
@@ -25,7 +23,7 @@ import {
     useQuery,
 } from "@destack/view";
 import { FrameBadge, useShell } from "@destack/view/frame";
-import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { ObjectRowIcon } from "../avatar/index.ts";
 import { PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
 import { useFrame } from "../frame/context.ts";
@@ -106,9 +104,9 @@ export function PanelMenuListing(properties: {
         <PanelMenuListingContext
             value={{ type, catalog, badge, own: (ids) => void setOwned({ ids }) }}
         >
-            {/* Fail and load apart from the other listings */}
-            <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                <PanelMenuSortableItem name={type.name} title={title()}>
+            <PanelMenuSortableItem name={type.name} title={title()}>
+                {/* Heading, once the listings above it show */}
+                <AsyncBoundary fallback={null}>
                     <PanelMenuSortableHeader>
                         <PanelMenuListingHeading
                             title={title()}
@@ -116,14 +114,16 @@ export function PanelMenuListing(properties: {
                             onOpenChange={open}
                         />
                     </PanelMenuSortableHeader>
+                </AsyncBoundary>
+
+                {/* Layouts and objects, loaded anew when a person opens them */}
+                <AsyncBoundary on={isOpen()} fallback={<PanelMenuSkeleton />}>
                     <Show when={isOpen()}>
-                        <AsyncBoundary delay={LOADING_DELAY} fallback={<PanelMenuSkeleton />}>
-                            <PanelMenuLayouts />
-                            {properties.children}
-                        </AsyncBoundary>
+                        <PanelMenuLayouts />
+                        {properties.children}
                     </Show>
-                </PanelMenuSortableItem>
-            </Boundary>
+                </AsyncBoundary>
+            </PanelMenuSortableItem>
         </PanelMenuListingContext>
     );
 }
@@ -163,7 +163,7 @@ function PanelMenuListingHeading(properties: {
             >
                 {properties.title}
                 {/* Badge of the objects without a row, once those with one load */}
-                <Loading delay={LOADING_DELAY} fallback={null}>
+                <Loading fallback={null}>
                     <PanelMenuEnd presences={[]} badge={badge()} isBesideAction />
                 </Loading>
             </PanelMenuButton>

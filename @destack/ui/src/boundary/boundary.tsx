@@ -9,8 +9,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 export interface AsyncBoundaryProperties {
     /** What shows while the children load, two lines by default, null for nothing. */
     readonly fallback?: JSX.Element;
-    /** How long what is around waits for the children too, in milliseconds, none by default. */
-    readonly delay?: number;
     /** The value whose change loads the children anew. */
     readonly on?: unknown;
     /** What draws a failure of the children, a mark that retries by default. */
@@ -36,7 +34,7 @@ export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element 
     );
 
     return (
-        <Loading on={properties.on} delay={properties.delay} fallback={shown.fallback}>
+        <Loading on={properties.on} fallback={shown.fallback}>
             {/* A failure ends the loading */}
             <Boundary ungranted={shown.ungranted} fallback={shown.failure}>
                 {properties.children}

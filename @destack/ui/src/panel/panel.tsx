@@ -16,7 +16,6 @@ import {
     createSignal,
     createUniqueId,
     type JSX,
-    LOADING_DELAY,
     merge,
     omit,
     onSettled,
@@ -25,6 +24,7 @@ import {
     useActions,
     useContext,
     useLocale,
+    Reveal,
 } from "@destack/view";
 import {
     type ComponentProperties,
@@ -750,13 +750,17 @@ export const PanelMenuSubButton = defineComponent({
 /** The properties of a nested panel entry, the native link's attributes included. */
 export type PanelMenuSubButtonProperties = ComponentProperties<typeof PanelMenuSubButton>;
 
-/** Load a part's children, and catch their failure, inside the part. */
+/** Load a part's children in order, and catch their failure, inside the part. */
 function bounded(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>> {
     return merge(properties, {
         get children() {
-            return <AsyncBoundary delay={LOADING_DELAY}>{properties.children}</AsyncBoundary>;
+            return (
+                <AsyncBoundary>
+                    <Reveal collapsed>{properties.children}</Reveal>
+                </AsyncBoundary>
+            );
         },
     });
 }
