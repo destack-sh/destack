@@ -357,7 +357,7 @@ export type CallableName<Object extends ObjectType> = {
 /** The procedure of a method whose kind is unknown: any input and output. */
 type AnyProcedure = Procedure<
     | schema.Object<Readonly<Record<string, schema.Schema>>>
-    | schema.DiscriminatedUnion<readonly schema.Object<Readonly<Record<string, schema.Schema>>>[]>,
+    | schema.Union<readonly schema.Object<Readonly<Record<string, schema.Schema>>>[]>,
     ProcedureOutput
 >;
 

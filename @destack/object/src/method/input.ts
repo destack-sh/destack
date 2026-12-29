@@ -4,8 +4,8 @@ import type { Field, MemberValue } from "../field/field.ts";
 /** An input's object of fields, each parsing to a JSON value. */
 export type InputObject = schema.Object<{ readonly [Name in string]: schema.Schema<JsonValue> }>;
 
-/** A method's complete input: an object of fields, or one per sum type variant by one field. */
-export type InputSchema = InputObject | schema.DiscriminatedUnion<readonly InputObject[]>;
+/** A method's complete input: an object of fields, or one for each variant it takes. */
+export type InputSchema = InputObject | schema.Union<readonly InputObject[]>;
 
 /** A method's input as fields, each labeled for the people giving it. */
 export type InputFields = Readonly<Record<string, Field>>;
@@ -28,7 +28,7 @@ export const InputSchema = {
     /** Read the schema of an input given as a schema or as fields. */
     of(input: InputSchema | InputFields): InputSchema {
         // take a schema as it is, else each field's value schema, optional and null where the field is
-        if (input instanceof schema.Object || input instanceof schema.DiscriminatedUnion) {
+        if (input instanceof schema.Object || input instanceof schema.Union) {
             return input;
         }
         const shape = Object.fromEntries(
@@ -43,9 +43,7 @@ export const InputSchema = {
 
     /** Read the fields of an input given as fields, none for a schema. */
     fieldsOf(input: InputSchema | InputFields): InputFields {
-        return input instanceof schema.Object || input instanceof schema.DiscriminatedUnion
-            ? {}
-            : input;
+        return input instanceof schema.Object || input instanceof schema.Union ? {} : input;
     },
 
     /** Read the fields an object schema declares, absent for another schema. */
@@ -70,7 +68,6 @@ export const InputSchema = {
         }
 
         // take each variant's fields, optional where another variant lacks them
-        const { discriminator } = input.def;
         const fields = new Map<string, schema.Schema<JsonValue>>();
         for (const option of input.options) {
             for (const [name, field] of Object.entries(option.shape)) {
@@ -82,22 +79,34 @@ export const InputSchema = {
             }
         }
 
-        // take the tag as any variant's
+        // take the field that tells the variants apart as any variant's
+        const discriminator = discriminatorOf(input);
         const tags = input.options.flatMap((option) => {
-            const tag = option.shape[discriminator];
+            const tag = discriminator === undefined ? undefined : option.shape[discriminator];
 
             return tag === undefined ? [] : [tag];
         });
-        const tag = schema.union(tags);
 
-        return schema.object({ ...Object.fromEntries(fields), [discriminator]: tag });
+        return schema.object({
+            ...Object.fromEntries(fields),
+            ...(discriminator === undefined ? {} : { [discriminator]: schema.union(tags) }),
+        });
     },
 
     /** Change the object of an input, or each variant's. */
     map(input: InputSchema, change: (object: InputObject) => InputObject): InputSchema {
-        return input instanceof schema.Object
-            ? change(input)
-            : InputSchema.union(input.def.discriminator, input.options.map(change));
+        // change an object itself
+        if (input instanceof schema.Object) {
+            return change(input);
+        }
+
+        // change each variant, told apart by the same field
+        const discriminator = discriminatorOf(input);
+        const variants = input.options.map(change);
+
+        return discriminator === undefined
+            ? schema.union(variants)
+            : InputSchema.union(discriminator, variants);
     },
 
     /** Join one object per variant into a union told apart by a field, refusing no variant. */
@@ -110,3 +119,8 @@ export const InputSchema = {
         return schema.discriminatedUnion(field, [first, ...others]);
     },
 };
+
+/** Read the field that tells an input's variants apart, absent where each has fields of its own. */
+function discriminatorOf(input: schema.Union<readonly InputObject[]>): string | undefined {
+    return input instanceof schema.DiscriminatedUnion ? input.def.discriminator : undefined;
+}

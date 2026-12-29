@@ -6600,7 +6600,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // refuse rollup fields in method inputs
         for (const [name, declared] of Object.entries(ObjectType.#methodsOf(type))) {
             const { input } = declared;
-            const variants = input instanceof schema.DiscriminatedUnion ? input.options : [input];
+            const variants = input instanceof schema.Union ? input.options : [input];
             const written = variants.flatMap((variant) =>
                 variant instanceof schema.Object ? Object.keys(variant.shape) : [],
             );
