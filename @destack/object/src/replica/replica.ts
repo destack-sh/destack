@@ -26,10 +26,23 @@ import type { ObjectType } from "../object/object.ts";
 /** The package defining the store procedures. */
 const DEFINING_PACKAGE = PackageVersion.of(import.meta.destack.package);
 
-/** The view a read sees: a log position, a branch over the main line, or both. */
+/** The identifier of a version of an object: a checkpoint, or what a revision left. */
+export const VersionId = schema.union([
+    schema.identifier("checkpoint"),
+    schema.identifier("revision"),
+]);
+/** The identifier of a version of an object: a checkpoint, or what a revision left. */
+export type VersionId = schema.Infer<typeof VersionId>;
+
+/** A moment a read sees: a log position, a checkpoint, or what a revision left. */
+export const ReadMoment = schema.union([LogPosition, VersionId]);
+/** A moment a read sees: a log position, a checkpoint, or what a revision left. */
+export type ReadMoment = schema.Infer<typeof ReadMoment>;
+
+/** The view a read sees: a moment, a branch over the main line, or both. */
 export const ViewFields = {
-    /** The log position the read sees, the latest when absent. */
-    at: LogPosition.exactOptional(),
+    /** The moment the read sees, the latest when absent. */
+    at: ReadMoment.exactOptional(),
     /** The branch whose rows the read sees over the main line, absent for the main line. */
     branch: schema.string().min(1).exactOptional(),
 };

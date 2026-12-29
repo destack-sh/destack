@@ -2,7 +2,7 @@ import { RequestId, Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import { intersection, readersOf, resource, through, union } from "@destack/access";
-import type { RecordImage } from "@destack/db";
+import { LogPosition, type RecordImage } from "@destack/db";
 import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
 import { defineObject, type ObjectScope } from "../object/object.ts";
@@ -118,3 +118,22 @@ export const revision = defineObject({
 
 /** One writer's session of changes to an object. */
 export type Revision = RecordImage<RevisionTable>;
+
+/** One writer's session of changes to an object. */
+export const Revision = {
+    /** Read where each revision of an object ends, in their order: none for the latest. */
+    ends(revisions: readonly Pick<Revision, "id" | "from">[]): ReadonlyMap<string, LogPosition> {
+        const ends = new Map<string, LogPosition>();
+        for (const [index, { id, from }] of [...revisions.entries()].toReversed()) {
+            // end one where the next starts, those of one transaction together
+            const next = revisions[index + 1];
+            const isTogether = next !== undefined && LogPosition.same(next.from, from);
+            const end = isTogether ? ends.get(next.id) : next?.from;
+            if (end !== undefined) {
+                ends.set(id, end);
+            }
+        }
+
+        return ends;
+    },
+};

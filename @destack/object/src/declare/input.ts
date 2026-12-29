@@ -899,24 +899,26 @@ export class ActionInput {
         return ActionInput.ofSchema("entry", withDefinitions(values, type.schema), "required").type;
     }
 
-    /** Read the branch of a union that takes a value, none outside a union or for no branch. */
-    static branch(type: ValueType, value: JsonValue): ActionType | undefined {
-        // read the branches of a union schema, named, registered or not, none for any JSON value
+    /** Read the branches of a union, named, registered or not, none outside one or for any JSON. */
+    static branches(type: ValueType): readonly ActionInput[] {
+        // read the union's schema
         if (type.kind !== "json") {
-            return undefined;
+            return [];
         }
         const union = SchemaReference.resolve(type.schema, OBJECT_SCHEMAS);
         const branches = BRANCHES.safeParse(union["anyOf"] ?? union["oneOf"]).data;
         if (branches === undefined || JsonSchema.isValue(union)) {
-            return undefined;
+            return [];
         }
 
-        // take the first branch that takes the value
-        const inputs = branches.map((branch) =>
+        return branches.map((branch) =>
             ActionInput.ofSchema("branch", withDefinitions(branch, type.schema), "required"),
         );
+    }
 
-        return inputs.find((input) => input.accepts(value))?.type;
+    /** Read the first branch of a union that takes a value, none outside a union or without one. */
+    static branch(type: ValueType, value: JsonValue): ActionType | undefined {
+        return ActionInput.branches(type).find((input) => input.accepts(value))?.type;
     }
 
     /** Read a schema's property as an input, with that schema's definitions. */

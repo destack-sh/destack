@@ -39,6 +39,7 @@ export const ObjectError = defineErrorFamily({
         SCOPE_OUTSIDE_REQUEST_NOT_FOUND: {},
         SOCKET_HANDLER_NOT_FOUND: {},
         TYPE_NOT_FOUND: {},
+        VERSION_NOT_FOUND: {},
         VIEW_NOT_FOUND: {},
 
         // exists

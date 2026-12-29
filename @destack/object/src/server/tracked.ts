@@ -1,6 +1,8 @@
 import type { Caller } from "@destack/access";
 import type { Authorizer } from "@destack/access/authorizer";
-import { canonicalize, Duration, Identifier, present } from "@destack/schema";
+import type { Authorization } from "./authorization.ts";
+import { ObjectError } from "../error/error.ts";
+import { canonicalize, Duration, Identifier, present, schema } from "@destack/schema";
 import { type ObjectReference, Subject } from "@destack/sync";
 import { TABLE, Table, LogPosition, type Row } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
@@ -8,8 +10,10 @@ import type { Environment } from "@destack/environment";
 import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
 
+import type { VersionId } from "../replica/replica.ts";
 import type { TrackedDefinition } from "../trait/tracked.ts";
-import { revision } from "../history/revision.ts";
+import { checkpoint } from "../history/checkpoint.ts";
+import { Revision, revision } from "../history/revision.ts";
 import type { FieldRevision, RevisionKind, RevisionShare } from "../history/line.ts";
 
 /** The history of tracked objects: its required reads and the revisions changes record. */
@@ -373,6 +377,59 @@ export const TrackedHistory = {
         return undefined;
     },
 
+    /** Read the version of an object that a checkpoint or a revision names, as its reader. */
+    async version(
+        id: VersionId,
+        types: readonly ObjectType[],
+        authorization: Authorization,
+        scope: string,
+    ): Promise<ObjectVersion> {
+        // refuse one the store lacks and one the caller may not read alike
+        const { snapshot } = authorization;
+        const readable = async <Named extends Row>(
+            type: ObjectType,
+            read: () => Promise<Named | undefined>,
+        ): Promise<Named> => {
+            // read it only where the store serves its type
+            const isServed = types.some((served) => served.same(type));
+            const row = isServed ? await read() : undefined;
+            const { rows } = await authorization.filter(
+                type,
+                type.permission("read"),
+                row === undefined ? [] : [type.table[TABLE].row(row)],
+                { scope, snapshot },
+            );
+            if (row === undefined || rows.length === 0) {
+                throw ObjectError.of("VERSION_NOT_FOUND", `${type.name} '${id}' not found`);
+            }
+
+            return row;
+        };
+
+        // read a checkpoint's position
+        const named = CHECKPOINT_ID.safeParse(id);
+        if (named.success) {
+            const checkpoints = snapshot.read(checkpoint.table);
+            const { parent, position } = await readable(checkpoint, () =>
+                checkpoints.findFirst({ where: { id: named.data, scope } }),
+            );
+
+            return { parent, position };
+        }
+
+        // read where a revision ends, none for the latest
+        const revisions = snapshot.read(revision.table);
+        const { parent, startedAt } = await readable(revision, () =>
+            revisions.findFirst({ where: { id: REVISION_ID.parse(id), scope } }),
+        );
+        const later = await revisions.findMany({
+            where: { parent, startedAt: { gte: startedAt } },
+            orderBy: { startedAt: "asc", id: "asc" },
+        });
+
+        return { parent, position: Revision.ends(later).get(id) };
+    },
+
     /** Read a caller's latest revision on a call's object, absent before its first. */
     async latestRevision(
         context: MethodCall,
@@ -393,6 +450,20 @@ export const TrackedHistory = {
         );
     },
 };
+
+/** The schema of a checkpoint's identifier. */
+const CHECKPOINT_ID = schema.identifier("checkpoint");
+
+/** The schema of a revision's identifier. */
+const REVISION_ID = schema.identifier("revision");
+
+/** A version of an object: its place in the log, none for the object as it stands. */
+export interface ObjectVersion {
+    /** The object. */
+    readonly parent: ObjectReference;
+    /** The position the object had the version at, undefined for the latest. */
+    readonly position: LogPosition | undefined;
+}
 
 /** How long a caller's changes continue one revision after their last. */
 const SESSION: Duration = { minutes: 10 };

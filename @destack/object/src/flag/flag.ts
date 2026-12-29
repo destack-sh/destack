@@ -1341,6 +1341,13 @@ function visibleFields(type: ObjectType): ReadonlySet<string> {
     ]);
 }
 
+/** Report whether a value is an identifier, or a union with one. */
+function isIdentified(type: ValueType): boolean {
+    return type.kind === "text"
+        ? type.form === "identifier"
+        : ActionInput.branches(type).some((branch) => isIdentified(branch.type));
+}
+
 /** Read the flags of an input's value at a path: a scalar's, or each member's. */
 function flagsOf(input: ActionInput, path: readonly string[], isRequired: boolean): Flag[] {
     // take each member of a struct, and a variant's kind beside its kinds' members
@@ -1370,6 +1377,15 @@ function flagsOf(input: ActionInput, path: readonly string[], isRequired: boolea
             ...[...members.values()].flatMap((member) =>
                 flagsOf(member, [...path, member.name], false),
             ),
+        ];
+    }
+
+    // read a union with an identifier as that identifier
+    if (type.kind === "json" && isIdentified(type)) {
+        const text = { kind: "text", form: "plain" } as const;
+
+        return [
+            new Flag({ name: flagName(path), path, type: text, label, isNullable, isRequired }),
         ];
     }
 

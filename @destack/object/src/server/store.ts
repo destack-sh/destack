@@ -146,6 +146,7 @@ import {
     ObjectQueryInput,
     type CheckRequest,
     type ObjectTypeRequest,
+    VersionId,
 } from "../replica/replica.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
 import {
@@ -5648,10 +5649,38 @@ export class ObjectStore {
         if (fields["scope"] !== EVERY_SCOPE) {
             authorization.requireScopeOf(object);
         }
-        const snapshot = await this.#view(database, authorization, scope, at, branch);
+
+        // find the position to read or revert at, which an identifier gives through its version
+        const versionId = typeof at === "string" ? at : undefined;
+        const version =
+            versionId === undefined
+                ? undefined
+                : await TrackedHistory.version(
+                      VersionId.parse(versionId),
+                      this.objects,
+                      authorization,
+                      scope,
+                  );
+        const position = version === undefined ? at : version.position;
+        const isReverted = method.kind === "revert";
+        const snapshot = isReverted
+            ? undefined
+            : await this.#view(database, authorization, scope, position, branch);
         const view = snapshot ?? transaction.view();
-        const resolved = await object.resolve(name, fields, scope, view);
+        const moment =
+            isReverted && position !== undefined ? { at: LogPosition.parse(position) } : {};
+        const resolved = await object.resolve(name, { ...fields, ...moment }, scope, view);
         const targetId = await ObjectStore.#targetId(object, name, { id, keyed }, scope, view);
+
+        // refuse the version of another object
+        if (version !== undefined && method.kind !== "list" && version.parent.id !== targetId) {
+            throw ObjectError.of(
+                "VERSION_INVALID",
+                `version '${versionId}' is invalid: it is of another object`,
+            );
+        }
+
+        // run in the caller's transaction
         const execution: Execution = {
             kind: "store",
             store: this,
@@ -5859,7 +5888,7 @@ export class ObjectStore {
                 id = value;
             } else if (property === "revision") {
                 revision = value;
-            } else if (isViewed && property === "at") {
+            } else if ((isViewed || method.kind === "revert") && property === "at") {
                 at = value;
             } else if (isViewed && property === "branch") {
                 branch = value;
@@ -5876,7 +5905,7 @@ export class ObjectStore {
 
         return isViewed
             ? { fields, id, keyed, revision, at, branch }
-            : { fields, id, keyed, revision };
+            : { fields, id, keyed, revision, at };
     }
 
     /** Name a hidden or missing target as the caller addressed it. */

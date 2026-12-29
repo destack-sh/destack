@@ -249,10 +249,11 @@ test("describe callable methods", () => {
         },
         // share the row get and list answer, and keep the list filter's own parts by name
         shared: {
-            get: { $ref: "#/$defs/0" },
+            get: { $ref: "#/$defs/1" },
             parts: [
                 "0",
                 "1",
+                "2",
                 "list.input.__schema0",
                 "list.input.__schema1",
                 "list.input.__schema2",

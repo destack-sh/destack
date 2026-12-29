@@ -14,6 +14,8 @@ export {
     type ObjectTypeRequest,
     ObjectTypeEntry,
     PermissionCheck,
+    ReadMoment,
+    VersionId,
     type ObjectStoreProcedures,
     type ObjectPublication,
 } from "./replica.ts";

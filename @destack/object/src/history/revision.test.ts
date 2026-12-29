@@ -19,6 +19,7 @@ import { asc, defineDatabase, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
 import {
+    Revision,
     revision,
     type CallableName,
     checkpoint,
@@ -46,6 +47,7 @@ import { argument, Localization, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { REVISION_MESSAGES } from "./line.ts";
 import { RelationGraph } from "../query/query.ts";
+import type { ReadMoment } from "../replica/replica.ts";
 import * as audit from "../audit/index.ts";
 
 /** The space containing the pages. */
@@ -366,6 +368,98 @@ test("group and revert revisions", async () => {
             },
         },
     ]);
+});
+
+test("read a page at a version", async () => {
+    // edit a page, name the result, then edit it and another page
+    const { storage, call, as, at } = await servePages();
+    const plan = await call(page, "create", { title: "Plan", body: "draft" });
+    await at(30 * MINUTE);
+    await call(page, "update", { id: plan.id, body: "notes" });
+    const unmarked = await storage.database.log.position();
+    await call(page, "update", { id: plan.id, body: "outline" });
+    const parent = { packageId: page.policy.definition.packageId, type: "page", id: plan.id };
+    const named = await call(checkpoint, "create", { parent, title: "Outline" });
+    await at(60 * MINUTE);
+    await call(page, "update", { id: plan.id, title: "Roadmap" });
+    const other = await call(page, "create", { title: "Budget", body: "" });
+
+    // read the page as each of its revisions left it, and at the checkpoint
+    const revisionsOf = async (id: string) =>
+        (await call(revision, "list", { where: { parent: { id } } })).items.toSorted(
+            (one, next) => one.startedAt - next.startedAt,
+        );
+    const sessions = await revisionsOf(plan.id);
+    const read = async (moment: ReadMoment) => {
+        const row = await call(page, "get", { id: plan.id, at: moment });
+
+        return [row.title, row.body];
+    };
+    const versions = async () =>
+        await Promise.all([...sessions.map(({ id }) => id), named.id].map((id) => read(id)));
+    const expected = [
+        ["Plan", "draft"],
+        ["Plan", "outline"],
+        ["Roadmap", "outline"],
+        ["Plan", "outline"],
+    ];
+    expect(await versions()).toEqual(expected);
+
+    // list the pages at the checkpoint and at a revision
+    const list = async (moment: ReadMoment) =>
+        (await call(page, "list", { at: moment })).items.map(({ title }) => title);
+    const first = present(sessions[0], "the creation").id;
+    expect([await list(named.id), await list(first)]).toEqual([["Plan"], ["Plan"]]);
+
+    // refuse a revision of another page, and an unknown one
+    const foreign = present((await revisionsOf(other.id))[0], "the other creation").id;
+    const unknown = revision.identifier("revision-01996ab0-0000-7000-8000-00000000dead");
+    expect([await refusal(read(foreign)), await refusal(read(unknown))]).toEqual([
+        [
+            "BAD_REQUEST",
+            "VERSION_INVALID",
+            `version '${foreign}' is invalid: it is of another object`,
+        ],
+        ["NOT_FOUND", "VERSION_NOT_FOUND", `revision '${unknown}' not found`],
+    ]);
+
+    // refuse a reader without access to the page in the same words
+    as(users.carol);
+    expect([await refusal(read(first)), await refusal(read(named.id))]).toEqual([
+        ["NOT_FOUND", "VERSION_NOT_FOUND", `revision '${first}' not found`],
+        ["NOT_FOUND", "VERSION_NOT_FOUND", `checkpoint '${named.id}' not found`],
+    ]);
+
+    // compact the log, which keeps the versions but no other position
+    as(users.alice);
+    const now = 60 * MINUTE;
+    await storage.database.log.compact(now + 1, now);
+    expect(await versions()).toEqual(expected);
+    expect(await refusal(read(unmarked))).toEqual([
+        "NOT_FOUND",
+        "CHANGES_NOT_FOUND",
+        `changes after '${unmarked.sequence}' not found: they were compacted, so list the tables again`,
+    ]);
+});
+
+test("end the revisions of one transaction together", () => {
+    // start two at once, then a later one
+    const ids = ["a", "b", "c"].map((digit) =>
+        revision.identifier(`revision-01996ab0-0000-7000-8000-00000000000${digit}`),
+    );
+    const [one, two, last] = ids.map((id) => present(id, "a revision"));
+    const revisions = [
+        { id: present(one, "the first"), from: positionAt(1) },
+        { id: present(two, "the second"), from: positionAt(1) },
+        { id: present(last, "the last"), from: positionAt(4) },
+    ];
+
+    expect(Revision.ends(revisions)).toEqual(
+        new Map([
+            [present(two, "the second"), positionAt(4)],
+            [present(one, "the first"), positionAt(4)],
+        ]),
+    );
 });
 
 /** Isolate a value from the words around it, as a rendered message does. */
@@ -1741,3 +1835,8 @@ test("undo a revert", () => {
         },
     ]);
 });
+
+/** Write a position of one log. */
+function positionAt(sequence: number) {
+    return { log: "log", epoch: "epoch", sequence };
+}

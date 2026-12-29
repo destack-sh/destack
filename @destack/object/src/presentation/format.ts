@@ -6,6 +6,7 @@ import { Flag } from "../flag/flag.ts";
 import type { ObjectType } from "../object/object.ts";
 import { Property, property } from "../property/property.ts";
 import type { RelationGraph } from "../query/query.ts";
+import type { ReadMoment } from "../replica/replica.ts";
 import { customizable } from "../trait/customizable.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import { ValueType } from "./value.ts";
@@ -61,15 +62,16 @@ export class ObjectFormat {
         };
     }
 
-    /** Write rows with their identifiers, titles and the named fields given a value. */
+    /** Write rows with their titles and the named fields given a value, now or at a moment. */
     async format(
         type: ObjectType,
         rows: readonly JsonObject[],
         names: readonly string[] = type.properties,
+        at?: ReadMoment,
     ): Promise<JsonObject[]> {
         // read what people attached and added to the rows
         const [attached, added] = await Promise.all([
-            this.attached(type, rows),
+            this.attached(type, rows, at),
             this.#added(type, rows),
         ]);
         const written = (word: WordOf) =>
@@ -250,7 +252,17 @@ export class ObjectFormat {
     }
 
     /** Read what the labeled attachments of rows point to, such as tasks' tags. */
-    async attached(type: ObjectType, rows: readonly JsonObject[]): Promise<Attached[]> {
+    async attached(
+        type: ObjectType,
+        rows: readonly JsonObject[],
+        at?: ReadMoment,
+    ): Promise<Attached[]> {
+        // leave them out of a past moment, which a revert does not bring back
+        if (at !== undefined) {
+            return [];
+        }
+
+        // read the attachments of the listed types
         const ids = rows.map((row) => schema.string().parse(row["id"]));
         const read = type.attachedReferences.filter(({ attachment }) =>
             this.#listed.some((each) => each.same(attachment.object)),

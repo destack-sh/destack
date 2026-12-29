@@ -20,6 +20,7 @@ import { type TraitPermission, type TraitBehavior, callableTrait } from "./trait
 import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { FieldRevision, REVISION_KINDS } from "../history/line.ts";
+import { ReadMoment } from "../replica/replica.ts";
 import { Transitions } from "./transition.ts";
 import { Chunk } from "../text/chunk.ts";
 import { TextEdit } from "../sequence/index.ts";
@@ -75,7 +76,7 @@ export type TrackedProcedures<Object extends ObjectType> = {
     revert: Procedure<
         schema.Union<
             [
-                schema.Object<TargetFields<Object> & ReplayFields<Object> & PositionField>,
+                schema.Object<TargetFields<Object> & ReplayFields<Object> & MomentField>,
                 schema.Object<TargetFields<Object> & ReplayFields<Object> & RevisionField>,
             ]
         >,
@@ -102,8 +103,8 @@ export type Reversion = schema.Infer<typeof Reversion>;
 /** The schema of a revision's identifier. */
 const REVISION_ID = schema.identifier("revision");
 
-/** The input field with the log position an object is read or reverted at. */
-type PositionField = { readonly at: typeof LogPosition };
+/** The input field with the moment an object is reverted to. */
+type MomentField = { readonly at: typeof ReadMoment };
 
 /** The input field with the revision to take back. */
 type RevisionField = { readonly of: typeof REVISION_ID };
@@ -181,17 +182,22 @@ export const Tracked = {
             procedure: (_name, schemas) => ({
                 route: { method: "POST", path: "/{id}/revert" },
                 input: schema.union([
-                    schemas.target.extend({ ...schemas.replay, at: LogPosition }),
+                    schemas.target.extend({ ...schemas.replay, at: ReadMoment }),
                     schemas.target.extend({ ...schemas.replay, of: REVISION_ID }),
                 ]),
                 output: Reversion,
             }),
             handler: async (context) => {
+                // revert one revision
                 const { at, of } = context.input;
+                if (of !== undefined) {
+                    return await Tracked.revertRevision(context, REVISION_ID.parse(of));
+                }
 
-                return of === undefined
-                    ? await Tracked.revertTo(context, LogPosition.parse(at))
-                    : await Tracked.revertRevision(context, REVISION_ID.parse(of));
+                // revert to the position the store read, none for the latest version
+                return at === undefined
+                    ? { inverse: {}, contents: [], left: [] }
+                    : await Tracked.revertTo(context, LogPosition.parse(at));
             },
             inverse: (step) => Tracked.inverse(step),
         });
