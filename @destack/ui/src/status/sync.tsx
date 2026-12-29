@@ -197,7 +197,6 @@ export function SyncStatus(): JSX.Element {
                     {
                         text,
                         ...(description === null ? {} : { detail: locale().render(description) }),
-                        actions: [],
                     },
                 ],
             };
@@ -233,7 +232,6 @@ export function SyncStatus(): JSX.Element {
                     {
                         text: locale().render(t`Could not load new changes`),
                         ...(cause === "failed" ? {} : { detail: locale().render(title) }),
-                        actions: [],
                     },
                 ],
             };
