@@ -36,11 +36,12 @@ export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element 
     );
 
     return (
-        <Boundary ungranted={shown.ungranted} fallback={shown.failure}>
-            <Loading on={properties.on} delay={properties.delay} fallback={shown.fallback}>
+        <Loading on={properties.on} delay={properties.delay} fallback={shown.fallback}>
+            {/* A failure ends the loading */}
+            <Boundary ungranted={shown.ungranted} fallback={shown.failure}>
                 {properties.children}
-            </Loading>
-        </Boundary>
+            </Boundary>
+        </Loading>
     );
 }
 
