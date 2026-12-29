@@ -121,17 +121,15 @@ const STATE_DIRECTORIES = [...SNAPSHOT_DIRECTORIES, RELEASES_DIRECTORY] as const
 /** The directory holding a quiescent seeded snapshot for fast local resets. */
 const SNAPSHOT_DIRECTORY = "snapshot";
 
-/** The file naming the distribution and app commits a snapshot was captured from. */
+/** The file naming the distribution and checkout commits a snapshot was captured from. */
 const SNAPSHOT_KEY_FILE = "key.json";
 
-/** The key identifying whether a seeded snapshot matches the current distribution and apps. */
+/** The key identifying whether a seeded snapshot matches the current distribution and checkouts. */
 const SnapshotKey = schema.object({
     /** The SHA-256 digest of the distribution manifest. */
     distribution: schema.string(),
-    /** The git HEAD commit of each seeded app package, by package name. */
-    apps: schema.record(schema.string(), schema.string()),
-    /** Whether the snapshot includes the published apps. */
-    hasApps: schema.literal(true),
+    /** The git HEAD commit of each published checkout, by package name. */
+    checkouts: schema.record(schema.string(), schema.string()),
     /** The clean checkout HEAD commit when the snapshot was captured, absent when dirty. */
     checkout: schema.string().exactOptional(),
 });
@@ -468,11 +466,11 @@ export class LocalUniverse {
                     );
                 }
 
-                // release the build before publishing apps and serving
+                // release the build before publishing checkouts and serving
                 await building.disposeAsync();
 
-                // publish the apps against the serving platform
-                await this.#phase("apps publish", () => this.#publishApps());
+                // publish the checkouts against the serving platform
+                await this.#phase("checkout publish", () => this.#publishCheckouts());
                 shipped = await this.manifest();
             }
 
@@ -546,11 +544,11 @@ export class LocalUniverse {
         return true;
     }
 
-    /** Publish the apps from their checkouts' HEADs against the serving platform. */
-    async #publishApps(): Promise<void> {
-        // read the main universe's app checkouts
+    /** Publish each checkout's HEAD against the serving platform. */
+    async #publishCheckouts(): Promise<void> {
+        // read the main universe's checkouts
         const main = LocalUniverse.#main(this.environment);
-        const apps = await LocalUniverse.apps(this.environment);
+        const checkouts = await LocalUniverse.checkouts(this.environment);
 
         // open the signed-in operator's device
         await using device = await ComputerDevice.open({
@@ -559,12 +557,12 @@ export class LocalUniverse {
             universe: this.home.universe,
         });
 
-        // publish each app's HEAD against the serving platform
+        // publish each checkout's HEAD against the serving platform
         await Promise.all(
-            apps.map(async ({ name, commit }) => {
-                // skip a new app before its first commit
+            checkouts.map(async ({ name, commit }) => {
+                // skip a checkout before its first commit
                 if (commit === undefined) {
-                    this.print("apps", `skipped ${name}: has no commit`);
+                    this.print("checkouts", `skipped ${name}: has no commit`);
 
                     return;
                 }
@@ -572,20 +570,20 @@ export class LocalUniverse {
                 // publish the commit from a clone
                 const head = await this.#clone(name, main.checkout(`/${name}.git`));
                 await this.cli(["publish", head, "--yes"], device);
-                this.print("apps", `published ${name}`);
+                this.print("checkouts", `published ${name}`);
             }),
         );
     }
 
-    /** Read the main universe's home, which holds the app checkouts. */
+    /** Read the main universe's home, which holds the checkouts. */
     static #main(environment: Environment<HostCapability>): MachineHome {
         const release = new Profile("release");
 
         return new MachineHome(release, release.universe, environment.host.home);
     }
 
-    /** Read the main universe's app checkouts, each with its HEAD commit if any. */
-    static async apps(
+    /** Read the main universe's checkouts, each with its HEAD commit if any. */
+    static async checkouts(
         environment: Environment<HostCapability>,
     ): Promise<readonly { readonly name: string; readonly commit: string | undefined }[]> {
         // list the checkouts of each platform handle
@@ -619,7 +617,7 @@ export class LocalUniverse {
         );
     }
 
-    /** Clone an app's committed HEAD into the universe's releases, or update its clone. */
+    /** Clone a checkout's committed HEAD into the universe's releases, or update its clone. */
     async #clone(name: string, checkout: string): Promise<string> {
         // update an earlier clone in place, as the machine's warm compilers run in it
         const path = join(this.directory, RELEASES_DIRECTORY, name);
@@ -1183,9 +1181,9 @@ export class LocalUniverse {
             environment.crypto,
         );
 
-        // read each seeded app's HEAD commit
-        const apps = await LocalUniverse.apps(environment);
-        const commits = apps.flatMap(({ name, commit }) =>
+        // read each checkout's HEAD commit
+        const checkouts = await LocalUniverse.checkouts(environment);
+        const commits = checkouts.flatMap(({ name, commit }) =>
             commit === undefined ? [] : [[name, commit] as const],
         );
 
@@ -1194,8 +1192,7 @@ export class LocalUniverse {
 
         return {
             distribution,
-            apps: Object.fromEntries(commits),
-            hasApps: true,
+            checkouts: Object.fromEntries(commits),
             ...(checkout === undefined ? {} : { checkout }),
         };
     }
@@ -1265,7 +1262,7 @@ export class LocalUniverse {
         const isMatching =
             stored.success &&
             stored.data.distribution === current.distribution &&
-            JSON.stringify(stored.data.apps) === JSON.stringify(current.apps);
+            JSON.stringify(stored.data.checkouts) === JSON.stringify(current.checkouts);
         if (!isMatching) {
             return "none";
         }

@@ -29,18 +29,18 @@ test("take one port block per local universe on this computer", async () => {
     expect(opened).toEqual([4110, 4100, 4120, 4110]);
 });
 
-test("read the commit of each app checkout", async () => {
+test("read the commit of each checkout", async () => {
     // create four checkouts, one with a commit
     const host = testHost();
     const { files } = host;
-    const home = await files.makeTemporaryDirectory("destack-apps-");
+    const home = await files.makeTemporaryDirectory("destack-checkouts-");
     onTestFinished(() => files.remove(home, { recursive: true }));
     const environment = { ...host, host: { ...host.host, home } };
     const root = join(home, "Destack", "destack.app");
-    const git = async (app: string, ...words: string[]) =>
-        await Command.run(environment, ["git", "-C", join(root, app), ...words], {});
-    for (const app of ["@bridge/ics", "@destack/contacts", "@destack/tasks", "@other/notes"]) {
-        await files.mkdir(join(root, app), { recursive: true });
+    const git = async (name: string, ...words: string[]) =>
+        await Command.run(environment, ["git", "-C", join(root, name), ...words], {});
+    for (const name of ["@bridge/ics", "@destack/contacts", "@destack/tasks", "@other/notes"]) {
+        await files.mkdir(join(root, name), { recursive: true });
     }
     await git("@destack/contacts", "init", "--quiet");
     await git("@destack/tasks", "init", "--quiet");
@@ -56,8 +56,8 @@ test("read the commit of each app checkout", async () => {
     );
     const { output } = await git("@destack/tasks", "rev-parse", "HEAD");
 
-    // expect a commit for the committed app alone
-    expect(await LocalUniverse.apps(environment)).toEqual([
+    // expect a commit for the committed checkout alone
+    expect(await LocalUniverse.checkouts(environment)).toEqual([
         { name: "@bridge/ics", commit: undefined },
         { name: "@destack/contacts", commit: undefined },
         { name: "@destack/tasks", commit: output.trim() },
