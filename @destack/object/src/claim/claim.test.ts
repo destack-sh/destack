@@ -322,7 +322,7 @@ test("claim external writes", async () => {
     const replace = async (position: number) => {
         const change = nth(changes, position);
         const image = Change.image(change);
-        const object = { objectId: schema.string().parse(change.key.id), owner: east.spaceId };
+        const object = Claimant.object(profile, image);
         const claimant = await Claimant.of(profile, object, image, east.database.snapshot());
         const { results } = await present(claims.home, "the universe's claims").mutate({
             id: RequestId.create(world),
@@ -340,6 +340,7 @@ test("claim external writes", async () => {
             key: '["universe","carol"]',
             packageId: profile.policy.definition.packageId,
             objectId: nth(changes, 1).key.id,
+            objectScope: east.spaceId,
             owner: east.spaceId,
         },
     ]);
@@ -362,10 +363,11 @@ test("claim external writes", async () => {
         const owner = east.spaceId;
         const index = Claim.index(profile, "handle");
         const { packageId } = profile.policy.definition;
-        const claimed = { index, key, packageId, objectId, owner };
+        const claimed = { index, key, packageId, objectId, objectScope: owner, owner };
         const claimant = {
             indexes: [index],
             objectId,
+            objectScope: owner,
             owner,
             claims: [claimed],
             formerIndexes: [],
@@ -385,6 +387,7 @@ test("claim external writes", async () => {
                 await transaction.insert(claimReservation).values({
                     requestId: "request",
                     objectId,
+                    objectScope: owner,
                     owner,
                     index,
                     expiresAt: at,
@@ -424,11 +427,13 @@ test("resolve a confirmed name", async () => {
         key,
         packageId: "package-1",
         objectId,
+        objectScope: "space-1",
         owner,
     });
     const claimant = (key: string, state: "active" | "trashed", objectId = first) => ({
         indexes: [index],
         objectId,
+        objectScope: "space-1",
         owner,
         claims: [entry(key, objectId)],
         state,
@@ -485,12 +490,12 @@ test("resolve a confirmed name", async () => {
         await Claim.owner(readClaims(database), { index, key: "archive" }),
     ]).toEqual([
         undefined,
-        { objectId: first, owner, state: "active" },
+        { objectId: first, objectScope: "space-1", owner, state: "active" },
         undefined,
         [entry("notes", second)],
-        { objectId: first, owner, state: "active" },
+        { objectId: first, objectScope: "space-1", owner, state: "active" },
         undefined,
-        { objectId: first, owner, state: "active" },
+        { objectId: first, objectScope: "space-1", owner, state: "active" },
     ]);
 });
 
@@ -505,11 +510,12 @@ test("refuse names lost in races", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     const index = "package-1/place/name";
+    const object = { objectScope: "space-1", owner: "account-1" };
     const claimant = (objectId: string) => ({
+        ...object,
         indexes: [index],
         objectId,
-        owner: "account-1",
-        claims: [{ index, key: "notes", packageId: "package-1", objectId, owner: "account-1" }],
+        claims: [{ ...object, index, key: "notes", packageId: "package-1", objectId }],
         state: "active" as const,
         formerIndexes: [],
         isRemoved: false,
@@ -547,7 +553,7 @@ test("refuse names lost in races", async () => {
             "UPDATE_CONFLICT",
             "cannot claim the name: another write claimed it meanwhile",
         ],
-        [{ index, key: "notes", packageId: "package-1", objectId: "place-2", owner: "account-1" }],
+        [{ index, key: "notes", packageId: "package-1", objectId: "place-2", ...object }],
     ]);
 });
 
@@ -754,6 +760,7 @@ test("key indexes by enclosing scope", async () => {
                 packageId,
                 key: '["account-1","/home"]',
                 objectId: "route-0",
+                objectScope: "folder-1",
                 owner: "folder-1",
             },
         ],
@@ -763,6 +770,7 @@ test("key indexes by enclosing scope", async () => {
                 packageId,
                 key: '["account-1","/home"]',
                 objectId: "route-1",
+                objectScope: "folder-2",
                 owner: "folder-2",
             },
         ],
@@ -772,6 +780,7 @@ test("key indexes by enclosing scope", async () => {
                 packageId,
                 key: '["account-2","/home"]',
                 objectId: "route-2",
+                objectScope: "folder-3",
                 owner: "folder-3",
             },
         ],
@@ -810,7 +819,7 @@ test("keep trashed names until purge", async () => {
     const purged = { ...trashed, purgedAt: 2 };
     const other = { ...standing, id: second };
     const write = async (row: Row & { readonly id: string }) => {
-        const object = { objectId: row.id, owner: "space-1" };
+        const object = Claimant.object(tag, row);
 
         const claimant = await Claimant.of(tag, object, row, snapshot);
 
@@ -831,6 +840,75 @@ test("keep trashed names until purge", async () => {
         [[], first],
         [[], undefined],
         [[], second],
+    ]);
+});
+
+test("skip names of the object in another scope", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        tablesOf({ packages: [], follows: [], tables: [claimTable] }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+
+    // write one object in two spaces of an account
+    const index = "package-1/repository/name";
+    const write = async (
+        objectScope: string,
+        key: string | undefined,
+        state: "active" | "trashed" = "active",
+    ) => {
+        const object = { objectId: "repository-1", objectScope, owner: "account-1" };
+        const claimant = {
+            ...object,
+            indexes: [index],
+            formerIndexes: [index],
+            claims: key === undefined ? [] : [{ ...object, index, key, packageId: "package-1" }],
+            state,
+            isRemoved: key === undefined,
+        };
+        const refused = await database.transaction((transaction) =>
+            Claim.replace(transaction, claimant, world),
+        );
+        const rows = await readClaims(database).findMany({ orderBy: { key: "asc" } });
+
+        return [...refused, ...rows.map((row) => `${row.key} ${row.objectScope} ${row.state}`)];
+    };
+
+    // write the copy in each state
+    const notes = "notes space-1 active";
+    expect([
+        await write("space-1", "notes"),
+        await write("space-2", "notes"),
+        await write("space-2", "notes", "trashed"),
+        await write("space-2", "notes"),
+        await write("space-2", "other"),
+        await write("space-2", "notes"),
+        await write("space-2", undefined),
+    ]).toEqual([
+        [notes],
+        [notes],
+        [notes],
+        [notes],
+        [notes, "other space-2 active"],
+        [notes, "other space-2 former"],
+        [notes],
+    ]);
+
+    // rename the original, then purge it
+    await write("space-2", "notes");
+    expect([
+        await write("space-1", "plans"),
+        await write("space-2", "notes"),
+        await write("space-1", "plans", "trashed"),
+        await write("space-1", undefined),
+    ]).toEqual([
+        ["notes space-1 former", "plans space-1 active"],
+        ["notes space-1 former", "plans space-1 active"],
+        ["notes space-1 former", "plans space-1 trashed"],
+        [],
     ]);
 });
 
@@ -859,7 +937,7 @@ test("redirect renamed names", async () => {
     const { database } = storage;
     const snapshot = database.snapshot();
     const write = async (row: Row & { readonly id: string }) => {
-        const object = { objectId: row.id, owner: "space-1" };
+        const object = Claimant.object(tag, row);
         const claimant = await Claimant.of(tag, object, row, snapshot);
 
         return database.transaction((transaction) => Claim.replace(transaction, claimant, world));

@@ -5,6 +5,7 @@ import {
     DatabaseError,
     defineTable,
     eq,
+    Expression,
     index,
     inArray,
     integer,
@@ -56,12 +57,14 @@ const claim = schema.object({
     packageId: schema.string().min(1),
     /** The object claiming the name. */
     objectId: schema.string().min(1),
+    /** The scope of the object, whose copies in other scopes claim names of their own. */
+    objectScope: schema.string().min(1),
     /** The owner scope of the name: the object's scope, or its owner's for an object with one. */
     owner: schema.string().min(1),
 });
 
 /** The object a name resolves to, the name's owner scope, and whether the name is former. */
-export const ClaimOwner = claim.pick({ objectId: true, owner: true }).extend({
+export const ClaimOwner = claim.pick({ objectId: true, objectScope: true, owner: true }).extend({
     /** Whether the object holds the name now, or held it before a rename. */
     state: schema.enum(["active", "former"]),
 });
@@ -212,6 +215,7 @@ export const Claim = Object.assign(claim, {
                 key: keyOf(declared, within, values),
                 packageId: type.policy.definition.packageId,
                 objectId: id,
+                objectScope: scope,
                 owner,
             });
         }
@@ -265,24 +269,25 @@ export const Claim = Object.assign(claim, {
     ): Promise<Claim[]> {
         // refuse the names other objects claim before writing any
         Claimant.require(claimant);
-        const claimed = ClaimKey.refused(
-            claimant.claims,
-            await Claim.owners(database, claimant.claims),
-        );
+        const found = await Claim.owners(database, claimant.claims);
+        const claimed = ClaimKey.refused(claimant.claims, found);
         if (claimed.length > 0) {
             return claimed;
         }
+
+        // skip the names the same object claims in another scope
+        const own = claimant.claims.filter((entry) => !ClaimKey.isCopied(entry, found));
 
         // free the names other objects held before a rename, then insert the names pending for a minute
         await Claim.free(database, claimant);
         const expiresAt = now + RESERVATION_MILLISECONDS;
         const inserted =
-            claimant.claims.length === 0
+            own.length === 0
                 ? []
                 : await database
                       .insert(claimTable)
                       .values(
-                          claimant.claims.map((entry) => ({
+                          own.map((entry) => ({
                               ...entry,
                               id: Identifier.create("claim", environment),
                               scope: Scope.universe.id,
@@ -293,7 +298,7 @@ export const Claim = Object.assign(claim, {
                       )
                       .onConflictDoNothing()
                       .returning({ index: claimTable.index, key: claimTable.key });
-        const existing = ClaimKey.missing(claimant.claims, inserted);
+        const existing = ClaimKey.missing(own, inserted);
 
         // refuse the names a concurrent write took meanwhile
         return existing.length === 0
@@ -319,7 +324,7 @@ export const Claim = Object.assign(claim, {
     /** Release an object's names a request with a failed write reserved. */
     async release(
         database: DatabaseConnection,
-        object: Pick<Claimant, "objectId" | "owner">,
+        object: ClaimantObject,
         requestId: string,
     ): Promise<void> {
         await database
@@ -327,8 +332,7 @@ export const Claim = Object.assign(claim, {
             .where(
                 and(
                     eq(claimTable.requestId, requestId),
-                    eq(claimTable.objectId, object.objectId),
-                    eq(claimTable.owner, object.owner),
+                    Claim.condition(object),
                     eq(claimTable.state, "pending"),
                 ),
             );
@@ -416,8 +420,27 @@ export const Claim = Object.assign(claim, {
     },
 
     /** Read the object a resolved claim row names, and whether the name is former. */
-    holder(row: Pick<RowImage<typeof claimTable>, "objectId" | "owner" | "state">): ClaimOwner {
-        return { objectId: row.objectId, owner: row.owner, state: RESOLVED_STATE.parse(row.state) };
+    holder({
+        objectId,
+        objectScope,
+        owner,
+        state,
+    }: Pick<
+        RowImage<typeof claimTable>,
+        "objectId" | "objectScope" | "owner" | "state"
+    >): ClaimOwner {
+        return { objectId, objectScope, owner, state: RESOLVED_STATE.parse(state) };
+    },
+
+    /** Match the claims of one object. */
+    condition({ objectId, objectScope, owner }: ClaimantObject): SQL {
+        const conditions = [
+            eq(claimTable.objectId, objectId),
+            eq(claimTable.objectScope, objectScope),
+            eq(claimTable.owner, owner),
+        ];
+
+        return combine(conditions, "AND");
     },
 
     /** List the keys of one index some object claims, active, trashed or reserved, in one read. */
@@ -436,7 +459,7 @@ export const Claim = Object.assign(claim, {
     async owners(
         database: DatabaseConnection,
         claims: readonly Claim[],
-    ): Promise<Map<string, Pick<Claim, "index" | "key" | "objectId" | "owner">>> {
+    ): Promise<Map<string, Omit<Claim, "packageId">>> {
         // read nothing for no names
         if (claims.length === 0) {
             return new Map();
@@ -448,6 +471,7 @@ export const Claim = Object.assign(claim, {
                 index: claimTable.index,
                 key: claimTable.key,
                 objectId: claimTable.objectId,
+                objectScope: claimTable.objectScope,
                 owner: claimTable.owner,
             })
             .from(claimTable)
@@ -479,7 +503,9 @@ export const Claim = Object.assign(claim, {
 
             return (
                 owner !== undefined &&
-                (owner.objectId !== entry.objectId || owner.owner !== entry.owner)
+                (owner.objectId !== entry.objectId ||
+                    owner.objectScope !== entry.objectScope ||
+                    owner.owner !== entry.owner)
             );
         });
         if (other !== undefined) {
@@ -515,9 +541,8 @@ export const Claim = Object.assign(claim, {
             .set({ state: object.state, requestId: null, expiresAt: null })
             .where(
                 and(
-                    eq(claimTable.objectId, object.objectId),
+                    Claim.condition(object),
                     settling,
-                    eq(claimTable.owner, object.owner),
                     combine(
                         object.claims.map((entry) =>
                             and(eq(claimTable.index, entry.index), eq(claimTable.key, entry.key)),
@@ -538,8 +563,7 @@ export const Claim = Object.assign(claim, {
         // select the object's names other than those it claims
         const dropped = and(
             inArray(claimTable.index, [...object.indexes]),
-            eq(claimTable.objectId, object.objectId),
-            eq(claimTable.owner, object.owner),
+            Claim.condition(object),
             ...object.claims.map((entry) =>
                 or(ne(claimTable.index, entry.index), ne(claimTable.key, entry.key)),
             ),
@@ -668,6 +692,8 @@ const claimant = schema.object({
     indexes: schema.array(schema.string().min(1)),
     /** The object. */
     objectId: schema.string().min(1),
+    /** The scope of the object. */
+    objectScope: schema.string().min(1),
     /** The owner scope of the object's names. */
     owner: schema.string().min(1),
     /** The names it claims. */
@@ -684,7 +710,7 @@ export const Claimant = Object.assign(claimant, {
     /** Read an object's claimed names after a write: active, trashed, or none once purged. */
     async of(
         type: ObjectType,
-        object: Pick<Claimant, "objectId" | "owner">,
+        object: ClaimantObject,
         row: Row | undefined,
         snapshot: Snapshot,
     ): Promise<Claimant> {
@@ -700,6 +726,13 @@ export const Claimant = Object.assign(claimant, {
             state: row !== undefined && Claim.isSet(row, "deletedAt") ? "trashed" : "active",
             isRemoved: isGone,
         };
+    },
+
+    /** Read the claiming object of a row. */
+    object(type: ObjectType, row: Row): ClaimantObject {
+        const { scope, id } = ObjectKey.parse(row);
+
+        return { objectId: id, objectScope: scope, owner: Claim.owning(type, row) };
     },
 
     /** Read the names of each object whose names a transaction changed, by its last image. */
@@ -720,11 +753,7 @@ export const Claimant = Object.assign(claimant, {
         const snapshot = transaction.view();
         const claimants: Claimant[] = [];
         for (const { type, image, row } of written) {
-            const object = {
-                objectId: ObjectKey.parse(image).id,
-                owner: Claim.owning(type, image),
-            };
-            claimants.push(await Claimant.of(type, object, row, snapshot));
+            claimants.push(await Claimant.of(type, Claimant.object(type, image), row, snapshot));
         }
 
         return claimants;
@@ -753,10 +782,13 @@ export const Claimant = Object.assign(claimant, {
         return claimed(before) !== claimed(after);
     },
 
-    /** Refuse a claimant with a name of another object or owner. */
+    /** Refuse a claimant with a name of another object, scope or owner. */
     require(claimed: Claimant): void {
         const stranger = claimed.claims.find(
-            (entry) => entry.objectId !== claimed.objectId || entry.owner !== claimed.owner,
+            (entry) =>
+                entry.objectId !== claimed.objectId ||
+                entry.objectScope !== claimed.objectScope ||
+                entry.owner !== claimed.owner,
         );
         if (stranger !== undefined) {
             throw ObjectError.of(
@@ -768,6 +800,9 @@ export const Claimant = Object.assign(claimant, {
 });
 /** An object and the names it claims in its type's indexes after a write. */
 export type Claimant = schema.Infer<typeof claimant>;
+
+/** An object that claims names, and the owner scope of its names. */
+export type ClaimantObject = Pick<Claimant, "objectId" | "objectScope" | "owner">;
 
 /** Every claimed name: pending during its write, trashed with its object, else active. */
 export const claimTable = defineTable(
@@ -785,6 +820,8 @@ export const claimTable = defineTable(
         packageId: text("package_id").notNull(),
         /** The object claiming the name. */
         objectId: text("object_id").notNull(),
+        /** The scope of the object. */
+        objectScope: text("object_scope").notNull(),
         /** The owner scope of the name. */
         owner: text("owner").notNull(),
         /** Whether the claim is pending, active or trashed. */
@@ -819,6 +856,7 @@ export const claimTable = defineTable(
                 ],
             }),
         ],
+        convert: { 2: { objectScope: Expression.column("owner") } },
         log: {},
     },
 );
@@ -850,6 +888,17 @@ const ClaimKey = {
 
             return objectId !== undefined && objectId !== entry.objectId;
         });
+    },
+
+    /** Report whether the same object claims a name in another scope. */
+    isCopied(entry: Claim, found: ReadonlyMap<string, Omit<Claim, "packageId">>): boolean {
+        const claimed = found.get(ClaimKey.of(entry));
+
+        return (
+            claimed !== undefined &&
+            claimed.objectId === entry.objectId &&
+            claimed.objectScope !== entry.objectScope
+        );
     },
 };
 

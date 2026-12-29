@@ -18,7 +18,7 @@ test("claim a home name", async () => {
         name: "notes",
     };
     const snapshot = fixture.database.snapshot();
-    const object = { objectId: row.id, owner: home.accountId };
+    const object = Claimant.object(place, row);
     const claimant = await Claimant.of(place, object, row, snapshot);
     await claimNames(fixture.as(home.spaceId), fixture.database, claimant, fixture.environment);
 
@@ -28,6 +28,7 @@ test("claim a home name", async () => {
     const { index, key } = nth(await Claim.list(place, row, snapshot), 0);
     expect(await machine.client(accountPackage).claim.owner({ index, key })).toEqual({
         objectId: row.id,
+        objectScope: home.accountId,
         owner: home.accountId,
         state: "active",
     });

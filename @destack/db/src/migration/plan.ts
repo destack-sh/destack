@@ -1391,10 +1391,12 @@ function globalIndexSteps(
     }
 
     // queue every row under each changed index, keyed by the index so the queues stay apart
-    const columns = ["request_id", "object_id", "owner", "index", "expires_at"].map(quote);
+    const columns = ["request_id", "object_id", "object_scope", "owner", "index", "expires_at"].map(
+        quote,
+    );
     const queues = changed.map(
         (index) =>
-            `INSERT INTO ${quote(relation(index.outbox, namespace))} (${columns.join(", ")}) SELECT ${literal(`index:${index.name}`)}, ${quote(index.id)}, ${quote(index.scope)}, ${literal(index.name)}, 0 FROM ${quote(name)} WHERE true ON CONFLICT DO NOTHING`,
+            `INSERT INTO ${quote(relation(index.outbox, namespace))} (${columns.join(", ")}) SELECT ${literal(`index:${index.name}`)}, ${quote(index.id)}, ${quote(index.scope)}, ${quote(index.scope)}, ${literal(index.name)}, 0 FROM ${quote(name)} WHERE true ON CONFLICT DO NOTHING`,
     );
 
     return [

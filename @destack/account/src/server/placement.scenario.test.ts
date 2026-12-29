@@ -352,7 +352,7 @@ test("reserve names as the space", async () => {
     await using fixture = opened.fixture;
     const { accountId, laptop, local, peer, outsider } = opened;
     const row = { id: laptop, scope: accountId, name: "notes" };
-    const object = { objectId: laptop, owner: accountId };
+    const object = Claimant.object(place, row);
     const claimant = await Claimant.of(place, object, row, fixture.database.snapshot());
     await fixture.startIdentity(laptop, local);
     const reserve = (caller: TestCaller) =>
@@ -668,7 +668,7 @@ test("publish a tunnel", async () => {
     await using fixture = opened.fixture;
     const { accountId, handle, laptop, local, peer, outsider } = opened;
     const row = { id: laptop, scope: accountId, name: "notes" };
-    const object = { objectId: laptop, owner: accountId };
+    const object = Claimant.object(place, row);
     const claimant = await Claimant.of(place, object, row, fixture.database.snapshot());
     await fixture.startIdentity(laptop, local);
     await claimNames(fixture.as(laptop), fixture.database, claimant, fixture.environment);

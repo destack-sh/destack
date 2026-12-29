@@ -554,6 +554,7 @@ const outbox = defineTable(
     {
         requestId: text("request_id").primaryKey(),
         objectId: text("object_id").primaryKey(),
+        objectScope: text("object_scope").notNull(),
         owner: text("owner").notNull(),
         index: text("index").notNull(),
         expiresAt: integer("expires_at").notNull(),
@@ -2082,6 +2083,7 @@ test("build global indexes", async () => {
         {
             requestId: "index:member/handle",
             objectId: "member-1",
+            objectScope: "team-1",
             owner: "team-1",
             index: "member/handle",
             expiresAt: 0,
@@ -2089,6 +2091,7 @@ test("build global indexes", async () => {
         {
             requestId: "index:member/handle",
             objectId: "member-2",
+            objectScope: "team-2",
             owner: "team-2",
             index: "member/handle",
             expiresAt: 0,

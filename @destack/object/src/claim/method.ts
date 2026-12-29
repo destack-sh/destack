@@ -64,7 +64,9 @@ export const claimMethods = {
         .mutation({
             permission: "claim",
             target: "scope",
-            input: Claimant.pick({ objectId: true, owner: true }).extend(ReservedBy.shape),
+            input: Claimant.pick({ objectId: true, objectScope: true, owner: true }).extend(
+                ReservedBy.shape,
+            ),
             output: schema.object({}),
         })
         .replace(async (call) => {

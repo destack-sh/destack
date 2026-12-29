@@ -1,6 +1,17 @@
 import { ObjectError } from "../error/error.ts";
 import { AccessContext, Caller } from "@destack/access";
-import { and, defineTable, eq, index, integer, now, type Row, TABLE, text } from "@destack/db";
+import {
+    and,
+    defineTable,
+    eq,
+    Expression,
+    index,
+    integer,
+    now,
+    type Row,
+    TABLE,
+    text,
+} from "@destack/db";
 import type { Controller, Participant, Transaction } from "@destack/db/database";
 import { type UuidEnvironment, present, schema, Uuid } from "@destack/schema";
 
@@ -75,6 +86,8 @@ export const claimReservation = defineTable(
         requestId: text("request_id").primaryKey(),
         /** The object whose names the write reserved. */
         objectId: text("object_id").primaryKey(),
+        /** The scope of the object. */
+        objectScope: text("object_scope").notNull(),
         /** The owner scope of the names. */
         owner: text("owner").notNull(),
         /** One of the object type's indexes, which finds the type. */
@@ -82,7 +95,10 @@ export const claimReservation = defineTable(
         /** When the home's reservation expires, in UTC epoch milliseconds. */
         expiresAt: integer("expires_at").notNull(),
     },
-    { constraints: (columns) => [index("claim_reservation_expiry").on(columns.expiresAt)] },
+    {
+        constraints: (columns) => [index("claim_reservation_expiry").on(columns.expiresAt)],
+        convert: { 2: { objectScope: Expression.column("owner") } },
+    },
 );
 
 /** A write's hold on the names its rows change: taken before its commit, settled after it. */
@@ -191,8 +207,13 @@ export class Reservation implements Participant {
         if (claiming.length > 0) {
             await directory.home.mutate({
                 id: RequestId.create(environment),
-                calls: claiming.map(({ objectId, owner }) =>
-                    directory.claim.call("release", { objectId, owner, request: this.#id }),
+                calls: claiming.map(({ objectId, objectScope, owner }) =>
+                    directory.claim.call("release", {
+                        objectId,
+                        objectScope,
+                        owner,
+                        request: this.#id,
+                    }),
                 ),
             });
         }
@@ -250,6 +271,7 @@ export class Reservation implements Participant {
                       {
                           requestId: this.#id,
                           objectId: claimant.objectId,
+                          objectScope: claimant.objectScope,
                           owner: claimant.owner,
                           index: first,
                           expiresAt,
@@ -382,6 +404,7 @@ export class Reservation implements Participant {
                             return {
                                 indexes: [reservation.index],
                                 objectId: reservation.objectId,
+                                objectScope: reservation.objectScope,
                                 owner: reservation.owner,
                                 claims: [],
                                 state: "active" as const,
@@ -395,15 +418,13 @@ export class Reservation implements Participant {
                             .select()
                             .from(object.table)
                             .where(eq(object.table[TABLE].column("id"), reservation.objectId));
-                        const owner =
-                            row === undefined ? reservation.owner : Claim.owning(object, row);
+                        const { objectId, objectScope, owner } = reservation;
+                        const claiming =
+                            row === undefined
+                                ? { objectId, objectScope, owner }
+                                : Claimant.object(object, row);
 
-                        return Claimant.of(
-                            object,
-                            { objectId: reservation.objectId, owner },
-                            row,
-                            snapshot,
-                        );
+                        return Claimant.of(object, claiming, row, snapshot);
                     }),
                 );
 

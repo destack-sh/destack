@@ -893,7 +893,7 @@ async function claimBrand(
         readonly title: string;
     },
 ): Promise<void> {
-    const object = { objectId: row.id, owner: row.publisherId };
+    const object = Claimant.object(brand, row);
     const claimant = await Claimant.of(brand, object, row, universe.database.snapshot());
     await universe.database.transaction((transaction) =>
         Claim.replace(transaction, claimant, world),

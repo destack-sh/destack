@@ -454,12 +454,14 @@ export class Platform {
                 ...Claim.key(account, index, [handle]),
                 packageId: account.typeReference.packageId,
                 objectId: organizationId,
+                objectScope: owner,
                 owner,
             })),
         );
         const claimant = {
             indexes: indexes.map((index) => Claim.index(account, index)),
             objectId: organizationId,
+            objectScope: owner,
             owner,
             claims,
             state: "active" as const,
@@ -501,7 +503,7 @@ export class Platform {
             // give each recipient its new names beside its old ones, which its rename drops
             const snapshot = transaction.snapshot();
             for (const { handle, recipient } of renaming) {
-                const object = { objectId: recipient.id, owner: Claim.owning(account, recipient) };
+                const object = Claimant.object(account, recipient);
                 const before = await Claimant.of(account, object, recipient, snapshot);
                 const after = await Claimant.of(
                     account,
