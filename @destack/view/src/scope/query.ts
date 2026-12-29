@@ -71,7 +71,7 @@ export interface ScopeOptions {
     readonly refusals?: "page" | "caller";
 }
 
-/** Whether a query is whole: pending, complete, offline before then, or failed with rows. */
+/** Whether a query is whole: pending, complete, offline before then, or failed since. */
 export type QueryStatus = "pending" | "complete" | "offline" | "failed";
 
 /** The verbs of query statuses. */
@@ -128,6 +128,16 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const retry = useContext(QueryRetryContext);
     const [answers, setAnswers] = createSignal(0, { ownedWrite: true });
 
+    // forget a question's failure with it
+    const forget = (asked: ObjectQuery<unknown>) => {
+        retry?.fault.forget(asked);
+        retry?.denial.forget(asked);
+    };
+    createMemo(() => {
+        const { plain } = question();
+        onCleanup(() => forget(plain));
+    });
+
     // follow its plain reads until the next question or the mount's end
     const follow = createMemo((previous?: QueryState<unknown>) => {
         // follow until the next question or the mount's end, as the world's work until its first value
@@ -175,28 +185,14 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         };
         state.failure.then(reopen).catch(reportError);
 
+        // forget the failure once the follow is whole
+        state.whole.then(() => forget(plain)).catch(reportError);
+
         return state;
     });
 
     // read whether the replica has the whole query, or why it failed
     const readiness = (): QueryReadiness => follow().readiness();
-
-    // read each value of the follow
-    const read = createMemo(() => {
-        // measure each value until the frame that shows it
-        const state = follow();
-
-        return from({
-            subscribe: (observer: QueryObserver<unknown>) =>
-                state.subscribe({
-                    next: (value) => {
-                        render(value);
-                        observer.next(value);
-                    },
-                    error: (error) => observer.error(error),
-                }),
-        });
-    });
 
     // follow whether the query's remote answers
     const connection = createMemo(() => {
@@ -206,36 +202,54 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         return current.connection.watch(signal);
     });
 
-    // read the remote's lasting refusal, also for a follow over a replica that does not fail on it,
-    //  while the rows stay after a failure that leaves the person's access
+    // read why the query has nothing to show: the follow's failure without a value, or the
+    //  remote's lasting refusal, also of a replica that does not fail on it
     const refusal = createMemo((): { readonly failure: unknown } | undefined => {
-        const failure = ObjectConnectionState.refusal(connection());
-        const isShown =
-            failure === undefined || (follow().hasValue() && !isDenied(Failure.of(failure)));
+        // take the failure of the follow, else of its remote
+        const { readiness: followed, hasValue } = follow();
+        const ready = followed();
+        const refused = ObjectConnectionState.refusal(connection());
+        const failure = ready.status === "failed" ? ready.failure : refused;
+
+        // leave a value the person may still read
+        const isShown = failure === undefined || (hasValue() && !isDenied(Failure.of(failure)));
 
         return isShown ? undefined : { failure };
     });
 
-    // read the status, throwing a failure to the reader's boundary
-    const status = (): QueryStatus => {
-        const ready = readiness();
+    // read each value of the follow
+    const read = createMemo(() => {
+        // throw a failure to who reads the rows
+        const state = follow();
         const refused = refusal();
-
-        // throw the failure of a follow without rows
-        if (ready.status === "failed" && !follow().hasValue()) {
-            throw ready.failure;
-        }
-        // throw the remote's refusal
-        else if (refused !== undefined) {
+        if (refused !== undefined) {
             throw refused.failure;
         }
-        // complete once the replica has the query
-        else if (ready.status === "complete") {
-            return "complete";
-        }
-        // failed while its rows wait for the next answer
-        else if (ready.status === "failed") {
+
+        // measure each value until the frame that shows it
+        return from({
+            subscribe: (observer: QueryObserver<unknown>) =>
+                state.subscribe({
+                    next: (value) => {
+                        render(value);
+                        observer.next(value);
+                    },
+                    // leave a failure to the refusal, which keeps the rows a fault leaves
+                    error: () => undefined,
+                }),
+        });
+    });
+
+    // read the status, leaving the failure to who reads the rows
+    const status = (): QueryStatus => {
+        // failed while its rows, if any, wait for the next answer
+        const { status: ready } = readiness();
+        if (ready === "failed" || refusal() !== undefined) {
             return "failed";
+        }
+        // complete once the replica has the query
+        else if (ready === "complete") {
+            return "complete";
         }
         // else offline or pending as its remote is
         else {
@@ -573,6 +587,10 @@ export class QueryState<Value> {
     readonly #setValue: Setter<boolean>;
     /** Settles once the follow fails, also while its value stays. */
     readonly failure: Promise<Failure>;
+    /** Settles once the follow has its whole value, never for one that fails before. */
+    readonly whole: Promise<void>;
+    /** Settle the whole value. */
+    readonly #complete: () => void;
     /** Settle the failure. */
     readonly #settle: (failure: Failure) => void;
     /** The query. */
@@ -605,6 +623,9 @@ export class QueryState<Value> {
             { ownedWrite: true },
         );
         [this.hasValue, this.#setValue] = createSignal(false, { ownedWrite: true });
+        const whole = Promise.withResolvers<void>();
+        this.whole = whole.promise;
+        this.#complete = whole.resolve;
         const failure = Promise.withResolvers<Failure>();
         this.failure = failure.promise;
         this.#settle = failure.resolve;
@@ -700,6 +721,7 @@ export class QueryState<Value> {
             // complete with the first complete value
             if (isComplete && state.readiness().status === "pending") {
                 state.#setReadiness({ status: "complete" });
+                state.#complete();
             }
         };
         const release = () => {

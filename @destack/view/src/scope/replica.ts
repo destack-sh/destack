@@ -2,7 +2,7 @@ import type { ObjectType } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
 import type { ObjectTypeReference } from "@destack/sync";
 import { useMount, type ViewMount } from "../page/context.ts";
-import { type Accessor, createMemo, NotReadyError, onCleanup } from "../solid/reactive.ts";
+import { type Accessor, createMemo, onCleanup, untrack } from "../solid/reactive.ts";
 import { type ScopeOptions, scopeOf } from "./query.ts";
 
 /** A replica as a hook follows it, boxed since a memo of a promise would await it. */
@@ -29,31 +29,16 @@ export function useReplica(
         onCleanup(() => stopping.abort());
         const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-        // open the scope's replica with the types, refusing a scope the page cannot open
+        // open the scope's replica with the types, once for all clients the page gets later
         const references = types.map((each) => each.typeReference);
-        const replica = refusing(() => scoped()).then(
-            async (scope) => await openTypes(mount, scope, references, signal),
-        );
+        const scope = scoped();
+        const replica = untrack(() => openTypes(mount, scope, references, signal));
 
         // observe a refused open for each reader
         replica.catch(() => undefined);
 
         return { replica };
     });
-}
-
-/** Read a value at once, passing a pending read to Solid and any other failure as a rejection. */
-function refusing<Value>(read: () => Value): Promise<Value> {
-    try {
-        return Promise.resolve(read());
-    } catch (error) {
-        // suspend the memo on a pending read
-        if (error instanceof NotReadyError) {
-            throw error;
-        }
-
-        return Promise.reject(error);
-    }
 }
 
 /** Take the open replica of a scope, else open it, declaring some types and their extensions. */

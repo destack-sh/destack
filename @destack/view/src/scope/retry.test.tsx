@@ -4,8 +4,8 @@ import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, ObjectConnectionState } from "@destack/object";
 import { ObjectQuery, Observable, Subscription } from "@destack/object/client";
-import { waitAborted } from "@destack/environment";
-import { nth } from "@destack/schema";
+import { type Random, waitAborted } from "@destack/environment";
+import { nth, Uuid } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { MountRoot } from "../page/mount.ts";
 import { Errored } from "../solid/flow.ts";
@@ -98,6 +98,12 @@ class Home {
     }
 }
 
+/** Draws that make each wait as long as it may be. */
+const LONGEST: Random = {
+    bytes: (length) => new Uint8Array(length).fill(255),
+    sequence: Uuid.sequence(),
+};
+
 /** A failure of the home that leaves the person's access. */
 const FAULT = Failure.http("INTERNAL_SERVER_ERROR", "the query is over the limit");
 
@@ -146,8 +152,8 @@ test("leave the rows after a fault, and follow them again without a click", asyn
     expect([failed, shown()]).toEqual(["Apples failed", "Bread complete"]);
 });
 
-test("tell the page's sync why its rows are out of date", async () => {
-    // show the titles beside the sync
+/** Show a query's titles beside why the page's sync says they are out of date. */
+function openSync() {
     const { simulation, tab } = testWorld();
     const home = new Home(() => simulation.clock.now());
     const Titles = () => {
@@ -170,18 +176,45 @@ test("tell the page's sync why its rows are out of date", async () => {
         ),
         { environment: tab },
     );
-    await expect.poll(() => container.textContent).toBe("Apples current");
 
-    // fail their follow, then answer again
+    // list each text the page shows over a time
+    const watch = async (milliseconds: number) => {
+        const seen: string[] = [];
+        for (let time = 0; time < milliseconds; time += 100) {
+            await simulation.sleep(100);
+            if (seen.at(-1) !== container.textContent) {
+                seen.push(container.textContent);
+            }
+        }
+
+        return seen;
+    };
+
+    return { home, watch };
+}
+
+test("tell the page's sync of a fault once it lasts, until the rows are whole", async () => {
+    // fail the follow for 3 s
+    const { home, watch } = openSync();
+    await watch(1000);
     home.refuse(FAULT);
-    await simulation.sleep(500);
-    const failed = container.textContent;
+    const short = await watch(3000);
     home.refusal = undefined;
-    await simulation.sleep(1000);
-    expect([failed, container.textContent]).toEqual([
-        "Apples the query is over the limit",
-        "Apples current",
-    ]);
+    const passed = await watch(8000);
+
+    // answer each opening and lose its follow, then follow it whole
+    home.loss = FAULT;
+    home.refuse(FAULT);
+    home.refusal = undefined;
+    const long = await watch(60_000);
+    home.loss = undefined;
+    const last = await watch(100_000);
+    expect({ short, passed, long, last }).toEqual({
+        short: ["Apples current"],
+        passed: ["Apples current"],
+        long: ["Apples current", "Apples the query is over the limit"],
+        last: ["Apples the query is over the limit", "Apples current"],
+    });
 });
 
 test("open a query again at once when its connection is back", async () => {
@@ -290,7 +323,7 @@ test("start with a short wait once the last reader went", async () => {
     const now = () => simulation.clock.now();
     const home = new Home(now);
     home.refusal = FAULT;
-    const retry = new QueryRetry(tab);
+    const retry = new QueryRetry({ clock: tab.clock, network: tab.network, random: LONGEST });
     const page = new AbortController();
     addTo(retry, home, now, page.signal);
     await simulation.sleep(40_000);
@@ -302,7 +335,7 @@ test("start with a short wait once the last reader went", async () => {
     const start = now();
     const answers = addTo(retry, home, () => now() - start, new AbortController().signal);
     await simulation.sleep(2000);
-    expect({ answers, failing: retry.failing() }).toEqual({ answers: [1000], failing: null });
+    expect(answers).toEqual([1000]);
 });
 
 test("open the other queries while one does not answer", async () => {
@@ -313,7 +346,7 @@ test("open the other queries while one does not answer", async () => {
     const silent = new Home(now);
     silent.isSilent = true;
     const home = new Home(now);
-    const retry = new QueryRetry(tab);
+    const retry = new QueryRetry({ clock: tab.clock, network: tab.network, random: LONGEST });
     const page = new AbortController();
     onTestFinished(() => page.abort());
     const elapsed = () => now() - start;
@@ -363,7 +396,7 @@ test("open a query again after a fault beside one the person may not read", asyn
     await simulation.sleep(2000);
     home.refusal = undefined;
     home.titles = ["Bread"];
-    await simulation.sleep(1500);
+    await simulation.sleep(7000);
     expect([before, container.textContent]).toEqual(["FORBIDDENApples", "FORBIDDENBread"]);
 });
 
@@ -376,7 +409,7 @@ test("open as many queries again as one while the refusal stays", async () => {
         const start = simulation.clock.now();
         const home = new Home(() => simulation.clock.now() - start);
         home.refusal = FAULT;
-        const retry = new QueryRetry(tab);
+        const retry = new QueryRetry({ clock: tab.clock, network: tab.network, random: LONGEST });
         const stopping = new AbortController();
         onTestFinished(() => stopping.abort());
         const answered: number[] = [];

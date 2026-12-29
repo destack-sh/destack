@@ -1,11 +1,18 @@
 import { Failure } from "@destack/error";
-import { Backoff, OUTAGE_RETRY, RetryPolicy, waitAborted } from "@destack/environment";
+import {
+    Backoff,
+    OUTAGE_RETRY,
+    OUTAGE_WAIT,
+    Random,
+    RetryPolicy,
+    waitAborted,
+} from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { ObjectQuery } from "@destack/object/client";
 import { type Accessor, createSignal, type Setter } from "../solid/reactive.ts";
 
-/** How long a page waits before it opens failed queries again: from 1 s, at most 100 s apart. */
-const QUERY_RETRY = RetryPolicy.of();
+/** How a page opens failed queries again: from 1 s, at most 100 s apart, jittered. */
+const QUERY_RETRY = RetryPolicy.of({ jitter: "full" });
 
 /** Who reads a query. */
 interface RetryReader {
@@ -13,6 +20,16 @@ interface RetryReader {
     readonly answer: () => void;
     /** Take the failure of another opening. */
     readonly fail: (failure: Failure) => void;
+    /** Read whether it still shows rows from before the failure. */
+    readonly hasValue: () => boolean;
+}
+
+/** A query whose follow failed and has yet to be whole again. */
+interface RetryFault {
+    /** Why it failed last. */
+    readonly failure: Failure;
+    /** When it failed first. */
+    readonly start: number;
     /** Read whether it still shows rows from before the failure. */
     readonly hasValue: () => boolean;
 }
@@ -39,7 +56,11 @@ export class QueryRetry {
     readonly #backoff: Backoff;
     /** The queries, the next to open first. */
     #entries: readonly RetryEntry[] = [];
-    /** Why rows on the page are out of date, null while all follow. */
+    /** The queries that are not whole again since their failure, also while one opens. */
+    readonly #faults = new Map<ObjectQuery<unknown>, RetryFault>();
+    /** Tells the faults once they last. */
+    #telling: number | undefined;
+    /** Why rows on the page are out of date, null until that lasts. */
     readonly failing: Accessor<Failure | null>;
     /** Set why rows on the page are out of date. */
     readonly #setFailing: Setter<Failure | null>;
@@ -49,9 +70,13 @@ export class QueryRetry {
     #isRunning = false;
 
     /** Start without queries. */
-    constructor({ clock, network }: Pick<BrowserEnvironment, "clock" | "network">) {
+    constructor({
+        clock,
+        network,
+        random,
+    }: Pick<BrowserEnvironment, "clock" | "network" | "random">) {
         this.#clock = clock;
-        this.#backoff = new Backoff(QUERY_RETRY, clock, network, () => 1);
+        this.#backoff = new Backoff(QUERY_RETRY, clock, network, () => Random.fraction(random));
         [this.failing, this.#setFailing] = createSignal<Failure | null>(null, {
             ownedWrite: true,
         });
@@ -90,14 +115,15 @@ export class QueryRetry {
                 // let go of the connection and the reader
                 stop();
                 signal.removeEventListener("abort", go);
-                this.#set(this.#entries.filter((each) => each !== entry));
+                this.#entries = this.#entries.filter((each) => each !== entry);
                 leaving.abort();
             },
         };
         signal.addEventListener("abort", go, { once: true });
 
         // open the queries until none is left
-        this.#set([...this.#entries, entry]);
+        this.#entries = [...this.#entries, entry];
+        this.#note(entry);
         if (!this.#isRunning) {
             this.#run().catch(reportError);
         }
@@ -139,15 +165,42 @@ export class QueryRetry {
         }
     }
 
-    /** Set the queries, and why the rows some of them still show are out of date. */
-    #set(entries: readonly RetryEntry[]): void {
-        this.#entries = entries;
-        this.#setFailing(entries.find((entry) => entry.hasValue())?.failure ?? null);
+    /** Forget the failure of a query that is whole again or that nobody asks. */
+    forget(query: ObjectQuery<unknown>): void {
+        if (this.#faults.delete(query)) {
+            this.#tell();
+        }
     }
 
-    /** Read how long the last wait was, in milliseconds. */
+    /** Note a query's failure, from its first one on. */
+    #note({ query, failure, hasValue }: RetryEntry): void {
+        const start = this.#faults.get(query)?.start ?? this.#clock.now();
+        this.#faults.set(query, { failure, start, hasValue });
+        this.#tell();
+    }
+
+    /** Tell why rows are out of date once that lasts, as an outage. */
+    #tell(): void {
+        // take the first fault behind rows
+        this.#clock.clearTimeout(this.#telling);
+        this.#telling = undefined;
+        const fault = [...this.#faults.values()].find(({ hasValue }) => hasValue());
+        const left = fault === undefined ? 0 : fault.start + OUTAGE_WAIT - this.#clock.now();
+
+        // tell it now, or none, or wait until it lasts
+        if (left <= 0) {
+            this.#setFailing(fault?.failure ?? null);
+        } else {
+            this.#setFailing(null);
+            this.#telling = this.#clock.setTimeout(() => this.#tell(), left);
+        }
+    }
+
+    /** Read how long the last wait was at most, in milliseconds. */
     #interval(): number {
-        return RetryPolicy.interval(QUERY_RETRY, Math.max(1, this.#backoff.failures), () => 1);
+        const failures = Math.max(1, this.#backoff.failures);
+
+        return RetryPolicy.interval(QUERY_RETRY, failures, () => 1);
     }
 
     /** Wait after a failure, as long as at first once the last answers lasted. */
@@ -192,7 +245,8 @@ export class QueryRetry {
             entry.failure = failure;
             entry.fail(failure);
             if (!entry.signal.aborted) {
-                this.#set([...this.#entries.filter((each) => each !== entry), entry]);
+                this.#entries = [...this.#entries.filter((each) => each !== entry), entry];
+                this.#note(entry);
             }
         }
         live.close().catch(reportError);
