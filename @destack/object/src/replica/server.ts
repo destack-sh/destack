@@ -423,9 +423,8 @@ export class ObjectChannelServer {
             }
             // answer once the scope's node has the caller's access rows
             else if (send.verb === "ready") {
-                await (
-                    await this.#replicas(send.scope)
-                ).$ready;
+                const replica = await this.#replicas(send.scope);
+                await abortable(replica.$ready, signal);
                 channel.notify({ kind: "answer", to, id, value: null });
             }
             // remove a refused change at the scope's node
