@@ -27,7 +27,7 @@ import {
     union,
     WILDCARD,
 } from "@destack/access";
-import { asc, defineDatabase, TABLE, Table, eq } from "@destack/db";
+import { asc, defineDatabase, type LogPosition, TABLE, Table, eq } from "@destack/db";
 import { ControlLoop } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Package, definePackage } from "@destack/object";
@@ -1171,6 +1171,102 @@ test("keep a partial stream when an unrelated type arrives", async () => {
     const next = await pages.next();
 
     expect(next.done === false && next.value.changes.length).toEqual(1);
+});
+
+test("end a stream when a followed type is served anew", async () => {
+    // store memos
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const world = simulation.environment("test");
+    const readable = { permissions: { read: through("scope", "read"), write: none() } };
+    const define = () =>
+        defineObject({
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: space,
+            fields: { text: field.string() },
+            access: readable,
+        });
+    const memo = define();
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, memo }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, memo]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow the memos
+    const alice = principal.user.reference("universe", users.alice);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const follow = (after?: LogPosition) =>
+        store.source.relay(
+            {
+                name: DURABLE_PUBLICATION,
+                publication: store.source.durablePublication.name,
+                scope: spaceId,
+                target: spaceId,
+                parameters: schema.jsonObject().parse({
+                    queries: { memos: memo.query({}) },
+                }),
+                revision: FOLLOWER_REVISION,
+                ...(after === undefined ? {} : { after }),
+            },
+            subjectContext(alice, spaceId, { signal: following.signal, environment: world }),
+        );
+    const pages = follow();
+    await pages.next();
+    const opened = await database.log.position();
+
+    // write a memo, serve its type anew, then write another before the stream reads either
+    const write = async (table: typeof memo.table, digit: number) =>
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(table).values(
+                    Table.completeRow(
+                        table,
+                        Table.values(table, {
+                            id: `memo-01996ab0-0000-7000-8000-00000000000${digit}`,
+                            scope: spaceId,
+                            text: "new",
+                            createdAt: world.clock.now(),
+                            updatedAt: world.clock.now(),
+                        }),
+                    ),
+                ),
+        );
+    await write(memo.table, 2);
+    const anew = define();
+    store.apply(serversOf([mention, anew]), []);
+    await write(anew.table, 3);
+
+    // expect the stream to end before the memos, and one from its position to bring both
+    const ended = await pages.next();
+    const resumed = await follow(opened).next();
+    expect({
+        ended,
+        resumed: resumed.done === true ? [] : resumed.value.changes.map(({ row }) => row["id"]),
+    }).toEqual({
+        ended: { done: true, value: undefined },
+        resumed: [
+            "memo-01996ab0-0000-7000-8000-000000000002",
+            "memo-01996ab0-0000-7000-8000-000000000003",
+        ],
+    });
 });
 
 test("end a stream when a new type contributes an access rule to a followed type", async () => {

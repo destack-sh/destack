@@ -27,6 +27,7 @@ import {
     DURABLE_PUBLICATION,
     defineAction,
     definePackage,
+    Package,
     me,
     presentable,
     customizable,
@@ -101,7 +102,7 @@ import { ObjectConnectionState, ObjectSync } from "../replica/remote.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/index.ts";
 import { ChannelEnvelope, ChannelFrame, ObjectChannel } from "../replica/channel.ts";
-import { ObjectStore, defineServer } from "../server/index.ts";
+import { ObjectStore, defineServer, serveObject } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
 import { draft, memo, memosPackage, panel, sticky, user } from "../../tests/fixture/local.ts";
@@ -113,7 +114,7 @@ import { asc, defineDatabase, eq, Table, TABLE } from "@destack/db";
 import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
-import { testLocal } from "../test/server.ts";
+import { testBuiltin, testLocal } from "../test/server.ts";
 import { relationship } from "../access/relationship.ts";
 import {
     closingLane,
@@ -3749,6 +3750,90 @@ test("show the rows the replica has through a reopen after the follows lapsed", 
     expect({ kept: [...new Set(kept)].toSorted(), lists }).toEqual({
         kept: [],
         lists: ["complete: Travel", "complete: Recipes, Travel"],
+    });
+});
+
+/** Define a card of the notes' package, another object each time. */
+const defineCard = () =>
+    defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: space,
+            fields: { name: field.string() },
+            access: {
+                permissions: { read: through("scope", "read"), write: through("scope", "read") },
+            },
+        },
+        (method) => ({ create: method.create() }),
+        { package: notebook.package },
+    );
+
+test("show rows of a type served anew", async () => {
+    // define the cards for two versions of their package
+    const pack = (type: ReturnType<typeof defineCard>) =>
+        Package.of(type.package, { objects: [type] });
+    const first = defineCard();
+    const packages = [pack(first), pack(defineCard())] as const;
+    const serve = async (handle: (typeof packages)[number]) => [
+        await testBuiltin(serveObject()),
+        await testBuiltin(defineServer(handle, {})),
+    ];
+
+    // serve them, and follow them on a device
+    const home = await TestObjectStore.open({
+        packages: await serve(packages[0]),
+        scope: space.reference(Scope.universe.id, spaceId),
+    });
+    onTestFinished(() => home[Symbol.asyncDispose]());
+    const { environment } = home;
+    const objects = { card: first };
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const stack = new AsyncDisposableStack();
+    onTestFinished(() => stack.disposeAsync());
+    const client = await DeviceReplica.start(
+        {
+            environment,
+            database: storage.database,
+            objects,
+            scope: spaceId,
+            caller: principal.user.reference("universe", users.alice),
+            remote: new TestCaller(home, users.alice, false, []).connect(packages[0]).at(spaceId),
+        },
+        stack,
+    );
+    const create = async (index: 0 | 1, name: string) =>
+        await home.as(users.alice).client(packages[index]).card.create({ spaceId, name });
+    await create(0, "Before");
+    const followed = client.card.findMany().subscribe();
+    onTestFinished(() => followed.close());
+    await followed.ready;
+
+    // take each list the page shows while the home serves the cards anew and gets another
+    const lists: string[] = [];
+    const stop = followed.listen({
+        next: ({ value, isComplete }) => {
+            const names = value.map(({ name }) => name).toSorted();
+            lists.push(`${isComplete ? "complete" : "partial"}: ${names.join(", ")}`);
+        },
+        error: reportError,
+        complete: () => undefined,
+    });
+    onTestFinished(stop);
+    home.apply(await serve(packages[1]));
+    await create(1, "After");
+    await home.simulation.until(() => lists.at(-1)?.includes("After") === true);
+
+    // expect both cards, with neither a blank list nor a failure between
+    expect({
+        lists: [...new Set(lists)],
+        failures: worldTelemetry(environment).exceptions(),
+    }).toEqual({
+        lists: ["complete: Before", "complete: After, Before"],
+        failures: [],
     });
 });
 
