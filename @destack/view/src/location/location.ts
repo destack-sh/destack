@@ -306,14 +306,17 @@ export function useLocation<State extends schema.Object>(
         const { href, objects, isSameRoute, isSameParameters } = untrack(() => locate(destination));
         const history = options.history ?? (isSameParameters ? "replace" : "push");
 
-        // move with the path's objects, what the entry keeps on a replace, and the route's list
+        // move with the path's objects and what the entry keeps on a replace
         const current = LocationState.read(navigation.currentEntry);
         const isReplace = history === "replace";
         const selection = isReplace ? current.selection : [];
         const focus = isReplace ? current.focus : null;
         const scroll = isReplace && isSameParameters ? current.scroll : null;
         const details = isReplace && isSameParameters ? current.details : null;
-        const list = isSameRoute && current.list !== undefined ? { list: current.list } : undefined;
+
+        // keep the list of the same page, and that the route's pages show none
+        const isKept = isSameParameters || (isSameRoute && current.list === null);
+        const list = isKept && current.list !== undefined ? { list: current.list } : undefined;
 
         // log the move, then move
         log.info("destack.view.navigate", {

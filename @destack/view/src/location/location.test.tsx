@@ -416,6 +416,49 @@ test("keep the location while its entry's selection and scroll change", () => {
     expect(followed).toEqual(["/tasks", "/board"]);
 });
 
+test("leave the list of a page behind", () => {
+    // show one route for every folder
+    const folders = defineRoute("/folders/:folder", {
+        parameters: { folder: schema.string() },
+        title: t`Folder`,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: [folders],
+        component: async () => ({ default: () => <p /> }),
+    });
+    const tab = testBrowser();
+    const moves: ((folder: string) => void)[] = [];
+    const Page = () => {
+        const [, navigate] = useLocation(main);
+        moves.push((folder) => navigate({ route: folders, parameters: { folder } }));
+
+        return <p />;
+    };
+    show(main, "/folders/trips", Page, refuse, tab);
+    flush();
+
+    // move to the same folder and to another one, each from a list and from none
+    const list = { object: space.typeReference, within: {}, filter: {} };
+    const listAfter = (before: typeof list | null, folder: string) => {
+        const { key } = tab.navigation.currentEntry;
+        LocationState.update(tab.navigation, key, { list: before });
+        moves[0]?.(folder);
+        flush();
+
+        return LocationState.read(tab.navigation.currentEntry).list;
+    };
+    expect([
+        listAfter(list, "trips"),
+        listAfter(list, "recipes"),
+        listAfter(null, "recipes"),
+        listAfter(null, "trips"),
+    ]).toEqual([list, undefined, null, null]);
+});
+
 test("keep the objects a path alone opens in its entry, rendering its route once", async () => {
     // declare notes, and count each render of a note's route
     const note = defineObject({
