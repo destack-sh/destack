@@ -1,4 +1,5 @@
 import { InstallationId } from "@destack/access";
+import { account, organization, user } from "@destack/account/object";
 import { BucketManifest } from "@destack/bucket/provider";
 import { StorageSnapshot } from "@destack/git/host";
 import { bucket, database, gitStorage } from "@destack/installation/object";
@@ -13,6 +14,9 @@ import type { SpaceManifest } from "./manifest.ts";
 
 /** A UUID's canonical text anywhere in a text (RFC 9562 4). */
 const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gu;
+
+/** The types whose identifiers stay, though a home shares the UUID of its account. */
+const PEOPLE = [user, account, organization].map((type) => `${type.identity}-`);
 
 /** The rows sorted at once: identifiers of one millisecond and counter lie within a page. */
 const SORTED_ROWS = 1024;
@@ -248,7 +252,11 @@ export class IdentifierMap {
 
     /** Replace each identifier in a text. */
     text(text: string): string {
-        return text.replaceAll(UUID_TEXT, (uuid) => {
+        return text.replaceAll(UUID_TEXT, (uuid, offset: number) => {
+            // leave a person or an account as they are
+            if (PEOPLE.some((prefix) => text.startsWith(prefix, offset - prefix.length))) {
+                return uuid;
+            }
             const place = this.#places.get(uuid);
 
             return place ?? (this.#rows.has(uuid) ? this.#changed(uuid) : uuid);
