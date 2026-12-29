@@ -2599,6 +2599,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Read the icon of a field: its own, else its type's, absent for one without either. */
+    fieldIcon(name: string): IconName | undefined {
+        const field = this.fields[name];
+
+        return field === undefined ? undefined : iconOf(field);
+    }
+
     /** The edition of the type's fields: one more with each conversion its author adds. */
     get edition(): number {
         return Edition.of(this.declared.convert ?? {});
