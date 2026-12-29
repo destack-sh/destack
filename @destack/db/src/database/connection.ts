@@ -11,7 +11,7 @@ import {
 } from "../sql/index.ts";
 import { Cache, type Clock, type Environment } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
-import { canonicalize, Digest, schema, Version } from "@destack/schema";
+import { canonicalize, Digest, nth, schema, Version } from "@destack/schema";
 import {
     type Counter,
     type DomainAttributes,
@@ -197,6 +197,17 @@ export class DatabaseConnection<
     /** Decide whether the database stores a table's rows as a replica, as its declaration lists. */
     replicates(table: Table): boolean {
         return this.state.replicated.has(table[TABLE].sqlName);
+    }
+
+    /** Describe a table by its stored columns, whose encrypted values stay encrypted. */
+    stored(table: Table): Table {
+        const isEncrypted = table[TABLE].entries.some(
+            ([, { definition }]) => definition.encryption !== undefined,
+        );
+
+        return isEncrypted
+            ? Table.describe(nth(declareState([table], this.dialect, { isReplica: true }), 0))
+            : table;
     }
 
     /** Read stable commit versions for tables when safe to cache, absent when uncacheable. */
