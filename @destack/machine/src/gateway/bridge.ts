@@ -2,8 +2,8 @@ import { WorkloadPath } from "@destack/package";
 import { Bearer } from "@destack/access/token";
 import {
     BearerProtocol,
-    type ClientSocket,
     type Environment,
+    type RelaySocket,
     REQUEST_TIMEOUT_MILLISECONDS,
     WebSocketClosure,
     WebSocketMessage,
@@ -22,10 +22,13 @@ import { Identifier, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 
+/** The most that waits for a client before its other end pauses: one message at the size limit. */
+const WAITING_BYTES = 1024 * 1024;
+
 /** A client's socket and the one opened for it at another origin. */
 interface Bridge {
     /** The socket opened at the other origin. */
-    readonly opened: ClientSocket;
+    readonly opened: RelaySocket;
     /** How the client's text frames are signed, absent for unsigned frames. */
     readonly sign: ((frame: string) => Promise<string>) | undefined;
     /** Start relaying to the client's socket, once the host opened it. */
@@ -88,7 +91,14 @@ export class SocketBridge {
         const url = SocketBridge.#url(id);
         const { promise: started, resolve: start } = Promise.withResolvers<void>();
         let relaying = started;
-        const deliver = (request: RequestInit) => {
+        let waiting = 0;
+        const deliver = (request: RequestInit, size: number) => {
+            // pause the other end while too much waits for the client
+            waiting += size;
+            if (waiting > WAITING_BYTES) {
+                opened.pause();
+            }
+
             // deliver after the earlier events, reporting a failed relay
             relaying = relaying
                 .then(async () => {
@@ -98,6 +108,12 @@ export class SocketBridge {
                     CallError.report(error, this.#environment.telemetry);
                 })
                 .then(() => {
+                    // resume the other end at half the limit
+                    waiting -= size;
+                    if (opened.isPaused && waiting <= WAITING_BYTES / 2) {
+                        opened.resume();
+                    }
+
                     // forget the bridge once its close arrived
                     if (request.method === "DELETE") {
                         this.#bridges.delete(id);
@@ -105,10 +121,11 @@ export class SocketBridge {
                 });
         };
         opened.addEventListener("message", (event) => {
-            deliver(SocketMessage.request(WebSocketMessage.of(event.data)));
+            const message = WebSocketMessage.of(event.data);
+            deliver(SocketMessage.request(message), message.length);
         });
         opened.addEventListener("close", (event) => {
-            deliver(SocketMessage.close(event.code, event.reason));
+            deliver(SocketMessage.close(event.code, event.reason), 0);
         });
 
         // record the failure the runtime reports before a close, such as a refused handshake

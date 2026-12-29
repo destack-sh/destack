@@ -1,5 +1,6 @@
 import {
     BearerProtocol,
+    type RelaySocket,
     REQUEST_TIMEOUT_MILLISECONDS,
     type ServerSocket,
     UpgradeSocket,
@@ -266,6 +267,64 @@ test("close the other end of a client that never opened", async () => {
     // expect one close once the upgrade's time passed
     await simulation.sleep(REQUEST_TIMEOUT_MILLISECONDS);
     expect(closes).toEqual([[1000, "the client's socket never opened"]]);
+});
+
+test("pause the other end while its client reads nothing", async () => {
+    // send four messages of 400 KB from the other origin, then close
+    await using simulation = testSimulation();
+    const messages = ["a", "b", "c", "d"].map((letter) => letter.repeat(400 * 1024));
+    simulation.network.server("machine").http({
+        hostname: "machine.test",
+        port: 443,
+        fetch: () => ({ attachment: undefined, headers: { "sec-websocket-protocol": "orpc" } }),
+        websocket: {
+            open: (socket) => {
+                messages.forEach((message) => void socket.send(message));
+                socket.close(4001, "moved");
+            },
+            message: () => undefined,
+            close: () => undefined,
+        },
+    });
+
+    // bridge an upgrade to a client that reads nothing yet
+    const reading = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    const received: unknown[] = [];
+    const environment = simulation.environment("relay");
+    const sockets: RelaySocket[] = [];
+    const forward = (upgrade: Request, url: string) => {
+        const socket = environment.network.forward(upgrade, url);
+        sockets.push(socket);
+
+        return socket;
+    };
+    const bridge = new SocketBridge(
+        {
+            answer: async (_instance, request) => {
+                await reading.promise;
+                if (request.method === "DELETE") {
+                    received.push(await SocketMessage.closed(request));
+                    closed.resolve();
+                } else {
+                    received.push(await SocketMessage.read(request));
+                }
+
+                return new Response(null, { status: 204 });
+            },
+        },
+        { ...environment, network: { ...environment.network, forward } },
+    );
+    await openClient(bridge, await bridge.forward(upgradeRequest()));
+    await simulation.until(() => sockets[0]?.isPaused === true);
+
+    // read at the client, and expect every message and the close in order on a resumed socket
+    reading.resolve();
+    await closed.promise;
+    expect([received, sockets[0]?.isPaused]).toEqual([
+        [...messages, { code: 4001, reason: "moved" }],
+        false,
+    ]);
 });
 
 test("answer a refused call with a credential of its own over the bridge", async () => {
