@@ -732,9 +732,19 @@ export async function readTimes(database: DatabaseConnection): Promise<AppliedTi
 export async function decodeState(
     database: DatabaseConnection,
     stored: StoredState,
+    declared?: TableState,
 ): Promise<AppliedState> {
+    // take the declared state where the stored one equals it
+    const record: unknown = JSON.parse(stored.state);
+    if (declared !== undefined) {
+        const last = TableRecord.pick({ engine: true }).safeParse(record);
+        if (last.success && JsonValue.equals(record, { ...declared, ...last.data })) {
+            return { state: declared, engine: last.data.engine };
+        }
+    }
+
     // parse the state, reading the database's name only for a refusal
-    const parsed = TableRecord.safeParse(JSON.parse(stored.state));
+    const parsed = TableRecord.safeParse(record);
     if (!parsed.success) {
         const name = await readName(database);
         const detail = schema.prettifyError(parsed.error);

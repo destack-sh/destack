@@ -785,11 +785,12 @@ export class DatabaseConnection<
         );
 
         // plan against the manager's applied tables and the declared ones, decoding only those
+        const statedByName = new Map(stated.map((entry) => [entry.table.name, entry]));
         const isPlanned = (entry: (typeof stored)[number]) =>
             entry.manager === manager || names.has(entry.local);
         const applied = [];
         for (const entry of stored.filter(isPlanned)) {
-            const decoded = await decodeState(this, entry);
+            const decoded = await decodeState(this, entry, statedByName.get(entry.table));
             applied.push({ ...entry, ...decoded });
         }
 

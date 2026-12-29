@@ -8,6 +8,7 @@ import { connectWasmSqlite } from "../browser/connection.ts";
 import { note } from "../log/test/fixture.ts";
 import { TestDatabase } from "../test/database.ts";
 import { integer, text } from "../table/column.ts";
+import { index } from "../table/constraint.ts";
 import { defineTable, TABLE, type Table } from "../table/table.ts";
 import type { WriteOperation } from "./connection.ts";
 import { post, remark, section } from "../dependent/test/fixture.ts";
@@ -48,10 +49,10 @@ function sqlNames(tables: readonly Table[]): string[] {
 
 /** Build a count of Ada's counters at one value. */
 function counters(count: number, value: number) {
-    return Array.from({ length: count }, (_, index) => ({
+    return Array.from({ length: count }, (_, position) => ({
         scope: "s",
         owner: "ada",
-        name: `c${String(index).padStart(4, "0")}`,
+        name: `c${String(position).padStart(4, "0")}`,
         value,
     }));
 }
@@ -238,6 +239,38 @@ onSqlite("skip a built declaration of released tables without describing it", as
         { applied: true, described: 1 },
         { applied: false, described: 1 },
     ]);
+});
+
+test("plan only changed tables", async () => {
+    // declare a table, the same with an index, and the same with another log retention
+    const simulation = testSimulation();
+    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const columns = { id: text("id").primaryKey(), note: text("note") };
+    const plain = defineTable("connection_tally", columns);
+    const indexed = defineTable("connection_tally", columns, {
+        constraints: (tally) => [index("connection_tally_note").on(tally.note)],
+    });
+    const retained = defineTable("connection_tally", columns, {
+        log: { retention: "history" },
+    });
+    const migrate = async (tally: Table) => {
+        const plan = await database.migrate([counter, tally], { scope: TEST_SCOPE });
+
+        return plan.steps.map((step) => [step.action, step.target]);
+    };
+
+    // change only the tally, once for each difference
+    await migrate(plain);
+    const target = `table/${plain[TABLE].sqlName}`;
+    const noted = `${target}/index/destack__db__connection_tally_note`;
+    expect([
+        await migrate(indexed),
+        await migrate(indexed),
+        await migrate(plain),
+        await migrate(retained),
+    ]).toEqual([[["create", noted]], [], [["delete", noted]], [["update", `${target}/log`]]]);
 });
 
 test("read each table's manager", async () => {
