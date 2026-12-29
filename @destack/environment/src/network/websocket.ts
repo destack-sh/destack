@@ -1,4 +1,4 @@
-import type { ClientSocket } from "./network.ts";
+import type { RelaySocket } from "./network.ts";
 
 /** The prefix of the subprotocol with a bearer token, written as it is. */
 const BEARER_PROTOCOL_PREFIX = "destack.bearer.";
@@ -214,7 +214,7 @@ export class WebSocketUpgrade {
 }
 
 /** The client end of an in-memory connection, as a browser's WebSocket holds it. */
-export class MemoryWebSocket implements ClientSocket {
+export class MemoryWebSocket implements RelaySocket {
     /** The state before the connection opens. */
     static readonly CONNECTING = 0;
     /** The state while the connection is open. */
@@ -252,6 +252,10 @@ export class MemoryWebSocket implements ClientSocket {
     onclose: ((event: CloseEvent) => unknown) | null = null;
     /** Take a failure. */
     onerror: ((event: Event) => unknown) | null = null;
+    /** Whether reading is stopped. */
+    isPaused = false;
+    /** The messages and the close that arrived while reading was stopped. */
+    #unread: (() => void)[] = [];
     /** Send a message to the server's end. */
     readonly #send: (message: string | Uint8Array<ArrayBuffer>) => void;
     /** Close the connection from this end. */
@@ -343,6 +347,23 @@ export class MemoryWebSocket implements ClientSocket {
         }
     }
 
+    /** Stop reading. */
+    pause(): void {
+        this.isPaused = true;
+    }
+
+    /** Read again, starting with what arrived meanwhile. */
+    resume(): void {
+        this.isPaused = false;
+        while (!this.isPaused) {
+            const read = this.#unread.shift();
+            if (read === undefined) {
+                break;
+            }
+            read();
+        }
+    }
+
     /** Open the socket with the server's chosen subprotocol. */
     opened(protocol: string): void {
         this.protocol = protocol;
@@ -352,8 +373,12 @@ export class MemoryWebSocket implements ClientSocket {
 
     /** Take a message from the server's end. */
     received(message: string | Uint8Array<ArrayBuffer>): void {
-        // drop messages after the close
+        // drop messages after the close, and leave others unread while paused
         if (this.readyState !== MemoryWebSocket.OPEN) {
+            return;
+        } else if (this.isPaused) {
+            this.#unread.push(() => this.received(message));
+
             return;
         }
 
@@ -369,8 +394,12 @@ export class MemoryWebSocket implements ClientSocket {
 
     /** End the socket, failing first for an abnormal close. */
     closed(code: number, reason: string): void {
-        // end once
+        // end once, after the messages left unread while paused
         if (this.readyState === MemoryWebSocket.CLOSED) {
+            return;
+        } else if (this.isPaused) {
+            this.#unread.push(() => this.closed(code, reason));
+
             return;
         }
         this.readyState = MemoryWebSocket.CLOSED;

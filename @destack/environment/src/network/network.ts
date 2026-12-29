@@ -65,6 +65,16 @@ export interface ClientSocket {
     };
 }
 
+/** A client socket whose reading can stop, which makes its server wait. */
+export interface RelaySocket extends ClientSocket {
+    /** Whether reading is stopped. */
+    readonly isPaused: boolean;
+    /** Stop reading, though messages already read may still arrive. */
+    readonly pause: () => void;
+    /** Read again. */
+    readonly resume: () => void;
+}
+
 /** The browser types that Bun leaves out. */
 declare global {
     /** The browser's navigator, which Bun's types leave without its link state. */
@@ -85,7 +95,7 @@ export interface Network {
     /** Open a WebSocket to a URL, offering subprotocols. */
     readonly websocket: (url: string, protocols?: string | readonly string[]) => ClientSocket;
     /** Open a WebSocket to a URL as a forwarded upgrade, sending its subprotocols and headers. */
-    readonly forward: (upgrade: Request, url: string) => ClientSocket;
+    readonly forward: (upgrade: Request, url: string) => RelaySocket;
     /** Read the addresses a host name resolves to, an address literal as itself. */
     readonly resolve: (hostname: string) => Promise<readonly string[]>;
     /** Settle once the link comes back, as the web's `online` event fires, or once aborted. */

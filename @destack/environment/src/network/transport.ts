@@ -1,7 +1,7 @@
 import { type Attributes, type Span, SpanStatusCode } from "@opentelemetry/api";
 import { ENVIRONMENT_SCOPE, SpanRunner } from "../telemetry/runner.ts";
 import { Telemetry } from "../telemetry/telemetry.ts";
-import type { ClientSocket, FetchOptions, Network } from "./network.ts";
+import type { ClientSocket, FetchOptions, Network, RelaySocket } from "./network.ts";
 import type { Clock } from "../clock/clock.ts";
 import { Deadline } from "../clock/deadline.ts";
 import { copyRequest } from "./request.ts";
@@ -235,7 +235,7 @@ export class HttpTransport implements Network {
         this.source.websocket(url, protocols);
 
     /** Open a WebSocket as a forwarded upgrade through the source network. */
-    readonly forward = (upgrade: Request, url: string): ClientSocket =>
+    readonly forward = (upgrade: Request, url: string): RelaySocket =>
         this.source.forward(upgrade, url);
 
     /** Resolve a host name in a `dns.lookup` span, as OpenTelemetry names it. */

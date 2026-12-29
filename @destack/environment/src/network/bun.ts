@@ -1,5 +1,11 @@
 import { checkServerIdentity } from "node:tls";
-import { type ClientSocket, type FetchOptions, Network, SystemSocket } from "./network.ts";
+import {
+    type ClientSocket,
+    type FetchOptions,
+    Network,
+    type RelaySocket,
+    SystemSocket,
+} from "./network.ts";
 import type { ConnectOptions, Socket, SocketAddress } from "./socket/socket.ts";
 import { copyRequest } from "./request.ts";
 import { WebSocketUpgrade } from "./websocket.ts";
@@ -76,7 +82,7 @@ export class BunNetwork implements Network {
     }
 
     /** Open a WebSocket at a URL as a forwarded upgrade, with its headers. */
-    forward(upgrade: Request, url: string): ClientSocket {
+    forward(upgrade: Request, url: string): RelaySocket {
         // offer the upgrade's subprotocols, and send its other headers as Bun's client allows
         const forwarded = WebSocketUpgrade.of(upgrade);
         if (forwarded === undefined) {
@@ -109,7 +115,7 @@ export class BunNetwork implements Network {
             readonly protocols: readonly string[];
             readonly headers?: Record<string, string>;
         },
-    ): ClientSocket {
+    ): RelaySocket {
         // construct with Bun's options form, which the web's WebSocket type leaves out
         const proxy = proxyOf(new URL(url), this.#variables);
         const opened: unknown = Reflect.construct(WebSocket, [
@@ -120,12 +126,44 @@ export class BunNetwork implements Network {
                 ...(proxy === undefined ? {} : { proxy }),
             },
         ]);
-        if (!(opened instanceof WebSocket)) {
+        if (!isBunSocket(opened)) {
             throw new TypeError("Bun's WebSocket constructor returned no WebSocket");
         }
 
-        return new SystemSocket(opened);
+        return new BunRelaySocket(opened);
     }
+}
+
+/** Bun's WebSocket as a client socket whose reading can stop. */
+class BunRelaySocket extends SystemSocket implements RelaySocket {
+    /** Bun's socket. */
+    readonly #socket: Bun.WebSocket;
+
+    /** Wrap Bun's socket. */
+    constructor(socket: WebSocket & Bun.WebSocket) {
+        super(socket);
+        this.#socket = socket;
+    }
+
+    /** Whether reading is stopped. */
+    get isPaused(): boolean {
+        return this.#socket.isPaused;
+    }
+
+    /** Stop reading, so the server's sends wait for a drain. */
+    pause(): void {
+        this.#socket.pause();
+    }
+
+    /** Read again. */
+    resume(): void {
+        this.#socket.resume();
+    }
+}
+
+/** Check whether a value is Bun's WebSocket, which has more than the web's. */
+function isBunSocket(value: unknown): value is WebSocket & Bun.WebSocket {
+    return value instanceof WebSocket && "pause" in value;
 }
 
 /** Read a URL's proxy: `HTTP_PROXY` for `ws:`, `HTTPS_PROXY` for `wss:`, minus `NO_PROXY`. */

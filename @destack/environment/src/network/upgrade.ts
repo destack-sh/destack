@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import type { ClientSocket, Network } from "./network.ts";
+import type { ClientSocket, Network, RelaySocket } from "./network.ts";
 import { WebSocketClosure, WebSocketUpgrade } from "./websocket.ts";
 
 /** A WebSocket of the Workers runtime, which delivers messages once accepted. */
@@ -15,9 +15,11 @@ interface UpgradeResponse extends Response {
 }
 
 /** A client socket a fetch opens with an upgrade's headers, as the Workers runtime sends them. */
-export class UpgradeSocket implements ClientSocket {
+export class UpgradeSocket implements RelaySocket {
     /** The URL it connects to. */
     readonly url: string;
+    /** Whether reading is stopped, never in the Workers runtime. */
+    readonly isPaused = false;
     /** The listeners of its events, from before it opens. */
     readonly #events = new EventTarget();
     /** The runtime's socket, absent until it opens. */
@@ -83,6 +85,12 @@ export class UpgradeSocket implements ClientSocket {
             this.#socket.close(code, reason);
         }
     }
+
+    /** Read on, as the Workers runtime cannot stop reading. */
+    pause(): void {}
+
+    /** Read on. */
+    resume(): void {}
 
     /** Take an event. */
     readonly addEventListener: ClientSocket["addEventListener"] = (

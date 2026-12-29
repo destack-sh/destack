@@ -1,5 +1,6 @@
 import { NDJSON_TYPE } from "../pipe/ndjson.ts";
 import { expect, test } from "@destack/test";
+import { BunNetwork } from "../network/bun.ts";
 import { BunServer } from "./bun.ts";
 
 /** The pause between two events, past Bun's 10 s idle timeout. */
@@ -10,6 +11,9 @@ const MESSAGE_COUNT = 48;
 
 /** The bytes of each message: 1 MiB. */
 const MESSAGE_BYTES = 1024 * 1024;
+
+/** The pause between two counts of sent messages, 100 times one message on loopback. */
+const SETTLE_MILLISECONDS = 200;
 
 test("hold streams open", async () => {
     // stream two parts a pause apart, past the idle timeout, as the type asked for
@@ -78,6 +82,66 @@ test("send past the buffer limit", async () => {
         socket.close();
 
         expect(firsts).toEqual(Array.from({ length: MESSAGE_COUNT }, (_, index) => index));
+    } finally {
+        await listener.stop(true);
+    }
+});
+
+test("wait for a paused client", async () => {
+    // send every message as the socket opens, counting those its buffer took
+    let count = 0;
+    const listener = BunServer.http<undefined>({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => ({ attachment: undefined }),
+        websocket: {
+            open: (socket) => {
+                const sending = async () => {
+                    for (let index = 0; index < MESSAGE_COUNT; index++) {
+                        await socket.send(new Uint8Array(MESSAGE_BYTES));
+                        count++;
+                    }
+                };
+                sending().catch(reportError);
+            },
+            message: () => {},
+        },
+    });
+
+    // pause a forwarded socket at its first message
+    try {
+        const network = new BunNetwork({});
+        const upgrade = new Request(listener.url, {
+            headers: { upgrade: "websocket", connection: "Upgrade" },
+        });
+        const socket = network.forward(upgrade, listener.url.href.replace(/^http/u, "ws"));
+        const received = Promise.withResolvers<void>();
+        const paused = Promise.withResolvers<void>();
+        let read = 0;
+        socket.addEventListener("message", () => {
+            read++;
+            if (read === 1) {
+                socket.pause();
+                paused.resolve();
+            } else if (read === MESSAGE_COUNT) {
+                received.resolve();
+            }
+        });
+        await paused.promise;
+
+        // wait until the server sends nothing more
+        let previous: number;
+        do {
+            previous = count;
+            await Bun.sleep(SETTLE_MILLISECONDS);
+        } while (count !== previous);
+
+        // expect the server to wait, then to send the rest once the client reads again
+        const isWaiting = count < MESSAGE_COUNT;
+        socket.resume();
+        await received.promise;
+        socket.close();
+        expect([isWaiting, read]).toEqual([true, MESSAGE_COUNT]);
     } finally {
         await listener.stop(true);
     }
