@@ -35,6 +35,8 @@ export const OriginPath = {
     module: "/.destack/module",
     /** Serve bundle chunks, source maps and assets. */
     chunk: "/.destack/chunk",
+    /** Serve the service worker of the pages, a module of the platform's views. */
+    service: "/.destack/chunk/host/@destack/view/service.js",
     /** Serve the files the installation's own server output emits. */
     asset: "/.destack/asset",
     /** Serve the catalogs a page asks for together, each `path` of the query. */
