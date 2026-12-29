@@ -47,8 +47,6 @@ export interface TrackedDefinition<
 > extends TraitPermission<Permissions> {
     /** How long one revision continues after its last change, 10 minutes by default. */
     readonly session?: Duration;
-    /** The inverse relations whose objects belong to the object's history, such as shapes. */
-    readonly contents?: readonly string[];
     /** The fields without a history, such as the count of an issue's events. */
     readonly except?: readonly string[];
 }

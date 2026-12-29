@@ -2,12 +2,13 @@ import { type Duration, Retention } from "@destack/schema";
 import { callableTrait, type TraitBehavior, type TraitPermission } from "./trait.ts";
 import { presentable } from "./presentable.ts";
 import { searchable } from "./searchable.ts";
-import { tracked, type TrackedDefinition } from "./tracked.ts";
+import { tracked } from "./tracked.ts";
 import { trashable } from "./trashable.ts";
 
 /** The options of objects people author. */
-export interface AuthoredDefinition<Permission extends string = string>
-    extends TraitPermission<Permission>, Pick<TrackedDefinition, "contents"> {}
+export interface AuthoredDefinition<
+    Permission extends string = string,
+> extends TraitPermission<Permission> {}
 
 /** Objects people author. */
 const authoredTrait: TraitBehavior<AuthoredDefinition> = {
@@ -27,10 +28,7 @@ export const authored = Object.assign(
     <const Permission extends string>(options: AuthoredDefinition<Permission>) => ({
         ...declareAuthored(options),
         requires: [
-            tracked<{ readonly by: Permission }>({
-                by: options.by,
-                ...(options.contents === undefined ? {} : { contents: options.contents }),
-            }),
+            tracked<{ readonly by: Permission }>({ by: options.by }),
             trashable<{ readonly within: Duration; readonly by: Permission }>({
                 within: Retention.month,
                 by: options.by,

@@ -24,9 +24,9 @@ export const TrackedHistory = {
         authorizer: Authorizer,
     ): { readonly object: ObjectType; readonly error: TypeError }[] {
         return objects.flatMap((recorder) => {
-            // skip an object recording no history
-            const { tracked } = recorder.declared;
-            if (tracked === undefined) {
+            // skip an object whose log does not keep its history
+            const isContent = Object.values(recorder.leaves).some((field) => field.isContent);
+            if (recorder.declared.tracked === undefined && !isContent) {
                 return [];
             }
 

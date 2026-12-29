@@ -29,6 +29,8 @@ export type NestedDefinition<
     readonly once?: boolean;
     /** Delete children with their parent, trash them with it, or refuse deleting it. */
     readonly delete?: "cascade" | "trash" | "restrict";
+    /** Whether changes of an object belong to the history of its parent of one type. */
+    readonly history?: Parent extends ObjectType ? boolean : never;
     /** What an object is called inside its parent, such as sub-task, else its type's title. */
     readonly title?: Message;
     /** The parent permission that adds an object under it, by creating or moving it there. */
@@ -129,7 +131,10 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly Att
         const target = options.in === "self" ? object.type : options.in;
         const label =
             options.in === "self" ? PARENT : { ...options.in.declared.title, values: { count: 1 } };
-        const action = { delete: options.delete === "restrict" ? "restrict" : "cascade" } as const;
+        const action = {
+            delete: options.delete === "restrict" ? "restrict" : "cascade",
+            ...(options.history === undefined ? {} : { history: options.history }),
+        } as const;
 
         return {
             parent: isOptional

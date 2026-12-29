@@ -386,7 +386,7 @@ export const ObjectTable = {
                     ? {}
                     : { convert: ObjectTable.conversions(definition, builders) }),
                 // record history for tracked objects, append events, and index a tree
-                log: ObjectTable.readLog(definition, object.storage),
+                log: ObjectTable.readLog(definition, self(), object.storage),
                 ...(tree === undefined ? {} : { tree }),
                 ...(fullText.length === 0 ? {} : { fullText }),
                 ...(definition.predefined === undefined
@@ -426,7 +426,7 @@ export const ObjectTable = {
     },
 
     /** Log a table's changes: tracked history, event appends, a controlled generation. */
-    readLog(definition: ObjectDefinition, storage: ObjectStorage) {
+    readLog(definition: ObjectDefinition, type: ObjectType, storage: ObjectStorage) {
         // store events in the log alone, or append them to their table, logged until they flush
         const written = definition.storage;
         if (storage === "events" && typeof written === "object" && written.buffer === "log") {
@@ -435,9 +435,12 @@ export const ObjectTable = {
             return { appendOnly: true, window: Duration.milliseconds(written.flush.maxAge) };
         }
 
-        // keep the history of tracked objects and of ones declaring it, and tell a controlled object's observations by its generation
-        const isKept = definition.tracked !== undefined || definition.retention === "history";
+        // keep the history of tracked objects, of their contents and of ones declaring it
+        const isContent = Object.values(type.leaves).some((field) => field.isContent);
+        const isKept =
+            definition.tracked !== undefined || definition.retention === "history" || isContent;
 
+        // tell a controlled object's observations by its generation
         return {
             ...(isKept ? { retention: "history" as const } : {}),
             ...(definition.controlled === undefined ? {} : { generation: "generation" }),

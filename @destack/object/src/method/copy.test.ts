@@ -67,11 +67,7 @@ const board = defineObject(
         title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: [principal.space],
         fields: { title: field.string() },
-        traits: [
-            shareable({}),
-            tracked({ by: "write", contents: ["cards"] }),
-            templated({ by: "write" }),
-        ],
+        traits: [shareable({}), tracked({ by: "write" }), templated({ by: "write" })],
     },
     (method) => ({ create: method.create(), copy: method.copy() }),
 );
@@ -84,7 +80,10 @@ const card = defineObject(
         title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: [principal.space],
         fields: {
-            board: field.reference(board, { delete: "cascade" }).local().inverse("cards"),
+            board: field
+                .reference(board, { delete: "cascade", history: true })
+                .local()
+                .inverse("cards"),
             label: field.string(),
         },
         access: {
@@ -600,11 +599,7 @@ test("refuse untemplated contents of templated types", () => {
             title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
             scope: [principal.space],
             fields: { title: field.string() },
-            traits: [
-                shareable({}),
-                tracked({ by: "write", contents: ["books"] }),
-                templated({ by: "write" }),
-            ],
+            traits: [shareable({}), tracked({ by: "write" }), templated({ by: "write" })],
         },
         (method) => ({ create: method.create(), copy: method.copy() }),
     );
@@ -615,7 +610,10 @@ test("refuse untemplated contents of templated types", () => {
             title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
             scope: [principal.space],
             fields: {
-                shelf: field.reference(shelf, { delete: "cascade" }).local().inverse("books"),
+                shelf: field
+                    .reference(shelf, { delete: "cascade", history: true })
+                    .local()
+                    .inverse("books"),
             },
             access: { permissions: { read: through("shelf", "read") } },
         },

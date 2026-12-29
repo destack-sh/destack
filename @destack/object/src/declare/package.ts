@@ -22,7 +22,6 @@ import { type CamelCase, Casing } from "../object/name.ts";
 import { layout } from "../presentation/stored.ts";
 import { property } from "../property/property.ts";
 import { template } from "../template/template.ts";
-import { RelationGraph } from "../query/query.ts";
 import { ObjectType } from "../object/object.ts";
 import { presentableTrait } from "../trait/presentable.ts";
 import { tracked } from "../trait/tracked.ts";
@@ -242,21 +241,17 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
         }
     }
 
-    // refuse history contents naming no inverse of a single reference among the package's objects
-    const hasTrackedContents = extended.some(
-        (object) => object.has(tracked) && (object.declared.tracked?.contents?.length ?? 0) > 0,
-    );
-    if (hasTrackedContents) {
-        const graph = new RelationGraph(extended);
-        for (const object of graph.objects) {
-            const related = new Set(graph.contents(object).map((content) => content.relation));
-            const missing = object.declared.tracked?.contents?.find((name) => !related.has(name));
-            if (missing !== undefined) {
-                throw PackageError.of(
-                    "DEFINITION_INVALID",
-                    `history content '${missing}' of object '${object.name}' is invalid: names no inverse of a single reference`,
-                );
-            }
+    // refuse a reference into the history of a type without one
+    for (const object of extended) {
+        const [name] =
+            Object.entries(object.leaves).find(
+                ([, field]) => field.isContent && field.target?.().has(tracked) !== true,
+            ) ?? [];
+        if (name !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `reference '${name}' of object '${object.name}' is invalid: its target has no history`,
+            );
         }
     }
 

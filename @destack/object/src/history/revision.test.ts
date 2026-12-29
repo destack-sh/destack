@@ -149,7 +149,7 @@ const board = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [tracked({ by: "write", contents: ["cards"] })],
+        traits: [tracked({ by: "write" })],
     },
     (method) => ({
         create: method.create(),
@@ -166,7 +166,10 @@ const card = defineObject(
         title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: {
-            board: field.reference(board, { delete: "cascade" }).local().inverse("cards"),
+            board: field
+                .reference(board, { delete: "cascade", history: true })
+                .local()
+                .inverse("cards"),
             label: field.string(),
             note: field.text(),
         },
@@ -178,6 +181,25 @@ const card = defineObject(
         create: method.create({ permission: "write" }),
         update: method.update({ permission: "write" }),
         delete: method.delete({ permission: "write" }),
+    }),
+);
+
+/** Goals nested in a board, part of its history. */
+const goal = defineObject(
+    {
+        name: "goal",
+        plural: "goals",
+        title: t`${plural(argument("count"), { one: "goal", other: "goals" })}`,
+        scope: space,
+        fields: { label: field.string() },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        traits: [nested({ in: board, delete: "cascade", add: "write", history: true })],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
     }),
 );
 
@@ -440,6 +462,51 @@ test("read a page at a version", async () => {
         "CHANGES_NOT_FOUND",
         `changes after '${unmarked.sequence}' not found: they were compacted, so list the tables again`,
     ]);
+});
+
+test("read and revert a board's contents after compaction", async () => {
+    // add a card and a goal, then relabel both and add others in a later session
+    const { storage, call, at } = await servePages();
+    const created = await call(board, "create", { title: "Sprint" });
+    const parent = { id: created.id };
+    const kept = await call(card, "create", { board: parent, label: "One" });
+    const aim = await call(goal, "create", { parent, label: "Ship" });
+    await at(30 * MINUTE);
+    await call(card, "update", { id: kept.id, label: "First" });
+    await call(card, "create", { board: parent, label: "Two" });
+    await call(goal, "update", { id: aim.id, label: "Launch" });
+    await call(goal, "create", { parent, label: "Rest" });
+    const { items } = await call(revision, "list", { where: { parent: { id: created.id } } });
+    const later = items.find((item) => item.startedAt === 30 * MINUTE);
+    const session = present(later, "the later session");
+    const first = present(
+        items.toSorted((one, next) => one.startedAt - next.startedAt).at(-2),
+        "the session before",
+    );
+
+    // read the contents as each session left them, before and after compaction
+    const labels = async (moment: { readonly at?: Identifier<"revision"> }) => ({
+        cards: (await call(card, "list", moment)).items.map(({ label }) => label).toSorted(),
+        goals: (await call(goal, "list", moment)).items.map(({ label }) => label).toSorted(),
+    });
+    const read = async () => [await labels({ at: first.id }), await labels({ at: session.id })];
+    const before = await read();
+    await storage.database.log.compact(30 * MINUTE + 1, 30 * MINUTE);
+    const after = await read();
+
+    // return them to the earlier session
+    await at(60 * MINUTE);
+    const { contents } = await call(board, "revert", { id: created.id, at: first.id });
+    const versions = [
+        { cards: ["One"], goals: ["Ship"] },
+        { cards: ["First", "Two"], goals: ["Launch", "Rest"] },
+    ];
+    expect({ before, after, contents, now: await labels({}) }).toEqual({
+        before: versions,
+        after: versions,
+        contents: ["cards", "goals"],
+        now: versions[0],
+    });
 });
 
 test("end the revisions of one transaction together", () => {
@@ -1190,6 +1257,7 @@ async function servePages() {
         document,
         board,
         card,
+        goal,
         ticket,
         textChunk,
         relationship,
@@ -1256,27 +1324,44 @@ async function servePages() {
     };
 }
 
-test("relate a board's cards as contents of its history", () => {
-    const graph = new RelationGraph([board, card]);
-    expect(graph.owners(card).map((part) => [part.owner.name, part.relation, part.column])).toEqual(
-        [["board", "cards", "boardId"]],
+test("relate a board's contents", () => {
+    // relate a reference by its inverse and a parent by the type
+    const graph = new RelationGraph([board, card, goal]);
+    expect(
+        graph
+            .contents(board)
+            .map((content) => [content.type.name, content.relation, content.column]),
+    ).toEqual([
+        ["card", "cards", "boardId"],
+        ["goal", "goals", "parentId"],
+    ]);
+
+    // relate none without the contents or the owner
+    expect([
+        new RelationGraph([board]).contents(board),
+        new RelationGraph([card]).owners(card),
+    ]).toEqual([[], []]);
+});
+
+test("refuse contents of an object without history", async () => {
+    // refer into the history of a card, which has none of its own
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: space,
+            fields: { card: field.reference(card, { history: true }).local() },
+            access: { permissions: { read: through("card", "read") } },
+        },
+        (method) => ({ get: method.get() }),
     );
-});
-
-test("relate no contents in a graph serving the owner alone", () => {
-    expect(new RelationGraph([board]).contents(board)).toEqual([]);
-});
-
-test("refuse a package whose history contents name no inverse", async () => {
-    // accept the board with its cards, refuse it without them
-    expect(definePackage({ ...testIdentity, objects: [board, card] }).objects).toEqual({
-        board,
-        card,
-    });
-    expect(await refusal(() => definePackage({ ...testIdentity, objects: [board] }))).toEqual([
+    expect(
+        await refusal(() => definePackage({ ...testIdentity, objects: [board, card, note] })),
+    ).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
-        "history content 'cards' of object 'board' is invalid: names no inverse of a single reference",
+        "reference 'card' of object 'note' is invalid: its target has no history",
     ]);
 });
 

@@ -1178,6 +1178,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return source.builder === "reference" ? source.arguments[1]?.within : undefined;
     }
 
+    /** Whether the row's changes belong to the history of the object it refers to. */
+    get isContent(): boolean {
+        const { source } = this;
+
+        return source.builder === "reference" && source.arguments[1]?.history === true;
+    }
+
     /** The types a reference to several types takes, empty for any type, absent otherwise. */
     get types(): readonly (ObjectType | Policy)[] | undefined {
         // read the listed targets, none for any type
@@ -2703,6 +2710,8 @@ interface ReferenceOptions {
     readonly delete?: "restrict" | "cascade" | "null" | "keep";
     /** The field the target shares with the row, such as a milestone's project, absent for none. */
     readonly within?: string;
+    /** Whether changes of this object belong to the history of the referenced one. */
+    readonly history?: boolean;
 }
 
 /** The identifier of an object type's objects. */

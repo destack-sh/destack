@@ -92,7 +92,7 @@ export class RelationGraph {
     readonly #variants = new Map<ObjectType["table"], Map<string, readonly string[]>>();
     /** The inverse references, by target table. */
     readonly #inverses = new Map<string, Inverse[]>();
-    /** Each tracked type's history contents, by the owner's table and by the content's table. */
+    /** The contents of each type's history, by the owner's table and by the content's table. */
     readonly #contents = {
         byOwner: new Map<string, Content[]>(),
         byContent: new Map<string, Content[]>(),
@@ -176,36 +176,30 @@ export class RelationGraph {
             }
         }
 
-        // index each tracked type's contents served here by their type, as its package refuses others
-        for (const owner of this.#listable) {
-            for (const content of owner.declared.tracked?.contents ?? []) {
-                const inverse = this.#inverses
-                    .get(RelationGraph.#table(owner))
-                    ?.find((each) => each.name === content && each.property === undefined);
-                if (inverse === undefined || inverse.on.kind !== "key") {
+        // index the contents of each history served here
+        for (const type of this.#listable) {
+            for (const [reference, field] of Object.entries(type.leaves)) {
+                const owner = field.isContent ? this.#of(field.target?.()) : undefined;
+                if (owner === undefined) {
                     continue;
                 }
+
                 // require templated contents in templated owners
-                const referrer = inverse.referrer;
-                const isUntemplated =
-                    referrer.isCopyable && referrer.lifecycle.templated === undefined;
+                const isUntemplated = type.isCopyable && type.lifecycle.templated === undefined;
                 if (owner.lifecycle.templated !== undefined && isUntemplated) {
                     throw new TypeError(
-                        `object '${referrer.name}' must be templated like its owner '${owner.name}'`,
+                        `object '${type.name}' must be templated like its owner '${owner.name}'`,
                     );
                 }
-                const found = {
-                    owner,
-                    type: inverse.referrer,
-                    relation: content,
-                    reference: inverse.reference,
-                    column: inverse.on.column,
-                };
-                for (const [index, type] of [
+
+                // name a relation without an inverse after the contents
+                const relation = field.inverseRelation ?? type.plural;
+                const found = { owner, type, relation, reference, column: field.key(reference) };
+                for (const [index, side] of [
                     [this.#contents.byOwner, owner],
-                    [this.#contents.byContent, inverse.referrer],
+                    [this.#contents.byContent, type],
                 ] as const) {
-                    const table = RelationGraph.#table(type);
+                    const table = RelationGraph.#table(side);
                     index.set(table, [...(index.get(table) ?? []), found]);
                 }
             }
