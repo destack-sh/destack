@@ -4,6 +4,8 @@ import {
     BearerProtocol,
     type ClientSocket,
     type Environment,
+    REQUEST_TIMEOUT_MILLISECONDS,
+    WebSocketClosure,
     WebSocketMessage,
     WebSocketUpgrade,
 } from "@destack/environment";
@@ -20,12 +22,20 @@ import { Identifier, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 
+/** A client's socket and the one opened for it at another origin. */
+interface Bridge {
+    /** The socket opened at the other origin. */
+    readonly opened: ClientSocket;
+    /** How the client's text frames are signed, absent for unsigned frames. */
+    readonly sign: ((frame: string) => Promise<string>) | undefined;
+    /** Start relaying to the client's socket, once the host opened it. */
+    readonly start: () => void;
+}
+
 /** The WebSockets a machine forwards to other origins, each paired with one it opened there. */
 export class SocketBridge {
-    /** The sockets opened at the other origins, by the bridge each client's socket is under. */
-    readonly #opened = new Map<string, ClientSocket>();
-    /** How each bridge signs its client's text frames, by bridge, absent for unsigned frames. */
-    readonly #signing = new Map<string, (frame: string) => Promise<string>>();
+    /** The bridges by id, each until either end closed. */
+    readonly #bridges = new Map<string, Bridge>();
     /** The host keeping the clients' sockets. */
     readonly #host: Pick<SocketHost, "answer">;
     /** The network the sockets open through, and the randomness naming the bridges. */
@@ -72,6 +82,34 @@ export class SocketBridge {
             new Request(upgrade.url, { headers }),
             target,
         );
+
+        // relay the other end's messages and close in order, once the client's socket opened
+        const id = Identifier.create("bridge", this.#environment);
+        const url = SocketBridge.#url(id);
+        const { promise: started, resolve: start } = Promise.withResolvers<void>();
+        let relaying = started;
+        const deliver = (request: RequestInit) => {
+            // deliver after the earlier events, reporting a failed relay
+            relaying = relaying
+                .then(async () => {
+                    await this.#host.answer(id, new Request(url, request));
+                })
+                .catch((error: unknown) => {
+                    CallError.report(error, this.#environment.telemetry);
+                })
+                .then(() => {
+                    // forget the bridge once its close arrived
+                    if (request.method === "DELETE") {
+                        this.#bridges.delete(id);
+                    }
+                });
+        };
+        opened.addEventListener("message", (event) => {
+            deliver(SocketMessage.request(WebSocketMessage.of(event.data)));
+        });
+        opened.addEventListener("close", (event) => {
+            deliver(SocketMessage.close(event.code, event.reason));
+        });
 
         // record the failure the runtime reports before a close, such as a refused handshake
         let failure: ErrorEvent | undefined;
@@ -130,33 +168,22 @@ export class SocketBridge {
             );
         }
 
-        // relay the other end's messages and close to the client's socket in order, reporting a failed relay
-        const id = Identifier.create("bridge", this.#environment);
-        const url = SocketBridge.#url(id);
-        let relaying = Promise.resolve();
-        const deliver = (request: RequestInit) => {
-            relaying = relaying
-                .then(async () => {
-                    await this.#host.answer(id, new Request(url, request));
-                })
-                .catch((error: unknown) => {
-                    CallError.report(error, this.#environment.telemetry);
-                });
-        };
-        opened.addEventListener("message", (event) =>
-            deliver(SocketMessage.request(WebSocketMessage.of(event.data))),
-        );
-        opened.addEventListener("close", (event) => {
-            this.#opened.delete(id);
-            this.#signing.delete(id);
-            deliver(SocketMessage.close(event.code, event.reason));
+        // bridge the client's socket, or close the other end once the upgrade's time passed
+        const { clock } = this.#environment;
+        const abandoned = clock.setTimeout(() => {
+            this.#bridges.delete(id);
+            opened.close(WebSocketClosure.normal, "the client's socket never opened");
+        }, REQUEST_TIMEOUT_MILLISECONDS);
+        this.#bridges.set(id, {
+            opened,
+            sign,
+            start: () => {
+                clock.clearTimeout(abandoned);
+                start();
+            },
         });
-        this.#opened.set(id, opened);
-        if (sign !== undefined) {
-            this.#signing.set(id, sign);
-        }
 
-        // accept the client's socket under the bridge, with the subprotocol the other end chose
+        // accept the client's socket with the subprotocol the other end chose
         const acceptance = SocketAcceptance.parse({
             id,
             attachment: {},
@@ -173,22 +200,26 @@ export class SocketBridge {
 
     /** Pass a client socket's message or close on to the other end of its bridge. */
     async receive(instance: string, request: Request): Promise<void> {
-        // drop an event of a bridge whose other end closed, as a closed WebSocket drops sends, and the host's opening
-        const opened = this.#opened.get(instance);
-        if (opened === undefined || request.method === "PUT") {
+        // drop an event of a bridge that ended, as a closed WebSocket drops sends
+        const bridge = this.#bridges.get(instance);
+        if (bridge === undefined) {
             await request.body?.cancel();
+        }
+        // relay to the client's socket once the host opened it
+        else if (request.method === "PUT") {
+            await request.body?.cancel();
+            bridge.start();
         }
         // close the other end with the code and reason the client closed with
         else if (request.method === "DELETE") {
-            this.#opened.delete(instance);
-            this.#signing.delete(instance);
+            this.#bridges.delete(instance);
             const closed = await SocketMessage.closed(request);
-            opened.close(closed?.code, closed?.reason);
+            bridge.opened.close(closed?.code, closed?.reason);
         }
         // send the message on, signing a text frame as its bridge asks
         else {
             const message = await SocketMessage.read(request);
-            const sign = this.#signing.get(instance);
+            const { opened, sign } = bridge;
             if (sign === undefined || typeof message !== "string") {
                 opened.send(message);
 

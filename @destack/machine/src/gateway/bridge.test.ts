@@ -1,4 +1,9 @@
-import { BearerProtocol, type ServerSocket, UpgradeSocket } from "@destack/environment";
+import {
+    BearerProtocol,
+    REQUEST_TIMEOUT_MILLISECONDS,
+    type ServerSocket,
+    UpgradeSocket,
+} from "@destack/environment";
 import { Failure } from "@destack/error";
 import { CallError, ObjectError } from "@destack/object";
 import {
@@ -172,6 +177,8 @@ test("forward each end's close code and reason across the bridge", async () => {
     const first = await bridge.forward(upgradeRequest());
     const second = await bridge.forward(upgradeRequest());
     const instance = present(second.headers.get(SOCKET_INSTANCE_HEADER), "the second bridge");
+    await openClient(bridge, first);
+    await openClient(bridge, second);
 
     // close the first at the other origin, and the second at its client
     present(servers[0], "the first socket").close(4001, "moved");
@@ -187,6 +194,78 @@ test("forward each end's close code and reason across the bridge", async () => {
             [4002, "left"],
         ],
     ]);
+});
+
+test("relay what the other end sends before its client opened", async () => {
+    // send a message and close at the other origin as soon as it opens
+    await using simulation = testSimulation();
+    simulation.network.server("machine").http({
+        hostname: "machine.test",
+        port: 443,
+        fetch: () => ({ attachment: undefined, headers: { "sec-websocket-protocol": "orpc" } }),
+        websocket: {
+            open: (socket) => {
+                void socket.send("refused");
+                socket.close(4001, "moved");
+            },
+            message: () => undefined,
+            close: () => undefined,
+        },
+    });
+
+    // bridge an upgrade, opening its client's socket only after both arrived
+    const received: unknown[] = [];
+    const closed = Promise.withResolvers<void>();
+    const bridge = new SocketBridge(
+        {
+            answer: async (_instance, request) => {
+                if (request.method === "DELETE") {
+                    received.push(await SocketMessage.closed(request));
+                    closed.resolve();
+                } else {
+                    received.push(await SocketMessage.read(request));
+                }
+
+                return new Response(null, { status: 204 });
+            },
+        },
+        simulation.environment("relay"),
+    );
+    const answer = await bridge.forward(upgradeRequest());
+    await simulation.idle();
+    const early = [...received];
+    await openClient(bridge, answer);
+    await closed.promise;
+
+    expect([early, received]).toEqual([[], ["refused", { code: 4001, reason: "moved" }]]);
+});
+
+test("close the other end of a client that never opened", async () => {
+    // accept upgrades at the other origin, recording each close
+    await using simulation = testSimulation();
+    const closes: [number, string][] = [];
+    simulation.network.server("machine").http({
+        hostname: "machine.test",
+        port: 443,
+        fetch: () => ({ attachment: undefined, headers: { "sec-websocket-protocol": "orpc" } }),
+        websocket: {
+            open: () => undefined,
+            message: () => undefined,
+            close: (_socket, code, reason) => void closes.push([code, reason]),
+        },
+    });
+
+    // bridge two upgrades, opening the client's socket of the second alone
+    const bridge = new SocketBridge(
+        { answer: async () => new Response(null, { status: 204 }) },
+        simulation.environment("relay"),
+    );
+    await bridge.forward(upgradeRequest());
+    await openClient(bridge, await bridge.forward(upgradeRequest()));
+
+    // expect one close once the upgrade's time passed
+    await simulation.sleep(REQUEST_TIMEOUT_MILLISECONDS);
+    expect(closes).toEqual([[1000, "the client's socket never opened"]]);
 });
 
 test("answer a refused call with a credential of its own over the bridge", async () => {
@@ -242,6 +321,12 @@ test("answer a refused call with a credential of its own over the bridge", async
         messages: [],
     });
 });
+
+/** Tell a bridge that the host opened the client's socket of its answer. */
+async function openClient(bridge: SocketBridge, answer: Response): Promise<void> {
+    const instance = present(answer.headers.get(SOCKET_INSTANCE_HEADER), "the bridge");
+    await bridge.receive(instance, new Request("http://bridge", { method: "PUT" }));
+}
 
 /** Build an upgrade to the other origin's socket. */
 function upgradeRequest(): Request {
