@@ -65,6 +65,11 @@ export const WAKE_INTERVAL = 5 * 60_000;
 /** The listings that reports start at once, enough for a new email every minute over 25 minutes. */
 export const WAKE_BURST = 20;
 
+/** What wakes a source: an open view or a report of its provider. */
+const SourceCause = schema.enum(["poll", "report"]);
+/** What wakes a source: an open view or a report of its provider. */
+export type SourceCause = schema.Infer<typeof SourceCause>;
+
 /** The shortest time between two listings of a watched source. */
 export const WATCHED_INTERVAL = 6 * 60 * 60_000;
 
@@ -343,8 +348,9 @@ export const source = defineObject(
             output: schema.object({}),
             prepared: schema.object({}),
         }),
-        /** Synchronize after a report of the provider. */
+        /** Bring the next listing forward, for an open view or after a report of the provider. */
         wake: method.mutation({
+            input: schema.object({ cause: SourceCause }),
             permission: "control",
             visibility: "package",
             isPredicted: false,

@@ -3514,6 +3514,37 @@ test("poll an open source", async () => {
     expect([early, later]).toEqual([["One"], ["Two"]]);
 });
 
+test("list at once after a refresh during a poll", async () => {
+    // follow an item, then change it at the provider
+    const { running, connect, settle, simulation, api, objects, ada, scope, read } = await open();
+    await using _ = running;
+    const given = { key: "a", isLocked: false };
+    api.set("a", { ...given, values: { title: "One", notes: "" }, version: 1 });
+    await connect();
+    api.set("a", { ...given, values: { title: "Two", notes: "" }, version: 2 });
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+
+    // refresh and poll in one write, as a refresh between the poll's read and its write
+    const { store } = objects;
+    const target = source.target({ scope, id });
+    const now = simulation.clock.now();
+    const calls = [
+        source.call("refresh", target),
+        source.call("wake", { ...target, cause: "poll" }),
+    ];
+    const mutation = { id: RequestId.create(store.environment), calls };
+    await store.mutate(store.as(source, now), mutation, { scope });
+    await settle();
+
+    // expect the change without the half minute that a poll waits
+    const titles = (await read()).entries.map(([title]) => title);
+    expect({ titles, waited: simulation.clock.now() - now }).toEqual({
+        titles: ["Two"],
+        waited: 0,
+    });
+});
+
 test("wait for the calls of a watched provider", async () => {
     // watch an account
     const { running, connect, settle, simulation, api, lost, objects, ada, scope, read } =
@@ -3539,7 +3570,7 @@ test("wait for the calls of a watched provider", async () => {
     // list again once the provider calls, several calls together
     const wake = async () => {
         const { store } = objects;
-        const calls = [source.call("wake", source.target({ scope, id }))];
+        const calls = [source.call("wake", { ...source.target({ scope, id }), cause: "report" })];
         const mutation = { id: RequestId.create(store.environment), calls };
         await store.mutate(store.as(source, simulation.clock.now()), mutation, { scope });
     };

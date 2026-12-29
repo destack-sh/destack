@@ -17,6 +17,7 @@ import {
     SHORTEST_INTERVAL,
     type Source,
     source,
+    type SourceCause,
     SourceWatch,
     SYNCED_CONDITION,
     WAKE_INTERVAL,
@@ -176,26 +177,21 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
             },
             poll: {
                 prepare: async (call) => {
-                    // leave a source that a poll does not list earlier
-                    const at = pollAt(call.target, call.now);
-                    if (at === undefined) {
-                        return {};
+                    // wake it as the source, which decides again on the row it writes
+                    if (wakeOf(call.target, "poll", call.now) !== undefined) {
+                        const { store } = call.execution;
+                        const mutation = {
+                            id: RequestId.create(store.environment),
+                            calls: [
+                                source.call("wake", {
+                                    ...source.target(call.target),
+                                    cause: "poll",
+                                }),
+                            ],
+                        };
+                        const { scope } = call;
+                        await store.mutate(store.as(source, call.now), mutation, { scope });
                     }
-
-                    // schedule it as the source
-                    const { store } = call.execution;
-                    const mutation = {
-                        id: RequestId.create(store.environment),
-                        calls: [
-                            Report.call(
-                                source,
-                                call.target,
-                                { fields: { dueAt: at } },
-                                SYNCED_CONDITION,
-                            ),
-                        ],
-                    };
-                    await store.mutate(store.as(source, call.now), mutation, { scope: call.scope });
 
                     return {};
                 },
@@ -203,23 +199,14 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
             },
             wake: {
                 handle: async (call) => {
-                    // skip a stopped or scheduled source
+                    // write what it changes
                     const { target } = call;
-                    const { dueAt, endedAt, suspendedAt, conditions } = target;
-                    const at = wakeAt(target, call.now);
-                    const isStopped = endedAt !== null || suspendedAt !== null;
-                    const isFailing = conditions[SYNCED_CONDITION]?.status === "false";
-                    const isLater = dueAt === null || dueAt > at;
-                    const isWaiting = dueAt !== null && dueAt > call.now && !isLater;
-                    if (isStopped || isWaiting || (isFailing && isLater)) {
-                        return target;
+                    const fields = wakeOf(target, call.input.cause, call.now);
+                    if (fields !== undefined) {
+                        await call.mutate(call.self, [
+                            Report.call(source, target, { fields }, SYNCED_CONDITION),
+                        ]);
                     }
-
-                    // note a report during a listing
-                    const fields = { wokenAt: call.now, ...(isLater ? { dueAt: at } : {}) };
-                    await call.mutate(call.self, [
-                        Report.call(source, target, { fields }, SYNCED_CONDITION),
-                    ]);
 
                     return target;
                 },
@@ -274,22 +261,40 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
     };
 }
 
-/** Find when a poll lists a source, undefined where it lists it no earlier. */
-function pollAt(row: Source, time: number): number | undefined {
+/** Find when a poll lists a source. */
+function pollAt({ readAt, loan: lent, watch }: Source, time: number): number {
     // wait longer for a public file, and for a provider that reports
-    const { readAt, dueAt, endedAt, suspendedAt, loan: lent, watch } = row;
     const reported = SourceWatch.isLive(watch, time) ? WAKE_INTERVAL : POLL_INTERVAL;
     const wait = lent === null ? SHORTEST_INTERVAL : reported;
 
-    // find the next time of a poll
-    const at = readAt === null ? time : Math.max(time, readAt + wait);
+    return readAt === null ? time : Math.max(time, readAt + wait);
+}
 
-    // skip due, stopped and failing sources
-    const isDue = dueAt !== null && dueAt <= at;
+/** Read what waking a source changes, undefined for nothing. */
+function wakeOf(
+    row: Source,
+    cause: SourceCause,
+    time: number,
+): Partial<Pick<Source, "dueAt" | "wokenAt">> | undefined {
+    // find whether it lists the source earlier than planned
+    const { dueAt, endedAt, suspendedAt, conditions } = row;
+    const at = cause === "poll" ? pollAt(row, time) : wakeAt(row, time);
+    const isEarlier = dueAt === null || dueAt > at;
     const isStopped = endedAt !== null || suspendedAt !== null;
-    const isFailing = row.conditions[SYNCED_CONDITION]?.status === "false";
+    const isFailing = conditions[SYNCED_CONDITION]?.status === "false";
 
-    return isDue || isStopped || isFailing ? undefined : at;
+    // leave a stopped source, and a failing one to its own next try
+    if (isStopped || (isFailing && isEarlier)) {
+        return undefined;
+    }
+    // bring the listing forward, noting a report
+    else if (isEarlier) {
+        return cause === "poll" ? { dueAt: at } : { dueAt: at, wokenAt: time };
+    }
+    // note a report during a listing
+    else {
+        return cause === "report" && dueAt <= time ? { wokenAt: time } : undefined;
+    }
 }
 
 /** Require the app of a source or a reader of its installation, and the target. */
