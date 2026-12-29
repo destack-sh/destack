@@ -97,7 +97,7 @@ const styles = style.create({
         flexGrow: 1,
         minBlockSize: 0,
         overflowY: "auto",
-        gap: space[6],
+        gap: space[4],
         paddingBlockStart: space[3],
         paddingBlockEnd: space[4],
         // set its content at the pane's inset, under its header's first glyph
