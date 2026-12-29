@@ -2691,7 +2691,10 @@ export class ActionRegistry {
         const isPointed = isLooseTarget(event.target) && focus !== null;
         const isOutside = this.element?.contains(focus) === false;
 
-        return !action.isDestructive || (!isPointed && !isOutside);
+        // guard what undo cannot take back, and a removal the view handles
+        const isGuarded = action.isDestructive || (action.call === undefined && action.isRemoval);
+
+        return !isGuarded || (!isPointed && !isOutside);
     }
 
     /** Run the innermost action a key press binds, of a part where one asks. */
