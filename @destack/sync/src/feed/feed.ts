@@ -1214,10 +1214,9 @@ export class Feed implements RunCache {
 
         // replace the tables of the same names
         const names = new Set(added.map((table) => table[TABLE].sqlName));
-        this.#tables = [
-            ...this.#tables.filter((table) => !names.has(table[TABLE].sqlName)),
-            ...added,
-        ];
+        const others = this.#tables.filter((table) => !names.has(table[TABLE].sqlName));
+        const isReplacing = others.length < this.#tables.length;
+        this.#tables = [...others, ...added];
 
         // drop the evaluations over the replaced tables
         const replaced = [...this.#evaluations].filter(([, each]) => !this.reads(each));
@@ -1226,9 +1225,11 @@ export class Feed implements RunCache {
         }
 
         // end the streams over the replaced tables
-        const replacing = this.#replacing;
-        this.#replacing = new AbortController();
-        replacing.abort();
+        if (isReplacing) {
+            const replacing = this.#replacing;
+            this.#replacing = new AbortController();
+            replacing.abort();
+        }
 
         // read them from now on
         if (this.#reading !== undefined) {
