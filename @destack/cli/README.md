@@ -35,6 +35,12 @@ destack whoami
 destack switch work
 ```
 
+`$BROWSER` sets the executable that opens the sign-in page, with the address as its argument.
+
+```sh
+BROWSER=/usr/bin/browser destack login
+```
+
 `destack` without words lists the commands to start with, and so does `destack --help`.
 
 | Group     | Commands                                           |

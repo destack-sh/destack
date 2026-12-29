@@ -1,6 +1,6 @@
-import { INDENT } from "../terminal/terminal.ts";
+import { GAP, INDENT } from "../terminal/terminal.ts";
 import { Account, space } from "@destack/account/object";
-import { installation } from "@destack/installation/object";
+import { backup, installation } from "@destack/installation/object";
 import { argument, type Localization, Message, t } from "@destack/locale";
 import { Condition, Filter, OrderBy, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
@@ -90,6 +90,7 @@ import {
     ObjectAppearance,
     VersionId,
 } from "@destack/object";
+import { Cell } from "../terminal/cell.ts";
 import { Frame } from "../terminal/frame.ts";
 import { ExplanationList } from "../terminal/explanation.ts";
 import { FeedPage } from "../terminal/display/feed.ts";
@@ -98,6 +99,7 @@ import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import { MediaType } from "@destack/package/file";
 import { basename, join } from "node:path";
 import { CliError } from "../error/index.ts";
+import { backupCommand } from "./backup.ts";
 
 /** The kinds of the methods that edit an object. */
 const EDIT_KINDS: ReadonlySet<string> = new Set(["update", "transition", "move"]);
@@ -128,7 +130,7 @@ const NEW = "new";
 const CREATE = "create";
 
 /** The refusal of a title that no object has. */
-const MISSING = t`Could not find “${argument("title")}”`;
+const MISSING = t`Could not find the ${argument("type")} “${argument("title")}”`;
 
 /** The refusal of an access check without a permission. */
 const UNASKED = t`Say what to check, such as edit`;
@@ -137,7 +139,7 @@ const UNASKED = t`Say what to check, such as edit`;
 const UNCHANGED = t`Nothing to change`;
 
 /** The refusal of a title that several objects have. */
-const AMBIGUOUS = t`Several are called “${argument("title")}”. Use one of these instead.`;
+const AMBIGUOUS = t`Several ${argument("types")} are called “${argument("title")}”`;
 
 /** The word that edits an object, listed for its method named update. */
 const EDIT = "edit";
@@ -431,7 +433,9 @@ export class DiscoveryType {
 
     /** Build the commands of its objects: create, and per object get, methods and actions. */
     command(): CommandBody {
-        return objectCommand(this);
+        const command = objectCommand(this);
+
+        return this.entry.isOf(backup.typeReference) ? backupCommand(this, command) : command;
     }
 
     /** Build the command that lists its rows, an identifier or a key leading to one object. */
@@ -494,22 +498,21 @@ export class DiscoveryType {
         const { type } = this;
         const me = value === ME ? await context.me() : undefined;
         if (me !== undefined && type.identifies(me)) {
-            return await this.get(await this.client(context), me);
+            return await this.#read(await this.client(context), me, value, context);
         }
         // get an object by its universe-wide name, where its owner keeps it
         else if (value.startsWith("@") && Claim.isUniversal(type)) {
             const holder = await Claim.identify(type, await context.claims(), value);
             if (holder === undefined) {
-                throw ObjectError.of(
+                const error = ObjectError.of(
                     "REFERENCE_NOT_FOUND",
                     `'${this.type.name}' with key '${value}' not found`,
                 );
+                throw this.missing(value, error, context);
             }
+            const home = await this.client(context, this.entry.home(holder.scope));
 
-            return await this.get(
-                await this.client(context, this.entry.home(holder.scope)),
-                holder.id,
-            );
+            return await this.#read(home, holder.id, value, context);
         }
         // get an object by its address, unless the type's key takes the value
         else if (value.startsWith("@") && type.keySchema?.safeParse(value).success !== true) {
@@ -521,14 +524,17 @@ export class DiscoveryType {
                 );
             }
 
-            return await this.get(await this.client(context, object.scope), object.id);
+            const store = await this.client(context, object.scope);
+
+            return await this.#read(store, object.id, value, context);
         }
 
         // get the object by an identifier, a live number or a key, which its get method resolves
         const remote = await this.client(context);
         const address = type.parseAddress(value);
         if (address !== undefined) {
-            const found = await this.get(remote, address).catch((error: unknown) => {
+            const read = this.#read(remote, address, value, context);
+            const found = await read.catch((error: unknown) => {
                 // try a title where no object has the key
                 const isKey = !type.identifies(address) && type.identify(address) === type.keyed;
                 const isTitled = isKey && this.#title !== undefined;
@@ -544,6 +550,30 @@ export class DiscoveryType {
 
         // find the one object titled so
         return { remote, row: await this.#titled(remote, value, context) };
+    }
+
+    /** Get an object, and refuse a missing one by the words of the person. */
+    async #read(
+        remote: ObjectConnection,
+        id: string,
+        value: string,
+        context: CommandContext,
+    ): Promise<{ readonly remote: ObjectConnection; readonly row: JsonObject }> {
+        return await this.get(remote, id).catch((error: unknown) => {
+            const isMissing = new CommandFailure(error).code === "NOT_FOUND";
+            throw isMissing ? this.missing(value, error, context) : error;
+        });
+    }
+
+    /** Refuse a missing object: a sentence for a person, the cause for a program. */
+    missing(value: string, cause: unknown, { terminal }: CommandContext): unknown {
+        // write the type in the singular
+        const type = plain({ ...this.type.source.title, values: { count: 1 } });
+        const sentence = { ...MISSING, values: { type, title: value } };
+
+        return terminal.isTerminal
+            ? new SentenceError(sentence, `destack ${this.plural}`, cause, "")
+            : cause;
     }
 
     /** Label an object by its noun and title, else its noun and id. */
@@ -599,40 +629,104 @@ export class DiscoveryType {
         // look in the trash where none is live
         const isTrashable = live.length === 0 && this.type.lifecycle.trashable !== undefined;
         const trashed = { where, limit: TITLE_MATCHES, ...QueryPhase.only("trashed") };
-        const rows = isTrashable ? await remote.list(this.type, trashed) : live;
+        const named = isTrashable ? await remote.list(this.type, trashed) : live;
+        const rows = named.length > 0 ? named : await this.#findByTime(remote, value, context);
         const [row] = rows;
 
         // refuse no match and several matches, listing each match
         if (row === undefined) {
+            const missing = `${this.name} '${value}' not found`;
             const error = ObjectError.of(
                 "OBJECT_NOT_FOUND",
-                `${this.name} '${value}' not found: pass an identifier or a title, as '${this.plural}' lists them`,
+                this.type.presentation.time === undefined
+                    ? `${missing}: pass an identifier or a title, as '${this.plural}' lists them`
+                    : `${missing}: pass an identifier, a title or a time, as '${this.plural}' lists them`,
             );
-            const sentence = { ...MISSING, values: { title: value } };
-            throw context.terminal.isTerminal
-                ? new SentenceError(
-                      sentence,
-                      `destack ${this.plural}`,
-                      error,
-                      `No ${plain({ ...this.type.source.title, values: { count: 1 } })} has this title.`,
-                  )
-                : error;
+            throw this.missing(value, error, context);
         } else if (rows.length > 1) {
             const ids = rows.map(
                 (each) => schema.looseObject({ id: schema.string() }).parse(each).id,
             );
-            const keys = rows.map((each) => ObjectAppearance.identifier(this.type, each));
             const error = CliError.of(
                 "USAGE_INVALID",
                 `${this.name} '${value}' is invalid: '${ids.join("', '")}' have this title, so pass an identifier`,
             );
-            const sentence = { ...AMBIGUOUS, values: { title: value } };
-            throw context.terminal.isTerminal
-                ? new SentenceError(sentence, undefined, error, keys.join(", "))
-                : error;
+            throw context.terminal.isTerminal ? this.#several(value, rows, error, context) : error;
         }
 
         return row;
+    }
+
+    /** Write the word that finds an object in a command, a number without its "#". */
+    word(row: JsonObject): string {
+        return Flag.quote(ObjectAppearance.word(this.type, row).replace(/^#/u, ""));
+    }
+
+    /** List the objects of one title to a person, by number or identifier and time. */
+    #several(
+        value: string,
+        rows: readonly JsonObject[],
+        cause: unknown,
+        context: CommandContext,
+    ): SentenceError {
+        // write the word and the time of each
+        const { terminal, environment } = context;
+        const now = environment.clock.now();
+        const { time = "createdAt" } = this.type.presentation;
+        const instantOf = (row: JsonObject) => schema.number().safeParse(row[time]).data;
+        const shared = Cell.shared(rows.flatMap((row) => instantOf(row) ?? []));
+        const lines = rows.map((row) => {
+            // write the word and the moment
+            const instant = instantOf(row);
+            const word = ObjectAppearance.word(this.type, row);
+            const moment =
+                instant === undefined
+                    ? ""
+                    : Cell.moment(instant, terminal, now, Cell.precision(instant, shared));
+
+            return `${word}${GAP}${terminal.style("dim", moment)}`.trimEnd();
+        });
+
+        // suggest the first one
+        const types = plain({ ...this.type.source.title, values: { count: rows.length } });
+        const sentence = { ...AMBIGUOUS, values: { types, title: value } };
+
+        return new SentenceError(
+            sentence,
+            `destack ${this.name} ${this.word(nth(rows, 0))}`,
+            cause,
+            lines.join(`\n${INDENT}`),
+        );
+    }
+
+    /** Find the objects a time names, such as yesterday 18:00. */
+    async #findByTime(
+        remote: ObjectConnection,
+        value: string,
+        context: CommandContext,
+    ): Promise<JsonObject[]> {
+        // skip a type that no time names
+        const { time } = this.type.presentation;
+        if (time === undefined) {
+            return [];
+        }
+
+        // compare each object's time in every form
+        const { localization } = context.terminal;
+        const now = context.environment.clock.now();
+        const word = value.toLowerCase();
+        const rows = await remote.list(this.type, {});
+
+        return rows.filter((row) => {
+            const at = schema.number().parse(row[time]);
+            const names = [
+                ObjectAppearance.title(this.type, row, localization),
+                Cell.moment(at, context.terminal, now),
+                Cell.moment(at, context.terminal, now, "second"),
+            ];
+
+            return names.some((name) => name.toLowerCase() === word);
+        });
     }
 
     /** The title field where it takes text, absent for a type without one. */
@@ -1620,8 +1714,8 @@ function canCommand(noun: DiscoveryType, id: string): Command {
 }
 
 /** Save a file's bytes as they arrive, replacing a file only at a path the person wrote. */
-async function saveFile(
-    { environment: { files } }: CommandContext,
+export async function saveFile(
+    { environment: { files } }: { readonly environment: Pick<Environment<"files">, "files"> },
     path: string,
     body: ReadableStream<Uint8Array>,
     isNew: boolean,
@@ -1753,19 +1847,25 @@ export async function failureOf(
     error: unknown,
     context: CommandContext,
     called: ObjectType = noun.type,
-): Promise<SentenceError> {
+): Promise<unknown> {
     // title the object, or count one that nobody can read
     const { type } = noun;
     const { localization } = context.terminal;
     const found = id === undefined ? undefined : await noun.find(id, context).catch(() => {});
-    const label = found === undefined ? "" : ObjectAppearance.title(type, found.row, localization);
+    const now = context.environment.clock.now();
+    const label = found === undefined ? "" : Cell.title(type, found.row, context.terminal, now);
     const objects = label === "" ? type.amount(1) : type.titled(label);
+
+    // refuse a missing object
+    if (id !== undefined && found === undefined && new CommandFailure(error).code === "NOT_FOUND") {
+        return noun.missing(id, error, context);
+    }
 
     // offer to restore an object in the trash
     const isTrashed = ObjectError.is(new CommandFailure(error).cause, "TRASH_BLOCKED");
     const next =
         isTrashed && found !== undefined
-            ? `destack ${noun.name} ${Flag.quote(ObjectAppearance.identifier(type, found.row))} ${RESTORE}`
+            ? `destack ${noun.name} ${noun.word(found.row)} ${RESTORE}`
             : undefined;
 
     // tell what to correct in each value it refuses
@@ -1925,6 +2025,7 @@ export async function runMethod(
                         target === undefined || kind === "copy" ? undefined : id,
                         await noun.context(context, remote),
                         before,
+                        kind === "create" && isPerson ? await spaceOf(called, context) : undefined,
                     ),
         );
         await (isPerson ? undefined : settle());
@@ -1964,6 +2065,16 @@ export async function runMethod(
     if (!json && context.terminal.isTerminal && noun.offersUndo(method)) {
         await context.terminal.print(context.terminal.next(UNDO));
     }
+}
+
+/** Read the title of the space a new object is in, absent for one outside spaces. */
+async function spaceOf(
+    remote: ObjectConnection,
+    context: CommandContext,
+): Promise<string | undefined> {
+    const { data: spaceId } = schema.identifier("space").safeParse(scopeOf(remote));
+
+    return spaceId === undefined ? undefined : await context.spaceTitle(spaceId);
 }
 
 /** Read the identifier of the object a method answers, absent for any other answer. */
@@ -2013,7 +2124,8 @@ async function requireConfirmation(
     const { type } = noun;
     const { localization, isInteractive } = context.terminal;
     const row = !isInteractive || id === undefined ? {} : (await noun.find(id, context)).row;
-    const label = id === undefined ? "" : ObjectAppearance.title(type, row, localization) || id;
+    const now = context.environment.clock.now();
+    const label = id === undefined ? "" : Cell.title(type, row, context.terminal, now) || id;
     const objects = label === "" ? type.amount(1) : type.titled(label);
 
     // ask the method's question in its space, with its consequence
@@ -2527,7 +2639,7 @@ async function sendFile(
 }
 
 /** Read the bytes of a file from a start to an end, refusing a file that became shorter. */
-async function readRange(
+export async function readRange(
     { files }: Environment<"files">,
     path: string,
     start: number,
@@ -2557,6 +2669,7 @@ async function renderResult(
     addressed: string | undefined,
     acting: ActionContext,
     before: JsonObject = {},
+    spaceTitle?: string,
 ): Promise<string> {
     // tell a change that answers no object by the object it addressed
     const declared = noun.type.method(method);
@@ -2572,7 +2685,14 @@ async function renderResult(
     }
     // tell a change by the object it answers, and what an edit replaced
     else if (isTold) {
-        const receipt = frame.receipt(method, noun.type, row.data, addressed);
+        const receipt = frame.receipt(
+            method,
+            noun.type,
+            row.data,
+            addressed,
+            noun.type,
+            spaceTitle,
+        );
         if (!context.terminal.isTerminal || !("id" in before)) {
             return receipt;
         }

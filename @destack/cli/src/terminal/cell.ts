@@ -1,32 +1,28 @@
 import {
     FieldChoice,
     MarkdownLine,
+    ObjectAppearance,
     ObjectFile,
+    type ObjectType,
     type StateStage,
     TextSpan,
     ValueType,
 } from "@destack/object";
 import { Markdown, type MentionForm } from "@destack/object/markdown";
 import type { Localization } from "@destack/locale";
-import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
+import type { ChangeCount } from "@destack/resource";
+import { type JsonObject, type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import type { Terminal } from "./index.ts";
 
 /** The links to objects in a line of text, which a terminal writes by their labels. */
 const LINKS = new MarkdownLine(["link"]);
 
-/** The nearest a time lies to now and still reads relative, a week in milliseconds. */
-const RELATIVE_SPAN = 604_800_000;
+/** The length of a second, in milliseconds. */
+const SECOND = 1000;
 
-/** The days around today a date still reads relative in, a week. */
-const NEAR_DAYS = 7;
-
-/** The units a relative time counts in, each from its length in milliseconds up. */
-const RELATIVE_UNITS = [
-    ["minute", 60_000],
-    ["hour", 3_600_000],
-    ["day", 86_400_000],
-] as const;
+/** The length of a minute, in milliseconds. */
+const MINUTE = 60 * SECOND;
 
 /** The mark of each state stage, drawn as a status icon. */
 const STAGE_MARKS: Readonly<Record<StateStage, string>> = {
@@ -44,6 +40,26 @@ const ICON_MARKS: Readonly<Record<string, string>> = {
     "circle-x": "⊗",
 };
 
+/** The time of day on the 24-hour clock, by the smallest unit written. */
+const CLOCKS = {
+    minute: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+    second: { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
+    millisecond: {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        fractionalSecondDigits: 3,
+        hourCycle: "h23",
+    },
+} as const;
+
+/** The sign and the tone of each count of a change, as a diff has them. */
+const CHANGE_SIGNS = [
+    { name: "added", sign: "+", tone: "done" },
+    { name: "changed", sign: "~", tone: "warning" },
+    { name: "deleted", sign: "−", tone: "danger" },
+] as const;
+
 /** What a person reads for an absent value: nothing, so values stand out. */
 export const ABSENT = "";
 
@@ -55,6 +71,9 @@ type Surface = Pick<
     Terminal,
     "style" | "tone" | "swatch" | "isTerminal" | "timeZone" | "locale" | "localization"
 >;
+
+/** The smallest unit a moment is written to. */
+export type MomentPrecision = keyof typeof CLOCKS;
 
 /** One value as a terminal draws it: its text, its alignment and the paint fitted text takes. */
 export interface Cell {
@@ -85,8 +104,90 @@ export const Cell = {
         return { text: flatten(text), align: "start", paint: (fitted) => fitted };
     },
 
+    /** Write a number in the locale, at the end. */
+    number(value: number, { localization }: Pick<Surface, "localization">): Cell {
+        return { ...Cell.plain(localization.number(value)), align: "end" };
+    },
+
+    /** Write the counts of a change as a diff does, such as +12  ~3, each sign in its tone. */
+    changes(
+        counts: ChangeCount,
+        { localization, tone }: Pick<Surface, "localization" | "tone">,
+    ): Cell {
+        // leave out the counts of zero
+        const text = CHANGE_SIGNS.flatMap(({ name, sign }) => {
+            const count = counts[name];
+
+            return count === 0 ? [] : [`${sign}${localization.number(count)}`];
+        }).join("  ");
+
+        return {
+            ...Cell.plain(text),
+            paint: (fitted) =>
+                CHANGE_SIGNS.reduce(
+                    (painted, each) => painted.replace(each.sign, tone(each.tone, each.sign)),
+                    fitted,
+                ),
+        };
+    },
+
+    /** Write an instant by its day and time, such as yesterday 18:00. */
+    moment(
+        instant: number,
+        surface: Pick<Surface, "localization" | "timeZone">,
+        now: number,
+        precision: MomentPrecision = "minute",
+    ): string {
+        const date = TimeZone.date(surface.timeZone, instant);
+
+        return `${day(date, surface, now)} ${surface.localization.date(instant, CLOCKS[precision])}`;
+    },
+
+    /** List the Unix minutes with instants at different seconds. */
+    shared(instants: readonly number[]): ReadonlySet<number> {
+        const seconds = new Set(instants.map((instant) => Math.floor(instant / SECOND)));
+        const minutes = Map.groupBy(seconds, (second) => Math.floor(second / 60));
+
+        return new Set([...minutes].flatMap(([minute, each]) => (each.length > 1 ? [minute] : [])));
+    },
+
+    /** Pick the unit of an instant: seconds within a shared minute. */
+    precision(instant: number, shared: ReadonlySet<number>): MomentPrecision {
+        return shared.has(Math.floor(instant / MINUTE)) ? "second" : "minute";
+    },
+
+    /** Read the instant that names an untitled object, absent for any other object. */
+    instant(type: ObjectType, row: JsonObject): number | undefined {
+        // read the title
+        const { title, time } = type.presentation;
+        const own = title === undefined ? undefined : row[title];
+        const isTitled = own !== undefined && own !== null && own !== "";
+
+        return time === undefined || isTitled ? undefined : schema.number().parse(row[time]);
+    },
+
+    /** Write an object's title, or the moment that names an untitled one. */
+    title(
+        type: ObjectType,
+        row: JsonObject,
+        surface: Pick<Surface, "localization" | "timeZone">,
+        now: number,
+    ): string {
+        const instant = Cell.instant(type, row);
+
+        return instant === undefined
+            ? ObjectAppearance.title(type, row, surface.localization)
+            : Cell.moment(instant, surface, now);
+    },
+
     /** Write a value of a type for a person, or whole for a program, at a moment. */
-    of(type: ValueType, value: JsonValue | undefined, surface: Surface, now: number): Cell {
+    of(
+        type: ValueType,
+        value: JsonValue | undefined,
+        surface: Surface,
+        now: number,
+        precision: MomentPrecision = "minute",
+    ): Cell {
         // write a program's value whole
         if (!surface.isTerminal) {
             return Cell.plain(program(type, value, surface.localization));
@@ -102,15 +203,12 @@ export const Cell = {
 
             return { ...Cell.plain(text), align: "end" };
         }
-        // write an event's time on its clock to the millisecond, any other time near now relative
+        // write a time by its day, an event's to the millisecond
         else if (type.kind === "time") {
             const instant = ValueType.milliseconds(type, value);
+            const smallest = type.precision === "millisecond" ? "millisecond" : precision;
 
-            return Cell.plain(
-                type.precision === "millisecond"
-                    ? timestamp(instant, surface, now)
-                    : time(instant, surface, now),
-            );
+            return Cell.plain(Cell.moment(instant, surface, now, smallest));
         }
         // write a date in the locale, with its year when it differs from now's
         else if (type.kind === "date") {
@@ -187,6 +285,13 @@ export const Cell = {
         return Bun.stringWidth(text);
     },
 
+    /** Break text into lines of a width at its spaces, or within a longer word. */
+    wrap(text: string, width: number): string[] {
+        return Cell.width(text) <= width
+            ? [text]
+            : Bun.wrapAnsi(text, width, { hard: true }).split("\n");
+    },
+
     /** Cut text wider than a width at a grapheme, with an ellipsis. */
     cut(text: string, width: number): string {
         // leave text that fits
@@ -258,84 +363,26 @@ function textOf(
         : LINKS.plain(ValueType.text(type, value, localization));
 }
 
-/** Write a time near a moment relative to it, any other as a date in the locale and zone. */
-function time(instant: number, surface: Surface, now: number): string {
-    // count a time within a week in its largest whole unit
-    const delta = instant - now;
-    const distance = Math.abs(delta);
-    if (distance < RELATIVE_SPAN) {
-        const [unit, length] =
-            RELATIVE_UNITS.findLast(([, each]) => distance >= each) ?? RELATIVE_UNITS[0];
-        const relative = new Intl.RelativeTimeFormat(surface.locale, { numeric: "auto" });
-
-        return relative.format(Math.round(delta / length), unit);
+/** Write a day near today as a word, else its date, with its year when it differs from now's. */
+function day(
+    date: PlainDate,
+    { localization, timeZone }: Pick<Surface, "localization" | "timeZone">,
+    now: number,
+): string {
+    // write yesterday, today and tomorrow as words
+    const today = TimeZone.date(timeZone, now);
+    if (Math.abs(PlainDate.daysUntil(today, date)) <= 1) {
+        return localization.relativeDay(date, today);
     }
 
-    // write the date, with the year when it differs from now's and the time when it is not midnight
-    const zone = { timeZone: surface.timeZone, hourCycle: "h23" } as const;
-    const clock = new Intl.DateTimeFormat("en", { ...zone, hour: "2-digit", minute: "2-digit" });
-    const year = new Intl.DateTimeFormat("en", { ...zone, year: "numeric" });
-    const isMidnight = clock.format(instant) === "00:00";
-    const isThisYear = year.format(instant) === year.format(now);
-    const date = new Intl.DateTimeFormat(surface.locale, {
-        ...zone,
-        weekday: "short",
+    // write any other day by its date
+    const isThisYear = PlainDate.year(date) === PlainDate.year(today);
+
+    return localization.date(TimeZone.instant(timeZone, date, "12:00"), {
         day: "numeric",
-        month: "short",
-        ...(isThisYear ? {} : { year: "numeric" }),
-        ...(isMidnight ? {} : { hour: "2-digit", minute: "2-digit" }),
-    });
-
-    return date.format(instant);
-}
-
-/** Write an instant's time of day to the millisecond, after its date when not today in the zone. */
-function timestamp(instant: number, surface: Surface, now: number): string {
-    // write the time of day in the zone, to the millisecond
-    const zone = { timeZone: surface.timeZone, hourCycle: "h23" } as const;
-    const written = new Intl.DateTimeFormat("en", {
-        ...zone,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        fractionalSecondDigits: 3,
-    }).format(instant);
-
-    // add the date for another day than today
-    const calendar = new Intl.DateTimeFormat("en", {
-        timeZone: surface.timeZone,
-        dateStyle: "short",
-    });
-    const date = new Intl.DateTimeFormat(surface.locale, {
-        timeZone: surface.timeZone,
-        day: "numeric",
-        month: "short",
-    });
-    const isToday = calendar.format(instant) === calendar.format(now);
-
-    return isToday ? written : `${date.format(instant)} ${written}`;
-}
-
-/** Write a calendar date in the locale, with its year when it differs from now's in the zone. */
-function day(date: PlainDate, surface: Surface, now: number): string {
-    // write a day within a week of today by its distance, such as tomorrow
-    const today = TimeZone.date(surface.timeZone, now);
-    if (Math.abs(PlainDate.daysUntil(today, date)) < NEAR_DAYS) {
-        return surface.localization.relativeDay(date, today);
-    }
-
-    // write the year only when it differs from now's in the zone
-    const year = PlainDate.year(today);
-    const isThisYear = PlainDate.year(date) === year;
-    const format = new Intl.DateTimeFormat(surface.locale, {
-        timeZone: "UTC",
-        weekday: "short",
-        day: "numeric",
-        month: "short",
+        month: "long",
         ...(isThisYear ? {} : { year: "numeric" }),
     });
-
-    return format.format(TimeZone.instant("UTC", date, "00:00"));
 }
 
 /** Write text on one line, its tabs and line breaks as spaces, so each row stays one record. */

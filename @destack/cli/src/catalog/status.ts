@@ -1,4 +1,4 @@
-import { AWAITING_APPROVAL, ObjectAppearance, type ObjectType } from "@destack/object";
+import { AWAITING_APPROVAL, type ObjectType } from "@destack/object";
 import { ObjectTypeReference } from "@destack/sync";
 import { Installation, installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
@@ -11,6 +11,7 @@ import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
 import { Animation } from "../terminal/animation.ts";
+import { Cell } from "../terminal/cell.ts";
 import { GAP, MARGIN } from "../terminal/terminal.ts";
 import { TelemetryScope } from "@destack/telemetry";
 
@@ -85,7 +86,8 @@ export class ObjectWatch {
                 ...(cause === null ? {} : { "destack.object.condition": cause.name }),
                 ...(reason === undefined ? {} : { "destack.object.reason": reason }),
             });
-            const label = ObjectAppearance.title(type, row, context.terminal.localization);
+            const now = context.environment.clock.now();
+            const label = Cell.title(type, row, terminal, now);
             const message = cause?.condition?.message;
             const unmet = isDelete ? cause?.name : `not yet '${cause?.name}'`;
             const detail = message === undefined || message === "" ? unmet : message;

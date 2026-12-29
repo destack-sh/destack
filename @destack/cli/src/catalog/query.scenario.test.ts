@@ -69,8 +69,8 @@ test("list and filter objects", async () => {
 test("group a view", async () => {
     // create two cards
     const terminal = await open(boardHome);
-    const plans = await create(terminal, "Plans");
-    const ideas = await create(terminal, "Ideas");
+    await create(terminal, "Plans");
+    await create(terminal, "Ideas");
 
     // list the cards by owner, then their titles
     const grouped = ["cards", "--display", "list", "--group", "owner"];
@@ -85,8 +85,8 @@ test("group a view", async () => {
     expect([list.output, fields.output, calendar.error, board.error]).toEqual([
         [
             `     @${terminal.computer.world.owner.handle} 2`,
-            `     Plans          ${plans}`,
-            `     Ideas          ${ideas}`,
+            "     Plans",
+            "     Ideas",
             "",
             "     2 cards",
             "",

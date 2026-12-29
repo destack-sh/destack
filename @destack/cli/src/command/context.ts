@@ -26,7 +26,7 @@ import type { ObjectReference, Subject } from "@destack/sync";
 import { CliError } from "../error/index.ts";
 
 /** The origin of a client before the machine it calls, never resolving (RFC 2606). */
-const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
+export const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 /** The prefix of a person's handle. */
 const HANDLE_PREFIX = "@";
 /** How long Bun may take: 5 minutes, a cold cache of a few hundred packages. */
@@ -296,6 +296,22 @@ export class CommandContext implements AsyncDisposable {
     /** Find where the space the command line acts in lives. */
     async locate(): Promise<PlacementEndpoint> {
         return await this.place(await this.requireSpace());
+    }
+
+    /** Read the title of a space, as its person sees it. */
+    async spaceTitle(spaceId: Identifier<"space">): Promise<string> {
+        // read the space of the account
+        const { default: accountPackage } = await this.module(
+            () => import("@destack/account/package"),
+        );
+        const { EVERY_SCOPE } = await this.module(() => import("@destack/object"));
+        const [found] = await (
+            await this.session()
+        )
+            .client(accountPackage)
+            .space.findMany({ scope: EVERY_SCOPE, where: { id: spaceId } });
+
+        return found?.title ?? (await this.spaceAddress(spaceId));
     }
 
     /** Read a space's address. */
@@ -570,18 +586,16 @@ export class CommandContext implements AsyncDisposable {
     async #elevate(stepUp: StepUp): Promise<Session<UserIdentity>> {
         // tell the person why the browser opens, then sign them in again there
         const { terminal, environment } = this;
-        await terminal.printDiagnostic(
-            terminal.line("running", "Confirm in your browser that it is you"),
-        );
         const device = await this.device();
-        const elevated = await device.signIn({ kind: "browser", stepUp }, async (state) => {
-            if (state.kind === "open") {
-                await terminal.printDiagnostic(
-                    terminal.line("running", "Opening your browser", state.url),
-                );
-                await environment.opener.openUrl(state.url);
-            }
-        });
+        const asked = terminal.line("running", "Confirm in your browser that it is you");
+        const elevated = await terminal.during(asked, async (show) =>
+            device.signIn({ kind: "browser", stepUp }, async (state) => {
+                if (state.kind === "open") {
+                    await show(terminal.line("running", "Opening your browser", state.url));
+                    await environment.opener.openUrl(state.url);
+                }
+            }),
+        );
 
         // act through the stepped-up sign-in from here on
         this.#session = device.session(elevated.id);

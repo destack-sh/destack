@@ -1,3 +1,4 @@
+import { Pipe } from "@destack/environment";
 import { space } from "@destack/account/object";
 import { principal, relation } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
@@ -12,8 +13,9 @@ import { ObjectStoreDescription } from "@destack/object/client";
 import { PackageId } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { DiscoveryEntry } from "./discovery.ts";
-import { DiscoveryType } from "./type.ts";
+import { DiscoveryType, saveFile } from "./type.ts";
 
 /** The package declaring every type of the tests. */
 const PACKAGE_ID = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000c1");
@@ -73,4 +75,28 @@ test("refuse a title for a type without a text title", async () => {
         "USAGE_INVALID",
         "identifier 'list' is invalid: pass a number or an identifier, as 'tasks' lists them",
     ]);
+});
+
+test("write no file from an interrupted download", async () => {
+    // interrupt it after its first bytes
+    const environment = testHost();
+    const directory = await environment.files.makeTemporaryDirectory("save-");
+    const path = environment.files.join(directory, "trip.destack");
+    const reason = new Error("interrupted");
+    const interrupted = new AbortController();
+    const source = new ReadableStream<Uint8Array>({
+        pull(controller) {
+            controller.enqueue(new Uint8Array(1024));
+            interrupted.abort(reason);
+        },
+    });
+    const body = Pipe.through(
+        source,
+        new TransformStream<Uint8Array, Uint8Array>(),
+        interrupted.signal,
+    );
+    const saved = await saveFile({ environment }, path, body, true).catch(
+        (error: unknown) => error,
+    );
+    expect([saved, await environment.files.readDirectory(directory)]).toEqual([reason, []]);
 });

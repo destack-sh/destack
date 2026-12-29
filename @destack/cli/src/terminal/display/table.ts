@@ -1,4 +1,4 @@
-import { ObjectAppearance, type ObjectType, type ObjectTableDisplay } from "@destack/object";
+import type { ObjectTableDisplay, ObjectType } from "@destack/object";
 import { type JsonObject, nth } from "@destack/schema";
 import { Frame } from "../frame.ts";
 import { Grid } from "../grid.ts";
@@ -12,35 +12,32 @@ export const TablePage = {
         rows: readonly JsonObject[],
         display: ObjectTableDisplay,
         type: ObjectType,
+        fields?: readonly string[],
     ): Page {
-        // put the identifier last, a long one only for a program, unless the display lists its columns
-        const listed = Frame.columns(type, display);
-        const isId = (column: string) => column === "id" && display.fields === undefined;
-        const isKeyed =
-            type.presentation.title === undefined ||
-            rows.some((row) => ObjectAppearance.word(type, row) !== row["id"]);
-        const isShown = !frame.terminal.isTerminal || isKeyed;
-        const columns = [
-            ...listed.filter((column) => !isId(column)),
-            ...listed.filter((column) => isId(column) && isShown),
-        ];
-        const attached = display.fields === undefined ? frame.attached : [];
+        // add attached objects to the columns of the type
+        const isNamed = display.fields !== undefined;
+        const columns = frame.columns(type, display, fields);
+        const attached = isNamed ? [] : frame.attached;
 
         // draw the columns' headings and each row's cells, one row a line
         const headings = [
             ...columns.map((column) => frame.heading(type, column)),
             ...attached.map((each) => frame.heading(type, each.attachment)),
         ];
-        const cells = rows.map((row) => [
-            ...frame.cells(type, row, columns),
-            ...attached.map((each) => frame.attachedCell(each, row)),
-        ]);
+        const cells = frame
+            .rows(type, rows, columns)
+            .map((drawn, index) => [
+                ...drawn,
+                ...attached.map((each) => frame.attachedCell(each, nth(rows, index))),
+            ]);
 
-        // leave out a column no row has a value in, unless the display lists its columns
+        // skip empty columns
         const shown = headings.map(
-            (_, index) =>
-                display.fields !== undefined || cells.some((row) => row[index]?.text !== ""),
+            (_, index) => isNamed || cells.some((row) => row[index]?.text !== ""),
         );
+        const place = columns.indexOf(Frame.title(type));
+        const title =
+            shown[place] === true ? shown.slice(0, place).filter(Boolean).length : undefined;
         const drawn = Grid.lines(
             headings.filter((_, index) => shown[index] === true),
             cells.map((row, index) => ({
@@ -48,6 +45,7 @@ export const TablePage = {
                 cells: row.filter((_, column) => shown[column] === true),
             })),
             frame.terminal,
+            { title, isNamed },
         );
         const lines = rows.map((row, index) => ({
             key: Frame.key(row["id"]),
@@ -56,6 +54,6 @@ export const TablePage = {
             text: drawn.lines[index] ?? "",
         }));
 
-        return new Page(drawn.header, lines, frame.counted(rows, type));
+        return new Page(drawn.header, lines, frame.counted(rows, type, drawn.hidden));
     },
 };

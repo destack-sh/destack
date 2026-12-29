@@ -3,6 +3,7 @@ import { AccountError } from "@destack/account/error";
 import { Failure } from "@destack/error";
 import { InstallationError } from "@destack/installation/error";
 import { Message, t } from "@destack/locale";
+import { MachineError } from "@destack/machine/error";
 import { ObjectError } from "@destack/object/error";
 import { schema } from "@destack/schema";
 import { SyncError } from "@destack/sync/error";
@@ -105,6 +106,24 @@ export class SentenceError extends Error {
         this.title = title;
         this.next = next;
         this.detail = detail;
+    }
+
+    /** Report a failure as a sentence, with the command that helps. */
+    static async wrap<Result>(
+        title: Message,
+        next: string | undefined,
+        work: () => Promise<Result>,
+    ): Promise<Result> {
+        try {
+            return await work();
+        } catch (error) {
+            // leave a cancelled command as it is, and say what is wrong with a file
+            const cause = Failure.causes(error).find((each) => MachineError.is(each));
+            if (CliError.is(error, "COMMAND_CANCELLED") || error instanceof SentenceError) {
+                throw error;
+            }
+            throw new SentenceError(title, cause === undefined ? next : undefined, error);
+        }
     }
 }
 

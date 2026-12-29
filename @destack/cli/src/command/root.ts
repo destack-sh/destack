@@ -71,6 +71,16 @@ const COMMANDS = {
         load: async (context) =>
             (await context.module(() => import("../catalog/package.ts"))).uninstallCommand,
     },
+    export: {
+        description: "Write the space into a file",
+        load: async (context) =>
+            (await context.module(() => import("../catalog/export.ts"))).exportCommand,
+    },
+    import: {
+        description: "Bring a file into a space",
+        load: async (context) =>
+            (await context.module(() => import("../catalog/import.ts"))).importCommand,
+    },
     batch: {
         description: "Run changes together",
         load: async (context) =>

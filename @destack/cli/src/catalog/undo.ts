@@ -1,13 +1,6 @@
 import { Table } from "@destack/db";
 import { argument, t } from "@destack/locale";
-import {
-    FieldRevision,
-    Location,
-    ObjectAppearance,
-    Reversion,
-    revision,
-    REVISION_KINDS,
-} from "@destack/object";
+import { FieldRevision, Location, Reversion, revision, REVISION_KINDS } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -15,6 +8,7 @@ import type { CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CommandFailure, SentenceError } from "../command/failure.ts";
 import { CliError } from "../error/index.ts";
+import { Cell } from "../terminal/cell.ts";
 import { Frame } from "../terminal/frame.ts";
 import type { DiscoveryType } from "./type.ts";
 
@@ -110,14 +104,10 @@ export const undoCommand: CommandBody = {
         });
 
         // show what is back
-        const label = ObjectAppearance.title(
-            noun.type,
-            after?.row ?? before,
-            terminal.localization,
-        );
+        const now = context.environment.clock.now();
+        const label = Cell.title(noun.type, after?.row ?? before, terminal, now);
         const objects = label === "" ? noun.type.amount(1) : noun.type.titled(label);
         const acting = await noun.context(context, remote);
-        const now = context.environment.clock.now();
         const isGone =
             after === undefined ||
             (noun.type.lifecycle.phase(after.row, now) === "trashed" &&
@@ -194,7 +184,6 @@ async function blocked(
     // read the newest change of the object
     const { terminal } = context;
     const { type } = noun;
-    const { localization } = terminal;
     const parent = type.reference(
         schema.string().parse(row["scope"]),
         schema.string().parse(row["id"]),
@@ -205,7 +194,8 @@ async function blocked(
         : [];
 
     // tell that it changed since where history has nothing
-    const name = ObjectAppearance.title(type, row, localization) || parent.id;
+    const now = context.environment.clock.now();
+    const name = Cell.title(type, row, terminal, now) || parent.id;
     const error = CliError.of("CHANGE_BLOCKED", `cannot undo change '${name}': it changed since`);
     const sentence = { ...KEPT, values: { name } };
     if (newest === undefined) {

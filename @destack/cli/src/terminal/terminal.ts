@@ -3,6 +3,7 @@ import type { Environment } from "@destack/environment";
 import { Localization, LocaleTag, Message, SOURCE_LOCALE } from "@destack/locale";
 import { nth } from "@destack/schema";
 import { DEFAULT_HUES, type SwatchName } from "@destack/style";
+import { Cell } from "./cell.ts";
 import { Prompt } from "./prompt.ts";
 
 /** A text format understood by the terminal. */
@@ -10,6 +11,14 @@ export type Format = Parameters<typeof styleText>[0];
 
 /** Format text in a format, or leave it as it is. */
 export type Style = (format: Format, text: string) => string;
+
+/** A row of a table: its label, its value, and what to do about it. */
+export interface TableRow {
+    /** The label. */
+    readonly label: string;
+    /** The cells, none for a label that says everything. */
+    readonly cells: readonly [] | readonly [value: Cell] | readonly [value: Cell, action: Cell];
+}
 
 /** The process a command line writes its output to and reads its answers from. */
 export type TerminalProcess = Environment<"process">["process"];
@@ -84,6 +93,9 @@ export const MARGIN = "  ";
 
 /** The space before a line without a mark, as wide as a margin, a mark and its gap. */
 export const INDENT = "     ";
+
+/** The narrowest a wrapped cell is, in columns, as one word of most languages. */
+const MINIMUM_CELL = 16;
 
 /** The space between two columns of a line. */
 export const GAP = "   ";
@@ -213,6 +225,72 @@ export class Terminal implements AsyncDisposable {
             .join("\n");
     }
 
+    /** Draw rows of a dim label and its cells in shared columns, long cells wrapped. */
+    table(rows: readonly TableRow[]): string {
+        // separate them by tabs for a program
+        if (!this.isTerminal) {
+            return rows
+                .map(({ label, cells }) => [label, ...cells.map(({ text }) => text)].join("\t"))
+                .join("\n");
+        }
+
+        // measure the labels, the numbers, and the cells before others in at most half the room
+        const labels = measure(
+            rows.flatMap(({ label, cells }) => (cells.length === 0 ? [] : [label])),
+        );
+        const start = INDENT.length + labels + GAP.length;
+        const room = Math.max(MINIMUM_CELL, (this.columns ?? Infinity) - start);
+        const numbers = measure(
+            rows.flatMap(({ cells: [cell] }) => (cell?.align === "end" ? [cell.text] : [])),
+        );
+        const firsts = rows.flatMap(({ cells: [cell, next] }) =>
+            cell === undefined || next === undefined ? [] : [cell.text],
+        );
+        const first = Math.min(measure(firsts), Math.floor(room / 2));
+
+        // write each row over as many lines as its longest cell needs
+        return rows
+            .flatMap(({ label, cells: [cell, next] }) => {
+                // wrap the cells
+                const rest = Math.max(MINIMUM_CELL, room - first - GAP.length);
+                const left =
+                    cell === undefined
+                        ? []
+                        : Cell.wrap(cell.text, next === undefined ? room : first);
+                const right = next === undefined ? [] : Cell.wrap(next.text, rest);
+                const count = Math.max(1, left.length, right.length);
+
+                return Array.from({ length: count }, (_, index) => {
+                    // write a line of each cell
+                    const { [index]: text = "" } = left;
+                    const { [index]: more = "" } = right;
+                    const shown = index === 0 ? label : "";
+                    const gap = cell?.align === "end" ? numbers - Cell.width(text) : 0;
+                    const pad = next === undefined ? 0 : first - Cell.width(text);
+                    const columns = [
+                        `${INDENT}${this.style("dim", shown)}${" ".repeat(Math.max(0, labels - Cell.width(shown)))}`,
+                        ...(cell === undefined
+                            ? []
+                            : [`${" ".repeat(gap)}${cell.paint(text)}${" ".repeat(pad)}`]),
+                        ...(next === undefined ? [] : [next.paint(more)]),
+                    ];
+
+                    return columns.join(GAP).trimEnd();
+                });
+            })
+            .join("\n");
+    }
+
+    /** Write a title in bold after a margin, with dim details. */
+    heading(title: string, ...details: readonly string[]): string {
+        return this.isTerminal
+            ? [
+                  `${MARGIN}${this.style("bold", title)}`,
+                  ...details.map((each) => this.style("dim", each)),
+              ].join(GAP)
+            : [title, ...details].join("\t");
+    }
+
     /** Write the command to run next. */
     next(command: string): string {
         return this.isTerminal
@@ -265,6 +343,24 @@ export class Terminal implements AsyncDisposable {
         await this.process.stderr.write(`${text}\n`);
     }
 
+    /** Show diagnostics below each other while work runs, erased from a terminal at its end. */
+    async during<Result>(
+        text: string,
+        work: (show: (more: string) => Promise<void>) => Promise<Result>,
+    ): Promise<Result> {
+        // write them on a terminal in place, elsewhere line by line
+        const { stderr } = this.process;
+        const live = new Live(stderr, false, true);
+        const show = async (more: string) =>
+            await live.show(stderr.isTerminal ? `${text}\n${more}` : more);
+        await live.show(text);
+        try {
+            return await work(show);
+        } finally {
+            await live.clear();
+        }
+    }
+
     /** Stop reading the answers on standard input. */
     async [Symbol.asyncDispose](): Promise<void> {
         await this.prompt[Symbol.asyncDispose]();
@@ -304,7 +400,15 @@ export class Live {
         if (this.#output.isTerminal && !this.#isJson) {
             const erase = this.#lines === 0 ? "" : `\x1b[${this.#lines}F\x1b[J`;
             await this.#output.write(`${erase}${text}\n`);
-            this.#lines = text.split("\n").length;
+
+            // count the lines that the terminal wrapped, as it erases those
+            const width = this.#output.columns ?? Infinity;
+            this.#lines = text
+                .split("\n")
+                .reduce(
+                    (count, line) => count + Math.max(1, Math.ceil(Cell.width(line) / width)),
+                    0,
+                );
         }
         // append each changed rendering elsewhere, as NDJSON when the text is JSON
         else if (text !== this.#last) {
@@ -339,4 +443,9 @@ function colorOf(hex: string, isTruecolor: boolean): string {
     });
 
     return `8;5;${String(CUBE_START + 36 * red + 6 * green + blue)}`;
+}
+
+/** Measure the widest of some texts, 0 for none. */
+function measure(texts: readonly string[]): number {
+    return Math.max(0, ...texts.map((each) => Cell.width(each)));
 }

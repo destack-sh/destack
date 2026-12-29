@@ -2,7 +2,8 @@ import { argument, t } from "@destack/locale";
 import { TerminalSize } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { expect, test } from "@destack/test";
-import { TestCli } from "../test/cli.ts";
+import { decodeChunks, TestCli } from "../test/cli.ts";
+import { Cell } from "./cell.ts";
 import { Terminal } from "./terminal.ts";
 
 /** Open a terminal over a process, a person's or a program's, with colour or without. */
@@ -86,4 +87,59 @@ test("read an empty NO_COLOR as unset", () => {
     );
 
     expect([empty, set]).toEqual([unset, "  ✓  “Notes” published"]);
+});
+
+test("draw a table for a person and a program", () => {
+    // align the numbers, sign the changes, and wrap a long value beside its action
+    const terminal = open(true, { NO_COLOR: "1" });
+    const changes = { added: 1200, changed: 3, deleted: 0 };
+    const packing = "Tickets, Passports, Sunscreen, Swimsuits, Towels, Sandwiches";
+    const rows = [
+        { label: "tasks", cells: [Cell.number(212, terminal)] },
+        { label: "pages", cells: [Cell.number(38, terminal)] },
+        { label: "cards", cells: [Cell.changes(changes, terminal)] },
+        { label: "shares", cells: [Cell.plain(packing), Cell.plain("share again")] },
+        { label: "not encrypted", cells: [] },
+    ] as const;
+    expect({
+        person: terminal.table(rows).split("\n"),
+        program: open(false).table(rows).split("\n"),
+        heading: terminal.heading("Work", "today 15:07", "48 MB"),
+    }).toEqual({
+        person: [
+            "     tasks    212",
+            "     pages     38",
+            "     cards    +1,200  ~3",
+            "     shares   Tickets, Passports, Sunscreen,      share again",
+            "              Swimsuits, Towels, Sandwiches",
+            "     not encrypted",
+        ],
+        program: [
+            "tasks\t212",
+            "pages\t38",
+            "cards\t+1,200  ~3",
+            `shares\t${packing}\tshare again`,
+            "not encrypted",
+        ],
+        heading: "  Work   today 15:07   48 MB",
+    });
+});
+
+test("paint the signs of a change", () => {
+    // colour each sign alone
+    const terminal = open(true, { COLORTERM: "truecolor" });
+    const cell = Cell.changes({ added: 12, changed: 3, deleted: 2 }, terminal);
+    const { tone } = terminal;
+    expect(cell.paint(cell.text)).toBe(
+        `${tone("done", "+")}12  ${tone("warning", "~")}3  ${tone("danger", "−")}2`,
+    );
+});
+
+test("erase the lines a terminal wrapped", async () => {
+    // redraw a line of 100 columns, which takes two on 80
+    const running = TestCli.process({}, testHost(), { terminal: TerminalSize.VT100 });
+    const live = new Terminal(running, { timeZone: "UTC", locale: "en-US" }).live(false);
+    await live.show("a".repeat(100));
+    await live.show("done");
+    expect(decodeChunks(running.stdout.chunks)).toBe(`${"a".repeat(100)}\n\u001B[2F\u001B[Jdone\n`);
 });

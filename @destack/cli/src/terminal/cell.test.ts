@@ -4,6 +4,7 @@ import { Cover, field, Glyph, RICH_TEXT } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { ObjectReference, Subject } from "@destack/sync";
+import { TestCli } from "../test/cli.ts";
 import { Cell } from "./cell.ts";
 
 /** A referenced task. */
@@ -131,4 +132,22 @@ test("write links to objects by their labels", () => {
     const type = field.string().valueType;
 
     expect(Cell.of(type, title, surfaceOf(true), 0).text).toBe("Launch plan is due");
+});
+
+test("write a moment by its day and minute", () => {
+    // write a near day as a word, and another year with its number
+    const terminal = TestCli.terminal();
+    const now = Date.UTC(2026, 11, 29, 15);
+    const moments = [
+        Date.UTC(2026, 11, 29, 14, 5),
+        Date.UTC(2026, 11, 28, 18),
+        Date.UTC(2026, 11, 20, 9),
+        Date.UTC(2025, 2, 1, 23, 59),
+    ];
+    expect(moments.map((each) => Cell.moment(each, terminal, now))).toEqual([
+        "today 14:05",
+        "yesterday 18:00",
+        "December 20 09:00",
+        "March 1, 2025 23:59",
+    ]);
 });

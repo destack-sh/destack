@@ -18,7 +18,7 @@ import {
     tag,
     tagging,
 } from "@destack/object";
-import { type JsonObject, schema } from "@destack/schema";
+import { type JsonObject, nth, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestCli } from "../test/cli.ts";
@@ -199,6 +199,82 @@ test("report an object by the identifier people use", () => {
     ]).toEqual(["  ✓  “Ship” created   TICKET-2", "  ✓  “Ship” deleted", "  ✓  Ticket deleted"]);
 });
 
+test("draw objects by their number and time", () => {
+    // declare copies with a number, which their time names where they have no title
+    const copy = defineObject(
+        {
+            name: "copy",
+            plural: "copies",
+            title: t`${plural(argument("count"), { one: "copy", other: "copies" })}`,
+            scope: space,
+            fields: {
+                title: field.string().optional(),
+                reason: field.string(),
+                note: field.string().optional(),
+                madeAt: field.time(),
+            },
+            traits: [
+                presentable({ title: "title", time: "madeAt", card: ["reason", "note"] }),
+                numbered({}),
+            ],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const note = "Before the long trip along the coast, with every photo";
+    const rows = [
+        { id: "copy-3", number: 12, title: null, reason: "Hourly", note, madeAt: NOW },
+        { id: "copy-2", number: 11, title: "Trip", reason: "Manual", madeAt: NOW - 5000 },
+        { id: "copy-1", number: 9, title: null, reason: "Hourly", madeAt: NOW - 1000 },
+        { id: "copy-0", number: 8, title: null, reason: "Hourly", madeAt: NOW - 86_400_000 },
+    ];
+    const frame = new Frame(
+        TestCli.terminal({ columns: 60, rows: 24 }),
+        CONTEXT,
+        new Map(),
+        RELATIONS,
+        {},
+    );
+    const named = layoutOf({ kind: "table", fields: ["title", "note"] });
+
+    // hide the note that does not fit, unless a person names it, and tell a new one by its time
+    expect({
+        table: frame.draw(rows, layoutOf({ kind: "table" }), copy).split("\n"),
+        list: frame.draw(rows, layoutOf({ kind: "list" }), copy).split("\n"),
+        named: frame.draw(rows, named, copy).split("\n"),
+        titled: frame.receipt("create", copy, nth(rows, 1), undefined, copy, "Work"),
+        untitled: frame.receipt("create", copy, nth(rows, 3), undefined, copy, "Work"),
+    }).toEqual({
+        table: [
+            "     ID    Title   Made at           Reason",
+            "     #12           today 12:00       Hourly",
+            "     #11   Trip    today 11:59:55    Manual",
+            "     #9            today 11:59:59    Hourly",
+            "     #8            yesterday 12:00   Hourly",
+            "",
+            "     4 copies   1 more column",
+        ],
+        list: [
+            "     #12          today 12:00       Hourly",
+            "     #11   Trip   today 11:59:55    Manual",
+            "     #9           today 11:59:59    Hourly",
+            "     #8           yesterday 12:00   Hourly",
+            "",
+            "     4 copies",
+        ],
+        named: [
+            "     Title             Note",
+            "     today 12:00       Before the long trip along the coast…",
+            "     Trip",
+            "     today 11:59",
+            "     yesterday 12:00",
+            "",
+            "     4 copies",
+        ],
+        titled: "  ✓  “Trip” created   #11   today 11:59   Work",
+        untitled: "  ✓  Copy created   #8   yesterday 12:00   Work",
+    });
+});
+
 test("show what an edit replaced", () => {
     // leave out the editor, which the store writes
     const terminal = TestCli.terminal(TerminalSize.VT100);
@@ -326,8 +402,8 @@ test("show what an object has: its project, rank and tags", () => {
         ].join("\n"),
         ["     Water   chore-2", "", "     Project   Garden  GRDN"].join("\n"),
         [
-            "     Plant          ● Soon   Urgent   GRDN   chore-1",
-            "     Water                            GRDN   chore-2",
+            "     Plant   ● Soon   Urgent   GRDN",
+            "     Water                     GRDN",
             "",
             "     2 chores",
         ].join("\n"),
@@ -525,20 +601,20 @@ test("draw states", () => {
             .split("\n"),
     }).toEqual({
         wide: [
-            "     Title                                      State     Estimate   Due at",
-            "  ○  Write the release notes for the beta an…   todo             3   in 2 days",
-            "  ◐  Ship the beta                              started         13   Thu, Dec 24",
-            "  ●  Tag v1                                     done                 3 hours ago",
+            "     Title                                                    State     Estimate",
+            "  ○  Write the release notes for the beta and send them to…   todo             3",
+            "  ◐  Ship the beta                                            started         13",
+            "  ●  Tag v1                                                   done",
             "",
-            "     3 issues",
+            "     3 issues   1 more column",
         ],
         narrow: [
-            "     Title               Due at        …",
-            "  ○  Write the releas…   in 2 days     …",
-            "  ◐  Ship the beta       Thu, Dec 24   …",
-            "  ●  Tag v1              3 hours ago   …",
+            "     Title                       State",
+            "  ○  Write the release notes …   todo",
+            "  ◐  Ship the beta               started",
+            "  ●  Tag v1                      done",
             "",
-            "     3 issues",
+            "     3 issues   2 more columns",
         ],
     });
 });
@@ -610,10 +686,10 @@ test("draw a list of steps nested under their parents", () => {
         ),
     }).toEqual({
         person: [
-            "     request        done      s1",
-            "     ├─ read        done      s2",
-            "     └─ write       running   s3",
-            "        └─ commit   queued    s4",
+            "     request        done",
+            "     ├─ read        done",
+            "     └─ write       running",
+            "        └─ commit   queued",
             "",
             "     4 steps",
         ].join("\n"),
@@ -707,12 +783,12 @@ test("draw a feed", () => {
             .split("\n"),
     }).toEqual({
         // write the title and card fields when the layout names none
-        derived: ["     12:00:01.250 destack.bundle.link ERROR", "", "     1 record"],
+        derived: ["     today 12:00:01.250 destack.bundle.link ERROR", "", "     1 record"],
         // write oldest first, the severities padded, attributes as key=value, never cut
         person: [
-            '     12:00:00.000 INFO  destack.checkout.sync destack.checkout.changed=["src/view/page/missing.tsx"] isInstalling=false',
-            "     12:00:00.040 INFO  destack.checkout.served",
-            '     12:00:01.250 ERROR destack.bundle.link destack.id=site message="missing export"',
+            '     today 12:00:00.000 INFO  destack.checkout.sync destack.checkout.changed=["src/view/page/missing.tsx"] isInstalling=false',
+            "     today 12:00:00.040 INFO  destack.checkout.served",
+            '     today 12:00:01.250 ERROR destack.bundle.link destack.id=site message="missing export"',
             "",
             "     3 records",
         ],
@@ -820,8 +896,8 @@ test("run a title over the empty columns after it", () => {
     const drawn = Bun.stripANSI(frame.draw(rows, layoutOf({ kind: "list" }), parcel));
 
     expect(drawn.split("\n")).toEqual([
-        "     Books for the rea…   Library   parcel-1",
-        "     Chairs for the reading room    parcel-2",
+        "     Books for the reading room   Library",
+        "     Chairs for the reading room",
         "",
         "     2 parcels",
     ]);
@@ -875,10 +951,10 @@ test("draw a calendar", () => {
     expect({ wide: draw(TerminalSize.VT100), narrow: draw({ columns: 40, rows: 24 }) }).toEqual({
         wide: [
             "     November 2026         │    Thu, Nov 19",
-            "     Su Mo Tu We Th Fr Sa  │ ●  Tag v1                   done           issue-3",
+            "     Su Mo Tu We Th Fr Sa  │ ●  Tag v1                    done",
             "      1  2  3  4  5  6  7  │    Sat, Nov 21",
-            "      8  9 10 11 12 13 14  │ ○  Write the release not…   todo       3   issue-1",
-            "     15 16 17 18 19 20 21  │ ◐  Ship the beta            started   13   issue-2",
+            "      8  9 10 11 12 13 14  │ ○  Write the release notes   todo       3",
+            "     15 16 17 18 19 20 21  │ ◐  Ship the beta             started   13",
             "     22 23 24 25 26 27 28  │",
             "     29 30                 │",
             "",
@@ -894,11 +970,11 @@ test("draw a calendar", () => {
             "     29 30",
             "",
             "     Thu, Nov 19",
-            "  ●  Tag v1         done           issue-3",
+            "  ●  Tag v1                 done",
             "",
             "     Sat, Nov 21",
-            "  ○  Write the r…   todo       3   issue-1",
-            "  ◐  Ship the be…   started   13   issue-2",
+            "  ○  Write the release n…   todo       3",
+            "  ◐  Ship the beta          started   13",
             "",
             "     3 issues",
         ],
@@ -957,13 +1033,13 @@ test("draw groups inside groups", () => {
         list: [
             "     open 2",
             "       bug 1",
-            "       Fix the login    t1",
+            "       Fix the login",
             "       chore 1",
-            "       Bump the deps    t2",
+            "       Bump the deps",
             "",
             "     closed 1",
             "       bug 1",
-            "       Fix the logout   t3",
+            "       Fix the logout",
             "",
             "     3 tickets",
         ],
@@ -1052,16 +1128,16 @@ test("draw a list by the days its dates fall on", () => {
             .split("\n"),
     ).toEqual([
         "     Today 1",
-        "     Sweep          today         chore-1",
+        "     Sweep   today",
         "",
         "     Tomorrow 1",
-        "     Water          tomorrow      chore-2",
+        "     Water   tomorrow",
         "",
         "     December 1",
-        "     Paint          Thu, Dec 24   chore-3",
+        "     Paint   December 24",
         "",
         "     No value 1",
-        "     Tidy                         chore-4",
+        "     Tidy",
         "",
         "     4 chores",
     ]);

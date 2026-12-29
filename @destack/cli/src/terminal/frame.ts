@@ -13,6 +13,7 @@ import {
     type ObjectType,
     Layout,
     ObjectTableDisplay,
+    ValueType,
     type Attached,
     ObjectFormat,
     TextSpan,
@@ -38,6 +39,7 @@ import type { CommandContext } from "../command/context.ts";
 import { GAP, INDENT, MARGIN, type Mark, type Terminal } from "./index.ts";
 import type { DiscoveryType } from "../catalog/type.ts";
 import { ABSENT, ABSENT_PROGRAM, Cell } from "./cell.ts";
+import { Grid } from "./grid.ts";
 import { Page, type PageLine } from "./page.ts";
 import { BoardPage } from "./display/board.ts";
 import { ListPage } from "./display/list.ts";
@@ -88,9 +90,6 @@ const BOARD_COLUMN_WIDEST = 44;
 
 /** The widest a text wraps at: 100 columns, past which lines read poorly. */
 const READING_COLUMNS = 100;
-
-/** The narrowest an object line's label shrinks to before its fields. */
-const MINIMUM_LABEL = 12;
 
 /** The narrowest terminal a calendar draws its month beside its agenda on. */
 const SIDE_BY_SIDE = 60;
@@ -328,7 +327,7 @@ export class Frame {
 
     /** Read a row's title as text in the terminal's locale, else its identifier. */
     titleText(type: ObjectType, row: JsonObject): string {
-        return TITLE_LINE.plain(ObjectAppearance.title(type, row, this.terminal.localization));
+        return TITLE_LINE.plain(Cell.title(type, row, this.terminal, this.context.moment.now));
     }
 
     /** Write a key the cursor and folds follow: text as it is, any other value as JSON. */
@@ -356,8 +355,69 @@ export class Frame {
         );
     }
 
-    /** Write a row's columns as cells, the title bold and references titled. */
-    cells(type: ObjectType, row: JsonObject, columns: readonly string[]): Cell[] {
+    /** List the columns a person reads: the number, the title, the time, then the others. */
+    columns(
+        type: ObjectType,
+        display: ObjectTableDisplay,
+        fields: readonly string[] = Frame.columns(type, display),
+    ): readonly string[] {
+        // use the columns of the person
+        if (display.fields !== undefined) {
+            return display.fields;
+        }
+
+        // order the columns of the type
+        const { time } = type.presentation;
+        const title = Frame.title(type);
+        const others = fields.filter((column) => column !== "id" && column !== title);
+
+        return [
+            ...new Set([
+                ...(type.numbering === undefined ? [] : ["id"]),
+                title,
+                ...(time === undefined ? [] : [time]),
+                ...others,
+            ]),
+        ];
+    }
+
+    /** Write rows' columns as cells, a time to the second in rows that share a minute. */
+    rows(type: ObjectType, rows: readonly JsonObject[], columns: readonly string[]): Cell[][] {
+        // find the minutes that rows share, by column
+        const shared = new Map(
+            columns.map((column) => {
+                const instants = rows.map((row) => this.#instant(type, row, column));
+
+                return [column, Cell.shared(instants.filter((each) => each !== undefined))];
+            }),
+        );
+
+        return rows.map((row) => this.cells(type, row, columns, shared));
+    }
+
+    /** Read the instant of a time column, or of the title of an untitled object. */
+    #instant(type: ObjectType, row: JsonObject, column: string): number | undefined {
+        // read the title's
+        if (column === Frame.title(type)) {
+            return Cell.instant(type, row);
+        }
+
+        // read a time's
+        const valueType = this.relations.valueType(type, column, this.properties);
+        const value = valueType.kind === "time" ? type.value(row, column) : undefined;
+
+        return valueType.kind === "time" && value !== undefined
+            ? ValueType.milliseconds(valueType, value)
+            : undefined;
+    }
+
+    /** Write a row's columns as cells, with a bold title and titled references. */
+    cells(
+        type: ObjectType,
+        row: JsonObject,
+        columns: readonly string[],
+        shared: ReadonlyMap<string, ReadonlySet<number>> = new Map(),
+    ): Cell[] {
         const { terminal } = this;
 
         return columns.map((column) => {
@@ -372,6 +432,31 @@ export class Frame {
             const attached = this.attached.find(({ attachment }) => attachment === column);
             if (attached !== undefined) {
                 return this.attachedCell(attached, row);
+            }
+
+            // read how precise a time is among those of the other rows
+            const instant = column === "id" ? undefined : this.#instant(type, row, column);
+            const precision =
+                instant === undefined
+                    ? "minute"
+                    : Cell.precision(instant, shared.get(column) ?? new Set());
+
+            // write the time or key of an untitled object
+            const isTitle = column === type.presentation.title;
+            const isUntitled = isTitle && (type.value(row, column) ?? "") === "";
+            if (isUntitled && terminal.isTerminal) {
+                const { time } = type.presentation;
+                const isRepeated = time !== undefined && columns.includes(time);
+                const { now } = this.context.moment;
+                const text =
+                    instant === undefined
+                        ? this.titleText(type, row)
+                        : Cell.moment(instant, terminal, now, precision);
+
+                return {
+                    ...Cell.plain(isRepeated ? "" : text),
+                    paint: (each) => terminal.style("bold", each),
+                };
             }
 
             // write references, periods and plain values
@@ -394,6 +479,7 @@ export class Frame {
                             value,
                             terminal,
                             moment.now,
+                            precision,
                         );
 
             // paint a value in its tone, and set the title apart in bold
@@ -402,7 +488,7 @@ export class Frame {
                     ? drawn
                     : { ...drawn, paint: (text: string) => terminal.tone(tone, text) };
 
-            return column === type.presentation.title
+            return isTitle
                 ? { ...toned, paint: (text: string) => terminal.style("bold", toned.paint(text)) }
                 : toned;
         });
@@ -444,24 +530,36 @@ export class Frame {
         row: JsonObject,
         addressed: string | undefined,
         object: ObjectType = type,
+        spaceTitle?: string,
     ): string {
         // title the object, or count it without a title
         const { terminal } = this;
         const isEmpty = Object.keys(row).length === 0;
-        const label = isEmpty ? "" : ObjectAppearance.title(type, row, terminal.localization);
+        const instant = isEmpty ? undefined : Cell.instant(type, row);
+        const isNamed = !isEmpty && (instant === undefined || !terminal.isTerminal);
+        const label = isNamed ? this.titleText(type, row) : "";
         const objects = label === "" ? type.amount(1) : type.titled(label);
         const isOwn = object === type && row["id"] !== undefined;
         const id = isOwn ? ObjectAppearance.identifier(type, row) : addressed;
 
-        // leave out an identifier the person wrote, and a long one beside a title
+        // skip a repeated or long identifier
         const isWritten = object === type && addressed !== undefined;
-        const isLong = isOwn && label !== "" && id === row["id"];
+        const isLong = isOwn && id === row["id"];
         const isShown = !terminal.isTerminal || (!isWritten && !isLong);
+
+        // add the time and the space
+        const { time } = type.presentation;
+        const at = isEmpty || time === undefined ? undefined : row[time];
+        const moment =
+            typeof at === "number" && terminal.isTerminal
+                ? Cell.moment(at, terminal, this.context.moment.now)
+                : undefined;
+        const details = [isShown ? id : undefined, moment, spaceTitle];
 
         return terminal.line(
             "done",
             object.message(method, "success", objects),
-            isShown ? id : undefined,
+            details.filter((each) => each !== undefined).join(GAP),
         );
     }
 
@@ -665,7 +763,7 @@ export class Frame {
         // head a person's record with the object's title and identifier
         const { terminal } = this;
         const title = type.presentation.title;
-        const isHeaded = title !== undefined && typeof row[title] === "string";
+        const isHeaded = title !== undefined && this.titleText(type, row) !== "";
         const properties = new Set(type.properties);
 
         // identify it by its key, unless the key is its title
@@ -909,7 +1007,7 @@ export class Frame {
         const { display } = layout;
         switch (display.kind) {
             case "table":
-                return TablePage.of(this, rows, display, type);
+                return TablePage.of(this, rows, display, type, layout.fields);
             // draw a list, and a board's page, as group headings over lines
             case "list":
             case "board":
@@ -1045,12 +1143,16 @@ export class Frame {
         return `${lines}${isLast.at(-1) === true ? "└─ " : "├─ "}`;
     }
 
-    /** Count rows below a drawing, dim. */
-    counted(rows: readonly JsonObject[], type: ObjectType): string {
-        return `${INDENT}${this.terminal.style("dim", `${rows.length} ${rows.length === 1 ? type.name : type.plural}`)}`;
+    /** Count rows and hidden columns below a drawing, dim. */
+    counted(rows: readonly JsonObject[], type: ObjectType, hidden = 0): string {
+        // count rows and hidden columns
+        const count = `${rows.length} ${rows.length === 1 ? type.name : type.plural}`;
+        const more = `${hidden} more ${hidden === 1 ? "column" : "columns"}`;
+
+        return `${INDENT}${this.terminal.style("dim", hidden === 0 ? count : `${count}${GAP}${more}`)}`;
     }
 
-    /** Draw placed rows as object lines: mark, short identifier, guide, title and key fields. */
+    /** Draw placed rows as object lines: mark, number, guide, title, time and key fields. */
     lines(
         placed: readonly Placed[],
         type: ObjectType,
@@ -1060,54 +1162,65 @@ export class Frame {
     ): PageLine[] {
         // show the status as a word where no colour shows it
         const state = this.terminal.isBold ? Frame.state(type) : undefined;
-        const fields = type.card.filter(
-            (field) => !exclude.includes(field) && field !== state && field !== type.numbering?.key,
+        const fields = this.columns(type, { kind: "table" }).filter(
+            (field) =>
+                field !== "id" &&
+                field !== Frame.title(type) &&
+                (type.card.includes(field) || field === type.presentation.time) &&
+                !exclude.includes(field) &&
+                field !== state &&
+                field !== type.numbering?.key,
+        );
+        const times = fields.filter((field) => field === type.presentation.time);
+        const others = fields.filter((field) => !times.includes(field));
+
+        // write the cells of each row
+        const rows = placed.map(({ row }) => row);
+        const isNumbered = type.numbering !== undefined;
+        const drawn = this.rows(type, rows, ["id", Frame.title(type), ...times, ...others]).map(
+            ([id, title, ...values], index) => {
+                const line = nth(placed, index);
+
+                return {
+                    ...line,
+                    title: present(title, "a line's title"),
+                    mark: this.mark(type, line.row),
+                    number: isNumbered ? present(id, "a line's number") : Cell.plain(""),
+                    after: [
+                        ...values.slice(0, times.length),
+                        Cell.plain(this.standing(type, line.row)?.title ?? ""),
+                        ...this.attached.map((each) => this.attachedCell(each, line.row)),
+                        ...values.slice(times.length),
+                    ],
+                };
+            },
         );
 
-        // write each row's title, condition, attached objects, key fields and identifier as cells
-        const drawn = placed.map(({ row, depth, indent, guide }) => {
-            const [title, id, ...values] = this.cells(type, row, [
-                Frame.title(type),
-                "id",
-                ...fields,
-            ]);
-            const attached = this.attached.map((each) => this.attachedCell(each, row));
-
-            return {
-                row,
-                depth,
-                indent,
-                guide,
-                title: present(title, "a line's title"),
-                mark: this.mark(type, row),
-                after: [
-                    Cell.plain(this.standing(type, row)?.title ?? ""),
-                    ...attached,
-                    ...values,
-                    present(id, "a line's id"),
-                ],
-            };
-        });
-
-        // size each column to its widest cell, leaving out those no row has a value of
-        const after = (drawn[0]?.after ?? []).map((_, index) =>
-            Math.max(...drawn.map((line) => Cell.width(line.after[index]?.text ?? ""))),
-        );
-        const taken = after
-            .filter((each) => each > 0)
-            .reduce((sum, each) => sum + each + GAP.length, 0);
-
-        // fit the titles into what the other columns leave of the width
+        // fit the columns into the width
         const indented = Math.max(...drawn.map(({ indent }) => indent.length));
-        const room = width - INDENT.length - indented - taken;
+        const available = width - INDENT.length - indented;
+        const filledLines = drawn.some(isFilled) ? drawn.filter(isFilled) : drawn;
         const natural = Math.max(
-            ...drawn.map(({ guide, title }) => Cell.width(guide) + Cell.width(title.text)),
+            ...filledLines.map(({ guide, title }) => Cell.width(guide) + Cell.width(title.text)),
         );
-        const titleWidth = Math.max(MINIMUM_LABEL, Math.min(room, natural));
+        const [numberWidth = 0, titleWidth = 0, ...after] = Grid.fit(
+            [
+                widest(drawn.map(({ number }) => number)),
+                natural,
+                ...(drawn[0]?.after ?? []).map((_, index) =>
+                    widest(drawn.map((line) => line.after[index])),
+                ),
+            ],
+            available,
+            { title: 1, isNamed: false },
+        );
+        const number = numberWidth === 0 ? 0 : numberWidth + GAP.length;
 
         return drawn.map((line) => {
             // let the title run over the empty columns right after it
-            const filled = line.after.findIndex((cell) => cell.text !== "");
+            const filled = line.after.findIndex(
+                (cell, index) => cell.text !== "" && nth(after, index) > 0,
+            );
             const start = filled === -1 ? line.after.length : filled;
             const free = after
                 .slice(0, start)
@@ -1116,9 +1229,11 @@ export class Frame {
 
             // fit the title beside its guide
             const guide = this.terminal.style("dim", line.guide);
-            const titled = titleWidth + free - Cell.width(line.guide);
+            const room = filled === -1 ? available - number : titleWidth + free;
+            const titled = room - Cell.width(line.guide);
             const title = Cell.fit(line.title, Math.max(1, titled));
             const cells = [
+                ...fitted([line.number], [numberWidth]),
                 `${guide}${title}`,
                 ...fitted(line.after.slice(start), after.slice(start)),
             ];
@@ -1164,10 +1279,9 @@ export class Frame {
             paint: (text: string) => this.terminal.style("dim", text),
         };
 
-        // head it by its mark and the key or number people use, none for an identifier
+        // write the mark and number of a numbered type
         const mark = this.mark(type, row);
-        const isShort = ObjectAppearance.word(type, row) !== row["id"];
-        const head = isShort ? [`${mark} ${Cell.fit(id, width - 2)}`] : [];
+        const head = type.numbering !== undefined ? [`${mark} ${Cell.fit(id, width - 2)}`] : [];
 
         // write what is attached to it, then its values
         const attached = this.attached
@@ -1385,4 +1499,14 @@ function fitted(cells: readonly Cell[], widths: readonly number[]): string[] {
 
         return width === 0 ? [] : [Cell.fit(cell, width)];
     });
+}
+
+/** Measure the widest of some cells. */
+function widest(cells: readonly (Cell | undefined)[]): number {
+    return Math.max(...cells.map((cell) => Cell.width(cell?.text ?? "")));
+}
+
+/** Report whether a line has text after its title. */
+function isFilled({ after }: { readonly after: readonly Cell[] }): boolean {
+    return after.some(({ text }) => text !== "");
 }
