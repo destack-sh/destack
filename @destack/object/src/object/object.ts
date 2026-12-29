@@ -3917,6 +3917,32 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Read the method that takes a revision back, absent for one without. */
+    inverse(this: ObjectType, session: Pick<Revision, "kind" | "fields">): string | undefined {
+        // find a method by its kind
+        const byKind = (kind: MethodKind) =>
+            Object.keys(this.methods).find((name) => this.method(name).kind === kind);
+
+        // move a created object to the trash, where the type has one
+        if (session.kind === "create") {
+            return this.lifecycle.trashable === undefined ? undefined : byKind("delete");
+        }
+        // leave a share to its own verbs, and a conflict as decided
+        else if (session.kind !== "update" && session.kind !== "revert") {
+            return undefined;
+        }
+
+        // take back a phase by the opposite method, else the revision's fields and texts
+        const mark = this.recordedMarks.find((each) => session.fields[each] !== undefined);
+        if (mark === undefined) {
+            return byKind("revert");
+        }
+        const phase = present(PHASE_CHANGES[mark], `the changes of mark '${mark}'`);
+        const isSet = !JsonValue.isEmpty(session.fields[mark]?.after ?? null);
+
+        return byKind(isSet ? phase.clear : phase.set);
+    }
+
     /** Build the action setting a property people define for the type, by its key and field. */
     propertySetter(this: ObjectType, key: string, field: Field): Action {
         // take the update clients call to set the properties
