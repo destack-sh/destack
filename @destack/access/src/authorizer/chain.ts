@@ -8,7 +8,7 @@ import {
     replicaKey,
     type Subscription,
 } from "@destack/sync";
-import { Table, Condition, TABLE, Key, type Relation } from "@destack/db";
+import { Table, Condition, TABLE, Key, type Relation, Relations } from "@destack/db";
 import { type Transaction, Snapshot } from "@destack/db/database";
 import { Replica, Watch } from "@destack/sync/dataflow";
 import type { FamilyError } from "@destack/error";
@@ -29,6 +29,9 @@ const SUBJECTS: Relation = {
     cardinality: "many",
     on: { kind: "key", column: "objectKey", parent: "subjectSetKey" },
 };
+
+/** The relations a chain replica's includes follow. */
+const RELATIONS = new Relations(new Map([[accessRelationship, { subjects: SUBJECTS }]]));
 
 /** A table a chain replica reads: its row condition, absent for all rows, and its scopes. */
 type ChainTable = [Table, Condition | undefined, readonly string[]];
@@ -171,7 +174,7 @@ export class ScopeChain {
         const { local, via, between } = parameters;
         const scopes = [scope, ...between, ...via];
         const isGranting = scope === Scope.universe.id && via.length === 0;
-        const where = new Map<Table, Condition>();
+        const where = new Map<Table, readonly Condition[]>();
 
         // read the universe's relationships on chain objects alone, and elsewhere the chain's scope objects alone
         const isUniverse = scope === Scope.universe.id;
@@ -188,16 +191,15 @@ export class ScopeChain {
             NOT: { OR: local.map((type) => ScopeChain.#objectType(type)) },
         };
         const isHomed = !isUniverse && scope === target && local.length > 0;
-        where.set(
-            accessRelationship,
+        where.set(accessRelationship, [
             isHomed ? { AND: [relationships, foreignRelationships] } : relationships,
-        );
+        ]);
 
         // read the grants to the principals in the target and to delegates acting in it, from every scope
         if (isGranting) {
-            where.set(accessGrant, {
-                OR: [{ delegate: { scope: target } }, { delegateSpaceId: target }],
-            });
+            where.set(accessGrant, [
+                { OR: [{ delegate: { scope: target } }, { delegateSpaceId: target }] },
+            ]);
         }
         const access = [...decisionTables, ...(isGranting ? [accessGrant] : [])];
 
@@ -214,7 +216,7 @@ export class ScopeChain {
         );
         for (const [table, condition] of typed) {
             if (condition !== undefined) {
-                where.set(table, condition);
+                where.set(table, [condition]);
             }
         }
 
@@ -242,7 +244,7 @@ export class ScopeChain {
                       includes: new Map([
                           [accessRelationship, ScopeChain.#subjects(this.schema.setDepth)],
                       ]),
-                      relations: new Map([[accessRelationship, { subjects: SUBJECTS }]]),
+                      relations: RELATIONS,
                   }
                 : {}),
         });
