@@ -1,4 +1,5 @@
 import { now, Row, Table } from "@destack/db";
+import { Backup } from "@destack/installation/object";
 import { type MethodCallOf, type ObjectServer, type ResultOf, revision } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -103,10 +104,17 @@ async function schedule(
         row !== undefined &&
         type.lifecycle.phase(row, call.now) === "live" &&
         !type.isFinished(row);
-    const start =
+    const last =
         isOpen && due !== null && due <= call.now
             ? Reminder.due(times, row, before, due, { now: call.now, timeZone })
             : undefined;
+
+    // leave a start due before the space was restored
+    const restoredAt = last === undefined ? undefined : await Backup.restoredAt(call, target.scope);
+    const isPast = last !== undefined && restoredAt !== undefined && last.dueAt < restoredAt;
+    const start = isPast ? undefined : last;
+
+    // find the next one
     const next = isOpen
         ? Reminder.next(times, row, before, { now: call.now + 1, timeZone })
         : undefined;

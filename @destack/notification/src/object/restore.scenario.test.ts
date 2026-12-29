@@ -5,13 +5,19 @@ import installationPackage, { EXPORT_PATH } from "@destack/installation/package"
 import type { TestSpace } from "@destack/machine/test";
 import type { TestPerson } from "@destack/account/test";
 import { message } from "@destack/message/object";
-import { relationship } from "@destack/object";
+import { relationship, revision } from "@destack/object";
 import { ObjectFileClient } from "@destack/object/client";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-import { document } from "../test/notes.ts";
+import { document, meeting } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
-import { notice, notification } from "./index.ts";
+import { notice, notification, reminder } from "./index.ts";
+
+/** The milliseconds of a minute. */
+const MINUTE = 60_000;
+
+/** The minutes of a day. */
+const DAY = 1440;
 
 /** Read the backups of a space as a person who confirmed their sign-in. */
 async function backupsOf(space: TestSpace, person: TestPerson) {
@@ -126,4 +132,79 @@ test("import a file without notices", async () => {
     await restore(home, carol, imported.id);
 
     expect(await inboxOf(home)).toEqual({ notices: [], notifications: [], messages: [] });
+});
+
+test("restore history without notices", async () => {
+    // back up a space with a shared document
+    await using fixture = await TestNotification.open();
+    const { space } = fixture;
+    await share(fixture, "Launch plan");
+    expect((await fixture.notices()).length).toBe(1);
+    const backups = await backupsOf(space, space.owner);
+    const { id } = await backups.create({ spaceId: space.id, title: "Before the trip" });
+    await fixture.simulation.idle();
+
+    // lose the document with its history
+    await space.database.transaction(async (transaction) => {
+        await transaction.delete(revision.table);
+        await transaction.delete(document.table);
+    });
+    await fixture.simulation.idle();
+    expect(await fixture.notices()).toEqual([]);
+
+    // restore them, then change a new document
+    await restore(space, space.owner, id);
+    const rows = await space.database.select().from(document.table);
+    const restored = (await fixture.notices()).length;
+    await share(fixture, "Packing list");
+    const shared = (await fixture.notices()).length;
+    expect([rows.length, restored, shared]).toEqual([1, 0, 1]);
+});
+
+test("remind once of a start before a restore", async () => {
+    // plan a daily standup in an hour, reminding alice ten minutes before
+    await using fixture = await TestNotification.open();
+    const { scope, space } = fixture;
+    const now = fixture.clock.now();
+    const when = {
+        kind: "timed" as const,
+        startsAt: now + 60 * MINUTE,
+        endsAt: now + 90 * MINUTE,
+        zone: "Europe/Zurich",
+    };
+    const rules = [{ frequency: "daily" as const }];
+    const repeat = { rules, firstDay: 1 as const, added: [], skipped: [] };
+    const planned = meeting.call("create", { ...scope, title: "Standup", when, repeat });
+    const { id: meetingId } = await fixture.call("alice", planned);
+    const parent = meeting.reference(scope.spaceId, meetingId);
+    await fixture.call("alice", reminder.call("create", { ...scope, parent, before: 10 * MINUTE }));
+
+    // back up, remind, then restore
+    const backups = await backupsOf(space, space.owner);
+    const { id } = await backups.create({ spaceId: space.id, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const reminded: number[][] = [];
+    const read = async () => {
+        await fixture.simulation.idle();
+        const notices = await fixture.notices();
+        reminded.push(notices.map(({ occurredAt }) => (occurredAt - now) / MINUTE));
+    };
+    await fixture.reach(now + 51 * MINUTE);
+    await read();
+    await restore(space, space.owner, id);
+    await read();
+
+    // delete the copy from before the restore
+    const { table } = backup;
+    const [copy] = await space.database.select().from(table).where(eq(table.undoesId, id));
+    const copyId = present(copy, "the copy").id;
+    await (await backupsOf(space, space.owner)).delete({ spaceId: space.id, id: copyId });
+    await read();
+
+    // remind of the next day
+    await fixture.reach(now + (DAY + 51) * MINUTE);
+    await read();
+    const [first] = present(reminded[0], "the first notices");
+    const second = present(reminded[3]?.[1], "the second notice");
+    expect(reminded).toEqual([[first], [first], [first], [first, second]]);
 });

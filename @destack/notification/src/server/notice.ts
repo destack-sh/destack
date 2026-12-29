@@ -1,6 +1,7 @@
 import { Role, type RoleName } from "@destack/access";
 import { TABLE } from "@destack/db";
 import { argument, type Localization, type Message, t } from "@destack/locale";
+import { Backup } from "@destack/installation/object";
 import {
     Chunk,
     type MethodCall,
@@ -135,6 +136,12 @@ async function notify(
         where: { id: call.input.revisionId },
     });
     if (session === undefined || SILENT_KINDS.has(session.kind)) {
+        return {};
+    }
+
+    // skip a revision from before a restore or an import
+    const restoredAt = await Backup.restoredAt(call, call.scope);
+    if (restoredAt !== undefined && session.endedAt < restoredAt) {
         return {};
     }
 
