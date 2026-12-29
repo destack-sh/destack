@@ -1,3 +1,9 @@
+import { BUNDLE_FORMAT } from "@destack/build";
+import { DATABASE_FORMAT } from "@destack/db/database";
+import { ARCHIVE_FORMAT } from "@destack/machine";
+import { DEVICE_FORMAT } from "@destack/machine/computer";
+import { STORE_FORMAT } from "@destack/object/client";
+import { IMAGE_FORMAT, MANIFEST_FORMAT } from "@destack/package/manifest";
 import { CHECKOUT } from "../distribution/checkout.ts";
 import type { Environment, HostCapability } from "@destack/environment";
 import { join } from "node:path";
@@ -5,7 +11,13 @@ import { readReleaseKeys } from "../key/key.ts";
 import { RootHistory } from "./renewal.ts";
 import { Release, type Target } from "@destack/update/release";
 import { Installer, Platform, readCommit, releaseVersion } from "../distribution/index.ts";
-import { Install, Manifest, TOOLCHAIN_DIRECTORY, TOOLCHAIN_MANIFEST } from "@destack/update";
+import {
+    Install,
+    Manifest,
+    type FormatRange,
+    TOOLCHAIN_DIRECTORY,
+    TOOLCHAIN_MANIFEST,
+} from "@destack/update";
 import { run } from "../distribution/command.ts";
 import { RepositoryConfiguration } from "./index.ts";
 import { writeBootstrap } from "./bootstrap.ts";
@@ -13,6 +25,17 @@ import { ReleaseRepository } from "@destack/update/publish";
 import type * as publish from "@destack/update/publish";
 import { print } from "../distribution/output.ts";
 import { Version } from "@destack/schema";
+
+/** Stored on-disk data format ranges recorded in every signed release manifest. */
+const STORED_FORMATS: Readonly<Record<string, FormatRange>> = {
+    database: { current: DATABASE_FORMAT.current, oldest: DATABASE_FORMAT.oldest },
+    store: { current: STORE_FORMAT.current, oldest: STORE_FORMAT.oldest },
+    device: { current: DEVICE_FORMAT.current, oldest: DEVICE_FORMAT.oldest },
+    archive: { current: ARCHIVE_FORMAT.current, oldest: ARCHIVE_FORMAT.oldest },
+    manifest: { current: MANIFEST_FORMAT.current, oldest: MANIFEST_FORMAT.oldest },
+    image: { current: IMAGE_FORMAT.current, oldest: IMAGE_FORMAT.oldest },
+    bundle: { current: BUNDLE_FORMAT.current, oldest: BUNDLE_FORMAT.oldest },
+};
 
 /** Sign the selected targets' releases, archives and installers into `dist/update`. */
 export async function signUpdate(
@@ -55,7 +78,14 @@ export async function signUpdate(
         await run("tar", ["-xzf", archive, "-C", files], environment);
         const toolchain = await readToolchain(directory, files, release.target, environment);
         distributions.push(
-            { kind: "release", target, version, commit, directory: files },
+            {
+                kind: "release",
+                target,
+                version,
+                commit,
+                directory: files,
+                formats: STORED_FORMATS,
+            },
             { kind: "installer", target, version, commit, archive, format: "tar.gz" },
             { kind: "toolchain", target, version, commit, ...toolchain },
         );

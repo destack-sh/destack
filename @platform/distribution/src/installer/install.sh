@@ -43,4 +43,8 @@ if [ "$system" = Darwin ]; then
 fi
 
 # let the compiled verifier check the files against the signed manifest and install them
-"$temporary/bin/destack" self install --source "$temporary"
+if [ -n "${DESTACK_INSTALL_DIRECTORY:-}" ]; then
+    "$temporary/bin/destack" self install --source "$temporary" --directory "$DESTACK_INSTALL_DIRECTORY"
+else
+    "$temporary/bin/destack" self install --source "$temporary"
+fi
