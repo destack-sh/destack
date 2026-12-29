@@ -213,8 +213,8 @@ jobs:
               env:
                   DIST: ${{ github.workspace }}/dist/${{ needs.prepare.outputs.version }}
                   TARGET: ${{ matrix.target }}
-                  STARTED: ${{ github.workspace }}/target/check/start.json
               run: |
+                  STARTED="$HOME/.destack-local/check/start.json"
                   # start a universe with the release's builds, then sign in, restart, publish an app, call it and open its views
                   bun run src/main.ts local universe --universe check > "$RUNNER_TEMP/universe.log" 2>&1 &
                   universe=$!
