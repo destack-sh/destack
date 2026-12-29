@@ -981,7 +981,10 @@
         },
         "1ebncgt66w3iq": {
             "source": [".input {$count :number}", ".match $count", "one {{guide}}", "* {{guides}}"],
-            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "locations": [
+                "src/object-header/text.browser.scenario.tsx",
+                "src/object-verification/object-verification.scenario.tsx"
+            ],
             "translation": ".input {$count :number} .match $count one {{guide}} * {{guides}}"
         },
         "1edoy6d5tfrho": {
@@ -2457,7 +2460,8 @@
             "context": "label",
             "locations": [
                 "src/activity/activity.browser.scenario.tsx",
-                "src/object-header/object-header.scenario.tsx"
+                "src/object-header/object-header.scenario.tsx",
+                "src/object-header/text.browser.scenario.tsx"
             ],
             "translation": "résumé"
         },
@@ -3382,7 +3386,8 @@
             "context": "title",
             "locations": [
                 "src/inspector/panel.browser.scenario.tsx",
-                "src/inspector/waiting.browser.scenario.tsx"
+                "src/inspector/waiting.browser.scenario.tsx",
+                "src/object-header/text.browser.scenario.tsx"
             ],
             "translation": "Inspecteur"
         },
@@ -3649,7 +3654,10 @@
         "2ej08yqnfx24l": {
             "source": "Trips",
             "context": "title",
-            "locations": ["src/inspector/waiting.browser.scenario.tsx"],
+            "locations": [
+                "src/inspector/waiting.browser.scenario.tsx",
+                "src/object-header/text.browser.scenario.tsx"
+            ],
             "translation": "Voyages"
         },
         "2eld37waqf0ll": {
@@ -3955,6 +3963,7 @@
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
+                "src/object-header/text.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
