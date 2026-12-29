@@ -11,7 +11,7 @@ import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import { type Accessor, createMemo, createSignal, onCleanup, useContext } from "solid-js";
 import { Subscription } from "@destack/object/client";
-import type { schema } from "@destack/schema";
+import { canonicalize, type schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
 import { type SettingChain, setting, SettingValue } from "@destack/setting/object";
 import { keybindings } from "../palette/setting.ts";
@@ -179,19 +179,6 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
     });
 }
 
-/** The person settings read for every mounted view's style and palette. */
-const PERSON_SETTINGS = [
-    theme.reference,
-    appearance.reference,
-    accent.reference,
-    contrast.reference,
-    density.reference,
-    motion.reference,
-    textSize.reference,
-    typeface.reference,
-    keybindings.reference,
-] as const;
-
 /** Read the person's theme and display, and run their key combinations for the package. */
 function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
     // follow all person style and palette settings through one shared query
@@ -210,12 +197,16 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
         // follow the person's style and palette settings until the scope changes or unmounts
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
-        const at = { scope: selection().scope };
+        const place = selection();
 
         return (async function* () {
             const opening = replica().replica;
             try {
-                const live = SettingValue.values(await opening, PERSON_SETTINGS, at).subscribe();
+                const live = SettingValue.values(
+                    await opening,
+                    theme.reference.packageId,
+                    place,
+                ).subscribe();
                 try {
                     yield* Subscription.values(live, stopping.signal);
                 } finally {
@@ -236,11 +227,14 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
     const read = <Value extends schema.Schema>(
         declared: Setting<Value>,
     ): Accessor<schema.Infer<Value>> =>
-        createMemo(() => {
-            const { chain: scopes, values, device } = chain();
+        createMemo(
+            () => {
+                const { chain: scopes, values, device } = chain();
 
-            return declared.resolve(selection(), values, scopes, device).value;
-        });
+                return declared.resolve(selection(), values, scopes, device).value;
+            },
+            { equals: (one, other) => canonicalize(one) === canonicalize(other) },
+        );
 
     // show the person their own theme, else Destack's, each value as the page previews it
     const preview = useSettingPreview();

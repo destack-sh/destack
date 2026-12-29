@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { present, schema } from "@destack/schema";
+import { canonicalize, present, schema } from "@destack/schema";
 import {
     type Setting,
     type SettingPlacement,
@@ -86,27 +86,30 @@ export function useSetting<Value extends schema.Schema>(
 
     // resolve the setting once its replica opens, then after each change in its chain or on the device
     const replica = useReplica(setting, { scope });
-    const resolution = createMemo(() => {
-        // resolve a visitor's user setting from its default
-        const context = view();
-        if (kind === "user" && !principal.user.is(context.user)) {
-            const { space } = context;
-            const installation = context.installation.id;
+    const resolution = createMemo(
+        () => {
+            // resolve a visitor's user setting from its default
+            const context = view();
+            if (kind === "user" && !principal.user.is(context.user)) {
+                const { space } = context;
+                const installation = context.installation.id;
 
-            return declared.resolve({ scope: null, space, installation, ...placed }, [], []);
-        }
+                return declared.resolve({ scope: null, space, installation, ...placed }, [], []);
+            }
 
-        // stop following once the placement changes or the component goes
-        const { selection, at } = placement();
-        const stopping = new AbortController();
-        onCleanup(() => stopping.abort());
+            // stop following once the placement changes or the component goes
+            const { selection, at } = placement();
+            const stopping = new AbortController();
+            onCleanup(() => stopping.abort());
 
-        return follow(
-            replica().replica,
-            (opened) => SettingValue.query(opened, declared, selection, at),
-            stopping.signal,
-        );
-    });
+            return follow(
+                replica().replica,
+                (opened) => SettingValue.query(opened, declared, selection, at),
+                stopping.signal,
+            );
+        },
+        { equals: (one, other) => canonicalize(one) === canonicalize(other) },
+    );
 
     // read the value, and the source deciding it
     const value = () => resolution().value;
