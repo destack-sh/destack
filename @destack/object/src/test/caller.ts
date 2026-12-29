@@ -48,8 +48,8 @@ export interface TestScope {
     ) => { readonly type: ObjectType; readonly handle: Package } | undefined;
     /** Sign a request as a caller of a package. */
     readonly sign: (request: Request, signer: TestSigner) => Promise<Request>;
-    /** The host with the sockets its servers accept. */
-    readonly host: SocketHost;
+    /** Read the host with the sockets its servers accept, another one after a restart. */
+    readonly host: () => SocketHost;
 }
 
 /** A caller of a served scope, calling through typed clients and making examples' calls. */
@@ -141,15 +141,21 @@ export class TestCaller {
 
     /** Reach a package's server, each request without a credential signed as the caller. */
     network(handle: Package, audience: Package = handle): ReturnType<SocketHost["network"]> {
+        // sign a request without a credential
         const signer = this.#signer(audience);
-
-        return this.#scope.host.network(async (request) => {
-            // sign a request without a credential
+        const fetch = async (request: Request) => {
             const isSigned = request.headers.has("authorization");
             const signed = isSigned ? request : await this.#scope.sign(request, signer);
 
             return this.#scope.simulation.wait(this.#scope.server(handle).fetch(signed));
-        });
+        };
+
+        // open each socket at the host of that moment
+        return {
+            fetch,
+            websocket: (url, protocols) =>
+                this.#scope.host().network(fetch).websocket(url, protocols),
+        };
     }
 
     /** Sign a connection's upgrade and each call as the caller for an audience, fresh each time. */

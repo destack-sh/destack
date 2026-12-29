@@ -2477,7 +2477,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
                 return new Request(request, { headers });
             },
-            host: this.host,
+            host: () => this.host(),
         };
 
         return new TestCaller(signing, person.subject);
@@ -2519,8 +2519,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return found[0];
     }
 
-    /** The host with the sockets the space's packages accept. */
-    get host(): SocketHost {
+    /** Read the host with the sockets the space's packages accept, another one after a restart. */
+    host(): SocketHost {
         return this.machine.sockets;
     }
 
