@@ -8,6 +8,7 @@ import {
     Table,
 } from "@destack/db";
 import type { DatabaseConnection, LogCursor } from "@destack/db/database";
+import { waitAborted } from "@destack/environment";
 import { PackageId } from "@destack/package";
 import { canonicalize, type JsonObject, JsonValue, schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
@@ -218,9 +219,7 @@ export class SearchProjector {
         // catch up, then wait for a declare while no table is watched
         await this.catchUp();
         if (this.#types.watched.length === 0) {
-            await new Promise((resolve) => {
-                signal.addEventListener("abort", resolve, { once: true });
-            });
+            await waitAborted(signal);
             throw signal.reason;
         }
 

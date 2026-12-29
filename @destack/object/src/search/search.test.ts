@@ -1180,3 +1180,18 @@ test.for([
         found: late.hits.map((hit) => schema.string().parse(hit.row["title"])).toSorted(),
     }).toEqual({ early: ["Dear gardener"], writes, found });
 });
+
+test("stop a projector while it catches up", async () => {
+    // run a projector without types over an empty store
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([searchDocumentTable], { environment: world });
+    onTestFinished(() => storage.close());
+    await storage.database.migrate([searchDocumentTable], { scope: spaceId });
+    const projector = new SearchProjector(storage.database, [], () => false);
+    const stopping = new AbortController();
+    const running = projector.run(stopping.signal);
+
+    // stop it before its first catch-up ends
+    stopping.abort();
+    await expect(running).resolves.toBeUndefined();
+});
