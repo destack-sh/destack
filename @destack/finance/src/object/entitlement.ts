@@ -113,7 +113,7 @@ export class Entitlement {
     /** Decide a use of the plan now, pending until the plan replicated. */
     async decide(use: EntitlementUse, now: number): Promise<Decision> {
         // wait while the plan replicates
-        if (!(await Shape.isSynced(this.#database, this.#followed, Entitlement.objects))) {
+        if (!(await Shape.isReady(this.#database, this.#followed, Entitlement.objects))) {
             return PENDING;
         }
 
