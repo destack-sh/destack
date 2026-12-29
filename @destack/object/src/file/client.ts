@@ -69,9 +69,9 @@ export class ObjectFileClient {
         this.#options = options;
     }
 
-    /** Start sending a file, of an unknown media type for an empty one. */
-    upload(body: UploadSource, input: UploadInput): Upload {
-        return new PartUpload(body, input, this.#options);
+    /** Start sending a file without the parts sent before, its empty media type as unknown. */
+    upload(body: UploadSource, input: UploadInput, sent: readonly ObjectFilePart[] = []): Upload {
+        return new PartUpload(body, input, this.#options, sent);
     }
 
     /** Open an object's file. */
@@ -104,6 +104,8 @@ export interface Upload {
     readonly reason: UploadReason | undefined;
     /** The error it failed with, absent for one that did not. */
     readonly error: Error | undefined;
+    /** The parts that arrived, which a later upload of the file does not send again. */
+    readonly parts: readonly ObjectFilePart[];
     /** How many of its bytes arrived. */
     readonly loaded: number;
     /** Send no further part until it is resumed. */
@@ -130,6 +132,8 @@ class PartUpload implements Upload {
     readonly #options: ObjectFileClientOptions;
     /** The parts that arrived, by place. */
     readonly #parts: (ObjectFilePart | undefined)[];
+    /** The parts sent before, by digest. */
+    readonly #sent: ReadonlyMap<Digest, ObjectFilePart>;
     /** The places of the parts still to send. */
     readonly #waiting: number[];
     /** Aborts the requests once the upload is cancelled. */
@@ -146,11 +150,17 @@ class PartUpload implements Upload {
     #error: Error | undefined;
 
     /** Start sending a file. */
-    constructor(body: UploadSource, input: UploadInput, options: ObjectFileClientOptions) {
+    constructor(
+        body: UploadSource,
+        input: UploadInput,
+        options: ObjectFileClientOptions,
+        sent: readonly ObjectFilePart[],
+    ) {
         // cut it into parts, none for an empty file
         const count = Math.ceil(body.size / PART_BYTES);
         this.#body = body;
         this.#options = options;
+        this.#sent = new Map(sent.map((part) => [part.digest, part]));
         this.#parts = Array.from({ length: count }, () => undefined);
         this.#waiting = Array.from({ length: count }, (_, place) => place);
         this.input = { ...input, type: input.type === "" ? UNKNOWN_TYPE : input.type };
@@ -182,9 +192,14 @@ class PartUpload implements Upload {
         return this.#status === "failed" ? this.#error : undefined;
     }
 
+    /** The parts that arrived. */
+    get parts(): readonly ObjectFilePart[] {
+        return this.#parts.filter((part) => part !== undefined);
+    }
+
     /** The bytes that arrived. */
     get loaded(): number {
-        return this.#parts.reduce((total, part) => total + (part?.size ?? 0), 0);
+        return this.parts.reduce((total, part) => total + part.size, 0);
     }
 
     /** Send no further part until it is resumed. */
@@ -242,7 +257,7 @@ class PartUpload implements Upload {
         }
 
         // make the file
-        const parts = this.#parts.filter((part) => part !== undefined);
+        const parts = [...this.parts];
         const answer = await this.#request(ObjectFileInput.address(this.#options.url), {
             method: "POST",
             body: JSON.stringify({ ...this.input, parts } satisfies ObjectFileInput),
@@ -291,7 +306,7 @@ class PartUpload implements Upload {
             }
 
             // read and hash it, in flight as the page's work
-            const { crypto, scheduler } = this.#options.environment;
+            const { clock, crypto, scheduler } = this.#options.environment;
             const start = place * PART_BYTES;
             const part = this.#body.slice(start, Math.min(start + PART_BYTES, this.size));
             const { bytes, digest } = await scheduler.task(async () => {
@@ -299,6 +314,14 @@ class PartUpload implements Upload {
 
                 return { bytes: read, digest: await Digest.of(read, crypto) };
             });
+
+            // use the part sent before, while the server stores it
+            const sent = this.#sent.get(digest);
+            if (sent !== undefined && sent.expiresAt > clock.now()) {
+                this.#parts[place] = sent;
+                this.#notify();
+                continue;
+            }
 
             // send it
             const address = ObjectFilePart.address(this.#options.url, digest);

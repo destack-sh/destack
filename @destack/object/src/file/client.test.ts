@@ -111,6 +111,33 @@ test("wait as the server asks", async () => {
     });
 });
 
+test("continue an interrupted upload", async () => {
+    // lose the connection after the first of two parts
+    const body = new Blob([new Uint8Array(PART_BYTES).fill(1), "end"]);
+    const lost = serve((_, count) => (count === 1 ? undefined : new TypeError("connection lost")));
+    const dropped = lost.client.upload(body, INPUT);
+    await lost.simulation.sleep(10_000);
+    const loss = await dropped.done.catch((error: unknown) => String(error));
+
+    // send the missing part alone, and both once the store deleted the first
+    const { client, requests, simulation } = serve();
+    const file = await client.upload(body, INPUT, dropped.parts).done;
+    const first = requests.length;
+    await simulation.sleep(3_600_000);
+    await client.upload(body, INPUT, dropped.parts).done;
+    expect({
+        loss,
+        size: file.size,
+        first: requests.slice(0, first),
+        later: requests.slice(first),
+    }).toEqual({
+        loss: "FamilyError: server is unavailable: the file did not arrive",
+        size: PART_BYTES + 3,
+        first: ["PUT 4", "POST 3"],
+        later: ["PUT 4", "PUT 4", "POST 3"],
+    });
+});
+
 test("pause and cancel uploads", async () => {
     const { client, requests } = serve();
     const paused = client.upload(new Blob(["hello"]), { ...INPUT, type: "" });

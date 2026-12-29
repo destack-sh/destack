@@ -38,6 +38,7 @@ function testUpload() {
         error: undefined,
         loaded: 0,
         size: 200,
+        parts: [],
         done: new Promise(() => {}),
         pause: () => undefined,
         resume: () => undefined,

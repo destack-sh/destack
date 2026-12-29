@@ -46,6 +46,7 @@ export function ProjectPicker(properties: { readonly status: UploadStatus }): JS
             error: undefined,
             loaded: properties.status === "sending" ? file.size / 3 : file.size,
             size: file.size,
+            parts: [],
             done: Promise.resolve({
                 parts: [],
                 size: file.size,

@@ -56,6 +56,7 @@ const SENDING: Upload = {
     status: "sending",
     reason: undefined,
     error: undefined,
+    parts: [],
     loaded: 64,
     size: 100,
     done: new Promise(() => {}),

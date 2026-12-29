@@ -4,7 +4,7 @@ import { Subject } from "@destack/sync";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { ResourceError } from "@destack/resource/error";
-import { Digest, Duration, type JsonObject, present, schema } from "@destack/schema";
+import { Digest, Duration, type JsonObject, schema } from "@destack/schema";
 import { ObjectError } from "../error/index.ts";
 import { RequestBody } from "../http/body.ts";
 import { Limits } from "../method/limits.ts";
@@ -142,26 +142,6 @@ export class ObjectFileServer {
         return ObjectFile.sign({ parts, size, name, type, image: image ?? null }, key);
     }
 
-    /** Read a range of a file's bytes, its parts joined in order. */
-    async *read(
-        file: ObjectFile,
-        { offset, length }: { readonly offset: number; readonly length: number } = {
-            offset: 0,
-            length: file.size,
-        },
-    ): AsyncIterable<Uint8Array> {
-        // read what the range has of each part
-        const end = Math.min(offset + length, file.size);
-        for (let start = offset; start < end;) {
-            const place = Math.floor(start / PART_BYTES);
-            const part = present(file.parts[place], "the part of a file's range");
-            const within = start - place * PART_BYTES;
-            const count = Math.min(PART_BYTES - within, end - start);
-            yield* this.#options.blobs.slice(part, within, count);
-            start += count;
-        }
-    }
-
     /** Serve a request for a file, or return undefined for another. */
     async fetch(request: Request, context: RequestContext): Promise<Response | undefined> {
         // leave other paths
@@ -245,7 +225,7 @@ export class ObjectFileServer {
         const headers = ObjectFile.headers(file, version === file.signature);
 
         return FileResponse.of(request, headers, file.size, (range) =>
-            streamOf(this.read(file, range)),
+            streamOf(ObjectFile.read(file, this.#options.blobs, range)),
         );
     }
 

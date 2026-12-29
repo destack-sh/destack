@@ -5,6 +5,9 @@ import { ObjectFileClient, ObjectFileInput } from "../file/index.ts";
 /** The address of the store a test's file client sends to. */
 const STORE_URL = "https://space.test";
 
+/** How long a test's store has a part: an hour. */
+const PART_MILLISECONDS = 3_600_000;
+
 /** A test's file client and the requests it sent, each as its method and path depth. */
 export interface TestFileClient {
     /** The client. */
@@ -43,7 +46,7 @@ export function testFileClient(
                     ? Response.json({
                           digest,
                           size: bytes.byteLength,
-                          expiresAt: 1,
+                          expiresAt: environment.clock.now() + PART_MILLISECONDS,
                           signature: "AAAA",
                       })
                     : Response.json({ message: "other bytes" }, { status: 400 });
