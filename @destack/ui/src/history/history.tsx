@@ -1,7 +1,8 @@
 import type { LogPosition } from "@destack/db";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { type Localization, t } from "@destack/locale";
-import { checkpoint, type ObjectType, Place, revision } from "@destack/object";
+import { checkpoint, type Field, type ObjectType, Period, Place, revision } from "@destack/object";
+import { TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
@@ -14,16 +15,19 @@ import {
     For,
     handle,
     type JSX,
+    LayoutCatalog,
     omit,
     place,
     Show,
     useActions,
     useClient,
+    useEnvironment,
     useContext,
     useLocale,
     usePageWindow,
     useQuery,
 } from "@destack/view";
+import type { ActivitySessionRow } from "../activity/index.ts";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { EntryScrollContext } from "../scroll-area/anchor.ts";
 import { Icon } from "../icon/index.ts";
@@ -42,6 +46,7 @@ import {
 } from "../list-box/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { surface } from "@destack/theme/surface";
+import { RevisionChange } from "../revision/index.ts";
 
 /** The styles of a history and its parts. */
 const styles = style.create({
@@ -125,7 +130,9 @@ const styles = style.create({
         borderInlineStartWidth: 0,
     },
     title: {
-        paddingBlock: space[4],
+        // stand on the line of the close button
+        paddingBlockStart: space.surfaceInset,
+        paddingBlockEnd: space[4],
         paddingInlineStart: space[4],
         paddingInlineEnd: space[8],
     },
@@ -137,6 +144,7 @@ const styles = style.create({
         paddingInline: space[2],
     },
     item: {
+        paddingBlock: space[2],
         flexDirection: "column",
         alignItems: "stretch",
         gap: space[1],
@@ -172,6 +180,8 @@ export interface HistoryVersion {
     readonly author: ObjectReference | undefined;
     /** Its name, where a checkpoint names it. */
     readonly title: string | undefined;
+    /** The session of changes that reached it, none for a named point. */
+    readonly change: ActivitySessionRow | undefined;
 }
 
 /** The verbs of versions. */
@@ -180,8 +190,15 @@ export const HistoryVersion = {
     CURRENT: "current",
 
     /** Build the version of the object as it stands. */
-    current(time: number, author: ObjectReference | undefined): HistoryVersion {
-        return { key: HistoryVersion.CURRENT, at: undefined, time, author, title: undefined };
+    current(change: ActivitySessionRow | undefined): HistoryVersion {
+        return {
+            key: HistoryVersion.CURRENT,
+            at: undefined,
+            time: change?.endedAt ?? 0,
+            author: change?.caller,
+            title: undefined,
+            change,
+        };
     },
 
     /** Write a version's name, or its time. */
@@ -202,12 +219,7 @@ export const HistoryVersion = {
 
     /** List the versions newest first: each session's end, and each named checkpoint. */
     list(
-        revisions: readonly {
-            readonly id: string;
-            readonly endedAt: number;
-            readonly from: LogPosition;
-            readonly caller: ObjectReference;
-        }[],
+        revisions: readonly (ActivitySessionRow & { readonly from: LogPosition })[],
         checkpoints: readonly {
             readonly id: string;
             readonly createdAt: number;
@@ -228,11 +240,11 @@ export const HistoryVersion = {
                           time: row.endedAt,
                           author: row.caller,
                           title: undefined,
+                          change: row,
                       },
                   ];
         });
-        const latest = revisions.at(-1);
-        const current = HistoryVersion.current(latest?.endedAt ?? 0, latest?.caller);
+        const current = HistoryVersion.current(revisions.at(-1));
 
         // add each named point
         const named = checkpoints.map((row) => ({
@@ -241,6 +253,7 @@ export const HistoryVersion = {
             time: row.createdAt,
             author: undefined,
             title: row.title,
+            change: undefined,
         }));
 
         return [current, ...[...ended, ...named].toSorted((one, other) => other.time - one.time)];
@@ -274,7 +287,7 @@ export class HistoryState {
         this.object = object;
         this.reference = reference;
         const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
-        const [version, setVersion] = createSignal(HistoryVersion.current(0, undefined), {
+        const [version, setVersion] = createSignal(HistoryVersion.current(undefined), {
             ownedWrite: true,
         });
         this.isOpen = isOpen;
@@ -292,7 +305,7 @@ export class HistoryState {
 
     /** Show the history at the object as it stands, or hide it. */
     open(isOpen: boolean): void {
-        this.#setVersion(HistoryVersion.current(0, undefined));
+        this.#setVersion(HistoryVersion.current(undefined));
         this.#setPreviewing(false);
         this.#setOpen(isOpen);
     }
@@ -509,6 +522,7 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
     // follow the object's sessions and named points while the list shows
     const history = useHistory();
     const locale = useLocale();
+    const environment = useEnvironment();
     const client = useClient({ revision, checkpoint });
     const ofObject = () => ({ parent: { id: history.reference().id } });
     const revisions = useQuery(() =>
@@ -520,8 +534,13 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
     const versions = createMemo(() => HistoryVersion.list(revisions() ?? [], checkpoints() ?? []));
 
     // group them by the day they were reached
+    const catalog = new LayoutCatalog(history.object);
+    const moment = () => ({
+        now: environment.clock.now(),
+        timeZone: locale().timeZone,
+    });
     const days = createMemo(() => [
-        ...Map.groupBy(versions(), ({ time }) => locale().date(time, { dateStyle: "medium" })),
+        ...Map.groupBy(versions(), ({ time }) => TimeZone.date(locale().timeZone, time)),
     ]);
     const select = (key: string | undefined) => {
         // select the version the list chose
@@ -543,9 +562,16 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
                     <For each={days()}>
                         {([day, each]) => (
                             <ListBoxGroup>
-                                <ListBoxGroupLabel>{day}</ListBoxGroupLabel>
+                                <ListBoxGroupLabel>
+                                    {Period.title("day", day, moment(), locale())}
+                                </ListBoxGroupLabel>
                                 <For each={each}>
-                                    {(version) => <HistoryItem version={version} />}
+                                    {(version) => (
+                                        <HistoryItem
+                                            version={version}
+                                            properties={catalog.properties()}
+                                        />
+                                    )}
                                 </For>
                             </ListBoxGroup>
                         )}
@@ -556,11 +582,14 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
     });
 }
 
-/** Render one version, its name or time over who made it. */
+/** Render one version: its name or time, who made it, and what they changed. */
 export function HistoryItem(properties: {
     /** The version. */
     readonly version: HistoryVersion;
+    /** The fields of the type's properties. */
+    readonly properties: Readonly<Record<string, Field>>;
 }): JSX.Element {
+    const history = useHistory();
     const locale = useLocale();
 
     return (
@@ -578,6 +607,19 @@ export function HistoryItem(properties: {
                             <ObjectAvatar reference={author()} size="xs" />
                             <ObjectTitle reference={author()} />
                         </span>
+                    </ListBoxItemDescription>
+                )}
+            </Show>
+
+            {/* Change */}
+            <Show when={properties.version.change}>
+                {(change) => (
+                    <ListBoxItemDescription>
+                        <RevisionChange
+                            object={history.object}
+                            properties={properties.properties}
+                            row={change()}
+                        />
                     </ListBoxItemDescription>
                 )}
             </Show>
