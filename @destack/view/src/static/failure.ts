@@ -2,6 +2,7 @@ import {
     CatalogSource,
     Locale,
     type LocaleTag,
+    type Message,
     Localization,
     SOURCE_LOCALE,
     t,
@@ -132,12 +133,18 @@ export const FailurePage = {
 
         // link to what lifts the refusal, returning here
         const asked = FailurePage.request(failure, new URL(request.url));
-        const action =
-            state === "unauthorized" ? t.context("action")`Sign in` : t.context("action")`Continue`;
-        const link =
-            asked === undefined
-                ? ""
-                : `\n<a href="${PageHead.escape(asked)}">${localization.render(action)}</a>`;
+        const linked = (path: string, action: Message) =>
+            `\n<a href="${PageHead.escape(path)}">${localization.render(action)}</a>`;
+        let link = "";
+        if (asked !== undefined) {
+            const isSignIn = state === "unauthorized";
+            const action = isSignIn ? t.context("action")`Sign in` : t.context("action")`Continue`;
+            link = linked(asked, action);
+        }
+        // link to the page itself, to load it again
+        else if (state === "failed" && request.method === "GET") {
+            link = linked("", t.context("action")`Reload`);
+        }
 
         return `<!doctype html>
 <html lang="${localization.tag}">
