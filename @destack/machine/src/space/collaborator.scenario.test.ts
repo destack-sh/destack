@@ -154,7 +154,7 @@ test("project mentions across computers", async () => {
     expect(await read()).toEqual([
         [
             "@owner@example.test a question for you",
-            "stranger@example.test mentioned you in Launch",
+            "stranger@example.test mentioned you",
             "1 mention",
         ],
     ]);
@@ -174,8 +174,8 @@ test("project mentions across computers", async () => {
     );
     const listed = await inbox.notice.findMany({ scope: world.owner.home });
     expect(listed.map((row) => TITLE_LINE.plain(row.title)).toSorted()).toEqual([
-        "stranger@example.test mentioned you in Launch",
-        "stranger@example.test shared Launch with you",
+        "stranger@example.test mentioned you",
+        "stranger@example.test shared this with you",
     ]);
 });
 
@@ -237,7 +237,7 @@ test("tell a person of a space shared with them while they have a role on it", a
         told: [
             {
                 recipient: world.owner.id,
-                title: "stranger@example.test shared trip with you",
+                title: "stranger@example.test shared this space with you",
                 host: "installation",
             },
         ],
