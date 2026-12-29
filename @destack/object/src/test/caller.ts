@@ -1,6 +1,6 @@
 import { ObjectStorePath } from "../declare/store.ts";
 import type { Simulation } from "@destack/environment/simulation";
-import type { Environment, MemoryWebSocket } from "@destack/environment";
+import type { Environment } from "@destack/environment";
 import { principal, universe } from "@destack/access";
 import { schema } from "@destack/schema";
 import { type Call, type ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
@@ -17,6 +17,7 @@ import type { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
 import { MethodCall } from "../method/call.ts";
 import type { Server } from "../server/http.ts";
+import type { SocketHost } from "../workload/socket.ts";
 import type { TestSigner } from "./store.ts";
 import type { Signer } from "../replica/remote.ts";
 import { type ObjectConnectionOptions, ObjectConnection } from "../replica/connection.ts";
@@ -47,13 +48,8 @@ export interface TestScope {
     ) => { readonly type: ObjectType; readonly handle: Package } | undefined;
     /** Sign a request as a caller of a package. */
     readonly sign: (request: Request, signer: TestSigner) => Promise<Request>;
-    /** Open a socket to a package's server, its upgrade signed as a caller. */
-    readonly open: (
-        handle: Package,
-        signer: TestSigner,
-        url: string,
-        protocols: readonly string[],
-    ) => MemoryWebSocket;
+    /** The host with the sockets its servers accept. */
+    readonly host: SocketHost;
 }
 
 /** A caller of a served scope, calling through typed clients and making examples' calls. */
@@ -143,12 +139,17 @@ export class TestCaller {
         };
     }
 
-    /** Open sockets to a package's server, each upgrade signed as the caller for an audience. */
-    websocket(
-        handle: Package,
-        audience: Package = handle,
-    ): (url: string, protocols: readonly string[]) => MemoryWebSocket {
-        return (url, protocols) => this.#scope.open(handle, this.#signer(audience), url, protocols);
+    /** Reach a package's server, each request without a credential signed as the caller. */
+    network(handle: Package, audience: Package = handle): ReturnType<SocketHost["network"]> {
+        const signer = this.#signer(audience);
+
+        return this.#scope.host.network(async (request) => {
+            // sign a request without a credential
+            const isSigned = request.headers.has("authorization");
+            const signed = isSigned ? request : await this.#scope.sign(request, signer);
+
+            return this.#scope.simulation.wait(this.#scope.server(handle).fetch(signed));
+        });
     }
 
     /** Sign a connection's upgrade and each call as the caller for an audience, fresh each time. */
@@ -169,10 +170,7 @@ export class TestCaller {
     /** Connect to the store through a package's server, for it or a protocol it implements. */
     connect(
         handle: Package,
-        options: Omit<
-            ObjectConnectionOptions,
-            "url" | "authorize" | "websocket" | "environment"
-        > = {
+        options: Omit<ObjectConnectionOptions, "url" | "authorize" | "network" | "environment"> = {
             scope: this.#scope.scope,
         },
         audience: Package = handle,
@@ -186,7 +184,7 @@ export class TestCaller {
             ...options,
             url: TEST_CONNECTION_URL,
             authorize: this.authorize(audience),
-            websocket: this.websocket(handle, audience),
+            network: this.network(handle, audience),
             environment: this.#scope.environment,
         });
     }

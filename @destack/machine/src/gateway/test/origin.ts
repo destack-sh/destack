@@ -1,7 +1,7 @@
 import { BUILD_PARAMETER, PageHead } from "@destack/view/declare";
 import { Failure } from "@destack/error";
 import { describedBuild, testIdentity } from "@destack/object/test";
-import { type Crypto, type Environment, WebSocketUpgrade } from "@destack/environment";
+import { type Crypto, type Environment } from "@destack/environment";
 import { KeyPair, Proof, PROOF_HEADER, type ProofRequest } from "@destack/identity";
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import accountPackage from "@destack/account/package";
@@ -812,8 +812,7 @@ export function connectPage(
     return ObjectConnection.open({
         scope,
         url: ObjectConnection.url(`${page.origin}${options.mount ?? ScopePath.of(scope)}`),
-        websocket: (url, protocols) =>
-            host.open(options.send ?? page.fetch, WebSocketUpgrade.to(url, protocols)),
+        network: host.network(options.send ?? page.fetch),
         ...(options.bookmark === undefined ? {} : { bookmark: options.bookmark }),
         environment: computer.device.environment,
     });

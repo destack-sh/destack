@@ -6,6 +6,7 @@ import { ObjectError } from "../error/error.ts";
 import {
     type Environment,
     MemoryWebSocket,
+    type Network,
     REFUSAL_PROTOCOL,
     type ServerSocket,
     type ServerSocketHandler,
@@ -595,6 +596,21 @@ export class SocketHost {
         }
 
         return { instance, acceptance: SocketAcceptance.parse(JSON.parse(accepted)) };
+    }
+
+    /** Reach a server in this process through a fetch, for its requests and its WebSockets. */
+    network(fetch: (request: Request) => Promise<Response>): Pick<Network, "fetch"> & {
+        /** Open a WebSocket to the server. */
+        readonly websocket: (
+            url: string,
+            protocols?: string | readonly string[],
+        ) => MemoryWebSocket;
+    } {
+        return {
+            fetch,
+            websocket: (url, protocols = []) =>
+                this.open(fetch, WebSocketUpgrade.to(url, [protocols].flat())),
+        };
     }
 
     /** Open a WebSocket in this process: its upgrade through a fetch, its server end kept here. */

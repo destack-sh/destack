@@ -60,7 +60,7 @@ import {
 import connectionPackage, { CONNECTION_INSTALLATION } from "../package.ts";
 import { ConnectionRequest } from "../credential/request.ts";
 import { integrationTables, connectionTables } from "../stack/index.ts";
-import { type Environment, WebSocketUpgrade, TaskGroup } from "@destack/environment";
+import { type Environment, TaskGroup } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import objectPackage from "@destack/object/package";
 import { argument, plural, t } from "@destack/locale";
@@ -565,12 +565,9 @@ export class TestConnection {
                 return ObjectConnection.open({
                     url: ObjectConnection.url(`${ORIGIN}${PackageMount.path(ISSUING.id)}`),
                     authorize: TestConnection.#bearer(consumer),
-                    websocket: (url, protocols) =>
-                        sockets.open(
-                            (upgrade) =>
-                                TestConnection.#sent(served, upgrade, consumer, ISSUING.id),
-                            WebSocketUpgrade.to(url, protocols),
-                        ),
+                    network: sockets.network((request) =>
+                        TestConnection.#sent(served, request, consumer, ISSUING.id),
+                    ),
                     environment,
                 });
             },
@@ -997,12 +994,9 @@ export class TestConnection {
             scope,
             url: ObjectConnection.url(ORIGIN),
             authorize: TestConnection.#bearer(subject),
-            websocket: (url, protocols) =>
-                this.sockets.open(
-                    async (upgrade) =>
-                        this.http.fetch(await TestConnection.#bearer(subject)(upgrade)),
-                    WebSocketUpgrade.to(url, protocols),
-                ),
+            network: this.sockets.network(async (request) =>
+                this.http.fetch(await TestConnection.#bearer(subject)(request)),
+            ),
             signing: (signer) => TestConnection.#bearer(signer.subject),
             environment: this.environment,
         });

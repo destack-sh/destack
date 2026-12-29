@@ -14,13 +14,7 @@ import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { TestAccess } from "@destack/access/test";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { TestDatabase } from "@destack/db/test";
-import {
-    Clock,
-    type Environment,
-    TaskGroup,
-    WebSocketUpgrade,
-    type MemoryWebSocket,
-} from "@destack/environment";
+import { Clock, type Environment, TaskGroup } from "@destack/environment";
 import { Simulation, SimulatedScheduler } from "@destack/environment/simulation";
 import { PackageVersion, PackageId } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
@@ -54,6 +48,7 @@ import objectPackage from "../package.ts";
 import { TestBearer } from "./bearer.ts";
 import { TestCaller, type TestScope } from "./caller.ts";
 import { ObjectConnectionHost } from "../server/connection.ts";
+import type { SocketHost } from "../workload/socket.ts";
 import { testCallKey } from "./context.ts";
 import { testEvents } from "./events.ts";
 import { MEMBER_ROLE, VISITOR_ROLE } from "./space.ts";
@@ -487,18 +482,9 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         };
     }
 
-    /** Open a socket to a package's server, its upgrade signed as a caller. */
-    open(
-        handle: Package,
-        signer: TestSigner,
-        url: string,
-        protocols: readonly string[],
-    ): MemoryWebSocket {
-        return this.#sockets.open(
-            async (upgrade) =>
-                this.simulation.wait(this.server(handle).fetch(await this.sign(upgrade, signer))),
-            WebSocketUpgrade.to(url, protocols),
-        );
+    /** The host with the sockets its servers accept. */
+    get host(): SocketHost {
+        return this.#sockets.host;
     }
 
     /** Sign a request as a caller of a package with the callers' credential. */

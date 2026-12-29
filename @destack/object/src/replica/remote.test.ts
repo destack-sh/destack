@@ -136,23 +136,26 @@ test("list across pages", async () => {
         ObjectDescription.of(notebook),
         ObjectDescription.of(note),
     ]);
-    const websocket = served.websocket(users.alice);
+    const network = served.network(users.alice);
     const pages: unknown[] = [];
     const type = typeOf(objects);
     const client = ObjectConnection.open({
         scope: spaceId,
         url: TEST_CONNECTION_URL,
         authorize: served.authorize(users.alice),
-        websocket: (url, protocols) =>
-            tapSocket(websocket(url, protocols), (frame) => {
-                // record each page a call asks for, and cut it to one row
-                const page = /"limit":(\d+)/u.exec(frame);
-                if (page !== null) {
-                    pages.push([page[1], frame.includes('"cursor"')]);
-                }
+        network: {
+            ...network,
+            websocket: (url, protocols) =>
+                tapSocket(network.websocket(url, protocols), (frame) => {
+                    // record each page a call asks for, and cut it to one row
+                    const page = /"limit":(\d+)/u.exec(frame);
+                    if (page !== null) {
+                        pages.push([page[1], frame.includes('"cursor"')]);
+                    }
 
-                return frame.replace(/"limit":\d+/u, '"limit":1');
-            }),
+                    return frame.replace(/"limit":\d+/u, '"limit":1');
+                }),
+        },
         environment: served.environment,
     });
     const book = Identified.parse(await client.run(type("notebook"), "create", { name: "Travel" }));

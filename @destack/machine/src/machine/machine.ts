@@ -67,7 +67,6 @@ import {
     PackageMount,
     SERVER_EXPORT,
     SpaceMount,
-    ObjectStorePath,
 } from "@destack/object";
 import { VIEW_EXPORT, ViewState } from "@destack/view/declare";
 import {
@@ -1255,25 +1254,20 @@ export class Machine implements AsyncDisposable {
         known?.close("the space moved");
 
         // connect elsewhere with this machine's token bound to the space, else through itself, vouched for at each call
-        const host = this.sockets;
         const connection = ObjectConnection.open({
             scope: spaceId,
             url,
             ...(isOwn
                 ? {
-                      websocket: (opened: string, protocols: readonly string[]) =>
-                          present(host, "the machine's sockets").open(
-                              async (upgrade) =>
-                                  (await this.space(spaceId)).call(
-                                      handle.id,
-                                      new Request(
-                                          `http://space${ObjectStorePath.connect}`,
-                                          upgrade,
-                                      ),
-                                      async () => this.#self(handle.id),
-                                  ),
-                              WebSocketUpgrade.to(opened, protocols),
-                          ),
+                      network: this.sockets.network(async (request) => {
+                          // call the space's package below its mount
+                          const { pathname } = new URL(request.url);
+                          const below = pathname.slice(new URL(mounted).pathname.length);
+                          const called = new Request(`http://space${below}`, request);
+                          const space = await this.space(spaceId);
+
+                          return space.call(handle.id, called, async () => this.#self(handle.id));
+                      }),
                   }
                 : { authorize: this.authorize(handle.id, { partition: spaceId }) }),
             environment: this.environment,

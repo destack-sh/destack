@@ -11,8 +11,6 @@ import * as accountObject from "@destack/account/object";
 import { FORGE_INSTALLATION } from "@destack/forge/package";
 import { pathToFileURL } from "node:url";
 import {
-    WebSocketUpgrade,
-    type MemoryWebSocket,
     type Environment,
     type HostCapability,
     type Scheduler,
@@ -76,6 +74,7 @@ import {
     SpaceMount,
 } from "@destack/object";
 import { ObjectStore, type PackageServer } from "@destack/object/server";
+import type { SocketHost } from "@destack/object/workload";
 import { SqliteDatabaseHost, connectBunSqlite } from "@destack/db/sqlite/host";
 import {
     Distribution,
@@ -2478,8 +2477,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
                 return new Request(request, { headers });
             },
-            open: (handle, signer, url, protocols) =>
-                this.#open(handle, url, protocols, (upgrade) => signing.sign(upgrade, signer)),
+            host: this.host,
         };
 
         return new TestCaller(signing, person.subject);
@@ -2521,29 +2519,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return found[0];
     }
 
-    /** Open a socket to a package the space serves, its upgrade signed as a caller. */
-    open(
-        handle: Package,
-        signer: TestSigner,
-        url: string,
-        protocols: readonly string[],
-    ): MemoryWebSocket {
-        return this.#open(handle, url, protocols, (upgrade) => this.sign(upgrade, signer));
-    }
-
-    /** Open a socket to a package the space serves through its machine's host, signed. */
-    #open(
-        handle: Package,
-        url: string,
-        protocols: readonly string[],
-        sign: (upgrade: Request) => Promise<Request>,
-    ): MemoryWebSocket {
-        const host = this.machine.sockets;
-
-        return host.open(
-            async (upgrade) => this.simulation.wait(this.server(handle).fetch(await sign(upgrade))),
-            WebSocketUpgrade.to(url, protocols),
-        );
+    /** The host with the sockets the space's packages accept. */
+    get host(): SocketHost {
+        return this.machine.sockets;
     }
 
     /** Sign a request as a test caller by its bearer, like the world's machines. */

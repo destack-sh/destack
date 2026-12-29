@@ -877,7 +877,7 @@ test("follow again after a revoked session", async () => {
 
             return await authorize(signed);
         },
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
     const { environment } = served;

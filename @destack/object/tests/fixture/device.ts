@@ -64,7 +64,7 @@ export async function serveNotes(
     // open devices in the store's world, reaching it as their users
     const connection = (user: Identifier<"user">, actors: readonly Subject[] = []) =>
         new TestCaller(objects, user, false, actors).connect(notesPackage);
-    const websocket = (user: Identifier<"user">) => objects.as(user).websocket(notesPackage);
+    const network = (user: Identifier<"user">) => objects.as(user).network(notesPackage);
     const openDevice = (
         user: Identifier<"user">,
         queried?: readonly (typeof notebook | typeof note | typeof edit)[],
@@ -86,7 +86,7 @@ export async function serveNotes(
         access: (user: Identifier<"user">) => objects.as(user).client(objectPackage),
         procedures: (user: Identifier<"user">) => objects.as(user).procedures(notesPackage),
         connection,
-        websocket,
+        network,
         authorize: (user: Identifier<"user">) => objects.as(user).authorize(notesPackage),
         openDevice,
         server: objects.server(notesPackage),

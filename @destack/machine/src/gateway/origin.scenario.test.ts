@@ -1,7 +1,6 @@
 import { HOME_INSTALLATION, Space } from "@destack/account/object";
 import { OWNER_EMAIL } from "../computer/test/index.ts";
 import { TEST_UNIVERSE } from "@destack/universe/test";
-import { WebSocketUpgrade } from "@destack/environment";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import * as installationObject from "@destack/installation/object";
 import { Installation, InstallationRevision } from "@destack/installation/object";
@@ -169,7 +168,7 @@ test("serve another origin by bearer", async () => {
     const mounted = ObjectConnection.open({
         scope: spaceId,
         url: ObjectConnection.url(`${origin}${ScopePath.of(spaceId)}`),
-        websocket: (url, protocols) => sockets.open(send, WebSocketUpgrade.to(url, protocols)),
+        network: sockets.network(send),
         authorize: async (request) => {
             const headers = new Headers(request.headers);
             headers.set("authorization", `Bearer ${session}`);

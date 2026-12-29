@@ -92,7 +92,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import installationPackage from "@destack/installation/package";
-import { Deadline, WebSocketUpgrade, Telemetry } from "@destack/environment";
+import { Deadline, Telemetry } from "@destack/environment";
 import type { Deriver } from "@destack/identity";
 import {
     defineWorkload,
@@ -3153,14 +3153,11 @@ export class Space {
         const stack = ObjectConnection.open({
             scope,
             url: ObjectConnection.url(STACK_ORIGIN),
-            websocket: (url, protocols) =>
-                host.open(
-                    (upgrade) =>
-                        this.call(installationPackage.id, upgrade, async () =>
-                            this.identityOf(signer).authentication(installationPackage.id, scope),
-                        ),
-                    WebSocketUpgrade.to(url, protocols),
+            network: host.network((request) =>
+                this.call(installationPackage.id, request, async () =>
+                    this.identityOf(signer).authentication(installationPackage.id, scope),
                 ),
+            ),
             environment: machine.environment,
         });
         connections.defer(() => stack.close("the space stopped"));
@@ -3232,8 +3229,7 @@ export class Space {
                     scope: address,
                     url: ObjectConnection.url(`${at(address).url}${PackageMount.path(packageId)}`),
                     authorize: at(address).authorize,
-                    websocket: (url, protocols) =>
-                        host.open(at(address).fetch, WebSocketUpgrade.to(url, protocols)),
+                    network: host.network(at(address).fetch),
                     environment: machine.environment,
                 });
                 peers.set(key, connection);

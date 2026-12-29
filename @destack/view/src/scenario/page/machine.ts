@@ -165,10 +165,19 @@ export class MemoryMachine {
 
     /** Connect the device to a scope's home, opening enclosing homes' connections as asked. */
     connect(scope: string): ObjectConnection {
-        const network = this.network(this.#environment.network);
+        // read the device's network
+        const device = this.#environment.network;
+        const network = this.network(device);
+
+        // answer a request at the home on this page, else at the framing page through the driver
+        const fetch =
+            this.#host === null ? (request: Request) => this.fetch(request) : device.fetch;
 
         return ObjectConnection.at(MEMORY_ORIGIN, scope, {
-            websocket: (url, protocols) => this.socket(url, protocols),
+            network: {
+                fetch: this.network({ ...device, fetch }).fetch,
+                websocket: (url, protocols = []) => this.socket(url, [protocols].flat()),
+            },
             environment: { ...this.#environment, network },
         });
     }

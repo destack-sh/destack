@@ -21,6 +21,7 @@ import {
     BearerProtocol,
     type ClientSocket,
     type Environment,
+    type Network,
     NetworkError,
     REFUSAL_PROTOCOL,
     Outage,
@@ -131,8 +132,8 @@ export interface ObjectConnectionSettings {
     readonly consent?: (refused: unknown) => Promise<boolean>;
     /** The watermarks each call requires and observes, shared with the caller's other clients. */
     readonly bookmark?: Bookmark;
-    /** Open a WebSocket, the environment's network by default. */
-    readonly websocket?: (url: string, protocols: readonly string[]) => ClientSocket;
+    /** How the connection reaches its store, the environment's network by default. */
+    readonly network?: Pick<Network, "fetch" | "websocket">;
     /** Read the connection URL of the machine serving a moved scope, absent to follow no moves. */
     readonly machine?: (machine: Identifier<"machine">) => string;
     /** Open the connection of an enclosing scope's home whose rows the follower changes. */
@@ -227,7 +228,7 @@ export class ObjectConnection implements ObjectRemote {
     /** Open the client of the store's files, which sends as the caller. */
     async files(): Promise<ObjectFileClient> {
         // find where the store is mounted
-        const { authorize, environment } = this.#options;
+        const { authorize, environment, network = environment.network } = this.#options;
         const url = new URL((await this.#socket.locate()).replace(/^ws/u, "http"));
         url.pathname = url.pathname.slice(0, -ObjectStorePath.connect.length);
 
@@ -235,9 +236,7 @@ export class ObjectConnection implements ObjectRemote {
             url: url.href,
             environment,
             fetch: async (request) =>
-                environment.network.fetch(
-                    authorize === undefined ? request : await authorize(request),
-                ),
+                network.fetch(authorize === undefined ? request : await authorize(request)),
         });
     }
 
@@ -929,14 +928,11 @@ class ObjectConnectionSocket {
             REFUSAL_PROTOCOL,
             ...(token === undefined ? [] : [BearerProtocol.write(token)]),
         ];
-        const websocket =
-            this.#options.websocket ??
-            ((url: string, offered: readonly string[]) =>
-                environment.network.websocket(url, offered));
+        const { network = environment.network } = this.#options;
 
         // refuse a socket once the connection closed during the waits above
         this.#requireOpen();
-        const socket = websocket(located, protocols);
+        const socket = network.websocket(located, protocols);
         this.#live = socket;
 
         // number the calls, failing them as lost once the socket closes, and open anew at the next call

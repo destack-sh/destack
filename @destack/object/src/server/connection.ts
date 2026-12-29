@@ -236,6 +236,11 @@ export class ObjectConnectionHost {
         return this.#host.open(fetch, upgrade);
     }
 
+    /** Reach a server in this process, keeping the sockets it accepts here. */
+    network(fetch: (request: Request) => Promise<Response>): ReturnType<SocketHost["network"]> {
+        return this.#host.network(fetch);
+    }
+
     /** Read the server taking a connection's frames by the package it names. */
     #server(attachment: unknown): Pick<Server, "sockets">["sockets"] {
         // look up the registered package directly when the attachment already carries its identifier

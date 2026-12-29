@@ -263,19 +263,22 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
                 scope,
                 url: TEST_CONNECTION_URL,
                 authorize: served.as(users.alice).authorize(preferences),
-                websocket: (url, protocols) =>
-                    tapSocket(
-                        served.as(users.alice).websocket(preferences)(url, protocols),
-                        (frame) => {
-                            // record each procedure the server receives
-                            const path = calledPath(frame);
-                            if (path !== undefined) {
-                                writes.push(`${name} ${path}`);
-                            }
+                network: {
+                    ...served.as(users.alice).network(preferences),
+                    websocket: (url, protocols) =>
+                        tapSocket(
+                            served.as(users.alice).network(preferences).websocket(url, protocols),
+                            (frame) => {
+                                // record each procedure the server receives
+                                const path = calledPath(frame);
+                                if (path !== undefined) {
+                                    writes.push(`${name} ${path}`);
+                                }
 
-                            return frame;
-                        },
-                    ),
+                                return frame;
+                            },
+                        ),
+                },
                 homes: (enclosing) => recorded("home", homeServed)(enclosing),
                 environment: world,
             });
@@ -1052,8 +1055,13 @@ test("forward writes to a moved scope", async () => {
 
                 return TARGET_URL;
             },
-            websocket: (url, protocols) =>
-                (url === TARGET_URL ? target : source).websocket(users.alice)(url, protocols),
+            network: {
+                ...source.network(users.alice),
+                websocket: (url, protocols) =>
+                    (url === TARGET_URL ? target : source)
+                        .network(users.alice)
+                        .websocket(url, protocols),
+            },
             environment,
         }),
     });
@@ -1092,10 +1100,15 @@ test("follow a moved scope separately", async () => {
         url: SOURCE_URL,
         authorize: source.authorize(users.alice),
         machine: () => TARGET_URL,
-        websocket: (url, protocols) => {
-            opened.push(url);
+        network: {
+            ...source.network(users.alice),
+            websocket: (url, protocols) => {
+                opened.push(url);
 
-            return (url === TARGET_URL ? target : source).websocket(users.alice)(url, protocols);
+                return (url === TARGET_URL ? target : source)
+                    .network(users.alice)
+                    .websocket(url, protocols);
+            },
         },
         environment,
     });

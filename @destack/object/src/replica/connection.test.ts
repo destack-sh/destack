@@ -6,7 +6,6 @@ import {
     NetworkError,
     REFUSAL_PROTOCOL,
     WebSocketClosure,
-    WebSocketUpgrade,
 } from "@destack/environment";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { type Page, RequestId, type Subscription } from "@destack/sync";
@@ -51,18 +50,21 @@ async function connect() {
     const served = await serveNotes();
     const opened: ClientSocket[] = [];
     const sockets: MemoryWebSocket[] = [];
-    const websocket = served.websocket(users.alice);
+    const network = served.network(users.alice);
     const connection = ObjectConnection.open({
         scope: spaceId,
         url: TEST_CONNECTION_URL,
         authorize: served.authorize(users.alice),
-        websocket: (url, protocols) => {
-            const opening = websocket(url, protocols);
-            const socket = tapSocket(opening, (frame) => frame);
-            sockets.push(opening);
-            opened.push(socket);
+        network: {
+            ...network,
+            websocket: (url, protocols) => {
+                const opening = network.websocket(url, protocols);
+                const socket = tapSocket(opening, (frame) => frame);
+                sockets.push(opening);
+                opened.push(socket);
 
-            return socket;
+                return socket;
+            },
         },
         environment: served.environment,
     });
@@ -238,7 +240,7 @@ test("reopen after a failed open", async () => {
     // connect alice through a credential exchange that loses its connection once, as a restarting issuer does
     const served = await serveNotes();
     const authorize = served.authorize(users.alice);
-    const websocket = served.websocket(users.alice);
+    const network = served.network(users.alice);
     const opened: ClientSocket[] = [];
     let isLost = true;
     const connection = ObjectConnection.open({
@@ -252,11 +254,14 @@ test("reopen after a failed open", async () => {
 
             return await authorize(request);
         },
-        websocket: (url, protocols) => {
-            const socket = websocket(url, protocols);
-            opened.push(socket);
+        network: {
+            ...network,
+            websocket: (url, protocols) => {
+                const socket = network.websocket(url, protocols);
+                opened.push(socket);
 
-            return socket;
+                return socket;
+            },
         },
         environment: served.environment,
     });
@@ -280,7 +285,7 @@ test("refuse a socket once closed, even mid-opening", async () => {
     // hold the credential exchange until released
     const served = await serveNotes();
     const authorize = served.authorize(users.alice);
-    const websocket = served.websocket(users.alice);
+    const network = served.network(users.alice);
     const opened: ClientSocket[] = [];
     const released = Promise.withResolvers<void>();
     const connection = ObjectConnection.open({
@@ -291,11 +296,14 @@ test("refuse a socket once closed, even mid-opening", async () => {
 
             return await authorize(request);
         },
-        websocket: (url, protocols) => {
-            const socket = websocket(url, protocols);
-            opened.push(socket);
+        network: {
+            ...network,
+            websocket: (url, protocols) => {
+                const socket = network.websocket(url, protocols);
+                opened.push(socket);
 
-            return socket;
+                return socket;
+            },
         },
         environment: served.environment,
     });
@@ -340,7 +348,7 @@ test("keep the wait a failed credential exchange states", async () => {
 
             return await authorize(request);
         },
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
 
@@ -379,7 +387,7 @@ test("refuse the connection after a revoked session", async () => {
 
             return await authorize(request);
         },
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
 
@@ -418,7 +426,7 @@ test("report a lasting loss once", async () => {
         authorize: async () => {
             throw ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is starting");
         },
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
 
@@ -445,7 +453,7 @@ test("skip losses while offline", async () => {
         authorize: async () => {
             throw ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is starting");
         },
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
 
@@ -479,7 +487,7 @@ test("connect again until the losses last", async () => {
 
             return await authorize(request);
         },
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
     const call = async () => {
@@ -581,11 +589,7 @@ test("go offline at once at an answer without a wait", async () => {
     const connection = ObjectConnection.open({
         scope: spaceId,
         url: TEST_CONNECTION_URL,
-        websocket: (url, protocols) =>
-            host.open(
-                async () => Response.json(off.toJSON(), { status: off.status }),
-                WebSocketUpgrade.to(url, protocols),
-            ),
+        network: host.network(async () => Response.json(off.toJSON(), { status: off.status })),
         environment: served.environment,
     });
 
@@ -606,7 +610,7 @@ test("connect again after a lost question for the address", async () => {
         locate: async () => {
             throw NetworkError.of("FETCH_UNAVAILABLE", "fetch is unavailable: the network is lost");
         },
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
 
@@ -640,17 +644,20 @@ test("fail calls of a refused socket", async () => {
         async () => new Response(null, { status: 204 }),
         served.environment.telemetry,
     );
+    const network = host.network(async () =>
+        Response.json(refused.toJSON(), { status: refused.status }),
+    );
     const connection = ObjectConnection.open({
         scope: spaceId,
         url: TEST_CONNECTION_URL,
-        websocket: (url, protocols) => {
-            const socket = host.open(
-                async () => Response.json(refused.toJSON(), { status: refused.status }),
-                WebSocketUpgrade.to(url, protocols),
-            );
-            opened.push(socket);
+        network: {
+            ...network,
+            websocket: (url, protocols) => {
+                const socket = network.websocket(url, protocols);
+                opened.push(socket);
 
-            return socket;
+                return socket;
+            },
         },
         environment: served.environment,
     });
@@ -675,18 +682,23 @@ test("fail calls of a refused socket", async () => {
 test("refuse an older store format", async () => {
     // connect alice offering the format before the current one, as an older app does
     const served = await serveNotes();
-    const websocket = served.websocket(users.alice);
+    const network = served.network(users.alice);
     const oldest = `${STORE_FORMAT.stem}.${String(STORE_FORMAT.oldest)}`;
     const older = `${STORE_FORMAT.stem}.${String(STORE_FORMAT.oldest - 1)}`;
     const connection = ObjectConnection.open({
         scope: spaceId,
         url: TEST_CONNECTION_URL,
         authorize: served.authorize(users.alice),
-        websocket: (url, protocols) =>
-            websocket(
-                url,
-                protocols.map((protocol) => (protocol === STORE_FORMAT.token ? older : protocol)),
-            ),
+        network: {
+            ...network,
+            websocket: (url, protocols = []) =>
+                network.websocket(
+                    url,
+                    [protocols]
+                        .flat()
+                        .map((protocol) => (protocol === STORE_FORMAT.token ? older : protocol)),
+                ),
+        },
         environment: served.environment,
     });
 
@@ -709,7 +721,7 @@ test("refuse pushes outside the scope", async () => {
         scope: spaceId,
         url: confined.href,
         authorize: served.authorize(users.alice),
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
 
@@ -751,7 +763,7 @@ test("connect a limited signer apart", async () => {
 
             return served.authorize(users.alice);
         },
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     });
 
@@ -772,7 +784,7 @@ test("answer the watermark of a home outside the chain", async () => {
     const options = {
         url: TEST_CONNECTION_URL,
         authorize: served.authorize(users.alice),
-        websocket: served.websocket(users.alice),
+        network: served.network(users.alice),
         environment: served.environment,
     };
     const home = ObjectConnection.open({ ...options, scope: spaceId });
