@@ -1,6 +1,6 @@
 import { DeclarationReference } from "@destack/package/declare";
 import type { Message } from "@destack/locale";
-import { type Accessor, type JSX, Show, useLocale, useSetting } from "@destack/view";
+import { type Accessor, type JSX, Show, useLocale, useSetting, useView } from "@destack/view";
 import { sidebars } from "@destack/view/setting";
 import { useFrame } from "../frame/context.ts";
 import { PanelGroup, PanelGroupLabel, PanelMenuFold, PanelMenuHeading } from "./panel.tsx";
@@ -11,6 +11,7 @@ export function useFold(
     name: Accessor<string>,
 ): readonly [isOpen: Accessor<boolean>, open: (isOpen: boolean) => void] {
     // follow the person's sidebar
+    const view = useView();
     const [all, store] = useSetting(sidebars);
     const key = DeclarationReference.key(DeclarationReference.of(useFrame()));
     const sidebar = () => all()[key] ?? DECLARED;
@@ -18,9 +19,13 @@ export function useFold(
 
     // store it folded or open
     const open = (isOpened: boolean): void => {
+        // fold or open the group beside the others
         const others = sidebar().collapsed.filter((each) => each !== name());
         const collapsed = isOpened ? others : [...others, name()];
-        void store({ ...all(), [key]: { ...sidebar(), collapsed } });
+
+        // store the sidebar for this installation
+        const next = { ...all(), [key]: { ...sidebar(), collapsed } };
+        void store(next, { installation: view().installation.id });
     };
 
     return [isOpen, open];

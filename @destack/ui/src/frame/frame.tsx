@@ -368,7 +368,11 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     onCleanup(() => listening[Symbol.dispose]());
 
     return (
-        <Shell layout={layout()} place={entry().path} onLayoutChange={(next) => void store(next)}>
+        <Shell
+            layout={layout()}
+            place={entry().path}
+            onLayoutChange={(next) => void store(next, { installation: context().installation.id })}
+        >
             {/* Routes */}
             <ShellContent>
                 <div {...style.attrs(text.sm, [surface.page, styles.routes])}>

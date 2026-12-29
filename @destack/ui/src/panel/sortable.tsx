@@ -16,6 +16,7 @@ import {
     useContext,
     useLocale,
     useSetting,
+    useView,
 } from "@destack/view";
 import { type Sidebar, sidebars } from "@destack/view/setting";
 import {
@@ -177,11 +178,13 @@ export function PanelMenuSortable(properties: {
 }): JSX.Element {
     // follow the person's sidebar of the view
     const locale = useLocale();
+    const view = useView();
     const [all, store] = useSetting(sidebars);
     const key = DeclarationReference.key(DeclarationReference.of(useFrame()));
     const order = new PanelMenuOrder(
         () => all()[key] ?? DECLARED,
-        (sidebar) => void store({ ...all(), [key]: sidebar }),
+        (sidebar) =>
+            void store({ ...all(), [key]: sidebar }, { installation: view().installation.id }),
     );
 
     return (

@@ -53,6 +53,7 @@ import {
     useLocale,
     useObjectAppearance,
     useSetting,
+    useView,
 } from "@destack/view";
 import { sections } from "@destack/view/setting";
 import { ActionButton, ActionSelect } from "../action/index.ts";
@@ -799,12 +800,15 @@ function ObjectPropertySection(
     },
 ): JSX.Element {
     // remember the fold by the type and field, for every object of the type
+    const view = useView();
     const [folded, store] = useSetting(sections);
     const key = () => `${properties.object.key}.${properties.name}`;
     const isOpen = (): boolean => !folded().includes(key());
     const toggle = (open: boolean): void => {
         const others = folded().filter((each) => each !== key());
-        void store(open ? others : [...others, key()]);
+        void store(open ? others : [...others, key()], {
+            installation: view().installation.id,
+        });
     };
 
     return (

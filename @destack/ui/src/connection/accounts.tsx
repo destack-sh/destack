@@ -78,8 +78,14 @@ const FOLLOWING = { where: { endedAt: { isNull: true } } } as const;
 /** The path of the apps that a space can add, in its Home. */
 const APPS_PATH = "/apps";
 
+/** A provider with the accounts of the person. */
+type LentProvider = ProviderDescription & {
+    /** The loans of the person for the app. */
+    readonly loans: NonNullable<ProviderDescription["loans"]>;
+};
+
 /** A provider whose collections need an account. */
-type AccountProvider = ProviderDescription & {
+type AccountProvider = LentProvider & {
     /** The account that its collections need. */
     readonly account: NonNullable<ProviderDescription["account"]>;
 };
@@ -91,10 +97,18 @@ export function ConnectionDialogAccounts(): JSX.Element {
     const locale = useLocale();
     const client = useClient({ source });
     const appearanceOf = useProviderAppearance();
-    const [providers, setProviders] = createSignal<readonly ProviderDescription[]>();
+    const [providers, setProviders] = createSignal<readonly LentProvider[]>();
     const [looks, setLooks] = createSignal(0);
     const look = async () => {
+        // read the providers
         const answer = await client.source.providers({ definition: definition.reference });
+
+        // refuse an answer without the accounts of the person
+        if (!answer.providers.every(isLent)) {
+            throw new TypeError("accounts are unavailable: the page does not call as the app");
+        }
+
+        // show them, counting the reading
         setProviders(answer.providers);
         setLooks((count) => count + 1);
     };
@@ -773,8 +787,13 @@ function ConnectionProviders(): JSX.Element {
     );
 }
 
+/** Report whether a provider comes with the accounts of the person. */
+function isLent(provider: ProviderDescription): provider is LentProvider {
+    return provider.loans !== null;
+}
+
 /** Report whether the collections of a provider need an account. */
-function hasAccount(provider: ProviderDescription): provider is AccountProvider {
+function hasAccount(provider: LentProvider): provider is AccountProvider {
     return provider.account !== null;
 }
 
