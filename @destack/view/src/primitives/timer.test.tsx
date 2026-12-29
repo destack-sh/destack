@@ -1,4 +1,5 @@
 import { testWorld } from "../test/browser.ts";
+import { nth } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush, onCleanup } from "solid-js";
 import { createPageRoot, renderHook } from "../test/dom.ts";
@@ -7,6 +8,7 @@ import {
     createPolled,
     createTimeoutLoop,
     createTimer,
+    makeTaskLoop,
     makeTimer,
 } from "./timer.ts";
 
@@ -33,6 +35,39 @@ test("run an interval", async () => {
     await simulation.sleep(300);
 
     expect([fired, count]).toEqual([3, 3]);
+});
+
+test("run a task again only after it settles", async () => {
+    // leave the first run unanswered over several delays
+    const { simulation, tab } = testWorld();
+    const answers: PromiseWithResolvers<void>[] = [];
+    const run = () => {
+        const answer = Promise.withResolvers<void>();
+        answers.push(answer);
+
+        return answer.promise;
+    };
+    const stop = makeTaskLoop(run, 100, tab.clock);
+    await simulation.sleep(350);
+    const waiting = answers.length;
+
+    // answer it, and wait a delay for the next run
+    nth(answers, 0).resolve();
+    await simulation.sleep(90);
+    const early = answers.length;
+    await simulation.sleep(20);
+    const next = answers.length;
+
+    // stop, and answer the second run
+    stop();
+    nth(answers, 1).resolve();
+    await simulation.sleep(300);
+    expect({ waiting, early, next, stopped: answers.length }).toEqual({
+        waiting: 1,
+        early: 1,
+        next: 2,
+        stopped: 2,
+    });
 });
 
 test("stop on cleanup", async () => {
