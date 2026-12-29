@@ -1,4 +1,3 @@
-import { Failure } from "@destack/error";
 import type { AuditOutcome } from "../audit/execution.ts";
 import type { Context } from "@orpc/server";
 import { AsyncIteratorClass } from "@orpc/shared";
@@ -120,23 +119,13 @@ export class ProcedureCall<State extends Context> {
     /** Read how a failure ends the call. */
     #end(error: unknown): ProcedureEnding {
         // end as closed once the caller aborts
+        const ended = CallError.end(error, this.context.signal);
         if (this.context.signal?.aborted === true) {
-            const closed = CallError.http("CLIENT_CLOSED_REQUEST", {
-                message: "the caller closed the call",
-                cause: error,
-            });
-
-            return { outcome: "cancelled", error: closed };
+            return { outcome: "cancelled", error: ended };
         }
 
-        // report any other failure, an abort the caller did not ask for as the server stopping
-        const failure = Failure.isAbort(error)
-            ? CallError.http("SERVICE_UNAVAILABLE", {
-                  message: "the server stopped the call",
-                  cause: error,
-              })
-            : error;
-        const reported = CallError.report(failure, this.#options.environment.telemetry);
+        // report any other failure
+        const reported = CallError.report(ended, this.#options.environment.telemetry);
         const outcome = CallError.denial(reported) === undefined ? "failure" : "denied";
 
         return { outcome, error: reported };

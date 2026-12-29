@@ -294,6 +294,28 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         return undefined;
     }
 
+    /** Read a failure by who ended the call: its caller, or the server by an abort of its own. */
+    static end(error: unknown, signal: AbortSignal | undefined): unknown {
+        // end as closed once the caller aborts
+        if (signal?.aborted === true) {
+            return CallError.http("CLIENT_CLOSED_REQUEST", {
+                message: "the caller closed the call",
+                cause: error,
+            });
+        }
+        // report another abort as the server stopping
+        else if (Failure.isAbort(error)) {
+            return CallError.http("SERVICE_UNAVAILABLE", {
+                message: "the server stopped the call",
+                cause: error,
+            });
+        }
+        // leave any other failure
+        else {
+            return error;
+        }
+    }
+
     /** Convert a failure to an error safe for clients. */
     static report(error: unknown, telemetry: Environment["telemetry"]): CallError<string, unknown> {
         // read the call error, else convert a declared failure such as an abort
