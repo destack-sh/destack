@@ -30,7 +30,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import { type Condition, TABLE, type Table, LogPosition } from "@destack/db";
+import { type Condition, DatabaseError, TABLE, type Table, LogPosition } from "@destack/db";
 import { type Snapshot, Transaction } from "@destack/db/database";
 
 import { CallError } from "../error/call.ts";
@@ -1413,8 +1413,11 @@ export class ObjectSource {
                 }
             }
         } catch (error) {
-            // abort the stream and fail with the log
+            // abort the stream, deciding again once the changes were removed and failing otherwise
             revised.abort();
+            if (DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                return;
+            }
             throw error instanceof Error
                 ? error
                 : new Error("following the log failed", { cause: error });
