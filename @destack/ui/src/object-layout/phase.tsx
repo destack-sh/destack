@@ -27,7 +27,7 @@ export const LAYOUT_PHASES: Readonly<
     },
 };
 
-/** Render the title of a layout's objects: the phase, the place, else the type's plural. */
+/** Render the title of a layout's objects: the phase, the layout, else the type's plural. */
 export function ObjectLayoutTitle<Row extends ObjectRow>(properties: {
     /** The objects the layout shows. */
     readonly query: LayoutQuery<Row>;
@@ -35,20 +35,22 @@ export function ObjectLayoutTitle<Row extends ObjectRow>(properties: {
     // read the title of what the address picks
     const locale = useLocale();
     const title = () => {
+        // read the phase and the layout
         const phase = properties.query.phase();
-        const { type } = properties.query.catalog;
+        const { catalog } = properties.query;
+        const layoutTitle = catalog.title(properties.query.name());
 
         // the phase, such as the trash
         if (phase !== undefined) {
             return locale().render(LAYOUT_PHASES[phase].title);
         }
-        // the layout, where a person picks between several
-        else if (properties.query.catalog.hasChoice) {
-            return locale().render(properties.query.layout().title);
+        // the layout, where it has a title of its own
+        else if (layoutTitle !== undefined) {
+            return locale().render(layoutTitle);
         }
         // the type's plural
         else {
-            return locale().capitalize(locale().render(type.declared.title, { count: 2 }));
+            return locale().capitalize(locale().render(catalog.type.declared.title, { count: 2 }));
         }
     };
 

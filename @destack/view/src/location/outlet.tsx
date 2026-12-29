@@ -450,19 +450,16 @@ function followShell<State extends schema.Object>(
             : Place.currents(actions.places(null)).at(0),
     );
 
-    // find the layout the address shows, where the route lists a type with several
+    // read the title of the layout the address shows, none in a phase
     const catalog = createMemo(() => {
         const { collection } = route();
 
         return collection === null ? undefined : new LayoutCatalog(collection);
     });
-    const place = () => {
+    const layoutTitle = () => {
         const { layout, phase } = location().query;
-        const layouts = catalog();
 
-        return phase === undefined && layouts?.hasChoice === true
-            ? layouts.shown(layout)
-            : undefined;
+        return phase === undefined ? catalog()?.title(layout) : undefined;
     };
 
     // tell the shown title and icon once each changes
@@ -483,13 +480,13 @@ function followShell<State extends schema.Object>(
             if (isPlain && installation !== null && route() === view.start()) {
                 return { title: installation.title, icon: null, object: null };
             }
-            // title another route without an object by its place, else by its own title
+            // title another route without an object by its layout, else by its own title
             else if (isPlain) {
-                const shownPlace = place();
+                const shownTitle = layoutTitle();
                 const title =
-                    shownPlace === undefined
+                    shownTitle === undefined
                         ? route().title(localization(), location().query)
-                        : localization().render(shownPlace.title);
+                        : localization().render(shownTitle);
 
                 return { title, icon: null, object: null };
             }

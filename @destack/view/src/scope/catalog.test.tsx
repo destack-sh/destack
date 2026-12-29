@@ -341,7 +341,7 @@ const sidebar = defineView({
 });
 
 test("title a place as the sidebar does, the first where the address picks none", async () => {
-    // save a second layout of the space's cards
+    // open the space's cards, whose type declares one layout
     const { simulation, tab } = testWorld();
     const environment = simulation.environment("view");
     const space = await openClient(environment, { card, layout, property }, SPACE_ID);
@@ -354,20 +354,12 @@ test("title a place as the sidebar does, the first where the address picks none"
         { setting, deviceSetting },
         { scope: USER.id, caller: USER },
     );
-    await space.layout.create({
-        of: card.typeReference,
-        name: "done",
-        title: t`Done`,
-        layout: { display: { kind: "list" }, where: { state: "done" } },
-    }).predicted;
     const clients = new Map<string, ObjectReplica>([
         [SPACE_ID, space],
         [USER.id, person],
     ]);
 
-    // open the first place, the saved one, one nobody saved, and the trash
-    const titles: string[][] = [];
-    for (const query of ["", "?layout=done", "?layout=gone", "?phase=trashed"]) {
+    const open = async (query: string) => {
         const { shell, documents } = await frameShell("/cards");
         tab.navigation.assign(new URL(`/cards${query}`, tab.navigation.currentEntry.url).href);
         const closing = new AbortController();
@@ -394,10 +386,27 @@ test("title a place as the sidebar does, the first where the address picks none"
             tab,
         );
         await vi.waitFor(() => expect(documents.length > 0).toBe(true));
-        titles.push([...new Set(documents.map((each) => each.title))]);
+
+        return [...new Set(documents.map((each) => each.title))];
+    };
+    const declared = await open("");
+
+    // save a second, then open the first, the saved one, one nobody saved, and the trash
+    await space.layout.create({
+        of: card.typeReference,
+        name: "done",
+        title: t`Done`,
+        layout: { display: { kind: "list" }, where: { state: "done" } },
+    }).predicted;
+    const titles: string[][] = [];
+    for (const query of ["", "?layout=done", "?layout=gone", "?phase=trashed"]) {
+        titles.push(await open(query));
     }
 
-    expect(titles).toEqual([["Open"], ["Done"], ["Open"], ["Cards"]]);
+    expect({ declared, titles }).toEqual({
+        declared: ["Open"],
+        titles: [["Open"], ["Done"], ["Open"], ["Cards"]],
+    });
 });
 
 /** Show the name of the first layout, then of a picked one. */
