@@ -17,7 +17,7 @@ import { relationship } from "../access/relationship.ts";
 import { comment } from "../comment/comment.ts";
 import { revision } from "../history/revision.ts";
 import { ObjectType } from "../object/object.ts";
-import { preview } from "../preview/preview.ts";
+import { cover } from "../cover/cover.ts";
 import type { Package, PackageIdentity } from "../declare/package.ts";
 import { compareSandbox } from "./sandbox.ts";
 
@@ -40,7 +40,7 @@ const ASKED_FOR: Record<(typeof DELEGATORS)[number], string> = {
 };
 
 /** The types that attach themselves to the objects of every package. */
-const ATTACHING: readonly ObjectType[] = [comment, invitation, preview, relationship, revision];
+const ATTACHING: readonly ObjectType[] = [comment, invitation, cover, relationship, revision];
 
 /** Describe a package: its objects, mounts and views. */
 export function describePackage(handle: Package & PackageIdentity): PackageDescription {

@@ -17,7 +17,7 @@ import {
     nested,
     type ObjectType,
     presence,
-    preview,
+    cover,
     reaction,
     RICH_TEXT,
     searchable,
@@ -48,7 +48,7 @@ const page = defineObject(
             comment.attach({ by: "comment" }),
             link.attach({ by: "write" }),
             presence.attach({ by: "read" }),
-            preview.attach({ by: "write" }),
+            cover.attach({ by: "write" }),
             tag.attach({ by: "write" }),
             tagging.attach({ by: "write" }),
             file.attach({ by: "write" }),
@@ -874,7 +874,7 @@ test("answer every query as if a private page did not exist", async () => {
         await alice.reaction.create({ scope, parent, emoji: "👍" });
         const picture = { name: "page.webp", type: "image/webp" };
         const light = await files.upload(new Blob([access]), picture).done;
-        await alice.preview.create({ scope, parent: at, light, dark: light });
+        await alice.cover.create({ scope, parent: at, light, dark: light });
         await alice.file.create({ scope, parent: at, name: access, content: light });
         await alice.receipt.create({ scope, object: at });
         await alice.presence.create({ scope, parent: at, status: "viewing" });
@@ -963,7 +963,7 @@ test("answer every query as if a private page did not exist", async () => {
         "tag.list",
         "tagging.list",
         "receipt.list",
-        "preview.list",
+        "cover.list",
         "comment.list",
         "reaction.list",
         "file.list",

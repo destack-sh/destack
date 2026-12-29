@@ -2017,6 +2017,11 @@
             "locations": ["src/presentation/value.ts"],
             "translation": "sì"
         },
+        "3jiq7p9n2h4pi": {
+            "source": [".input {$count :number}", ".match $count", "one {{cover}}", "* {{covers}}"],
+            "locations": ["src/cover/cover.ts"],
+            "translation": ".input {$count :number} .match $count one {{copertina}} * {{copertine}}"
+        },
         "3jr4w2bluuq1r": {
             "source": "New role",
             "context": "action",
@@ -2038,21 +2043,6 @@
             "context": "label",
             "locations": ["src/presentation/step.ts"],
             "translation": "I tuoi dispositivi di input, come i controller"
-        },
-        "3k0w3dryghbqi": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{preview}}",
-                "* {{previews}}"
-            ],
-            "locations": ["src/preview/preview.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{anteprima}}",
-                "* {{anteprime}}"
-            ]
         },
         "3k277tn0b8i5v": {
             "source": "Check lookup",

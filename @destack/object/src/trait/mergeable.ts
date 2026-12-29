@@ -790,7 +790,7 @@ export class Merge {
         return isTarget || (type.isAttachment && references.includes(this.#id));
     }
 
-    /** Decide whether people attach a type, unlike a revision or a preview. */
+    /** Decide whether people attach a type, unlike a revision or a cover. */
     #isAttached(type: ObjectType): boolean {
         // take those a trait's readers add, and those the object declares
         const { attachments } = this.#call.object;

@@ -17,7 +17,7 @@ export * from "../template/index.ts";
 export * from "../property/index.ts";
 export * from "../draft/index.ts";
 export * from "../receipt/index.ts";
-export * from "../preview/index.ts";
+export * from "../cover/index.ts";
 export * from "../comment/index.ts";
 export * from "../reaction/index.ts";
 export * from "../favorite/index.ts";
