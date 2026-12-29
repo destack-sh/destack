@@ -1041,6 +1041,35 @@ test("swap unique keys", async () => {
     ]);
 });
 
+test("leave out writes whose unique keys are used", async () => {
+    // store a label for each letter
+    const { database } = await openLabels(["a", "b", "c", "d", "e"]);
+
+    // rename a to the name b frees, swap c and d, and create one of a used name, id and neither
+    const transaction = await Transaction.open(database);
+    const writable = await transaction.writable(label, [
+        renameLabel("a", "b"),
+        renameLabel("b", "free"),
+        renameLabel("c", "d"),
+        renameLabel("d", "c"),
+        { table: label, before: null, after: labelOf("f", "e") },
+        { table: label, before: null, after: labelOf("e", "new") },
+        { table: label, before: null, after: labelOf("g", "a") },
+    ]);
+    await transaction.write(...writable);
+    await transaction.commit();
+
+    // write each that finds its keys free
+    expect(await database.select().from(label).orderBy(asc(label.id))).toEqual([
+        labelOf("a", "b"),
+        labelOf("b", "free"),
+        labelOf("c", "d"),
+        labelOf("d", "c"),
+        labelOf("e", "e"),
+        labelOf("g", "a"),
+    ]);
+});
+
 test("rehearse writes", async () => {
     const { database } = await open();
 
