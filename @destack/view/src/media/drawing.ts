@@ -1,18 +1,18 @@
 import type { Network } from "@destack/environment";
-import { PREVIEW_TYPES } from "@destack/object";
+import { COVER_TYPES } from "@destack/object";
 import { color } from "@destack/theme/tokens.stylex";
 
-/** The longest side of a preview in pixels: a 320 pixel wide card at twice the density. */
-const PREVIEW_SIDE = 640;
+/** The longest side of a cover in pixels: a 480 pixel wide card at twice the density. */
+const COVER_SIDE = 960;
 
 /** The scale of an exported picture: two image pixels per CSS pixel. */
 const EXPORT_SCALE = 2;
 
-/** The quality a preview encodes at, the browsers' default for WebP and JPEG. */
-const PREVIEW_QUALITY = 0.8;
+/** The quality a cover encodes at, the browsers' default for WebP and JPEG. */
+const COVER_QUALITY = 0.8;
 
-/** The size a preview draws at, in CSS pixels. */
-export interface PreviewSize {
+/** The size a picture draws at, in CSS pixels. */
+export interface DrawingSize {
     /** The width. */
     readonly width: number;
     /** The height. */
@@ -20,9 +20,9 @@ export interface PreviewSize {
 }
 
 /** Change an element's copy before it draws. */
-export type PreviewAdapt = (copy: HTMLElement) => void;
+export type DrawingAdapt = (copy: HTMLElement) => void;
 
-/** The namespace of the SVG image a preview draws. */
+/** The namespace of the SVG image a picture draws. */
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /** The namespace of the element the SVG image holds. */
@@ -43,40 +43,40 @@ const INHERITED = [
 /** A `url()` in a style sheet, its address in the first group. */
 const STYLE_URL = /url\((["']?)([^"')]+)\1\)/gu;
 
-/** A color scheme a preview draws in. */
-export type PreviewScheme = "light" | "dark";
+/** A color scheme a picture draws in. */
+export type DrawingScheme = "light" | "dark";
 
-/** A picture of an element, drawn as the person sees it and stored as an object's preview. */
-export const Preview = {
-    /** Draw an element as an opaque WebP or JPEG image, its longest side `PREVIEW_SIDE` pixels. */
-    async capture(element: HTMLElement, scheme: PreviewScheme, network: Network): Promise<Blob> {
-        // paint it with its longest side the preview's
+/** A picture of an element, drawn as the person sees it and stored as an object's cover. */
+export const Drawing = {
+    /** Draw an element as an opaque WebP or JPEG image, its longest side `COVER_SIDE` pixels. */
+    async capture(element: HTMLElement, scheme: DrawingScheme, network: Network): Promise<Blob> {
+        // paint it with its longest side the cover's
         const { width, height } = element.getBoundingClientRect();
-        const canvas = await Preview.paint(
+        const canvas = await Drawing.paint(
             element,
             scheme,
-            PREVIEW_SIDE / Math.max(width, height),
+            COVER_SIDE / Math.max(width, height),
             network,
         );
 
         // encode it as WebP, else as JPEG on Safari
-        const [webp, jpeg] = PREVIEW_TYPES;
-        const blob = await canvas.convertToBlob({ type: webp, quality: PREVIEW_QUALITY });
+        const [webp, jpeg] = COVER_TYPES;
+        const blob = await canvas.convertToBlob({ type: webp, quality: COVER_QUALITY });
 
         return blob.type === webp
             ? blob
-            : await canvas.convertToBlob({ type: jpeg, quality: PREVIEW_QUALITY });
+            : await canvas.convertToBlob({ type: jpeg, quality: COVER_QUALITY });
     },
 
     /** Draw an element as a PNG at twice its size, or at a size its adapted copy has. */
     async png(
         element: HTMLElement,
-        scheme: PreviewScheme,
+        scheme: DrawingScheme,
         network: Network,
-        adapt: PreviewAdapt = keep,
-        size: PreviewSize = element.getBoundingClientRect(),
+        adapt: DrawingAdapt = keep,
+        size: DrawingSize = element.getBoundingClientRect(),
     ): Promise<Blob> {
-        const canvas = await Preview.paint(element, scheme, EXPORT_SCALE, network, adapt, size);
+        const canvas = await Drawing.paint(element, scheme, EXPORT_SCALE, network, adapt, size);
 
         return await canvas.convertToBlob({ type: "image/png" });
     },
@@ -84,11 +84,11 @@ export const Preview = {
     /** Paint an element onto a canvas at a scale. */
     async paint(
         element: HTMLElement,
-        scheme: PreviewScheme,
+        scheme: DrawingScheme,
         scale: number,
         network: Network,
-        adapt: PreviewAdapt = keep,
-        size: PreviewSize = element.getBoundingClientRect(),
+        adapt: DrawingAdapt = keep,
+        size: DrawingSize = element.getBoundingClientRect(),
     ): Promise<OffscreenCanvas> {
         // refuse an element without a size
         const { width, height } = size;
@@ -97,7 +97,7 @@ export const Preview = {
         }
 
         // draw the element as an SVG image, with the page's styles and its own variables
-        const svg = await Preview.svg(element, scheme, width, height, network, adapt);
+        const svg = await Drawing.svg(element, scheme, width, height, network, adapt);
 
         // read the SVG from a data address, which leaves the canvas readable
         const image = new Image();
@@ -116,7 +116,7 @@ export const Preview = {
     },
 
     /** Read the scheme an element draws in, by its color-scheme, the device's for both. */
-    schemeOf(element: Element): PreviewScheme {
+    schemeOf(element: Element): DrawingScheme {
         // read the schemes it allows, and the device's
         const schemes = getComputedStyle(element).colorScheme.split(" ");
         const isLight = schemes.includes("light");
@@ -131,11 +131,11 @@ export const Preview = {
     /** Write an element as an SVG document of its size, its styles and files inlined. */
     async svg(
         element: HTMLElement,
-        scheme: PreviewScheme,
+        scheme: DrawingScheme,
         width: number,
         height: number,
         network: Network,
-        adapt: PreviewAdapt = keep,
+        adapt: DrawingAdapt = keep,
     ): Promise<string> {
         // copy and adapt the element, its images as data
         const copy = element.cloneNode(true);
@@ -189,7 +189,7 @@ export const Preview = {
 };
 
 /** Write the custom and inherited properties an element reads in a scheme, as a style. */
-function variablesOf(element: HTMLElement, scheme: PreviewScheme): string {
+function variablesOf(element: HTMLElement, scheme: DrawingScheme): string {
     // set every ancestor to the scheme, in one task, so the page never paints it
     const ancestors: HTMLElement[] = [];
     for (let each = element.parentElement; each !== null; each = each.parentElement) {

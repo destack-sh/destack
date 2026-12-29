@@ -38,6 +38,7 @@ import { ViewState } from "../declare/state.ts";
 import type { View } from "../declare/view.ts";
 import { Errored } from "../solid/flow.ts";
 import { PageRoot } from "./root.ts";
+import { CoverRoot } from "../media/cover.ts";
 import { FrameContext, FrameRegistry } from "../frame/frame.ts";
 import { ShellContext, ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
@@ -130,13 +131,23 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
             return true;
         });
 
+        // store the covers a view draws
+        const content = () =>
+            mount === undefined || mount.covers.length === 0
+                ? properties.children
+                : createComponent(CoverRoot, {
+                      get children() {
+                          return properties.children;
+                      },
+                  });
+
         return createComponent(ThemeContext, {
             value: current,
             get children() {
                 return createComponent(DisplayContext, {
                     value: display,
                     get children() {
-                        return isReady() && properties.children;
+                        return isReady() && content();
                     },
                 });
             },

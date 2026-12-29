@@ -28,7 +28,7 @@ import {
 import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import type { ActionChange } from "../page/action.ts";
-import { PreviewCaptureContext } from "../page/preview.ts";
+import { CoverCaptureContext } from "../page/cover.ts";
 import {
     ActionRegistryContext,
     useEnvironment,
@@ -227,7 +227,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
 
     // lay the previews over each read
     const actions = useContext(ActionRegistryContext);
-    const isCaptured = useContext(PreviewCaptureContext) !== null;
+    const isCaptured = useContext(CoverCaptureContext) !== null;
     const rows = createMemo(() => {
         const stored = read();
 

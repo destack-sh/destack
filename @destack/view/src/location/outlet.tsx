@@ -25,7 +25,8 @@ import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { useAction } from "../page/state.ts";
 import { ViewError } from "../error/error.ts";
-import { ObjectLookupContext, useEnvironment } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment, useMount } from "../page/context.ts";
+import { CoverQueueContext, useCoverPage } from "../media/cover.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
@@ -214,6 +215,8 @@ export function Outlet<State extends schema.Object>(
                 },
             );
             let isFirst = true;
+            const queue = useContext(CoverQueueContext);
+            const mount = useMount();
             const Shown = () => {
                 const drawn = createMemo(() => {
                     // move a lost focus into each route moved to, once it settles
@@ -225,6 +228,15 @@ export function Outlet<State extends schema.Object>(
                     const path = untrack(location).path;
                     const component = routeComponent(untrack(location).route.component);
                     log.info("destack.view.route.show", { "url.path": path });
+
+                    // store the covers of the objects it shows as they change
+                    if (queue !== null) {
+                        for (const { type } of mount().covers) {
+                            untrack(objects)
+                                .filter((reference) => type.is(reference))
+                                .forEach((reference) => useCoverPage({ type, reference }, queue));
+                        }
+                    }
 
                     // show the route with its content
                     return createComponent(RouteFocus, {

@@ -1,11 +1,6 @@
 import type { ObjectType } from "@destack/object";
 import { type JsonObject, JsonValue } from "@destack/schema";
-import type { ObjectReference } from "@destack/sync";
-import { createContext } from "../solid/context.ts";
 import { type Accessor, createSignal, type Setter } from "../solid/reactive.ts";
-
-/** The object whose stored preview the content is captured for, null outside a capture. */
-export const PreviewCaptureContext = createContext<ObjectReference | null>(null);
 
 /** Field values shown over some objects of a type. */
 interface FieldPreview {
