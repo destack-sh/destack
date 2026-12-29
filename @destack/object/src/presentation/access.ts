@@ -146,9 +146,15 @@ export const AccessPresentation = Object.assign(accessPresentation, {
 
     /** Write the access in a line, such as "Contacts: Can edit (Asks before it changes)". */
     write(access: AccessPresentation, locale: Localization): string {
+        // write the whole access by its level alone, unless something narrows it
+        const actions = AccessPresentation.actions(access, locale);
+        const notes = AccessPresentation.notes(access, locale);
+        if (access.actions.includes(WILDCARD) && notes.length === 0) {
+            return actions;
+        }
+
         // write the things with what somebody may do
         const things = AccessPresentation.things(access, locale);
-        const actions = AccessPresentation.actions(access, locale);
         const line =
             actions === ""
                 ? things
@@ -156,7 +162,6 @@ export const AccessPresentation = Object.assign(accessPresentation, {
                       things,
                       access: actions,
                   });
-        const notes = AccessPresentation.notes(access, locale);
 
         return notes.length === 0 ? line : `${line} (${notes.join(", ")})`;
     },
