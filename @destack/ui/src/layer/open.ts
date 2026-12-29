@@ -387,6 +387,10 @@ export class Dismissal {
             ownerDocument.addEventListener("pointerdown", allow, { capture: true, once: true });
         }
 
+        // close by a press outside where the platform does not
+        const isClosing = isDismissible && !("closedBy" in HTMLDialogElement.prototype);
+        const stopPresses = isClosing ? closeByPress(content) : () => undefined;
+
         // close as focus leaves the document for another frame, which the platform misses
         const view = present(ownerDocument.defaultView, "the window of an open overlay");
         const leave = (event: FocusEvent) => {
@@ -406,6 +410,7 @@ export class Dismissal {
             ownerDocument.removeEventListener("keydown", listen, true);
             ownerDocument.removeEventListener("pointerdown", allow, true);
             view.removeEventListener("blur", leave);
+            stopPresses();
 
             // allow a press outside again
             if (isDismissible) {
@@ -458,6 +463,38 @@ export class Dismissal {
 
         return new OpenChange<never>(isOutside(event, content) ? "outside-press" : "none", event);
     }
+}
+
+/** Request a dialog to close by each press that starts and ends outside it, until stopped. */
+function closeByPress(content: Element): () => void {
+    // follow where a press starts, leaving one while another modal is on top
+    const { ownerDocument } = content;
+    let isStarted = false;
+    const press = (event: PointerEvent) => {
+        const top = TopLayer.of(content).top();
+        isStarted = (top === undefined || top === content) && isOutside(event, content);
+    };
+
+    // request the close where it ends
+    const release = (event: PointerEvent) => {
+        const isPress = isStarted && isOutside(event, content);
+        isStarted = false;
+        if (isPress && content instanceof HTMLDialogElement) {
+            content.requestClose();
+        }
+    };
+
+    // forget a press that turns into a scroll
+    const cancel = () => (isStarted = false);
+    ownerDocument.addEventListener("pointerdown", press, true);
+    ownerDocument.addEventListener("pointerup", release, true);
+    ownerDocument.addEventListener("pointercancel", cancel, true);
+
+    return () => {
+        ownerDocument.removeEventListener("pointerdown", press, true);
+        ownerDocument.removeEventListener("pointerup", release, true);
+        ownerDocument.removeEventListener("pointercancel", cancel, true);
+    };
 }
 
 /** Report whether a press is outside an overlay, a press on a dialog's backdrop included. */
