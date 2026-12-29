@@ -476,6 +476,15 @@ export class Timed {
             .filter((each) => meets(each, window));
     }
 
+    /** Read the date an object starts on in its own time zone, absent without a start. */
+    start(row: JsonObject, moment: Moment): PlainDate | undefined {
+        const period = this.period(row, moment);
+
+        return period === undefined
+            ? undefined
+            : TimeZone.date(this.zone(row, moment.timeZone), period.start);
+    }
+
     /** Read when an object takes place on one of its dates, absent when it does not. */
     on(row: JsonObject, date: PlainDate, moment: Moment): TimedOccurrence | undefined {
         // find the time that starts on the date in the object's own time zone
@@ -522,12 +531,9 @@ export class Timed {
 
     /** Write when an object first takes place, absent for one without a start. */
     first(row: JsonObject, locale: Localization, moment: Moment): string | undefined {
-        const period = this.period(row, moment);
-        const zone = period === undefined ? undefined : this.zone(row, moment.timeZone);
+        const date = this.start(row, moment);
 
-        return period === undefined || zone === undefined
-            ? undefined
-            : this.text(row, TimeZone.date(zone, period.start), locale, moment);
+        return date === undefined ? undefined : this.text(row, date, locale, moment);
     }
 
     /** Write a field's period as text, absent for other fields. */
