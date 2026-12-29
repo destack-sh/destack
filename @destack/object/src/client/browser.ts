@@ -80,7 +80,7 @@ export class ChannelReplica<
             readonly objects: Objects;
             readonly scope: string;
             readonly caller: Subject;
-            readonly actor?: Subject | undefined;
+            readonly actor: Subject | undefined;
             readonly election: DeviceElection;
             readonly environment: Environment & BrowserTabEnvironment;
         },
@@ -177,7 +177,7 @@ export class ChannelReplica<
         /** The calling principal. */
         readonly caller: Subject;
         /** The installation acting for the person, absent for the page's own. */
-        readonly actor?: Subject | undefined;
+        readonly actor: Subject | undefined;
         /** The page's election of the device, which starts its worker once the page leads. */
         readonly election: DeviceElection;
         /** The environment the tab runs in, with the browser's channels. */
@@ -230,7 +230,7 @@ export class ChannelReplica<
         // name the call's mutation
         const mutation = RequestId.create(this.$environment);
         const call = () =>
-            this.#remote.mutate(this.$scope, object, name, input, mutation, this.#actor);
+            this.#remote.mutate(this.$scope, object, name, input, this.#actor, mutation);
 
         // show an ephemeral row once the device can tell the page ends
         if (object.storage === "ephemeral") {
@@ -257,7 +257,7 @@ export class ChannelReplica<
     $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
         // queue it, then tell of it
         const id = RequestId.create(this.$environment);
-        const submission = this.#remote.mutation(this.$scope, run, id, this.#actor);
+        const submission = this.#remote.mutation(this.$scope, run, this.#actor, id);
         this.#notify(id);
 
         return submission;
@@ -391,7 +391,7 @@ export class ChannelReplica<
         this.$objects.set(RelationGraph.withExtensions([...this.$objects.value, ...declared]));
     }
 
-    /** Open a scope's tab over this one's party, acting as this one unless told as whom. */
+    /** Open a scope's tab over this one's party, acting as this one by default. */
     $at<const Selected extends Readonly<Record<string, ObjectType>>>(
         scope: string,
         objects: Selected,

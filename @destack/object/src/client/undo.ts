@@ -186,7 +186,7 @@ export class UndoStack {
         id: string,
         steps: readonly StoredStep[],
         composable: string | undefined,
-        actor?: Subject,
+        actor: Subject | undefined,
     ): readonly StoredStep[] | undefined {
         // close the open group
         const open = this.#open;

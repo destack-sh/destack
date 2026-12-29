@@ -285,13 +285,10 @@ export class ObjectChannelServer {
 
                 // send the prediction at its position, unless the node stops before it
                 signal.throwIfAborted();
-                const submission = replica.$call(
-                    object,
-                    send.method,
-                    send.input,
-                    send.mutation,
-                    send.actor,
-                );
+                const submission = replica.$call(object, send.method, send.input, {
+                    id: send.mutation,
+                    actor: send.actor,
+                });
                 await this.#predict(async () => {
                     const value = await this.#scope.span(
                         "destack.channel.predict",
@@ -349,8 +346,7 @@ export class ObjectChannelServer {
                         channel.notify({ kind: "value", to, id, value: "open" });
                         await closed.promise;
                     },
-                    send.mutation,
-                    send.actor,
+                    { id: send.mutation, actor: send.actor },
                 );
 
                 // send the prediction's position, then the home's answer
@@ -839,7 +835,7 @@ class ObjectChannelParty {
         replica: DeviceReplica,
         object: ObjectType,
         call: { readonly method: string; readonly input: JsonObject; readonly answer: unknown },
-        actor?: sync.Subject,
+        actor: sync.Subject | undefined,
     ): void {
         // take calls creating and deleting one object of a type with a delete
         const kind = object.methods[call.method]?.kind;
@@ -860,7 +856,12 @@ class ObjectChannelParty {
         else {
             const isFirst = this.#ephemerals.size === 0;
             this.#ephemerals.set(key, () =>
-                replica.$call(object, "delete", { id }, undefined, actor),
+                replica.$call(
+                    object,
+                    "delete",
+                    { id },
+                    { id: sync.RequestId.create(replica.$environment), actor },
+                ),
             );
             if (isFirst) {
                 this.#watchEnd();

@@ -763,8 +763,8 @@ export class ObjectChannel implements ObjectRemote {
         object: ObjectType,
         method: string,
         input: JsonObject,
+        actor: sync.Subject | undefined,
         mutation = sync.RequestId.create(this.#environment),
-        actor?: sync.Subject,
     ): Submission<unknown> {
         // order the scope's undo stack after a mutation the node queues
         const predicted = Promise.withResolvers<unknown>();
@@ -814,7 +814,7 @@ export class ObjectChannel implements ObjectRemote {
         object: ObjectType,
         method: string,
         input: JsonObject,
-        actor?: sync.Subject,
+        actor: sync.Subject | undefined,
     ): Promise<unknown> {
         return this.#send({
             verb: "ask",
@@ -831,8 +831,8 @@ export class ObjectChannel implements ObjectRemote {
     mutation<Value>(
         scope: string,
         run: (mutation: MutationContext) => Promise<Value>,
+        actor: sync.Subject | undefined,
         id = sync.RequestId.create(this.#environment),
-        actor?: sync.Subject,
     ): Submission<Value> {
         // act as the installation at every node
         const acting = actor === undefined ? {} : { actor };

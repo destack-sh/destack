@@ -410,6 +410,7 @@ test("follow new universe types on a synced device", async () => {
     const election = DeviceElection.start("notes", "build", worker, environment);
     onTestFinished(() => election.close());
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,

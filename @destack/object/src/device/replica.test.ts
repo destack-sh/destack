@@ -198,6 +198,7 @@ test("read local objects across tabs", async () => {
     });
     const open = () =>
         ChannelReplica.open({
+            actor: undefined,
             environment,
             name: "notes",
             objects,
@@ -254,6 +255,7 @@ test("replace a local object on conflict, at once across tabs", async () => {
     });
     const open = () =>
         ChannelReplica.open({
+            actor: undefined,
             environment,
             name: "notes",
             objects,
@@ -295,7 +297,7 @@ test("query through the device", async () => {
     const notebooks = query.notebook.findMany().subscribe();
     await notebooks.ready;
     const before = await notebooks.read();
-    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     await written.predicted;
     const predicted = await notebooks.read();
     await written;
@@ -311,7 +313,7 @@ test("query through the device", async () => {
 test("get an object by its whole reference through the device", async () => {
     // serve a device to a party on the tabs' channel, then create a notebook through it
     const { party, query } = await openParty();
-    const created = await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const created = await party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     const { id } = schema.looseObject({ id: schema.string() }).parse(created);
 
     // get it by its whole reference, type and package included, as callers hold them
@@ -332,7 +334,7 @@ test("trace a create as one tree", async () => {
     // follow the notebooks, then create one and wait for its confirmation
     const notebooks = query.notebook.findMany().subscribe();
     await notebooks.ready;
-    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     await written.predicted;
     await written;
     await notebooks.close();
@@ -383,7 +385,9 @@ test("confirm creates made at once under a live read", async () => {
     const notebooks = query.notebook.findMany().subscribe();
     await notebooks.ready;
     const names = Array.from({ length: 10 }, (_, index) => `Notebook ${index}`);
-    await Promise.all(names.map((name) => party.mutate(spaceId, notebook, "create", { name })));
+    await Promise.all(
+        names.map((name) => party.mutate(spaceId, notebook, "create", { name }, undefined)),
+    );
 
     // expect every notebook confirmed in the live read
     await expect
@@ -431,7 +435,7 @@ test("answer a query with the write before it in one message", async () => {
         // collect the messages of a create and a query new to the device
         const collected: ChannelEnvelope[] = [];
         update = collected;
-        const written = party.mutate(spaceId, notebook, "create", { name });
+        const written = party.mutate(spaceId, notebook, "create", { name }, undefined);
         const live = query.notebook.findMany({ where: { name } }).subscribe();
         for (let tick = 0; tick < 20 && collected.length < 2; tick += 1) {
             await environment.clock.sleep(0);
@@ -524,7 +528,7 @@ test("send what a commit changed in one frame", async () => {
     });
 
     // create a notebook both queries read
-    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     await written.predicted;
     const shown = [listed, travel].map((live) => live.latest()?.value.map(({ name }) => name));
     await written;
@@ -536,7 +540,7 @@ test("send what a commit changed in one frame", async () => {
 test("send only changed rows", async () => {
     // follow the space's travel notebooks and its work notebooks, with one travel notebook
     const { simulation, party, query } = await openParty();
-    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     const travel = query.notebook.findMany({ where: { name: "Travel" } }).subscribe();
     const work = query.notebook.findMany({ where: { name: "Work" } }).subscribe();
     onTestFinished(async () => {
@@ -548,7 +552,7 @@ test("send only changed rows", async () => {
 
     // create another travel notebook, which changes the travel query alone
     const before = simulation.telemetry.spans.length;
-    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     await written.predicted;
     await written;
     const [again, added] = await travel.read();
@@ -570,7 +574,7 @@ test("show a write in a follow opened alongside it", async () => {
     const { party, query } = await openParty();
     const travel = query.notebook.findMany({ where: { name: "Travel" } }).subscribe();
     onTestFinished(() => travel.close());
-    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     await written.predicted;
     await travel.ready;
 
@@ -675,6 +679,7 @@ test("deliver a tab's telemetry through the device", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -699,7 +704,7 @@ test("deliver a tab's telemetry through the device", async () => {
 test("show a party the rows its device has before their home answers", async () => {
     // list the notebooks with one through a party
     const { party, query } = await openParty();
-    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     const listed = query.notebook.findMany().subscribe();
     await listed.ready;
     const { id } = nth(await listed.read(), 0);
@@ -1283,6 +1288,7 @@ test("open another scope over a party", async () => {
         environment,
     );
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -1327,6 +1333,7 @@ test("share a page's reads among its panels until the last closes", async () => 
         environment,
     );
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -1431,6 +1438,7 @@ test("show a person in the panels left on a board", async () => {
         environment,
     );
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -1478,6 +1486,7 @@ test("declare described types through the device", async () => {
         environment,
     );
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -1563,7 +1572,7 @@ test("read through a device restart", async () => {
     const reopened = await names();
 
     // write after the restart
-    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     await expect.poll(names).toEqual(["Travel"]);
     expect({ before, reopened }).toEqual({ before: [], reopened: [] });
 });
@@ -1648,19 +1657,23 @@ test("keep changes through a device restart, each once", async () => {
     await party.declare(spaceId, [notebook.typeReference], []);
 
     // restart while a call is on its way
-    const early = party.mutate(spaceId, notebook, "create", { name: "Early" });
+    const early = party.mutate(spaceId, notebook, "create", { name: "Early" }, undefined);
     await restart();
     const created = await early.predicted;
 
     // restart between two calls of one change, and before it is committed
-    const several = party.mutation(spaceId, async ({ call }) => {
-        const first = await call(notebook, "create", { name: "First" });
-        await restart();
-        const second = await call(notebook, "create", { name: "Second" });
-        await restart();
+    const several = party.mutation(
+        spaceId,
+        async ({ call }) => {
+            const first = await call(notebook, "create", { name: "First" });
+            await restart();
+            const second = await call(notebook, "create", { name: "Second" });
+            await restart();
 
-        return [first, second];
-    });
+            return [first, second];
+        },
+        undefined,
+    );
     const both = await several.predicted;
 
     // restart once each is predicted, then let the home answer
@@ -1755,7 +1768,7 @@ test("push a change after its type became unsupported", async () => {
     // create a notebook while its home does not answer
     const tab = party();
     await tab.declare(spaceId, [notebook.typeReference], []);
-    const created = tab.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const created = tab.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     await created.predicted;
 
     // restart with an unsupported type
@@ -1811,7 +1824,7 @@ test("keep a follow whole through a device restart", async () => {
     await party.declare(spaceId, [notebook.typeReference], []);
 
     // follow a notebook whole, recording each value
-    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
     const followed = party.reads(spaceId, new AbortController().signal).rows(notebook, {});
     onTestFinished(() => followed.close());
     await followed.ready;
@@ -1832,7 +1845,7 @@ test("keep a follow whole through a device restart", async () => {
     }
     const silent = [...seen];
     answering.resolve();
-    await party.mutate(spaceId, notebook, "create", { name: "Work" }).predicted;
+    await party.mutate(spaceId, notebook, "create", { name: "Work" }, undefined).predicted;
     await expect.poll(() => seen.at(-1)?.length).toBe(2);
 
     expect({ silent, last: seen.at(-1) }).toEqual({
@@ -2270,6 +2283,7 @@ test("declare a type with its package's types", async () => {
         environment,
     );
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -2591,6 +2605,7 @@ test("ready space tabs after chains", async () => {
 
     // open the tab on the space, then let the machine answer
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -2637,6 +2652,7 @@ test("reconnect the device's remote from a tab", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -3006,6 +3022,7 @@ test("report why a database failed", async () => {
     const alice = Identifier.create("user", world);
     const environment = new BrowserSimulation(simulation).environment("browser");
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects: { notebook, note, draft },
@@ -3097,6 +3114,7 @@ async function openOwnScope() {
     });
     const open = () => ({
         tab: ChannelReplica.open({
+            actor: undefined,
             environment,
             name: "notes",
             objects,
@@ -3226,6 +3244,7 @@ test("leave typed text on a page once a later build leads its device", async () 
     });
     const open = async (build: string) => {
         const page = ChannelReplica.open({
+            actor: undefined,
             environment,
             name: "notes",
             objects: types,
@@ -3329,6 +3348,7 @@ test("write and read a text field through a tab", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects: types,
@@ -3453,6 +3473,7 @@ test("write a text once while a hidden tab gives the device away", async () => {
             environment,
         );
         const opened = ChannelReplica.open({
+            actor: undefined,
             environment,
             name: "notes",
             objects: types,
@@ -3573,6 +3594,7 @@ test("read another package's object after a declare", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects: types,
@@ -3670,6 +3692,7 @@ test("follow nested cards through reopen", async () => {
             environment,
         });
         const tab = ChannelReplica.open({
+            actor: undefined,
             environment,
             name: "notes",
             objects: types,
@@ -3796,6 +3819,7 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
             });
 
             return ChannelReplica.open({
+                actor: undefined,
                 environment,
                 name: "notes",
                 objects,

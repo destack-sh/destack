@@ -125,7 +125,9 @@ test("fail a send the channel cannot clone alone", async () => {
     const input: JsonObject = {};
     Reflect.set(input, "title", () => "Travel");
     const first = refusal(party.describe("inbox"));
-    const written = refusal(Promise.resolve(party.mutate("inbox", note, "update", input)));
+    const written = refusal(
+        Promise.resolve(party.mutate("inbox", note, "update", input, undefined)),
+    );
     const second = refusal(party.describe("archive"));
 
     // expect both reads heard and the write failed
@@ -299,7 +301,7 @@ test("send a mutation to a serving node once", async () => {
     serve();
     const described = party.describe("inbox").catch(() => undefined);
     await hear(1);
-    party.mutate("inbox", note, "update", {}, "request-note");
+    party.mutate("inbox", note, "update", {}, undefined, "request-note");
     await hear(2);
 
     // tell the node's sync again, then read

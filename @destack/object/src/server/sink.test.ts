@@ -349,12 +349,12 @@ test("wait for a change that another one replaces", async () => {
         calls: [person.call("update", { id: adaId, name })],
     });
     const [first, second] = [rename("Ada L."), rename("Ada M.")];
-    await outbox.queue(first, "first");
+    await outbox.queue(first, "first", undefined);
     const left = outbox.left(first.id, new AbortController().signal);
 
     // queue another one and refuse the first over the same storage
     const other = new Outbox(store);
-    await other.queue(second, "second");
+    await other.queue(second, "second", undefined);
     await other.prediction.reject(database, first.id, Failure.of(new Error("refused")));
 
     // read both changes at once

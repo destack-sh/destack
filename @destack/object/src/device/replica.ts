@@ -225,6 +225,14 @@ export type DeviceClient<
     ? DeviceReplica<Objects>
     : DeviceReplica<Objects> & ObjectClient<Objects>;
 
+/** The options of a mutation. */
+export interface MutationOptions {
+    /** The mutation's identifier. */
+    readonly id: string;
+    /** The installation acting for the person, absent for the client's own. */
+    readonly actor: Subject | undefined;
+}
+
 /** One scope's objects on this device, over its database. */
 export class DeviceReplica<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
@@ -1118,8 +1126,7 @@ export class DeviceReplica<
         called: ObjectType,
         name: string,
         input: JsonObject,
-        mutation = RequestId.create(this.$environment),
-        actor?: Subject,
+        options: MutationOptions = this.#identify(),
     ): Submission<unknown> {
         // take the client's own copy of the type, which has its handler
         const object = this.#declared(called);
@@ -1133,7 +1140,7 @@ export class DeviceReplica<
         if (object.storage === "ephemeral" || object.storage === "local") {
             const done = this.#recordCall(object, name, input).then((call) =>
                 object.storage === "ephemeral" || this.#isLocalFollowed
-                    ? this.#send(call, this.#readScope(object), actor)
+                    ? this.#send(call, this.#readScope(object), options.actor)
                     : this.#write(object, name, call),
             );
 
@@ -1148,8 +1155,7 @@ export class DeviceReplica<
             const queued = this.#queue(
                 (context) => context.call(object, name, input),
                 this.#isBranchType(object),
-                mutation,
-                actor,
+                options,
             );
             const predicted = queued.then((entry) => entry.result.value);
             const answered = queued.then(async (entry) => {
@@ -1179,11 +1185,7 @@ export class DeviceReplica<
         const call = present(action.call, `the call of action '${action.name}'`);
 
         return ObjectReplica.perform(this, action, values, (run) =>
-            this.#mutation(
-                run,
-                this.#isBranchType(call.object),
-                RequestId.create(this.$environment),
-            ),
+            this.#mutation(run, this.#isBranchType(call.object), this.#identify()),
         );
     }
 
@@ -1200,21 +1202,19 @@ export class DeviceReplica<
     /** Predict several calls together and queue them as one mutation. */
     $mutation<Value>(
         run: (mutation: MutationContext) => Promise<Value>,
-        mutation = RequestId.create(this.$environment),
-        actor?: Subject,
+        options: MutationOptions = this.#identify(),
     ): Submission<Value> {
-        return this.#mutation(run, false, mutation, actor);
+        return this.#mutation(run, false, options);
     }
 
     /** Predict several calls together, on the main line when asked, as one mutation. */
     #mutation<Value>(
         run: (mutation: MutationContext) => Promise<Value>,
         isMainLine: boolean,
-        mutation: string,
-        actor?: Subject,
+        options: MutationOptions,
     ): Submission<Value> {
         // answer the run's result once the home settles the mutation
-        const queued = this.#queue(run, isMainLine, mutation, actor);
+        const queued = this.#queue(run, isMainLine, options);
         const predicted = queued.then((entry) => entry.result.value);
         const answered = queued.then(async (entry) => {
             await this.$outcome(entry.id);
@@ -1229,8 +1229,7 @@ export class DeviceReplica<
     #queue<Value>(
         run: (mutation: MutationContext) => Promise<Value>,
         isMainLine: boolean,
-        id: string,
-        actor?: Subject,
+        { id, actor }: MutationOptions,
     ): Promise<{ readonly id: string; readonly result: Queued<Value> }> {
         // predict every call as a new mutation or composed into the latest one
         const added = this.$prediction.predict<Queued<Value>>(
@@ -1343,7 +1342,7 @@ export class DeviceReplica<
                     }
                 },
                 false,
-                RequestId.create(this.$environment),
+                this.#identify(),
             ),
         );
     }
@@ -3713,13 +3712,18 @@ export class DeviceReplica<
         }
     }
 
+    /** Identify a new mutation of the client's own installation. */
+    #identify(): MutationOptions {
+        return { id: RequestId.create(this.$environment), actor: undefined };
+    }
+
     /** Sign as an installation acting for the person, absent for the client's own. */
     #signer(actor: Subject | undefined): Signer | undefined {
         return actor && Signer.of(Caller.onBehalfOf(this.$caller, actor));
     }
 
     /** Send one ephemeral call as this client, or as an installation acting for the person. */
-    async #send(call: sync.Call, home: string, actor?: Subject): Promise<unknown> {
+    async #send(call: sync.Call, home: string, actor: Subject | undefined): Promise<unknown> {
         // follow the creation of its parent, which the home refuses the call without
         await this.#awaitParent(call);
 

@@ -174,7 +174,7 @@ export class Outbox {
     async queue(
         mutation: { readonly id: string; readonly calls: readonly sync.Call[] },
         origin: string,
-        actor?: Subject,
+        actor: Subject | undefined,
     ): Promise<void> {
         // predict and queue a mutation not queued already, as the principal with its groups at the home
         const { database } = this.#store;

@@ -1970,6 +1970,7 @@ test("share a device between tabs", async () => {
     });
     const open = () =>
         ChannelReplica.open({
+            actor: undefined,
             environment,
             name: "notes",
             objects,
@@ -2045,6 +2046,7 @@ test("share a device between tabs", async () => {
 
     // find notebooks through a tab with only edits, which adds the notebook type as the device describes it
     const edits = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects: { edit },
@@ -2095,6 +2097,7 @@ test("show the device's connection and waiting changes in a tab", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -2240,6 +2243,7 @@ test("fail a tab's reads and writes once its device cannot open", async () => {
     );
     const worker: BrowserTabWorker = () => Promise.reject(unavailable);
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -2274,6 +2278,7 @@ async function openTab() {
         environment,
     });
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -2413,6 +2418,7 @@ test("refuse a tab a notebook after its access is revoked", async () => {
         environment,
     });
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -2547,6 +2553,7 @@ async function renameArchived() {
         environment,
     });
     const tab = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -4238,6 +4245,7 @@ test("send a mounted app's calls as the app", async () => {
         environment,
     });
     const page = ChannelReplica.open({
+        actor: undefined,
         environment,
         name: "notes",
         objects,
@@ -4274,7 +4282,8 @@ test("send an app's queued change as the app after a restart", async () => {
     const device = await openDevice(users.alice);
     await device.client.$call(notebook, "create", { name: "Travel" }).predicted;
     const id = RequestId.create(environment);
-    await device.client.$call(notebook, "create", { name: "Garden" }, id, MOUNTED).predicted;
+    await device.client.$call(notebook, "create", { name: "Garden" }, { id, actor: MOUNTED })
+        .predicted;
     await device.offline();
 
     // open the device again and push
@@ -4348,7 +4357,9 @@ test("refuse an app's change without its session, and send the page's after it",
 
     // change as the app, then as the page
     const id = RequestId.create(environment);
-    const refused = refusal(client.$call(notebook, "create", { name: "Garden" }, id, MOUNTED));
+    const refused = refusal(
+        client.$call(notebook, "create", { name: "Garden" }, { id, actor: MOUNTED }),
+    );
     await client.$call(notebook, "create", { name: "Travel" });
 
     // expect the app's refusal, and the page's change alone at the home
