@@ -5,6 +5,7 @@ import * as style from "@destack/style";
 import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
+    Action,
     type Choice,
     ChoiceValue,
     type ObjectRow,
@@ -236,7 +237,14 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
             </Show>
             <Popover>
                 <PopoverTrigger
-                    render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
+                    render={(attributes) => (
+                        <Button
+                            {...attributes}
+                            data-action={Action.nameOf(properties.object, "relationship.create")}
+                            variant="ghost"
+                            size="sm"
+                        />
+                    )}
                 >
                     <Icon icon="user-plus" />
                     {locale().render(t.context("action")`Share`)}

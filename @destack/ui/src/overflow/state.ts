@@ -96,6 +96,11 @@ export class OverflowEntry {
             : (element?.querySelector<HTMLElement>(TARGET) ?? undefined);
     }
 
+    /** Read the name of the action a press runs, none for what runs no action. */
+    action(): string | undefined {
+        return this.target()?.dataset["action"];
+    }
+
     /** Read what it is called, by its owner or by its element. */
     label(): string {
         const named = this.target() ?? this.element();

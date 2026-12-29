@@ -53,7 +53,7 @@ import { Icon } from "../icon/index.ts";
 import { LongPress, requestMenu } from "../interaction/index.ts";
 import { Loader } from "../loader/index.ts";
 import { OpenChange } from "../layer/index.ts";
-import { OverflowHiddenContext, OverflowMenuItem } from "../overflow/index.ts";
+import { type OverflowEntry, OverflowHiddenContext, OverflowMenuItem } from "../overflow/index.ts";
 import type { Point } from "../position/index.ts";
 import {
     Menu,
@@ -90,6 +90,7 @@ export interface MenuActionListProperties {
 export function MenuActionList(properties: MenuActionListProperties): JSX.Element {
     // read those the rows of the objects allow, a failure where the list renders
     const actions = useActions();
+    const hidden = useMenuHidden();
     const state = useMenu();
     const [read, setRead] = createSignal<
         { readonly element: Element | null; readonly actions: () => readonly Action[] } | undefined
@@ -98,7 +99,8 @@ export function MenuActionList(properties: MenuActionListProperties): JSX.Elemen
         actions.on(element).then(
             (found) => {
                 // list those beside the one that opens this menu, or close it without any
-                const others = [...(properties.actions ?? []), ...found].filter(
+                const above = new Set(untrack(hidden).flatMap((entry) => entry.action() ?? []));
+                const others = listedOf([...(properties.actions ?? []), ...found], above).filter(
                     (action) => action !== openMenu && properties.filter?.(action) !== false,
                 );
                 if (others.length > 0) {
@@ -476,6 +478,29 @@ function propertyOf(action: Action): number | undefined {
     return place === -1 ? undefined : place;
 }
 
+/** List the actions of a menu, without those shown above it and the setters of other fields. */
+function listedOf(actions: readonly Action[], above: ReadonlySet<string>): readonly Action[] {
+    // keep the setters of properties and of the title, as every other field has a control of its own
+    return actions.filter((action) => {
+        const { call } = action;
+        const isProperty = call?.field === undefined || call.object.properties.includes(call.field);
+
+        return !above.has(action.name) && (isProperty || isRename(action));
+    });
+}
+
+/** Follow what hides beside the menu, without the buttons of actions it lists. */
+function useMenuHidden(): Accessor<readonly OverflowEntry[]> {
+    const beside = useContext(OverflowHiddenContext);
+
+    return () =>
+        (beside?.() ?? []).filter((entry) => {
+            const target = entry.target();
+
+            return target !== undefined && !target.matches("[data-slot=action-button]");
+        });
+}
+
 /** Render the button whose menu lists every action on what it sits in, such as a page's object. */
 export function ActionMenuButton(
     properties: ButtonProperties & Pick<MenuActionListProperties, "actions">,
@@ -515,14 +540,7 @@ export function ActionMenuButton(
 
 /** Render what does not fit beside an action menu's button, above the actions it lists. */
 function ActionMenuHidden(): JSX.Element {
-    // leave out what only shows something, and the buttons of actions the menu lists
-    const beside = useContext(OverflowHiddenContext);
-    const hidden = () =>
-        (beside?.() ?? []).filter((entry) => {
-            const target = entry.target();
-
-            return target !== undefined && !target.matches("[data-slot=action-button]");
-        });
+    const hidden = useMenuHidden();
 
     return (
         <Show when={hidden().length > 0}>
@@ -564,7 +582,9 @@ export function ActionMenu(): JSX.Element {
             (isEmpty ? Promise.resolve(pageActions(actions, element)) : actions.on(element))
                 .then((acting) => {
                     // open none where nothing beside opening this menu acts
-                    const listed = acting.filter((action) => action !== openMenu);
+                    const listed = listedOf(acting, new Set()).filter(
+                        (action) => action !== openMenu,
+                    );
                     if (listed.length > 0) {
                         runWithOwner(owner, () => show(shell, actions, listed, element, point));
                     }
