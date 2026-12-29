@@ -113,7 +113,7 @@ export type TableState = schema.Infer<typeof TableState>;
 export const ENGINE = Version.parse(import.meta.destack.package.version);
 
 /** A table's stored state with its engine. */
-const TableRecord = TableState.extend({
+export const TableRecord = TableState.extend({
     /** The engine that last changed the table. */
     engine: Version,
 });

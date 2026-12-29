@@ -2,7 +2,7 @@ import { JsonValue, schema, toJsonSchema } from "@destack/schema";
 import { inline } from "../sql/index.ts";
 import { Dialect } from "../dialect/dialect.ts";
 import { literal, quote } from "../dialect/quote.ts";
-import { Column, COLUMN_KINDS, ElementKey, REFERENCE_ACTIONS } from "./column.ts";
+import { type BlobOptions, Column, COLUMN_KINDS, ElementKey, REFERENCE_ACTIONS } from "./column.ts";
 import type { ForeignKey, Index, TableConstraint } from "./constraint.ts";
 import { TABLE, type Table } from "./table.ts";
 import { boundedName, qualify } from "./namespace.ts";
@@ -20,6 +20,17 @@ export const ColumnDescription = schema.object({
     type: schema.string(),
     /** Whether the declaration allows NULL. */
     nullable: schema.boolean(),
+    /** The protection, absent for a column without one. */
+    classification: schema.literal("sensitive").exactOptional(),
+    /** Where the value has digests of blobs in the partition's blob store, absent without any. */
+    blob: schema
+        .object({
+            /** The dotted path to the digests in a JSON object, absent where the value has them. */
+            path: schema.string().exactOptional(),
+            /** Whether a row keeps its blobs only while it meets a condition. */
+            isConditional: schema.literal(true).exactOptional(),
+        })
+        .exactOptional(),
     /** The SQL default expression. */
     default: schema.string().exactOptional(),
     /** The generated column expression and storage mode. */
@@ -181,6 +192,19 @@ function describe(table: Table, dialect: Dialect): TableDescription {
     return described;
 }
 
+/** Describe where a column has the digests of blobs, and whether a condition keeps them. */
+function describeBlob(options: BlobOptions): NonNullable<ColumnDescription["blob"]> {
+    // take a column that deletes its row with the blob as one without a condition
+    if (options.onDelete === "cascade") {
+        return {};
+    }
+
+    return {
+        ...(options.path === undefined ? {} : { path: options.path }),
+        ...(options.while === undefined ? {} : { isConditional: true }),
+    };
+}
+
 /** Describe a column. */
 export function describeColumn(
     column: Pick<Column, "definition">,
@@ -194,6 +218,10 @@ export function describeColumn(
         value: JsonValue.object(toJsonSchema(definition.json)),
         type: definition.types[dialect],
         nullable: definition.nullable,
+        ...(definition.classification === undefined
+            ? {}
+            : { classification: definition.classification }),
+        ...(definition.blob === undefined ? {} : { blob: describeBlob(definition.blob) }),
         ...(definition.default === undefined
             ? {}
             : {

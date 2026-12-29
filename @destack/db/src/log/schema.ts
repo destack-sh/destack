@@ -153,13 +153,13 @@ export function createEpoch(namespace?: string, isSession = false): readonly str
     ];
 }
 
-/** Start the log once at a first epoch, in its owner's scope. */
+/** Start the log once at a first epoch, in its owner's scope, and record the current format. */
 export function insertEpoch(epoch: string, scope: string, namespace?: string): string {
     const table = quote(relation(LOG_EPOCH, namespace));
 
     return `INSERT INTO ${table} (slot, log, epoch, format, scope)
         VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${literal(DATABASE_FORMAT.tag)}, ${literal(scope)})
-        ON CONFLICT (slot) DO NOTHING`;
+        ON CONFLICT (slot) DO UPDATE SET format = excluded.format`;
 }
 
 /** The log of one dialect: its tables, which DATABASE_FORMAT covers, and its change triggers. */

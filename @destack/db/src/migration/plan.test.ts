@@ -3,6 +3,7 @@ import {
     defineTable,
     index,
     integer,
+    blob,
     json,
     real,
     sql,
@@ -29,7 +30,7 @@ import { TestDatabase } from "../test/database.ts";
 import { post, remark } from "../dependent/test/fixture.ts";
 import { placed } from "../sql/index.ts";
 import { declareState, ENGINE, readState } from "./state.ts";
-import { DATABASE_MANAGER, STAMP, STATE } from "../log/format.ts";
+import { DATABASE_FORMAT, DATABASE_MANAGER, STAMP, STATE } from "../log/format.ts";
 import { LOG_EPOCH } from "../log/schema.ts";
 import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
@@ -614,6 +615,68 @@ test("create tables once", async () => {
             ),
         ),
     ).toEqual([]);
+});
+
+test("record new descriptions of columns without a rebuild", async () => {
+    // apply a table as a state of other descriptions records it
+    const credential = defineTable(
+        "described_credential",
+        {
+            id: text("id").primaryKey(),
+            secret: text("secret").notNull().sensitive(),
+            image: blob("image"),
+            scopes: json("scopes", schema.array(schema.enum(["read", "write"]))),
+        },
+        {},
+        CURRENT_RELEASE,
+    );
+    const database = await open([credential]);
+    const declared = declareState([credential], TestDatabase.target());
+    const earlier = declared.map((state) => ({
+        ...state,
+        table: {
+            ...state.table,
+            columns: state.table.columns.map(
+                ({ classification: _classification, blob: _blob, ...column }) =>
+                    column.name === "scopes"
+                        ? { ...column, value: { ...column.value, title: "Scopes" } }
+                        : column,
+            ),
+        },
+    }));
+    const created = await database.plan({ declared: earlier }, DATABASE_MANAGER);
+    await applyPlan(database, created, DATABASE_MANAGER, TEST_SCOPE);
+    const before = await database.unapplied([credential]);
+
+    // take the database back to the format of the other descriptions
+    await database.executeScript(
+        `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/3'`,
+        new Set(),
+    );
+
+    // apply the declared state, which runs no statement on the table
+    const plan = await database.plan({ declared }, DATABASE_MANAGER);
+    await applyPlan(database, plan, DATABASE_MANAGER, TEST_SCOPE);
+    expect({
+        before,
+        steps: review(plan),
+        statements: plan.steps.flatMap((step) => step.statements),
+        after: await database.unapplied([credential]),
+        format: await database.execute(
+            sql`SELECT format FROM ${sql.relation(LOG_EPOCH)}`,
+            schema.object({ format: schema.string() }),
+        ),
+    }).toEqual({
+        before: [table(credential)],
+        steps: [
+            `safe update table/${table(credential)}/column/secret: describe column secret`,
+            `safe update table/${table(credential)}/column/image: describe column image`,
+            `safe update table/${table(credential)}/column/scopes: describe column scopes`,
+        ],
+        statements: [],
+        after: [],
+        format: [{ format: DATABASE_FORMAT.tag }],
+    });
 });
 
 test("write predefined rows once", async () => {
@@ -2852,7 +2915,7 @@ test("refuse a database in a newer format before reading its replicas", async ()
     // write a newer format and a state table without its replica flag
     await database.executeScript(
         [
-            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/4'`,
+            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/5'`,
             `ALTER TABLE ${placed(STATE, database.state)} DROP COLUMN is_replicated`,
         ].join(";\n"),
         new Set(),
@@ -2863,7 +2926,7 @@ test("refuse a database in a newer format before reading its replicas", async ()
         [
             "INTERNAL_SERVER_ERROR",
             "MIGRATION_BROKEN",
-            "database is not supported: format 'destack.db.database/4' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/3': create the database again",
+            "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/4': create the database again",
         ],
     );
 });

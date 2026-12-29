@@ -142,6 +142,28 @@ test("rebuild a table from state", async () => {
     );
 });
 
+test("classify a sensitive column of a table without a log", () => {
+    // rebuild an unlogged table from its state
+    const badge = defineTable("describe_badge", {
+        id: text("id").primaryKey(),
+        pin: json("pin", schema.object({ digits: schema.string() })).sensitive(),
+    });
+    const [state] = declareState([badge], TestDatabase.target());
+    const { columns } = Table.describe(present(state, "the badge's state"))[TABLE];
+
+    // leave the encrypted value opaque
+    expect(
+        Object.values(columns).map(({ definition: { name, kind, classification } }) => [
+            name,
+            kind,
+            classification,
+        ]),
+    ).toEqual([
+        ["id", "text", undefined],
+        ["pin", "text", "sensitive"],
+    ]);
+});
+
 test("drop each plain index another index or unique constraint covers", () => {
     // index a pair uniquely, then its first column, the pair, the second, and a part of the first
     const tagging = defineTable(

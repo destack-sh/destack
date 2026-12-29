@@ -1,5 +1,5 @@
 import type { Dialect } from "../dialect/dialect.ts";
-import type { TableDescription } from "../table/description.ts";
+import type { ColumnDescription, TableDescription } from "../table/description.ts";
 import { createLog, logTriggers } from "../log/trigger.ts";
 import { LOG, type LogDurability } from "../log/schema.ts";
 import { dropDurableLog } from "../sqlite/log.ts";
@@ -593,7 +593,28 @@ function planChange(
         );
     }
 
+    // record new descriptions of columns when nothing else changed
+    if (changes.length === 0) {
+        changes.push(...describeSteps(state.table, previous.table));
+    }
+
     return [...steps, ...changes];
+}
+
+/** Record each column whose description changed, which leaves the table as it is. */
+function describeSteps(next: TableDescription, previous: TableDescription): TableStep[] {
+    return next.columns.flatMap((column) => {
+        // skip a column described as before
+        const before = previous.columns.find((each) => each.name === column.name);
+        if (before === undefined || canonicalize(before) === canonicalize(column)) {
+            return [];
+        }
+
+        // record the new description
+        const detail = `describe column ${column.name}`;
+
+        return [columnStep("update", next.name, before, column, "safe", detail, [])];
+    });
 }
 
 /** Convert rows by each conversion the applied state lacks, in edition order. */
@@ -938,6 +959,13 @@ interface ColumnChange {
     readonly declared: TableDescription["columns"][number];
 }
 
+/** Write what the database stores of a column, without what only code reads of it. */
+function storedForm(column: ColumnDescription): string {
+    const { value: _value, classification: _classification, blob: _blob, ...stored } = column;
+
+    return canonicalize(stored);
+}
+
 /** Plan the changes of one table retained under its name. */
 function changeTable(
     previous: TableDescription,
@@ -982,10 +1010,7 @@ function changeTable(
     );
     const changed = next.columns.flatMap((column): ColumnChange[] => {
         const old = columns.get(column.name);
-        const isChanged =
-            old !== undefined &&
-            canonicalize({ ...old, value: undefined }) !==
-                canonicalize({ ...column, value: undefined });
+        const isChanged = old !== undefined && storedForm(old) !== storedForm(column);
 
         return old !== undefined && isChanged ? [{ applied: old, declared: column }] : [];
     });
