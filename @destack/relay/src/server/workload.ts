@@ -274,7 +274,9 @@ function synced(
 ): (watermarks: readonly Watermark[]) => Promise<void> {
     return async (watermarks) => {
         // wait for the shapes, then the watermarks
-        await store.database.log.waitUntil(isSynced(store, shapes), signal);
+        await Promise.all(
+            shapes.map((shape) => Shape.ready(store.database, shape, FOLLOWS, signal)),
+        );
         await new ReplicaSet(store.database).waitAfter(watermarks, signal);
     };
 }
@@ -284,7 +286,7 @@ function isSynced(store: ObjectStore, shapes: readonly Shape[]): () => Promise<b
     return async () => {
         // check each shape
         const each = await Promise.all(
-            shapes.map((shape) => Shape.isSynced(store.database, shape, FOLLOWS)),
+            shapes.map((shape) => Shape.isReady(store.database, shape, FOLLOWS)),
         );
 
         return each.every(Boolean);
