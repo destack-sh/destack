@@ -3,6 +3,7 @@ export * from "./log/log.ts";
 export * from "./log/snapshot.ts";
 export * from "./log/watch.ts";
 export * from "./log/commit.ts";
+export { DATABASE_FORMAT } from "./log/format.ts";
 export * from "./control/index.ts";
 export * from "./tracker/index.ts";
 export * from "./provider/index.ts";

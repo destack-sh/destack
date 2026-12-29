@@ -322,6 +322,11 @@ export class DatabaseConnection<
         return this.select().from(table).where(this.#keyed(table, rows));
     }
 
+    /** Register an async guard checked before any write executes on this connection. */
+    beforeWrite(guard: (() => Promise<void>) | undefined): void {
+        this.state.beforeWrite = guard;
+    }
+
     /** Key the database's sensitive columns once, as SQLCipher's `PRAGMA key` does. */
     key(cipher: ColumnCipher): void {
         // refuse a second key
@@ -676,6 +681,7 @@ export class DatabaseConnection<
                 "destack.migration.manager": manager,
                 "destack.migration.steps": plan.steps.length,
             });
+            await options.beforeApply?.(plan);
         }
 
         // apply the plan and stamp the declaration
@@ -1006,6 +1012,12 @@ export class DatabaseConnection<
                     });
                     await deferring;
                     if (!isNested) {
+                        if (
+                            options.isUnchecked !== true &&
+                            (written.size > 0 || scripted.size > 0)
+                        ) {
+                            await this.state.beforeWrite?.();
+                        }
                         await identity.close(new Set([...written, ...scripted]));
                     }
 
@@ -1104,6 +1116,8 @@ export interface MigrateOptions extends DeclareOptions {
     readonly purged?: readonly string[];
     /** The replicated tables, by SQL name, to empty when a change cannot convert their rows. */
     readonly reloaded?: ReadonlySet<string>;
+    /** Optional hook invoked right before applying a non-empty migration plan. */
+    readonly beforeApply?: (plan: TablePlan) => Promise<void>;
 }
 
 /** A migration's described states: its stored ones, its local tables' and its tables'. */
@@ -1201,6 +1215,8 @@ export class DatabaseConnectionState {
     readonly durations: Histogram<StatementAttributes>;
     /** The spans this process's latest logging transactions ran in. */
     readonly transactionSpans: TransactionSpans;
+    /** Optional guard checked before any write executes on this connection. */
+    beforeWrite: (() => Promise<void>) | undefined;
     /** The SQL names of the tables the declaration replicates, empty over bare tables. */
     readonly declaredReplicas: ReadonlySet<string>;
     /** The SQL names of the tables the database replicates, as declared and as applied. */

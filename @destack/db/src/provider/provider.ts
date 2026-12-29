@@ -22,6 +22,8 @@ export interface DatabaseCluster
     extends DatabaseHost, Snapshotter<typeof DatabaseKind>, AsyncDisposable {
     /** Name the database of an identifier in a scope. */
     readonly reference: (scope: string, id: string) => string;
+    /** Report whether a database exists in the cluster. */
+    readonly exists: (reference: string) => Promise<boolean>;
     /** Create an empty database unless it exists. */
     readonly create: (reference: string) => Promise<void>;
     /** Connect to a database with a schema, its replicated tables included, or some tables. */

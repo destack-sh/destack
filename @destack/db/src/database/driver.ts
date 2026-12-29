@@ -325,6 +325,11 @@ export class DatabaseDriver {
             return result;
         }
 
+        // run write guard for standalone writes outside a transaction
+        if (statement.operation !== "TRANSACTION") {
+            await this.state.beforeWrite?.();
+        }
+
         // commit
         const result = await this.run(run, statement);
 
