@@ -306,7 +306,7 @@ test("retry a refused change at once, or once the person returns from confirming
     const retried: string[] = [];
     vi.spyOn(client, "$retry").mockImplementation(async (change) => void retried.push(change));
     const answers = [false, true];
-    const asked: (readonly [string, string | undefined])[] = [];
+    const consents: (readonly [string, string | undefined])[] = [];
     const open = () => {
         // open the page anew in the same tab
         let sync: SyncState | undefined;
@@ -323,7 +323,7 @@ test("retry a refused change at once, or once the person returns from confirming
                         mount={{
                             ...mount,
                             consent: ({ reason }, change) => {
-                                asked.push([reason, change]);
+                                consents.push([reason, change]);
                                 const isLeaving = answers.shift() ?? false;
                                 if (isLeaving && change !== undefined) {
                                     tab.storage.session.setItem(RETRY, change);
@@ -367,9 +367,9 @@ test("retry a refused change at once, or once the person returns from confirming
         refusedChange(clients, Failure.of(other)),
     ];
 
-    expect({ asked, staying, retried, found }).toEqual({
+    expect({ consents, staying, retried, found }).toEqual({
         found: [id, undefined],
-        asked: [
+        consents: [
             ["GRANT_DENIED", id],
             ["GRANT_DENIED", id],
         ],

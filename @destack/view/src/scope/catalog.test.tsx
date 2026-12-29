@@ -864,13 +864,13 @@ test("share an arranged layout before its home answers", async () => {
         scope: USER,
         simulation,
     });
-    const answered = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
     const push = Reflect.get(ObjectConnection.prototype, "push");
     const held = vi.spyOn(ObjectConnection.prototype, "push").mockImplementation(async function (
         this: ObjectConnection,
         ...change: Parameters<ObjectConnection["push"]>
     ) {
-        await answered.promise;
+        await answer.promise;
 
         return await push.apply(this, change);
     });
@@ -894,7 +894,7 @@ test("share an arranged layout before its home answers", async () => {
     await expect.poll(output).toBe("open:board:state");
 
     // let the home answer both
-    answered.resolve();
+    answer.resolve();
 });
 
 /** Show the layouts as components, counting each one made, and arrange the first in steps. */

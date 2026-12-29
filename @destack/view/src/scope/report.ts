@@ -7,12 +7,12 @@ import type { ScopeOptions } from "./query.ts";
 /** Tell the person of each change that fails, where the page shows it. */
 export function useReport({
     refusals,
-}: ScopeOptions): (change: ActionChange, answered: PromiseLike<unknown>) => void {
+}: ScopeOptions): (change: ActionChange, answer: PromiseLike<unknown>) => void {
     const actions = useContext(ActionRegistryContext);
 
-    return (change, answered) => {
+    return (change, answer) => {
         if (refusals !== "caller") {
-            answered.then(undefined, (error: unknown) => actions.refuse(change, error));
+            answer.then(undefined, (error: unknown) => actions.refuse(change, error));
         }
     };
 }

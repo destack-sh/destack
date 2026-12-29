@@ -25,7 +25,7 @@ const view = defineView(
 test("exchange the page's session for a mounted app's", async () => {
     // answer the first exchange, and refuse the next
     await using simulation = testSimulation();
-    const asked: unknown[] = [];
+    const requests: unknown[] = [];
     const denial = {
         code: "FORBIDDEN",
         reason: "VIEW_GRANT_DENIED",
@@ -38,9 +38,9 @@ test("exchange the page's session for a mounted app's", async () => {
         fetch: async (request) => {
             const { pathname } = new URL(request.url);
             const form = Object.fromEntries(new URLSearchParams(await request.text()));
-            asked.push([pathname, request.headers.get("authorization"), form]);
+            requests.push([pathname, request.headers.get("authorization"), form]);
 
-            return asked.length === 1
+            return requests.length === 1
                 ? Response.json(SessionToken.of("session-of-mail", 60))
                 : Response.json(denial, { status: 403 });
         },
@@ -59,10 +59,10 @@ test("exchange the page's session for a mounted app's", async () => {
         audience: "installation-1",
     };
     const sent = ["/.destack/token", "Bearer session-of-home", form];
-    expect({ session, refused, asked }).toEqual({
+    expect({ session, refused, requests }).toEqual({
         session: "session-of-mail",
         refused: ["FORBIDDEN", "VIEW_GRANT_DENIED", denial.message],
-        asked: [sent, sent],
+        requests: [sent, sent],
     });
 });
 

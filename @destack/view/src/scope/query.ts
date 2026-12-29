@@ -129,9 +129,9 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const [answers, setAnswers] = createSignal(0, { ownedWrite: true });
 
     // forget a question's failure with it
-    const forget = (asked: ObjectQuery<unknown>) => {
-        retry?.fault.forget(asked);
-        retry?.denial.forget(asked);
+    const forget = (former: ObjectQuery<unknown>) => {
+        retry?.fault.forget(former);
+        retry?.denial.forget(former);
     };
     createMemo(() => {
         const { plain } = question();
@@ -432,14 +432,14 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
             const called = node.then((replica) => ({
                 submission: replica.$call(object, name, input),
             }));
-            const answered = called.then(async ({ submission }) => await submission);
+            const answer = called.then(async ({ submission }) => await submission);
 
             // tell the person of a change its home refused
-            report(changeOf(object, name), answered);
+            report(changeOf(object, name), answer);
 
             return new Submission(
                 called.then(({ submission }) => submission.predicted),
-                answered,
+                answer,
             );
         },
         ask: async (object, name, input) =>

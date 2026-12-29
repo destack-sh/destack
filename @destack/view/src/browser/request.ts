@@ -109,16 +109,19 @@ export const DeviceRequest = Object.assign(
                 grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
                 audience: installation,
             });
-            const asked = new Request(`${root}${OriginPath.token}`, { method: "POST", body: form });
-            const authorized = DeviceRequest.authorize(asked, session);
-            const answered = await environment.network.fetch(authorized);
+            const request = new Request(`${root}${OriginPath.token}`, {
+                method: "POST",
+                body: form,
+            });
+            const authorized = DeviceRequest.authorize(request, session);
+            const response = await environment.network.fetch(authorized);
 
             // fail with the origin's refusal
-            if (!answered.ok) {
-                throw Failure.error(await Failure.read(answered));
+            if (!response.ok) {
+                throw Failure.error(await Failure.read(response));
             }
 
-            return SessionToken.parse(await answered.json()).access_token;
+            return SessionToken.parse(await response.json()).access_token;
         },
 
         /** Sign calls as the mounted installation that acts, in its session. */

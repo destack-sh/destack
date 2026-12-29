@@ -461,13 +461,13 @@ test("open as many queries again as one while the refusal stays", async () => {
         const retry = new QueryRetry({ clock: tab.clock, network: tab.network, random: LONGEST });
         const stopping = new AbortController();
         onTestFinished(() => stopping.abort());
-        const answered: number[] = [];
+        const queries: number[] = [];
         for (let index = 0; index < count; index += 1) {
             retry.add(
                 home.query(),
                 FAULT,
                 {
-                    answer: () => void answered.push(index),
+                    answer: () => void queries.push(index),
                     fail: () => undefined,
                     hasValue: () => true,
                 },
@@ -480,7 +480,7 @@ test("open as many queries again as one while the refusal stays", async () => {
         // answer them all at the next try
         home.refusal = undefined;
         await simulation.sleep(5000);
-        answers.push(answered.length, home.openings.length - nth(tries, tries.length - 1).length);
+        answers.push(queries.length, home.openings.length - nth(tries, tries.length - 1).length);
     }
 
     // expect the same tries for both, then one opening for each query
