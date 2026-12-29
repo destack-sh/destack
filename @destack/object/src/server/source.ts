@@ -123,18 +123,17 @@ export class ObjectSource {
 
             // follow each queried table's rows under its queries' conditions
             const tables = [...new Set(compiled.map((query) => query.table))];
-            const where = new Map<Table, Condition>();
+            const where = new Map<Table, readonly Condition[]>();
             for (const table of tables) {
                 const conditions = compiled
                     .filter((query) => query.table === table)
                     .map((query) => query.where);
                 if (conditions.every((condition) => condition !== undefined)) {
-                    where.set(
-                        table,
-                        conditions.length === 1
-                            ? present(conditions[0], "a condition")
-                            : { OR: conditions },
+                    // remove duplicate conditions
+                    const distinct = new Map(
+                        conditions.map((condition) => [canonicalize(condition), condition]),
                     );
+                    where.set(table, [...distinct.values()]);
                 }
             }
             const everywhere = compiled.filter((query) => query.scopes === "every");
@@ -147,15 +146,6 @@ export class ObjectSource {
                 }
             }
 
-            // relate the followed types, which the conditions read through
-            const { followed } = this.store;
-            const relations = new Map(
-                followed.objects.map((object) => [
-                    object.table,
-                    followed.relations.of(object.table),
-                ]),
-            );
-
             return new dataflow.Replica({
                 name,
                 scope,
@@ -163,7 +153,7 @@ export class ObjectSource {
                 where,
                 everywhere: new Set(everywhere.map((query) => query.table)),
                 includes,
-                relations,
+                relations: this.store.followed.relations,
             });
         },
     });

@@ -384,11 +384,17 @@ const person = defineObject({
     },
 });
 
-test("refuse lapsed follows", async () => {
-    // serve a space's mentions on a simulated clock
-    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
-    const { clock } = simulation;
-    const world = simulation.environment("test");
+/** Build the identifiers of some mentions of a series. */
+function mentionIds(series: number, count: number) {
+    return Array.from({ length: count }, (_, index) => {
+        const digits = (series * 1000 + index).toString().padStart(12, "0");
+
+        return schema.identifier("mention").parse(`mention-01996ab0-0000-7000-8000-${digits}`);
+    });
+}
+
+/** Open a store serving a space's mentions. */
+async function openMentions(world: Environment) {
     const storage = await TestDatabase.create(
         tablesOf({
             packages: [objectPackage, { objects: { mention }, tables: [] }],
@@ -409,6 +415,16 @@ test("refuse lapsed follows", async () => {
         events: await testEvents(database, world),
         origin: { package: mention.package },
     });
+
+    return { store };
+}
+
+test("refuse lapsed follows", async () => {
+    // serve a space's mentions on a simulated clock
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const { clock } = simulation;
+    const world = simulation.environment("test");
+    const { store } = await openMentions(world);
 
     // sign alice in, let her credential lapse, then follow the space's mentions as her
     const alice = principal.user.reference("universe", users.alice);
@@ -437,6 +453,28 @@ test("refuse lapsed follows", async () => {
         "CREDENTIAL_UNAUTHENTICATED",
         "authentication required: the caller's credential lapsed",
     ]);
+});
+
+test("follow equal conditions once", async () => {
+    // build the replica of three queries, two of one condition
+    const world = testSimulation({ start: Date.UTC(2026, 9, 1) }).environment("test");
+    const { store } = await openMentions(world);
+    const ids = mentionIds(0, 2);
+    const queries = {
+        first: mention.query({ where: { id: nth(ids, 0) }, orderBy: { id: "asc" } }),
+        last: mention.query({ where: { id: nth(ids, 0) }, orderBy: { id: "desc" }, limit: 1 }),
+        other: mention.query({ where: { id: nth(ids, 1) } }),
+    };
+    const { where } = store.source.buildReplica(
+        store.source.durablePublication.subscription({
+            name: "objects",
+            scope: spaceId,
+            target: spaceId,
+            parameters: { queries },
+        }),
+    );
+
+    expect(where.get(mention.table)).toEqual([{ id: nth(ids, 0) }, { id: nth(ids, 1) }]);
 });
 
 test("refuse follows during a drain", async () => {
