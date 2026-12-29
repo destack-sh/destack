@@ -189,6 +189,14 @@ export interface LogReplay {
     readonly isSecret?: boolean;
 }
 
+/** A committed request as the log has it: its results, its steps and where it stands. */
+export interface LogRequest extends Pick<LogReplay, "results" | "steps"> {
+    /** The position before the request's first change. */
+    readonly before: LogPosition;
+    /** The position of the request's commit. */
+    readonly position: LogPosition;
+}
+
 /** The log's head as selection fields: log, epoch, latest sequence and log start. */
 export function headFields(dialect: Dialect): {
     readonly log: SQL<string>;

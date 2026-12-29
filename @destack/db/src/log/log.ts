@@ -24,11 +24,13 @@ import { LogEntry, type LogTransaction, type LogChange, type SequencedEntry } fr
 import type { TailRead } from "./tail.ts";
 import {
     committedEntry,
+    headFields,
     latestOf,
     LogColumn,
     selectHead,
     type LogPosition,
     type LogReplay,
+    type LogRequest,
     Watermark,
 } from "./position.ts";
 import { Snapshot } from "./snapshot.ts";
@@ -725,25 +727,31 @@ export class Log {
         transaction.written.add(definition.sqlName);
     }
 
-    /** Read a caller's request's results and steps, absent once forgotten. */
-    async request(
-        caller: string,
-        request: string,
-    ): Promise<Pick<LogReplay, "results" | "steps"> | undefined> {
+    /** Read a caller's request with its results, steps and positions, absent once forgotten. */
+    async request(caller: string, request: string): Promise<LogRequest | undefined> {
         // look the request up on its unique key through its begin entry
+        const { dialect } = this.database;
+        const head = headFields(dialect);
         const [row] = await this.database.all(sql`
-            SELECT results, steps FROM ${sql.relation(LOG)}
-            WHERE caller = ${caller} AND request = ${request}
+            SELECT begun.results, begun.steps, begun.sequence,
+                ${head.log} AS log, ${head.epoch} AS epoch,
+                (SELECT committed.sequence FROM ${sql.relation(LOG)} AS committed
+                    WHERE committed.kind = 'commit' AND committed.sequence > begun.sequence
+                    ORDER BY committed.sequence LIMIT 1) AS committed
+            FROM ${sql.relation(LOG)} AS begun
+            WHERE begun.caller = ${caller} AND begun.request = ${request}
         `);
         if (row === undefined) {
             return undefined;
         }
 
         // read them, decrypting those of a request with a secret
-        const { dialect } = this.database;
         const { cipher } = this.database.state;
+        const [log, epoch] = [LogColumn.text(row["log"]), LogColumn.text(row["epoch"])];
 
         return {
+            before: { log, epoch, sequence: LogColumn.integer(row["sequence"]) - 1 },
+            position: { log, epoch, sequence: LogColumn.integer(row["committed"]) },
             results: LogColumn.decrypt(row["results"], "results", cipher, dialect),
             steps: LogColumn.decrypt(row["steps"], "steps", cipher, dialect),
         };

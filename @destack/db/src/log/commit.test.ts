@@ -10,7 +10,7 @@ import { ChangeSet, Transaction, ReadSet } from "./commit.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { LOG } from "./schema.ts";
 import { DatabaseError } from "../error/error.ts";
-import type { Watermark } from "./position.ts";
+import type { LogPosition, Watermark } from "./position.ts";
 import { STATE } from "./format.ts";
 import { testSimulation } from "@destack/test/world";
 import { TEST_SCOPE } from "../test/database.ts";
@@ -1901,7 +1901,7 @@ test("record and read a request's results and steps", async () => {
             steps: [{ name: "join" }],
         });
     });
-    const written = (await database.log.position()).sequence;
+    const written = await database.log.position();
     await database.transaction(async (transaction) => {
         transaction.log.record({ caller: "ada", request: "second", results: [], steps: [] });
     });
@@ -1915,15 +1915,28 @@ test("record and read a request's results and steps", async () => {
         });
     });
 
-    // read each request's results
+    // read each request's results, and the rows around the first one
+    const read = async (request: string) => {
+        const found = await database.log.request("ada", request);
+
+        return { results: found?.results, steps: found?.steps };
+    };
+    const first = present(await database.log.request("ada", "first"), "the first request");
+    const at = (position: LogPosition) => database.log.at(position).read(member).findMany();
     expect({
-        isCommitted: (await database.log.position()).sequence > written,
-        first: await database.log.request("ada", "first"),
-        second: await database.log.request("ada", "second"),
-        secret: await database.log.request("ada", "secret"),
+        isCommitted: (await database.log.position()).sequence > written.sequence,
+        position: first.position,
+        before: await at(first.before),
+        after: await at(first.position),
+        first: await read("first"),
+        second: await read("second"),
+        secret: await read("secret"),
         other: await database.log.request("bob", "first"),
     }).toEqual({
         isCommitted: true,
+        position: written,
+        before: [],
+        after: [{ id: "ada", scope: "s", role: "owner" }],
         first: { results: [{ id: "ada" }], steps: [{ name: "join" }] },
         second: { results: [], steps: [] },
         secret: { results: [{ token: "hunter2" }], steps: [{ token: "hunter2" }] },
@@ -1984,7 +1997,8 @@ test("forget recorded results past the window", async () => {
             steps: [],
         });
     });
-    expect({ forgotten, again: await database.log.request("ada", "first") }).toEqual({
+    const again = await database.log.request("ada", "first");
+    expect({ forgotten, again: { results: again?.results, steps: again?.steps } }).toEqual({
         forgotten: undefined,
         again: { results: [{ id: "bob" }], steps: [] },
     });
