@@ -542,10 +542,13 @@ function ConnectionDialogAccount(properties: {
         // read its text
         const found = problem();
         const subject = found === "Missing" ? properties.title : properties.appearance.title;
-
-        return found === undefined
-            ? undefined
-            : locale().render(PROBLEM_MESSAGES[found], { title: subject });
+        if (found === undefined) {
+            return undefined;
+        } else if (found === "Unauthorized") {
+            return locale().render(t.context("label")`Signed out`);
+        } else {
+            return locale().render(PROBLEM_MESSAGES[found], { title: subject });
+        }
     };
 
     return (

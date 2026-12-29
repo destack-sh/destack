@@ -8235,7 +8235,7 @@
         "9zna879mhjpf": {
             "source": "Signed out",
             "context": "label",
-            "locations": ["src/connection/connection.tsx"],
+            "locations": ["src/connection/accounts.tsx", "src/connection/connection.tsx"],
             "translation": "Sesión cerrada"
         },
         "a0l4ue52c7rb": {

@@ -322,7 +322,7 @@ export const sourceExpired = defineScenario({
             click: OPEN,
             then: [
                 { count: { text: "old@example.org", within: DIALOG }, is: 1 },
-                { count: { text: "Google needs a new sign-in.", within: DIALOG }, is: 1 },
+                { count: { text: "Signed out", within: DIALOG }, is: 1 },
                 { count: { role: "button", name: "Sign in", within: DIALOG }, is: 1 },
             ],
         },
@@ -539,7 +539,7 @@ function bridge(name: string) {
     // find the bridge of public addresses
     const { packageId, title, icon } =
         name === PUBLIC_BRIDGE
-            ? { packageId: LINK_BRIDGE, title: "Calendar link", icon: "file" }
+            ? { packageId: LINK_BRIDGE, title: "Calendar link", icon: "calendar-sync" }
             : { packageId: BRIDGE, title: "Google", icon: "logo/google" };
 
     return [
