@@ -1,5 +1,6 @@
 import { DeclarationReference } from "@destack/package/declare";
 import type { Message } from "@destack/locale";
+import type * as style from "@destack/style";
 import { type Accessor, type JSX, Show, useLocale, useSetting } from "@destack/view";
 import { sidebars } from "@destack/view/setting";
 import { useFrame } from "../frame/context.ts";
@@ -32,6 +33,8 @@ export function PanelGroupCollapsible(properties: {
     readonly name: string;
     /** The heading. */
     readonly title: Message;
+    /** The StyleX styles applied after the group's styles. */
+    readonly xstyle?: style.Styles;
     /** What stands below the heading while it is open. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -41,7 +44,7 @@ export function PanelGroupCollapsible(properties: {
     const title = () => locale().render(properties.title);
 
     return (
-        <PanelGroup>
+        <PanelGroup xstyle={properties.xstyle}>
             <PanelMenuHeading>
                 <PanelGroupLabel>{title()}</PanelGroupLabel>
                 <PanelMenuFold label={title()} isOpen={isOpen()} onOpenChange={open} />
