@@ -175,6 +175,26 @@ export class EventArchive {
         }
     }
 
+    /** Write past events as segments, once for any number of runs. */
+    async import(kind: EventKind, events: readonly Event[], now: number): Promise<void> {
+        for (const [scope, scoped] of Map.groupBy(events, (event) => event.scope)) {
+            // read which of them the scope has
+            const times = scoped.map((event) => event.time);
+            const from = times.reduce((first, time) => Math.min(first, time));
+            const to = times.reduce((last, time) => Math.max(last, time));
+            const filter = { scopes: [scope], where: { time: { gte: from, lte: to } } } as const;
+            const segments = await this.choose(kind, filter, undefined, "ascending");
+            const stored = new Set<string>();
+            for await (const page of this.decode(kind, segments, filter)) {
+                page.forEach(({ id }) => stored.add(id));
+            }
+
+            // write the others
+            const missing = scoped.filter(({ id }) => !stored.has(id));
+            await this.append(kind, missing, now, async () => {});
+        }
+    }
+
     /** Write a scope's events as a segment with the caller's change. */
     async #segment(
         kind: EventKind,

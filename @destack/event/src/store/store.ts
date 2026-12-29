@@ -32,7 +32,7 @@ import {
 import { canonicalize, type JsonValue, nth, schema } from "@destack/schema";
 import { EventError } from "../error/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import { eventSegment } from "../archive/catalog.ts";
+import { type ChosenSegment, eventSegment } from "../archive/catalog.ts";
 import { DeletedSegment, EventArchive, type EventSelection } from "../archive/archive.ts";
 import {
     type Event,
@@ -66,6 +66,16 @@ const HOT_EVENT_MILLISECONDS = 0.0047;
 
 /** The most hot events a kind leaves in the log before its flush: 2127, one hot read's worth. */
 const HOT_EVENTS = Math.floor(HOT_READ_MILLISECONDS / HOT_EVENT_MILLISECONDS);
+
+/** What an event has besides its identity and time. */
+const MovedEvent = schema.object({
+    /** The scope it happened in. */
+    scope: schema.string(),
+    /** The query keys. */
+    keys: schema.record(schema.string(), schema.json()),
+    /** The data. */
+    data: schema.json(),
+});
 
 /** A page of events in time order and the cursor after its last one. */
 export interface EventPage<Fields extends EventKeyFields, Data extends JsonValue> {
@@ -994,6 +1004,50 @@ export class EventStore {
             keys,
             data: kind.parseData(data),
         };
+    }
+
+    /** Read the events of a segment as stored, also one of another scope. */
+    async segment(kind: EventKind, segment: ChosenSegment): Promise<Event[]> {
+        const pages = this.#archive.decode(kind, [segment], { scopes: [segment.scope] });
+
+        return (await Array.fromAsync(pages)).flat();
+    }
+
+    /** Move past events of another scope into this store once, as a function writes them. */
+    async move(
+        kind: EventKind,
+        events: readonly Event[],
+        write: (text: string) => string,
+        key: PersonalKeyring["key"],
+    ): Promise<void> {
+        // open the personal values with the keys they have there
+        const personal = this.#personal;
+        const keyring =
+            personal === undefined
+                ? undefined
+                : {
+                      environment: personal.environment,
+                      currentKey: personal.currentKey.bind(personal),
+                      forget: personal.forget.bind(personal),
+                      key,
+                  };
+        const moved = await Promise.all(
+            events.map(async ({ scope, id, time, keys, data }) => {
+                const opened = await PersonalSeal.open(kind, keys, data, keyring);
+                const text = write(JSON.stringify({ scope, keys, data: opened }));
+
+                return { id, time, ...MovedEvent.parse(JSON.parse(text)) };
+            }),
+        );
+
+        // seal them for the new person
+        const sealed = await this.#prepare(kind, moved, undefined);
+        await this.#archive.import(kind, sealed, this.#clock.now());
+    }
+
+    /** The stored kinds. */
+    get kinds(): readonly EventKind[] {
+        return [...this.#kinds.values()];
     }
 
     /** Report whether the store has a kind. */

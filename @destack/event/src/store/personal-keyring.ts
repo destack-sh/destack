@@ -1,5 +1,5 @@
 import type { Crypto, Environment } from "@destack/environment";
-import { and, desc, eq } from "@destack/db";
+import { and, desc, eq, type Select } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Ciphertext, type Keyring, type Label } from "@destack/identity";
 import { JsonValue, present, schema, Uuid } from "@destack/schema";
@@ -56,7 +56,7 @@ export class DatabasePersonalKeyring implements PersonalKeyring {
             .orderBy(desc(personalKey.createdAt))
             .limit(1);
         if (stored !== undefined) {
-            return { id: stored.id, key: await this.#open(subject, stored.id, stored.sealed) };
+            return { id: stored.id, key: await this.open(stored) };
         }
 
         // create a key and store it encrypted under the keyring
@@ -73,11 +73,11 @@ export class DatabasePersonalKeyring implements PersonalKeyring {
     /** Read one of a person's keys, absent once the person is forgotten. */
     async key(subject: string, id: string): Promise<CryptoKey | undefined> {
         const [stored] = await this.#database
-            .select({ sealed: personalKey.sealed })
+            .select()
             .from(personalKey)
             .where(and(eq(personalKey.subject, subject), eq(personalKey.id, id)));
 
-        return stored === undefined ? undefined : this.#open(subject, id, stored.sealed);
+        return stored === undefined ? undefined : this.open(stored);
     }
 
     /** Delete a person's keys. */
@@ -85,12 +85,26 @@ export class DatabasePersonalKeyring implements PersonalKeyring {
         await this.#database.delete(personalKey).where(eq(personalKey.subject, subject));
     }
 
-    /** Decrypt a stored key under the keyring. */
-    async #open(subject: string, id: string, sealed: string): Promise<CryptoKey> {
-        return importKey(
-            await this.#keyring.decrypt(Ciphertext.parse(sealed), encryptionContext(subject, id)),
-            this.environment.crypto,
+    /** Read the bytes of a row's key, which any keyring can seal. */
+    async unseal({
+        subject,
+        id,
+        sealed,
+    }: Select<typeof personalKey>): Promise<Uint8Array<ArrayBuffer>> {
+        return await this.#keyring.decrypt(
+            Ciphertext.parse(sealed),
+            encryptionContext(subject, id),
         );
+    }
+
+    /** Seal the bytes of a person's key under the keyring. */
+    async seal(subject: string, id: string, key: Uint8Array<ArrayBuffer>): Promise<Ciphertext> {
+        return await this.#keyring.encrypt(key, encryptionContext(subject, id));
+    }
+
+    /** Open a stored key. */
+    async open(row: Select<typeof personalKey>): Promise<CryptoKey> {
+        return importKey(await this.unseal(row), this.environment.crypto);
     }
 }
 

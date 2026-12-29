@@ -149,7 +149,9 @@ export type EventTable = Table & EventColumnMap;
 export const EventTable = {
     /** Report whether a table has every event column. */
     is(table: Table): table is EventTable {
-        return Object.keys(eventColumns()).every((name) => Object.hasOwn(table, name));
+        const { columns } = table[TABLE];
+
+        return Object.keys(eventColumns()).every((name) => Object.hasOwn(columns, name));
     },
 };
 

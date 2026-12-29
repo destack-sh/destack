@@ -88,6 +88,7 @@ export const eventSegment = defineTable(
             index("segment_scope_flushed").on(segment.kind, segment.scope, segment.flushedAt),
             index("segment_expiry").on(segment.expiresAt),
         ],
+        restore: "history",
     },
 );
 
