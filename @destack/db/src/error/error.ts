@@ -52,6 +52,9 @@ export const DatabaseError = defineErrorFamily({
         MIGRATION_BLOCKED: {},
         REFERENCE_BLOCKED: {},
 
+        // unsupported
+        DATABASE_FORMAT_UNSUPPORTED: {},
+
         // unavailable
         CONNECTION_UNAVAILABLE: {},
         CONTENT_UNAVAILABLE: {},

@@ -493,14 +493,24 @@ export async function requireFormat(
 
 /** Refuse a missing format and one out of the range this code reads. */
 function refuseFormat(value: unknown): void {
+    // accept a format in the range
     const format = DATABASE_FORMAT.field().safeParse(value);
-    if (!format.success) {
-        const detail = format.error.issues.map((issue) => issue.message).join(", ");
+    if (format.success) {
+        return;
+    }
+
+    // refuse the database of a newer Destack apart, which an update reads
+    const detail = format.error.issues.map((issue) => issue.message).join(", ");
+    if (DATABASE_FORMAT.compare(value) === "newer") {
         throw DatabaseError.of(
-            "MIGRATION_BROKEN",
-            `database is not supported: ${detail}: create the database again`,
+            "DATABASE_FORMAT_UNSUPPORTED",
+            `database is not supported: ${detail}: update Destack`,
         );
     }
+    throw DatabaseError.of(
+        "MIGRATION_BROKEN",
+        `database is not supported: ${detail}: create the database again`,
+    );
 }
 
 /** Refuse migrating a database as an owner other than the one its log keeps. */

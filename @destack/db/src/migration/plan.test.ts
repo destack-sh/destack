@@ -2924,9 +2924,9 @@ test("refuse a database in a newer format before reading its replicas", async ()
     // refuse it with the range this code reads, before reading which tables it replicates
     expect(await refusal(database.migrate([folderOne], { scope: TEST_SCOPE, replicated }))).toEqual(
         [
-            "INTERNAL_SERVER_ERROR",
-            "MIGRATION_BROKEN",
-            "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/4': create the database again",
+            "NOT_IMPLEMENTED",
+            "DATABASE_FORMAT_UNSUPPORTED",
+            "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/4': update Destack",
         ],
     );
 });
