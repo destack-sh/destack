@@ -3,10 +3,20 @@ import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, presentable, RICH_TEXT } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import type { ObjectReference } from "@destack/sync";
-import { For, type JSX, Outlet, PanelOutlet, useClient, useLink, useQuery } from "@destack/view";
+import {
+    For,
+    type JSX,
+    Outlet,
+    PanelOutlet,
+    useClient,
+    useLink,
+    useQuery,
+    ViewContent,
+} from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { FrameContext } from "../frame/context.ts";
+import { FrameRoot } from "../frame/index.ts";
 import { InspectorPanel } from "../inspector/index.ts";
 import { Shell, ShellContent, ShellEnd } from "../shell/index.ts";
 import { ObjectText } from "./index.ts";
@@ -59,13 +69,13 @@ const guides = defineView({
             component: async () => ({ default: GuideInspector }),
         },
     ],
-    component: async () => ({ default: Guides }),
+    component: async () => ({ default: () => <FrameRoot view={guides} /> }),
 });
 
 /** The guides' root, its routes and panel loaded. */
 await guides.preload();
 
-/** Link each guide. */
+/** Link each guide, and create one. */
 function Guides(): JSX.Element {
     // follow the guides
     const client = useClient({ guide });
@@ -73,18 +83,23 @@ function Guides(): JSX.Element {
     const rows = useQuery(() => client.guide.findMany());
 
     return (
-        <For each={rows()} keyed={(row) => row.id}>
-            {(row) => (
-                <a
-                    {...link({
-                        route: guideRoute,
-                        parameters: { guide: guide.reference(row().scope, row().id) },
-                    })}
-                >
-                    {row().title}
-                </a>
-            )}
-        </For>
+        <>
+            <button type="button" onClick={() => void client.guide.create({ title: "Bergen" })}>
+                New
+            </button>
+            <For each={rows()} keyed={(row) => row.id}>
+                {(row) => (
+                    <a
+                        {...link({
+                            route: guideRoute,
+                            parameters: { guide: guide.reference(row().scope, row().id) },
+                        })}
+                    >
+                        {row().title}
+                    </a>
+                )}
+            </For>
+        </>
     );
 }
 
@@ -145,31 +160,70 @@ function Mounted(): JSX.Element {
     );
 }
 
-/** The panel beside the page. */
-const PANEL = { css: "[data-slot=shell-end]" } as const;
+/** Open guides offline: two never opened, one with a text and one without, and a new one. */
+function offline(panel: { readonly css: string } | { readonly frame: string }) {
+    // read the panel's title and text
+    const texts = { css: "[data-slot=prose]", within: panel } as const;
+    const loading = { count: { css: "[data-slot=loading]", within: panel }, is: 0 } as const;
+    const back = { click: { role: "link", name: "Guides" } } as const;
 
-/** Open a guide never opened before while its home is offline: its title and an empty text. */
+    return [
+        { call: "guide.create", as: "owner", input: { title: "Lisbon" } },
+        { call: "guide.create", as: "owner", input: { title: "Oslo" } },
+        {
+            call: "guide.create",
+            as: "owner",
+            input: { title: "Porto", summary: [{ text: "Harbour" }] },
+        },
+        { click: { role: "link", name: "Lisbon" } },
+        { isolate: "device" },
+        { wait: 6000 },
+        back,
+
+        // open an empty text
+        {
+            click: { role: "link", name: "Oslo" },
+            then: [
+                { texts: { css: "h1" }, is: ["Oslo"] },
+                { count: { role: "link", name: "Lisbon" }, is: 0 },
+                { texts, is: ["Oslo", ""] },
+                loading,
+            ],
+        },
+        back,
+
+        // open a text that came with the list
+        {
+            click: { role: "link", name: "Porto" },
+            then: [{ texts, is: ["Porto", "Harbour"] }, loading],
+        },
+        back,
+
+        // open the empty text of a new guide
+        { click: { role: "button", name: "New" } },
+        {
+            click: { role: "link", name: "Bergen" },
+            then: [{ texts, is: ["Bergen", ""] }, loading],
+        },
+    ] as const;
+}
+
+/** Open guides without a connection in an app mounted in Home. */
 export const objectTextOffline = defineScenario({
     of: guides,
     interaction: viewInteraction,
     name: "offline",
     layout: "fullscreen",
     render: () => <Mounted />,
-    when: [
-        { call: "guide.create", as: "owner", input: { title: "Lisbon" } },
-        { call: "guide.create", as: "owner", input: { title: "Oslo" } },
-        { click: { role: "link", name: "Lisbon" } },
-        { isolate: "device" },
-        { wait: 6000 },
-        { click: { role: "link", name: "Guides" } },
-        {
-            click: { role: "link", name: "Oslo" },
-            then: [
-                { texts: { css: "h1" }, is: ["Oslo"] },
-                { count: { role: "link", name: "Lisbon" }, is: 0 },
-                { texts: { css: "[data-slot=prose]", within: PANEL }, is: ["Oslo", ""] },
-                { count: { css: "[data-slot=loading]", within: PANEL }, is: 0 },
-            ],
-        },
-    ],
+    when: offline({ css: "[data-slot=shell-end]" }),
+});
+
+/** Open guides without a connection beside a framed inspector. */
+export const objectTextOfflineFramed = defineScenario({
+    of: guides,
+    interaction: viewInteraction,
+    name: "offlineFramed",
+    layout: "fullscreen",
+    render: () => <ViewContent view={guides} />,
+    when: offline({ frame: "Inspector" }),
 });
