@@ -246,6 +246,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly isStreaming?: OptionOf<Configuration, "isStreaming", false>;
     /** Whether each call is audited: writes by default. */
     readonly isAudited?: boolean;
+    /** Whether a query lets its caller write outside the store, as a lease to write does. */
+    readonly isWriting?: boolean;
     /** The columns a creation, update or move writes, every written field when absent. */
     readonly fields?: readonly OptionOf<Configuration, "fields", string>[];
     /** The written columns a creation's handler fills where the caller leaves them out. */

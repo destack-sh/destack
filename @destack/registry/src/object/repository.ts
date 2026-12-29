@@ -314,6 +314,7 @@ export const repository = defineObject(
             permission: "push",
             output: Lease,
             prepared: Lease,
+            isWriting: true,
             isAudited: true,
         }),
         /** Observe the origin's references and default branch. */

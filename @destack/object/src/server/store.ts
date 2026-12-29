@@ -371,6 +371,10 @@ type MutationRun = {
 
 /** How an authorization binds its caller beyond its scope. */
 export interface AuthorizeOptions {
+    /** Whether the caller reads or writes, reads when absent. */
+    readonly mode?: "read" | "write";
+    /** Whether a call that the store answers makes it, as a rehearsal of a person's calls does. */
+    readonly isNested?: boolean;
     /** The request grants bound to one request match. */
     readonly request?: string;
     /** The scopes the caller lives inside, those its principal's row places it in when absent. */
@@ -547,6 +551,8 @@ interface StoreComposition {
     readonly ephemeral?: EphemeralStorage;
     /** Open a principal's live link for one of its streams, answering its close. */
     readonly connect?: (subject: Subject) => Promise<() => Promise<void>>;
+    /** Refuse a caller whose reads or writes the store does not answer now, absent for none. */
+    readonly refuse?: (caller: AccessContext, mode: "read" | "write") => Error | undefined;
     /** Verify a principal acting as a user or an agent it may impersonate, at the universe. */
     readonly impersonate?: (acting: Subject, subject: Subject) => Promise<Caller>;
     /** The files with the served external objects, each storing some of their types. */
@@ -662,6 +668,8 @@ export class ObjectStore {
     readonly connect: ((subject: Subject) => Promise<() => Promise<void>>) | undefined;
     /** Verify a principal acting as another it may impersonate, absent without a universe. */
     readonly #impersonate: ((acting: Subject, subject: Subject) => Promise<Caller>) | undefined;
+    /** Refuse a caller the store does not answer now, or whose writes it refuses. */
+    readonly #refuse: ObjectStoreOptions["refuse"];
     /** The subscriptions the database follows to maintain its replicas. */
     readonly subscriber: Subscriber | undefined;
     /** Read how the store has its scope's chain: home, follower, pending, or absent with none. */
@@ -857,6 +865,7 @@ export class ObjectStore {
         this.ephemeral = given.ephemeral;
         this.connect = given.connect;
         this.#impersonate = given.impersonate;
+        this.#refuse = given.refuse;
         this.isAccessAudited = given.isAccessAudited ?? false;
         this.origin = { ...given.origin, package: PackageVersion.of(given.origin.package) };
         this.#configuration = given.configuration ?? null;
@@ -3645,7 +3654,7 @@ export class ObjectStore {
         // authorize the caller in the call's scope, at the calling method's time
         const scope = this.#readScope(object, name, input);
         const authorization = await this.authorizeHere(transaction, scope, caller, {
-            ...(parent === undefined ? {} : { now: parent.now }),
+            ...(parent === undefined ? {} : { now: parent.now, isNested: true }),
             calls: [{ object, name }],
         });
 
@@ -3880,6 +3889,7 @@ export class ObjectStore {
                 if (sharedAuthorization === undefined || sharedAuthorization.writes !== writes) {
                     const resolved = await this.authorize(transaction, run.scope, caller, {
                         request: run.id,
+                        mode: "write",
                     });
                     sharedAuthorization = {
                         authorization:
@@ -5090,6 +5100,13 @@ export class ObjectStore {
         caller: AccessContext,
         options: AuthorizeOptions = {},
     ): Promise<Authorization> {
+        // refuse a caller while the store answers others alone, but no call of a running one
+        const { isNested = false, mode = "read" } = options;
+        const refusal = isNested ? undefined : this.#refuse?.(caller, mode);
+        if (refusal !== undefined) {
+            throw refusal;
+        }
+
         // place the caller in its request's scopes, at the work's time
         const { request, within, at } = options;
         const now = options.now ?? this.clock.now();
@@ -5190,7 +5207,15 @@ export class ObjectStore {
     ): Promise<Authorization> {
         // resolve its access, then require a scope this store serves for the calls
         const { calls = [], ...authorizing } = options;
-        const authorization = await this.authorize(transaction, scope, caller, authorizing);
+        const isWriting = calls.some(({ object, name }) => {
+            const method = object.method(name);
+
+            return method.mutates || method.isWriting === true;
+        });
+        const authorization = await this.authorize(transaction, scope, caller, {
+            ...authorizing,
+            mode: isWriting ? "write" : "read",
+        });
         this.#requireHere(authorization, calls);
 
         return authorization;

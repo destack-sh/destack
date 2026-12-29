@@ -312,6 +312,8 @@ export interface CustomDefinition<
     readonly prepared?: Prepared;
     /** Whether each call is audited: writes by default. */
     readonly isAudited?: boolean;
+    /** Whether a query lets its caller write outside the store, as a lease to write does. */
+    readonly isWriting?: boolean;
     /** The fields of the result an audited read's event records. */
     readonly audit?: { readonly details: schema.Object<Record<string, schema.Schema>> };
     /** What the method acts on: by default its target, loaded under the caller's permission. */

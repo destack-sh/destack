@@ -609,7 +609,7 @@ export class MethodCall<
 
         // authorize the caller at the call's time
         const { store, transaction } = location;
-        const options = { now: this.now };
+        const options = { now: this.now, isNested: true };
         const authorization = await store.authorize(transaction, this.scope, caller, options);
 
         return this.with({ caller, location: { ...location, authorization } });
