@@ -1141,7 +1141,6 @@ src/
     ├── main/
     │   ├── view.ts                      the view's declaration, with every type's routes
     │   ├── root.tsx                     the frame, and the queries every route shares
-    │   ├── phase.tsx                    the archive, the trash and the templates, by type
     │   ├── navigation.tsx               the panel at the start: the lists of the view
     │   └── inspector.tsx                the panel at the end: the object the route shows
     ├── project/
@@ -1155,6 +1154,18 @@ src/
         ├── page.tsx                     a task as a page
         └── tasks.browser.scenario.tsx   the journeys through the routes of tasks
 ```
+
+### Routes
+
+A package should have one view, `main`, and a further one only for a page that opens without the app around it, such as a sign-in.
+Each type with a list or a page of its own should declare its routes in `view/<type>/route.ts`, and the view should have one route for the phases of all its types.
+
+| Page                                     | Declare it with                                            |
+| ---------------------------------------- | ---------------------------------------------------------- |
+| a type's list and an object's page       | `defineRoutes(type, { list, object })`                     |
+| a type shown only inside another         | no route, a folder with its parts alone                    |
+| the archive, the trash and the templates | `definePhaseRoute` with `@destack/ui/object-phase`         |
+| a page without a type behind it          | `defineRoute`, such as the start, a search or the settings |
 
 ### Files
 
