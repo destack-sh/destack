@@ -1534,8 +1534,9 @@ export class Log {
         database: DatabaseConnection,
         caps: readonly { readonly table: string; readonly through: number }[],
     ): Promise<void> {
-        // remove the changes without a history
+        // remove the changes without a history, leaving the log's last entry as the next one follows its sequence
         const log = sql.relation(LOG);
+        const last = sql`(SELECT max(sequence) FROM ${log})`;
         const starts = sql.relation(LOG_START);
         const values = sql.join(
             caps.map(({ table, through }) => sql`(${table}, CAST(${through} AS BIGINT))`),
@@ -1545,7 +1546,8 @@ export class Log {
         await database.run(sql`
             ${capped}
             DELETE FROM ${log}
-            WHERE retention IN ('window', 'checkpoint') AND sequence <= (SELECT cap FROM caps WHERE caps."table" = ${log}."table")
+            WHERE retention IN ('window', 'checkpoint') AND sequence < ${last}
+                AND sequence <= (SELECT cap FROM caps WHERE caps."table" = ${log}."table")
         `);
 
         // keep each history row's first change after each mark: its image rewinds the row to the mark
@@ -1558,7 +1560,7 @@ export class Log {
             await database.run(sql`
                 ${capped}
                 DELETE FROM ${log}
-                WHERE sequence IN (${database.log.#unmarked()})
+                WHERE sequence < ${last} AND sequence IN (${database.log.#unmarked()})
             `);
         }
 

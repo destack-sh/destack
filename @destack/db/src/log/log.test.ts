@@ -465,19 +465,30 @@ onSqlite("truncate the tables a transaction wrote", async () => {
     });
     const refused = await refusal(database.log.read({ tables: [note], after: 0 }));
     const readings = await database.log.read({ tables: [reading], after: 0 });
-    const rows = await database.all(
-        sql`SELECT json_extract(key, '$[0]') AS id FROM __destack_log WHERE kind = 'change' ORDER BY sequence`,
-    );
 
-    // read the other table's change and the third note alone
-    expect({ refused, readings: readings.changes.map((change) => change.key), rows }).toEqual({
+    // follow the log from its new start
+    const start = await database.all(
+        sql`SELECT max(sequence) AS sequence FROM __destack_log_start`,
+    );
+    const after = Number(start[0]?.["sequence"]);
+    const notes = await database.log.read({ tables: [note], after });
+    const { sequence } = await database.log.position();
+
+    // read the other table's change and the third note alone, each at a sequence of its own
+    expect({
+        refused,
+        readings: readings.changes.map((change) => change.key),
+        notes: notes.changes.map((change) => [change.key, change.sequence - after]),
+        commit: sequence - after,
+    }).toEqual({
         refused: [
             "NOT_FOUND",
             "CHANGES_NOT_FOUND",
             "changes after '0' not found: they were compacted, so list the tables again",
         ],
         readings: [{ id: "r" }],
-        rows: [{ id: "r" }, { id: "c" }],
+        notes: [[{ id: "c" }, 1]],
+        commit: 2,
     });
 });
 
