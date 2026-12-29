@@ -1221,6 +1221,7 @@ export class ObjectChannel implements ObjectRemote {
         // take each position the node sends with its changed value, a complete one making the query ready
         const closing = new AbortController();
         const first = Promise.withResolvers<void>();
+        const complete = Promise.withResolvers<void>();
         const subject = new QuerySubject<Value>();
         const sent = this.#send(send, {
             signal: closing.signal,
@@ -1235,13 +1236,15 @@ export class ObjectChannel implements ObjectRemote {
                     position: advance.position,
                     isComplete: advance.isComplete,
                 });
+                first.resolve();
                 if (advance.isComplete) {
-                    first.resolve();
+                    complete.resolve();
                 }
             },
             refuse: (error) => {
                 // fail readiness, and the observers without a value
                 first.reject(error);
+                complete.reject(error);
                 if (subject.latest === undefined) {
                     subject.error(error);
                 }
@@ -1254,15 +1257,18 @@ export class ObjectChannel implements ObjectRemote {
             (error: unknown) => {
                 if (!closing.signal.aborted) {
                     first.reject(error);
+                    complete.reject(error);
                     subject.error(error);
                 }
             },
         );
         first.promise.catch(() => {});
+        complete.promise.catch(() => {});
 
         return {
-            ready: first.promise,
+            ready: complete.promise,
             read: async () => {
+                // take the first value, complete or not
                 await first.promise;
 
                 return present(subject.latest, "the query's value").value;
