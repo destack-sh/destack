@@ -219,15 +219,13 @@ export function SourceButton(properties: {
     /** The look, without a frame by default. */
     readonly variant?: "ghost" | "outline";
 }): JSX.Element {
-    const { icon } = untrack(() => properties.action);
-
     return (
         <ActionButton
             action={properties.action}
             given={properties.given ?? {}}
             variant={properties.variant ?? "ghost"}
             size="sm"
-            {...(icon === undefined ? {} : { icon })}
+            icon={properties.action.icon}
         />
     );
 }
