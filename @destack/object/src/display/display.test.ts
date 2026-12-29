@@ -507,12 +507,12 @@ test("title groups of times in words", () => {
             "Tomorrow",
             "Next 7 days",
             "Later this month",
-            "August 2026",
+            "August",
             "No value",
         ],
-        day: ["Yesterday", "Today", "Tomorrow", "Saturday, November 21, 2026"],
-        week: ["November 16 – 22, 2026"],
-        month: ["November 2026"],
+        day: ["Yesterday", "Today", "Tomorrow", "Saturday, November 21"],
+        week: ["November 16 – 22"],
+        month: ["November"],
         year: ["2026"],
     });
 });

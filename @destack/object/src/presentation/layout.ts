@@ -83,16 +83,15 @@ export const Period = Object.assign(schema.enum(PERIODS), {
             return localization.capitalize(localization.relativeDay(day, today));
         }
 
-        // write the period
-        if (by === "week") {
-            return localization.plainDateRange(
-                day,
-                PlainDate.add(day, { days: WEEK_DAYS - 1 }),
-                PERIOD_FORMATS.week,
-            );
-        }
+        // leave out the current year, unless the period is a year or ends in another
+        const end = by === "week" ? PlainDate.add(day, { days: WEEK_DAYS - 1 }) : day;
+        const isCurrentYear = [day, end].every((each) => each.slice(0, 4) === today.slice(0, 4));
+        const { year, ...short } = PERIOD_FORMATS[by];
+        const format = by !== "year" && isCurrentYear ? short : { ...short, year };
 
-        return localization.plainDate(day, PERIOD_FORMATS[by]);
+        return by === "week"
+            ? localization.plainDateRange(day, end, format)
+            : localization.plainDate(day, format);
     },
 });
 /** A period a time or date groups by. */
