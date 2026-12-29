@@ -3765,6 +3765,62 @@ test.for(UNDECIDED)(
     },
 );
 
+test("send other changes past one its home does not know", async () => {
+    // open a device whose home does not know changes of one note
+    let isEarlier = true;
+    let unknown: string | undefined;
+    const { client, database, environment, simulation, pass } = await openPushing(
+        async () => undefined,
+        (home) =>
+            async (...given) => {
+                const isUnknown = given[1].mutations.some(({ calls }) =>
+                    calls.some(({ input }) => input["id"] === unknown),
+                );
+                if (isEarlier && isUnknown) {
+                    throw ObjectError.of(
+                        "METHOD_INVALID",
+                        "method 'note.update' is invalid: unknown",
+                    );
+                }
+
+                return home.push(...given);
+            },
+    );
+    const { id } = await simulation.wait(client.note.create({ title: "First" }));
+    unknown = id;
+
+    // change it twice, then write other notes
+    const changed = client.note.update({ id, title: "Second" });
+    await changed.predicted;
+    const changedAgain = client.note.update({ id, title: "Third" });
+    await changedAgain.predicted;
+    await simulation.wait(client.note.create({ title: "Other" }));
+    await pass(20_000);
+    await simulation.wait(client.note.create({ title: "Another" }));
+    const { push } = client.$sync.value;
+    const stored = await titles(database);
+
+    // send both changes in their order once the home knows them
+    isEarlier = false;
+    await client.$retry(present(push.failing, "the failing change").id);
+    await simulation.wait(Promise.all([changed, changedAgain]));
+    worldTelemetry(environment).take();
+
+    expect({
+        stored: stored.toSorted(),
+        failing: push.failing?.error.reason,
+        refusals: push.refusals,
+        after: client.$sync.value.push,
+        end: (await titles(database)).toSorted(),
+    }).toEqual({
+        stored: ["Another", "First", "Other"],
+        failing: "METHOD_INVALID",
+        refusals: [],
+        after: { waiting: {}, refusals: [], failing: null },
+        end: ["Another", "Other", "Third"],
+    });
+});
+
 test("send a refused change again with the text it wrote", async () => {
     // refuse each change a home gets until it is told otherwise
     let isRefusing = true;
