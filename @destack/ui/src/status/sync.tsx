@@ -193,12 +193,7 @@ export function SyncStatus(): JSX.Element {
                 text,
                 icon: "triangle-exclamation-point",
                 tone: "warning",
-                rows: [
-                    {
-                        text,
-                        ...(description === null ? {} : { detail: locale().render(description) }),
-                    },
-                ],
+                ...(description === null ? {} : { rows: [{ text: locale().render(description) }] }),
             };
         }
         // offline, with changes waiting to sync
@@ -222,7 +217,7 @@ export function SyncStatus(): JSX.Element {
         // behind, with why its rows are out of date
         else if (state.pull.failing !== null) {
             const cause = ViewState.of(state.pull.failing);
-            const { title } = ViewState.describe(cause);
+            const reason = ViewState.description(cause, true) ?? ViewState.describe(cause).title;
 
             return {
                 text: locale().render(t.context("label")`Not up to date`),
@@ -231,7 +226,7 @@ export function SyncStatus(): JSX.Element {
                 rows: [
                     {
                         text: locale().render(t`Could not load new changes`),
-                        ...(cause === "failed" ? {} : { detail: locale().render(title) }),
+                        detail: locale().render(reason),
                     },
                 ],
             };

@@ -76,7 +76,9 @@ test("show a page whose rows are out of date as a status with its reason", async
                 text: "Not up to date",
                 icon: "triangle-exclamation-point",
                 tone: "warning",
-                rows: [{ text: "Could not load new changes", detail: "Not available right now" }],
+                rows: [
+                    { text: "Could not load new changes", detail: "This comes back by itself." },
+                ],
             },
         ],
     });
