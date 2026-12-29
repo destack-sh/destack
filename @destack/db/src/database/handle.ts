@@ -168,11 +168,15 @@ export const DatabaseHandle = {
         try {
             await handle.database.transaction(
                 async (transaction) => {
+                    // write the rows, from the start at each attempt
                     if (attempts > 0) {
                         reset();
                     }
                     attempts += 1;
                     await new DatabaseRestore(transaction, manifest, store, options).run(names);
+
+                    // write what belongs with its rows
+                    await options.after?.(transaction);
                 },
                 { constraints: "deferred" },
             );

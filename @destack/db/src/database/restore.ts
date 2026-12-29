@@ -112,6 +112,8 @@ export interface RestoreOptions {
     readonly filter?: (table: Table, row: Row) => boolean;
     /** Whether tables of another state are replaced whole instead of refused. */
     readonly isReplacing?: boolean;
+    /** Write more in the transaction of the restore, after its rows. */
+    readonly after?: (transaction: DatabaseConnection) => Promise<void>;
 }
 
 /** The restore of a snapshot into a database, in one open transaction. */
