@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { NdjsonDecoderStream, Pipe } from "@destack/environment";
+import { type FetchOptions, NdjsonDecoderStream, Pipe } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { testSimulationOptions } from "@destack/test/world";
@@ -27,6 +27,7 @@ test("forward commands through the local daemon and stream stdout, stderr and ex
     let receivedHeader: string | null = null;
     let receivedAuth: string | null = null;
     let receivedBody: unknown;
+    let receivedOptions: FetchOptions | undefined;
     const base = createEnvironment();
     const directory = await base.files.makeTemporaryDirectory("destack-forward-");
     await base.files.writeTextFile(
@@ -68,8 +69,9 @@ test("forward commands through the local daemon and stream stdout, stderr and ex
         },
         network: {
             ...base.network,
-            fetch: async (request: Request) => {
+            fetch: async (request: Request, options?: FetchOptions) => {
                 // verify endpoint, bearer token, version header, and stream NDJSON frames
+                receivedOptions = options;
                 const url = new URL(request.url);
                 if (url.pathname !== CLI_DAEMON_PATH) {
                     return new Response(null, { status: 404 });
@@ -107,6 +109,9 @@ test("forward commands through the local daemon and stream stdout, stderr and ex
         words: ["tasks", "--limit", "5", "--json"],
         variables: { DESTACK_DIRECTORY: directory, NO_COLOR: "1" },
     });
+
+    // leave the connection open while the command is silent
+    expect(receivedOptions).toEqual({ timeout: false });
 });
 
 test("fall back in-process for local commands, missing machine.json, or version skew", async () => {

@@ -133,6 +133,8 @@ export const DaemonClient = {
                     body: input.body,
                     signal: controller.signal,
                 }),
+                // allow a command that writes nothing for long, such as a large import
+                { timeout: false },
             );
             if (!response.ok || response.body === null) {
                 return undefined;
