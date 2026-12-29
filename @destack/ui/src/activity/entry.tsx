@@ -169,8 +169,10 @@ export interface ActivityThreadRow {
     readonly replies: readonly ActivityCommentRow[];
 }
 
-/** An entry of a timeline: its key among the entries and when it happened. */
+/** An entry of a timeline: its kind, its key among the entries and when it happened. */
 export interface ActivityEntry {
+    /** What it is, such as a thread of comments. */
+    readonly kind: string;
     /** The entry's key among the timeline's entries. */
     readonly key: string;
     /** When it happened, in milliseconds since the epoch. */
@@ -179,9 +181,13 @@ export interface ActivityEntry {
 
 /** The verbs of timeline entries. */
 export const ActivityEntry = {
-    /** Sort entries of any kinds by time, oldest first. */
+    /** Sort entries by time, oldest first, a thread after what changed at its time. */
     order<Entry extends ActivityEntry>(entries: readonly Entry[]): Entry[] {
-        return entries.toSorted((left, right) => left.time - right.time);
+        return entries.toSorted(
+            (left, right) =>
+                left.time - right.time ||
+                Number(left.kind === "thread") - Number(right.kind === "thread"),
+        );
     },
 };
 
