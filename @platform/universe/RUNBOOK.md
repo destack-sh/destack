@@ -46,16 +46,17 @@ Google accounts need this client.
 `just local` runs a universe on loopback, with its database on `just postgres up`.
 A fresh local universe signs the operator in, accredits the platform's publishers, seeds the platform's home, and publishes Home, Tasks and Pages from `~/Destack/destack.app/`.
 
-| Command                    | What it does                                                   |
-| -------------------------- | -------------------------------------------------------------- |
-| `just local universe`      | Serve the universe until Ctrl-C.                               |
-| `just local reset`         | Drop its database, directory and machine, then serve it fresh. |
-| `just local restart`       | Restart it on the checkout's code, without publishing.         |
-| `just local publish`       | Publish the checkout's platform releases to the universe.      |
-| `just local desktop`       | Serve it and run the desktop app on its device, signed in.     |
-| `just local cli <command>` | Run the cli on its device.                                     |
+| Command                               | What it does                                                   |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `just local universe`                 | Serve the universe until Ctrl-C.                               |
+| `just local reset --universe scratch` | Drop its database, directory and machine, then serve it fresh. |
+| `just local restart`                  | Restart it on the checkout's code, without publishing.         |
+| `just local publish`                  | Publish the checkout's platform releases to the universe.      |
+| `just local desktop`                  | Serve it and run the desktop app on its device, signed in.     |
+| `just local cli <command>`            | Run the cli on its device.                                     |
 
 There are two local universes, each with its own database, directory and ports, so both run side by side.
+`main` has your data and refuses a reset; `scratch` is for trying things out.
 
 | Universe                        | Database          | Directory                  | Ports                                                          |
 | ------------------------------- | ----------------- | -------------------------- | -------------------------------------------------------------- |

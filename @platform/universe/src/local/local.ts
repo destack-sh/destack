@@ -472,8 +472,9 @@ export class LocalUniverse {
             }
         }
 
-        // snapshot the seeded state of a fresh universe with every checkout
-        if (isFresh && unpublished.length === 0 && !signal.aborted) {
+        // snapshot the seeded state of a fresh scratch with every checkout, for its resets
+        const isSeeded = isFresh && unpublished.length === 0;
+        if (this.name === "scratch" && isSeeded && !signal.aborted) {
             await this.#phase("snapshot", () => this.#saveSnapshot());
         }
         this.scope.log.info("platform.universe.signaled", {
@@ -1052,8 +1053,15 @@ export class LocalUniverse {
         return result;
     }
 
-    /** Drop the universe's state, answering whether a matching snapshot matches the checkout. */
+    /** Drop scratch's state, answering whether a matching snapshot matches the checkout. */
     async reset(isFresh = false): Promise<boolean> {
+        // refuse main, which has a person's data
+        if (this.name === "main") {
+            throw new Error(
+                "cannot reset local universe 'main': it has your data, use --universe scratch",
+            );
+        }
+
         // restore the seeded snapshot when its stored formats and app commits still match
         const restored = isFresh
             ? "none"

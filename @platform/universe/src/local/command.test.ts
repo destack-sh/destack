@@ -3,7 +3,7 @@ import type { Subprocess } from "@destack/environment";
 import { SimulatedProcess } from "@destack/environment/simulation";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
-import { desktopLocal, restartLocal, universeLocal } from "./command.ts";
+import { desktopLocal, resetLocal, restartLocal, universeLocal } from "./command.ts";
 import { LocalUniverse } from "./local.ts";
 
 /** Supervise a local universe whose workers exit as the test says, after a start if one is left. */
@@ -129,5 +129,37 @@ test("fail the desktop app with its own universe, past an earlier failure", asyn
 
     expect(await simulation.wait(ended)).toEqual(
         "Error: cannot wait for local universe 'scratch': its worker exited with code '3', its terminal says why",
+    );
+});
+
+test("refuse to reset main, leaving its state", async () => {
+    // write a file into each directory a reset drops
+    const simulation = testSimulation();
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const environment = simulation.environment("host");
+    const { files } = environment;
+    const { directory, home } = LocalUniverse.of([], environment);
+    const paths = ["universe", "machines", "snapshot"].map((name) =>
+        join(directory, name, "state"),
+    );
+    paths.push(join(home.directory, "state"));
+    for (const path of paths) {
+        await files.mkdir(join(path, ".."), { recursive: true });
+        await files.writeTextFile(path, "main");
+    }
+
+    // refuse before the database server, which this world does not run
+    const refused = [];
+    for (const flags of [[], ["--fresh"], ["--universe", "main"]]) {
+        const answer = resetLocal(environment, flags).then(
+            () => "reset",
+            (error: unknown) => String(error),
+        );
+        refused.push(await answer);
+    }
+    const refusing = "cannot reset local universe 'main': it has your data, use --universe scratch";
+    expect(refused).toEqual(Array(3).fill(`Error: ${refusing}`));
+    expect(await Promise.all(paths.map((path) => files.readTextFile(path)))).toEqual(
+        paths.map(() => "main"),
     );
 });
