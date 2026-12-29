@@ -438,6 +438,46 @@ test("reinstall changed triggers", async () => {
     });
 });
 
+test("reinstall triggers of another key", async () => {
+    // store the notes' state with the trigger key of an earlier release
+    const database = await open([taskOne, note]);
+    await database.migrate([taskOne, note], { scope: TEST_SCOPE });
+    const name = table(note);
+    const read = async () => {
+        const [row] = await database.execute(
+            sql`SELECT state FROM ${sql.relation(STATE)} WHERE "table" = ${name}`,
+            schema.object({ state: schema.string() }),
+        );
+
+        return schema
+            .looseObject({ logTriggerKey: schema.number() })
+            .parse(JSON.parse(present(row, "the notes' state").state));
+    };
+    const current = await read();
+    const earlier = { ...current, logTriggerKey: current.logTriggerKey - 1 };
+    await database.transaction(async (transaction) => {
+        await transaction.run(
+            sql`UPDATE ${sql.relation(STATE)} SET state = ${JSON.stringify(earlier)} WHERE "table" = ${name}`,
+        );
+        await transaction.run(sql`DELETE FROM ${sql.relation(STAMP)}`);
+    });
+
+    // replace the notes' triggers without a step, and record the declared key
+    const isPersistent = database.dialect !== "sqlite";
+    const replaced = await database.migrate([taskOne, note], { scope: TEST_SCOPE });
+    expect({
+        steps: review(replaced),
+        dropped: triggered(replaced.before, [taskOne, note]),
+        created: triggered(replaced.after, [taskOne, note]),
+        stored: await read(),
+    }).toEqual({
+        steps: [],
+        dropped: [name],
+        created: isPersistent ? [name] : [],
+        stored: current,
+    });
+});
+
 test("drop the triggers of retired aggregates", async () => {
     // record an aggregate an earlier release kept on the notes, with its trigger
     const database = await open([note]);
