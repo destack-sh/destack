@@ -71,7 +71,6 @@ const styles = style.create({
         gap: space[2],
         paddingBlockStart: space[2],
         paddingInline: space[2],
-        marginBlockEnd: space[1],
     },
     open: {
         marginInlineStart: "auto",
@@ -105,6 +104,16 @@ const styles = style.create({
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
     },
+    // set the rows below the title, in line with it
+    row: {
+        paddingBlock: space[2],
+        paddingInline: space[2],
+        borderWidth: 0,
+    },
+    // leave the weight to the panel's title
+    line: { fontWeight: "normal" },
+    // mute a row of text alone, in as many lines as it needs
+    plain: { color: color.mutedForeground },
     // set the buttons apart from the detail above
     actions: { marginBlockStart: space[1] },
     bar: {
@@ -184,6 +193,10 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
     // read the share done, none while indeterminate, and the value at the row's end
     const locale = useLocale();
     const share = () => shareOf(properties.row.progress);
+    const isPlain = () =>
+        properties.row.actions === undefined &&
+        properties.row.progress === undefined &&
+        properties.row.dismiss === undefined;
     const value = () => {
         const done = share();
 
@@ -194,7 +207,7 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
     };
 
     return (
-        <Item size="sm">
+        <Item size="sm" xstyle={styles.row}>
             {/* Its mark: its icon, ring or spinner */}
             <Show when={properties.row.icon !== undefined || properties.row.progress !== undefined}>
                 <ItemMedia xstyle={styles.rowMark}>
@@ -208,8 +221,8 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
 
             {/* Its text and value, its bar while it has a share, and its detail */}
             <ItemContent>
-                <ItemTitle xstyle={styles.title}>
-                    <span {...style.attrs(styles.text)}>{properties.row.text}</span>
+                <ItemTitle xstyle={[styles.title, styles.line, isPlain() && styles.plain]}>
+                    <span {...style.attrs(!isPlain() && styles.text)}>{properties.row.text}</span>
                     <Show when={value()}>
                         {(shown) => <span {...style.attrs(styles.value)}>{shown()}</span>}
                     </Show>

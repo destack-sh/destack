@@ -1,5 +1,6 @@
 import { DeclarationReference } from "@destack/package/declare";
 import { defineScenario } from "@destack/scenario";
+import { type JSX, type StatusContent, StatusEntry } from "@destack/view";
 import { Cluster } from "../cluster/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import { StatusMark, StatusPanel } from "./status.tsx";
@@ -29,38 +30,47 @@ export const statusMarks = defineScenario({
 /** The text of a change as long as two pages, which its row cuts. */
 const LONG_TEXT = "The release goes out once the tests pass on every device. ".repeat(100).trim();
 
+/** Open the panel of a sync, its content checked as the page's registry checks it. */
+function Panel(properties: { readonly content: StatusContent }): JSX.Element {
+    const entry = () =>
+        StatusEntry.parse({
+            status: DeclarationReference.of(sync),
+            title: "Sync",
+            content: properties.content,
+        });
+
+    return (
+        <Popover open>
+            <PopoverContent>
+                <StatusPanel entry={entry()} onRun={() => {}} />
+            </PopoverContent>
+        </Popover>
+    );
+}
+
 /** The panel of a sync whose home refused two changes. */
 export const statusPanel = defineScenario({
     of: StatusPanel,
     name: "panel",
     render: () => (
-        <Popover open>
-            <PopoverContent>
-                <StatusPanel
-                    entry={{
-                        status: DeclarationReference.of(sync),
-                        title: "Sync",
-                        content: {
-                            text: "2 changes not saved",
-                            tone: "danger",
-                            rows: [
-                                {
-                                    text: "Could not rename page",
-                                    detail: `Deleted, or no longer shared with you. “${LONG_TEXT}”`,
-                                    actions: ACTIONS,
-                                },
-                                {
-                                    text: "Could not create setting",
-                                    detail: "Not found",
-                                    actions: ACTIONS,
-                                },
-                            ],
-                        },
-                    }}
-                    onRun={() => {}}
-                />
-            </PopoverContent>
-        </Popover>
+        <Panel
+            content={{
+                text: "2 changes not saved",
+                tone: "danger",
+                rows: [
+                    {
+                        text: "Could not rename page",
+                        detail: `Deleted, or no longer shared with you. “${LONG_TEXT}”`,
+                        actions: ACTIONS,
+                    },
+                    {
+                        text: "Could not create setting",
+                        detail: "Not found",
+                        actions: ACTIONS,
+                    },
+                ],
+            }}
+        />
     ),
 });
 
@@ -69,35 +79,26 @@ export const statusFailing = defineScenario({
     of: StatusPanel,
     name: "failing",
     render: () => (
-        <Popover open>
-            <PopoverContent>
-                <StatusPanel
-                    entry={{
-                        status: DeclarationReference.of(sync),
-                        title: "Sync",
-                        content: {
-                            text: "3 changes not saved yet",
-                            tone: "warning",
-                            rows: [
-                                {
-                                    text: "Could not rename page",
-                                    detail: "Could not save this yet. This device keeps your change.",
-                                    actions: [
-                                        { title: "Try again", action: retryChange.reference },
-                                        {
-                                            title: "Discard",
-                                            action: discardChange.reference,
-                                            isDestructive: true,
-                                        },
-                                    ],
-                                },
-                            ],
-                        },
-                    }}
-                    onRun={() => {}}
-                />
-            </PopoverContent>
-        </Popover>
+        <Panel
+            content={{
+                text: "3 changes not saved yet",
+                tone: "warning",
+                rows: [
+                    {
+                        text: "Could not rename page",
+                        detail: "Could not save this yet. This device keeps your change.",
+                        actions: [
+                            { title: "Try again", action: retryChange.reference },
+                            {
+                                title: "Discard",
+                                action: discardChange.reference,
+                                isDestructive: true,
+                            },
+                        ],
+                    },
+                ],
+            }}
+        />
     ),
 });
 
@@ -106,27 +107,36 @@ export const statusBehind = defineScenario({
     of: StatusPanel,
     name: "behind",
     render: () => (
-        <Popover open>
-            <PopoverContent>
-                <StatusPanel
-                    entry={{
-                        status: DeclarationReference.of(sync),
-                        title: "Sync",
-                        content: {
-                            text: "Not up to date",
-                            tone: "warning",
-                            rows: [
-                                {
-                                    text: "Could not load new changes",
-                                    detail: "Not available right now",
-                                    actions: [],
-                                },
-                            ],
-                        },
-                    }}
-                    onRun={() => {}}
-                />
-            </PopoverContent>
-        </Popover>
+        <Panel
+            content={{
+                text: "Not up to date",
+                tone: "warning",
+                rows: [
+                    {
+                        text: "Could not load new changes",
+                        detail: "This comes back by itself.",
+                    },
+                ],
+            }}
+        />
+    ),
+});
+
+/** The panel of a sync this computer is too old for, with what helps. */
+export const statusOld = defineScenario({
+    of: StatusPanel,
+    name: "old",
+    render: () => (
+        <Panel
+            content={{
+                text: "This computer needs the latest version of Destack",
+                tone: "warning",
+                rows: [
+                    {
+                        text: "Choose “Check for Updates” in the Destack menu, or run “destack self update”.",
+                    },
+                ],
+            }}
+        />
     ),
 });
