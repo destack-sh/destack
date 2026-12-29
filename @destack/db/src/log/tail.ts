@@ -41,7 +41,7 @@ export interface TailPage<Entry extends TailEntry> {
     readonly entries: readonly Entry[];
     /** The sequence the page ends at: its last entry's when full, else the tail's. */
     readonly sequence: number;
-    /** Whether the page reached the tail's end, so the follower waits for the next commit. */
+    /** Whether the page reached the log's head, so the follower waits for the next commit. */
     readonly isLast: boolean;
 }
 
@@ -61,8 +61,8 @@ export class LogTail<Entry extends TailEntry> {
     #logStart = 0;
     /** The commit generation the latest read began at, which a follower woken earlier may reuse. */
     #generation = -1;
-    /** Whether the latest read reached the log's head, a full page leaving more to read. */
-    #isCaughtUp = false;
+    /** Whether the latest read reached the log's head. */
+    #isLast = false;
     /** The read in flight, which every follower woken by the same commits joins. */
     #reading: Promise<void> | undefined;
 
@@ -82,13 +82,13 @@ export class LogTail<Entry extends TailEntry> {
         while (this.#reading !== undefined) {
             await this.#reading;
         }
-        if (this.#generation >= generation && this.#isCaughtUp) {
+        if (this.#generation >= generation && this.#isLast) {
             return;
         }
 
         // skip the read while the window reaches the known head, as no commit logged past it
         const isAtHead = head !== undefined && this.#start !== undefined && this.#sequence >= head;
-        if (isAtHead && this.#isCaughtUp) {
+        if (isAtHead && this.#isLast) {
             this.#generation = generation;
 
             return;
@@ -111,7 +111,7 @@ export class LogTail<Entry extends TailEntry> {
         try {
             const { entries, sequence, logStart, isLast } = await read(after);
             this.#start ??= start;
-            this.#isCaughtUp = isLast;
+            this.#isLast = isLast;
             this.#entries.push(...entries);
             for (const entry of entries) {
                 const size = estimateEntryBytes(entry);
@@ -160,10 +160,14 @@ export class LogTail<Entry extends TailEntry> {
                 : full;
 
         // end a full page at its last entry, else at the tail
-        const isLast = full.length < limit;
+        const isFull = full.length === limit;
         const end = entries.at(-1)?.sequence ?? after;
 
-        return { entries, sequence: isLast ? Math.max(end, this.#sequence) : end, isLast };
+        return {
+            entries,
+            sequence: isFull ? end : Math.max(end, this.#sequence),
+            isLast: !isFull && this.#isLast,
+        };
     }
 
     /** Find the index of the window's first entry past a sequence, by binary search. */
@@ -193,7 +197,7 @@ export class LogTail<Entry extends TailEntry> {
         this.#sequence = 0;
         this.#logStart = 0;
         this.#generation = -1;
-        this.#isCaughtUp = false;
+        this.#isLast = false;
     }
 
     /** Drop the oldest entries past the window's count or byte bound, moving its start up. */
