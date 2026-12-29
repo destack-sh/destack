@@ -231,14 +231,14 @@ export class RecordReconciliation {
             type: this.#source.store.requireType(row.parent),
         });
         const { key, version } = row;
-        const refusal = owner.refusals.find((each) => each.key === key);
+        const isUnreadable = owner.unreadable.some((each) => each.key === key);
         if (change === undefined) {
             calls.push(record.call("replace", { ...record.target(row), ...EQUAL }));
 
             return undefined;
         }
         // refuse a change of an unreadable record
-        else if (refusal !== undefined) {
+        else if (isUnreadable) {
             this.refuse("unreadable", change.method === "delete" ? null : change.values);
 
             return undefined;

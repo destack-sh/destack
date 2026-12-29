@@ -1,6 +1,6 @@
 import { PackageVersion } from "@destack/package";
 import { expect, test } from "@destack/test";
-import { describeRecord } from "../inspect/collection.ts";
+import { describeRecords } from "../inspect/collection.ts";
 import { EventRecord } from "../record/index.ts";
 import { CollectionAccount, defineCollection } from "./collection.ts";
 
@@ -31,14 +31,14 @@ test("compare the resource and scopes of a loan", () => {
 test("provide a record type as public only without an account", () => {
     // read events from public files, and from an account
     const files = defineCollection(
-        { name: "file", record: EventRecord },
+        { name: "file", records: [EventRecord] },
         (method) => ({ list: method.list() }),
         FILES,
     );
     const calendars = defineCollection(
         {
             name: "calendar",
-            record: EventRecord,
+            records: [EventRecord],
             account: {
                 issuer: "https://auth.example.org",
                 resource: "https://api.example.org/calendar/v3",
@@ -49,8 +49,8 @@ test("provide a record type as public only without an account", () => {
         FILES,
     );
 
-    expect([files, calendars].map(describeRecord)).toEqual([
-        [{ ...files.description.type, isPublic: true }],
-        [calendars.description.type],
+    expect([files, calendars].map(describeRecords)).toEqual([
+        [{ ...EventRecord.reference, isPublic: true }],
+        [EventRecord.reference],
     ]);
 });

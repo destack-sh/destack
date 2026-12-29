@@ -37,10 +37,10 @@ export class TestBridge {
     /** The records at the provider. */
     records: CollectionRecord[] = [];
 
-    /** Create a bridge for a type of records. */
-    constructor(record: RecordType) {
+    /** Create a bridge for its types of records, parents first. */
+    constructor(...records: readonly RecordType[]) {
         this.collection = defineCollection(
-            { name: "public", record },
+            { name: "public", records },
             (method) => ({ list: method.list() }),
             PROVIDER,
         );
@@ -56,17 +56,12 @@ export class TestBridge {
 
     /** Serve the bridge package, which lists the records for every address. */
     async package(crypto: Crypto) {
-        const { list } = this.collection.handle({
+        const handle = this.collection.handle({
             list: async () =>
                 await Promise.resolve({
-                    root: null,
                     records: this.records,
-                    gone: "unseen",
-                    refusals: [],
-                    cursor: null,
-                    isCreatable: false,
-                    hasMore: false,
-                    interval: null,
+                    deleted: "unlisted",
+                    next: { kind: "later", cursor: null },
                 }),
         });
 
@@ -89,7 +84,10 @@ export class TestBridge {
                             webhook,
                             lease: async (...given) => await Provider.lease(...given),
                             run: async (_packageId, _reference, input) =>
-                                await list(nth(input, 0), async () => await Promise.resolve(null)),
+                                await handle(
+                                    nth(input, 0),
+                                    async () => await Promise.resolve(null),
+                                ),
                         }),
                     },
                     kinds: [

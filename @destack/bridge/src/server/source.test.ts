@@ -56,11 +56,10 @@ import { type Call, type ObjectReference, RequestId, Scope } from "@destack/sync
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import {
-    type Busy,
+    type ProviderResponse,
     COLLECTION_KIND,
     defineCollection,
     defineSource,
-    type ProviderResponse,
     SOURCE_KIND,
     SourceDescription,
     type Write,
@@ -296,41 +295,39 @@ type Item = schema.Infer<typeof ITEMS>[number];
 
 /** The events of a file, in full listings. */
 const events = defineCollection(
-    { name: "event", record: EventRecord },
+    { name: "event", records: [EventRecord, GuestRecord], cursor: schema.string() },
     (method) => ({ list: method.list() }),
     FILES,
 );
 
 /** The files. */
 const lists = defineCollection(
-    { name: "list", record: ListRecord },
+    { name: "list", records: [ListRecord] },
     (method) => ({ list: method.list() }),
     FILES,
 );
 
 /** The code for events. */
-const { list } = events.handle({
-    list: async ({ address, cursor }, { fetch }) => {
+const handleEvents = events.handle({
+    list: async ({ cursor }, { provider }) => {
         // request the file by version
-        const { status, headers, body } = await fetch(address, {
+        const { status, headers, body } = await provider.fetch("", {
             headers: cursor === null ? {} : { "if-none-match": cursor },
         });
         if (status === 304) {
             return {
-                root: null,
                 records: [],
-                gone: [],
-                refusals: [],
-                cursor,
+                deleted: [],
                 isCreatable: true,
-                hasMore: false,
-                interval: null,
+                next: { kind: "later", cursor },
             };
         } else if (status !== 200) {
             throw new Error(`the file answered ${status}`);
         }
 
         // list each event with its guests
+        const { etag } = headers;
+
         return {
             root: { name: "Holidays" },
             records: ITEMS.parse(JSON.parse(body)).flatMap(
@@ -354,12 +351,12 @@ const { list } = events.handle({
                     }[event];
                 },
             ),
-            gone: headers["etag"]?.startsWith('"unknown') === true ? "unknown" : "unseen",
-            refusals: [],
-            cursor: headers["etag"] ?? null,
+            deleted: etag?.startsWith('"unknown') === true ? "unknown" : "unlisted",
             isCreatable: true,
-            hasMore: /^"(stuck|endless)/u.test(headers["etag"] ?? ""),
-            interval: null,
+            next:
+                etag !== undefined && /^"(stuck|endless)/u.test(etag)
+                    ? { kind: "page", cursor: etag }
+                    : { kind: "later", cursor: etag ?? null },
         };
     },
 });
@@ -396,8 +393,10 @@ const reports = defineWebhook(
 const items = defineCollection(
     {
         name: "item",
-        record: EventRecord,
+        records: [EventRecord],
         account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
+        isBusy: ({ status }) => status === 403,
+        cursor: schema.string(),
         paths: ["/items/*", "/watch", "/watch/*"],
     },
     (method) => ({
@@ -430,11 +429,9 @@ const entryOf = ({ key, values, version, updatedAt, isLocked }: ApiItem) =>
     });
 
 /** Convert the API's answer to a change. */
-const writeOf = ({ status, body }: ProviderResponse): Write | Busy => {
-    if (status === 403) {
-        return { kind: "busy" };
-    } else if (status === 409 || status === 412) {
-        return { kind: "changed" };
+const writeOf = ({ status, body }: ProviderResponse): Write => {
+    if (status === 409 || status === 412) {
+        return { kind: "conflict" };
     } else if (status === 423) {
         return { kind: "refused", reason: "readonly", message: body };
     } else if (status === 422) {
@@ -452,85 +449,69 @@ const writeOf = ({ status, body }: ProviderResponse): Write | Busy => {
 const Watched = schema.object({ url: schema.string(), token: schema.string() });
 
 /** The code for items. */
-const itemHandler = items.handle({
-    list: async ({ cursor }, { fetch }) => {
-        const answer = await fetch(`${API}/items`, {
+const handleItems = items.handle({
+    list: async ({ cursor }, { provider }) => {
+        const answer = await provider.fetch("/items", {
             headers: cursor === null ? {} : { page: cursor },
         });
-        const { status, headers, body, isTooLarge = false } = answer;
+        const { status, headers, body, isTooLarge } = answer;
         if (isTooLarge) {
             return {
-                root: null,
                 records: [],
-                gone: "unknown",
-                refusals: [{ key: null, title: "Every item", reason: "The answer is too large." }],
-                cursor: null,
+                deleted: "unknown",
+                unreadable: [
+                    { key: null, title: "Every item", reason: "The answer is too large." },
+                ],
                 isCreatable: true,
-                hasMore: false,
-                interval: null,
+                next: { kind: "later", cursor: null },
             };
-        } else if (status === 403) {
-            return { kind: "busy" };
         } else if (status === 410) {
             return { kind: "expired" };
         }
-        const { next, gone } = headers;
+        const { next, deleted } = headers;
         const listed = schema.array(ApiItem).parse(JSON.parse(body));
         const isRiddle = ({ values }: ApiItem) => values.title.startsWith("Riddle");
         const isTorn = ({ values }: ApiItem) => values.title === "Torn";
 
         return {
-            root: null,
             records: listed.filter((each) => !isRiddle(each)).map(entryOf),
-            gone: gone === "named" ? listed.filter(isTorn).map(({ key }) => key) : "unseen",
-            refusals: listed.filter(isRiddle).map(({ key, values: { title } }) => ({
+            deleted:
+                deleted === "listed" ? listed.filter(isTorn).map(({ key }) => key) : "unlisted",
+            unreadable: listed.filter(isRiddle).map(({ key, values: { title } }) => ({
                 key,
                 title,
                 reason: "Nobody can read it.",
             })),
-            cursor: next ?? null,
             isCreatable: headers["access"] !== "reader",
-            hasMore: next !== undefined,
-            interval: null,
+            next:
+                next === undefined
+                    ? { kind: "later", cursor: null }
+                    : { kind: "page", cursor: next },
         };
     },
-    watch: async ({ id, url, token }, { fetch }) => {
-        const body = JSON.stringify({ id, url, token });
-        const answer = await fetch(`${API}/watch`, { method: "POST", body });
-        if (answer.status !== 200) {
-            throw new TypeError(`cannot watch: '${answer.status}'`);
-        }
+    watch: async ({ id, url, token }, { provider }) => {
+        const answer = await provider.fetch("/watch", { method: "POST", body: { id, url, token } });
+        const { body } = provider.require("/watch", answer);
 
-        return { state: { id }, endsAt: schema.number().parse(JSON.parse(answer.body)) };
+        return { state: { id }, endsAt: schema.number().parse(JSON.parse(body)) };
     },
-    unwatch: async ({ state }, { fetch }) => {
-        await fetch(`${API}/watch/${schema.string().parse(state["id"])}`, { method: "DELETE" });
+    unwatch: async ({ state }, { provider }) => {
+        await provider.fetch(`/watch/${schema.string().parse(state["id"])}`, { method: "DELETE" });
     },
-    create: async ({ key, values }, { fetch }) =>
+    create: async ({ key, values }, { provider }) =>
         writeOf(
-            await fetch(
-                `${API}/${values["title"] === "Escape" ? "messages/send" : `items/${key}`}`,
+            await provider.fetch(
+                values["title"] === "Escape" ? "/messages/send" : `/items/${key}`,
                 {
                     method: "POST",
-                    body: JSON.stringify(values),
+                    body: values,
                 },
             ),
         ),
-    update: async ({ key, values, version }, { fetch }) =>
-        writeOf(
-            await fetch(`${API}/items/${key}`, {
-                method: "PATCH",
-                headers: { "if-match": version ?? "" },
-                body: JSON.stringify(values),
-            }),
-        ),
-    delete: async ({ key, version }, { fetch }) =>
-        writeOf(
-            await fetch(`${API}/items/${key}`, {
-                method: "DELETE",
-                headers: { "if-match": version ?? "" },
-            }),
-        ),
+    update: async ({ key, values, version }, { provider }) =>
+        writeOf(await provider.fetch(`/items/${key}`, { method: "PATCH", version, body: values })),
+    delete: async ({ key, version }, { provider }) =>
+        writeOf(await provider.fetch(`/items/${key}`, { method: "DELETE", version })),
 });
 
 /** The package with its objects. */
@@ -560,14 +541,9 @@ async function run(
     const [value = null] = input;
 
     // find the export
-    const { subpath, name: method } = reference;
-    const isItem = subpath.includes("item");
-    const code = isItem ? new Map(Object.entries(itemHandler)).get(method) : list;
-    if (code === undefined) {
-        throw new TypeError(`method '${method}' does not exist`);
-    }
+    const handle = reference.subpath.includes("item") ? handleItems : handleEvents;
 
-    return await code(value, async (name, given) => {
+    return await handle(value, async (name, given) => {
         const answer = await present(imports[name], `the import ${name}`)(given, signal);
 
         // read a response as the machine does, without a body over 8 MiB
@@ -714,7 +690,7 @@ async function open() {
         /** The requests over the limit. */
         limited: "nothing" | "writes" | "all";
         /** How a listing reports deletions. */
-        gone: "unseen" | "named";
+        deleted: "unlisted" | "listed";
         /** The page size. */
         pageSize: number;
         /** The number of pages read. */
@@ -746,7 +722,7 @@ async function open() {
         subject: null,
         app: installation.reference(SPACE.id, APP),
         limited: "nothing",
-        gone: "unseen",
+        deleted: "unlisted",
         pageSize: 1000,
         pages: 0,
         isExpired: false,
@@ -811,7 +787,7 @@ async function open() {
 
                 return Response.json(listed.slice(0, lost.pageSize), {
                     headers: {
-                        gone: lost.gone,
+                        deleted: lost.deleted,
                         access: lost.isReadonly ? "reader" : "writer",
                         ...(next === undefined ? {} : { next }),
                     },
@@ -1599,7 +1575,7 @@ test("hide the values of records", async () => {
             synced.length > 0,
             counts,
             JSON.stringify([listed, synced, kept, included, followed]).includes("zinc"),
-            sources.map(({ refusals }) => refusals),
+            sources.map(({ unreadable }) => unreadable),
         ]);
     }
     expect(found).toEqual([
@@ -2799,14 +2775,14 @@ test("refuse one key for two types", async () => {
     });
 });
 
-test.each(["unseen", "named"] as const)(
-    "keep the entry of an unreadable item in an '%s' listing",
-    async (gone) => {
+test.each(["unlisted", "listed"] as const)(
+    "keep the entry of an unreadable item whose listing has deleted items as '%s'",
+    async (deleted) => {
         // follow three items on two pages
         const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
         await using _ = running;
         lost.pageSize = 2;
-        lost.gone = gone;
+        lost.deleted = deleted;
         put(api, ["a", "b", "c"]);
         await connect();
         const { entry: entries } = ada.client(agendaPackage);
@@ -2822,7 +2798,7 @@ test.each(["unseen", "named"] as const)(
             return {
                 here: sortedTitles((await entries.findMany({ scope })).map(({ title }) => title)),
                 synced: followed?.conditions["synced"]?.reason,
-                refusals: followed?.refusals,
+                unreadable: followed?.unreadable,
                 refused: refused?.refusedReason,
                 writes: lost.writes,
             };
@@ -2841,8 +2817,8 @@ test.each(["unseen", "named"] as const)(
         await settle();
         const changed = await pass();
         put(api, ["b"], "Solved");
-        const refusals = [{ key: "b", title: "Riddle b", reason: "Nobody can read it." }];
-        const left = { synced: "Synced", refusals, writes: 0 };
+        const unreadable = [{ key: "b", title: "Riddle b", reason: "Nobody can read it." }];
+        const left = { synced: "Synced", unreadable, writes: 0 };
         expect({ riddle, changed, solved: await pass() }).toEqual({
             riddle: { ...left, here: ["Item a", "Item b", "Item c"], refused: undefined },
             changed: {
@@ -2853,7 +2829,7 @@ test.each(["unseen", "named"] as const)(
             solved: {
                 here: ["Item a", "Item c", "Solved b"],
                 synced: "Synced",
-                refusals: [],
+                unreadable: [],
                 refused: undefined,
                 writes: 0,
             },
@@ -3276,9 +3252,9 @@ test("send a change after a busy provider", async () => {
     const { source: sources } = ada.client(bridgePackage);
     const { id, revision } = nth(await entries.findMany({ scope }), 0);
     const state = async () => {
-        const { conditions, refusals } = nth(await sources.findMany({ scope }), 0);
+        const { conditions, unreadable } = nth(await sources.findMany({ scope }), 0);
 
-        return [api.get("a")?.values.title, conditions["synced"]?.reason, refusals];
+        return [api.get("a")?.values.title, conditions["synced"]?.reason, unreadable];
     };
     const states: Record<string, unknown> = {};
     lost.limited = "writes";
@@ -3849,21 +3825,21 @@ test("keep every entry through a listing that contradicts itself, or is too larg
         return {
             entries: (await entries.findMany({ scope })).length,
             reason: row?.conditions["synced"]?.reason,
-            refusals: row?.refusals?.map(({ title }) => title),
+            unreadable: row?.unreadable?.map(({ title }) => title),
             captured: worldTelemetry(objects.store.environment).take().length,
         };
     };
     const known = present(api.get("a"), "the item");
     api.set("a", { ...known, values: { ...known.values, title: "Torn" } });
-    lost.gone = "named";
+    lost.deleted = "listed";
     const torn = await listAgain();
 
     // answer with more than the server reads
     lost.isHuge = true;
     const huge = await listAgain();
     expect({ torn, huge }).toEqual({
-        torn: { entries: 1, reason: "Invalid", refusals: [], captured: 1 },
-        huge: { entries: 1, reason: "Synced", refusals: ["Every item"], captured: 0 },
+        torn: { entries: 1, reason: "Invalid", unreadable: [], captured: 1 },
+        huge: { entries: 1, reason: "Synced", unreadable: ["Every item"], captured: 0 },
     });
 });
 

@@ -50,8 +50,8 @@ const SHORTEST_PAUSE = 1000;
 /** The longest pause for a busy provider, as providers count requests by the minute. */
 const LONGEST_PAUSE = 64_000;
 
-/** The maximum refusals of a source, as many as a person reads. */
-const MAX_REFUSALS = 50;
+/** The maximum unreadable records of a source, as many as a person reads. */
+const MAX_UNREADABLE = 50;
 
 /** The default time between two listings. */
 const INTERVAL = 60 * 60_000;
@@ -88,7 +88,7 @@ type SourceFields = Partial<
         | "listing"
         | "count"
         | "isCreatable"
-        | "refusals"
+        | "unreadable"
         | "title"
         | "subject"
         | "loan"
@@ -382,9 +382,9 @@ export class SourceReconciliation {
         }
 
         // refuse an endless listing
+        const hasMore = page.next.kind === "page";
         const isEndless =
-            page.hasMore &&
-            (page.cursor === null || page.cursor === listing.cursor || listing.page >= MAX_PAGES);
+            hasMore && (page.next.cursor === listing.cursor || listing.page >= MAX_PAGES);
         if (isEndless) {
             throw BridgeError.of(
                 "RECORD_INVALID",
@@ -394,11 +394,11 @@ export class SourceReconciliation {
 
         // remove missing records of a single page
         const isMarked =
-            page.gone === "unseen" &&
-            (page.hasMore || listing.page > 1 || listing.againAt !== null);
-        const refused = page.refusals.flatMap(({ key }) => (key === null ? [] : [key]));
-        const keys = new Set([...page.records.map(({ key }) => key), ...refused]);
-        const named = typeof page.gone === "string" ? [] : page.gone;
+            page.deleted === "unlisted" &&
+            (hasMore || listing.page > 1 || listing.againAt !== null);
+        const unread = page.unreadable.flatMap(({ key }) => (key === null ? [] : [key]));
+        const keys = new Set([...page.records.map(({ key }) => key), ...unread]);
+        const named = typeof page.deleted === "string" ? [] : page.deleted;
         const torn = named.find((key) => keys.has(key));
         if (torn !== undefined) {
             throw BridgeError.of(
@@ -413,7 +413,7 @@ export class SourceReconciliation {
         }
         // mark unreadable records as listed
         else {
-            await this.#mark(declaration, refused);
+            await this.#mark(declaration, unread);
         }
 
         // write the records
@@ -426,21 +426,21 @@ export class SourceReconciliation {
 
         // store the next page
         const read = new Set([...keys, ...named]);
-        const before = listing.page === 1 && isWhole ? [] : row.refusals;
-        const refusals = [
+        const before = listing.page === 1 && isWhole ? [] : row.unreadable;
+        const unreadable = [
             ...before.filter(({ key }) => key === null || !read.has(key)),
-            ...page.refusals,
+            ...page.unreadable,
         ];
         const [first] = waiting;
         const next = { ...listing, waiting: listing.waiting ?? first?.key ?? null };
         const fields = {
             cursor: row.cursor,
             isCreatable: page.isCreatable && declaration.methods.create !== undefined,
-            refusals: refusals.slice(-MAX_REFUSALS),
+            unreadable: unreadable.slice(-MAX_UNREADABLE),
             count: (row.count ?? 0) + page.records.length,
         };
-        if (page.hasMore) {
-            const { cursor } = page;
+        if (page.next.kind === "page") {
+            const { cursor } = page.next;
 
             return {
                 fields: { ...fields, listing: { ...next, cursor, page: listing.page + 1 } },
@@ -450,7 +450,7 @@ export class SourceReconciliation {
         }
 
         // list again for waiting or missing records
-        const isEverything = page.gone === "unseen" || listing.isWhole;
+        const isEverything = page.deleted === "unlisted" || listing.isWhole;
         const isWaiting = next.waiting !== null && isEverything;
         const states = isMarked ? await this.#states() : [];
         const isMissing = states.some((state) => state.goneAt === null && isGone(state));
@@ -497,7 +497,7 @@ export class SourceReconciliation {
             fields: {
                 ...fields,
                 // list everything again where a record is uncertain
-                cursor: isUnsure ? null : page.cursor,
+                cursor: isUnsure ? null : page.next.cursor,
                 listing: null,
                 count: null,
                 readAt: now,
@@ -665,7 +665,7 @@ export class SourceReconciliation {
                 const { id, change } = nth(changes, index);
                 if (answer.kind === "busy") {
                     wait = answer.wait ?? 0;
-                } else if (answer.kind === "changed") {
+                } else if (answer.kind === "conflict") {
                     wait ??= 0;
                 } else {
                     this.#waiting.clear();
@@ -704,12 +704,12 @@ export class SourceReconciliation {
         isGone: (state: RecordState) => boolean,
     ): Promise<readonly RecordState[]> {
         // find the deleted records
-        const { gone } = page;
-        if (typeof gone !== "string") {
-            const states = gone.length === 0 ? [] : await this.#states(gone);
+        const { deleted } = page;
+        if (typeof deleted !== "string") {
+            const states = deleted.length === 0 ? [] : await this.#states(deleted);
 
             return states.filter(({ goneAt }) => goneAt === null);
-        } else if (gone === "unknown" || page.hasMore) {
+        } else if (deleted === "unknown" || page.next.kind === "page") {
             return [];
         }
 

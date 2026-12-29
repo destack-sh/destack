@@ -27,6 +27,7 @@ import {
     Busy,
     COLLECTION_KIND,
     CollectionAccount,
+    type CollectionCall,
     type CollectionDescription,
     Expired,
     FETCH,
@@ -225,7 +226,7 @@ export class Provider {
 
     /** Run an export of the collection, throwing a problem on errors. */
     async #run(
-        name: "list" | "write" | "watch" | "unwatch",
+        method: CollectionCall["method"],
         input: JsonObject,
         take?: (
             input: JsonObject,
@@ -304,8 +305,8 @@ export class Provider {
         try {
             return await this.#environment.run(
                 collection.packageId,
-                { subpath: `./collection/${collection.name}.handler`, name },
-                [{ address, ...input }],
+                { subpath: `./collection/${collection.name}.handler`, name: "default" },
+                [{ method, input: { address, ...input } }],
                 { [FETCH]: fetch, [ANSWER]: answer },
                 account?.key ?? address,
             );
@@ -595,7 +596,7 @@ export class Provider {
             );
             for (const description of all) {
                 const of = all.find(({ name }) => name === description.of);
-                if (types.has(DeclarationReference.key(description.type))) {
+                if (description.types.some((type) => types.has(DeclarationReference.key(type)))) {
                     found.push({
                         appearance: Provider.appearance(bridge),
                         description,

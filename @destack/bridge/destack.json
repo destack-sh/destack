@@ -23,7 +23,7 @@
                 {
                     "kind": "collection",
                     "function": "./inspect#describeCollection",
-                    "provides": "./inspect#describeRecord"
+                    "provides": "./inspect#describeRecords"
                 }
             ]
         },

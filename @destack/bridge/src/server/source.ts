@@ -233,9 +233,9 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                     return await provider.preview(values);
                 },
                 handle: async (call) => {
-                    const { root, records, refusals, hasMore } = call.prepared;
+                    const { root, records, unreadable, next } = call.prepared;
 
-                    return { root, records, refusals, hasMore };
+                    return { root, records, unreadable, hasMore: next.kind === "page" };
                 },
             },
         },

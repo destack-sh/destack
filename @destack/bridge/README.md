@@ -83,7 +83,7 @@ export const InvoiceRecord = defineRecord({
 
 #### defineCollection
 
-A collection lists the records of one type at a provider.
+A collection lists the records at a provider, of one type or of several that belong together.
 The declaration belongs in `collection/holiday.ts`, the code in `collection/holiday.handler.ts`.
 
 ```ts
@@ -92,51 +92,91 @@ import { EventRecord } from "@destack/bridge/record";
 import { schema } from "@destack/schema";
 
 // declare the collection and its file format
-const holiday = defineCollection({ name: "holiday", record: EventRecord }, (method) => ({
-    list: method.list(),
-}));
+const holiday = defineCollection(
+    { name: "holiday", records: [EventRecord], cursor: schema.string() },
+    (method) => ({ list: method.list() }),
+);
 const Holidays = schema.record(schema.string(), EventRecord.values);
 
-export const { list } = holiday.handle({
-    list: async ({ address }, { fetch }) => {
+export default holiday.handle({
+    list: async (_input, { provider }) => {
         // read the file
-        const { body } = await fetch(address);
-        const holidays = Object.entries(Holidays.parse(JSON.parse(body)));
+        const answer = provider.require("", await provider.fetch(""));
+        const holidays = Object.entries(Holidays.parse(JSON.parse(answer.body)));
 
         return {
-            root: null,
             records: holidays.map(([key, values]) => EventRecord.record(key, values)),
-            gone: "unseen",
-            refusals: [],
-            cursor: null,
-            isCreatable: false,
-            hasMore: false,
-            interval: null,
+            deleted: "unlisted",
+            next: { kind: "later", cursor: answer.headers["etag"] ?? null },
         };
     },
 });
 ```
 
-The code runs in a sandbox, where `fetch` can only reach the provider.
-The server adds the account's credential to each request.
+A listing has these fields, where only the first three are required.
 
-| Field      | What it is                                                      |
-| ---------- | --------------------------------------------------------------- |
-| `root`     | the values of the calendar or list itself                       |
-| `records`  | the new and changed records                                     |
-| `gone`     | the deleted records                                             |
-| `refusals` | the unreadable records, with a reason                           |
-| `cursor`   | the start of the next listing, `null` for a full listing        |
-| `hasMore`  | whether another page follows                                    |
-| `interval` | the milliseconds until the next listing, `null` for the default |
+| Field         | What it is                                                                |
+| ------------- | ------------------------------------------------------------------------- |
+| `records`     | the new and changed records                                               |
+| `deleted`     | the deleted records                                                       |
+| `next`        | where the listing continues                                               |
+| `root`        | the values of the calendar or list itself, absent for none                |
+| `unreadable`  | the records that the bridge cannot describe, with a reason                |
+| `isCreatable` | whether the person may create records, `false` by default                 |
+| `interval`    | the milliseconds until the next listing, absent for the collection's time |
 
-`gone` describes the deleted records.
+`deleted` describes the deleted records.
 
-| `gone`         | What the provider reports | What happens to objects                    |
+| `deleted`      | What the provider reports | What happens to objects                    |
 | -------------- | ------------------------- | ------------------------------------------ |
 | a list of keys | the deleted records       | objects of these records go to the trash   |
-| `"unseen"`     | all existing records      | objects of missing records go to the trash |
+| `"unlisted"`   | all existing records      | objects of missing records go to the trash |
 | `"unknown"`    | no deletions              | all objects stay                           |
+
+`next` has a `cursor` in the shape that the collection declares.
+The server starts a full listing for a cursor of another shape.
+
+| `next.kind` | When the server lists again                             |
+| ----------- | ------------------------------------------------------- |
+| `"page"`    | at once, for the next page                              |
+| `"later"`   | at the next listing, a full one after the cursor `null` |
+
+#### Accounts
+
+A collection of private records needs an `account`: the sign-in server, the base URL and the `scopes`.
+
+```ts
+/** The invoices of an account at a shop, which answers 503 at a limit. */
+export const invoice = defineCollection(
+    {
+        name: "invoice",
+        records: [EventRecord],
+        account: {
+            issuer: "https://auth.example.org",
+            resource: "https://api.example.org/v1",
+            scopes: ["invoices"],
+        },
+        isBusy: ({ status }) => status === 503,
+    },
+    (method) => ({ list: method.list() }),
+);
+```
+
+The code runs in a sandbox, where `provider` can only reach the provider of the collection.
+The server adds the account's credential to each request.
+
+| Method    | What it does                                                             |
+| --------- | ------------------------------------------------------------------------ |
+| `fetch`   | sends a request, with a `query`, a `version` and a `body` as JSON        |
+| `get`     | reads a JSON object, `undefined` for a missing one                       |
+| `require` | returns a response that succeeded, and throws an error for any other one |
+
+These rules apply to the paths and the limits.
+
+| Case                 | Result                                                     |
+| -------------------- | ---------------------------------------------------------- |
+| no `account`         | paths start at the address that a person follows           |
+| a request at a limit | the method ends, and the server tries again after the wait |
 
 #### Writes
 
@@ -154,7 +194,7 @@ For example, people can change the title and time of these events.
 
 ```ts
 // declare the supported changes
-export const shift = defineCollection({ name: "shift", record: EventRecord }, (method) => ({
+export const shift = defineCollection({ name: "shift", records: [EventRecord] }, (method) => ({
     list: method.list(),
     create: method.create(),
     update: method.update({ fields: ["title", "when"] }),
@@ -165,12 +205,11 @@ export const shift = defineCollection({ name: "shift", record: EventRecord }, (m
 Each method changes one record and returns one of these answers.
 The server runs six changes at once, and running changes finish after a person removes the access.
 
-| `kind`      | What happened                    | What the server does                    |
-| ----------- | -------------------------------- | --------------------------------------- |
-| `"written"` | the provider stored the change   | stores the new record                   |
-| `"changed"` | the provider has another version | reads the record and tries again        |
-| `"refused"` | the provider refused the change  | keeps the object and shows the `reason` |
-| `"busy"`    | the provider reached a limit     | tries again later                       |
+| `kind`       | What happened                    | What the server does             |
+| ------------ | -------------------------------- | -------------------------------- |
+| `"written"`  | the provider stored the change   | stores the new record            |
+| `"conflict"` | the provider has another version | reads the record and tries again |
+| `"refused"`  | the provider refused the change  | shows the `reason` at the object |
 
 The later change wins a conflict.
 The history of the object shows both values.
@@ -201,7 +240,7 @@ export const shifts = defineWebhook({
 
 // watch the collection
 export const watchedShift = defineCollection(
-    { name: "watched-shift", record: EventRecord },
+    { name: "watched-shift", records: [EventRecord] },
     (method) => ({
         list: method.list(),
         watch: method.watch({ webhook: shifts }),
@@ -216,7 +255,7 @@ A lost report is found by the next listing, and a provider without watches is li
 | lists the source       | after a report, up to 20 at once and one every five minutes |
 | lists it by itself     | every six hours while it is watched                         |
 | renews the watch       | in its last day                                             |
-| asks for a watch again | a day after a refusal                                       |
+| requests a watch again | a day after a refusal                                       |
 
 ### Sources
 
@@ -248,7 +287,7 @@ Its records stay after `unfollow`, so a later `follow` or `add` of the same acco
 | `prune`     | accepts the deletion of most records                                                         |
 | `connect`   | continues with the caller's access                                                           |
 | `suspend`   | pauses the source until `resume`                                                             |
-| `unfollow`  | stops the source and keeps the objects                                                       |
+| `unfollow`  | stops the source, and its objects stay                                                       |
 
 An app uses the sources that it declares without any declared permission.
 `providers` and `preview` decide by their input.
@@ -291,14 +330,32 @@ Use one package for each sign-in.
 
 Give each collection its own files.
 
-| File                           | What it contains                           |
-| ------------------------------ | ------------------------------------------ |
-| `package.ts`                   | the package                                |
-| `collection/<name>.ts`         | a collection                               |
-| `collection/<name>.handler.ts` | the code of the collection                 |
-| `collection/<name>.test.ts`    | the tests with recorded answers            |
-| `api/`                         | the requests and responses of the provider |
-| `file/`                        | the parser of a file format                |
+| File                           | What it contains                                           |
+| ------------------------------ | ---------------------------------------------------------- |
+| `package.ts`                   | the package                                                |
+| `collection/<name>.ts`         | a collection                                               |
+| `collection/<name>.handler.ts` | the code of the collection, as its default export          |
+| `collection/<name>.test.ts`    | the tests with recorded answers                            |
+| `record/<name>.ts`             | an item of the provider, read as a record and written back |
+| `error/error.ts`               | the error that the provider answers with                   |
+| `file/`                        | the parser of a file format                                |
+
+### Tests
+
+Answer the requests of a collection's code with a `TestProvider`.
+
+```ts
+import type { CollectionExport } from "@destack/bridge/declare";
+import { TestProvider } from "@destack/bridge/test";
+
+/** List an empty file at an address, then reach a limit. */
+export const read = async (code: CollectionExport, address: string) => {
+    const provider = new TestProvider(code, address, [[200, {}], [429]]);
+    const input = { cursor: null, values: {} };
+
+    return [await provider.list(input), await provider.list(input)];
+};
+```
 
 ### Listings
 
@@ -309,14 +366,13 @@ Return the provider's records, and let the server compare them.
 | Use the provider's stable identifier as the `key` | a renamed record stays the same object  |
 | Include parents and referenced records            | a record waits for these records        |
 | Refer only to records of the same source          | the server refuses other references     |
-| Return `"unseen"` only for a full listing         | missing records go to the trash         |
+| Return `"unlisted"` only for a full listing       | missing records go to the trash         |
 | Return `"unknown"` without deletion reports       | an empty list means no deletions        |
 | Create a record under the given `key`             | a repeated request creates no duplicate |
 | Throw for an invalid answer                       | an empty listing would delete objects   |
 | Use a `cursor` if the provider supports one       | a full listing is expensive             |
 | Sort several pages in a stable order              | the server lists unstable pages twice   |
 | Return `{ kind: "expired" }` for an old cursor    | the server starts a full listing        |
-| Return `{ kind: "busy" }` at a limit              | the server tries again later            |
 | Leave out a record whose answer `isTooLarge`      | the other records still arrive          |
 | Declare the `limit` of requests a minute          | the server sends fewer requests         |
 

@@ -20,7 +20,7 @@ import {
     CollectionAccount,
     CollectionRecord,
     Listing,
-    Refusal,
+    Unreadable,
     Watch,
 } from "../declare/collection.ts";
 import type { SourceProblem } from "./problem.ts";
@@ -236,8 +236,8 @@ export const source = defineObject(
             /** Whether the person may create records at the provider. */
             isCreatable: field.boolean().default(true).hidden(),
             /** The latest records that the bridge cannot describe. */
-            refusals: field
-                .json(schema.array(Refusal))
+            unreadable: field
+                .json(schema.array(Unreadable))
                 .default([])
                 .guard({ read: "write" })
                 .hidden(),
@@ -440,7 +440,7 @@ export const source = defineObject(
                 /** The first records. */
                 records: schema.array(CollectionRecord),
                 /** The records that the bridge cannot describe. */
-                refusals: schema.array(Refusal),
+                unreadable: schema.array(Unreadable),
                 /** Whether more records follow. */
                 hasMore: schema.boolean(),
             }),

@@ -32,16 +32,19 @@ const event = defineObject(
 
 test("describe a collection and a source of one record type", () => {
     // declare a collection and a source
-    const calendars = defineCollection({ name: "calendar", record: CalendarRecord }, (method) => ({
-        list: method.list(),
-    }));
+    const calendars = defineCollection(
+        { name: "calendar", records: [CalendarRecord] },
+        (method) => ({
+            list: method.list(),
+        }),
+    );
     const account = {
         issuer: "https://auth.test",
         resource: "https://api.test/v1",
         scopes: ["events"],
     };
     const events = defineCollection(
-        { name: "event", record: EventRecord, of: calendars, account },
+        { name: "event", records: [EventRecord], of: calendars, account },
         (method) => ({ list: method.list() }),
     );
     const source = defineSource({
@@ -65,11 +68,15 @@ test("describe a collection and a source of one record type", () => {
         collected: {
             package: event.package,
             name: "event",
-            type: EventRecord.reference,
+            types: [EventRecord.reference],
             interval: null,
             limit: null,
             paths: [],
-            account,
+            account: {
+                issuer: "https://auth.test",
+                resource: "https://api.test/v1",
+                scopes: ["events"],
+            },
             of: "calendar",
             methods: { list: {} },
         },
