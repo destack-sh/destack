@@ -1,7 +1,9 @@
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
-import { asc, eq } from "../index.ts";
+import type { DatabaseConnection } from "../database/connection.ts";
+import { asc, defineTable, eq, TABLE, Table, text } from "../index.ts";
+import { declareState } from "../migration/state.ts";
 import { photo, post, remark, section } from "./test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
 
@@ -90,4 +92,45 @@ test("copy replica rows with dependents", async () => {
         deleted: 4,
         remarks: ["1"],
     });
+});
+
+/** Posts of an earlier release, without dependents. */
+const earlier = defineTable("dependent_post", {
+    /** The post's identifier. */
+    id: text("id").primaryKey(),
+});
+
+test("replicate a deletion after an update adds dependents", async () => {
+    // migrate posts, then update them on the open connection to delete their remarks
+    const environment = testSimulation().environment("test");
+    const remarksOf = async (update: (database: DatabaseConnection) => Promise<unknown>) => {
+        const storage = await TestDatabase.create([], { environment });
+        onTestFinished(() => storage.close());
+        const { database } = storage;
+        await database.migrate([remark, earlier], { scope: "test" });
+        await update(database);
+        await database.insert(post).values([{ id: "a" }]);
+        await database.insert(remark).values([{ id: "1", subjectType: "post", subjectId: "a" }]);
+
+        // delete a post as a replica
+        await database.transaction((transaction) =>
+            transaction.log.asReplica(async () => {
+                await transaction.delete(post).where(eq(post.id, "a"));
+            }),
+        );
+
+        return (await database.select({ id: remark.id }).from(remark)).map((row) => row.id);
+    };
+
+    // leave the remark, whose deletion its source sends apart, also once states describe the posts
+    expect([
+        await remarksOf((database) => database.migrate([remark, post], { scope: "test" })),
+        await remarksOf(async (database) => {
+            await database.migrate([remark, post], { scope: "test" });
+            const names = database.state.tables.map((table) => table[TABLE].sqlName);
+            database.state.undeclare(names);
+            const states = declareState([remark, post], database.dialect);
+            database.state.declare(states.map((state) => Table.describe(state)));
+        }),
+    ]).toEqual([["1"], ["1"]]);
 });
