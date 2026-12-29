@@ -76,15 +76,13 @@ test("hold the shown route while the next one loads", async () => {
     expect(waiting).toBe("Start");
 });
 
-test("show the next route with the content of its loading boundaries", async () => {
+test("show the next route before its loading boundaries", async () => {
     // show a start route, and an archive that loads its rows in a boundary
     const rows = Promise.withResolvers<string>();
-    let isArchiveRendered = false;
     const archive = defineRoute("/archive", {
         title: t`Archive`,
         component: async () => ({
             default: () => {
-                isArchiveRendered = true;
                 const loaded = createMemo(async () => await rows.promise);
 
                 return (
@@ -142,12 +140,12 @@ test("show the next route with the content of its loading boundaries", async () 
     // move to the archive, then release its rows
     const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
     container.querySelector("a")?.dispatchEvent(click);
-    await expect.poll(() => isArchiveRendered).toBe(true);
+    await expect.poll(shown).toBe("Loading");
     rows.resolve("Archived");
     await expect.poll(shown).toBe("Archived");
 
     observer.disconnect();
-    expect(seen).toEqual(["Start", "Archived"]);
+    expect(seen).toEqual(["Start", "Loading", "Archived"]);
 });
 
 test("say an object is gone inside the outlet, keeping the frame around it", async () => {

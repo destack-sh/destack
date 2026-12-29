@@ -8,9 +8,6 @@ import { FailureContext } from "./errored.ts";
 /** The wait before a loading state shows in milliseconds, as the styles' `loading.delay`. */
 export const LOADING_DELAY = 300;
 
-/** How long what is around loading boundaries waits for them by default, absent for none. */
-export const LoadingDelayContext = solid.createContext<() => number | undefined>(() => undefined);
-
 /** The slot of what marks a page as loading. */
 const LOADING_SLOT = "loading";
 
@@ -33,12 +30,11 @@ export interface LoadingProperties {
 export function Loading(properties: LoadingProperties): JSX.Element {
     // mark the fallback busy
     const shell = solid.useContext(ShellContext);
-    const around = solid.useContext(LoadingDelayContext);
     let wait: LoadingWait | undefined;
     let marked: JSX.Element;
     const busy = () => {
         // load what is around as well until the wait ends
-        const { fallback, delay = around() } = properties;
+        const { fallback, delay } = properties;
         const current = isServer || delay === undefined ? undefined : new LoadingWait(delay);
         wait = current;
 
