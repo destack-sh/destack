@@ -1,5 +1,5 @@
 import { DatabaseError } from "../error/index.ts";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, testOn } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import {
     Condition,
@@ -19,7 +19,7 @@ import type { Projection } from "../database.ts";
 import { TestDatabase } from "../test/index.ts";
 import { testSimulation } from "@destack/test/world";
 import { testHost } from "@destack/test/host";
-import { canonicalize, nth, found, PlainDate, TimeZone } from "@destack/schema";
+import { canonicalize, nth, found, PlainDate, present, TimeZone } from "@destack/schema";
 import { ControlLoop, type Controller, type Cursor, type Watch } from "./control.ts";
 import { now } from "../query/now.ts";
 import type { Watermark } from "../log/index.ts";
@@ -28,6 +28,9 @@ import type { Simulation } from "@destack/environment/simulation";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { TestTelemetry } from "@destack/telemetry/test";
+
+/** Test on SQLite, where a transaction cuts its log. */
+const onSqlite = testOn("sqlite");
 
 /** The jobs a controller reconciles: open ones, each due at a time. */
 const job = defineTable(
@@ -2252,6 +2255,70 @@ test("project every key once the log is compacted past a position", async () => 
     expect({ all, next: projected }).toEqual({
         all: ["compacted", "first", "retained"],
         next: ["next"],
+    });
+});
+
+onSqlite("continue from saved positions once an idle check finds the log compacted", async () => {
+    // follow the spaces of notes
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    const projected: string[] = [];
+    const projection: Projection = {
+        name: "note-spaces",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "rows",
+        project: async (key) => {
+            projected.push(key);
+        },
+    };
+    const set = { controllers: [], projections: [projection], cursors: [], position: "set" };
+    const loop = new ControlLoop(database, [set], { positionInterval: 0 });
+
+    // let the idle check find a compaction before the follow, which waits to be stopped
+    const { log } = database;
+    Object.defineProperty(database, "log", { value: log });
+    const follow = log.follow.bind(log);
+    const relisted: unknown[] = [];
+    log.follow = async function* (selection, signal, options) {
+        try {
+            yield* follow(selection, signal, options);
+        } catch (error) {
+            if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                throw error;
+            }
+            await waitAborted(present(signal, "the signal of the follow"));
+            relisted.push(selection.after);
+            throw present(signal, "the signal of the follow").reason;
+        }
+    };
+    await using tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+    await database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ id: "first", scope: "first" });
+    });
+    await loop.idle();
+
+    // write notes, compact the log and move the position past them, twice
+    for (const id of ["second", "third"]) {
+        await database.transaction(async (transaction) => {
+            await transaction.insert(note).values({ id, scope: id });
+            await transaction.log.truncate();
+            const { sequence } = await transaction.log.position();
+            await transaction.log.forward([{ name: "set", tables: [note], sequence, jobs: {} }], 0);
+        });
+        await loop.idle();
+    }
+
+    // project a later note alone
+    await database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ id: "last", scope: "last" });
+    });
+    await loop.idle();
+    expect({ projected, relists: relisted.length }).toEqual({
+        projected: ["first", "last"],
+        relists: 2,
     });
 });
 

@@ -1193,7 +1193,6 @@ export class ControlLoop {
         // continue the running sets' jobs at the first listing and after a compaction, else list
         const active = () => this.#jobs.filter((job) => job.status === "active");
         let isFirst = true;
-        let isCompacted = false;
         let isListing = true;
         let after = 0;
         while (!signal.aborted) {
@@ -1201,10 +1200,8 @@ export class ControlLoop {
             if (isListing) {
                 after = (await this.database.log.position()).sequence;
                 const continued = new Set<Job>();
-                if (isFirst || isCompacted) {
-                    await this.#readPositions();
-                }
-                const sets = isFirst || isCompacted ? [...this.#sets] : [];
+                await this.#readPositions();
+                const sets = [...this.#sets];
                 const running = isFirst
                     ? sets.filter(([set]) => set.activation === undefined)
                     : sets;
@@ -1250,7 +1247,7 @@ export class ControlLoop {
             // follow the changes after the listing
             const relists = this.#relists.signal;
             const following = AbortSignal.any([signal, relists, retables]);
-            isCompacted = false;
+            isListing = false;
             try {
                 for await (const page of this.database.log.follow({ tables, after }, following)) {
                     // select the keys of the page's changes in one span
@@ -1283,15 +1280,15 @@ export class ControlLoop {
                 }
             } catch (error) {
                 // restart after a compaction, relist or retable
-                isCompacted = DatabaseError.is(error, "CHANGES_NOT_FOUND");
+                isListing = DatabaseError.is(error, "CHANGES_NOT_FOUND");
                 const isRestarted = error === relists.reason || error === retables.reason;
-                if (!isCompacted && !isRestarted) {
+                if (!isListing && !isRestarted) {
                     throw error;
                 }
             }
 
             // list again when asked, else follow the new tables from the last selected change
-            isListing = isCompacted || relists.aborted;
+            isListing ||= relists.aborted;
             after = this.#selected;
         }
     }
