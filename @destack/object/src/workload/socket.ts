@@ -478,8 +478,19 @@ export class SocketHost {
                 this.#upsertSockets(instance).set(acceptance.id, socket);
                 this.#enqueue(socket, () => this.#open(socket));
             },
-            message: (socket, message) =>
-                this.#enqueue(socket, () => this.#message(socket, message)),
+            message: (socket, message) => {
+                // answer the declared text ahead of the queue, which waits for the instance
+                const { respond } = socket.attachment.acceptance;
+                if (respond !== undefined && message === respond.request && this.#isKept(socket)) {
+                    socket.send(respond.response).catch((error: unknown) => {
+                        this.#instruments.captureException(error, { isEscaped: true });
+                    });
+                }
+                // hand over any other message after the earlier ones
+                else {
+                    this.#enqueue(socket, () => this.#message(socket, message));
+                }
+            },
             close: (socket, code, reason) => {
                 // record the close the runtime saw, such as a drop for a message over the limit
                 this.#instruments.log.info("destack.socket.closed", {
@@ -756,15 +767,10 @@ export class SocketHost {
         await this.#event(socket, { method: "PUT" });
     }
 
-    /** Hand a host socket's message to its instance, answering the declared text itself. */
+    /** Hand a host socket's message to its instance. */
     async #message(socket: HostSocket, message: string | Uint8Array): Promise<void> {
-        // drop a message of a socket its instance released, and answer the declared text message without the instance
-        const { respond } = socket.attachment.acceptance;
+        // drop a message of a socket its instance released
         if (!this.#isKept(socket)) {
-            return;
-        } else if (respond !== undefined && message === respond.request) {
-            await socket.send(respond.response);
-
             return;
         }
 
