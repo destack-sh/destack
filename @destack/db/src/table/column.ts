@@ -173,6 +173,15 @@ export class Column<
             : sql`((${name} ->> 'sequence')::BIGINT)`;
     }
 
+    /** Read the log that a position column's values are in. */
+    log(dialect: Dialect): SQL {
+        const name = sql.identifier(this.definition.name);
+
+        return dialect === "sqlite"
+            ? sql`json_extract(${name}, '$.log')`
+            : sql`(${name} ->> 'log')`;
+    }
+
     /** List the blobs a column's value references: one, a list or a map, else none. */
     digests(value: unknown): Digest[] {
         const options = this.definition.blob;

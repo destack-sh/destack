@@ -1457,60 +1457,7 @@ export class Log {
             }
 
             // remove the capped changes
-            const capped = sql`WITH caps ("table", cap) AS (VALUES ${sql.join(
-                caps.map(({ table, through }) => sql`(${table}, CAST(${through} AS BIGINT))`),
-                sql`, `,
-            )})`;
-            await transaction.run(sql`
-                ${capped}
-                DELETE FROM ${log}
-                WHERE retention IN ('window', 'checkpoint') AND sequence <= (SELECT cap FROM caps WHERE caps."table" = ${log}."table")
-            `);
-
-            // keep each history row's first change after each mark: its image rewinds the row to the mark
-            const histories = new Set(
-                this.database.state.tables
-                    .filter((table) => table[TABLE].retention === "history")
-                    .map((table) => table[TABLE].sqlName),
-            );
-            const dialect = this.database.dialect;
-            const positions = this.#positions().map(
-                ({ table, column }) =>
-                    sql`SELECT ${column.sequence(dialect)} AS sequence FROM ${table} WHERE ${column} IS NOT NULL`,
-            );
-            const marks =
-                positions.length === 0
-                    ? sql`(SELECT CAST(NULL AS BIGINT) AS sequence WHERE 1 = 0)`
-                    : sql`(${sql.join(positions, sql` UNION ALL `)})`;
-            const kept = sql`(
-                SELECT max(sequence) FROM ${log} AS kept
-                WHERE kept.kind = 'change' AND kept.retention = 'history'
-                    AND kept."table" = entry."table" AND kept.key = entry.key AND kept.sequence <= start.sequence
-            )`;
-            const earlier = sql`COALESCE(entry.earlier, ${kept}, -1)`;
-            const isThinned = caps.some(({ table }) => histories.has(table));
-            if (isThinned) {
-                await transaction.run(sql`
-                ${capped}
-                DELETE FROM ${log}
-                WHERE sequence IN (
-                    SELECT entry.sequence FROM (
-                        SELECT changed.sequence, changed."table", changed.key,
-                            LAG(changed.sequence) OVER (PARTITION BY changed."table", changed.key ORDER BY changed.sequence) AS earlier
-                        FROM ${log} AS changed
-                        JOIN caps ON caps."table" = changed."table"
-                        LEFT JOIN ${starts} AS start ON start."table" = changed."table"
-                        WHERE changed.kind = 'change' AND changed.retention = 'history'
-                            AND changed.sequence > COALESCE(start.sequence, 0) AND changed.sequence <= caps.cap
-                    ) AS entry
-                    LEFT JOIN ${starts} AS start ON start."table" = entry."table"
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM ${marks} AS mark
-                        WHERE mark.sequence >= ${earlier} AND mark.sequence < entry.sequence
-                    )
-                )
-            `);
-            }
+            await Log.#remove(transaction, caps);
 
             // remove the begin and commit entries of empty transactions
             await transaction.run(sql`
@@ -1530,16 +1477,6 @@ export class Log {
                 WHERE kind = 'begin' AND results IS NOT NULL AND changed_at < ${before}
             `);
 
-            // record each table's new log start
-            await transaction.run(sql`
-                INSERT INTO ${starts} ("table", sequence)
-                VALUES ${sql.join(
-                    caps.map(({ table, through }) => sql`(${table}, CAST(${through} AS BIGINT))`),
-                    sql`, `,
-                )}
-                ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence
-            `);
-
             // read when the next windowed change left is due via the table index
             const remaining = await Log.#heads(
                 transaction,
@@ -1557,6 +1494,124 @@ export class Log {
         }
 
         return due;
+    }
+
+    /**
+     * Remove the open transaction's changes, and all earlier ones of the tables it wrote.
+     *
+     * Their readers list again, as after a compaction, instead of reading one large transaction.
+     * SQLite alone logs a change at its write, PostgreSQL only at the commit.
+     */
+    async truncate(): Promise<void> {
+        // require a log with the transaction's changes
+        const { dialect, driver } = this.database;
+        if (dialect !== "sqlite" || driver.transaction === undefined) {
+            throw new TypeError("cannot truncate a log outside a SQLite transaction");
+        }
+
+        // find the tables it wrote and its last change
+        const log = sql.relation(LOG);
+        const rows = await this.database.all(sql`
+            SELECT DISTINCT "table", (SELECT max(sequence) FROM ${log}) AS through
+            FROM ${log}
+            WHERE kind = 'change' AND sequence > COALESCE(
+                (SELECT max(sequence) FROM ${log} WHERE kind = 'commit'), 0
+            )
+        `);
+        const caps = rows.map((row) => ({
+            table: LogColumn.text(row["table"]),
+            through: LogColumn.integer(row["through"]),
+        }));
+
+        // remove their changes through it
+        if (caps.length > 0) {
+            await Log.#remove(this.database, caps);
+        }
+    }
+
+    /** Remove some tables' changes, each through its cap, and start their logs after it. */
+    static async #remove(
+        database: DatabaseConnection,
+        caps: readonly { readonly table: string; readonly through: number }[],
+    ): Promise<void> {
+        // remove the changes without a history
+        const log = sql.relation(LOG);
+        const starts = sql.relation(LOG_START);
+        const values = sql.join(
+            caps.map(({ table, through }) => sql`(${table}, CAST(${through} AS BIGINT))`),
+            sql`, `,
+        );
+        const capped = sql`WITH caps ("table", cap) AS (VALUES ${values})`;
+        await database.run(sql`
+            ${capped}
+            DELETE FROM ${log}
+            WHERE retention IN ('window', 'checkpoint') AND sequence <= (SELECT cap FROM caps WHERE caps."table" = ${log}."table")
+        `);
+
+        // keep each history row's first change after each mark: its image rewinds the row to the mark
+        const histories = new Set(
+            database.state.tables
+                .filter((table) => table[TABLE].retention === "history")
+                .map((table) => table[TABLE].sqlName),
+        );
+        if (caps.some(({ table }) => histories.has(table))) {
+            await database.run(sql`
+                ${capped}
+                DELETE FROM ${log}
+                WHERE sequence IN (${database.log.#unmarked()})
+            `);
+        }
+
+        // record each table's new log start
+        await database.run(sql`
+            INSERT INTO ${starts} ("table", sequence) VALUES ${values}
+            ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence
+        `);
+    }
+
+    /** Select the capped history changes with no mark since the row's change before. */
+    #unmarked(): SQL {
+        // read the marks in this log, as a row from another database has positions in its own
+        const { dialect } = this.database;
+        const own = sql`(SELECT log FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1)`;
+        const none = sql`SELECT CAST(NULL AS BIGINT) AS sequence WHERE 1 = 0`;
+        const positions = this.#positions().map(
+            ({ table, column }) =>
+                sql`SELECT ${column.sequence(dialect)} AS sequence FROM ${table} WHERE ${column} IS NOT NULL AND ${column.log(dialect)} = ${own}`,
+        );
+        const marks = positions.length === 0 ? none : sql.join(positions, sql` UNION ALL `);
+
+        // read each change with the row's change before
+        const log = sql.relation(LOG);
+        const kept = sql`(
+            SELECT max(sequence) FROM ${log} AS kept
+            WHERE kept.kind = 'change' AND kept.retention = 'history'
+                AND kept."table" = entry."table" AND kept.key = entry.key AND kept.sequence <= entry.start
+        )`;
+        const changes = sql`
+            SELECT changed.sequence, changed."table", changed.key, start.sequence AS start,
+                LAG(changed.sequence) OVER (PARTITION BY changed."table", changed.key ORDER BY changed.sequence) AS earlier
+            FROM ${log} AS changed
+            JOIN caps ON caps."table" = changed."table"
+            LEFT JOIN ${sql.relation(LOG_START)} AS start ON start."table" = changed."table"
+            WHERE changed.kind = 'change' AND changed.retention = 'history'
+                AND changed.sequence > COALESCE(start.sequence, 0) AND changed.sequence <= caps.cap
+        `;
+
+        // find the latest mark before each change in one pass over both
+        return sql`
+            SELECT sequence FROM (
+                SELECT sequence, earlier, mark,
+                    max(mark) OVER (ORDER BY sequence, mark IS NOT NULL ROWS UNBOUNDED PRECEDING) AS latest
+                FROM (
+                    SELECT entry.sequence AS sequence, COALESCE(entry.earlier, ${kept}, -1) AS earlier, CAST(NULL AS BIGINT) AS mark
+                    FROM (${changes}) AS entry
+                    UNION ALL
+                    SELECT marks.sequence, CAST(NULL AS BIGINT), marks.sequence FROM (${marks}) AS marks
+                ) AS placed
+            ) AS passed
+            WHERE mark IS NULL AND (latest IS NULL OR latest < earlier)
+        `;
     }
 
     /** Read each table's oldest uncompacted change and any expired sequence via the index. */

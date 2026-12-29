@@ -445,6 +445,42 @@ test("keep the sequence past compaction", async () => {
     ]).toEqual([latest, latest, latest]);
 });
 
+onSqlite("truncate the tables a transaction wrote", async () => {
+    const { database } = await open();
+    await database.transaction((transaction) =>
+        transaction.insert(reading).values({ id: "r", scope: "inbox", value: 1 }).execute(),
+    );
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+
+    // write a second note, and a third after truncating the log
+    await database.transaction(async (transaction) => {
+        const write = (id: string) =>
+            transaction
+                .insert(note)
+                .values({ ...first, id })
+                .execute();
+        await write("b");
+        await transaction.log.truncate();
+        await write("c");
+    });
+    const refused = await refusal(database.log.read({ tables: [note], after: 0 }));
+    const readings = await database.log.read({ tables: [reading], after: 0 });
+    const rows = await database.all(
+        sql`SELECT json_extract(key, '$[0]') AS id FROM __destack_log WHERE kind = 'change' ORDER BY sequence`,
+    );
+
+    // read the other table's change and the third note alone
+    expect({ refused, readings: readings.changes.map((change) => change.key), rows }).toEqual({
+        refused: [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            "changes after '0' not found: they were compacted, so list the tables again",
+        ],
+        readings: [{ id: "r" }],
+        rows: [{ id: "r" }, { id: "c" }],
+    });
+});
+
 test("compact past the window", async () => {
     const { database, clock, simulation } = await open();
     const window = 60_000;
