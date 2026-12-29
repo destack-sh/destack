@@ -1872,13 +1872,14 @@ test("read rollups as they stood at a log position", async () => {
     ]);
 });
 
-test("get a trashed note as it stood at a log position", async () => {
-    // write a note, mark the position, then rename and trash it
+test("read notes as they stood at a log position", async () => {
+    // write two notes, mark the position, then rename and trash one
     const { connect, openDevice, database } = await serveNotes();
     const alice = connect(users.alice);
     const travel = await alice.notebook.create({ spaceId, name: "Travel" });
     const parent = { id: travel.id };
     const created = await alice.note.create({ spaceId, parent, title: "Packing" });
+    await alice.note.create({ spaceId, parent, title: "Visa" });
     const at = await database.log.position();
     await alice.note.update({ spaceId, id: created.id, title: "Tickets" });
     await alice.note.delete({ spaceId, id: created.id });
@@ -1892,6 +1893,14 @@ test("get a trashed note as it stood at a log position", async () => {
     const inScope = await past.get({ scope: spaceId, id });
     const inEvery = await past.get({ id });
     expect([inScope.title, inEvery.title]).toEqual(["Packing", "Packing"]);
+
+    // read as many notes as a query limits
+    const limited = await Promise.all(
+        [1, 2].map(async (limit) =>
+            (await past.findMany({ orderBy: { title: "asc" }, limit })).map(({ title }) => title),
+        ),
+    );
+    expect(limited).toEqual([["Packing"], ["Packing", "Visa"]]);
 });
 
 test("count notes predictively", async () => {

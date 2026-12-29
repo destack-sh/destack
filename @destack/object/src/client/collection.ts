@@ -27,6 +27,7 @@ import type { CallInput, MethodOutput, MutationName, QueryName } from "../method
 import type { Field } from "../field/field.ts";
 import type { ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
+import { MAX_PAGE_LIMIT } from "../method/page.ts";
 import { ObjectGroup, type ObjectGroupListing, Layout } from "../presentation/layout.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
 import { ObjectTotals } from "../presentation/totals.ts";
@@ -145,16 +146,17 @@ export const ObjectSource = {
         // read every page of the home's list at the position
         const find: ObjectSource["find"] = async (object, query) => {
             // name a scope as the list's input does, else read the home's own
-            const { scope = EVERY_SCOPE, ...options } = query;
+            const { scope = EVERY_SCOPE, limit = Infinity, ...options } = query;
             const scoped = scope === EVERY_SCOPE ? {} : object.in(scope);
 
-            // require each page after the last
+            // read pages until the last one or the limit
             const rows: FindResult[] = [];
             let cursor: string | null = null;
             do {
+                const size = Math.min(MAX_PAGE_LIMIT, limit - rows.length);
                 const after = cursor === null ? {} : { cursor };
                 const input = JsonValue.object(
-                    JsonValue.of({ ...options, ...scoped, ...after, at }),
+                    JsonValue.of({ ...options, ...scoped, limit: size, ...after, at }),
                 );
                 const page = LIST_PAGE.parse(await source.ask(object, "list", input));
 
@@ -166,7 +168,7 @@ export const ObjectSource = {
                     })),
                 );
                 cursor = page.cursor;
-            } while (cursor !== null);
+            } while (cursor !== null && rows.length < limit);
 
             return rows;
         };
