@@ -1,3 +1,4 @@
+import { SessionToken } from "@destack/package";
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
@@ -128,7 +129,7 @@ function Shell(properties: {
                     context: page.context,
                 };
 
-                return Response.json({ access_token: "session", head });
+                return Response.json({ ...SessionToken.of("session", 60), head });
             },
         }),
         attach: async (

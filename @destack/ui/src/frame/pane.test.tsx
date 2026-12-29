@@ -1,3 +1,4 @@
+import { SessionToken } from "@destack/package";
 import { RelationGraph } from "@destack/object";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
@@ -82,7 +83,8 @@ function unreached(what: string): never {
 }
 
 /** Answer with a frame only. */
-const blocked = (): Response => Response.json({ access_token: "session", mount_blocked: true });
+const blocked = (): Response =>
+    Response.json({ ...SessionToken.of("session", 60), mount_blocked: true });
 
 /** Show the board in a pane, answering each exchange with the next answer. */
 function showBoard(
