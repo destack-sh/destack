@@ -1,6 +1,6 @@
 import { asc, defineTable, eq, integer, notInArray, text } from "@destack/db";
 import type { Alarm, DatabaseConnection } from "@destack/db/database";
-import { type Environment, RetryPolicy } from "@destack/environment";
+import { type Environment, RetryPolicy, waitAborted } from "@destack/environment";
 import { type Identifier, schema } from "@destack/schema";
 
 /** Backoff for failed wakes and database reads: 1 s doubling up to 60 s. */
@@ -238,15 +238,7 @@ export class MachineAlarm implements AsyncDisposable {
             if (delay !== undefined) {
                 await this.#options.environment.clock.sleep(delay, controller.signal);
             } else {
-                await new Promise<void>((resolve) => {
-                    if (controller.signal.aborted) {
-                        resolve();
-                    } else {
-                        controller.signal.addEventListener("abort", () => resolve(), {
-                            once: true,
-                        });
-                    }
-                });
+                await waitAborted(controller.signal);
             }
         } catch {
             // abort from wakeLoop or stop wakes the loop cleanly
