@@ -136,7 +136,8 @@ function Errored(
     const environment = useEnvironment();
     const actions = useActions();
     const shown = () => ViewState.of(properties.failure);
-    const isBroken = () => shown() === "failed" && !Failure.isTransient(properties.failure);
+    const isRetried = () =>
+        shown() === "failed" || (shown() !== "starting" && Failure.isTransient(properties.failure));
     const isPage = () => properties.room !== "part";
     const isSignedOut = () =>
         shown() === "unauthorized" && properties.failure.reason !== "SESSION_UNAUTHENTICATED";
@@ -263,7 +264,7 @@ function Errored(
                     <Button onClick={signIn}>
                         {locale().render(t.context("action")`Sign in`)}
                     </Button>
-                ) : shown() === "outdated" || isBroken() ? (
+                ) : shown() === "outdated" ? (
                     <Button
                         onClick={(event) =>
                             void actions.run(reload, event.currentTarget).catch(reportError)
@@ -279,7 +280,7 @@ function Errored(
                                 : t.context("action")`Go to start`,
                         )}
                     </Button>
-                ) : shown() !== "starting" && Failure.isTransient(properties.failure) ? (
+                ) : isRetried() ? (
                     <Button variant="outline" onClick={retry}>
                         {locale().render(t.context("action")`Try again`)}
                     </Button>
