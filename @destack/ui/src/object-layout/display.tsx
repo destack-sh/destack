@@ -105,6 +105,7 @@ import {
 } from "../gallery/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
+import { ObjectCover } from "../object-cover/index.ts";
 import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
 import {
     ObjectList,
@@ -964,8 +965,8 @@ export function ObjectLayoutGalleryItem(
     return (
         <GalleryItem reference={reference()} {...open()}>
             {properties.children ?? (
-                <GalleryItemMedia>
-                    <ObjectRowIcon object={display.object} row={properties.row} />
+                <GalleryItemMedia inert>
+                    <ObjectCover object={{ type: display.object, row: properties.row }} />
                 </GalleryItemMedia>
             )}
             <GalleryItemTitle>
