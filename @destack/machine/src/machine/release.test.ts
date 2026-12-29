@@ -4,7 +4,6 @@ import {
     ACTION_KIND,
     HANDLER_KIND,
     OBJECT_KIND,
-    ObjectDescription,
     ObjectTypePool,
     PACKAGE_KIND,
     WEBHOOK_KIND,
@@ -28,6 +27,9 @@ import { ENGINE_TYPES } from "../space/database.ts";
 
 /** The directory of the declarations of each release people still run, a line per package. */
 const RELEASES = new URL("../../tests/fixture/release/", import.meta.url);
+
+/** The packages whose object types come with the engine. */
+const ENGINE_PACKAGES = new Set(ENGINE_TYPES.map((type) => type.package.id));
 
 /** The kinds whose declarations a machine reads from the builds of earlier releases. */
 const KINDS: readonly Kind[] = [
@@ -109,11 +111,11 @@ test("read the declarations of earlier releases", async () => {
         );
         expect(unknown.map(({ kind, name }) => [kind, name])).toEqual([]);
 
-        // declare the object types beside the engine's
+        // declare the object types of other packages beside the engine's
         const pool = ObjectTypePool.of(ENGINE_TYPES);
         const described = OBJECT_KIND.select(declarations)
             .map(({ description }) => description)
-            .filter((each) => !pool.objects.has(ObjectDescription.key(each)));
+            .filter((each) => !ENGINE_PACKAGES.has(each.package.id));
         const declared = pool.declare(described);
         expect(declared.map(({ name }) => name)).toEqual(described.map(({ name }) => name));
     }
