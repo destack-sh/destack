@@ -39,6 +39,7 @@ async function openFiles(rate?: ObjectFileServerOptions["rate"]) {
         key: async () => key,
         types: [],
         read: async () => undefined,
+        require: async () => undefined,
         ...(rate === undefined ? {} : { rate }),
     });
     const send = async (caller: string, text: string) => {

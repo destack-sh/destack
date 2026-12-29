@@ -31,6 +31,14 @@ export type ReadObject = (
     context: RequestContext,
 ) => Promise<unknown>;
 
+/** Refuse a caller without a permission on an object, such as one of an earlier sign-in. */
+type RequirePermission = (
+    type: ObjectType,
+    permission: string,
+    target: { readonly scope: string; readonly id: string },
+    context: RequestContext,
+) => Promise<void>;
+
 /** What a store's files are served from. */
 export interface ObjectFileServerOptions {
     /** The blobs of the files' parts. */
@@ -45,6 +53,8 @@ export interface ObjectFileServerOptions {
     readonly types: readonly ObjectType[];
     /** Read an object as a request's caller. */
     readonly read: ReadObject;
+    /** Require a permission on an object from a request's caller. */
+    readonly require: RequirePermission;
     /** How many parts a caller sends in a period, 8192 an hour by default. */
     readonly rate?: NonNullable<Limits["rate"]>;
 }
@@ -215,6 +225,12 @@ export class ObjectFileServer {
         const input = { ...(route === undefined ? {} : { [route]: scope }), id };
         const row = await this.#options.read(type, method, input, context);
         const found = field.file(schema.looseObject({}).parse(row)[name]);
+
+        // refuse a reader of the object whom the field's own permission conceals the file from
+        const guard = type.guards[name];
+        if (found === undefined && guard !== undefined) {
+            await this.#options.require(type, guard, { scope, id }, context);
+        }
         if (found === undefined) {
             throw ObjectFileServer.#missing(key, id, name);
         }

@@ -7184,6 +7184,17 @@ export class ObjectStore {
             key: () => this.fileKey(),
             types: entry.objects,
             read: (type, name, input, context) => this.#answer(type, name, input, context),
+            require: async (type, permission, { scope, id }, context) => {
+                const authorization = await this.authorize(
+                    Transaction.reading(this.database),
+                    scope,
+                    context.access(scope),
+                );
+                await authorization.require(
+                    type.policy.permission(permission),
+                    type.reference(scope, id),
+                );
+            },
         });
         const fetch: PackageHandler["fetch"] = async (request, context) =>
             (await files.fetch(request, context)) ?? (await mounted?.(request, context));
