@@ -2496,6 +2496,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return count <= MAX_LIMIT_GROUPS;
     }
 
+    /** Read the columns with the type a field refers to, absent for a field of declared types. */
+    typeColumns(name: string): { readonly packageId: string; readonly type: string } | undefined {
+        // skip a value, and a reference that names its type
+        const type = this.fields[name]?.valueType;
+        if (type?.kind !== "object" || type.types !== "any") {
+            return undefined;
+        }
+
+        // find the columns of both parts
+        const { composites } = this.table[TABLE];
+        const columnOf = (part: string) =>
+            present(composites[name]?.column(part), `the ${part} column of '${name}'`);
+
+        return { packageId: columnOf("packageId"), type: columnOf("type") };
+    }
+
     /** Read a measured group's values as an object stores them, a reference from its columns. */
     composed(
         groupBy: readonly string[],

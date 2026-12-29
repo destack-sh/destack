@@ -9,6 +9,7 @@ import {
     field,
     numbered,
     presentable,
+    revision,
     RICH_TEXT,
     shareable,
     tagging,
@@ -225,6 +226,21 @@ test("compare attachments", () => {
         { tag: { id: { in: ["q4", "health"] } } },
         ["q4"],
     ]);
+});
+
+test("compare a reference to any type by object and type", () => {
+    // compare a revision's object with one note, all tasks, and both
+    const [is] = revision.filter("parent", {}, new RelationGraph([]))?.comparisons ?? [];
+    const tasks = { packageId: task.package.id, type: "task" };
+    const written = [["plan"], [tasks], ["plan", tasks]].map((values) => is?.write(values));
+
+    expect({
+        written,
+        read: written.map((each) => (each === undefined ? undefined : is?.read(each))),
+    }).toEqual({
+        written: [{ id: "plan" }, tasks, { in: [{ id: "plan" }, tasks] }],
+        read: [["plan"], [tasks], ["plan", tasks]],
+    });
 });
 
 test("write a filter's condition by its default comparison", () => {

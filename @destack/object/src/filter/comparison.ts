@@ -1,6 +1,7 @@
 import { Condition, type JsonCondition, Now, type NowScale } from "@destack/db";
 import { type Localization, type Message, t } from "@destack/locale";
 import type { JsonValue } from "@destack/schema";
+import { ObjectTypeReference } from "@destack/sync";
 import type { ValueType } from "../presentation/value.ts";
 
 /** The comparisons of one field, as a condition has them. */
@@ -239,6 +240,37 @@ const IS_NOT = negating(
     ),
 );
 
+/** Compare with some objects and with the objects of some types. */
+const IS_OF: Comparison = {
+    ...IS,
+    write: (values) => {
+        // compare each identifier or type
+        const parts = values.flatMap((value): JsonCondition[] => {
+            const type = ObjectTypeReference.safeParse(value).data;
+            const id = typeof value === "string" ? [{ id: value }] : [];
+
+            return type === undefined ? id : [ObjectTypeReference.of(type)];
+        });
+
+        return parts.length > 1 ? Condition.json({ in: parts }) : parts[0];
+    },
+    read: (comparison) => {
+        // read the parts of each
+        const list = only(comparison, "in");
+        const parts: readonly unknown[] = Array.isArray(list) ? list : [comparison];
+        const values = parts.flatMap((part): JsonValue[] => {
+            // read an identifier, else a type
+            const isObject = isEntry(part) && Object.hasOwn(part, "id");
+            const id = isObject ? only(part, "id") : undefined;
+            const type = isObject ? undefined : ObjectTypeReference.safeParse(part).data;
+
+            return type !== undefined ? [type] : typeof id === "string" ? [id] : [];
+        });
+
+        return values.length === parts.length ? values : nested("id", IS).read(comparison);
+    },
+};
+
 /** Find a missing value. */
 const IS_EMPTY = present(
     "is-empty",
@@ -390,7 +422,9 @@ const COMPARISONS: Readonly<Record<ValueType["kind"], readonly Comparison[]>> = 
 export const Comparison = {
     /** List how a field of a value type compares, the first the default. */
     of(type: ValueType): readonly Comparison[] {
-        return COMPARISONS[type.kind];
+        return type.kind === "object" && type.types === "any"
+            ? [IS_OF, nested("id", IS_NOT), IS_EMPTY, IS_PRESENT]
+            : COMPARISONS[type.kind];
     },
 
     /** Match the objects whose searched text has every word of some text. */

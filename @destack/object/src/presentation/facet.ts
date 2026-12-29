@@ -1,11 +1,12 @@
 import { type JsonValue, schema } from "@destack/schema";
+import { ObjectTypeReference } from "@destack/sync";
 import type { ObjectAggregateGroup } from "../client/collection.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Layout } from "./layout.ts";
 
 /** One value of a facet: what a filter compares, how rows store it, and its count. */
 export interface ObjectFacetValue {
-    /** The value a filter compares: the field's value, an object's identifier, null for none. */
+    /** The value a filter compares: the field's, an object's identifier or type, null for none. */
     readonly value: JsonValue;
     /** The value as rows store it, such as a person's reference. */
     readonly stored: JsonValue;
@@ -30,11 +31,26 @@ export class ObjectFacet {
         groups: readonly ObjectAggregateGroup[],
     ) {
         // read each group's value as a filter compares it and as rows store it
-        const counted = groups.map((each) => ({
-            value: schema.json().parse(object.grouped(layout, name, each.group) ?? null),
-            stored: each.group[name] ?? null,
-            count: schema.number().parse(each.values["count"]),
-        }));
+        const typeColumns = object.typeColumns(name);
+        const counted = groups.map((each) => {
+            const count = schema.number().parse(each.values["count"]);
+
+            // the type of an object
+            if (typeColumns !== undefined) {
+                const type = ObjectTypeReference.safeParse({
+                    packageId: each.group[typeColumns.packageId],
+                    type: each.group[typeColumns.type],
+                }).data;
+
+                return { value: type ?? null, stored: type ?? null, count };
+            }
+            // the value of the field
+            else {
+                const value = schema.json().parse(object.grouped(layout, name, each.group) ?? null);
+
+                return { value, stored: each.group[name] ?? null, count };
+            }
+        });
 
         // rank a value by its place among the field's choices, else by how common it is
         const choices: readonly JsonValue[] = (object.field(name)?.choices ?? []).map(

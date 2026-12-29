@@ -727,11 +727,12 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             readonly where?: ConditionOf<Object, Objects>;
         } & ReadOptions & { readonly layout: Layout },
     ): ObjectQuery<ObjectFacet> {
-        // count the objects by the field
+        // count the objects by the field, or by the type it refers to
         const { name, layout, where, scope, window, phase } = options;
+        const object: ObjectType = this.object;
         const counted = this.aggregate({
             layout,
-            groupBy: [name],
+            groupBy: Object.values(object.typeColumns(name) ?? [name]),
             values: { count: { function: "count" } },
             ...(where === undefined ? {} : { where }),
             ...(scope === undefined ? {} : { scope }),
@@ -740,8 +741,6 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         });
 
         // read the counts as the facet's values, live
-        const object: ObjectType = this.object;
-
         return counted.map((groups) => new ObjectFacet(object, layout, name, groups));
     }
 
