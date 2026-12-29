@@ -30,15 +30,23 @@ const project = defineObject(
     (method) => ({ edit: method.update() }),
 );
 
-/** A letter with a fixed subject. */
+/** A letter that nobody changes. */
 const letter = defineObject({
     name: "letter",
     plural: "letters",
     title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
     scope: Scope.universe.id,
-    fields: { subject: field.string(schema.string()).labeled(t.context("label")`subject`) },
+    fields: {
+        /** What the letter is about. */
+        subject: field.string(schema.string()).labeled(t.context("label")`subject`),
+        /** What the letter says in short. */
+        summary: field
+            .string(schema.string())
+            .optional()
+            .labeled(t.context("label")`summary`),
+    },
     access: { permissions: { read: none() } },
-    traits: [presentable({ title: "subject" })],
+    traits: [presentable({ title: "subject", subtitle: "summary", icon: true, color: true })],
 });
 
 /** A project's head, its icon, name and summary each set in place. */
@@ -65,9 +73,10 @@ export const objectHeaderProject = defineScenario({
     ),
 });
 
-/** A letter's head with a fixed title. */
+/** A letter's head, whose icon, subject and summary people only read. */
 export const objectHeaderFixed = defineScenario({
     of: ObjectHeader,
+    interaction: viewInteraction,
     name: "fixed",
     layout: "fullscreen",
     render: () => (
@@ -79,11 +88,20 @@ export const objectHeaderFixed = defineScenario({
                         id: "letter-01996ab0-0000-7000-8000-000000000001",
                         scope: Scope.universe.id,
                         subject: "Invoice for berth 14",
+                        summary: "Three nights in June.",
+                        icon: { icon: "receipt" },
+                        color: "orange",
                     }}
                 />
             </PageMain>
         </Page>
     ),
+    then: [
+        { count: { css: "[data-slot=page-icon] svg" }, is: 1 },
+        { count: { text: "Three nights in June." }, is: 1 },
+        { count: { css: "[data-slot=page-icon] button" }, is: 0 },
+        { count: { css: "[contenteditable=true], input, textarea" }, is: 0 },
+    ],
 });
 
 /** A project named after code. */

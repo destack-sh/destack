@@ -34,9 +34,9 @@ const note = defineObject(
 test("show a title that no method changes as text", () => {
     const { container } = render(objectHeaderFixed);
 
-    // show the title as text
+    // show the title and the summary as text
     expect([container.textContent, container.querySelector("[contenteditable]")]).toEqual([
-        "Invoice for berth 14",
+        "Invoice for berth 14Three nights in June.",
         null,
     ]);
 });

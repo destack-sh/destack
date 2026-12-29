@@ -1,6 +1,11 @@
 import type { ObjectRow, ObjectType } from "@destack/object";
 import { type Accessor, untrack, useAction, useEnvironment } from "@destack/view";
 
+/** Report whether people set a field of an object, or edit its text. */
+export function isSettable(object: ObjectType, field: string, row: ObjectRow): boolean {
+    return object.text.includes(field) || object.isSettable(field, [row]);
+}
+
 /** Follow whether a person may write a field of an object, never without a field. */
 export function useWritable(
     properties: { readonly object: ObjectType; readonly row: ObjectRow },
@@ -20,7 +25,8 @@ export function useWritable(
 
     // refuse while the object's phase refuses changes
     return () =>
-        writer !== undefined &&
+        field !== undefined &&
+        isSettable(object, field, properties.row) &&
         writing.isPermitted() !== false &&
         !object.lifecycle.isLocked(properties.row, clock.now());
 }

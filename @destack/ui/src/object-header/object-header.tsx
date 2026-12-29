@@ -46,6 +46,7 @@ import { Editable } from "../editable/index.ts";
 import { Glyph } from "../glyph/index.ts";
 import { ObjectText } from "./text.tsx";
 import { ObjectIconInput } from "./icon.tsx";
+import { isSettable } from "./writable.ts";
 import { ObjectTitleInput } from "./title.tsx";
 import {
     PageCover,
@@ -218,7 +219,11 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
 
     // lock every field from a person who may not write
     const iconField = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
-    const written = iconField ?? cover?.field ?? subtitle;
+    const written = untrack(() =>
+        [iconField, cover?.field, subtitle].find(
+            (field) => field !== undefined && isSettable(object, field, properties.row),
+        ),
+    );
     const writer = written === undefined ? undefined : object.updater([written]);
     const writing = useAction(() =>
         writer === undefined
@@ -230,6 +235,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const { clock } = useEnvironment();
     const isLocked = () =>
         writing.isPermitted() === false || object.lifecycle.isLocked(properties.row, clock.now());
+
+    // edit a field where people set it
+    const isEditable = (field: string) => isSettable(object, field, properties.row) && !isLocked();
 
     // leave out a description hidden from the person
     const isDescribed =
@@ -260,8 +268,12 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
             ? undefined
             : { ...image, field: cover.field };
     };
-    const isIconAddable = () => iconField !== undefined && properties.row[iconField] == null;
-    const isCoverAddable = () => isCoverStored && !isLocked() && shown() === undefined;
+    const isIconAddable = () =>
+        iconField !== undefined &&
+        properties.row[iconField] == null &&
+        isSettable(object, iconField, properties.row);
+    const isCoverAddable = () =>
+        isCoverStored && isEditable(PresentableField.cover) && shown() === undefined;
 
     // detect a type with a long text
     const isDocument =
@@ -315,7 +327,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                             isCoverStored ? (
                                 <ObjectHeaderCover
                                     value={properties.row[PresentableField.cover]}
-                                    isLocked={isLocked()}
+                                    isLocked={!isEditable(PresentableField.cover)}
                                     onValueChange={(value) => set(PresentableField.cover, value)}
                                 />
                             ) : (
@@ -410,15 +422,15 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                                             id={id}
                                             field={subtitle}
                                             placeholder={placeholder()}
-                                            readonly={isLocked()}
+                                            readonly={!isEditable(subtitle)}
                                         />
                                     )}
                                 </Show>
                             ) : (
                                 <Editable
                                     multiline
-                                    disabled={isLocked()}
-                                    placeholder={isLocked() ? "" : placeholder()}
+                                    disabled={!isEditable(subtitle)}
+                                    placeholder={isEditable(subtitle) ? placeholder() : ""}
                                     value={
                                         schema.string().nullish().parse(properties.row[subtitle]) ??
                                         ""

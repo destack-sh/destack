@@ -1,7 +1,8 @@
 import type { ObjectRow, ObjectType } from "@destack/object";
 import { type JsonValue, present } from "@destack/schema";
 import { Hue } from "@destack/style";
-import { type JSX, untrack, useActions, useClient, useLocale } from "@destack/view";
+import { type JSX, Show, untrack, useActions, useClient, useLocale } from "@destack/view";
+import { ObjectRowIcon } from "../avatar/index.ts";
 import { GlyphPicker, GlyphPickerContent, GlyphPickerTabs } from "../glyph-picker/index.ts";
 import { Popover } from "../popover/index.ts";
 import {
@@ -10,17 +11,37 @@ import {
     type ObjectFiles,
     useGlyphInput,
 } from "../value-field/index.ts";
-import { useWritable } from "./writable.ts";
+import { isSettable, useWritable } from "./writable.ts";
 
-/** Render the picker of an object's stored icon, tinted by its color, around its button. */
-export function ObjectIconInput(properties: {
+/** The properties of an object's icon input. */
+export interface ObjectIconInputProperties {
     /** The object's type. */
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
     /** The button that opens the picker. */
     readonly children: JSX.Element;
-}): JSX.Element {
+}
+
+/** Render an object's stored icon, with the picker that sets it where people can. */
+export function ObjectIconInput(properties: ObjectIconInputProperties): JSX.Element {
+    // find the field of the icon
+    const object = untrack(() => properties.object);
+    const { icon: glyph } = object.presentation;
+    const field = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
+    const isStored = () => field !== undefined && isSettable(object, field, properties.row);
+
+    return (
+        <Show when={isStored()} fallback={<ObjectRowIcon object={object} row={properties.row} />}>
+            <ObjectIconEditor object={object} row={properties.row}>
+                {properties.children}
+            </ObjectIconEditor>
+        </Show>
+    );
+}
+
+/** Render the picker of an object's stored icon, tinted by its color, around its button. */
+function ObjectIconEditor(properties: ObjectIconInputProperties): JSX.Element {
     // read the type and the field of the icon
     const object = untrack(() => properties.object);
     const { icon: glyph, color: tint } = object.presentation;
@@ -76,7 +97,9 @@ export function ObjectIconInput(properties: {
                 onValueChange={(value) => set(field, value)}
                 color={hue()}
                 onColorChange={
-                    colorField === undefined ? undefined : (picked) => set(colorField, picked)
+                    colorField === undefined || !object.isSettable(colorField)
+                        ? undefined
+                        : (picked) => set(colorField, picked)
                 }
             >
                 {properties.children}
