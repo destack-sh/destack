@@ -195,9 +195,9 @@ export class Feed implements RunCache {
         return this.#replacing.signal;
     }
 
-    /** Report whether the feed still reads every table of an evaluation. */
-    reads(evaluation: Evaluation): boolean {
-        return evaluation.nodes.every((node) => this.#tables.includes(node.table));
+    /** Report whether the feed still reads every table of an evaluation or a dataflow. */
+    reads({ nodes }: Pick<Evaluation | Dataflow, "nodes">): boolean {
+        return nodes.every((node) => this.#tables.includes(node.table));
     }
 
     /** The logged tables subscribers may read, one per name. */
@@ -513,10 +513,15 @@ export class Feed implements RunCache {
         };
     }
 
-    /** Step a shared dataflow through the watched changes up to the head, false once compacted. */
+    /** Step a shared dataflow through the changes up to the head, false when it cannot. */
     async #stepShared(shared: SharedDataflow, head: LogPosition): Promise<boolean> {
-        // require a position of the head's log and epoch
+        // require the tables the feed reads now
         const { dataflow, audience } = shared;
+        if (!this.reads(dataflow)) {
+            return false;
+        }
+
+        // require a position of the head's log and epoch
         const position = dataflow.position;
         if (position === undefined || position.log !== head.log || position.epoch !== head.epoch) {
             return false;

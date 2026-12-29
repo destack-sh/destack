@@ -410,6 +410,25 @@ test("end a stream over a replaced table", async () => {
     expect({ ids, tables: feed.tables }).toEqual({ ids: ["before", "after"], tables: [other] });
 });
 
+test("read a replaced table", async () => {
+    // read the notes once before and after replacing their table
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const read = async (table: typeof note) =>
+        await feed.read(
+            { notes: { table, scopes: ["inbox"] } },
+            EVERYONE,
+            undefined,
+            async (dataflow) => dataflow.nodes.map((node) => node.table),
+        );
+    const other = defineNote();
+    const before = await read(note);
+    feed.declare([other]);
+
+    expect({ before, after: await read(other) }).toEqual({ before: [note], after: [other] });
+});
+
 test("page large snapshots", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
