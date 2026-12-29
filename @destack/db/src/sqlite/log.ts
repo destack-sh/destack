@@ -209,6 +209,7 @@ function createSQLiteLog(namespace?: string, isSession = false): readonly string
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_table`)} ON ${log}("table", sequence, changed_at, retention) WHERE kind = 'change'`,
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_history`)} ON ${log}("table", key, sequence) WHERE kind = 'change' AND retention = 'history'`,
         `CREATE UNIQUE INDEX IF NOT EXISTS ${name(`${LOG}_request`)} ON ${log} (caller, request) WHERE request IS NOT NULL`,
+        `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_results`)} ON ${log}(changed_at) WHERE results IS NOT NULL`,
         `CREATE ${table} IF NOT EXISTS ${name(LOG_START)} (
             "table" TEXT PRIMARY KEY,
             sequence INTEGER NOT NULL

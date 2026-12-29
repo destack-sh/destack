@@ -1,5 +1,5 @@
 import { sql } from "../sql/index.ts";
-import { listed, Statement, textElements } from "../query/statement.ts";
+import { jsonElements, listed, Statement, textElements } from "../query/statement.ts";
 import { dialectSQL, type SQL, type SQLWrapper } from "../sql/sql.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { ReplicaMark } from "../database/transaction.ts";
@@ -1456,26 +1456,19 @@ export class Log {
                 return next;
             }
 
-            // remove the capped changes
-            await Log.#remove(transaction, caps);
-
-            // remove the begin and commit entries of empty transactions
-            await transaction.run(sql`
-                DELETE FROM ${log}
-                WHERE kind <> 'change'
-                    AND sequence < (SELECT max(sequence) FROM ${log} WHERE kind = 'commit')
-                    AND "transaction" NOT IN (SELECT "transaction" FROM ${log} WHERE kind = 'change')
-                    AND "transaction" NOT IN (
-                        SELECT "transaction" FROM ${log}
-                        WHERE kind = 'begin' AND results IS NOT NULL AND changed_at >= ${before}
-                    )
-            `);
-
             // forget the requests past the window
-            await transaction.run(sql`
+            const forgotten = await transaction.all(sql`
                 UPDATE ${log} SET caller = NULL, request = NULL, results = NULL, steps = NULL
-                WHERE kind = 'begin' AND results IS NOT NULL AND changed_at < ${before}
+                WHERE results IS NOT NULL AND changed_at < ${before}
+                RETURNING sequence
             `);
+
+            // remove the capped changes, and the transactions left empty
+            await Log.#remove(
+                transaction,
+                caps,
+                forgotten.map((row) => LogColumn.integer(row["sequence"])),
+            );
 
             // read when the next windowed change left is due via the table index
             const remaining = await Log.#heads(
@@ -1529,12 +1522,52 @@ export class Log {
         }
     }
 
-    /** Remove some tables' changes, each through its cap, and start their logs after it. */
+    /**
+     * Select the entries of the empty transactions among some, by their first sequences.
+     *
+     * A transaction's entries follow one another, so an empty one's commit follows its begin.
+     * The last commit stays, so the transaction before each is among them too.
+     */
+    static empty(begins: SQLWrapper): SQL {
+        const log = sql.relation(LOG);
+
+        return sql`
+            WITH begins (sequence) AS (
+                SELECT CAST(begin.value AS BIGINT) FROM ${jsonElements(begins, "begin")}
+            ),
+            candidates (sequence) AS (
+                SELECT sequence FROM begins
+                UNION
+                SELECT CAST(earlier."transaction" AS BIGINT) FROM begins
+                JOIN ${log} AS earlier ON earlier.sequence = (
+                    SELECT max(entry.sequence) FROM ${log} AS entry
+                    WHERE entry.sequence < begins.sequence
+                )
+            ),
+            empty (first, last) AS (
+                SELECT candidates.sequence, ended.sequence FROM candidates
+                JOIN ${log} AS ended ON ended.sequence = (
+                    SELECT min(entry.sequence) FROM ${log} AS entry
+                    WHERE entry.sequence > candidates.sequence
+                )
+                LEFT JOIN ${log} AS begun ON begun.sequence = candidates.sequence
+                WHERE ended.kind = 'commit' AND begun.results IS NULL
+                    AND ended."transaction" = CAST(candidates.sequence AS TEXT)
+            )
+            SELECT first AS sequence FROM empty
+            UNION ALL
+            SELECT last FROM empty
+            WHERE last < (SELECT max(sequence) FROM ${log} WHERE kind = 'commit')
+        `;
+    }
+
+    /** Remove some tables' changes, each through its cap, and the transactions left empty. */
     static async #remove(
         database: DatabaseConnection,
         caps: readonly { readonly table: string; readonly through: number }[],
+        begins: readonly number[] = [],
     ): Promise<void> {
-        // remove the changes without a history, leaving the log's last entry as the next one follows its sequence
+        // leave the log's last entry, as the next one follows its sequence
         const log = sql.relation(LOG);
         const last = sql`(SELECT max(sequence) FROM ${log})`;
         const starts = sql.relation(LOG_START);
@@ -1543,6 +1576,18 @@ export class Log {
             sql`, `,
         );
         const capped = sql`WITH caps ("table", cap) AS (VALUES ${values})`;
+
+        // read the transactions of the changes since each table's start
+        const changed = await database.all(sql`
+            ${capped}
+            SELECT DISTINCT entry."transaction" AS "transaction"
+            FROM caps
+            LEFT JOIN ${starts} AS start ON start."table" = caps."table"
+            JOIN ${log} AS entry ON entry.kind = 'change' AND entry."table" = caps."table"
+                AND entry.sequence >= COALESCE(start.sequence, 0) AND entry.sequence <= caps.cap
+        `);
+
+        // remove the changes without a history
         await database.run(sql`
             ${capped}
             DELETE FROM ${log}
@@ -1563,6 +1608,15 @@ export class Log {
                 WHERE sequence < ${last} AND sequence IN (${database.log.#unmarked()})
             `);
         }
+
+        // remove the transactions left empty
+        const candidates = [
+            ...begins,
+            ...changed.map((row) => Number(LogColumn.text(row["transaction"]))),
+        ];
+        await database.run(sql`
+            DELETE FROM ${log} WHERE sequence IN (${Log.empty(sql`${JSON.stringify(candidates)}`)})
+        `);
 
         // record each table's new log start
         await database.run(sql`

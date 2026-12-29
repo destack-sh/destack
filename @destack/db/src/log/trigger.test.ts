@@ -34,7 +34,7 @@ onSqlite("digest the log, the stored state and the triggers beside their numbers
         {
             dialect: "sqlite",
             format: "destack.db.database/4",
-            tables: "7651d49b147b7699392645ecd8843d7e422b445b05fa9622ed8c24c0c6d0ae89",
+            tables: "f95cfe9cedd217bba407f76db5a58a65bd2668828f98b03bab4a208a11a3671d",
             state: "a4d7af596ee002ec57f3053b98c8b5a08d8ba9fc45679974a0db1c338c0eb25e",
             triggerCacheKey: 8,
             triggers: "b626af53586159d59c78ef99198f0e315d72f43c2eb3468a30ae174e7aa1f445",
@@ -42,7 +42,7 @@ onSqlite("digest the log, the stored state and the triggers beside their numbers
         {
             dialect: "postgresql",
             format: "destack.db.database/4",
-            tables: "ac70c8fef8a93a1e9695cb7dd5d97a6646b4bdb0db2c8efefcbd3367a7597d6d",
+            tables: "33f4c79351143c8b03c2526c0188fcf10fee677828c31fedf7365a91e67df954",
             state: "a4d7af596ee002ec57f3053b98c8b5a08d8ba9fc45679974a0db1c338c0eb25e",
             triggerCacheKey: 8,
             triggers: "97c383be013476866ef0728b194f551aebaaf5caaf25652cce66b177c370f2ab",

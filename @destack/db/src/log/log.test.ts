@@ -9,6 +9,7 @@ import { DatabaseError, defineTable, eq, TABLE, text } from "../index.ts";
 import type { LogCursor } from "../database.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { Change } from "./change.ts";
+import { Log } from "./log.ts";
 import { LogPosition } from "./position.ts";
 import { changeTables, first, lease, note, reading, revision } from "./test/fixture.ts";
 import { setting } from "../sqlite/host/test/setting.ts";
@@ -527,8 +528,96 @@ test("compact past the window", async () => {
     expect({ compacted, waiting, due }).toEqual({
         compacted: { next: logged + window + 60_000, statements: 2 },
         waiting: { next: logged + window + 60_000, statements: 0 },
-        due: { next: logged + 2 * window + 60_001, statements: 8 },
+        due: { next: logged + 2 * window + 60_001, statements: 9 },
     });
+});
+
+/** Insert a reading in a transaction. */
+async function insertReading(transaction: DatabaseConnection, id: string): Promise<void> {
+    await transaction.insert(reading).values({ id, scope: "inbox", value: 1 });
+}
+
+/** Record a request without a change in a transaction. */
+function recordRequest(transaction: DatabaseConnection, request: string): void {
+    transaction.log.record({ caller: "alice", request, results: ["ok"], steps: [] });
+}
+
+test("remove transactions once empty", async () => {
+    const { database, clock, simulation } = await open();
+    const start = clock.now();
+
+    // write a transaction at a time past the start, and list the ones left by their names
+    const names = new Map<string, string>();
+    const entries = async () =>
+        await database.all(
+            sql`SELECT kind, "transaction" FROM ${sql.relation("__destack_log")} ORDER BY sequence`,
+        );
+    const write = async (
+        name: string,
+        seconds: number,
+        run: (transaction: DatabaseConnection) => Promise<unknown>,
+    ) => {
+        await simulation.jump(start + seconds * 1000);
+        await database.transaction(async (transaction) => {
+            await run(transaction);
+        });
+        names.set(String((await entries()).at(-1)?.["transaction"]), name);
+    };
+    const compact = async (seconds: number) => {
+        const now = start + seconds * 1000;
+        await database.log.compact(now - 60_000, now);
+
+        return (await entries()).map(
+            (entry) => `${names.get(String(entry["transaction"]))} ${String(entry["kind"])}`,
+        );
+    };
+    // write a reading, one with a request, a request alone, then a note and a reading later
+    await write("plain", 1, async (transaction) => await insertReading(transaction, "a"));
+    await write("requested", 1, async (transaction) => {
+        recordRequest(transaction, "1");
+        await insertReading(transaction, "b");
+    });
+    await write("bare", 1, async (transaction) => recordRequest(transaction, "2"));
+    await write("noted", 30, async (transaction) => {
+        await transaction.insert(note).values(first).execute();
+    });
+    await write("last", 45, async (transaction) => await insertReading(transaction, "c"));
+
+    // remove the readings first, the requests once past the window, and the last commit after another
+    const readings = await compact(40);
+    const requests = await compact(70);
+    await write("next", 71, async (transaction) => await insertReading(transaction, "d"));
+    await write("newest", 72, async (transaction) => await insertReading(transaction, "e"));
+    expect({ readings, requests, last: await compact(85) }).toEqual({
+        readings: [
+            "requested begin",
+            "requested commit",
+            "bare begin",
+            "bare commit",
+            "noted begin",
+            "noted change",
+            "noted commit",
+            "last begin",
+            "last change",
+            "last commit",
+        ],
+        requests: ["noted begin", "noted change", "noted commit", "last commit"],
+        last: ["noted begin", "noted change", "noted commit", "newest commit"],
+    });
+});
+
+onSqlite("find empty transactions by key", async () => {
+    const { database } = await open();
+    const plan = await database.all(
+        sql`EXPLAIN QUERY PLAN ${Log.empty(sql`${JSON.stringify([1])}`)}`,
+    );
+    const steps = plan.map((step) => String(step["detail"]));
+    expect(steps.filter((step) => step.startsWith("SCAN"))).toEqual([
+        "SCAN begin VIRTUAL TABLE INDEX 1:",
+        "SCAN begin VIRTUAL TABLE INDEX 1:",
+        "SCAN candidates",
+        "SCAN candidates",
+    ]);
 });
 
 test("compact expiring changes in batches", async () => {
