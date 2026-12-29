@@ -490,9 +490,73 @@ export class ChangeSet {
 
     /** Write the set's changes in sequential phases, pipelining runs within each phase. */
     async apply(transaction: DatabaseConnection): Promise<void> {
-        for (const phase of ChangeSet.#phases(this.changes, transaction.dialect)) {
+        const changes = await this.#free(transaction);
+        for (const phase of ChangeSet.#phases(changes, transaction.dialect)) {
             await Promise.all(phase.map((run) => ChangeSet.#apply(transaction, run)));
         }
+    }
+
+    /** Write free values into the unique keys that rows have when earlier changes take them. */
+    async #free(transaction: DatabaseConnection): Promise<readonly RowChange[]> {
+        // visit each table with unique keys beside its primary one
+        const { environment } = transaction.state;
+        const freed = new Map<RowChange, Row>();
+        for (const [table, changes] of Map.groupBy(this.changes, (change) => change.table)) {
+            // skip changes that free no key, or take none
+            const isFreeing = (change: RowChange) => {
+                const operation = ChangeSet.#operation(change, transaction.dialect);
+
+                return operation === "single" || operation === "delete";
+            };
+            const isKeyed = changes.length > 1 && table[TABLE].uniqueKeys.length > 1;
+            if (
+                !isKeyed ||
+                changes.every(({ after }) => after === null) ||
+                !changes.some(isFreeing)
+            ) {
+                continue;
+            }
+
+            // find the rows whose keys a change before their own takes
+            const names = new UniqueNames(table);
+            const taken = new Set<string>();
+            for (const change of changes) {
+                const before = names.of(change.before);
+                const after = names.of(change.after);
+                const blocked = [...before].filter(([name]) => taken.has(name) && !after.has(name));
+                for (const [, key] of blocked) {
+                    // free a column that the change writes, else any of the key
+                    const changed = change.after === null ? [] : changedColumns(change);
+                    const written = key.columns.filter((column) => changed.includes(column));
+                    const columns = written.length === 0 ? key.columns : written;
+                    const free = Key.free(table, columns, freed.size + 1, environment);
+                    freed.set(change, { ...freed.get(change), ...free });
+                }
+                for (const name of after.keys()) {
+                    taken.add(name);
+                }
+            }
+        }
+
+        // write the free values before the changes
+        if (freed.size === 0) {
+            return this.changes;
+        }
+        for (const [{ table, before }, free] of freed) {
+            await transaction
+                .update(table)
+                .set(free)
+                .where(Key.match(table, present(before, "the row before a change")));
+        }
+
+        // write the final values over them
+        return this.changes.map((change) => {
+            const free = freed.get(change);
+
+            return free === undefined
+                ? change
+                : { ...change, before: { ...change.before, ...free } };
+        });
     }
 
     /** Report whether this change set defers constraints. */
@@ -1426,6 +1490,39 @@ export type BatchWriter<Item> = (
 
 /** What a read took: a whole row, the logged image, or whether any row matches a predicate. */
 type ReadKind = "row" | "image" | "exists";
+
+/** The unique keys of a table's rows, by names that rows with the same key share. */
+class UniqueNames {
+    /** The table. */
+    readonly #table: Table;
+    /** Each unique key with the rows it covers. */
+    readonly #keys: readonly { readonly key: UniqueKey; readonly covers: (row: Row) => boolean }[];
+
+    /** Read a table's unique keys. */
+    constructor(table: Table) {
+        this.#table = table;
+        this.#keys = table[TABLE].uniqueKeys.map((key) => ({ key, covers: covering(table, key) }));
+    }
+
+    /** List the unique keys a row has, none without a row. */
+    of(row: Row | null): ReadonlyMap<string, UniqueKey> {
+        if (row === null) {
+            return new Map();
+        }
+
+        // skip a key with an empty column, whose empty values repeat
+        const keys = this.#keys.filter(({ key, covers }) => {
+            const isSet =
+                key.isNullsNotDistinct || key.columns.every((column) => row[column] !== null);
+
+            return isSet && covers(row);
+        });
+
+        return new Map(
+            keys.map(({ key }) => [`${key.columns.join()}:${keyOf(this.#table, key, row)}`, key]),
+        );
+    }
+}
 
 /** Decide whether a unique key covers a row: every row without a condition, else matches. */
 function covering(table: Table, key: UniqueKey): (row: Row) => boolean {

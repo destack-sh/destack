@@ -990,6 +990,57 @@ test("refuse duplicate unique keys", async () => {
     });
 });
 
+/** Open a database with a label for each letter, by it and of its name. */
+async function openLabels(letters: readonly string[]) {
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([label], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const stored = letters.map((letter) => labelOf(letter, letter));
+    await database.transaction((transaction) => transaction.insert(label).values(stored).execute());
+
+    return { database };
+}
+
+/** Rename the label of a letter. */
+function renameLabel(id: string, name: string) {
+    return { table: label, before: labelOf(id, id), after: labelOf(id, name) };
+}
+
+/** Write a label on a board by its key and name. */
+function labelOf(id: string, name: string) {
+    return { id, scope: "board", folder: null, name, archivedAt: null };
+}
+
+test("swap unique keys", async () => {
+    // store a label for each letter
+    const { database } = await openLabels(["a", "b", "c", "d", "e"]);
+
+    // swap a and b, give c the name of d which leaves the key, and e's name to a new label
+    await database.commit((next) =>
+        next.write(
+            renameLabel("a", "b"),
+            renameLabel("b", "a"),
+            renameLabel("c", "d"),
+            {
+                table: label,
+                before: labelOf("d", "d"),
+                after: { ...labelOf("d", "d"), archivedAt: 1 },
+            },
+            { table: label, before: null, after: labelOf("f", "e") },
+            { table: label, before: labelOf("e", "e"), after: null },
+        ),
+    );
+
+    expect(await database.select().from(label).orderBy(asc(label.id))).toEqual([
+        labelOf("a", "b"),
+        labelOf("b", "a"),
+        labelOf("c", "d"),
+        { ...labelOf("d", "d"), archivedAt: 1 },
+        labelOf("f", "e"),
+    ]);
+});
+
 test("rehearse writes", async () => {
     const { database } = await open();
 
