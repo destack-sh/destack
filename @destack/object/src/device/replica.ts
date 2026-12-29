@@ -67,6 +67,7 @@ import {
     type ObjectRefusal,
     type ObjectRemote,
     type ObjectSync,
+    Signer,
 } from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
@@ -1437,6 +1438,7 @@ export class DeviceReplica<
         name: string,
         input: JsonObject,
         mutation = RequestId.create(this.$environment),
+        actor?: Subject,
     ): Submission<unknown> {
         // take the client's own copy of the type, which has its handler
         const object = this.#declared(called);
@@ -1450,7 +1452,7 @@ export class DeviceReplica<
         if (object.storage === "ephemeral" || object.storage === "local") {
             const done = this.#recordCall(object, name, input).then((call) =>
                 object.storage === "ephemeral" || this.#isLocalFollowed
-                    ? this.#send(call, this.#readScope(object))
+                    ? this.#send(call, this.#readScope(object), actor)
                     : this.#write(object, name, call),
             );
 
@@ -1466,6 +1468,7 @@ export class DeviceReplica<
                 (context) => context.call(object, name, input),
                 this.#isBranchType(object),
                 mutation,
+                actor,
             );
             const predicted = queued.then((entry) => entry.result.value);
             const answered = queued.then(async (entry) => {
@@ -1517,8 +1520,9 @@ export class DeviceReplica<
     $mutation<Value>(
         run: (mutation: MutationContext) => Promise<Value>,
         mutation = RequestId.create(this.$environment),
+        actor?: Subject,
     ): Submission<Value> {
-        return this.#mutation(run, false, mutation);
+        return this.#mutation(run, false, mutation, actor);
     }
 
     /** Predict several calls together, on the main line when asked, as one mutation. */
@@ -1526,9 +1530,10 @@ export class DeviceReplica<
         run: (mutation: MutationContext) => Promise<Value>,
         isMainLine: boolean,
         mutation: string,
+        actor?: Subject,
     ): Submission<Value> {
         // answer the run's result once the home settles the mutation
-        const queued = this.#queue(run, isMainLine, mutation);
+        const queued = this.#queue(run, isMainLine, mutation, actor);
         const predicted = queued.then((entry) => entry.result.value);
         const answered = queued.then(async (entry) => {
             await this.$outcome(entry.id);
@@ -1544,6 +1549,7 @@ export class DeviceReplica<
         run: (mutation: MutationContext) => Promise<Value>,
         isMainLine: boolean,
         id: string,
+        actor?: Subject,
     ): Promise<{ readonly id: string; readonly result: Queued<Value> }> {
         // predict every call as a new mutation or composed into the latest one
         const added = this.$prediction.predict<Queued<Value>>(
@@ -1613,7 +1619,7 @@ export class DeviceReplica<
                 // remember for undo, composing into the latest mutation when every call is predicted
                 const isPredicted = calls.every((call) => this.$method(call).method.isPredicted);
                 const composable = isPredicted ? latest?.id : undefined;
-                const composed = this.$undoStack.remember(id, steps, composable);
+                const composed = this.$undoStack.remember(id, steps, composable, actor);
 
                 // queue the calls, or replace the latest mutation's with the composed ones
                 if (composed === undefined || latest === undefined) {
@@ -1636,7 +1642,7 @@ export class DeviceReplica<
                     changes,
                 };
             },
-            { isMainLine },
+            { isMainLine, actor },
         );
 
         // order the undo stack's reads after the prediction, and tell its listeners
@@ -2194,7 +2200,7 @@ export class DeviceReplica<
     }
 
     /** Call an object type's method that reads by name at its home, refusing a local object's. */
-    $ask(object: ObjectType, name: string, input: JsonObject): Promise<unknown> {
+    $ask(object: ObjectType, name: string, input: JsonObject, actor?: Subject): Promise<unknown> {
         // refuse a local object, which only its queries read
         if (object.storage === "local") {
             throw new TypeError(
@@ -2203,7 +2209,7 @@ export class DeviceReplica<
         }
 
         return this.#recordCall(object, name, input).then((call) =>
-            this.#remote.call(this.$scope, call),
+            this.#remote.call(this.$scope, call, this.#signer(actor)),
         );
     }
 
@@ -4026,18 +4032,25 @@ export class DeviceReplica<
         }
     }
 
-    /** Send one ephemeral call as this client. */
-    async #send(call: sync.Call, home: string): Promise<unknown> {
+    /** Sign as an installation acting for the person, absent for the client's own. */
+    #signer(actor: Subject | undefined): Signer | undefined {
+        return actor && Signer.of(Caller.onBehalfOf(this.$caller, actor));
+    }
+
+    /** Send one ephemeral call as this client, or as an installation acting for the person. */
+    async #send(call: sync.Call, home: string, actor?: Subject): Promise<unknown> {
         // follow the creation of its parent, which the home refuses the call without
         await this.#awaitParent(call);
 
         // push only the call to its home, until the client closes
+        const signer = this.#signer(actor);
         const { outcomes } = await this.#remote.push(
             home,
             {
                 mutations: [{ id: RequestId.create(this.$environment), calls: [call] }],
                 writerId: this.$writerId,
                 chain: [],
+                ...(signer === undefined ? {} : { signer }),
             },
             this.#closing.signal,
         );

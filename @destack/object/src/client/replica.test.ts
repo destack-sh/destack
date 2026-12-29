@@ -30,7 +30,7 @@ import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { Duration, Identifier, present, schema, nth } from "@destack/schema";
 import { QUERY_TTL } from "../replica/shape.ts";
 import { DurableParameters } from "../replica/replica.ts";
-import { ObjectSync } from "../replica/remote.ts";
+import { ObjectSync, type Signer } from "../replica/remote.ts";
 import { definePackage } from "@destack/object";
 import { ObjectCollection, Subscription } from "@destack/object/client";
 import { Recording } from "@destack/test/scenario";
@@ -73,6 +73,12 @@ const REPLICA_MILLISECONDS = 5000;
 
 /** How far to move the clock past a store's wait for a replica: a minute, far above its 5 s. */
 const PAST_REPLICA_MILLISECONDS = 60_000;
+
+/** An installation mounted in another one's page. */
+const MOUNTED = principal.installation.reference(
+    spaceId,
+    "installation-00000000-0000-7000-8000-000000000001",
+);
 
 /** The time of each edit, in Unix microseconds. */
 const EDIT_TIME = EventTime.of(1_800_000_000_000);
@@ -4182,3 +4188,173 @@ function parentOf(id: string) {
 function byText(left: unknown, right: unknown): number {
     return JSON.stringify(left).localeCompare(JSON.stringify(right));
 }
+
+/** Record who signs each push and call through a remote, sending them as its own caller. */
+function recordSigners(remote: ObjectRemote): {
+    readonly remote: ObjectRemote;
+    readonly signed: (readonly [string, readonly string[]])[];
+} {
+    // note a call beside the installations acting in it
+    const signed: (readonly [string, readonly string[]])[] = [];
+    const record = (verb: string, signer: Signer | undefined) =>
+        signed.push([verb, (signer?.actors ?? []).map((actor) => actor.id)]);
+
+    return {
+        signed,
+        remote: {
+            ...holdRemote(remote, Promise.resolve(), new Set()),
+            push: (home, { signer, ...push }, signal) => {
+                // record each mutation's first call
+                for (const { calls } of push.mutations) {
+                    const { type, method } = nth(calls, 0);
+                    record(`${type.type}.${method}`, signer);
+                }
+
+                return remote.push(home, push, signal);
+            },
+            call: (scope, call, signer) => {
+                record(`${call.type.type}.${call.method}`, signer);
+
+                return remote.call(scope, call);
+            },
+        },
+    };
+}
+
+test("send a mounted app's calls as the app", async () => {
+    // serve one device to a page and an app mounted in it
+    const simulation = testSimulation();
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.alice);
+    const { remote, signed } = recordSigners(connection(users.alice).at(spaceId));
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", "device-browser"),
+        remote: () => remote,
+        environment,
+    });
+    const page = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await page.$ready;
+    const app = page.$at(spaceId, objects, MOUNTED);
+
+    // write and read at the home as the page, then as the app
+    for (const tab of [page, app]) {
+        await tab.$call(notebook, "create", { name: "Travel" });
+        await tab.$mutation((mutation) => mutation.collection(notebook).create({ name: "Garden" }));
+        await tab.$ask(notebook, "list", { spaceId });
+    }
+
+    // undo the app's last change from the page
+    await page.$undoStack.undo();
+    await page.$close();
+
+    // expect the app in its own calls and their undo alone
+    const verbs = ["notebook.create", "notebook.create", "notebook.list"];
+    expect(signed).toEqual([
+        ...verbs.map((verb) => [verb, []]),
+        ...verbs.map((verb) => [verb, [MOUNTED.id]]),
+        ["notebook.undo", [MOUNTED.id]],
+    ]);
+});
+
+test("send an app's queued change as the app after a restart", async () => {
+    // queue a change of the page and one of the app offline
+    const { connection, openDevice, environment } = await serveNotes();
+    const device = await openDevice(users.alice);
+    await device.client.$call(notebook, "create", { name: "Travel" }).predicted;
+    const id = RequestId.create(environment);
+    await device.client.$call(notebook, "create", { name: "Garden" }, id, MOUNTED).predicted;
+    await device.offline();
+
+    // open the device again and push
+    const objects = { notebook, note };
+    const database = await device.storage.connect(DeviceReplica.tables(objects));
+    await DeviceReplica.migrate(database, spaceId, objects);
+    const { remote, signed } = recordSigners(connection(users.alice).at(spaceId));
+    const restarted = await DeviceReplica.open({
+        environment,
+        database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote,
+    });
+    const stopping = new AbortController();
+    const pushing = restarted.$push(stopping.signal).catch(() => undefined);
+    await expect.poll(() => signed.length).toBe(2);
+    stopping.abort();
+    await pushing;
+    await restarted.$close();
+    await database.close();
+
+    // expect each change from who made it, in order
+    expect(signed).toEqual([
+        ["notebook.create", []],
+        ["notebook.create", [MOUNTED.id]],
+    ]);
+});
+
+test("refuse an app's change without its session, and send the page's after it", async () => {
+    // refuse to sign for the app, as an origin does once the app is uninstalled
+    const { connection, connect, environment } = await serveNotes();
+    const objects = { notebook, note };
+    const own = connection(users.alice).at(spaceId);
+    const missing = Failure.error(
+        Failure.parse({
+            code: "NOT_FOUND",
+            reason: "INSTALLATION_NOT_FOUND",
+            domain: "@destack/machine",
+            message: "installation 'mail' not found",
+        }),
+    );
+    const storage = await TestDatabase.create([], { environment });
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: {
+            ...holdRemote(own, Promise.resolve(), new Set()),
+            push: async (home, push, signal) => {
+                if (push.signer !== undefined) {
+                    throw missing;
+                }
+
+                return await own.push(home, push, signal);
+            },
+        },
+    });
+    const stopping = new AbortController();
+    const pushing = client.$push(stopping.signal).catch(() => undefined);
+    onTestFinished(async () => {
+        stopping.abort();
+        await pushing;
+        await client.$close();
+        await storage.close();
+    });
+
+    // change as the app, then as the page
+    const id = RequestId.create(environment);
+    const refused = refusal(client.$call(notebook, "create", { name: "Garden" }, id, MOUNTED));
+    await client.$call(notebook, "create", { name: "Travel" });
+
+    // expect the app's refusal, and the page's change alone at the home
+    const books = await connect(users.alice).notebook.findMany({ scope: spaceId });
+    expect([await refused, books.map(({ name }) => name)]).toEqual([
+        ["NOT_FOUND", "INSTALLATION_NOT_FOUND", "installation 'mail' not found"],
+        ["Travel"],
+    ]);
+});

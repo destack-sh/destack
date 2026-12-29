@@ -329,19 +329,19 @@ export class ObjectConnection implements ObjectRemote {
     /** Push one home's mutations, reading the replica's watermark after a home commits. */
     async push(home: string, push: Push, signal?: AbortSignal): Promise<PushResult> {
         // push signed mutations as their signer
-        const { mutations, writerId, chain, signer, origin } = push;
+        const { signer, ...unsigned } = push;
+        if (signer !== undefined) {
+            return this.#signed(signer).push(home, unsigned, signal);
+        }
+
+        // write the mutations with their writer and origin
+        const { mutations, writerId, chain, origin } = push;
         const input = {
             scope: home,
             mutations: [...mutations],
             ...(writerId === undefined ? {} : { writerId }),
             ...(origin === undefined ? {} : { origin }),
         };
-        if (signer !== undefined) {
-            return this.#signed(signer).#call(
-                (store, options) => store.push(input, options),
-                signal,
-            );
-        }
 
         // push to the store serving the scope, which forwards replicated rows to their home
         if (home === this.scope || this.#options.homes === undefined) {

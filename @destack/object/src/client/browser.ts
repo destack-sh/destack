@@ -55,6 +55,8 @@ export class ChannelReplica<
     readonly #listeners = new Set<(mutation: string) => void>();
     /** The page's election of the device. */
     readonly #election: DeviceElection;
+    /** The installation acting for the person, absent for the page's own. */
+    readonly #actor: Subject | undefined;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
     readonly #base: ChannelReplica | undefined;
     /** The types the page's tabs declared, shared with the base tab. */
@@ -78,6 +80,7 @@ export class ChannelReplica<
             readonly objects: Objects;
             readonly scope: string;
             readonly caller: Subject;
+            readonly actor?: Subject | undefined;
             readonly election: DeviceElection;
             readonly environment: Environment & BrowserTabEnvironment;
         },
@@ -89,6 +92,7 @@ export class ChannelReplica<
         this.#base = base;
         this.$scope = options.scope;
         this.$caller = options.caller;
+        this.#actor = options.actor;
         this.$party = RequestId.create(options.environment);
         this.$objects = new Observable<readonly ObjectType[]>(
             RelationGraph.withExtensions(Object.values(options.objects)),
@@ -172,6 +176,8 @@ export class ChannelReplica<
         readonly scope: string;
         /** The calling principal. */
         readonly caller: Subject;
+        /** The installation acting for the person, absent for the page's own. */
+        readonly actor?: Subject | undefined;
         /** The page's election of the device, which starts its worker once the page leads. */
         readonly election: DeviceElection;
         /** The environment the tab runs in, with the browser's channels. */
@@ -223,7 +229,8 @@ export class ChannelReplica<
     $call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
         // name the call's mutation
         const mutation = RequestId.create(this.$environment);
-        const call = () => this.#remote.mutate(this.$scope, object, name, input, mutation);
+        const call = () =>
+            this.#remote.mutate(this.$scope, object, name, input, mutation, this.#actor);
 
         // show an ephemeral row once the device can tell the page ends
         if (object.storage === "ephemeral") {
@@ -243,14 +250,14 @@ export class ChannelReplica<
 
     /** Call an object type's method that reads by name at its home, through the device. */
     $ask(object: ObjectType, name: string, input: JsonObject): Promise<unknown> {
-        return this.#remote.ask(this.$scope, object, name, input);
+        return this.#remote.ask(this.$scope, object, name, input, this.#actor);
     }
 
     /** Predict several calls together at the device and queue them as one mutation. */
     $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
         // queue it, then tell of it
         const id = RequestId.create(this.$environment);
-        const submission = this.#remote.mutation(this.$scope, run, id);
+        const submission = this.#remote.mutation(this.$scope, run, id, this.#actor);
         this.#notify(id);
 
         return submission;
@@ -384,17 +391,18 @@ export class ChannelReplica<
         this.$objects.set(RelationGraph.withExtensions([...this.$objects.value, ...declared]));
     }
 
-    /** Open another scope's tab over this one's party on the device's channel. */
+    /** Open a scope's tab over this one's party, acting as this one unless told as whom. */
     $at<const Selected extends Readonly<Record<string, ObjectType>>>(
         scope: string,
         objects: Selected,
+        actor = this.#actor,
     ): ChannelReplica<Selected> & ObjectClient<Selected> {
         // open the scope's tab over the same device and election
         const { $caller: caller, $environment: environment } = this;
         const election = this.#election;
         const tab = new ChannelReplica(
             this.#remote,
-            { objects, scope, caller, election, environment },
+            { objects, scope, caller, actor, election, environment },
             this.#base ?? this,
         );
 

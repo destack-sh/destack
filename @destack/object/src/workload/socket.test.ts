@@ -344,6 +344,51 @@ test("close a socket its voucher refuses", async () => {
     ]);
 });
 
+test("answer a refused call with a credential of its own", async () => {
+    // keep a socket the host vouches for through a voucher that refuses every call
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const host = new SocketHost(
+        async () => new Response(null, { status: 204 }),
+        simulation.environment("host").telemetry,
+    );
+    const accepted = new Response(null, {
+        headers: {
+            [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }),
+            [SOCKET_INSTANCE_HEADER]: INSTANCE,
+        },
+    });
+    const ended = new CallError("UNAUTHORIZED", {
+        reason: "GRANT_INVALID",
+        domain: "@destack/access",
+        message: "authentication required: grant 'grant-1' is revoked",
+    });
+    host.vouch(accepted, "http://host.test/", async () => {
+        throw ended;
+    });
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: () => host.accept(accepted),
+        websocket: host.websocket,
+    });
+
+    // send a call with a credential of its own
+    const socket = simulation.network.of("client").websocket("ws://host.test/");
+    const answered = new Promise<unknown>((resolve) => {
+        socket.addEventListener("message", (event) => resolve(JSON.parse(String(event.data))));
+    });
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
+    const headers = { authorization: "Bearer other" };
+    socket.send(JSON.stringify({ ["i"]: "1", ["p"]: { ["h"]: headers } }));
+
+    // expect the refusal under the call's identifier, on an open socket
+    const answer = { ["s"]: 401, ["b"]: { json: ended.toJSON() } };
+    expect([await answered, socket.readyState]).toEqual([
+        { ["i"]: "1", ["p"]: answer },
+        WebSocket.OPEN,
+    ]);
+});
+
 test("close a vouched socket once its caller's credential is revoked", async () => {
     // keep a socket the host vouches for as a person until their session is revoked
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
