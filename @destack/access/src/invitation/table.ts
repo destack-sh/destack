@@ -67,6 +67,7 @@ export const accessInvitation = defineTable(
         status: text("status").validate(InvitationStatus).notNull().default("pending"),
     },
     {
+        snapshot: "none",
         log: { retention: "history" },
         // read each reference as one value over its columns
         composites: {
