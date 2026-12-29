@@ -8,13 +8,12 @@ import { ObjectReplica } from "../client/replica.ts";
 import { TextEdit, TextReplacement, TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
 import { ObjectReference, type Item, Subject, RequestId } from "@destack/sync";
-import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
+import { ObjectDescription } from "../object/description.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import {
     FindOptions,
     Change,
-    and,
     count,
     eq,
     TABLE,
@@ -41,7 +40,6 @@ import {
     BlobStore,
     type DatabaseConnection,
     type RowChange,
-    type Snapshot,
     Transaction,
 } from "@destack/db/database";
 import {
@@ -102,10 +100,8 @@ import {
     REFUSED_EXPORT_CODES,
     otlpExport,
 } from "./telemetry.ts";
-import { typeDeclaration } from "./declaration.ts";
-import { shapeFollower } from "../replica/follower.ts";
+import { DeviceCatalog, typeDeclaration } from "./catalog.ts";
 import { Follower } from "../server/follower.ts";
-import { replicaRequest } from "../replica/request.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
@@ -117,9 +113,7 @@ import { BatchItem } from "../method/record.ts";
 
 import {
     type PermissionCheck,
-    DurableParameters,
     EPHEMERAL_PUBLICATION,
-    EphemeralParameters,
     EXTERNAL_PUBLICATION,
     ObjectQueryInput,
     DURABLE_PUBLICATION,
@@ -300,7 +294,7 @@ export class DeviceReplica<
     /** The types of every client over this client's store. */
     #types: readonly ObjectType[];
     /** The types the clients over this client's store declared. */
-    readonly #pool: ObjectTypePool;
+    readonly #catalog: DeviceCatalog;
     /** Stop failing the open queries on the store's refusals and the connection's lasting ones. */
     readonly #stopListening: () => void;
     /** The writes of the verified caller as the remote comes online, which closing awaits. */
@@ -335,16 +329,18 @@ export class DeviceReplica<
     readonly #reads;
 
     /** Replicate one scope's objects in a local database, over a base client's store when given. */
-    private constructor(options: ObjectClientOptions<Objects>, base?: DeviceReplica) {
+    private constructor(
+        options: ObjectClientOptions<Objects>,
+        catalog: DeviceCatalog,
+        stored: readonly ObjectType[],
+        base?: DeviceReplica,
+    ) {
         // declare the client's tables
         this.$database = options.database;
         this.#options = options;
         this.#base = base;
-        this.#types = Object.values(options.objects);
-        this.#pool =
-            base === undefined
-                ? ObjectTypePool.of([...this.#types, ...(options.known ?? [])])
-                : base.#pool;
+        this.#types = [...Object.values(options.objects), ...stored];
+        this.#catalog = catalog;
         this.$database.state.declare(DeviceReplica.tables(options.objects));
 
         // store the options, refusing a push larger than the server takes
@@ -492,9 +488,7 @@ export class DeviceReplica<
         const { branch, storage, refresh, publisher } = options;
 
         return new ObjectStore({
-            servers: DeviceReplica.#servers(this.$objects.value, this.#follows, {
-                isLocalServed: !this.#isLocalFollowed,
-            }),
+            servers: this.#servers(),
             principal: options.caller,
             blobs: new BlobStore({
                 storage: new MemoryBlobStorage(options.environment.crypto),
@@ -540,14 +534,12 @@ export class DeviceReplica<
     }
 
     /** Serve each package's local object types, the first following the replicated types. */
-    static #servers(
-        objects: readonly ObjectType[],
-        followed: readonly ObjectType[],
-        options: { readonly isLocalServed: boolean },
-    ): PackageSource[] {
+    #servers(): PackageSource[] {
         // group the served local types by their package, the first following the replicated ones
+        const objects = RelationGraph.withExtensions(this.#types);
+        const followed = objects.filter((object) => this.#isFollowed(object));
         const local = Map.groupBy(
-            objects.filter((object) => object.storage === "local" && options.isLocalServed),
+            objects.filter((object) => !this.#isFollowed(object)),
             (object) => object.package.id,
         );
         const owner = nth(objects, 0).package;
@@ -569,11 +561,6 @@ export class DeviceReplica<
                 implementation: defineServer(handle, { follows }),
             };
         });
-    }
-
-    /** The types whose live queries the client follows from its node. */
-    get #follows(): readonly ObjectType[] {
-        return this.$objects.value.filter((object) => this.#isFollowed(object));
     }
 
     /** Report whether the client follows a type's live queries from its node. */
@@ -694,13 +681,21 @@ export class DeviceReplica<
         // read which tables the database's opener created as replicas
         await options.database.declareApplied(DeviceReplica.tables(options.objects));
 
-        // serve the types stored changes and follows of every scope name, before the store reads them
-        const client = new DeviceReplica(options);
-        const stored = await client.#pruneDeclarations();
-        await client.#serveStored(stored);
+        // declare the stored types, and create the tables of those stored state needs
+        const own = Object.values(options.objects);
+        const catalog = await DeviceCatalog.open(
+            options.database,
+            [...own, ...(options.known ?? [])],
+            TelemetryScope.of(import.meta.destack.package, options.environment.telemetry),
+        );
+        const stored = await catalog.needed(own);
+        if (stored.length > 0) {
+            await DeviceReplica.#create(options.database, [...own, ...stored]);
+        }
 
-        // declare the scope's own among them
-        await client.#apply(client.#declare(stored, []));
+        // open the store with them, and declare the scope's
+        const client = new DeviceReplica(options, catalog, stored);
+        await client.#apply(client.#declare(await catalog.stored(options.scope), []));
 
         // follow what a closed client left for a time, and its scope's access rows when it replicates any
         await client.#followLeft();
@@ -714,11 +709,16 @@ export class DeviceReplica<
         // derive the scope's options, its remote toward the scope's home
         const options = this.#options;
         const remote = options.publisher?.(scope) ?? options.remote;
-        const client = new DeviceReplica({ ...options, scope, remote }, this.#base ?? this);
+        const client = new DeviceReplica(
+            { ...options, scope, remote },
+            this.#catalog,
+            [],
+            this.#base ?? this,
+        );
 
         // declare the types an earlier client declared in it
         await client.#migrateNext(async () => {
-            await client.#apply(client.#declare(await client.#pruneDeclarations(), []));
+            await client.#apply(client.#declare(await this.#catalog.stored(scope), []));
         });
 
         // follow the scope's access rows when it replicates any
@@ -754,7 +754,7 @@ export class DeviceReplica<
             const described = await this.#describe(bare);
             await this.#migrateNext(async () => {
                 const declared = this.#declare(bare, described);
-                await this.#store(declared);
+                await this.#catalog.store(this.$scope, declared);
                 await this.#apply(declared);
             });
         });
@@ -784,7 +784,7 @@ export class DeviceReplica<
     async #describe(types: readonly sync.ObjectTypeReference[]): Promise<ObjectDescription[]> {
         // take the types neither has
         const known = this.#known();
-        const { objects } = this.#pool;
+        const { objects } = this.#catalog.pool;
         const missing = types.filter((reference) => {
             const key = sync.ObjectTypeReference.key(reference);
 
@@ -815,16 +815,18 @@ export class DeviceReplica<
         }
 
         // declare the described types the pool lacks
-        const pool = this.#pool;
-        pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
+        const { pool } = this.#catalog;
+        this.#catalog.declare(
+            described.filter((each) => !pool.objects.has(ObjectDescription.key(each))),
+        );
 
         // take the asked and described types with the others of their packages, which a view reads next
         const keys = new Set([
             ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
             ...described.map((each) => ObjectDescription.key(each)),
-            ...this.#siblings(lacking).map((type) =>
-                sync.ObjectTypeReference.key(type.typeReference),
-            ),
+            ...this.#catalog
+                .siblings(lacking)
+                .map((type) => sync.ObjectTypeReference.key(type.typeReference)),
         ]);
         const declared = [...keys]
             .filter((key) => !known.has(key))
@@ -845,31 +847,11 @@ export class DeviceReplica<
         return this.#withRollups(declared);
     }
 
-    /** List the declared types of some types' packages, without the exported ones. */
-    #siblings(types: readonly sync.ObjectTypeReference[]): ObjectType[] {
-        const packages = new Set(types.map(({ packageId }) => packageId));
-        const exported = ObjectTypePool.of([]);
-
-        return [...this.#pool.objects]
-            .filter(
-                ([key, { typeReference }]) =>
-                    packages.has(typeReference.packageId) && !exported.objects.has(key),
-            )
-            .map(([, type]) => type);
-    }
-
-    /** List some types with their packages' types and those all their rollups read. */
-    #withSiblings(types: readonly ObjectType[]): ObjectType[] {
-        const siblings = this.#siblings(types.map((type) => type.typeReference));
-
-        return this.#withRollups([...new Set([...types, ...siblings])]);
-    }
-
     /** List some types with the types their rollups read that the client lacks. */
     #withRollups(types: readonly ObjectType[]): ObjectType[] {
         const known = this.$objects.value;
 
-        return new RelationGraph([...this.#pool.objects.values()])
+        return this.#catalog
             .withRollups(types)
             .filter((type) => types.includes(type) || !known.some((each) => each.same(type)));
     }
@@ -887,21 +869,10 @@ export class DeviceReplica<
             ...this.#types.filter((type) => !added.some((object) => object.same(type))),
             ...added,
         ];
-        const served = Object.fromEntries(
-            this.#types.map(
-                (object) => [sync.ObjectTypeReference.key(object.typeReference), object] as const,
-            ),
-        );
-        const scope = await this.$database.log.scope();
-        await DeviceReplica.migrate(this.$database, scope, served);
+        await DeviceReplica.#create(this.$database, this.#types);
 
         // serve them with their extensions, as the store opened
-        const objects = RelationGraph.withExtensions(this.#types);
-        const follows = objects.filter((object) => this.#isFollowed(object));
-        this.$store.apply(
-            DeviceReplica.#servers(objects, follows, { isLocalServed: !this.#isLocalFollowed }),
-            [],
-        );
+        this.$store.apply(this.#servers(), []);
 
         // push the changes of the added types
         this.#outbox.prediction.wake();
@@ -934,50 +905,6 @@ export class DeviceReplica<
         await this.#followAccess();
     }
 
-    /** Store declared types and those they refer to, for the next client's opening. */
-    async #store(declared: readonly ObjectType[]): Promise<void> {
-        // write nothing for a client that lacks none
-        if (declared.length === 0) {
-            return;
-        }
-
-        // take the types they refer to
-        const closure = DeviceReplica.#withReferences(declared, this.#pool);
-        await this.$database.transaction(async (transaction) => {
-            // read the stored ones
-            const stored = await transaction
-                .select()
-                .from(typeDeclaration)
-                .where(eq(typeDeclaration.scope, this.$scope));
-            const byKey = new Map(stored.map(({ key, description }) => [key, description]));
-
-            // write the new and changed ones
-            const rows = closure.map((type) => {
-                const description = ObjectDescription.of(type);
-
-                return {
-                    scope: this.$scope,
-                    key: ObjectDescription.key(description),
-                    description,
-                };
-            });
-            const changed = rows.filter(({ key, description }) => {
-                const before = byKey.get(key);
-
-                return before === undefined || !JsonValue.equals(before, description);
-            });
-            for (const row of changed) {
-                await transaction
-                    .insert(typeDeclaration)
-                    .values(row)
-                    .onConflictDoUpdate({
-                        target: [typeDeclaration.scope, typeDeclaration.key],
-                        set: row,
-                    });
-            }
-        });
-    }
-
     /** Declare the home's later releases of the types calls name. */
     async #upgrade(calls: readonly Pick<sync.Call, "type" | "release">[]): Promise<void> {
         // take the types the calls name at a later release
@@ -998,7 +925,7 @@ export class DeviceReplica<
         );
         await this.#migrateNext(async () => {
             // take the ones later than the client's
-            const upgraded = this.#pool
+            const upgraded = this.#catalog
                 .declare(described)
                 .filter((type) =>
                     this.#isLater({ type: type.typeReference, release: type.package.version }),
@@ -1006,7 +933,7 @@ export class DeviceReplica<
 
             // store and serve them with the types their rollups read
             const declared = this.#withRollups(upgraded);
-            await this.#store(declared);
+            await this.#catalog.store(this.$scope, declared);
             await this.#apply(declared);
         });
     }
@@ -1059,268 +986,9 @@ export class DeviceReplica<
         }
     }
 
-    /** Serve some types and those stored changes, follows and replicas of every scope name. */
-    async #serveStored(references: readonly sync.ObjectTypeReference[]): Promise<void> {
-        // read the types the queued and refused changes call and the follows and replicas query
-        const view = this.$database.snapshot();
-        const mutations = await view.read(sync.mutation).findMany({});
-        const followers = await this.$store.followers();
-        const replicated = await DeviceReplica.#replicated(view);
-        const named = [
-            ...mutations.flatMap(({ calls }) =>
-                calls.map(({ type }) => sync.ObjectTypeReference.key(type)),
-            ),
-            ...[...followers, ...replicated].flatMap(({ queries }) => queries.map(queryKey)),
-            ...references.map((reference) => sync.ObjectTypeReference.key(reference)),
-        ];
-
-        // take the ones the store lacks
-        const served = new Set(this.#types.flatMap((type) => DeviceReplica.#keys(type)));
-        const lacking = [...new Set(named)].filter((key) => !served.has(key));
-        if (lacking.length === 0) {
-            return;
-        }
-
-        // declare the stored types of every scope, then serve the named ones
-        const stored = await view.read(typeDeclaration).findMany({});
-        const described = new Map(
-            stored.flatMap((row) => {
-                const description = ObjectDescription.safeParse(row.description).data;
-
-                return description === undefined ? [] : [[row.key, description] as const];
-            }),
-        );
-        const pool = this.#pool;
-        pool.declare(
-            [...described].flatMap(([key, description]) =>
-                pool.objects.has(key) ? [] : [description],
-            ),
-        );
-        const known = new Map(
-            [...pool.objects.values()].flatMap((type) =>
-                DeviceReplica.#keys(type).map((key) => [key, type] as const),
-            ),
-        );
-        const missing = new Map<string, readonly string[]>();
-        const types: ObjectType[] = [];
-        for (const key of lacking) {
-            const type = known.get(key);
-            const closure = type && DeviceReplica.#references([type], pool);
-            if (closure === undefined || closure.missing.length > 0) {
-                missing.set(key, closure?.missing ?? [key]);
-            } else {
-                types.push(...closure.listed);
-            }
-        }
-
-        // serve them once with what each scope's client declares of them
-        await this.#serve(this.#withSiblings(types));
-
-        // report the types no earlier client stored whole
-        if (missing.size > 0) {
-            this.#instruments.log.warn("destack.client.undescribed", {
-                "destack.object.types": [...missing.keys()],
-                "destack.object.missing": [...new Set([...missing.values()].flat())],
-            });
-        }
-    }
-
-    /** List the scope's stored types that stored state still names, deleting the others. */
-    async #pruneDeclarations(): Promise<sync.ObjectTypeReference[]> {
-        // read the stored declarations, skipping follow and replica scans when none exist
-        const view = this.$database.snapshot();
-        const scope = this.$scope;
-        const stored = await view.read(typeDeclaration).findMany({ where: { scope } });
-        if (stored.length === 0) {
-            return [];
-        }
-
-        // read the descriptions
-        const rows = stored.flatMap((row) => {
-            const description = ObjectDescription.safeParse(row.description).data;
-
-            return description === undefined ? [] : [{ ...row, description }];
-        });
-
-        // drop every type and follow when one is unsupported
-        if (rows.length < stored.length) {
-            await this.$database.transaction(async (transaction) => {
-                await transaction.delete(typeDeclaration).where(eq(typeDeclaration.scope, scope));
-                await transaction.delete(shapeFollower).where(eq(shapeFollower.scope, scope));
-                await transaction.delete(replicaRequest).where(eq(replicaRequest.scope, scope));
-            });
-            this.#instruments.log.info("destack.client.undeclared", {
-                "destack.scope.id": scope,
-                "destack.object.types": stored.map((row) => row.key),
-            });
-
-            return [];
-        }
-
-        // read the scope's queried types
-        const followers = await view.read(shapeFollower).findMany({ where: { scope } });
-        const requests = await view.read(replicaRequest).findMany({ where: { scope } });
-        const subscriptions = await view
-            .read(sync.replicaSubscription)
-            .findMany({ where: { scope } });
-        const queryKeys = new Set(
-            [
-                ...followers.flatMap((row) =>
-                    schema.array(ObjectQueryInput).parse(JSON.parse(row.queries)),
-                ),
-                ...requests.flatMap((row) =>
-                    DeviceReplica.#namedQueries(
-                        row.subscription.publication,
-                        row.subscription.parameters,
-                    ),
-                ),
-                ...subscriptions.flatMap((row) =>
-                    DeviceReplica.#namedQueries(row.publication, row.parameters),
-                ),
-            ].map(queryKey),
-        );
-
-        // read the types the outbox's changes call
-        const mutations = await view.read(sync.mutation).findMany({});
-        const queued = new Set(
-            mutations.flatMap(({ calls }) =>
-                calls.map((call) => sync.ObjectTypeReference.key(call.type)),
-            ),
-        );
-
-        // read the scope's replica tables
-        const replicas = await view.read(sync.replica).findMany({ where: { scope } });
-        const tables = new Set(replicas.flatMap((row) => row.tables));
-
-        // list the types its queries, changes and stored rows need, with their packages' types
-        const pool = this.#pool;
-        pool.declare(
-            rows.filter((row) => !pool.objects.has(row.key)).map((row) => row.description),
-        );
-        const typeOf = (key: string) => present(pool.objects.get(key), `the type ${key}`);
-        const types = rows
-            .map((row) => typeOf(row.key))
-            .filter(
-                (type) =>
-                    DeviceReplica.#keys(type).some(
-                        (key) => queryKeys.has(key) || queued.has(key),
-                    ) || tables.has(type.sqlName),
-            );
-        const keys = new Set(
-            DeviceReplica.#withReferences(this.#withSiblings(types), pool).map((type) =>
-                sync.ObjectTypeReference.key(type.typeReference),
-            ),
-        );
-        const live = rows.filter((row) => keys.has(row.key));
-        const stale = rows.filter((row) => !keys.has(row.key));
-
-        // log the live and stale declarations
-        this.#instruments.log.debug("destack.client.redeclared", {
-            "destack.scope.id": scope,
-            "destack.object.types": live.map((row) => row.key),
-            "destack.object.stale": stale.map((row) => row.key),
-        });
-
-        // drop the declarations nothing names
-        if (stale.length > 0) {
-            await this.$database.transaction(async (transaction) => {
-                for (const row of stale) {
-                    await transaction
-                        .delete(typeDeclaration)
-                        .where(
-                            and(eq(typeDeclaration.scope, scope), eq(typeDeclaration.key, row.key)),
-                        );
-                }
-            });
-        }
-
-        return live.map((row) => typeOf(row.key).typeReference);
-    }
-
-    /** List some types with every type they refer to, from a pool that knows them all. */
-    static #withReferences(types: readonly ObjectType[], pool: ObjectTypePool): ObjectType[] {
-        // refuse a type the pool lacks
-        const { listed, missing } = DeviceReplica.#references(types, pool);
-        const [first] = missing;
-        if (first !== undefined) {
-            throw new TypeError(`type '${first}' is missing`);
-        }
-
-        return listed;
-    }
-
-    /** Walk some types and every type they refer to: those a pool knows, and the keys it lacks. */
-    static #references(
-        types: readonly ObjectType[],
-        pool: ObjectTypePool,
-    ): { readonly listed: ObjectType[]; readonly missing: string[] } {
-        // walk the references of each definition beyond the exported types
-        const exported = ObjectTypePool.of([]);
-        const listed = new Map<string, ObjectType>();
-        const missing = new Set<string>();
-        const pending = [...types];
-        for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
-            const key = sync.ObjectTypeReference.key(type.typeReference);
-            if (listed.has(key)) {
-                continue;
-            }
-            listed.set(key, type);
-
-            // take each type it refers to
-            for (const reference of exported.references(ObjectDescription.definition(type))) {
-                const target = sync.ObjectTypeReference.key(reference);
-                const referenced = pool.objects.get(target);
-                if (referenced === undefined) {
-                    missing.add(target);
-                } else {
-                    pending.push(referenced);
-                }
-            }
-        }
-
-        return { listed: [...listed.values()], missing: [...missing] };
-    }
-
-    /** Read the named queries of a replica's parameters, none for a publication without them. */
-    static #namedQueries(publication: string, parameters: JsonObject): readonly ObjectQueryInput[] {
-        // read the queries of the durable and external publications
-        if (publication === DURABLE_PUBLICATION || publication === EXTERNAL_PUBLICATION) {
-            return Object.values(DurableParameters.parse(parameters).queries ?? {});
-        }
-        // read the ephemeral ones
-        else if (publication === EPHEMERAL_PUBLICATION) {
-            return Object.values(EphemeralParameters.parse(parameters).queries ?? {});
-        }
-        // read none for the others
-        else {
-            return [];
-        }
-    }
-
     /** Move what earlier clients left open onto one follower for a time to live. */
     async #followLeft(): Promise<void> {
         await this.$store.retireFollowers(CLIENT_FOLLOWER, LEFT_FOLLOWER, QUERY_TTL);
-    }
-
-    /** List the keys naming a type: its reference's, and the one of its queries. */
-    static #keys({ typeReference, package: { id }, name }: ObjectType): readonly string[] {
-        return [
-            sync.ObjectTypeReference.key(typeReference),
-            queryKey({ package: id, object: name }),
-        ];
-    }
-
-    /** List the queries the replicas of a database have, one shape each. */
-    static async #replicated(view: Snapshot): Promise<Shape[]> {
-        const subscriptions = await sync.ReplicaSet.subscriptions(view, "pull");
-
-        return subscriptions.flatMap(({ publication, scope, subject, parameters }) =>
-            DeviceReplica.#namedQueries(publication, parameters).map((query) => ({
-                scope,
-                queries: [query],
-                ...(subject === undefined ? {} : { subject }),
-            })),
-        );
     }
 
     /** Open a client over a database and a lent connection until the stack closes. */
@@ -1393,6 +1061,19 @@ export class DeviceReplica<
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
             local: [...local, ...extra],
         });
+    }
+
+    /** Create or migrate the tables of a device's types in its log's scope. */
+    static async #create(
+        database: DatabaseConnection,
+        types: readonly ObjectType[],
+    ): Promise<void> {
+        const objects = Object.fromEntries(
+            types.map(
+                (object) => [sync.ObjectTypeReference.key(object.typeReference), object] as const,
+            ),
+        );
+        await DeviceReplica.migrate(database, await database.log.scope(), objects);
     }
 
     /** List the tables of a client's local database with an unapplied declaration, by name. */
@@ -4629,12 +4310,4 @@ function mergeSearchResults(
 /** Write a query for telemetry: its type and its filter without values. */
 function maskQuery({ object, where }: ObjectQueryInput): string {
     return `${object} ${Condition.mask(where ?? {})}`;
-}
-
-/** Key the type a query reads, by the package declaring it. */
-function queryKey({
-    package: packageId,
-    object,
-}: Pick<ObjectQueryInput, "package" | "object">): string {
-    return sync.ObjectTypeReference.key({ packageId, type: object });
 }

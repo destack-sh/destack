@@ -87,7 +87,7 @@ import { broadcastChannel } from "@destack/db/channel";
 import { shapeFollower } from "../replica/follower.ts";
 import { DurableParameters } from "../replica/replica.ts";
 import { QUERY_TTL } from "../replica/shape.ts";
-import { typeDeclaration } from "./declaration.ts";
+import { typeDeclaration } from "./catalog.ts";
 import {
     ObjectCollection,
     type ObjectClient,
