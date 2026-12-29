@@ -83,9 +83,10 @@ export function RevisionList(properties: {
             ObjectReference.isSame(type.reference(scope, id), referenceOf(row)),
         )?.type;
 
-    // join the same change by the same caller in a row, the last run open where more follow
-    const runs = createMemo(() => {
-        const joined: RevisionRun[] = [];
+    // follow the runs, the last one open where more sessions follow
+    const runs = createMemo((former: readonly RevisionRun[] = []): readonly RevisionRun[] => {
+        // join the same change by the same caller in a row
+        const joined: Pick<RevisionRun, "object" | "rows">[] = [];
         for (const row of properties.rows) {
             const object = typeOf(row);
             const last = joined.at(-1);
@@ -96,10 +97,24 @@ export function RevisionList(properties: {
             }
         }
 
-        return joined.map((run, place) => ({
-            ...run,
-            isWhole: place < joined.length - 1 || !properties.hasMore,
-        }));
+        // reuse the key of a former run with one of the sessions, each key once
+        const left = new Set(former);
+
+        return joined.map(({ object, rows }, place) => {
+            // find the former run
+            const ids = new Set(rows.map(({ id }) => id));
+            const same = [...left].find((run) => run.rows.some(({ id }) => ids.has(id)));
+            if (same !== undefined) {
+                left.delete(same);
+            }
+
+            return {
+                key: same?.key ?? Symbol("run"),
+                object,
+                rows,
+                isWhole: place < joined.length - 1 || !properties.hasMore,
+            };
+        });
     });
 
     return (
@@ -110,7 +125,7 @@ export function RevisionList(properties: {
                 </ObjectPropertiesTitle>
                 <Activity aria-label={locale().render(t.context("title")`Activity`)}>
                     <ActivityTimeline>
-                        <For each={runs()} keyed={(run) => run.rows[0].id}>
+                        <For each={runs()} keyed={(run) => run.key}>
                             {(run) => (
                                 <RevisionItem
                                     object={run().object}
@@ -128,14 +143,22 @@ export function RevisionList(properties: {
 
 /** Sessions of the same change by the same caller, newest first. */
 interface RevisionRun {
+    /** The run's key, the same while sessions join and leave it. */
+    readonly key: symbol;
     /** The type of the objects. */
     readonly object: ObjectType;
     /** The sessions. */
     readonly rows: [ActivitySessionRow, ...ActivitySessionRow[]];
+    /** Whether the sessions are all of the run. */
+    readonly isWhole: boolean;
 }
 
 /** Report whether a session repeats the change of a run. */
-function isRepeated(run: RevisionRun, object: ObjectType, row: ActivitySessionRow): boolean {
+function isRepeated(
+    run: Pick<RevisionRun, "object" | "rows">,
+    object: ObjectType,
+    row: ActivitySessionRow,
+): boolean {
     const [first] = run.rows;
 
     return (

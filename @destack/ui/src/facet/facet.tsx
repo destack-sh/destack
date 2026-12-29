@@ -252,7 +252,7 @@ export function FacetClear(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <Show when={filter.choice(state.facet.name)}>
+        <Show when={filter.choice(state.facet.name) !== undefined}>
             <Button
                 variant="ghost"
                 size="sm"

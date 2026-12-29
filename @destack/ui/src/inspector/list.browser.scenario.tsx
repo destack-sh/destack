@@ -144,6 +144,28 @@ export const inspectorList = defineScenario({
     ],
 });
 
+/** Create a chore while the changes are open, more often than the list has room for. */
+export const inspectorListArrival = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "arrival",
+    from: inspectorList,
+    parameters: {},
+    when: [
+        ...["Dust", "Iron", "Rake", "Bake", "Cook", "Shop", "Fold", "Weed"].map((title) => ({
+            call: "chore.create" as const,
+            as: "owner" as const,
+            input: { title, status: "open" },
+        })),
+        {
+            call: "chore.create",
+            as: "owner",
+            input: { title: "Paint", status: "open" },
+            then: [{ count: { role: "button", name: "Show less" }, is: 1 }],
+        },
+    ],
+});
+
 /** Show an empty inspector beside equal chores. */
 export const inspectorListNone = defineScenario({
     of: chores,
