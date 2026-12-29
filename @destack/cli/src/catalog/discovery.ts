@@ -219,7 +219,9 @@ export class DiscoveryEntry {
         // declare the type and read its actions, loading the commands' module on first use
         const description = await current.#description();
         const type = await description.type(current.entry);
-        const actions = await description.actions(type);
+        const declared = await description.actions(type);
+        const presets = [...type.presets.keys()].map((name) => type.setter(name));
+        const actions = [...declared, ...presets];
         const opened = await context.module(() => import("./type.ts"));
 
         // defer relating the type's neighborhood until a command reads relations or rollups
