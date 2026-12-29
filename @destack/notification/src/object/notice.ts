@@ -14,7 +14,7 @@ import {
 } from "@destack/object";
 import { installation } from "@destack/installation/object";
 import { DeclarationName, PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { NotificationAction } from "../notification/content.ts";
 import { REASONS } from "./subscription.ts";
 
@@ -155,7 +155,7 @@ export const notice = defineObject(
         traits: [
             presentable({ subtitle: "body" }),
             nested({ in: "any", add: "notify" }),
-            expiring([{ after: { days: 180 }, from: "occurredAt" }]),
+            expiring([{ after: Retention.year, from: "occurredAt" }]),
         ],
     },
     (method) => ({

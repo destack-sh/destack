@@ -3,7 +3,7 @@ import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import type { Message } from "@destack/message/object";
 import { defineObject, field } from "@destack/object";
-import { Identifier, schema } from "@destack/schema";
+import { Identifier, Retention, schema } from "@destack/schema";
 import { notice } from "./notice.ts";
 import { expiring, snoozable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
@@ -40,7 +40,7 @@ export const notification = defineObject(
         },
         traits: [
             snoozable({ by: "read" }),
-            expiring([{ after: { days: 180 }, from: "plannedAt" }]),
+            expiring([{ after: Retention.year, from: "plannedAt" }]),
         ],
     },
     (method) => ({

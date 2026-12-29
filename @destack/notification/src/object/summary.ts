@@ -4,6 +4,7 @@ import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { expiring } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
+import { Retention } from "@destack/schema";
 
 /** A home's scheduled summary at one time, which the notifications waiting for it go out in. */
 export const summary = defineObject(
@@ -25,7 +26,7 @@ export const summary = defineObject(
         access: {
             permissions: { read: through("scope", "read"), write: none() },
         },
-        traits: [expiring([{ after: { days: 180 }, from: "at" }])],
+        traits: [expiring([{ after: Retention.year, from: "at" }])],
     },
     (method) => ({
         /** Find the summary scheduled at a time, or schedule it. */
