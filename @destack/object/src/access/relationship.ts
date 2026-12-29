@@ -301,6 +301,7 @@ export const relationship = defineObject(
             success: t`Access to ${argument("objects")} removed`,
             failure: t`Could not remove access to ${argument("objects")}`,
             icon: "user-minus",
+            isHidden: true,
             kind: "custom",
             permission: "grant",
             input: UnshareInput,

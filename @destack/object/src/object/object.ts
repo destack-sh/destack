@@ -3673,7 +3673,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         // derive an action per titled method attachments take under each selected object
-        const attached = this.attachers().filter((action) => !named.has(action.name));
+        const attached = this.attachers().filter(
+            ({ name, call }) =>
+                !named.has(name) && call?.object.method(call.method).isHidden !== true,
+        );
 
         return [...own, ...derived, ...set, ...attached];
     }
