@@ -41,7 +41,7 @@ export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInpu
     /** Where it runs, where the button stands or the person last was by default. */
     readonly element?: Element | null;
     /** The icon, beside the title, or alone where it shows only its icon. */
-    readonly icon?: IconName;
+    readonly icon?: IconName | undefined;
     /** Whether it shows only its icon, square, its title in its tooltip. */
     readonly isIconOnly?: boolean;
     /** The address a press follows as a link, doing what the action does. */
