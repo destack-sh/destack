@@ -1,11 +1,10 @@
-import { argument, type MessagePart, t } from "@destack/locale";
-import { canonicalize, type JsonValue } from "@destack/schema";
+import { type MessagePart, t } from "@destack/locale";
+import { canonicalize, JsonValue, present } from "@destack/schema";
 import {
     ActionInput,
     type Field,
     field,
     type ObjectType,
-    REVISION_MESSAGES,
     type RevisionLine,
     ValueType,
 } from "@destack/object";
@@ -20,6 +19,7 @@ import { color, icon, radius, size, space, stroke, weight } from "@destack/theme
 import { surfaces } from "@destack/theme/surface.stylex";
 import {
     createContext,
+    createMemo,
     For,
     type JSX,
     Match,
@@ -36,14 +36,9 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { state } from "@destack/theme/state";
+import { Icon } from "../icon/index.ts";
 import { LineText } from "../line-text/index.ts";
-
-/** What happened to the items of a field's list: added, removed or replaced. */
-const ITEM_MESSAGES = {
-    added: t`added ${argument("after")} to ${argument("field")}`,
-    removed: t`removed ${argument("before")} from ${argument("field")}`,
-    changed: REVISION_MESSAGES.changed,
-} as const;
+import { ObjectPropertyLabel, ObjectPropertyRow } from "../object-properties/index.ts";
 
 /** The most lines of quoted words an item shows. */
 const QUOTE_LINES = 2;
@@ -102,20 +97,41 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.foreground },
         },
     },
-    // write a change's field and arrow quieter than its values
-    quiet: {
-        color: color.mutedForeground,
-    },
     // mark a value among the words
     value: {
         color: color.foreground,
         fontWeight: weight.medium,
     },
-    // the changes of a session, one sentence each
-    changes: {
+    // the rows of the objects a session changed
+    objects: {
         display: "flex",
         flexDirection: "column",
-        gap: space[1],
+    },
+    // the rows of the fields a session changed, their values in one column
+    fields: {
+        display: "grid",
+        gridTemplateColumns: "auto minmax(0, 1fr)",
+        columnGap: space[4],
+    },
+    // a field's value before, then the one after
+    values: {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: space[2],
+        minWidth: 0,
+        color: color.mutedForeground,
+    },
+    // a value no other one follows, struck through
+    removed: {
+        textDecorationLine: "line-through",
+    },
+    before: {
+        textDecorationLine: "none",
+    },
+    after: {
+        textDecorationLine: "none",
+        color: color.foreground,
     },
     // one line of words, such as who changed what and when
     line: {
@@ -480,64 +496,138 @@ export function ActivityValue(properties: ActivityElementProperties<HTMLSpanElem
     return renderElement("span", "activity-value", properties, styles.value);
 }
 
-/** The properties of one change of an object's revision. */
-export interface ActivityChangeProperties {
-    /** The object's type, which draws its fields' values. */
-    readonly object: ObjectType;
+/** Render a change that is of no field, such as a creation or a share, as words. */
+export function ActivityChange(properties: {
     /** The change, as its revision writes it. */
     readonly line: RevisionLine;
-    /** The fields of the type's properties, as queries name them. */
-    readonly properties: Readonly<Record<string, Field>>;
-}
-
-/** Render one change of a revision as a sentence, its values as their fields draw them. */
-export function ActivityChange(properties: ActivityChangeProperties): JSX.Element {
-    // write in the reader's language
+}): JSX.Element {
     const locale = useLocale();
-
-    // read what changed: the items a list gained or lost, else the line as it is
-    const change = () => {
-        // take a line without values as it is, such as a creation
-        const { line, object, properties: fields } = properties;
-        if (!("before" in line)) {
-            return { line, message: line.message };
-        }
-
-        // write a change of members, or of a list of them, as an edit
-        const { values } = line.message;
-        const type = object.valueType(line.field, fields);
-        const isOverride = line.kind === "override";
-        if (ValueType.isStructure(ActionInput.item(type) ?? type)) {
-            const edit = isOverride ? REVISION_MESSAGES.overrideText : REVISION_MESSAGES.edited;
-
-            return { line, message: { ...edit, values } };
-        }
-        // keep the line of a single value or an override
-        else if (isOverride || !Array.isArray(line.before ?? line.after)) {
-            return { line, message: line.message };
-        }
-
-        // leave out the items of a list that stay
-        const before = left(line.before, line.after) ?? null;
-        const after = left(line.after, line.before) ?? null;
-        const did =
-            before === null
-                ? ITEM_MESSAGES.added
-                : after === null
-                  ? ITEM_MESSAGES.removed
-                  : ITEM_MESSAGES.changed;
-
-        return { line: { ...line, before, after }, message: { ...did, values } };
-    };
 
     return (
         <span data-slot="activity-change" {...style.attrs(styles.change)}>
-            <For each={[...locale().renderToParts(change().message)]} keyed={false}>
-                {(part) => (
-                    <>{placed(part(), properties.object, change().line, properties.properties)}</>
-                )}
+            <For each={[...locale().renderToParts(properties.line.message)]} keyed={false}>
+                {(part) => <>{renderPart(part(), properties.line)}</>}
             </For>
         </span>
+    );
+}
+
+/** A change of a field, as its revision writes it. */
+type FieldLine = Extract<RevisionLine, { readonly field: string }>;
+
+/** Render the fields a session changed, one row each, nothing without any. */
+export function ActivityFieldList(properties: {
+    /** The object's type, which draws its fields' values. */
+    readonly object: ObjectType;
+    /** The session's changes. */
+    readonly lines: readonly RevisionLine[];
+    /** The fields of the type's properties, as queries name them. */
+    readonly properties: Readonly<Record<string, Field>>;
+}): JSX.Element {
+    // take the changes of fields
+    const lines = () => properties.lines.flatMap((line) => ("field" in line ? [line] : []));
+
+    return (
+        <Show when={lines().length > 0}>
+            <div data-slot="activity-field-list" {...style.attrs(styles.fields)}>
+                <For each={lines()} keyed={(line) => line.field}>
+                    {(line) => (
+                        <ActivityField
+                            object={properties.object}
+                            line={line()}
+                            properties={properties.properties}
+                        />
+                    )}
+                </For>
+            </div>
+        </Show>
+    );
+}
+
+/** Render a changed field: its label, then its value before and after. */
+function ActivityField(properties: {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The change. */
+    readonly line: FieldLine;
+    /** The fields of the type's properties. */
+    readonly properties: Readonly<Record<string, Field>>;
+}): JSX.Element {
+    // read the field's label and type
+    const locale = useLocale();
+    const label = () => {
+        const { object, line, properties: fields } = properties;
+        const own = object.label(line.field) ?? fields[line.field]?.label;
+
+        return locale().capitalize(locale().render(present(own, `the label of '${line.field}'`)));
+    };
+    const type = () => properties.object.valueType(properties.line.field, properties.properties);
+
+    // read the values, those a list gained and lost, none for members
+    const values = createMemo(
+        () => {
+            const { line } = properties;
+
+            return !("before" in line) || ValueType.isStructure(ActionInput.item(type()) ?? type())
+                ? undefined
+                : {
+                      before: valueOf(line.before, line.after),
+                      after: valueOf(line.after, line.before),
+                  };
+        },
+        { equals: (one, other) => JsonValue.equals(one, other) },
+    );
+
+    // follow one value with the next, except what a list lost and what an override replaced
+    const isFollowed = () => {
+        const { line } = properties;
+        const isList = "before" in line && Array.isArray(line.before ?? line.after);
+
+        return line.kind === "changed" && !isList;
+    };
+    const draw = (value: JsonValue) => (
+        <ChangedValue
+            object={properties.object}
+            field={properties.line.field}
+            type={type()}
+            value={value}
+        />
+    );
+
+    return (
+        <ObjectPropertyRow>
+            <ObjectPropertyLabel>{label()}</ObjectPropertyLabel>
+            <span data-slot="activity-field" {...style.attrs(styles.values)}>
+                <Show when={values()} fallback={locale().render(t.context("option")`Edited`)}>
+                    {(shown) => (
+                        <>
+                            {/* Before */}
+                            <Show when={shown().before}>
+                                {(value) => (
+                                    <del
+                                        {...style.attrs(
+                                            isFollowed() ? styles.before : styles.removed,
+                                        )}
+                                    >
+                                        {draw(value().value)}
+                                    </del>
+                                )}
+                            </Show>
+                            <Show when={isFollowed()}>
+                                <Icon icon="arrow-right" />
+                            </Show>
+
+                            {/* After */}
+                            <Show when={shown().after}>
+                                {(value) => (
+                                    <ins {...style.attrs(styles.after)}>{draw(value().value)}</ins>
+                                )}
+                            </Show>
+                        </>
+                    )}
+                </Show>
+            </span>
+        </ObjectPropertyRow>
     );
 }
 
@@ -581,31 +671,26 @@ function ChangedValue(properties: {
 }
 
 /** Read a side of a change without the items of a list on both sides, absent for nothing. */
-function left(value: JsonValue, other: JsonValue): JsonValue | undefined {
+function valueOf(value: JsonValue, other: JsonValue): { readonly value: JsonValue } | undefined {
     // take any value but a list as it is
     if (!Array.isArray(value)) {
-        return value ?? undefined;
+        return JsonValue.isEmpty(value) ? undefined : { value };
     }
     const others = new Set((Array.isArray(other) ? other : []).map((each) => canonicalize(each)));
     const items = value.filter((each) => !others.has(canonicalize(each)));
 
-    return items.length === 0 ? undefined : items;
+    return items.length === 0 ? undefined : { value: items };
 }
 
-/** Render the changes of a session, one sentence each. */
-export function ActivityChanges(
+/** Render the objects a session changed, one row each. */
+export function ActivityObjectList(
     properties: ActivityElementProperties<HTMLDivElement>,
 ): JSX.Element {
-    return renderElement("div", "activity-changes", properties, styles.changes);
+    return renderElement("div", "activity-object-list", properties, styles.objects);
 }
 
-/** Render a part of a change: its words, or the value before or after as its field draws it. */
-function placed(
-    part: MessagePart,
-    object: ObjectType,
-    line: RevisionLine,
-    properties: Readonly<Record<string, Field>>,
-): JSX.Element {
+/** Render a part of a change: its words, or the subject of a share. */
+function renderPart(part: MessagePart, line: RevisionLine): JSX.Element {
     // write the words and labels as they read
     if (part.kind === "text" || part.text !== undefined) {
         return part.text;
@@ -619,27 +704,7 @@ function placed(
         );
     }
 
-    // draw the value the part names, absent where the field had none
-    const value =
-        part.name === "before" && "before" in line
-            ? line.before
-            : part.name === "after" && "after" in line
-              ? line.after
-              : undefined;
-    if (value === undefined || !("field" in line)) {
-        throw new TypeError(`a revision line has no argument '${part.name}'`);
-    }
-
-    return (
-        <ActivityValue>
-            <ChangedValue
-                object={object}
-                field={line.field}
-                type={object.valueType(line.field, properties)}
-                value={value ?? undefined}
-            />
-        </ActivityValue>
-    );
+    throw new TypeError(`a revision line has no argument '${part.name}'`);
 }
 
 /** Render a share's subject: its chip, or anyone with the link. */

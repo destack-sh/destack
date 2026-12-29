@@ -59,7 +59,7 @@ import {
     ActivityBody,
     ActivityChange,
     ActivityCard,
-    ActivityChanges,
+    ActivityFieldList,
     ActivityItem,
     ActivityLine,
     ActivityQuote,
@@ -460,7 +460,7 @@ export function ActivityCommentBody(properties: {
     );
 }
 
-/** Render a session of changes as one condensed line: its caller, each change, then its time. */
+/** Render a session of changes: its caller and time, then each field it changed. */
 export function ActivitySession(properties: {
     /** The object's type. */
     readonly object: ObjectType;
@@ -482,7 +482,7 @@ export function ActivitySession(properties: {
                 <ObjectAvatar reference={properties.session.caller} size="xs" />
             </ActivityBadge>
 
-            {/* Caller, a lone change or that it edited the object, and time */}
+            {/* Caller, what else than fields it changed, and time */}
             <ActivityBody>
                 <ActivityLine>
                     <ActivityActor>
@@ -493,35 +493,20 @@ export function ActivitySession(properties: {
                             <ObjectChipPreview />
                         </ObjectChip>
                     </ActivityActor>
-                    <ActivityChange
-                        object={properties.object}
-                        line={lines().length === 1 ? lines()[0] : properties.object.event("update")}
-                        properties={properties.properties}
-                    />
+                    <For each={lines().filter((line) => !("field" in line))} keyed={false}>
+                        {(line) => <ActivityChange line={line()} />}
+                    </For>
                     <ActivityTime>
                         <RelativeTime value={properties.session.endedAt} />
                     </ActivityTime>
                 </ActivityLine>
 
-                {/* Several changes, one sentence each */}
-                <Show when={lines().length > 1}>
-                    <ActivityChanges>
-                        <For
-                            each={lines()}
-                            keyed={(line) => ("field" in line ? line.field : line.kind)}
-                        >
-                            {(line) => (
-                                <ActivityLine>
-                                    <ActivityChange
-                                        object={properties.object}
-                                        line={line()}
-                                        properties={properties.properties}
-                                    />
-                                </ActivityLine>
-                            )}
-                        </For>
-                    </ActivityChanges>
-                </Show>
+                {/* Changed fields */}
+                <ActivityFieldList
+                    object={properties.object}
+                    lines={lines()}
+                    properties={properties.properties}
+                />
             </ActivityBody>
         </ActivityItem>
     );

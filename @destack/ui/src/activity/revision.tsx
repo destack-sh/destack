@@ -12,14 +12,23 @@ import {
     useObjects,
 } from "@destack/view";
 import { argument, type Message, t } from "@destack/locale";
-import { ObjectProperties, ObjectPropertiesTitle } from "../object-properties/index.ts";
+import * as style from "@destack/style";
+import { color, icon, size, space } from "@destack/theme/tokens.stylex";
+import {
+    ObjectProperties,
+    ObjectPropertiesTitle,
+    ObjectPropertyItem,
+} from "../object-properties/index.ts";
 import {
     ObjectChip,
+    ObjectChipIcon,
     ObjectChipPreview,
     ObjectChipTitle,
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
+import { Icon } from "../icon/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import {
     Activity,
@@ -27,7 +36,8 @@ import {
     ActivityBadge,
     ActivityBody,
     ActivityChange,
-    ActivityChanges,
+    ActivityObjectList,
+    ActivityFieldList,
     ActivityItem,
     ActivityLine,
     ActivityMore,
@@ -37,6 +47,26 @@ import { type ActivitySessionRow, ActivityTimeline } from "./entry.tsx";
 
 /** The most objects a run lists until opened. */
 const FEW_OBJECTS = 3;
+
+/** The styles of a run's rows. */
+const styles = style.create({
+    // fill the row, an icon apart from its title as in the panel's other rows
+    row: {
+        [icons.size]: icon.base,
+        display: "inline-flex",
+        flexGrow: 1,
+        alignItems: "center",
+        gap: space[2],
+        minWidth: 0,
+        minHeight: size.row,
+    },
+    object: {
+        color: color.foreground,
+    },
+    fields: {
+        paddingInlineStart: `calc(${icon.base} + ${space[2]})`,
+    },
+});
 
 /** Render revisions as who changed which objects, newest first, nothing without any. */
 export function RevisionList(properties: {
@@ -162,21 +192,24 @@ function RevisionItem(properties: {
             : t.context("action")`Show more`;
     };
 
-    // write a lone change as it is, else the event with the number of objects
-    const line = createMemo(
+    // read the changes of a lone session
+    const lines = createMemo(
         () => {
-            // find whether it is alone
             const [first, ...others] = properties.rows;
-            const [change, ...changes] = properties.object.lines(first, fields());
-            const isAlone = others.length === 0 && changes.length === 0;
 
-            return isAlone
-                ? change
-                : properties.object.event(
-                      eventOf(first.kind) ?? "update",
-                      properties.isWhole ? objects().length : null,
-                  );
+            return others.length === 0 ? properties.object.lines(first, fields()) : [];
         },
+        { equals: (one, other) => JsonValue.equals(one, other) },
+    );
+
+    // write its change of no field as it is, else the event with the number of objects
+    const event = createMemo(
+        () =>
+            lines().find((line) => !("field" in line)) ??
+            properties.object.event(
+                eventOf(properties.rows[0].kind) ?? "update",
+                properties.isWhole ? objects().length : null,
+            ),
         { equals: (one, other) => JsonValue.equals(one, other) },
     );
 
@@ -191,38 +224,56 @@ function RevisionItem(properties: {
                     <ActivityActor>
                         <RevisionChip reference={properties.rows[0].caller} />
                     </ActivityActor>
-                    <ActivityChange
-                        object={properties.object}
-                        line={line()}
-                        properties={fields()}
-                    />
+                    <ActivityChange line={event()} />
                     <ActivityTime>
                         <RelativeTime value={properties.rows[0].endedAt} />
                     </ActivityTime>
                 </ActivityLine>
 
                 {/* Objects */}
-                <ActivityChanges>
+                <ActivityObjectList>
                     <For each={shown()} keyed={(reference) => ObjectReference.key(reference)}>
-                        {(reference) => (
-                            <ActivityLine>
-                                <RevisionChip reference={reference()} />
-                            </ActivityLine>
-                        )}
+                        {(reference) => <RevisionObject reference={reference()} />}
                     </For>
                     <Show when={objects().length > FEW_OBJECTS}>
-                        <ActivityLine>
+                        <ObjectPropertyItem>
                             <ActivityMore
                                 aria-expanded={isOpen() ? "true" : "false"}
                                 onClick={() => setOpen((open) => !open)}
+                                xstyle={styles.row}
                             >
+                                <Icon icon={isOpen() ? "chevron-up" : "chevron-down"} />
                                 {locale().render(more())}
                             </ActivityMore>
-                        </ActivityLine>
+                        </ObjectPropertyItem>
                     </Show>
-                </ActivityChanges>
+
+                    {/* Changed fields, under the object's title */}
+                    <div {...style.attrs(styles.fields)}>
+                        <ActivityFieldList
+                            object={properties.object}
+                            lines={lines()}
+                            properties={fields()}
+                        />
+                    </div>
+                </ActivityObjectList>
             </ActivityBody>
         </ActivityItem>
+    );
+}
+
+/** Render the row of an object: the link to it with its icon and title, and its preview. */
+function RevisionObject(properties: { readonly reference: ObjectReference }): JSX.Element {
+    return (
+        <ObjectChip reference={properties.reference}>
+            <ObjectPropertyItem reference={properties.reference}>
+                <ObjectChipTrigger variant="plain" xstyle={[styles.row, styles.object]}>
+                    <ObjectChipIcon />
+                    <ObjectChipTitle />
+                </ObjectChipTrigger>
+            </ObjectPropertyItem>
+            <ObjectChipPreview />
+        </ObjectChip>
     );
 }
 

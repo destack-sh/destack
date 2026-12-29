@@ -787,11 +787,6 @@
             "locations": ["src/value-field/font.tsx"],
             "translation": "Utiliser {$p0}"
         },
-        "1brf3oc3a5b6": {
-            "source": "removed {$before} from {$field}",
-            "locations": ["src/activity/activity.tsx"],
-            "translation": "a retiré {$before} de {$field}"
-        },
         "1brlvskolz2j8": {
             "source": "Assign",
             "context": "action",
@@ -959,21 +954,6 @@
                 "src/position/position.ts"
             ],
             "translation": "Vertical"
-        },
-        "1e11wnasovwcu": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} more change}}",
-                "* {{{$p0} more changes}}"
-            ],
-            "locations": ["src/activity/activity.browser.scenario.tsx"],
-            "translation": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} autre modification}}",
-                "* {{{$p0} autres modifications}}"
-            ]
         },
         "1e44oqakfny2n": {
             "source": "Add reaction",
@@ -4881,6 +4861,12 @@
             "source": "Larger than {$p0}",
             "locations": ["src/file-item/limits.ts"],
             "translation": "Dépasse {$p0}"
+        },
+        "2u5j0njk7rhft": {
+            "source": "Edited",
+            "context": "option",
+            "locations": ["src/activity/activity.tsx"],
+            "translation": "Modifié"
         },
         "2ucdtvjw9hsep": {
             "source": "Text size",
@@ -9054,11 +9040,6 @@
             "context": "label",
             "locations": ["src/date-field/date-field.tsx"],
             "translation": "année facultative"
-        },
-        "lg1rpiwnafo": {
-            "source": "added {$after} to {$field}",
-            "locations": ["src/activity/activity.tsx"],
-            "translation": "a ajouté {$after} à {$field}"
         },
         "lk13rsouxxeo": {
             "source": "Show week",

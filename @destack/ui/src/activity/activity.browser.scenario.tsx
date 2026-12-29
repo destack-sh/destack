@@ -4,8 +4,7 @@ import { defineObject, field, type Revision } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { Hours, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { createSignal, For, type JSX, Show, useEnvironment, useLocale } from "@destack/view";
-import { Icon } from "../icon/index.ts";
+import { For, type JSX, useEnvironment } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { RelativeTime } from "../relative-time/index.ts";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";
@@ -16,13 +15,10 @@ import {
     ActivityBody,
     ActivityChange,
     ActivityItem,
+    ActivityFieldList,
     ActivityLine,
-    ActivityMore,
     ActivityTime,
 } from "./activity.tsx";
-
-/** The most lines a session shows before it folds the rest. */
-const FOLD = 3;
 
 /** One hour in milliseconds. */
 const HOUR = 3_600_000;
@@ -191,74 +187,55 @@ export const activityRevisions = defineScenario({
         {
             texts: { css: "[data-slot=activity-change]" },
             is: [
-                "changed status from Doing to Done",
                 "joined as editor",
                 "shared with dana@example.test as commenter",
                 "shared with anyone with the link as viewer",
                 "changed dana@example.test from commenter to editor",
-                "changed title from Price the plans to Price the annual plan",
-                "set estimate to 3",
-                "changed status from Todo to Doing",
-                "removed Every week on Monday from 18:00 to 19:00 from hours",
-                "added Every week on Monday from 18:00 to 19:00 to hours",
                 "created task",
+            ],
+        },
+        {
+            texts: { css: "[data-slot=object-property]" },
+            is: [
+                "StatusDoingDone",
+                "TitlePrice the plansPrice the annual plan",
+                "Estimate3",
+                "SummaryDraft prices",
+                "Due18 Dec",
+                "StatusTodoDoing",
+                "HoursEvery week on Monday from 18:00 to 19:00",
+                "HoursEvery week on Monday from 18:00 to 19:00",
             ],
         },
     ],
 });
 
-/** Render one session's changes, each a sentence, folding past the first few. */
+/** Render one session: who did what and when, then the fields it changed. */
 function SessionLines(properties: {
     readonly by: string;
     readonly revision: Session;
 }): JSX.Element {
-    // show every line once opened, else the first few
-    const locale = useLocale();
-    const [isOpen, setOpen] = createSignal(false);
     const lines = () => task.lines(properties.revision, {});
-    const isFolded = () => !isOpen() && lines().length > FOLD;
-    const shown = () => (isFolded() ? lines().slice(0, FOLD - 1) : lines());
 
     return (
-        <>
-            <For each={shown()}>
-                {(line) => (
-                    <ActivityItem condensed>
-                        <ActivityBadge>
-                            <Avatar size="xs">
-                                <AvatarFallback>
-                                    {Avatar.initials(properties.by, "xs")}
-                                </AvatarFallback>
-                            </Avatar>
-                        </ActivityBadge>
-                        <ActivityBody>
-                            <ActivityLine>
-                                <ActivityActor>{properties.by}</ActivityActor>
-                                <ActivityChange object={task} line={line} properties={{}} />
-                                <ActivityTime>
-                                    <RelativeTime value={properties.revision.endedAt} />
-                                </ActivityTime>
-                            </ActivityLine>
-                        </ActivityBody>
-                    </ActivityItem>
-                )}
-            </For>
-            <Show when={isFolded()}>
-                <ActivityItem condensed>
-                    <ActivityBadge>
-                        <Icon icon="ellipsis" />
-                    </ActivityBadge>
-                    <ActivityBody>
-                        <ActivityLine>
-                            <ActivityMore onClick={() => setOpen(true)}>
-                                {locale().render(
-                                    t`${plural(lines().length - FOLD + 1, { one: "# more change", other: "# more changes" })}`,
-                                )}
-                            </ActivityMore>
-                        </ActivityLine>
-                    </ActivityBody>
-                </ActivityItem>
-            </Show>
-        </>
+        <ActivityItem condensed>
+            <ActivityBadge>
+                <Avatar size="xs">
+                    <AvatarFallback>{Avatar.initials(properties.by, "xs")}</AvatarFallback>
+                </Avatar>
+            </ActivityBadge>
+            <ActivityBody>
+                <ActivityLine>
+                    <ActivityActor>{properties.by}</ActivityActor>
+                    <For each={lines().filter((line) => !("field" in line))} keyed={false}>
+                        {(line) => <ActivityChange line={line()} />}
+                    </For>
+                    <ActivityTime>
+                        <RelativeTime value={properties.revision.endedAt} />
+                    </ActivityTime>
+                </ActivityLine>
+                <ActivityFieldList object={task} lines={lines()} properties={{}} />
+            </ActivityBody>
+        </ActivityItem>
     );
 }
