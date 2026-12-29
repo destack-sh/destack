@@ -656,6 +656,12 @@
             "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Espaço entre"
         },
+        "19yxli0279mrg": {
+            "source": "people",
+            "context": "label",
+            "locations": ["src/inspector/waiting.browser.scenario.tsx"],
+            "translation": "pessoas"
+        },
         "19z5gmnuf4iwk": {
             "source": "Save as new layout",
             "context": "action",
@@ -3374,7 +3380,10 @@
         "2auvtmva36nvo": {
             "source": "Inspector",
             "context": "title",
-            "locations": ["src/inspector/panel.browser.scenario.tsx"],
+            "locations": [
+                "src/inspector/panel.browser.scenario.tsx",
+                "src/inspector/waiting.browser.scenario.tsx"
+            ],
             "translation": "Inspetor"
         },
         "2aypf0pi8xcm4": {
@@ -3636,6 +3645,12 @@
             "source": "Forward 10 seconds",
             "locations": ["src/player/actions.ts"],
             "translation": "Avançar 10 segundos"
+        },
+        "2ej08yqnfx24l": {
+            "source": "Trips",
+            "context": "title",
+            "locations": ["src/inspector/waiting.browser.scenario.tsx"],
+            "translation": "Viagens"
         },
         "2eld37waqf0ll": {
             "source": "Edit",
@@ -3936,6 +3951,7 @@
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
                 "src/inspector/panel.browser.scenario.tsx",
+                "src/inspector/waiting.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
@@ -4509,6 +4525,16 @@
             "source": "The space between the elements and between their rows.",
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "O espaço entre os elementos e entre as suas linhas."
+        },
+        "2pcdsqcf5twj6": {
+            "source": [".input {$count :number}", ".match $count", "one {{leg}}", "* {{legs}}"],
+            "locations": ["src/inspector/waiting.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{etapa}}",
+                "* {{etapas}}"
+            ]
         },
         "2pfr98vwvm92l": {
             "source": "Brands",
@@ -8904,6 +8930,16 @@
             "locations": ["src/object-list/object-list.tsx"],
             "translation": "Selecionar {$group}"
         },
+        "iyjiebdsa18g": {
+            "source": [".input {$count :number}", ".match $count", "one {{trip}}", "* {{trips}}"],
+            "locations": ["src/inspector/waiting.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{viagem}}",
+                "* {{viagens}}"
+            ]
+        },
         "iynu2wyaysp7": {
             "source": "Case",
             "context": "label",
@@ -10124,6 +10160,12 @@
             "context": "label",
             "locations": ["src/connection/details.tsx"],
             "translation": "Em pausa"
+        },
+        "zcj3xehugkx0": {
+            "source": "New trip",
+            "context": "action",
+            "locations": ["src/inspector/waiting.browser.scenario.tsx"],
+            "translation": "Nova viagem"
         },
         "zfxec2oyh366": {
             "source": "Ascending",
