@@ -2834,7 +2834,7 @@
         "233o8jlamdag": {
             "source": "Full screen",
             "context": "action",
-            "locations": ["src/player/actions.ts"],
+            "locations": ["src/history/history.tsx", "src/player/actions.ts"],
             "translation": "Schermo intero"
         },
         "235rsdzhe4f1r": {
@@ -7098,6 +7098,12 @@
             "context": "title",
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "cursore 2D"
+        },
+        "3lvps412h1uqi": {
+            "source": "Exit full screen",
+            "context": "action",
+            "locations": ["src/history/history.tsx"],
+            "translation": "Esci da schermo intero"
         },
         "3lw15h3dk2abk": {
             "source": "New card in {$p0}",

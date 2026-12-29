@@ -15,8 +15,17 @@ import {
 } from "@destack/object";
 import { JsonValue, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
-import { color, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
+import * as typography from "@destack/theme/text";
+import {
+    color,
+    icon,
+    size,
+    space,
+    stroke,
+    text,
+    weight,
+    width,
+} from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
@@ -54,6 +63,7 @@ import { ObjectFieldValue } from "../value-field/value.tsx";
 import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
 import { touch, touchLines } from "../position/index.ts";
+import { inset } from "../position/inset.stylex.ts";
 import { margin } from "../shell/bands.stylex.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Banner, BannerAction, BannerDescription, BannerTitle } from "../banner/index.ts";
@@ -89,9 +99,18 @@ const styles = style.create({
         padding: 0,
         overflow: "hidden",
     },
-    // fill the window
-    whole: {
+    // stand beside the close button
+    maximize: {
+        position: "absolute",
+        top: `calc(${space.surfaceInset} + ${text.lgFontSize} * ${text.lgLineHeight} / 2 - ${size[2]} / 2)`,
+        insetInlineEnd: `calc(${inset.size} - (${size[2]} - ${icon.base}) / 2 - ${icon.base} / 4 + ${size[2]})`,
+    },
+    // show the preview or the versions
+    compact: {
         gridTemplateColumns: "minmax(0, 1fr)",
+    },
+    // fill the window
+    full: {
         width: "100%",
         maxWidth: "100%",
         height: "100dvh",
@@ -163,11 +182,11 @@ const styles = style.create({
         borderInlineStartWidth: 0,
     },
     title: {
-        // stand on the line of the close button
+        // stand on the line of the buttons
         paddingBlockStart: space.surfaceInset,
         paddingBlockEnd: space[4],
         paddingInlineStart: space[4],
-        paddingInlineEnd: space[8],
+        paddingInlineEnd: `calc(${inset.size} + 2 * ${size[2]})`,
     },
     list: {
         flexGrow: 1,
@@ -289,6 +308,10 @@ export class HistoryState {
     readonly isCompact: Accessor<boolean>;
     /** Whether a compact window shows the preview. */
     readonly isPreviewing: Accessor<boolean>;
+    /** Whether the history covers the window. */
+    readonly isFull: Accessor<boolean>;
+    /** Set whether the history covers the window. */
+    readonly #setFull: (isFull: boolean) => void;
     /** Set whether a compact window shows the preview. */
     readonly #setPreviewing: (isPreviewing: boolean) => void;
     /** Write the key of the version in the address, none to close. */
@@ -347,6 +370,11 @@ export class HistoryState {
         this.isCompact = () => pageWindow.size() === "compact";
         this.isPreviewing = () => this.isCompact() && isPreviewing();
         this.#setPreviewing = (next) => void setPreviewing(next);
+
+        // cover a compact window, and another one as the person chooses
+        const [isMaximized, setMaximized] = createSignal(false, { ownedWrite: true });
+        this.isFull = () => this.isCompact() || isMaximized();
+        this.#setFull = (next) => void setMaximized(next);
     }
 
     /** Show the history at the object as it stands, or hide it. */
@@ -358,6 +386,11 @@ export class HistoryState {
     /** Show the preview or the versions in a compact window. */
     preview(isPreviewing: boolean): void {
         this.#setPreviewing(isPreviewing);
+    }
+
+    /** Cover the window, or stand over the page. */
+    maximize(isFull: boolean): void {
+        this.#setFull(isFull);
     }
 
     /** Select a version by its key. */
@@ -422,6 +455,7 @@ export function History(properties: HistoryProperties): JSX.Element {
 export function HistoryContent(properties: HistoryElementProperties): JSX.Element {
     // run a restore on the object, as the dialog stands over the page
     const history = useHistory();
+    const locale = useLocale();
     const current = place(() => Place.current(history.reference()));
 
     return (
@@ -432,12 +466,28 @@ export function HistoryContent(properties: HistoryElementProperties): JSX.Elemen
                 ref={current}
                 xstyle={[
                     styles.content,
-                    history.isCompact() && [touch, styles.whole],
+                    history.isFull() && styles.full,
+                    history.isCompact() && [touch, styles.compact],
                     history.isPreviewing() && styles.barred,
                     properties.xstyle,
                 ]}
             >
                 {properties.children}
+                <Show when={!history.isCompact()}>
+                    <Button
+                        isIconOnly
+                        variant="ghost"
+                        aria-label={locale().render(
+                            history.isFull()
+                                ? t.context("action")`Exit full screen`
+                                : t.context("action")`Full screen`,
+                        )}
+                        onClick={() => history.maximize(!history.isFull())}
+                        xstyle={styles.maximize}
+                    >
+                        <Icon icon={history.isFull() ? "minimize" : "maximize"} />
+                    </Button>
+                </Show>
             </DialogContent>
         </Dialog>
     );
@@ -572,7 +622,7 @@ export function HistoryFields(properties: HistoryElementProperties): JSX.Element
             <ObjectPropertiesValues
                 {...omit(properties, "xstyle")}
                 data-slot="history-fields"
-                xstyle={[text.sm, touch, touchLines, properties.xstyle]}
+                xstyle={[typography.text.sm, touch, touchLines, properties.xstyle]}
             >
                 <For each={names()}>
                     {(name) => (
@@ -641,7 +691,7 @@ function HistoryBar(): JSX.Element {
     const locale = useLocale();
 
     return (
-        <div data-slot="history-bar" {...style.attrs(text.sm, styles.bar)}>
+        <div data-slot="history-bar" {...style.attrs(typography.text.sm, styles.bar)}>
             <Button
                 isIconOnly
                 variant="ghost"
@@ -847,7 +897,7 @@ export function HistoryItem(properties: {
             <Show when={properties.version.author}>
                 {(author) => (
                     <ListBoxItemDescription>
-                        <span {...style.attrs(text.sm, styles.author)}>
+                        <span {...style.attrs(typography.text.sm, styles.author)}>
                             <ObjectAvatar reference={author()} size="xs" />
                             <ObjectTitle reference={author()} />
                         </span>

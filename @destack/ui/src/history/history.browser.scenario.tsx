@@ -154,6 +154,28 @@ export const historyVersionPhone = defineScenario({
     ],
 });
 
+/** Cover the window with an old version, then return to the dialog's size. */
+export const historyFull = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "full",
+    from: historyVersion,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "Full screen" },
+            then: [
+                { count: { role: "button", name: "Full screen" }, is: 0 },
+                { style: "border-start-start-radius", of: { role: "dialog" }, is: "0px" },
+            ],
+        },
+        {
+            click: { role: "button", name: "Exit full screen" },
+            then: [{ count: { role: "button", name: "Full screen" }, is: 1 }],
+        },
+    ],
+});
+
 /** Restore an old version from its banner, then open the history at the object as it stands. */
 export const historyRestore = defineScenario({
     of: notebook,
