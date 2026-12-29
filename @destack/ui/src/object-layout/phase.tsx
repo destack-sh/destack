@@ -1,8 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import type { ObjectRow, QueryPhase } from "@destack/object";
 import type { IconName } from "@destack/icon";
-import { type JSX, type LayoutQuery, useContext, useLocale } from "@destack/view";
-import { FrameContext } from "../frame/context.ts";
+import { type JSX, type LayoutQuery, useLocale } from "@destack/view";
 
 /** The title, icon and empty title of each lifecycle phase a layout shows. */
 export const LAYOUT_PHASES: Readonly<
@@ -35,7 +34,6 @@ export function ObjectLayoutTitle<Row extends ObjectRow>(properties: {
 }): JSX.Element {
     // read the title of what the address picks
     const locale = useLocale();
-    const view = useContext(FrameContext);
     const title = () => {
         const phase = properties.query.phase();
         const { type } = properties.query.catalog;
@@ -44,8 +42,8 @@ export function ObjectLayoutTitle<Row extends ObjectRow>(properties: {
         if (phase !== undefined) {
             return locale().render(LAYOUT_PHASES[phase].title);
         }
-        // the layout, where each is a place of its own
-        else if (view?.listing(type)?.layouts === "sidebar") {
+        // the layout, where a person picks between several
+        else if (properties.query.catalog.hasChoice) {
             return locale().render(properties.query.layout().title);
         }
         // the type's plural

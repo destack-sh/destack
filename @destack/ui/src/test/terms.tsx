@@ -6,10 +6,7 @@ import {
     ObjectLayoutPickerContent,
     ObjectLayoutPickerItem,
     ObjectLayoutPickerTrigger,
-    ObjectLayoutTab,
-    ObjectLayoutTabs,
-    ObjectLayoutTabsList,
-    ObjectLayoutTabsSave,
+    ObjectLayoutSave,
 } from "../object-layout/object-layout.tsx";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
 
@@ -24,15 +21,8 @@ export default function Terms(): JSX.Element {
 
     return (
         <>
-            {/* Layouts as tabs, with saving the layout shown */}
-            <ObjectLayoutTabs query={query}>
-                <ObjectLayoutTabsList>
-                    <For each={query.catalog.layouts()}>
-                        {(layout) => <ObjectLayoutTab layout={layout} />}
-                    </For>
-                </ObjectLayoutTabsList>
-                <ObjectLayoutTabsSave />
-            </ObjectLayoutTabs>
+            {/* Saving the layout shown */}
+            <ObjectLayoutSave query={query} />
 
             {/* Layouts as a picker */}
             <ObjectLayoutPicker query={query}>

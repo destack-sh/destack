@@ -9,10 +9,9 @@ import { ActionDialog, ActionMenu } from "../action/index.ts";
 import { article, note, wiki } from "../test/wiki.ts";
 import { PanelNavigation } from "./navigation.tsx";
 
-/** The terms' route, whose layouts are in the sidebar. */
+/** The terms' route. */
 const termRoutes = defineRoutes(term, {
     list: async () => ({ default: Terms }),
-    layouts: "sidebar",
 });
 
 /** A wiki whose sidebar lists the layouts of its terms. */
