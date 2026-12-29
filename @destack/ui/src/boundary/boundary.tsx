@@ -1,3 +1,4 @@
+import { t } from "@destack/locale";
 import { Boundary, type Component, type JSX, Loading, merge, useLocale } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
@@ -43,12 +44,19 @@ export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element 
     );
 }
 
-/** Render a boundary's failure as a mark that retries its children. */
+/** Render a boundary's failure as a mark, which retries its children unless it ends by itself. */
 export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element {
     // read the failure's text
     const locale = useLocale();
-    const described = () => ViewState.describe(ViewState.of(properties.failure));
-    const title = () => locale().render(described().title);
+    const state = () => ViewState.of(properties.failure);
+    const title = () => locale().render(ViewState.describe(state()).title);
+    const description = () => {
+        const isRecovering = properties.retry === null;
+
+        return locale().render(
+            ViewState.description(state(), isRecovering) ?? t.context("action")`Try again`,
+        );
+    };
 
     return (
         <Tooltip>
@@ -63,7 +71,8 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
                         size="sm"
                         aria-label={title()}
                         data-slot="boundary-failure"
-                        onClick={() => properties.retry()}
+                        aria-disabled={properties.retry === null ? "true" : undefined}
+                        onClick={() => properties.retry?.()}
                     >
                         <Icon icon="triangle-exclamation-point" />
                     </Button>
@@ -72,7 +81,7 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
 
             {/* Description */}
             <TooltipContent>
-                {title()}. {locale().render(described().description ?? described().title)}
+                {title()}. {description()}
             </TooltipContent>
         </Tooltip>
     );

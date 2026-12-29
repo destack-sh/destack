@@ -63,6 +63,28 @@ test("draw each state's text and way out", () => {
     ]);
 });
 
+test("tell a failure that ends by itself without a way to retry", () => {
+    // draw a passing and an unexpected failure, and one only a new page ends
+    const failures = [
+        ObjectError.of("SERVER_UNAVAILABLE", "store 'notes' is unavailable: it is down"),
+        new Error("broken"),
+        ObjectError.of("DATABASE_UNAVAILABLE", "database 'notes' is unavailable: it failed"),
+    ];
+    const drawn = failures.map((failure) => {
+        const { container } = render(() => (
+            <ViewErrored failure={Failure.of(failure)} retry={null} />
+        ));
+
+        return container.textContent;
+    });
+
+    expect(drawn).toEqual([
+        "Not available right nowThis comes back by itself.",
+        "Something went wrongThis comes back by itself.",
+        "Not available right nowSomething stopped in your browser. Reload the page.Try again",
+    ]);
+});
+
 test("retry a passing failure on try again", () => {
     // press try again on a failure that may pass
     const { container, retries } = draw(
