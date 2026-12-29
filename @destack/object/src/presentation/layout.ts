@@ -1,9 +1,17 @@
 import { IconName } from "@destack/icon";
 import { Condition, type Moment, type OpenCondition, OrderBy } from "@destack/db";
 import { Measure } from "@destack/sync";
-import { Message, t } from "@destack/locale";
+import { type Localization, Message, t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
-import { type JsonObject, PlainDate, present, schema, TimeZone, Week } from "@destack/schema";
+import {
+    type JsonObject,
+    PlainDate,
+    present,
+    schema,
+    TimeZone,
+    Week,
+    WEEK_DAYS,
+} from "@destack/schema";
 import { ObjectDisplay } from "../display/display.ts";
 import type { ChoiceValue } from "../field/choice.ts";
 
@@ -31,7 +39,55 @@ const DAYS = new Map<ChoiceValue | null, number>([
 ]);
 
 /** The periods a time or date groups by. */
-export const Period = schema.enum(["relative", "day", "week", "month", "year"]);
+const PERIODS = ["relative", "day", "week", "month", "year"] as const;
+
+/** The titles of the groups of times near today. */
+const NEAR: ReadonlyMap<ChoiceValue, Message> = new Map([
+    ["earlier-this-month", t.context("title")`Earlier this month`],
+    ["last-7-days", t.context("title")`Last 7 days`],
+    ["yesterday", t.context("title")`Yesterday`],
+    ["today", t.context("title")`Today`],
+    ["tomorrow", t.context("title")`Tomorrow`],
+    ["next-7-days", t.context("title")`Next 7 days`],
+    ["later-this-month", t.context("title")`Later this month`],
+]);
+
+/** The date formats of the periods. */
+const PERIOD_FORMATS: Readonly<Record<(typeof PERIODS)[number], Intl.DateTimeFormatOptions>> = {
+    relative: { month: "long", year: "numeric" },
+    day: { weekday: "long", day: "numeric", month: "long", year: "numeric" },
+    week: { day: "numeric", month: "long", year: "numeric" },
+    month: { month: "long", year: "numeric" },
+    year: { year: "numeric" },
+};
+
+/** A period a time or date groups by. */
+export const Period = Object.assign(schema.enum(PERIODS), {
+    /** Write the title of a period's group of times. */
+    title(
+        by: (typeof PERIODS)[number],
+        value: ChoiceValue,
+        localization: Localization,
+    ): string {
+        // write a word near today
+        const near = NEAR.get(value);
+        if (near !== undefined) {
+            return localization.render(near);
+        }
+
+        // write the period
+        const day = PlainDate.parse(value);
+        if (by === "week") {
+            return localization.plainDateRange(
+                day,
+                PlainDate.add(day, { days: WEEK_DAYS - 1 }),
+                PERIOD_FORMATS.week,
+            );
+        }
+
+        return localization.plainDate(day, PERIOD_FORMATS[by]);
+    },
+});
 /** A period a time or date groups by. */
 export type Period = schema.Infer<typeof Period>;
 
