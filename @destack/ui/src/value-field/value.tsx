@@ -36,6 +36,7 @@ import {
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { Icon } from "../icon/index.ts";
 import { Glyph } from "../glyph/index.ts";
 import { Badge } from "../badge/index.ts";
@@ -51,7 +52,7 @@ const styles = style.create({
     choice: {
         display: "inline-flex",
         alignItems: "baseline",
-        gap: space[1],
+        gap: icons.gap,
         minWidth: 0,
     },
     icon: {

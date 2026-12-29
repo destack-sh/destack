@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
-import { color, space, swatch } from "@destack/theme/tokens.stylex";
+import { color, swatch } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show, useLocale } from "@destack/view";
+import { icons } from "../icon/icons.stylex.ts";
 import { Progress, ProgressCircle } from "../progress/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
@@ -10,7 +11,7 @@ const styles = style.create({
     completion: {
         display: "inline-flex",
         alignItems: "baseline",
-        gap: space[1],
+        gap: icons.gap,
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
         whiteSpace: "nowrap",
