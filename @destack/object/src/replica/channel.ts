@@ -1,5 +1,5 @@
 import { Caller } from "@destack/access";
-import { type Channel, Condition, LogPosition } from "@destack/db";
+import { type Channel, type ChannelListener, Condition, LogPosition } from "@destack/db";
 import { type Environment, Telemetry, abortable } from "@destack/environment";
 import { Failure } from "@destack/error";
 import {
@@ -355,16 +355,34 @@ export const DeclareAnswer = schema.object({
 export type DeclareAnswer = schema.Infer<typeof DeclareAnswer>;
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 26, oldest: 26 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 27, oldest: 27 });
 
-/** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
+/** The frames one message sends to an address, in order, each with its trace. */
 export const ChannelEnvelope = schema.object({
+    /** The format of the frames. */
     format: schema.unknown(),
+    /** The address: the node, one party, or every party. */
     to: schema.string(),
-    trace: schema.record(schema.string(), schema.string()),
-    isTraced: schema.boolean(),
-    frame: schema.unknown(),
+    /** The frames. */
+    frames: schema.array(
+        schema.object({
+            /** The W3C trace headers of the sender. */
+            trace: schema.record(schema.string(), schema.string()),
+            /** Whether the sender traces it. */
+            isTraced: schema.boolean(),
+            /** The frame. */
+            frame: schema.unknown(),
+        }),
+    ),
 });
+/** The frames one message sends to an address. */
+export type ChannelEnvelope = schema.Infer<typeof ChannelEnvelope>;
+
+/** An envelope of frames to send. */
+interface Envelope extends ChannelEnvelope {
+    /** The frames, each with its trace. */
+    readonly frames: (ChannelEnvelope["frames"][number] & { readonly frame: ChannelFrame })[];
+}
 
 /** An envelope's format and address, which every format shares, ignoring its other fields. */
 const ChannelEnvelopeAddress = ChannelEnvelope.pick({ format: true, to: true }).loose();
@@ -1515,7 +1533,7 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Send frames with their trace, and take each traced one in a span below its sender's. */
+    /** Send a microtask's frames together, and take each traced one below its sender's span. */
     static propagate(
         channel: Channel<unknown>,
         isOwn: (to: string) => boolean,
@@ -1523,17 +1541,67 @@ export class ObjectChannel implements ObjectRemote {
         scope: TelemetryScope,
         telemetry: Environment["telemetry"],
     ): Channel<ChannelFrame> {
-        // send each frame to its address with the active trace and whether it traces
+        // fail each send of a frame the channel refuses, at its own party or another one
+        let own: ChannelListener<ChannelFrame> | undefined;
+        const fail = (frame: ChannelFrame, error: unknown) => {
+            // report a frame of no send
+            const failures = ObjectChannel.#failures(frame, Failure.of(error));
+            if (failures.length === 0) {
+                globalThis.reportError(error);
+            }
+
+            // tell each send's party
+            for (const failed of failures) {
+                if (isOwn(address(failed))) {
+                    own?.receive(failed);
+                } else {
+                    notify(failed);
+                }
+            }
+        };
+
+        // send the waiting envelopes in order
+        let waiting: Envelope[] = [];
+        const flush = () => {
+            const envelopes = waiting;
+            waiting = [];
+            for (const envelope of envelopes) {
+                try {
+                    channel.notify(envelope);
+                } catch {
+                    // send a refused envelope's frames one by one, failing each refused one
+                    for (const each of envelope.frames) {
+                        try {
+                            channel.notify({ ...envelope, frames: [each] });
+                        } catch (error) {
+                            fail(each.frame, error);
+                        }
+                    }
+                }
+            }
+        };
+
+        // send a frame once the running microtask ends
         const notify = (frame: ChannelFrame) => {
-            const trace = new Headers();
-            Telemetry.inject(trace, telemetry);
-            channel.notify({
-                format: CHANNEL_FORMAT.tag,
-                to: address(frame),
-                trace: Object.fromEntries(trace),
-                isTraced: telemetry.isTraced(),
-                frame,
-            });
+            // read the active trace
+            const headers = new Headers();
+            Telemetry.inject(headers, telemetry);
+            const trace = Object.fromEntries(headers);
+            const traced = { trace, isTraced: telemetry.isTraced(), frame };
+
+            // schedule the first frame's flush
+            if (waiting.length === 0) {
+                queueMicrotask(flush);
+            }
+
+            // join the last envelope to the same address, else start one
+            const to = address(frame);
+            const last = waiting.at(-1);
+            if (last?.to === to) {
+                last.frames.push(traced);
+            } else {
+                waiting.push({ format: CHANNEL_FORMAT.tag, to, frames: [traced] });
+            }
         };
 
         // read a frame, failing a refused send back to its party
@@ -1559,12 +1627,54 @@ export class ObjectChannel implements ObjectRemote {
             return undefined;
         };
 
+        // take a frame below its sender's trace, parsing it in the span
+        const take = async (
+            { trace, isTraced, frame: sent }: ChannelEnvelope["frames"][number],
+            listener: ChannelListener<ChannelFrame>,
+        ) => {
+            // take an untraced frame without a span, as its sender suppressed tracing
+            if (!isTraced) {
+                telemetry.untraced(() => {
+                    const frame = read(sent);
+                    if (frame !== undefined) {
+                        listener.receive(frame);
+                    }
+                });
+
+                return;
+            }
+
+            // take a traced frame in a span of its kind and items
+            const parent = Telemetry.extract(new Headers(trace), telemetry);
+            await telemetry.context.with(parent, () =>
+                scope.span("destack.channel.receive", {}, (span) => {
+                    // read the frame, then take it
+                    const frame = read(sent);
+                    if (frame === undefined) {
+                        return;
+                    }
+                    span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
+                    if (frame.kind === "value") {
+                        span.setAttribute(ITEMS_ATTRIBUTE, count(frame.value));
+                    } else if (frame.kind === "advance") {
+                        span.setAttribute(ITEMS_ATTRIBUTE, items(frame.changes));
+                    }
+                    listener.receive(frame);
+                }),
+            );
+        };
+
         return {
             notify,
             delivery: (token) => channel.delivery(token),
-            close: () => channel.close(),
-            listen: (listener) =>
-                channel.listen({
+            close: async () => {
+                flush();
+                await channel.close();
+            },
+            listen: (listener) => {
+                own = listener;
+
+                return channel.listen({
                     ...listener,
                     receive: (value) => {
                         // skip another party's frames before parsing them
@@ -1600,43 +1710,36 @@ export class ObjectChannel implements ObjectRemote {
                             return;
                         }
 
-                        // take an untraced frame without a span, as its sender suppressed tracing
-                        const envelope = ChannelEnvelope.parse(value);
-                        if (!envelope.isTraced) {
-                            telemetry.untraced(() => {
-                                const frame = read(envelope.frame);
-                                if (frame !== undefined) {
-                                    listener.receive(frame);
-                                }
-                            });
-                        }
-                        // take a traced frame below its sender's trace, parsing it in the span
-                        else {
-                            const parent = Telemetry.extract(
-                                new Headers(envelope.trace),
-                                telemetry,
+                        // take each frame in order, reporting one that fails
+                        for (const each of ChannelEnvelope.parse(value).frames) {
+                            take(each, listener).catch((error: unknown) =>
+                                globalThis.reportError(error),
                             );
-                            const received = telemetry.context.with(parent, () =>
-                                scope.span("destack.channel.receive", {}, (span) => {
-                                    // read the frame's kind and items, then take it
-                                    const frame = read(envelope.frame);
-                                    if (frame === undefined) {
-                                        return;
-                                    }
-                                    span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
-                                    if (frame.kind === "value") {
-                                        span.setAttribute(ITEMS_ATTRIBUTE, count(frame.value));
-                                    } else if (frame.kind === "advance") {
-                                        span.setAttribute(ITEMS_ATTRIBUTE, items(frame.changes));
-                                    }
-                                    listener.receive(frame);
-                                }),
-                            );
-                            received.catch((error: unknown) => globalThis.reportError(error));
                         }
                     },
-                }),
+                });
+            },
         };
+    }
+
+    /** List the failures of the sends a refused frame opens or answers. */
+    static #failures(frame: ChannelFrame, failure: Failure): ChannelFrame[] {
+        // fail a party's send at the party
+        if (frame.kind === "send") {
+            return [{ kind: "fail", to: frame.from, id: frame.id, failure }];
+        }
+        // fail each send a change answers
+        else if (frame.kind === "advance") {
+            return frame.changes.map(({ id }) => ({ kind: "fail", to: frame.to, id, failure }));
+        }
+        // fail the send a value or an answer belongs to
+        else if (frame.kind === "page" || frame.kind === "value" || frame.kind === "answer") {
+            return [{ kind: "fail", to: frame.to, id: frame.id, failure }];
+        }
+        // leave a frame of no send
+        else {
+            return [];
+        }
     }
 
     /** Apply a query's changes to the rows kept by key, each unchanged row the same object. */

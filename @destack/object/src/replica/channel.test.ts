@@ -1,4 +1,6 @@
-import { schema, toJsonShape } from "@destack/schema";
+import { type JsonObject, schema, toJsonShape } from "@destack/schema";
+import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import { PackageId } from "@destack/package";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -29,15 +31,29 @@ const note = defineObject(
 /** A send a node hears from a party. */
 const SentFrame = schema
     .object({
-        frame: schema
-            .object({
-                kind: schema.literal("send"),
-                id: schema.number(),
-                send: schema.object({ verb: schema.string() }).loose(),
-            })
-            .loose(),
+        kind: schema.literal("send"),
+        id: schema.number(),
+        send: schema.object({ verb: schema.string() }).loose(),
     })
     .loose();
+
+/** Read the sends of a message. */
+function sends(received: unknown): schema.Infer<typeof SentFrame>[] {
+    return ChannelEnvelope.parse(received).frames.flatMap(({ frame }) => {
+        const sent = SentFrame.safeParse(frame);
+
+        return sent.success ? [sent.data] : [];
+    });
+}
+
+/** Write a message of one untraced frame. */
+function message(
+    to: string,
+    frame: ChannelFrame,
+    format: string = CHANNEL_FORMAT.tag,
+): ChannelEnvelope {
+    return { format, to, frames: [{ trace: {}, isTraced: false, frame }] };
+}
 
 test("digest the channel beside its format", async () => {
     // describe the envelope and every frame a tab and a device worker exchange
@@ -46,9 +62,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/26",
-        oldest: 26,
-        digest: "16def7069463cb30f078c8bf309b6061f97bec47340e489f0606efbb858bc17e",
+        format: "destack.object.channel/27",
+        oldest: 27,
+        digest: "b2910d991f82da08da77f6a1f0c0c42bf5199073c6a201f4bb609a9877172436",
     });
 });
 
@@ -74,7 +90,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const older = `destack.object.channel/${CHANNEL_FORMAT.oldest - 1}`;
     const newer = `destack.object.channel/${CHANNEL_FORMAT.current + 1}`;
     for (const format of [older, newer]) {
-        other.notify({ format, to: "tab", trace: {}, isTraced: false, frame: { kind: "probe" } });
+        other.notify(message("tab", { kind: "probe" }, format));
     }
 
     // fail as outdated once, for the newer build alone
@@ -87,6 +103,114 @@ test("skip an older build's frames and refuse a newer build's", async () => {
         described: failure,
         reported: 1,
     });
+});
+
+test("fail a send the channel cannot clone alone", async () => {
+    // join a tab's party to a node refusing each send by its verb
+    const { party, other, notify, serve } = openParty();
+    other.listen({
+        receive: (received) => {
+            for (const { id, send } of sends(received)) {
+                const error = ObjectError.of(
+                    "DATABASE_UNAVAILABLE",
+                    `database 'notes' is unavailable: it heard '${send.verb}'`,
+                );
+                notify("tab", { kind: "fail", to: "tab", id, failure: Failure.of(error) });
+            }
+        },
+    });
+    serve("node-1");
+
+    // change a note by a function between two reads
+    const input: JsonObject = {};
+    Reflect.set(input, "title", () => "Travel");
+    const first = refusal(party.describe("inbox"));
+    const written = refusal(Promise.resolve(party.mutate("inbox", note, "update", input)));
+    const second = refusal(party.describe("archive"));
+
+    // expect both reads heard and the write failed
+    const heard = [
+        "SERVICE_UNAVAILABLE",
+        "DATABASE_UNAVAILABLE",
+        "database 'notes' is unavailable: it heard 'describe'",
+    ];
+    expect(await Promise.all([first, written, second])).toEqual([
+        heard,
+        ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "The object can not be cloned."],
+        heard,
+    ]);
+});
+
+test("send frames to two addresses in their order", async () => {
+    // speak for a node through a channel
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const node = ObjectChannel.propagate(
+        broadcastChannel("destack:notes", environment),
+        (to) => to === "node",
+        (error) => globalThis.reportError(error),
+        TelemetryScope.of(import.meta.destack.package, environment.telemetry),
+        environment.telemetry,
+    );
+    const other = broadcastChannel("destack:notes", environment);
+    onTestFinished(async () => {
+        await Promise.all([node.close(), other.close()]);
+    });
+    const heard: [string, string[]][] = [];
+    other.listen({
+        receive: (received) => {
+            const { to, frames } = ChannelEnvelope.parse(received);
+            heard.push([to, frames.map(({ frame }) => ChannelFrame.parse(frame).kind)]);
+        },
+    });
+
+    // answer a tab twice, tell every party the sync, then answer again
+    node.notify({ kind: "value", to: "tab", id: 0, value: 1 });
+    node.notify({ kind: "answer", to: "tab", id: 0, value: null });
+    node.notify({ kind: "serving", node: "node-1", sync: ObjectSync.connecting });
+    node.notify({ kind: "value", to: "tab", id: 1, value: 2 });
+    for (let tick = 0; tick < 20 && heard.length < 3; tick += 1) {
+        await environment.clock.sleep(0);
+    }
+    expect(heard).toEqual([
+        ["tab", ["value", "answer"]],
+        ["parties", ["serving"]],
+        ["tab", ["value"]],
+    ]);
+});
+
+test("send a microtask's frames in one message", async () => {
+    // join a tab's party to a serving node, recording the sends of each message
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    const other = broadcastChannel("destack:notes", environment);
+    onTestFinished(() => other.close());
+    const heard: string[][] = [];
+    other.listen({
+        receive: (received) => {
+            const verbs = sends(received).map(({ send }) => send.verb);
+            if (verbs.length > 0) {
+                heard.push(verbs);
+            }
+        },
+    });
+    other.notify(
+        message("parties", { kind: "serving", node: "node-1", sync: ObjectSync.connecting }),
+    );
+    await environment.clock.sleep(0);
+
+    // describe three scopes at once
+    const scopes = ["inbox", "archive", "trash"];
+    const described = scopes.map((scope) => party.describe(scope).catch(() => undefined));
+    for (let tick = 0; tick < 20 && heard.flat().length < 3; tick += 1) {
+        await environment.clock.sleep(0);
+    }
+    expect(heard).toEqual([["describe", "describe", "describe"]]);
+    await party.close();
+    await Promise.all(described);
 });
 
 test("resend reads and fail writes after a node change", async () => {
@@ -103,23 +227,13 @@ test("resend reads and fail writes after a node change", async () => {
         await party.close();
     });
     const serve = (node: string) =>
-        other.notify({
-            format: CHANNEL_FORMAT.tag,
-            to: "parties",
-            trace: {},
-            isTraced: false,
-            frame: { kind: "serving", node, sync: ObjectSync.connecting },
-        });
+        other.notify(message("parties", { kind: "serving", node, sync: ObjectSync.connecting }));
 
     // record the verbs the nodes hear, by send number
     const heard: (readonly [string, number])[] = [];
     other.listen({
-        receive: (message) => {
-            // record a send
-            const sent = SentFrame.safeParse(message);
-            if (sent.success) {
-                heard.push([sent.data.frame.send.verb, sent.data.frame.id]);
-            }
+        receive: (received) => {
+            heard.push(...sends(received).map(({ id, send }) => [send.verb, id] as const));
         },
     });
 
@@ -164,22 +278,15 @@ test("send a mutation to a serving node once", async () => {
     const other = broadcastChannel("destack:notes", environment);
     onTestFinished(() => other.close());
     const serve = () =>
-        other.notify({
-            format: CHANNEL_FORMAT.tag,
-            to: "parties",
-            trace: {},
-            isTraced: false,
-            frame: { kind: "serving", node: "node-1", sync: ObjectSync.connecting },
-        });
+        other.notify(
+            message("parties", { kind: "serving", node: "node-1", sync: ObjectSync.connecting }),
+        );
 
     // record the verbs the node hears
     const heard: string[] = [];
     other.listen({
-        receive: (message) => {
-            const sent = SentFrame.safeParse(message);
-            if (sent.success) {
-                heard.push(sent.data.frame.send.verb);
-            }
+        receive: (received) => {
+            heard.push(...sends(received).map(({ send }) => send.verb));
         },
     });
 
@@ -221,15 +328,11 @@ function openParty() {
     // record the verbs the node hears
     const heard: string[] = [];
     other.listen({
-        receive: (message) => {
-            const sent = SentFrame.safeParse(message);
-            if (sent.success) {
-                heard.push(sent.data.frame.send.verb);
-            }
+        receive: (received) => {
+            heard.push(...sends(received).map(({ send }) => send.verb));
         },
     });
-    const notify = (to: string, frame: ChannelFrame) =>
-        other.notify({ format: CHANNEL_FORMAT.tag, to, trace: {}, isTraced: false, frame });
+    const notify = (to: string, frame: ChannelFrame) => other.notify(message(to, frame));
     const serve = (
         node: string,
         connection: ObjectConnectionState = ObjectConnectionState.connecting,
@@ -240,7 +343,7 @@ function openParty() {
             sync: { ...ObjectSync.connecting, connection },
         });
 
-    return { party, heard, notify, serve };
+    return { party, other, heard, notify, serve };
 }
 
 test("serve sends again once another node serves after a failure", async () => {

@@ -392,6 +392,115 @@ test("confirm creates made at once under a live read", async () => {
     await notebooks.close();
 });
 
+test("answer a query with the write before it in one message", async () => {
+    // join a tab whose frames of one update go as one message
+    const { environment } = await openParty();
+    const channel = broadcastChannel("destack:notes", environment);
+    let update: ChannelEnvelope[] | undefined;
+    const party = new ObjectChannel(
+        {
+            ...channel,
+            notify: (message) => {
+                // collect the update's messages, and pass every other one on
+                if (update === undefined) {
+                    channel.notify(message);
+                } else {
+                    update.push(ChannelEnvelope.parse(message));
+                }
+            },
+        },
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(() => party.close());
+    await party.describe(spaceId);
+
+    // write and query in one update, first on an opening replica and then on an open one
+    const source = {
+        ...party.reads(spaceId, new AbortController().signal),
+        ...ObjectSource.readOnly("a party's query"),
+    };
+    const query = ObjectCollection.each(source, { notebook }, () => ({
+        subject: undefined,
+        scope: "space-1",
+        installation: undefined,
+        moment: { now: environment.clock.now(), timeZone: "UTC" },
+    }));
+    const seen: { readonly verbs: string[]; readonly names: string[] | undefined }[] = [];
+    for (const name of ["Travel", "Work", "Garden"]) {
+        // collect the messages of a create and a query new to the device
+        const collected: ChannelEnvelope[] = [];
+        update = collected;
+        const written = party.mutate(spaceId, notebook, "create", { name });
+        const live = query.notebook.findMany({ where: { name } }).subscribe();
+        for (let tick = 0; tick < 20 && collected.length < 2; tick += 1) {
+            await environment.clock.sleep(0);
+        }
+        update = undefined;
+
+        // send them as one message
+        const [envelope] = collected;
+        const frames = collected.flatMap((each) => each.frames);
+        channel.notify({ ...present(envelope, "the update's message"), frames });
+        const verbs = frames.flatMap(({ frame }) => {
+            const sent = ChannelFrame.parse(frame);
+
+            return sent.kind === "send" ? [sent.send.verb] : [];
+        });
+
+        // read the query's first value
+        await live.ready;
+        seen.push({ verbs, names: live.latest()?.value.map((row) => row.name) });
+        await written;
+        await live.close();
+    }
+
+    // expect each write in the first value of its query
+    expect(seen).toEqual(
+        ["Travel", "Work", "Garden"].map((name) => ({ verbs: ["mutate", "rows"], names: [name] })),
+    );
+});
+
+test("commit the follows of one task's queries together", async () => {
+    // open the scope with a first query
+    const { simulation, environment, query } = await openParty();
+    const first = query.notebook.findMany().subscribe();
+    await first.ready;
+    const messages: string[][] = [];
+    const listening = broadcastChannel("destack:notes", environment);
+    onTestFinished(() => listening.close());
+    listening.listen({
+        receive: (message) => {
+            // record the verbs of a message to the device
+            const verbs = ChannelEnvelope.parse(message).frames.flatMap(({ frame }) => {
+                const sent = ChannelFrame.parse(frame);
+
+                return sent.kind === "send" ? [sent.send.verb] : [];
+            });
+            if (verbs.length > 0) {
+                messages.push(verbs);
+            }
+        },
+    });
+
+    // follow five queries at once, counting the transactions that write their follows
+    const before = simulation.telemetry.spans.length;
+    const lives = ["a", "b", "c", "d", "e"].map((name) =>
+        query.notebook.findMany({ where: { name } }).subscribe(),
+    );
+    await Promise.all(lives.map((live) => live.ready));
+    const commits = simulation.telemetry.spans
+        .slice(before)
+        .filter((span) => span.name === "destack.transaction.run").length;
+
+    // expect one message and one commit
+    expect({ messages, commits }).toEqual({
+        messages: [["rows", "rows", "rows", "rows", "rows"]],
+        commits: 1,
+    });
+    await Promise.all([first, ...lives].map((live) => live.close()));
+});
+
 test("send what a commit changed in one frame", async () => {
     // read the notebooks through two queries, listening to the device's frames
     const { environment, party, query } = await openParty();
@@ -402,10 +511,11 @@ test("send what a commit changed in one frame", async () => {
     const listening = broadcastChannel("destack:notes", environment);
     listening.listen({
         receive: (message) => {
-            const { frame } = ChannelEnvelope.parse(message);
-            const advance = ChannelFrame.safeParse(frame).data;
-            if (advance?.kind === "advance") {
-                sent.push(advance.changes.length);
+            for (const { frame } of ChannelEnvelope.parse(message).frames) {
+                const advance = ChannelFrame.safeParse(frame).data;
+                if (advance?.kind === "advance") {
+                    sent.push(advance.changes.length);
+                }
             }
         },
     });
@@ -1235,10 +1345,11 @@ test("share a page's reads among its panels until the last closes", async () => 
     onTestFinished(() => channel.close());
     channel.listen({
         receive: (message) => {
-            const { frame } = ChannelEnvelope.parse(message);
-            const sent = ChannelFrame.parse(frame);
-            if (sent.kind === "send") {
-                asked.push(sent.send.verb);
+            for (const { frame } of ChannelEnvelope.parse(message).frames) {
+                const sent = ChannelFrame.parse(frame);
+                if (sent.kind === "send") {
+                    asked.push(sent.send.verb);
+                }
             }
         },
     });
