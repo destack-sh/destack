@@ -104,7 +104,7 @@ export class DeviceTypes {
             await transaction.delete(replicaRequest).where(inArray(replicaRequest.scope, deleted));
         });
         for (const [scope, error] of invalid) {
-            instruments.log.info("destack.client.undeclared", {
+            instruments.log.warn("destack.client.undeclared", {
                 "destack.scope.id": scope,
                 "destack.object.types": (scopes.get(scope) ?? []).map((row) => row.key),
                 ...Failure.attributes(Failure.of(error)),
@@ -330,12 +330,12 @@ export class DeviceTypes {
             );
 
             // log the live and stale types
-            const kept = rows.filter(({ key }) => keys.has(key)).map(({ key }) => key);
+            const current = rows.filter(({ key }) => keys.has(key)).map(({ key }) => key);
             const stale = rows.filter(({ key }) => !keys.has(key)).map(({ key }) => key);
-            live.push(...kept);
+            live.push(...current);
             this.#instruments.log.debug("destack.client.redeclared", {
                 "destack.scope.id": scope,
-                "destack.object.types": kept,
+                "destack.object.types": current,
                 "destack.object.stale": stale,
             });
 
