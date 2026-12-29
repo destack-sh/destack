@@ -2,7 +2,7 @@ import { defineTable, text, TABLE } from "@destack/db";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { Authorizer, DECISION_FORMAT } from "../authorizer.ts";
-import { Policy, through } from "../index.ts";
+import { Policy, principal, relation, through } from "../index.ts";
 import { DECISIONS } from "../test/decisions.ts";
 import { group, homeMappings, policies, testModule } from "../test/fixture.ts";
 
@@ -11,6 +11,13 @@ const entryTable = defineTable("example_entry", {
     id: text("id").primaryKey(),
     scope: text("scope").notNull(),
     group: text("group").notNull(),
+});
+
+/** Users reading through their team. */
+const userTable = defineTable("example_user", {
+    id: text("id").primaryKey(),
+    scope: text("scope").notNull(),
+    team: text("team").notNull(),
 });
 
 test("depend on a relation's subject type given by reference", () => {
@@ -57,6 +64,54 @@ test("depend on a relation's subject type given by reference", () => {
         "scope",
     ];
     expect([dependencies(reference), dependencies(group)]).toEqual([tables, tables]);
+});
+
+test("depend on an intrinsic type's policy", () => {
+    // relate entries to the intrinsic user, which a mapped policy represents
+    const user = new Policy(principal.user.package, {
+        name: principal.user.name,
+        relations: { team: { subjects: [group] } },
+        permissions: { read: through("team", "read") },
+    });
+    const entry = new Policy(testModule(1).package, {
+        name: "entry",
+        relations: { owner: { subjects: [principal.user] } },
+        permissions: { read: relation("owner") },
+        reserved: ["read"],
+    });
+    const base = { id: "id", scope: "scope", attributes: {} };
+    const authorizer = new Authorizer(
+        [...policies, user, entry],
+        [
+            ...homeMappings,
+            { ...base, policy: user, table: userTable, relations: { team: { column: "team" } } },
+            {
+                ...base,
+                policy: entry,
+                table: entryTable,
+                relations: { owner: { column: "group" } },
+            },
+        ],
+    );
+
+    // depend on the representing policy's table and the groups it reads through
+    const names = authorizer.schema
+        .dependencyTables([entryTable])
+        .map((table) => table[TABLE].name)
+        .toSorted();
+    expect(names).toEqual([
+        "example_account",
+        "example_entry",
+        "example_group",
+        "example_region",
+        "example_team",
+        "example_user",
+        "grant",
+        "relationship",
+        "role",
+        "role_permission",
+        "scope",
+    ]);
 });
 
 test("digest the recorded decisions beside their format", async () => {
