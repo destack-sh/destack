@@ -103,8 +103,6 @@ export interface UniverseOptions {
     readonly providers: BetterAuthAuthenticatorOptions["providers"];
     /** The storage of the universe's blobs, which its rows and call events reference. */
     readonly blobs: BlobStorage;
-    /** The proxy and address headers the host's ingress sets. */
-    readonly ipAddress: BetterAuthAuthenticatorOptions["ipAddress"];
     /** The clock the universe runs at, and the network it sends to other origins through. */
     readonly environment: Environment;
     /** The wake-up of a host that evicts the universe between requests. */

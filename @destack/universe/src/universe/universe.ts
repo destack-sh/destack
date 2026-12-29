@@ -1,9 +1,12 @@
 import { join } from "node:path";
 import { AccessContext, AccessError, type Authentication } from "@destack/access";
+import { Placement } from "@destack/account/object";
+import type { Bucket } from "@destack/bucket";
+import { BucketBlobStorage } from "@destack/bucket/blob";
 import { LocalBlobStorage } from "@destack/bucket/file";
 import { connectPostgres } from "@destack/db/postgres";
 import { LocalKeyring } from "@destack/identity";
-import type { HostListening } from "@destack/object/workload";
+import { type HostListening, serveProcess } from "@destack/object/workload";
 import type { ProviderClients } from "@destack/account/better-auth";
 import { type TokenVerifier } from "@destack/access/token";
 import { McpServer } from "@destack/mcp";
@@ -85,7 +88,19 @@ import { FailurePage } from "@destack/view/static/failure";
 import { ViewError } from "@destack/view/error";
 import destackSchema from "@destack/package/schemas/destack.json" with { type: "json" };
 import { Bearer } from "@destack/access/token";
-import { BasicCredential, type Environment } from "@destack/environment";
+import {
+    BasicCredential,
+    copyRequest,
+    type Environment,
+    Forwarded,
+    type ServerTls,
+} from "@destack/environment";
+
+/** The internal header carrying the verified visitor address into authentication. */
+const CLIENT_ADDRESS_HEADER = "x-destack-client-ip";
+
+/** Seconds browsers cache CORS preflight answers for Home pages calling the universe (24 h). */
+const CORS_MAX_AGE_SECONDS = 86_400;
 
 /** The schema the universe's tables live in, PostgreSQL's default. */
 export const UNIVERSE_SCHEMA = "public";
@@ -174,8 +189,6 @@ export interface UniverseOptions {
     readonly providers: BetterAuthAuthenticatorOptions["providers"];
     /** The storage of the universe's blobs, which its rows and call events reference. */
     readonly blobs: BlobStorage;
-    /** The proxy and address headers the host's ingress sets. */
-    readonly ipAddress: BetterAuthAuthenticatorOptions["ipAddress"];
     /** The clock the universe runs at, and the network it sends to other origins through. */
     readonly environment: Environment;
     /** The wake-up of a host that evicts the universe between requests. */
@@ -186,6 +199,8 @@ export interface UniverseOptions {
     readonly distribution: readonly PackageRelease[];
     /** The builds of the distribution's releases. */
     readonly layer: BuildLayer;
+    /** Whether federated OIDC issuer fetches are restricted to public addresses. */
+    readonly isPublicOnly: boolean;
 }
 
 /** The packages every universe serves as builtins, from the releases its distribution ships. */
@@ -224,14 +239,38 @@ export interface UniverseOpenOptions {
     readonly mail: AccountMail;
     /** The applications at the sign-in providers whose secrets the operator's environment holds. */
     readonly providers: ProviderClients;
-    /** The directory of the universe's blobs. */
+    /** The directory of the universe's blobs when no bucket is set. */
     readonly directory: string;
+    /** Bucket storing the universe's blobs under `blobs/`, replacing local disk when set. */
+    readonly bucket?: Bucket;
     /** Report a failure that no caller receives. */
     readonly report: (error: unknown) => void;
     /** The releases the universe's distribution has, which it opens before any forge's. */
     readonly distribution: readonly PackageRelease[];
     /** The builds of the distribution's releases. */
     readonly layer: BuildLayer;
+    /** Whether federated OIDC issuer fetches are restricted to public addresses. */
+    readonly isPublicOnly: boolean;
+}
+
+/** What a process serves a universe over HTTP until shutdown with. */
+export interface UniverseRunOptions extends Omit<UniverseOpenOptions, "environment"> {
+    /** The host environment: files, process signals and HTTP server. */
+    readonly environment: Environment<"files" | "process" | "server">;
+    /** The interface to listen on, `127.0.0.1` by default. */
+    readonly hostname?: string;
+    /** The port to listen on, or `0` for an ephemeral one. */
+    readonly port: number;
+    /** Optional loopback-only plain HTTP port serving `/livez` and `/readyz`. */
+    readonly probePort?: number;
+    /** The seconds a request may idle, the runtime's default when absent. */
+    readonly idleTimeout?: number;
+    /** Optional TLS certificate, key and client CA for HTTPS/mTLS termination. */
+    readonly tls?: ServerTls;
+    /** External abort signal requesting shutdown alongside SIGINT and SIGTERM. */
+    readonly signal?: AbortSignal;
+    /** Publish the listening URL once the server accepts requests. */
+    readonly ready?: (address: URL) => Promise<void> | void;
 }
 
 /** A running universe: its packages over one store, each below its mount. */
@@ -250,6 +289,8 @@ export class Universe implements AsyncDisposable {
     readonly origin: UniverseOrigin;
     /** The universe's identifier, drawn on its first start. */
     readonly id: Identifier<"universe">;
+    /** Whether the universe serves requests, and why not. */
+    readonly health: Health;
     /** What the universe declares. */
     readonly definition: UniverseDefinition;
     /** The server of each package, by its identifier. */
@@ -293,6 +334,7 @@ export class Universe implements AsyncDisposable {
     private constructor(started: {
         readonly origin: UniverseOrigin;
         readonly id: Identifier<"universe">;
+        readonly health: Health;
         readonly definition: UniverseDefinition;
         readonly servers: ReadonlyMap<string, Server>;
         readonly store: ObjectStore;
@@ -310,6 +352,7 @@ export class Universe implements AsyncDisposable {
         // set the fields
         this.origin = started.origin;
         this.id = started.id;
+        this.health = started.health;
         this.definition = started.definition;
         this.servers = started.servers;
         this.store = started.store;
@@ -549,12 +592,13 @@ export class Universe implements AsyncDisposable {
                 callKey,
                 universe: options.origin,
                 universeId: id,
-                ipAddress: options.ipAddress,
+                ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
                 database,
                 providers: options.providers,
                 objects: store,
                 events,
                 mail: options.mail,
+                isPublicOnly: options.isPublicOnly,
             }),
         );
 
@@ -635,11 +679,14 @@ export class Universe implements AsyncDisposable {
             connections.serve(PackageId.parse(packageId), server);
         }
 
-        // create the universe
+        // create the universe and mark it up once its servers are ready
+        const health = new Health("universe", options.environment.telemetry);
+        health.set("up", "it serves");
         const exchanger = new Issuer(issuer, identity.send, options.environment, new Bookmark());
         const universe = new Universe({
             origin: options.origin,
             id,
+            health,
             definition,
             servers,
             store,
@@ -659,6 +706,21 @@ export class Universe implements AsyncDisposable {
         return universe;
     }
 
+    /** Replace a lost machine with its replacement across all its spaces in one transaction. */
+    static async replace(options: {
+        readonly database: string;
+        readonly fromMachine: Identifier<"machine">;
+        readonly toMachine: Identifier<"machine">;
+        readonly environment: Environment;
+    }): Promise<readonly { readonly space: Identifier<"space">; readonly epoch: number }[]> {
+        await using database = await connectPostgres(options.database, Universe.database, {
+            environment: options.environment,
+            schema: UNIVERSE_SCHEMA,
+        });
+
+        return await Placement.replace(database, options.fromMachine, options.toMachine);
+    }
+
     /** Open a universe over its Postgres database, blobs and root keys, ready to serve. */
     static async open(options: UniverseOpenOptions): Promise<Universe> {
         // open the database, the blobs and the root keys
@@ -669,11 +731,16 @@ export class Universe implements AsyncDisposable {
                 schema: UNIVERSE_SCHEMA,
             }),
         );
-        const blobs = await LocalBlobStorage.open(
-            join(options.directory, "universe-blobs"),
-            options.environment,
-            { synchronous: "full" },
-        );
+        const blobs =
+            options.bucket === undefined
+                ? await LocalBlobStorage.open(
+                      join(options.directory, "universe-blobs"),
+                      options.environment,
+                      { synchronous: "full" },
+                  )
+                : new BucketBlobStorage(options.bucket, "blobs/", options.environment, {
+                      kind: "file",
+                  });
         const keyring = await LocalKeyring.read(options.rootKey, options.environment);
         const key = CallKey.of(keyring, options.environment.crypto);
 
@@ -689,14 +756,60 @@ export class Universe implements AsyncDisposable {
             mail: options.mail,
             providers: options.providers,
             blobs,
-            ipAddress: { disableIpTracking: true },
             environment: options.environment,
+            isPublicOnly: options.isPublicOnly,
             report: (error) => options.report(error),
         });
         await Promise.all([...universe.servers.values()].map((server) => server.ready()));
         universe.#owned = stack.move();
 
         return universe;
+    }
+
+    /** Open a universe and serve it over HTTP until shutdown, draining on SIGINT or SIGTERM. */
+    static async run(options: UniverseRunOptions): Promise<void> {
+        // open the universe and serve HTTP endpoints until shutdown
+        await using stack = new AsyncDisposableStack();
+        const universe = stack.use(await Universe.open(options));
+        await serveProcess({
+            endpoints: [
+                {
+                    hostname: options.hostname ?? "127.0.0.1",
+                    port: options.port,
+                    fetch: (request) => universe.fetch(request),
+                    sockets: universe.connections.host,
+                    ...(options.idleTimeout === undefined
+                        ? {}
+                        : { idleTimeout: options.idleTimeout }),
+                    ...(options.tls === undefined ? {} : { tls: options.tls }),
+                },
+                ...(options.probePort === undefined
+                    ? []
+                    : [
+                          {
+                              hostname: "127.0.0.1",
+                              port: options.probePort,
+                              fetch: async (request: Request) => {
+                                  const path = new URL(request.url).pathname;
+
+                                  return path === "/livez" || path === "/readyz"
+                                      ? await universe.fetch(request)
+                                      : new Response(null, { status: 404 });
+                              },
+                          },
+                      ]),
+            ],
+            environment: options.environment,
+            ...(options.signal === undefined ? {} : { signal: options.signal }),
+            ready: async ([address]) => {
+                if (address !== undefined) {
+                    await options.ready?.(address);
+                }
+            },
+            close: async () => {
+                await stack.disposeAsync();
+            },
+        });
     }
 
     /** Read the universe's row, drawing its identifier once, the first writer's kept. */
@@ -719,15 +832,68 @@ export class Universe implements AsyncDisposable {
         return { id: schema.identifier("universe").parse(found.id), applied: found.applied };
     }
 
-    /** Serve a request at the universe's origin, by what its path addresses. */
-    fetch(request: Request): Promise<Response> {
+    /** Serve a request at the universe's origin, allowing CORS from Home's pages. */
+    async fetch(request: Request): Promise<Response> {
+        // answer CORS preflight for Home's origin alone
+        const origin = request.headers.get("origin");
+        const isTrustedPage = origin === this.origin.pages && origin !== this.origin.origin;
+        if (request.method === "OPTIONS") {
+            if (isTrustedPage) {
+                return new Response(null, {
+                    status: 204,
+                    headers: {
+                        "access-control-allow-origin": origin,
+                        "access-control-allow-credentials": "true",
+                        "access-control-allow-methods": "GET, POST, OPTIONS",
+                        "access-control-allow-headers":
+                            UniverseOrigin.corsRequestHeaders.join(", "),
+                        "access-control-max-age": String(CORS_MAX_AGE_SECONDS),
+                        vary: "Origin",
+                    },
+                });
+            }
+
+            return new Response(null, { status: 403, headers: { vary: "Origin" } });
+        }
+
+        // route the request, varying every answer by Origin and adding CORS headers for Home
+        const response = await this.#route(request);
+        if (response.status === 101) {
+            return response;
+        }
+        const headers = new Headers(response.headers);
+        headers.append("vary", "Origin");
+        if (isTrustedPage) {
+            headers.set("access-control-allow-origin", origin);
+            headers.set("access-control-allow-credentials", "true");
+            headers.set(
+                "access-control-expose-headers",
+                UniverseOrigin.corsResponseHeaders.join(", "),
+            );
+        }
+
+        return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+        });
+    }
+
+    /** Route a request at the universe's origin, by what its path addresses. */
+    #route(request: Request): Promise<Response> {
+        // answer liveness and readiness probes before routing
+        const probed = Health.probe(request, this.health.check());
+        if (probed !== undefined) {
+            return Promise.resolve(probed);
+        }
+
         // serve the issuer through the account package's oauth mount
         const { pathname } = new URL(request.url);
         const link = UniverseOrigin.link(pathname);
         const object = ObjectPermalink.from(pathname);
         const path = UniverseOrigin.path(pathname);
         if (path === "issuer") {
-            return this.issuer.fetch(request);
+            return this.issuer.fetch(Universe.#withClientAddress(request));
         } else if (path === "approval") {
             return this.#approvals.fetch(request);
         } else if (path === "stop") {
@@ -751,6 +917,20 @@ export class Universe implements AsyncDisposable {
         return mounted === undefined || server === undefined
             ? Promise.resolve(new Response(null, { status: 404 }))
             : server.fetch(mounted.request);
+    }
+
+    /** Copy a request with the client address header derived solely from Forwarded. */
+    static #withClientAddress(request: Request): Request {
+        // drop any caller-supplied address headers and forward only the verified hop address
+        const headers = new Headers(request.headers);
+        headers.delete(CLIENT_ADDRESS_HEADER);
+        headers.delete("x-forwarded-for");
+        const forwarded = Forwarded.first(request).for;
+        if (forwarded !== undefined) {
+            headers.set(CLIENT_ADDRESS_HEADER, clientAddress(forwarded));
+        }
+
+        return copyRequest(request, { headers });
     }
 
     /** Answer a request below the npm address: a handle's package, else 404. */
@@ -980,7 +1160,7 @@ export class Universe implements AsyncDisposable {
         const authentication = await this.#authenticator.navigate(request, accountPackage.id);
         if (authentication === undefined) {
             const page = this.origin.page("signIn").href;
-            const location = UniverseOrigin.leave(page, this.origin.origin, request.url);
+            const location = UniverseOrigin.leave(page, this.origin.pages, request.url);
 
             return new Response(null, { status: 303, headers: { location, ...PAGE_LOAD_HEADERS } });
         }
@@ -1104,6 +1284,9 @@ export class Universe implements AsyncDisposable {
 
     /** Stop the store's loop, drain every package, then close the homes' publishers. */
     async [Symbol.asyncDispose](): Promise<void> {
+        // refuse readiness probes while draining
+        this.health.set("draining", "it drains its packages");
+
         // stop the loop and drain the packages
         this.#stopping.abort();
         await this.#running;
@@ -1138,4 +1321,20 @@ function selectHeaders(
     }
 
     return selected;
+}
+
+/** Extract a bare IP address from an RFC 7239 Forwarded `for` node. */
+function clientAddress(forwarded: string): string {
+    // unwrap bracketed IPv6 nodes (with optional :port)
+    if (forwarded.startsWith("[")) {
+        const end = forwarded.indexOf("]");
+
+        return end > 1 ? forwarded.slice(1, end) : forwarded;
+    }
+
+    // strip optional :port from an IPv4 node while leaving bare IPv6 intact
+    const colon = forwarded.indexOf(":");
+    const isIpv4WithPort = colon !== -1 && forwarded.indexOf(":", colon + 1) === -1;
+
+    return isIpv4WithPort ? forwarded.slice(0, colon) : forwarded;
 }
