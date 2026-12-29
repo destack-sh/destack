@@ -124,7 +124,7 @@ export class SourceWebhook {
         // wake it
         const mutation = {
             id: RequestId.create(store.environment),
-            calls: [source.call("wake", source.target(row))],
+            calls: [source.call("wake", { ...source.target(row), cause: "report" })],
         };
         await store.mutate(store.as(source, store.clock.now()), mutation, { scope });
     }

@@ -10,15 +10,27 @@ import {
 import type { DeclarationReference } from "@destack/package/declare";
 import { canonicalize, present, schema } from "@destack/schema";
 import { installation } from "@destack/installation/object";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, RequestId } from "@destack/sync";
 import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
-import { type Source, source, SYNCED_CONDITION, wakeAt } from "../object/source.ts";
+import {
+    SHORTEST_INTERVAL,
+    type Source,
+    source,
+    type SourceCause,
+    SourceWatch,
+    SYNCED_CONDITION,
+    WAKE_INTERVAL,
+    wakeAt,
+} from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
 import { SourceReconciliation } from "./reconciliation.ts";
 import { isTrashed, readRow } from "./row.ts";
+
+/** The shortest time between two polls of an open account. */
+const POLL_INTERVAL = 30_000;
 
 /** The identity of a created object. */
 const Created = schema.looseObject({ scope: schema.string(), id: schema.string() });
@@ -163,25 +175,38 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                 prepare: async (call) => ({ providers: await Provider.all(call) }),
                 handle: async (call) => call.prepared,
             },
-            wake: {
-                handle: async (call) => {
-                    // skip a stopped or scheduled source
-                    const { target } = call;
-                    const { dueAt, endedAt, suspendedAt, conditions } = target;
-                    const at = wakeAt(target, call.now);
-                    const isStopped = endedAt !== null || suspendedAt !== null;
-                    const isFailing = conditions[SYNCED_CONDITION]?.status === "false";
-                    const isLater = dueAt === null || dueAt > at;
-                    const isWaiting = dueAt !== null && dueAt > call.now && !isLater;
-                    if (isStopped || isWaiting || (isFailing && isLater)) {
-                        return target;
+            poll: {
+                prepare: async (call) => {
+                    // wake it as the source, which decides again on the row it writes
+                    if (wakeOf(call.target, "poll", call.now) !== undefined) {
+                        const { store } = call.execution;
+                        const mutation = {
+                            id: RequestId.create(store.environment),
+                            calls: [
+                                source.call("wake", {
+                                    ...source.target(call.target),
+                                    cause: "poll",
+                                }),
+                            ],
+                        };
+                        const { scope } = call;
+                        await store.mutate(store.as(source, call.now), mutation, { scope });
                     }
 
-                    // note a report during a listing
-                    const fields = { wokenAt: call.now, ...(isLater ? { dueAt: at } : {}) };
-                    await call.mutate(call.self, [
-                        Report.call(source, target, { fields }, SYNCED_CONDITION),
-                    ]);
+                    return {};
+                },
+                handle: async (call) => await Promise.resolve(call.prepared),
+            },
+            wake: {
+                handle: async (call) => {
+                    // write what it changes
+                    const { target } = call;
+                    const fields = wakeOf(target, call.input.cause, call.now);
+                    if (fields !== undefined) {
+                        await call.mutate(call.self, [
+                            Report.call(source, target, { fields }, SYNCED_CONDITION),
+                        ]);
+                    }
 
                     return target;
                 },
@@ -234,6 +259,42 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
             },
         ],
     };
+}
+
+/** Find when a poll lists a source. */
+function pollAt({ readAt, loan: lent, watch }: Source, time: number): number {
+    // wait longer for a public file, and for a provider that reports
+    const reported = SourceWatch.isLive(watch, time) ? WAKE_INTERVAL : POLL_INTERVAL;
+    const wait = lent === null ? SHORTEST_INTERVAL : reported;
+
+    return readAt === null ? time : Math.max(time, readAt + wait);
+}
+
+/** Read what waking a source changes, undefined for nothing. */
+function wakeOf(
+    row: Source,
+    cause: SourceCause,
+    time: number,
+): Partial<Pick<Source, "dueAt" | "wokenAt">> | undefined {
+    // find whether it lists the source earlier than planned
+    const { dueAt, endedAt, suspendedAt, conditions } = row;
+    const at = cause === "poll" ? pollAt(row, time) : wakeAt(row, time);
+    const isEarlier = dueAt === null || dueAt > at;
+    const isStopped = endedAt !== null || suspendedAt !== null;
+    const isFailing = conditions[SYNCED_CONDITION]?.status === "false";
+
+    // leave a stopped source, and a failing one to its own next try
+    if (isStopped || (isFailing && isEarlier)) {
+        return undefined;
+    }
+    // bring the listing forward, noting a report
+    else if (isEarlier) {
+        return cause === "poll" ? { dueAt: at } : { dueAt: at, wokenAt: time };
+    }
+    // note a report during a listing
+    else {
+        return cause === "report" && dueAt <= time ? { wokenAt: time } : undefined;
+    }
 }
 
 /** Require the app of a source or a reader of its installation, and the target. */
