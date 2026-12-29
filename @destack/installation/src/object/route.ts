@@ -143,6 +143,7 @@ export const route = defineObject(
         name: "route",
         plural: "routes",
         title: t`${plural(argument("count"), { one: "route", other: "routes" })}`,
+        snapshot: "none",
         scope: space,
         fields: {
             /** The hostname of the space's account the route serves, such as `example.com`. */

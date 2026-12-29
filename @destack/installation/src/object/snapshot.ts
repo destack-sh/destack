@@ -12,6 +12,7 @@ export const snapshot = defineObject(
         name: "snapshot",
         plural: "snapshots",
         title: t`${plural(argument("count"), { one: "snapshot", other: "snapshots" })}`,
+        snapshot: "none",
         scope: "universe",
         fields: {
             /** The space of the resource. */
@@ -63,6 +64,7 @@ export const restore = defineObject(
         name: "restore",
         plural: "restores",
         title: t`${plural(argument("count"), { one: "restore", other: "restores" })}`,
+        snapshot: "none",
         scope: "universe",
         fields: {
             /** The space of the resource. */

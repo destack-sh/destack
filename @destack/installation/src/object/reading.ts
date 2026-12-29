@@ -25,6 +25,7 @@ export const reading = defineObject(
         name: "reading",
         plural: "readings",
         title: t`${plural(argument("count"), { one: "reading", other: "readings" })}`,
+        snapshot: "none",
         scope: space,
         storage: {
             kind: "events",

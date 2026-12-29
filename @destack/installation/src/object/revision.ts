@@ -31,6 +31,7 @@ export const installationRevision = defineObject(
         name: "installation-revision",
         plural: "installationRevisions",
         title: t`${plural(argument("count"), { one: "installation revision", other: "installation revisions" })}`,
+        snapshot: "none",
         scope: space,
         fields: {
             /** The evaluated installation. */

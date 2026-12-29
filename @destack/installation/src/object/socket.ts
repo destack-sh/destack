@@ -17,6 +17,7 @@ export const socket = defineObject({
     name: "socket",
     plural: "sockets",
     title: t`${plural(argument("count"), { one: "socket", other: "sockets" })}`,
+    snapshot: "none",
     scope: space,
     storage: "ephemeral",
     fields: {

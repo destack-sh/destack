@@ -14,6 +14,7 @@ export const bucket = defineObject(
         name: "bucket",
         plural: "buckets",
         title: t`${plural(argument("count"), { one: "bucket", other: "buckets" })}`,
+        snapshot: "none",
         scope: space,
         fields: {},
         access: {

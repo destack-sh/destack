@@ -16,6 +16,7 @@ export const deployment = defineObject(
         name: "deployment",
         plural: "deployments",
         title: t`${plural(argument("count"), { one: "deployment", other: "deployments" })}`,
+        snapshot: "none",
         scope: space,
         fields: {
             /** The persistent package installation. */
