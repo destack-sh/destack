@@ -297,6 +297,36 @@ test("drop sends after close", async () => {
     ]);
 });
 
+test("answer a ping before the instance opens", async () => {
+    // accept a socket of a silent instance
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const opening = Promise.withResolvers<Response>();
+    const host = new SocketHost(() => opening.promise, simulation.environment("host").telemetry);
+    const respond = { request: "ping", response: "pong" };
+    const accepted = new Response(null, {
+        headers: {
+            [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null, respond }),
+            [SOCKET_INSTANCE_HEADER]: INSTANCE,
+        },
+    });
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: () => host.accept(accepted),
+        websocket: host.websocket,
+    });
+    const socket = simulation.network.of("client").websocket("ws://host.test/");
+    const messages: unknown[] = [];
+    socket.addEventListener("message", ({ data }) => messages.push(data));
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
+
+    // expect the answer
+    socket.send("ping");
+    await simulation.until(() => messages.length > 0);
+    expect(messages).toEqual(["pong"]);
+    opening.resolve(new Response(null, { status: 204 }));
+});
+
 test("close a socket its voucher refuses", async () => {
     // keep a socket the host vouches for through a voucher whose session ended
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
