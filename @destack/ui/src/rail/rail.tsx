@@ -197,6 +197,7 @@ const styles = style.create({
         flexShrink: 0,
         width: size[3],
         height: size[3],
+        borderWidth: 0,
         // stand a tile as a squircle on its plate
         borderRadius: radius[5],
         backgroundColor: tile.ground,
