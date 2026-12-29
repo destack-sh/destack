@@ -1072,9 +1072,9 @@ export class ReplicaSet {
 
     /** Refuse a replica whose follow failed: with the source's refusal, else as unavailable. */
     requireFollowed(name: string, scope: string): void {
-        // pass on a lasting refusal, which every later read meets too
+        // throw a final failure
         const failure = this.failure(name, scope);
-        if (failure !== undefined && !Failure.isTransient(failure)) {
+        if (failure !== undefined && Failure.isFinal(failure)) {
             throw Failure.error(failure);
         }
         // refuse a replica a transient failure stopped
