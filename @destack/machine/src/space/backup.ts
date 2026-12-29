@@ -105,7 +105,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 } else if (!isOwn && status === "waiting") {
                     throw InstallationError.of(
                         "RESTORE_BLOCKED",
-                        `cannot delete backup '${id}': delete backup '${before?.target ?? ""}' to stop its restore`,
+                        `cannot delete backup '${id}': delete backup '${present(before, `the restore of ${id}`).target}' to stop its restore`,
                     );
                 }
 
