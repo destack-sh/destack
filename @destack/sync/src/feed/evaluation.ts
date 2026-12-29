@@ -53,6 +53,8 @@ export class Evaluation {
     #idle: Pick<Advance, "index" | "from" | "access" | "until"> | undefined;
     /** The order of the last advance decided. */
     #index = 0;
+    /** The queries, by name. */
+    #queries: Readonly<Record<string, Query>>;
     /** Each query's dataflow, by name. */
     readonly #dataflows: Map<string, Dataflow>;
     /** Cached name of the queries and the audience, cleared on reshape. */
@@ -100,6 +102,7 @@ export class Evaluation {
             feed.database.state.environment.telemetry,
         );
         this.#audience = audience.copy?.() ?? audience;
+        this.#queries = queries;
         this.#dataflows = new Map(
             Object.entries(queries).map(([name, query]) => [name, this.#compile(name, query)]),
         );
@@ -385,11 +388,12 @@ export class Evaluation {
         const added = new Map<string, Dataflow>();
         for (const [name, query] of Object.entries(queries)) {
             const known = this.#dataflows.get(name);
-            const compiled = this.#compile(name, query);
-            if (known !== undefined && known.key === compiled.key) {
+            const previous = this.#queries[name];
+            const isAlike = previous !== undefined && Evaluation.#isAlike(previous, query);
+            if (known !== undefined && isAlike) {
                 kept.set(name, known);
             } else {
-                added.set(name, compiled);
+                added.set(name, this.#compile(name, query));
             }
         }
         const removed = [...this.#dataflows].filter(([name]) => !kept.has(name));
@@ -417,6 +421,7 @@ export class Evaluation {
                 released.result(node, group, undefined);
             }
         }
+        this.#queries = queries;
         this.#dataflows.clear();
         for (const [name, dataflow] of [...kept, ...added]) {
             this.#dataflows.set(name, dataflow);
@@ -435,6 +440,14 @@ export class Evaluation {
             reset: false,
             complete: false,
         });
+    }
+
+    /** Decide whether two queries select the same rows, following the same relations. */
+    static #isAlike(left: Query, right: Query): boolean {
+        return (
+            left.relations === right.relations &&
+            Dataflow.describe({ left }) === Dataflow.describe({ left: right })
+        );
     }
 
     /** Digest the access that decided the rows at the position. */
