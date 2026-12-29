@@ -88,7 +88,7 @@ export const USAGE =
 /** The default local universe's universe port, followed by its other ports. */
 const UNIVERSE_PORT = 4100;
 
-/** The local universe without `--universe`: database destack_local, target/local. */
+/** The local universe without `--universe`: database destack_local, ~/.destack-local/local. */
 const DEFAULT_NAME = "local";
 
 /** A local universe's name, a PostgreSQL identifier's tail and a directory name. */
@@ -109,14 +109,8 @@ export const SUPERVISOR_PID_FILE = "supervisor.pid";
 /** Each local universe's universe port by its stored name, followed by its other services. */
 const Universes = schema.record(schema.string(), schema.number().int().positive());
 
-/** The directory of the clones of the checkouts' HEADs a fresh universe publishes. */
-const RELEASES_DIRECTORY = "releases";
-
-/** The state directories kept in a seeded snapshot, leaving out throwaway app clones. */
-const SNAPSHOT_DIRECTORIES = ["universe", "machines"] as const;
-
-/** The directories of a local universe's state, removed by a reset. */
-const STATE_DIRECTORIES = [...SNAPSHOT_DIRECTORIES, RELEASES_DIRECTORY] as const;
+/** The directories of a local universe's state, in its snapshot and removed by a reset. */
+const STATE_DIRECTORIES = ["universe", "machines"] as const;
 
 /** The directory holding a quiescent seeded snapshot for fast local resets. */
 const SNAPSHOT_DIRECTORY = "snapshot";
@@ -226,19 +220,16 @@ export class LocalUniverse {
 
     /** Lay a local universe out on this computer. */
     private constructor(name: string, ports: LocalPorts, environment: Environment<HostCapability>) {
-        // keep the default universe's device in its own home directory, any other below its directory
-        const directory = resolve(CHECKOUT, "target", name);
+        // keep the universe's state in the home directory, the same from every checkout
         const profile = new Profile("local");
+        const directory = join(environment.host.home, profile.directory, name);
         const origin = `http://${LOCAL_DOMAIN}:${ports.universe}`;
-        const user = environment.host.home;
+        const device = join(directory, "device");
         this.name = name;
         this.directory = directory;
         this.database = `destack_${name}`;
         this.ports = ports;
-        this.home =
-            name === DEFAULT_NAME
-                ? new MachineHome(profile, origin, user)
-                : new MachineHome(profile, origin, user, resolve(directory, "device"));
+        this.home = new MachineHome(profile, origin, environment.host.home, device);
 
         // deploy the platform at the universe's ports
         this.deployment = Deployment.local(ports, environment, LOCAL_REGIONS);
@@ -296,7 +287,7 @@ export class LocalUniverse {
             DESTACK_VERSION: import.meta.destack.package.version,
             DESTACK_PROFILE: this.home.profile.name,
             DESTACK_UNIVERSE_ORIGIN: this.home.universe,
-            ...(this.home.isCustom ? { DESTACK_DIRECTORY: this.home.directory } : {}),
+            DESTACK_DIRECTORY: this.home.directory,
             DESTACK_PORT: String(this.ports.machine),
             DESTACK_DISTRIBUTION: this.distribution,
         };
@@ -617,10 +608,10 @@ export class LocalUniverse {
         );
     }
 
-    /** Clone a checkout's committed HEAD into the universe's releases, or update its clone. */
+    /** Clone a checkout's committed HEAD below this checkout's target, or update its clone. */
     async #clone(name: string, checkout: string): Promise<string> {
         // update an earlier clone in place, as the machine's warm compilers run in it
-        const path = join(this.directory, RELEASES_DIRECTORY, name);
+        const path = join(CHECKOUT, "target", this.name, "releases", name);
         if (await this.environment.files.exists(path)) {
             const fetch = ["git", "-C", path, "fetch", "--quiet", checkout, "HEAD"];
             await Command.run(this.environment, fetch, {});
@@ -1214,7 +1205,7 @@ export class LocalUniverse {
             pool.clone(this.database, this.#snapshotDatabase, environment),
         );
         const directories = [
-            ...SNAPSHOT_DIRECTORIES.map(
+            ...STATE_DIRECTORIES.map(
                 (state) => [join(this.directory, state), join(snapshot, state)] as const,
             ),
             [this.home.directory, join(snapshot, "home")] as const,

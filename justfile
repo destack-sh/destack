@@ -202,7 +202,7 @@ local *arguments:
             if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; else runtime="${arguments[index + 1]}"; fi
             index=$((index + 2))
         done
-        universe="$PWD/target/$name"
+        universe="$HOME/.destack-local/$name"
         if [ "$runtime" != bun ]; then universe="${universe}_$runtime"; fi
         if [ ! -f "$universe/variables.env" ]; then
             echo "error: '$universe' has no variables.env: serve the universe first" >&2
@@ -216,7 +216,7 @@ local *arguments:
                 ;;
         esac
         # start the machine from source too, as its bundler stays in node_modules
-        if [ ! -f "$HOME/.destack-$DESTACK_PROFILE/machine.json" ]; then
+        if [ ! -f "$DESTACK_DIRECTORY/machine.json" ]; then
             DESTACK_CLI_SOURCE=1
         fi
         if [ "${DESTACK_CLI_SOURCE:-}" = "1" ]; then
@@ -267,14 +267,15 @@ local *arguments:
         exec "$cli_bin" "${arguments[@]:index}"
     fi
 
-    # serve, and copy the output to target/<universe>.log
+    # serve, and copy the output to the universe's directory
     case "${arguments[0]}" in
         universe | reset | desktop)
             name=local
             for index in "${!arguments[@]}"; do
                 if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; fi
             done
-            bun run --cwd @platform/universe local "${arguments[@]}" 2>&1 | tee -i "target/$name.log"
+            mkdir -p "$HOME/.destack-local/$name"
+            bun run --cwd @platform/universe local "${arguments[@]}" 2>&1 | tee -i "$HOME/.destack-local/$name/universe.log"
             ;;
         *) bun run --cwd @platform/universe local "${arguments[@]}" ;;
     esac
