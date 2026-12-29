@@ -29,7 +29,7 @@ import {
     Installation,
     installation,
 } from "@destack/installation/object";
-import type { Gateway } from "./gateway.ts";
+import type { CallSender, Gateway } from "./gateway.ts";
 import { InstallationTarget } from "../installation/target.ts";
 import type { Space } from "../space/space.ts";
 import { OriginAccess } from "./access.ts";
@@ -707,6 +707,10 @@ export class Origin {
         // read the app the exchange is for (RFC 8707)
         const form = await RequestBody.text(request, "a token exchange", TOKEN_FORM_BYTES);
         const asked = new URLSearchParams(form);
+        const audience = asked.get("audience");
+        if (asked.get("grant_type") === TOKEN_EXCHANGE && audience !== null) {
+            return await this.#exchangeStanding(audience, visitor, page.linkSecrets);
+        }
         const resource = URL.parse(asked.get("resource") ?? "");
         const name = resource === null ? undefined : Origin.#app(resource, url);
         if (asked.get("grant_type") !== TOKEN_EXCHANGE || resource === null || name === undefined) {
@@ -747,20 +751,60 @@ export class Origin {
                 ? undefined
                 : await this.#inlineMountHead(name, resource, link, visitor, page.image);
 
+        return Origin.#tokenOf(
+            session,
+            inline === undefined
+                ? {}
+                : inline === "blocked"
+                  ? { mount_blocked: true }
+                  : { head: inline },
+        );
+    }
+
+    /** Answer an exchanged session (RFC 8693 2.2), with the head of the view it mounts. */
+    static #tokenOf(
+        session: string,
+        mount: { readonly mount_blocked?: true; readonly head?: PageHead } = {},
+    ): Response {
         return Response.json(
             {
                 access_token: session,
                 issued_token_type: ACCESS_TOKEN_TYPE,
                 token_type: "Bearer",
                 expires_in: SESSION_SECONDS,
-                ...(inline === undefined
-                    ? {}
-                    : inline === "blocked"
-                      ? { mount_blocked: true }
-                      : { head: inline }),
+                ...mount,
             },
             { headers: { "cache-control": "no-store" } },
         );
+    }
+
+    /** Exchange Home's session for that of an installation its person granted before. */
+    async #exchangeStanding(
+        audience: string,
+        person: VisitorPerson,
+        linkSecrets: readonly string[],
+    ): Promise<Response> {
+        // find the grant the person gave it
+        const found = await this.#installation(audience);
+        const claims = {
+            sub: schema.identifier("user").parse(person.subject.id),
+            credential: person.credential,
+            installation: found.id,
+            revision: found.current === null ? null : found.current.id,
+        };
+        const standing = await this.#standing(claims, found, linkSecrets, []);
+        if (standing === undefined) {
+            throw MachineError.of(
+                "VIEW_GRANT_DENIED",
+                `view of '${found.name}' is forbidden: its person has not granted it`,
+                { data: { installation: found.name } },
+            );
+        }
+
+        // sign its session
+        const session = await this.#sign({ ...claims, grant: standing.id });
+
+        return Origin.#tokenOf(session);
     }
 
     /** Resolve a trusted sibling app's mount head inline for token exchange, or report blocked. */
@@ -1724,8 +1768,8 @@ export class Origin {
 
         // connect or push to the space's store, vouching for the visitor anew at each call
         if (path === ObjectStorePath.connect || path === ObjectStorePath.push) {
-            return this.#space.call(installationPackage.id, called, async () =>
-                this.#authentication(page, installationPackage.id, request),
+            return this.#space.call(installationPackage.id, called, async (call) =>
+                this.#authentication(page, installationPackage.id, request, call),
             );
         }
         // refuse an installation of another space below this space's path
@@ -1750,16 +1794,16 @@ export class Origin {
                 `${mount}${PackageMount.path(packageId)}${below.pathname}${below.search}`,
             );
 
-            return await this.#gateway.serve(served, async () =>
-                this.#authentication(page, packageId, request),
+            return await this.#gateway.serve(served, async (call) =>
+                this.#authentication(page, packageId, request, call),
             );
         }
         // call a package the space's store serves
         else if (mounted !== undefined) {
             const packageId = PackageId.parse(mounted.packageId);
 
-            return this.#space.call(packageId, mounted.request, async () =>
-                this.#authentication(page, packageId, request),
+            return this.#space.call(packageId, mounted.request, async (call) =>
+                this.#authentication(page, packageId, request, call),
             );
         }
         // refuse a path naming no package
@@ -1775,11 +1819,42 @@ export class Origin {
     async #primary(request: Request, url: URL, page: Page): Promise<Response> {
         // forward to the primary of the path's scope as the visitor
         const scope = ScopePrimary.scopeOf(url);
-        const { visitor } = page;
-        const subject = visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
-        const primary = await this.#gateway.primary(scope, this.#actor(page), () => subject, {});
+        const primary = await this.#gateway.primary(
+            scope,
+            async (call) => await this.#sender(call, page),
+            {},
+        );
 
         return primary.forward(request, url);
+    }
+
+    /** Read who sends a page's call: its installation, or one mounted in Home. */
+    async #sender(call: Request, page: Page): Promise<CallSender & { asked: ExchangeSubject }> {
+        // send as the page's own installation without another one's session
+        const { visitor } = page;
+        const token = OriginSigner.bearer(call.headers);
+        if (token === undefined || visitor.kind !== "person" || page.mount.kind !== "space") {
+            const asked = visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
+
+            return { acting: this.#actor(page), asked };
+        }
+
+        // require a session of Home's own person
+        const session = await this.#sessions.verify(OriginSession, token);
+        if (session.sub !== visitor.subject.id) {
+            throw MachineError.of(
+                "SESSION_UNAUTHENTICATED",
+                "authentication required: the call's session is another person's",
+            );
+        }
+
+        // act as the mounted installation under its grant
+        const { grant, credential } = session;
+
+        return {
+            acting: principal.installation.reference(this.#space.id, session.installation),
+            asked: { subject: visitor.subject, grants: [grant], credential },
+        };
     }
 
     /** Register the browser as the person's client or a key of it, or bind the page to it. */
@@ -2798,14 +2873,14 @@ export class Origin {
         page: Page,
         audience: PackageId,
         request: Request,
+        call: Request,
     ): Promise<Authentication | undefined> {
-        // act as a person through the installation
+        // act as a person through the installation that sends the call
         const { visitor } = page;
         if (visitor.kind === "person") {
-            return await this.#gateway.act(this.#actor(page), visitor, {
-                audience,
-                scope: this.#space.id,
-            });
+            const { acting, asked } = await this.#sender(call, page);
+
+            return await this.#gateway.act(acting, asked, { audience, scope: this.#space.id });
         }
 
         // tell anonymous visitors apart by their address

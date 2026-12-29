@@ -169,6 +169,14 @@ export interface ExchangeTarget {
     readonly access?: "read";
 }
 
+/** Who sends a call to a scope. */
+export interface CallSender {
+    /** The installation that acts. */
+    readonly acting: Subject;
+    /** Whom it acts for, absent for itself. */
+    readonly asked: ExchangeSubject | undefined;
+}
+
 /** How a machine acts for the subjects of its installations' calls under their grants. */
 export interface TokenExchange {
     /** Exchange an installation's token for its subject's under their grant (RFC 8693). */
@@ -1235,8 +1243,7 @@ export class Gateway {
         if (scoped !== undefined) {
             const primary = await this.primary(
                 scoped.scope,
-                acting,
-                (request) => Exchange.read(request),
+                async (request) => ({ acting, asked: Exchange.read(request) }),
                 confinement,
             );
 
@@ -1522,8 +1529,7 @@ export class Gateway {
     /** Find a scope's primary: its store and a send signing each call as its subject. */
     async primary(
         scope: string,
-        acting: Subject,
-        subject: (call: Request) => ExchangeSubject | undefined,
+        sender: (call: Request) => Promise<CallSender>,
         confinement: Pick<ExchangeTarget, "access">,
     ): Promise<ScopePrimary> {
         // call a space's stack at the machine serving it, else the account package at the universe
@@ -1556,7 +1562,9 @@ export class Gateway {
             };
             if (located !== undefined && machine.isLocal(located.placement)) {
                 return machine.serve(sent, async (call) => {
-                    return await this.vouch(acting, Gateway.#subject(scope, subject(call)), target);
+                    const { acting, asked } = await sender(call);
+
+                    return await this.vouch(acting, Gateway.#subject(scope, asked), target);
                 });
             }
 
@@ -1566,15 +1574,17 @@ export class Gateway {
 
                 return bridge.forward(sent, (frame) =>
                     CallFrame.rewrite(frame, sent.url, async (headers, call) => {
-                        const asked = Gateway.#subject(scope, subject(call));
-                        await this.#authorize(headers, acting, asked, target);
+                        const { acting, asked } = await sender(call);
+                        const subject = Gateway.#subject(scope, asked);
+                        await this.#authorize(headers, acting, subject, target);
                     }),
                 );
             }
 
             // send a request as its subject
             const headers = new Headers(sent.headers);
-            await this.#authorize(headers, acting, Gateway.#subject(scope, subject(sent)), target);
+            const { acting, asked } = await sender(sent);
+            await this.#authorize(headers, acting, Gateway.#subject(scope, asked), target);
 
             return machine.send(new Request(sent, { headers }));
         });
