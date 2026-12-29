@@ -84,31 +84,22 @@ const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
 
 /** The usage of a local universe's flags. */
 export const USAGE =
-    "use local <universe|reset|restart|publish|seed|desktop> [--universe <name>], a name of a-z, 0-9 and _";
+    "use local <universe|reset|restart|publish|seed|desktop> [--universe <main|scratch>]";
 
-/** The default local universe's universe port, followed by its other ports. */
-const UNIVERSE_PORT = 4100;
+/** The universe port of each local universe, followed by its other ports. */
+const UNIVERSE_PORTS = { main: 4100, scratch: 4110 } as const;
 
-/** The local universe without `--universe`: database destack_local, ~/.destack-local/local. */
-const DEFAULT_NAME = "local";
+/** The name of a local universe. */
+type UniverseName = keyof typeof UNIVERSE_PORTS;
 
-/** A local universe's name, a PostgreSQL identifier's tail and a directory name. */
-const NAME = /^[a-z][a-z0-9_]*$/u;
-
-/** The ports between two local universes' universe ports: their six ports, rounded up. */
-const PORT_BLOCK = 10;
-
-/** The suffix of the file beside the local profile's directory with each universe's port. */
-const UNIVERSES_SUFFIX = "-universes.json";
+/** The local universe without `--universe`. */
+const DEFAULT_NAME: UniverseName = "main";
 
 /** The file with a served universe's variables for `just local cli`. */
 const VARIABLES_FILE = "variables.env";
 
 /** The file recording the PID of the supervising `local universe` process for `local restart`. */
 export const SUPERVISOR_PID_FILE = "supervisor.pid";
-
-/** Each local universe's universe port by its stored name, followed by its other services. */
-const Universes = schema.record(schema.string(), schema.number().int().positive());
 
 /** The directories of a local universe's state, in its snapshot and removed by a reset. */
 const STATE_DIRECTORIES = ["universe", "machines"] as const;
@@ -203,7 +194,7 @@ const INHERITED = [
 /** A universe on this computer: its state, its loopback ports and its device. */
 export class LocalUniverse {
     /** The universe's name as `--universe` gives it. */
-    readonly name: string;
+    readonly name: UniverseName;
     /** The directory keeping the universe's history and the managed machines' state. */
     readonly directory: string;
     /** The database keeping the account service's tables. */
@@ -220,8 +211,9 @@ export class LocalUniverse {
     readonly scope: TelemetryScope;
 
     /** Lay a local universe out on this computer. */
-    private constructor(name: string, ports: LocalPorts, environment: Environment<HostCapability>) {
+    private constructor(name: UniverseName, environment: Environment<HostCapability>) {
         // keep the universe's state in the home directory, the same from every checkout
+        const ports = LocalPorts.at(UNIVERSE_PORTS[name]);
         const profile = new Profile("local");
         const directory = join(environment.host.home, profile.directory, name);
         const origin = `http://${LOCAL_DOMAIN}:${ports.universe}`;
@@ -239,10 +231,10 @@ export class LocalUniverse {
     }
 
     /** Read a local universe from `[--universe <name>]`, refusing more. */
-    static async of(
+    static of(
         arguments_: readonly string[],
         environment: Environment<HostCapability>,
-    ): Promise<LocalUniverse> {
+    ): LocalUniverse {
         // read the optional universe flag and its value, refusing a flag given twice or without a value
         const flags = new Map<string, string>();
         let index = 0;
@@ -255,16 +247,18 @@ export class LocalUniverse {
             index += 2;
         }
 
-        // refuse a word after the flag, and a name outside the allowed pattern
-        const name = flags.get("--universe") ?? DEFAULT_NAME;
-        if (index < arguments_.length || !NAME.test(name)) {
+        // refuse a word after the flag
+        if (index < arguments_.length) {
             throw new Error(USAGE);
         }
 
-        // lay it out from its universe's port
-        const port = await LocalUniverse.#port(name, environment);
+        // refuse any other name
+        const name = flags.get("--universe") ?? DEFAULT_NAME;
+        if (name !== "main" && name !== "scratch") {
+            throw new Error(`local universe '${name}' is unknown: use 'main' or 'scratch'`);
+        }
 
-        return new LocalUniverse(name, LocalPorts.at(port), environment);
+        return new LocalUniverse(name, environment);
     }
 
     /** The flags that select the universe, empty for the default universe. */
@@ -1000,7 +994,7 @@ export class LocalUniverse {
             }
             const seconds = SERVE_MILLISECONDS / 1000;
             throw new Error(
-                `cannot wait for local universe '${this.deployment.name}': it did not serve within ${seconds} seconds`,
+                `cannot wait for local universe '${this.name}': it did not serve within ${seconds} seconds`,
                 { cause: error },
             );
         });
@@ -1017,7 +1011,7 @@ export class LocalUniverse {
             const start = await this.startMaybe();
             if (start !== undefined && "message" in start) {
                 throw new Error(
-                    `cannot wait for local universe '${this.deployment.name}': ${start.message}, its terminal says why`,
+                    `cannot wait for local universe '${this.name}': ${start.message}, its terminal says why`,
                 );
             } else if (start !== undefined && matches(start)) {
                 this.print("served", `started at ${new Date(start.startedAt).toISOString()}`);
@@ -1654,36 +1648,5 @@ export class LocalUniverse {
         } finally {
             await pool.end();
         }
-    }
-
-    /** Read the universe port a local universe took on this computer, else take its block. */
-    static async #port(stored: string, environment: Environment<HostCapability>): Promise<number> {
-        // read the ports this computer's local universes took
-        const { files } = environment;
-        const path = join(
-            environment.host.home,
-            `${new Profile("local").directory}${UNIVERSES_SUFFIX}`,
-        );
-        const text = await files.readTextFile(path).catch(FileSystemError.absent);
-        const universes = text === undefined ? {} : Universes.parse(JSON.parse(text));
-        const recorded = universes[stored];
-        if (recorded !== undefined) {
-            return recorded;
-        }
-
-        // take the default port for the default universe, else the first free block
-        const taken = new Set(Object.values(universes));
-        let port = UNIVERSE_PORT;
-        if (stored !== DEFAULT_NAME) {
-            port += PORT_BLOCK;
-            while (taken.has(port)) {
-                port += PORT_BLOCK;
-            }
-        }
-
-        // record it for later opens from any checkout
-        await files.writeTextFile(path, JSON.stringify({ ...universes, [stored]: port }));
-
-        return port;
     }
 }

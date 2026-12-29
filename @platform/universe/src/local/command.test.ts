@@ -28,7 +28,7 @@ async function supervise(run: typeof universeLocal = universeLocal, left?: strin
         testSimulationOptions().runtime,
     );
     const environment = { ...world, process, host: { ...world.host, home } };
-    const universe = await LocalUniverse.of(["--universe", "watched"], environment);
+    const universe = LocalUniverse.of(["--universe", "scratch"], environment);
     onTestFinished(() => world.files.remove(universe.directory, { recursive: true, force: true }));
 
     // start workers that exit once told or signaled, keeping their flags
@@ -65,7 +65,7 @@ async function supervise(run: typeof universeLocal = universeLocal, left?: strin
     }
 
     // supervise it
-    const supervising = run(environment, ["--universe", "watched"]);
+    const supervising = run(environment, ["--universe", "scratch"]);
     const until = (count: number) => simulation.until(() => workers.length === count, 60_000);
     await until(1);
 
@@ -83,7 +83,7 @@ test("start each worker after the first without publishing", async () => {
     await simulation.wait(supervising);
 
     // publish with the first worker alone
-    const flags = ["--universe", "watched"];
+    const flags = ["--universe", "scratch"];
     expect(workers.map((worker) => worker.flags)).toEqual([
         flags,
         ["--restored", ...flags],
@@ -98,7 +98,7 @@ test("stay up after a failed worker until a restart", async () => {
     workers[0]?.exit(1);
     const failure = join(universe.directory, "start.json");
     await simulation.until(() => environment.files.exists(failure), 60_000);
-    const restarted = restartLocal(environment, ["--universe", "watched"]).then(
+    const restarted = restartLocal(environment, ["--universe", "scratch"]).then(
         () => "served",
         (error: unknown) => String(error),
     );
@@ -112,7 +112,7 @@ test("stay up after a failed worker until a restart", async () => {
     process.raise("SIGINT");
     await simulation.wait(supervising);
     expect([answer, await environment.files.exists(failure)]).toEqual([
-        "Error: cannot wait for local universe 'local': its worker exited with code '2', its terminal says why",
+        "Error: cannot wait for local universe 'scratch': its worker exited with code '2', its terminal says why",
         false,
     ]);
 });
@@ -128,6 +128,6 @@ test("fail the desktop app with its own universe, past an earlier failure", asyn
     workers[0]?.exit(3);
 
     expect(await simulation.wait(ended)).toEqual(
-        "Error: cannot wait for local universe 'local': its worker exited with code '3', its terminal says why",
+        "Error: cannot wait for local universe 'scratch': its worker exited with code '3', its terminal says why",
     );
 });

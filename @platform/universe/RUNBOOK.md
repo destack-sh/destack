@@ -55,12 +55,12 @@ A fresh local universe signs the operator in, accredits the platform's publisher
 | `just local desktop`       | Serve it and run the desktop app on its device, signed in.     |
 | `just local cli <command>` | Run the cli on its device.                                     |
 
-Each local universe keeps its own database, directory and block of ports, so several run side by side.
+There are two local universes, each with its own database, directory and ports, so both run side by side.
 
-| Universe            | Database         | Directory                 | Ports                                                          |
-| ------------------- | ---------------- | ------------------------- | -------------------------------------------------------------- |
-| default             | `destack_local`  | `~/.destack-local/local`  | 4100 universe and eu-central, 4101 this computer, 4102 us-east |
-| `--universe <name>` | `destack_<name>` | `~/.destack-local/<name>` | the next free block: 4110, 4120, …                             |
+| Universe                        | Database          | Directory                  | Ports                                                          |
+| ------------------------------- | ----------------- | -------------------------- | -------------------------------------------------------------- |
+| `main`, the default             | `destack_main`    | `~/.destack-local/main`    | 4100 universe and eu-central, 4101 this computer, 4102 us-east |
+| `scratch`, `--universe scratch` | `destack_scratch` | `~/.destack-local/scratch` | 4110 universe and eu-central, 4111 this computer, 4112 us-east |
 
 ## Servers
 

@@ -17,7 +17,7 @@ export async function universeLocal(
         const flags = arguments_.filter(
             (argument) => argument !== "--worker" && argument !== "--restored",
         );
-        const local = await LocalUniverse.of(flags, environment);
+        const local = LocalUniverse.of(flags, environment);
         using listening = new DisposableStack();
         const served = local.serve(interruption(environment, listening), isRestored);
         while ((await served.next()).done !== true) {
@@ -42,7 +42,7 @@ async function superviseLocal(
     // record the supervisor for `local publish` and `local restart`
     let isRestored = arguments_.includes("--restored");
     const flags = arguments_.filter((argument) => argument !== "--restored");
-    const local = await LocalUniverse.of(flags, environment);
+    const local = LocalUniverse.of(flags, environment);
     const pidPath = join(local.directory, SUPERVISOR_PID_FILE);
     await environment.files.mkdir(local.directory, { recursive: true });
     await environment.files.writeTextFile(pidPath, `${String(environment.process.id)}\n`);
@@ -103,7 +103,7 @@ export async function restartLocal(
     arguments_: readonly string[],
 ): Promise<void> {
     // signal a restart
-    const local = await LocalUniverse.of(arguments_, environment);
+    const local = LocalUniverse.of(arguments_, environment);
     const signaledAt = environment.clock.now();
     await local.restart();
 
@@ -117,7 +117,7 @@ export async function desktopLocal(
     arguments_: readonly string[],
 ): Promise<void> {
     // remove the start an earlier supervisor left
-    const local = await LocalUniverse.of(arguments_, environment);
+    const local = LocalUniverse.of(arguments_, environment);
     await local.clearStart();
 
     // supervise the universe until an interrupt, or until the desktop app exits
@@ -171,7 +171,7 @@ export async function publishLocal(
     arguments_: readonly string[],
 ): Promise<void> {
     // ship the checkout's releases
-    const local = await LocalUniverse.of(arguments_, environment);
+    const local = LocalUniverse.of(arguments_, environment);
     const isReleased = await local.ship();
     local.scope.log.info(isReleased ? "platform.release.published" : "platform.release.unchanged", {
         "platform.release.universe": local.deployment.name,
@@ -186,7 +186,7 @@ export async function resetLocal(
     // drop the universe's state, bypassing the seeded snapshot when --fresh is passed
     const isFresh = arguments_.includes("--fresh");
     const flags = arguments_.filter((argument) => argument !== "--fresh");
-    const local = await LocalUniverse.of(flags, environment);
+    const local = LocalUniverse.of(flags, environment);
     const isRestored = await local.reset(isFresh);
     local.scope.log.info("platform.universe.reset", {
         "db.namespace": local.database,

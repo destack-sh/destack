@@ -214,9 +214,9 @@ jobs:
                   DIST: ${{ github.workspace }}/dist/${{ needs.prepare.outputs.version }}
                   TARGET: ${{ matrix.target }}
               run: |
-                  STARTED="$HOME/.destack-local/check/start.json"
+                  STARTED="$HOME/.destack-local/scratch/start.json"
                   # start a universe with the release's builds, then sign in, restart, publish an app, call it and open its views
-                  bun run src/main.ts local universe --universe check > "$RUNNER_TEMP/universe.log" 2>&1 &
+                  bun run src/main.ts local universe --universe scratch > "$RUNNER_TEMP/universe.log" 2>&1 &
                   universe=$!
                   # print its phases, and wait four minutes for it to serve
                   tail -n +1 -F "$RUNNER_TEMP/universe.log" | grep --line-buffered -E '^(phase|waiting|failed|ready) ' &
@@ -228,7 +228,7 @@ jobs:
                       fi
                       sleep 1
                   done
-                  bun run src/main.ts local check "$DIST/destack-$DESTACK_VERSION-$TARGET.tar.gz" "$DIST/$TARGET/toolchain" --universe check
+                  bun run src/main.ts local check "$DIST/destack-$DESTACK_VERSION-$TARGET.tar.gz" "$DIST/$TARGET/toolchain" --universe scratch
             - name: Print the universe's log
               if: failure()
               run: tail -n 300 "$RUNNER_TEMP/universe.log"

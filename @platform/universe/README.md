@@ -103,5 +103,5 @@ just local reset
 It signs in, restarts the machine, then publishes an app and calls its server.
 
 ```sh
-bun run local check <archive> <toolchain> --universe check
+bun run local check <archive> <toolchain> --universe scratch
 ```

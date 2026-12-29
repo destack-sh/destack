@@ -2,31 +2,29 @@ import { join } from "node:path";
 import { Command } from "@destack/machine/process";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { testSimulation } from "@destack/test/world";
 import { LocalUniverse } from "./local.ts";
 
-test("take one port block per local universe on this computer", async () => {
-    // run in a home of its own
-    const simulation = testSimulation();
-    onTestFinished(() => simulation[Symbol.asyncDispose]());
-    const world = simulation.environment("host");
-    const home = await world.files.makeTemporaryDirectory("universes-");
-    const environment = { ...world, host: { ...world.host, home } };
+test("lay out main and scratch, refusing any other name", () => {
+    const environment = testHost();
+    const read = (arguments_: readonly string[]) => {
+        const { name, database, flags, ports } = LocalUniverse.of(arguments_, environment);
 
-    // open a named universe, the default one, another named one, then the first named one again
-    const opened = [];
-    for (const arguments_ of [
-        ["--universe", "hot"],
-        [],
-        ["--universe", "cold"],
-        ["--universe", "hot"],
-    ]) {
-        const universe = await LocalUniverse.of(arguments_, environment);
-        opened.push(universe.ports.universe);
-    }
+        return { name, database, flags, port: ports.universe };
+    };
 
-    // take the default port, a new block per other universe, then the recorded block
-    expect(opened).toEqual([4110, 4100, 4120, 4110]);
+    expect([read([]), read(["--universe", "main"]), read(["--universe", "scratch"])]).toEqual([
+        { name: "main", database: "destack_main", flags: "", port: 4100 },
+        { name: "main", database: "destack_main", flags: "", port: 4100 },
+        {
+            name: "scratch",
+            database: "destack_scratch",
+            flags: " --universe scratch",
+            port: 4110,
+        },
+    ]);
+    expect(() => read(["--universe", "local"])).toThrow(
+        new Error("local universe 'local' is unknown: use 'main' or 'scratch'"),
+    );
 });
 
 test("read the commit of each checkout", async () => {
