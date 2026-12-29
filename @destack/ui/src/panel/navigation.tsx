@@ -14,8 +14,7 @@ import type { View } from "@destack/view/declare";
 import type { ObjectType, QueryPhase } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { icon, radius, size, space } from "@destack/theme/tokens.stylex";
-import { surface } from "@destack/theme/surface";
+import { color, icon, radius, size, space } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
 import { ActionButton, MenuAction } from "../action/index.ts";
 import { ContextMenu, ContextMenuContent, ContextMenuControl } from "../context-menu/index.ts";
@@ -51,6 +50,7 @@ const styles = style.create({
         flexGrow: 1,
         minWidth: 0,
         borderRadius: radius[3],
+        backgroundColor: `color-mix(in oklab, ${color.foreground} 4%, transparent)`,
     },
     // stand as high as the search, the plus over those of the headings
     create: {
@@ -77,7 +77,7 @@ export function PanelNavigation(properties: {
         <>
             {/* Search and a new object */}
             <div data-slot="panel-bar" {...style.attrs(styles.bar)}>
-                <div {...style.attrs(surface.track, styles.search)}>
+                <div {...style.attrs(styles.search)}>
                     <PanelMenu>
                         <PanelMenuSearch />
                     </PanelMenu>
@@ -204,6 +204,7 @@ export function PanelCreate(): JSX.Element {
                             icon="plus"
                             isIconOnly
                             size="sm"
+                            variant="ghost"
                             xstyle={styles.create}
                         />
                     </ContextMenuControl>
