@@ -43,7 +43,7 @@ Google accounts need this client.
 
 ## Local universe
 
-`just local` runs a universe on loopback, with its database on `just postgres up`.
+`just local` runs a universe on loopback, with its database on PostgreSQL.
 A fresh local universe signs the operator in, accredits the platform's publishers, seeds the platform's home, and publishes Home, Tasks and Pages from `~/Destack/destack.app/`.
 
 | Command                               | What it does                                                   |
@@ -56,7 +56,11 @@ A fresh local universe signs the operator in, accredits the platform's publisher
 | `just local cli <command>`            | Run the cli on its device.                                     |
 
 There are two local universes, each with its own database, directory and ports, so both run side by side.
-`main` has your data and refuses a reset; `scratch` is for trying things out.
+`main` has your data and refuses `reset` and `check`; `scratch` is for trying things out.
+`main` has a PostgreSQL server of its own at port 4105, with its data in `~/.destack-local/main/postgres` and its password beside it.
+`scratch` uses the tests' server at port 55432, which loses data in a crash.
+`just local` starts the server it needs; `just postgres stop main` stops the one of `main`.
+A second start of a universe is refused with the process and the checkout that serve it.
 
 | Universe                        | Database          | Directory                  | Ports                                                          |
 | ------------------------------- | ----------------- | -------------------------- | -------------------------------------------------------------- |

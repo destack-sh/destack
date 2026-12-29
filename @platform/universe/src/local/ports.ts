@@ -19,6 +19,8 @@ export interface LocalPorts {
     readonly publisher: number;
     /** The port of the machine of a packed distribution under check. */
     readonly distribution: number;
+    /** The port of main's PostgreSQL server, which `just postgres` starts. */
+    readonly database: number;
 }
 
 /** The loopback ports of local universes. */
@@ -41,6 +43,7 @@ export const LocalPorts = {
             machines,
             publisher: next,
             distribution: next + 1,
+            database: next + 2,
         };
     },
 };

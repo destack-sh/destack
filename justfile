@@ -161,23 +161,40 @@ bench *arguments:
 schedule +directories:
     @cd "{{justfile_directory()}}/@destack/check" && bun run --silent destack-check schedule {{directories}}
 
-# start, stop or report the test PostgreSQL
-postgres action:
+# start, stop or report a local PostgreSQL: the tests', which scratch shares, or main's own
+postgres action universe="scratch":
     #!/usr/bin/env bash
     set -euo pipefail
     bin="$(brew --prefix postgresql@18)/bin"
-    # keep the data beside the universes, as every checkout shares one server
-    data="$HOME/.destack-postgres"
+    # run main's in its directory, on its own port, behind a password
+    if [ "{{universe}}" = main ]; then
+        data="$HOME/.destack-local/main/postgres"
+        password="$HOME/.destack-local/main/postgres.password"
+        port=4105
+        access=(--auth scram-sha-256 --pwfile "$password")
+        options="-p $port -c listen_addresses=127.0.0.1 -k ''"
+        # write through the drive's cache on macOS
+        if [ "$(uname)" = Darwin ]; then options="$options -c wal_sync_method=fsync_writethrough"; fi
+    # run the tests' beside the universes without durability, with a connection per worker
+    else
+        data="$HOME/.destack-postgres"
+        port=55432
+        access=(--auth trust)
+        options="-p $port -k /tmp -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300"
+    fi
     # reuse a running server, else start the local one
     if [ "{{action}}" = up ]; then
-        pg_isready --host 127.0.0.1 --port 55432 >/dev/null 2>&1 || "$bin/pg_ctl" --pgdata "$data" status >/dev/null 2>&1 || just postgres start
+        pg_isready --host 127.0.0.1 --port "$port" >/dev/null 2>&1 || "$bin/pg_ctl" --pgdata "$data" status >/dev/null 2>&1 || just postgres start "{{universe}}"
         exit 0
     fi
+    # create the data at the first start, with main's password readable by its owner alone
     if [ "{{action}}" = start ] && [ ! -d "$data" ]; then
-        "$bin/initdb" --pgdata "$data" --username postgres --auth trust --encoding UTF8 >/dev/null
+        if [ "{{universe}}" = main ]; then
+            mkdir -p "$(dirname "$password")"
+            (umask 077 && openssl rand -hex 32 > "$password")
+        fi
+        "$bin/initdb" --pgdata "$data" --username postgres "${access[@]}" --encoding UTF8 >/dev/null
     fi
-    # run without durability, with a connection per worker
-    options="-p 55432 -k /tmp -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300"
     "$bin/pg_ctl" --pgdata "$data" --log "$data/server.log" --options "$options" --wait "{{action}}"
 
 # run the local universe: universe, reset, restart, publish, desktop or cli; `--release` first runs it as this month's release, in scratch
@@ -193,7 +210,6 @@ local *arguments:
         export DESTACK_VERSION
         arguments=("${arguments[1]:-universe}" --universe scratch "${arguments[@]:2}")
     fi
-    case "${arguments[0]}" in universe | reset | desktop) just postgres up ;; esac
 
     # run the cli on a local universe with the variables it recorded when served
     if [ "${arguments[0]}" = "cli" ]; then
@@ -266,13 +282,14 @@ local *arguments:
         exec "$cli_bin" "${arguments[@]:index}"
     fi
 
-    # serve, and copy the output to the universe's directory
+    # serve on the universe's PostgreSQL, and copy the output to the universe's directory
     case "${arguments[0]}" in
         universe | reset | desktop)
             name=main
             for index in "${!arguments[@]}"; do
                 if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; fi
             done
+            just postgres up "$name"
             mkdir -p "$HOME/.destack-local/$name"
             bun run --cwd @platform/universe local "${arguments[@]}" 2>&1 | tee -i "$HOME/.destack-local/$name/universe.log"
             ;;

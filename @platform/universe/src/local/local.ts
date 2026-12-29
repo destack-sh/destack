@@ -61,8 +61,11 @@ import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
 /** The root of this repository checkout. */
 const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
-/** The local PostgreSQL server, the test server of `just postgres up`. */
-export const SERVER = "postgres://postgres@127.0.0.1:55432";
+/** The PostgreSQL server of the tests and of scratch, which can lose data in a crash. */
+const TEST_SERVER = "postgres://postgres@127.0.0.1:55432";
+
+/** The file with the password of main's PostgreSQL server, within its directory. */
+const PASSWORD_FILE = "postgres.password";
 
 /** The person a local universe declares as its organization's owner. */
 export const OPERATOR = {
@@ -1441,7 +1444,7 @@ export class LocalUniverse {
                 environment,
                 definition,
                 origin: deployment.universe,
-                database: `${SERVER}/${this.database}`,
+                database: `${await this.#server()}/${this.database}`,
                 rootKey: custody.record.universe.rootKey,
                 providers: deployment.providers(
                     (id) => environment.process.variables[Deployment.providerSecret(id)],
@@ -1702,9 +1705,31 @@ export class LocalUniverse {
         return present(MACHINE_ROOT_KEYS.get(region.code), `the root keys of ${region.code}`);
     }
 
+    /** Read the URL of the universe's PostgreSQL server: main's own, else the tests'. */
+    async #server(): Promise<string> {
+        // take the tests' server for scratch
+        if (this.name === "scratch") {
+            return TEST_SERVER;
+        }
+
+        // sign in to main's server with the password `just postgres` drew
+        const path = join(this.directory, PASSWORD_FILE);
+        const password = await this.environment.files
+            .readTextFile(path)
+            .catch(FileSystemError.absent);
+        if (password === undefined) {
+            throw new Error(
+                "cannot reach the PostgreSQL server of 'main': run 'just postgres up main' first",
+            );
+        }
+
+        return `postgres://postgres:${password.trim()}@${LOOPBACK}:${this.ports.database}`;
+    }
+
     /** Run work on the server's maintenance database over one connection, closed after it. */
     async #administer(work: (pool: PostgresPool) => Promise<void>): Promise<void> {
-        const pool = new PostgresPool(`${SERVER}/postgres`, this.environment, { connections: 1 });
+        const server = await this.#server();
+        const pool = new PostgresPool(`${server}/postgres`, this.environment, { connections: 1 });
         try {
             await work(pool);
         } finally {

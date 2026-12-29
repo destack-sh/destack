@@ -9,17 +9,32 @@ test("lay out main and scratch, refusing any other name", () => {
     const read = (arguments_: readonly string[]) => {
         const { name, database, flags, ports } = LocalUniverse.of(arguments_, environment);
 
-        return { name, database, flags, port: ports.universe };
+        return { name, database, flags, ports };
     };
 
+    const main = {
+        universe: 4100,
+        machine: 4101,
+        machines: { eu: 4100, us: 4102 },
+        publisher: 4103,
+        distribution: 4104,
+        database: 4105,
+    };
     expect([read([]), read(["--universe", "main"]), read(["--universe", "scratch"])]).toEqual([
-        { name: "main", database: "destack_main", flags: "", port: 4100 },
-        { name: "main", database: "destack_main", flags: "", port: 4100 },
+        { name: "main", database: "destack_main", flags: "", ports: main },
+        { name: "main", database: "destack_main", flags: "", ports: main },
         {
             name: "scratch",
             database: "destack_scratch",
             flags: " --universe scratch",
-            port: 4110,
+            ports: {
+                universe: 4110,
+                machine: 4111,
+                machines: { eu: 4110, us: 4112 },
+                publisher: 4113,
+                distribution: 4114,
+                database: 4115,
+            },
         },
     ]);
     expect(() => read(["--universe", "local"])).toThrow(
