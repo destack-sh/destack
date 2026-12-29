@@ -689,6 +689,31 @@ test("start a new object at the next half hour of the reader's clock", () => {
     });
 });
 
+test("write the time zones a new object leaves out", () => {
+    const flights = present(flight.timed, "the flight's times");
+    const meetings = present(meeting.timed, "the meeting's times");
+    const [zurich, tokyo] = ["Europe/Zurich", "Asia/Tokyo"];
+    const journey = { startsAt: 0, endsAt: HOUR };
+    const days = { when: { kind: "days", startsOn: "2026-10-08", endsOn: "2026-10-09" } };
+    const call = { when: { kind: "timed", startsAt: 0, endsAt: HOUR } };
+
+    expect([
+        flights.zoned(journey, zurich),
+        flights.zoned({ ...journey, zone: tokyo }, zurich),
+        flights.zoned({ ...journey, endZone: tokyo }, zurich),
+        flights.zoned({ endsAt: HOUR }, zurich),
+        meetings.zoned({ title: "Call", ...call }, zurich),
+        meetings.zoned(days, zurich),
+    ]).toEqual([
+        { ...journey, zone: zurich, endZone: zurich },
+        { ...journey, zone: tokyo, endZone: tokyo },
+        { ...journey, zone: zurich, endZone: tokyo },
+        { endsAt: HOUR },
+        { title: "Call", when: { ...call.when, zone: zurich } },
+        days,
+    ]);
+});
+
 test("read a window's objects, begun before it or repeating into it", async () => {
     // serve a space's meetings
     await using objects = await TestObjectStore.open({

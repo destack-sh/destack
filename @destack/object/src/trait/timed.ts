@@ -808,6 +808,25 @@ export class Timed {
         );
     }
 
+    /** Write the time zones a new object leaves out: the reader's, the end's as the start's. */
+    zoned(row: JsonObject, timeZone: TimeZone): JsonObject {
+        // leave an object without a start as it is
+        const read = this.#read(row);
+        if (read === undefined || (read.value[read.span.fields.start] ?? null) === null) {
+            return row;
+        }
+
+        // take the end's zone from the start
+        const { zone, endZone } = read.span.fields;
+        const start = (zone === undefined ? undefined : read.value[zone]) ?? timeZone;
+        const zones = {
+            ...(zone === undefined ? {} : { [zone]: start }),
+            ...(endZone === undefined ? {} : { [endZone]: read.value[endZone] ?? start }),
+        };
+
+        return { ...row, ...this.#write(row, zones) };
+    }
+
     /** Write the condition of the objects taking place within a window. */
     within(window: TimeScale, timeZone: TimeZone): JsonCondition {
         // match the period of any kind, and every earlier object with a repeat
