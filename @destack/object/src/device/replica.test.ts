@@ -4998,12 +4998,10 @@ test("take a transition input a later release adds", async () => {
     // apply the later release, then close the lane with a new title
     served.apply([testLocal(defineServer(renamingPackage, {}))]);
     const closing = client.$collection(renamingLane).close({ id: lane.id, title: "Done" });
-    const closed = await closing.predicted;
+    const closed = await simulation.wait(closing.predicted);
     await simulation.wait(closing);
-    const [stored] = await served
-        .as(users.alice)
-        .client(renamingPackage)
-        .lane.findMany({ scope: spaceId });
+    const { lane: lanes } = served.as(users.alice).client(renamingPackage);
+    const [stored] = await simulation.wait(lanes.findMany({ scope: spaceId }));
 
     // expect the later release on the device and the title at the home
     expect({

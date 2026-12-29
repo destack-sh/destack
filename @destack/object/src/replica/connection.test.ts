@@ -4,7 +4,10 @@ import {
     type ClientSocket,
     type MemoryWebSocket,
     NetworkError,
+    OUTAGE_RETRY,
+    OUTAGE_WAIT,
     REFUSAL_PROTOCOL,
+    TaskGroup,
     WebSocketClosure,
 } from "@destack/environment";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
@@ -17,7 +20,9 @@ import {
 } from "@destack/sync";
 import { type JsonValue, present, schema, type UuidEnvironment } from "@destack/schema";
 import { Failure } from "@destack/error";
-import { expect, refusal, test } from "@destack/test";
+import { TestDatabase } from "@destack/db/test";
+import { DeviceReplica } from "../device/index.ts";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import {
     CONNECTION_SCOPE_PARAMETER,
@@ -193,7 +198,7 @@ test("stop one follow", async () => {
 });
 
 test("fail follows of a dropped socket", async () => {
-    const { connection, opened, close } = await connect();
+    const { served, connection, opened, close } = await connect();
     const stopping = new AbortController();
 
     // follow, then drop the socket under the follow from the server's end
@@ -202,7 +207,8 @@ test("fail follows of a dropped socket", async () => {
     close(0, WebSocketClosure.internalError, "upstream lost");
     const dropped = await refusal(complete({ [Symbol.asyncIterator]: () => pages }));
 
-    // call again over a new socket
+    // call again over a new socket once the wait ran
+    await served.simulation.sleep(OUTAGE_RETRY.maximumInterval);
     const watermark = await connection.store.watermark({ scope: spaceId, homes: [] });
     stopping.abort();
 
@@ -274,6 +280,7 @@ test("reopen after a failed open", async () => {
 
     // fail the first call as a lost connection before any socket, then answer the next over the one socket it opens
     const lost = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    await served.simulation.sleep(OUTAGE_RETRY.maximumInterval);
     await connection.store.watermark({ scope: spaceId, homes: [] });
     connection.close("the test finished");
 
@@ -363,6 +370,7 @@ test("keep the wait a failed credential exchange states", async () => {
         () => undefined,
         (error: unknown) => Failure.of(error),
     );
+    await served.simulation.sleep(OUTAGE_RETRY.maximumInterval);
     await connection.store.watermark({ scope: spaceId, homes: [] });
     connection.close("the test finished");
 
@@ -502,30 +510,30 @@ test("connect again until the losses last", async () => {
         return connection.connection.value.status;
     };
 
-    // lose the server, then call every 3 s until it answers again
+    // lose the server, then call every 5 s until it answers again
     const states = [await call()];
     isServing = false;
     await connection.reconnect();
-    for (let count = 0; count < 6; count += 1) {
+    for (let count = 0; count < 4; count += 1) {
         states.push(await call());
-        await served.simulation.jump(served.clock.now() + 3000);
+        await served.simulation.jump(served.clock.now() + OUTAGE_RETRY.maximumInterval);
     }
     isServing = true;
     states.push(await call());
 
-    // lose it anew, then the link
+    // lose it anew after it stayed, then the link
+    await served.simulation.sleep(OUTAGE_RETRY.maximumInterval);
     isServing = false;
     await connection.reconnect();
     states.push(await call());
     served.simulation.network.isolate("device");
+    await served.simulation.sleep(OUTAGE_RETRY.maximumInterval);
     states.push(await call());
     connection.close("the test finished");
 
     // expect offline after 10 s of losses, and at once without a link
     expect(states).toEqual([
         "online",
-        "connecting",
-        "connecting",
         "connecting",
         "connecting",
         "offline",
@@ -971,5 +979,150 @@ test("list and describe types lazily", async () => {
         builds: [],
         isSame: true,
         described: ObjectDescription.of(notebook),
+    });
+});
+
+/** Follow the notes from a device whose server the test stops and starts. */
+async function followStoppable(until: "opened" | "answered") {
+    // connect a device through a network the test counts and breaks
+    const served = await serveNotes({ node: "device" });
+    await served.connect(users.alice).notebook.create({ spaceId, name: "Research" });
+    const { environment, simulation } = served;
+    const network = served.network(users.alice);
+    const openings: number[] = [];
+    let isStopping = false;
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: served.authorize(users.alice),
+        network: {
+            ...network,
+            websocket: (url, protocols) => {
+                // count the openings, and serve until the server stops
+                openings.push(environment.clock.now());
+                const socket = network.websocket(url, protocols);
+                if (isStopping) {
+                    const stop = () =>
+                        queueMicrotask(() =>
+                            socket.closed(WebSocketClosure.goingAway, "the server stopped"),
+                        );
+                    if (until === "opened") {
+                        socket.addEventListener("open", stop, { once: true });
+                    } else {
+                        socket.addEventListener("message", stop, { once: true });
+                    }
+                }
+
+                return socket;
+            },
+        },
+        environment,
+    });
+
+    // follow from a device until it has the notebook
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const device = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection,
+    });
+    onTestFinished(() => device.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => device.$follow(signal));
+    await expect.poll(async () => (await device.notebook.findMany()).length).toEqual(1);
+    await simulation.sleep(OUTAGE_RETRY.maximumInterval);
+
+    // stop the server, closing the socket open now
+    const stop = async () => {
+        openings.length = 0;
+        isStopping = true;
+        await connection.reconnect();
+    };
+    const start = () => {
+        isStopping = false;
+    };
+
+    return { connection, simulation, environment, openings, stop, start };
+}
+
+test.each(["opened", "answered"] as const)(
+    "wait between sockets a server closes once %s",
+    async (until) => {
+        // follow a stopped server for a minute
+        const { connection, simulation, openings, stop } = await followStoppable(until);
+        const states = new Set<string>();
+        connection.connection.listen(({ status }) => states.add(status));
+        await stop();
+        await simulation.sleep(60_000);
+
+        // expect one opening per 1 to 5 s on average, and the outage told
+        expect({
+            isRetried: openings.length >= 60_000 / OUTAGE_RETRY.maximumInterval,
+            isPaced: openings.length <= 60_000 / OUTAGE_RETRY.initialInterval,
+            states: [...states],
+        }).toEqual({
+            isRetried: true,
+            isPaced: true,
+            states: {
+                opened: ["connecting", "offline"],
+                answered: ["connecting", "online", "offline"],
+            }[until],
+        });
+    },
+);
+
+test("open at once when the network comes back", async () => {
+    // stop the server, then lose the network
+    const { connection, simulation, environment, openings, stop, start } =
+        await followStoppable("opened");
+    await stop();
+    await simulation.sleep(30_000);
+    simulation.network.isolate("device");
+    await simulation.sleep(30_000);
+
+    // start the server, then join the network again
+    start();
+    openings.length = 0;
+    const joinedAt = environment.clock.now();
+    simulation.network.rejoin("device");
+    await simulation.wait(
+        connection.connection.until(
+            (state) => state.status === "online",
+            new AbortController().signal,
+        ),
+    );
+
+    expect(openings).toEqual([joinedAt]);
+});
+
+test("fail a call of a stopped server with its close", async () => {
+    // stop the server until the connection is offline
+    const { connection, simulation, environment, stop } = await followStoppable("opened");
+    await stop();
+    await simulation.sleep(OUTAGE_WAIT + OUTAGE_RETRY.maximumInterval);
+
+    // call during the wait, which ends after at most its longest interval
+    const calledAt = environment.clock.now();
+    const failed = await simulation.wait(refusal(connection.describe(spaceId)));
+    const waited = environment.clock.now() - calledAt;
+
+    expect({
+        failed,
+        state: connection.connection.value.status,
+        isBounded: waited <= OUTAGE_RETRY.maximumInterval,
+    }).toEqual({
+        failed: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1001': 'the server stopped'`,
+        ],
+        state: "offline",
+        isBounded: true,
     });
 });

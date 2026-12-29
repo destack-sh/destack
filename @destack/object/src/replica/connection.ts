@@ -16,6 +16,8 @@ import {
     Format,
 } from "@destack/schema";
 import {
+    Backoff,
+    OUTAGE_RETRY,
     OUTAGE_WAIT,
     abortable,
     BearerProtocol,
@@ -25,6 +27,7 @@ import {
     NetworkError,
     REFUSAL_PROTOCOL,
     Outage,
+    Random,
     Telemetry,
     WebSocketClosure,
 } from "@destack/environment";
@@ -295,7 +298,7 @@ export class ObjectConnection implements ObjectRemote {
 
     /** Stream a replica's pages from the store serving the scope. */
     async *stream(subscription: sync.Subscription, signal: AbortSignal): AsyncGenerator<sync.Page> {
-        yield* await this.#call((store) => store.stream(subscription, { signal }));
+        yield* await this.#call((store, options) => store.stream(subscription, options), signal);
     }
 
     /** Record a subscription's moved parameters at the store streaming it. */
@@ -320,14 +323,13 @@ export class ObjectConnection implements ObjectRemote {
             return this.#call((store) => store.apply(input));
         }
 
-        return this.home(subscription.target).store.apply(input);
+        return this.home(subscription.target).#call((store) => store.apply(input));
     }
 
     /** Push one home's mutations, reading the replica's watermark after a home commits. */
     async push(home: string, push: Push, signal?: AbortSignal): Promise<PushResult> {
         // push signed mutations as their signer
         const { mutations, writerId, chain, signer, origin } = push;
-        const options = signal === undefined ? {} : { signal };
         const input = {
             scope: home,
             mutations: [...mutations],
@@ -335,16 +337,22 @@ export class ObjectConnection implements ObjectRemote {
             ...(origin === undefined ? {} : { origin }),
         };
         if (signer !== undefined) {
-            return this.#signed(signer).store.push(input, options);
+            return this.#signed(signer).#call(
+                (store, options) => store.push(input, options),
+                signal,
+            );
         }
 
         // push to the store serving the scope, which forwards replicated rows to their home
         if (home === this.scope || this.#options.homes === undefined) {
-            return this.#call((store) => store.push(input, options));
+            return this.#call((store, options) => store.push(input, options), signal);
         }
 
         // push to the home, and answer its watermark when the chain lacks the home
-        const pushed = await this.home(home).store.push(input, options);
+        const pushed = await this.home(home).#call(
+            (store, options) => store.push(input, options),
+            signal,
+        );
         if (!chain.includes(home)) {
             return pushed;
         }
@@ -352,7 +360,10 @@ export class ObjectConnection implements ObjectRemote {
         // wait for the replica to reach the home's watermark
         const scope = present(this.scope, "the enclosed scope");
         const homes = [pushed.watermark];
-        const watermark = await this.#call((store) => store.watermark({ scope, homes }, options));
+        const watermark = await this.#call(
+            (store, options) => store.watermark({ scope, homes }, options),
+            signal,
+        );
 
         // answer each outcome with the replica's watermark
         const outcomes = pushed.outcomes.map((entry) =>
@@ -368,17 +379,17 @@ export class ObjectConnection implements ObjectRemote {
     async call(scope: string, call: sync.Call, signer?: Signer): Promise<JsonValue> {
         return signer === undefined
             ? this.#call((store) => store.call({ scope, call }))
-            : this.#signed(signer).store.call({ scope, call });
+            : this.#signed(signer).#call((store) => store.call({ scope, call }));
     }
 
     /** Search a scope at its home. */
     async search(request: SearchRequest, signal?: AbortSignal): Promise<SearchResult> {
-        return this.#call((store) => store.search(request, signal === undefined ? {} : { signal }));
+        return this.#call((store, options) => store.search(request, options), signal);
     }
 
     /** Check a permission on an object at its scope's home, with why it holds or fails. */
     async check(request: CheckRequest, signal?: AbortSignal): Promise<Explanation> {
-        return this.#call((store) => store.check(request, signal === undefined ? {} : { signal }));
+        return this.#call((store, options) => store.check(request, options), signal);
     }
 
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */
@@ -390,7 +401,7 @@ export class ObjectConnection implements ObjectRemote {
     ): Promise<void> {
         // send as the signer on its own connection
         if (signer !== undefined) {
-            await this.#signed(signer).store.broadcast({ scope, object, event });
+            await this.#signed(signer).#call((store) => store.broadcast({ scope, object, event }));
 
             return;
         }
@@ -407,9 +418,7 @@ export class ObjectConnection implements ObjectRemote {
         }
 
         // describe the store this connection serves
-        const described = await this.#call((store) =>
-            store.describe({}, signal === undefined ? {} : { signal }),
-        );
+        const described = await this.#call((store, options) => store.describe({}, options), signal);
         if (described.kind === "current") {
             throw new TypeError("store answers a description as current without one asked");
         }
@@ -423,9 +432,7 @@ export class ObjectConnection implements ObjectRemote {
      * Remotes pick a connection by the scope, and a connection ignores it.
      */
     async caller(_scope: string, signal?: AbortSignal): Promise<Caller> {
-        return await this.#call((store) =>
-            store.caller({}, signal === undefined ? {} : { signal }),
-        );
+        return await this.#call((store, options) => store.caller({}, options), signal);
     }
 
     /** Read a build's declarations of a kind at the store serving a scope. */
@@ -441,8 +448,9 @@ export class ObjectConnection implements ObjectRemote {
         }
 
         // read them at the store this connection serves
-        const { declarations } = await this.#call((store) =>
-            store.declarations({ build, ...kind }, signal === undefined ? {} : { signal }),
+        const { declarations } = await this.#call(
+            (store, options) => store.declarations({ build, ...kind }, options),
+            signal,
         );
 
         return declarations;
@@ -465,8 +473,9 @@ export class ObjectConnection implements ObjectRemote {
         }
 
         // describe them at the store serving the scope
-        const { objects } = await this.#call((store) =>
-            store.types(request, signal === undefined ? {} : { signal }),
+        const { objects } = await this.#call(
+            (store, options) => store.types(request, options),
+            signal,
         );
 
         return objects.map((object) => ObjectDescription.parse(object));
@@ -543,8 +552,9 @@ export class ObjectConnection implements ObjectRemote {
 
         // stream its values until aborted
         const json = schema.json();
-        const stream = await this.#call((store) =>
-            store.watch({ scope: read, call: built.call }, signal === undefined ? {} : { signal }),
+        const stream = await this.#call(
+            (store, options) => store.watch({ scope: read, call: built.call }, options),
+            signal,
         );
         for await (const value of stream) {
             yield json.parse(value);
@@ -593,11 +603,24 @@ export class ObjectConnection implements ObjectRemote {
 
     /** Call the store as a scheduler task, and again once a refusal is resolved. */
     async #call<Value>(
-        send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
+        send: (
+            store: ProcedureClient<ObjectStoreProcedures>,
+            options: { readonly signal?: AbortSignal },
+        ) => Promise<Value>,
+        signal?: AbortSignal,
     ): Promise<Value> {
         // run the call as a scheduler task
         const { environment, consent } = this.#options;
-        const call = () => environment.scheduler.task(async () => await this.#send(send));
+        const options = signal === undefined ? {} : { signal };
+        const call = async () => {
+            // wait for the next opening outside the task, as a task has no time of its own
+            const { pause } = this.#socket;
+            await (signal === undefined ? pause : abortable(pause, signal));
+
+            return await environment.scheduler.task(
+                async () => await this.#send((store) => send(store, options)),
+            );
+        };
         try {
             return await call();
         } catch (error) {
@@ -669,8 +692,18 @@ class ObjectConnectionSocket {
     readonly #closes = new WeakMap<ClientSocket, Error>();
     /** The socket the opening above opened, which alone clears it as it closes. */
     #live: ClientSocket | undefined;
-    /** The failures since the socket was last online. */
+    /** The failures since a socket last stayed open. */
     readonly #outage: Outage;
+    /** The waits between openings since a socket last stayed open. */
+    readonly #backoff: Backoff;
+    /** The wait before the next opening, settled once it may open. */
+    pause: Promise<void> = Promise.resolve();
+    /** Why the last socket or opening was lost. */
+    #loss: unknown;
+    /** When the last socket opened, absent before it opens and after its loss. */
+    #openedAt: number | undefined;
+    /** Ends the wait once the socket closes for good. */
+    readonly #closing = new AbortController();
     /** Why the socket closed for good, absent while it serves. */
     #closure: string | undefined;
 
@@ -679,7 +712,9 @@ class ObjectConnectionSocket {
         // open where located, calling through the link and tracing each call
         this.#options = options;
         this.#locate = locate;
-        this.#outage = new Outage(options.environment.clock);
+        const { clock, network, random } = options.environment;
+        this.#outage = new Outage(clock);
+        this.#backoff = new Backoff(OUTAGE_RETRY, clock, network, () => Random.fraction(random));
         this.#callLink = this.#link();
     }
 
@@ -714,11 +749,6 @@ class ObjectConnectionSocket {
 
     /** Change the connection's state, and log a new status. */
     #change(state: ObjectConnectionState, url: string | undefined): void {
-        // end the outage once online
-        if (state.status === "online") {
-            this.#outage.reset();
-        }
-
         // take a changed state, logging only a new status
         const previous = this.connection.value;
         if (ObjectConnectionState.equals(previous, state)) {
@@ -744,7 +774,8 @@ class ObjectConnectionSocket {
         };
 
         // log a change, or a failure with a stated wait
-        if (state.status !== "offline" || state.failure.retryAfter !== undefined) {
+        const isStated = state.status === "offline" && (state.failure.retryAfter ?? 0) > 0;
+        if (state.status !== "offline" || isStated) {
             scope.log.info("destack.connection.changed", attributes);
         }
         // warn of any other failure
@@ -753,8 +784,33 @@ class ObjectConnectionSocket {
         }
     }
 
+    /** Wait before the next opening unless the last socket stayed open or was refused. */
+    #pace(error: unknown): void {
+        // forget the failures before a socket that stayed open
+        const { clock } = this.#options.environment;
+        const openedAt = this.#openedAt;
+        this.#openedAt = undefined;
+        if (openedAt !== undefined && clock.now() - openedAt >= OUTAGE_RETRY.maximumInterval) {
+            this.#outage.reset();
+            this.#backoff.reset();
+        }
+        // wait after any other loss, until the socket closes for good
+        else if (openedAt !== undefined || SyncError.is(error, "CONNECTION_UNAVAILABLE")) {
+            this.#loss = error;
+            this.#backoff.fail();
+            this.pause = this.#backoff.wait(this.#closing.signal).catch((reason: unknown) => {
+                if (!this.#closing.signal.aborted) {
+                    throw reason;
+                }
+            });
+        }
+    }
+
     /** Count a failure, connecting again until the outage goes on. */
     #lose(error: unknown, url: string | undefined): void {
+        // pace the next opening
+        this.#pace(error);
+
         // go offline at once while the link is down, which is no fault
         const offline = ObjectConnectionState.offline(error);
         if (!this.#options.environment.network.isOnline) {
@@ -826,12 +882,16 @@ class ObjectConnectionSocket {
     /** Close the socket for good, for a reason the other end reads, failing its calls. */
     close(reason: string): void {
         this.#closure = reason;
+        this.#closing.abort();
         this.#drop(reason);
     }
 
     /** Close the socket for a reason the other end reads, opening one anew at the next call. */
     reconnect(reason: string): void {
+        // drop the socket and end the wait before the next one
         this.#drop(reason);
+        this.#backoff.reset();
+        this.#backoff.wake();
 
         // connect again at the next call
         if (this.connection.value.status === "offline") {
@@ -859,24 +919,26 @@ class ObjectConnectionSocket {
 
     /** Read the socket open now, opening one once the last closed. */
     #opening(): Promise<Opened> {
+        // refuse with the last loss during the wait after it
+        if (this.#opened === undefined && this.#backoff.isWaiting) {
+            return Promise.reject(Failure.error(Failure.of(this.#loss), { cause: this.#loss }));
+        }
+
         // take the socket opening already, else open one, forgetting an open that fails before its socket
         if (this.#opened === undefined) {
             const opening = this.#open();
             this.#opened = opening;
-            opening.then(
-                (opened) => this.#change(ObjectConnectionState.online, opened.url),
-                (error: unknown) => {
-                    // report a failed opening of a socket still serving
-                    if (this.#closure === undefined) {
-                        this.#lose(error, undefined);
-                    }
+            opening.catch((error: unknown) => {
+                // report a failed opening of a socket still serving
+                if (this.#closure === undefined) {
+                    this.#lose(error, undefined);
+                }
 
-                    // forget the failed opening, unless another took its place
-                    if (this.#opened === opening) {
-                        this.#opened = undefined;
-                    }
-                },
-            );
+                // forget the failed opening, unless another took its place
+                if (this.#opened === opening) {
+                    this.#opened = undefined;
+                }
+            });
         }
 
         return this.#opened;
@@ -900,7 +962,7 @@ class ObjectConnectionSocket {
                 throw SyncError.of(
                     "CONNECTION_UNAVAILABLE",
                     "connection is unavailable: the store's address did not arrive",
-                    { cause: error },
+                    { cause: error, retryAfter: 0 },
                 );
             }
             throw error;
@@ -913,11 +975,11 @@ class ObjectConnectionSocket {
             if (!Failure.isRefusal(error)) {
                 // keep the wait the exchange stated, such as a starting server's
                 const failure = Failure.of(error);
-                const { retryAfter } = failure;
+                const { retryAfter = 0 } = failure;
                 throw SyncError.of(
                     "CONNECTION_UNAVAILABLE",
                     `connection is unavailable: the credential for '${located}' did not arrive: ${failure.message}`,
-                    { cause: error, ...(retryAfter === undefined ? {} : { retryAfter }) },
+                    { cause: error, retryAfter },
                 );
             }
             throw error;
@@ -940,13 +1002,24 @@ class ObjectConnectionSocket {
             socket.send(ObjectConnectionSocket.#text(message)),
         );
         let isAnswered = true;
+        let isOpened = false;
         let refused: CallError<string, unknown> | undefined;
         socket.addEventListener("message", (event) => {
-            // read a refused socket's one frame as its refusal, take a liveness answer, and hand any other frame to the peer
+            // read a refused socket's one frame as its refusal
             const frame = String(event.data);
             if (socket.protocol !== STORE_FORMAT.token) {
                 refused = ObjectConnectionSocket.#refused(frame);
-            } else if (frame === CONNECTION_PONG) {
+
+                return;
+            }
+
+            // go online at the first answer
+            if (this.#live === socket) {
+                this.#change(ObjectConnectionState.online, located);
+            }
+
+            // take a liveness answer, and hand any other frame to the peer
+            if (frame === CONNECTION_PONG) {
                 isAnswered = true;
             } else {
                 peer.message(frame).catch(reportError);
@@ -999,8 +1072,13 @@ class ObjectConnectionSocket {
                 refused ?? this.#closes.get(socket) ?? ObjectConnectionSocket.#lost(located, event);
             this.#closes.set(socket, lost);
             peer.close({ reason: lost });
-            if (this.#live === socket) {
-                this.#live = undefined;
+            if (this.#live !== socket) {
+                return;
+            }
+            this.#live = undefined;
+
+            // count the loss of an open socket, as a failed opening counts itself
+            if (isOpened) {
                 this.#opened = undefined;
                 this.#lose(lost, located);
             }
@@ -1012,6 +1090,8 @@ class ObjectConnectionSocket {
                 "open",
                 () => {
                     if (socket.protocol === STORE_FORMAT.token) {
+                        isOpened = true;
+                        this.#openedAt = environment.clock.now();
                         resolve({ url: located, socket, peer });
                     }
                 },
@@ -1251,10 +1331,8 @@ class ObjectConnectionSocket {
                 ? `connection is unavailable: the socket to '${url}' closed with '${code}'`
                 : `connection is unavailable: the socket to '${url}' closed with '${code}': '${reason}'`;
 
-        // resume at once after a planned close
-        const isPlanned = WebSocketClosure.isPlanned(code);
-
-        return SyncError.of("CONNECTION_UNAVAILABLE", message, isPlanned ? { retryAfter: 0 } : {});
+        // resume at once, as the next opening waits
+        return SyncError.of("CONNECTION_UNAVAILABLE", message, { retryAfter: 0 });
     }
 }
 
