@@ -6,6 +6,7 @@ import {
     DatabaseError,
     defineTable,
     eq,
+    inArray,
     ne,
     integer,
     sql,
@@ -54,6 +55,12 @@ const attachmentKey = defineTable(
     },
     { snapshot: "space" },
 );
+
+/** A step of the plan SQLite explains. */
+const Plan = schema.looseObject({
+    /** What the step reads, and by which index. */
+    detail: schema.string(),
+});
 
 /** The digest of the file most attachments share. */
 const SHARED = "a".repeat(64);
@@ -115,6 +122,35 @@ test("snapshot and restore rows", async () => {
     ]).toEqual([
         [{ id: "a", scope: "space", title: "notes", file: SHARED }],
         await pagesOf(store, await DatabaseHandle.snapshot(target, store)),
+    ]);
+});
+
+testOn("sqlite")("read the pages of a space along the key", async () => {
+    // index attachments by their space and title, as a list of them reads
+    const environment = testSimulation().environment("test");
+    const listed = defineTable(
+        "attachment",
+        {
+            id: text("id").primaryKey(),
+            scope: text("scope").notNull(),
+            title: text("title").notNull(),
+        },
+        { constraints: (table) => [index("attachment_title").on(table.scope, table.title)] },
+    );
+    const opened = await TestDatabase.create([listed], { environment, isMigrated: true });
+    onTestFinished(() => opened.close());
+    const { database } = opened;
+
+    // explain the read of the rows after one
+    const select = SnapshotPage.select(database, listed, {
+        where: inArray(listed.scope, ["space"]),
+        after: { id: "a", scope: "space", title: "notes" },
+    });
+    const plan = await database.all(sql`EXPLAIN QUERY PLAN ${select.getSQL()}`);
+
+    // seek in the key's index without a sort
+    expect(plan.map((row) => Plan.parse(row).detail)).toEqual([
+        "SEARCH destack__db__attachment USING INDEX sqlite_autoindex_destack__db__attachment_1 (id>?)",
     ]);
 });
 

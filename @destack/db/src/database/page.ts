@@ -4,7 +4,7 @@ import type { ContentStore } from "@destack/resource";
 import { LogPosition } from "../log/position.ts";
 import { TableState } from "../migration/state.ts";
 import { Order } from "../query/order.ts";
-import { and, type SQLWrapper } from "../sql/index.ts";
+import { and, sql, type SQLWrapper } from "../sql/index.ts";
 import type { Row } from "../table/row.ts";
 import { Column } from "../table/column.ts";
 import { TABLE, Table } from "../table/table.ts";
@@ -73,6 +73,25 @@ export const SnapshotPage = Object.assign(pageSchema, {
         options: { readonly where?: SQLWrapper | undefined; readonly rewrite?: RowRewrite } = {},
     ): AsyncGenerator<PageContent> {
         return SnapshotPage.split(table, rowsOf(database, table, options));
+    },
+
+    /** Select the next rows of a table in key order, after a row if given. */
+    select(
+        database: DatabaseConnection,
+        table: Table,
+        { where, after }: { readonly where?: SQLWrapper | undefined; readonly after?: Row },
+    ) {
+        // seek along the key alone, as another index would sort every row again for each read
+        const order = Order.complete([], table);
+        const filter = where === undefined ? sql`TRUE` : sql`(${where}) IS TRUE`;
+        const seek = after === undefined ? undefined : Order.after(order, table, after);
+
+        return database
+            .select()
+            .from(table)
+            .where(and(filter, seek))
+            .orderBy(...Order.render(order, table))
+            .limit(READ_ROWS);
     },
 
     /** Split a table's rows in key order into pages that end where a row's hash breaks. */
@@ -272,19 +291,14 @@ async function* rowsOf(
     table: Table,
     options: { readonly where?: SQLWrapper | undefined; readonly rewrite?: RowRewrite },
 ): AsyncGenerator<Row[]> {
-    // seek in key order
     const { where, rewrite } = options;
-    const order = Order.complete([], table);
     let last: Row | undefined;
     do {
         // read the rows past the last row
-        const after = last === undefined ? undefined : Order.after(order, table, last);
-        const rows: Row[] = await database
-            .select()
-            .from(table)
-            .where(where === undefined ? after : and(where, after))
-            .orderBy(...Order.render(order, table))
-            .limit(READ_ROWS);
+        const rows: Row[] = await SnapshotPage.select(database, table, {
+            where,
+            ...(last === undefined ? {} : { after: last }),
+        });
         last = rows.length === READ_ROWS ? rows.at(-1) : undefined;
 
         // rewrite them in order
