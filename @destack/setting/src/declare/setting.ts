@@ -27,6 +27,8 @@ type SettingCommon<Value extends schema.Schema> = Omit<
     };
     /** The conversions of earlier values, by the edition each leads to. */
     readonly convert?: Readonly<Record<number, Expression>>;
+    /** Where a page stores a new value. */
+    readonly place?: "installation";
 };
 
 /** When a consumer applies a changed value. */
@@ -101,6 +103,14 @@ export function defineSetting(
     if (group.package.id !== owner.id) {
         throw new TypeError(
             `setting '${definition.name}' is invalid: its group '${group.name}' belongs to '${group.package.name}'`,
+        );
+    }
+
+    // require a place the overrides permit
+    const { place } = definition;
+    if (place !== undefined && !overrides.some((override) => override === place)) {
+        throw new TypeError(
+            `setting '${definition.name}' is invalid: its overrides do not permit its place '${place}'`,
         );
     }
 

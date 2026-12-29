@@ -67,7 +67,11 @@ export const SettingScope = schema.discriminatedUnion("scope", [
 /** The scope a setting belongs to and the overrides it permits. */
 export type SettingScope = schema.Infer<typeof SettingScope>;
 
-/** The serializable fields of a setting declaration. */
+/**
+ * The serializable fields of a setting declaration.
+ *
+ * It leaves out the place, which pages read from the declaration they are built with.
+ */
 export const SettingMetadata = schema.object({
     /** The package-local name. */
     name: DeclarationName,

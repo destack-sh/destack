@@ -789,6 +789,29 @@ test("describe required settings", () => {
     });
 });
 
+test("refuse a place the overrides do not permit", () => {
+    // place a setting of the space alone in the installation
+    expect(() =>
+        defineSetting(
+            {
+                name: "editor.folds",
+                group: editorGroup,
+                title: t`Folds`,
+                schema: schema.string(),
+                default: "none",
+                scope: "user",
+                overrides: ["space"],
+                place: "installation",
+            },
+            { package: notes },
+        ),
+    ).toThrow(
+        new TypeError(
+            "setting 'editor.folds' is invalid: its overrides do not permit its place 'installation'",
+        ),
+    );
+});
+
 test("require a set value", async () => {
     // set alice's signature as her own value, and once as a value its schema rejects
     const signed: SettingValue = { ...personal, ...named(signature), value: "Alice" };
