@@ -81,6 +81,7 @@ test("read every entry back", async () => {
         { path: `${"nested/".repeat(20)}file.txt`, contents: new TextEncoder().encode("prefixed") },
         { path: `long/${"x".repeat(200)}.txt`, contents: new TextEncoder().encode("extended") },
         { path: "empty.txt", contents: new Uint8Array(0) },
+        { path: `${"x".repeat(200)}\n12 size=1\n`, contents: new TextEncoder().encode("lines") },
         { path: "blocks.bin", contents: new Uint8Array(1300).map((_, index) => index % 251) },
     ];
     const archived = await read(
