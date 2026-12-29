@@ -58,16 +58,24 @@ export class PageDevice {
         return context.user.id === this.context.user.id;
     }
 
-    /** Open a scope's replica over this window's single device channel. */
+    /** The installation a mounted view acts as, absent for the page's own. */
+    actor({ installation, space }: ViewContext): Subject | undefined {
+        return installation.id === this.context.installation.id
+            ? undefined
+            : principal.installation.reference(space, installation.id);
+    }
+
+    /** Open a scope's replica over this window's single device channel, for an installation. */
     open(
         scope: string,
         objects: Readonly<Record<string, ObjectType>>,
         subject: Subject | undefined,
         environment: Environment<"workers" | BrowserCapability>,
+        actor: Subject | undefined,
     ): { readonly replica: ChannelReplica; readonly isBase: boolean } {
         // reuse the window's channel once joined
         if (this.#base !== undefined) {
-            return { replica: this.#base.$at(scope, objects), isBase: false };
+            return { replica: this.#base.$at(scope, objects, actor), isBase: false };
         }
 
         // join the device's channel once for this window
@@ -77,6 +85,7 @@ export class PageDevice {
             objects,
             scope,
             caller: this.context.user,
+            actor,
             ...(subject === undefined ? {} : { device: subject }),
             environment,
         });

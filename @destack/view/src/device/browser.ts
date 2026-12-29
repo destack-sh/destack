@@ -7,7 +7,9 @@ import { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import type { ObjectType } from "@destack/object";
 import { OriginPath, type PackageVersion } from "@destack/package";
-import { Version } from "@destack/schema";
+import { present, Version } from "@destack/schema";
+import { Subject } from "@destack/sync";
+import { TokenCache } from "@destack/access/token";
 import { TelemetryScope } from "@destack/telemetry";
 import { LineExporter } from "@destack/environment/line";
 import { startWorkerTelemetry } from "@destack/telemetry/browser";
@@ -105,8 +107,23 @@ export function serveDevice(
                 await DeviceReplica.migrate(database, request.caller.id, stored);
 
                 // follow and write each scope over a connection at its own path
+                const sessions = new TokenCache();
                 const connection = ObjectConnection.at(request.root, request.caller.id, {
                     authorize,
+                    signing: (signer) => {
+                        const actor = present(signer.actors.at(-1), "the installation acting");
+
+                        return async (call) => {
+                            // reuse the installation's session until shortly before it ends
+                            const session = await sessions.token(
+                                Subject.key(actor),
+                                environment.clock.now(),
+                                () => DeviceRequest.exchange(request, actor.id, traced),
+                            );
+
+                            return DeviceRequest.authorize(call, session);
+                        };
+                    },
                     environment: traced,
                 });
 

@@ -27,6 +27,7 @@ export const shell = defineSetting({
     schema: ShellLayout.schema,
     default: ShellLayout.of(),
     scope: "user",
+    overrides: ["installation"],
     apply: "immediate",
 });
 
@@ -40,5 +41,6 @@ export const sections = defineSetting({
     schema: schema.array(schema.string()),
     default: [],
     scope: "user",
+    overrides: ["installation"],
     apply: "immediate",
 });

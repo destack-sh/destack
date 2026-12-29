@@ -224,7 +224,13 @@ class BrowserMount {
         // open the first scope through the window's single device channel, and each other scope over it
         const [[first, played] = [context.space, []], ...rest] = [...roles];
         const firstObjects = DeviceRole.objects(view.objects, [...played, ...everywhere]);
-        const firstOpened = device.open(first, firstObjects, subject, environment);
+        const firstOpened = device.open(
+            first,
+            firstObjects,
+            subject,
+            environment,
+            device.actor(context),
+        );
         const base = firstOpened.replica;
         const owned: ChannelReplica[] = firstOpened.isBase ? [] : [base];
         const openScope = (scope: string, plays: readonly DeviceRole[]) => {

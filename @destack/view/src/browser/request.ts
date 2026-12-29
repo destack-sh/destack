@@ -1,4 +1,7 @@
 import { layout, ObjectType, property, relationship } from "@destack/object";
+import type { Environment } from "@destack/environment";
+import { Failure } from "@destack/error";
+import { OriginPath } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { account, space, user } from "@destack/account/object";
@@ -60,6 +63,12 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
 /** The part a scope plays for a page. */
 export type DeviceRole = schema.Infer<typeof DeviceRole>;
 
+/** The session a token exchange answers. */
+const SessionToken = schema.object({
+    /** The installation's session. */
+    access_token: schema.string().min(1),
+});
+
 /** What a page's tab asks its device worker for: the person's objects of the package's views. */
 export const DeviceRequest = Object.assign(
     schema.object({
@@ -91,6 +100,29 @@ export const DeviceRequest = Object.assign(
             headers.set("authorization", `Bearer ${session}`);
 
             return new Request(request, { headers });
+        },
+
+        /** Exchange the root's session for a mounted installation's (RFC 8693). */
+        async exchange(
+            { root, session }: { readonly root: string; readonly session: string | null },
+            installation: string,
+            environment: Pick<Environment, "network">,
+        ): Promise<string> {
+            // request the installation's session as the page
+            const form = new URLSearchParams({
+                grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+                audience: installation,
+            });
+            const asked = new Request(`${root}${OriginPath.token}`, { method: "POST", body: form });
+            const authorized = DeviceRequest.authorize(asked, session);
+            const answered = await environment.network.fetch(authorized);
+
+            // fail with the origin's refusal
+            if (!answered.ok) {
+                throw Failure.error(await Failure.read(answered));
+            }
+
+            return SessionToken.parse(await answered.json()).access_token;
         },
     },
 );
