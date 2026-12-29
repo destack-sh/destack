@@ -12,9 +12,6 @@ const TOKEN_CHARACTERS = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;
 /** The close codes a peer reports but never sends (RFC 6455 7.4.1). */
 const UNSENT_CODES: ReadonlySet<number> = new Set([1005, 1006, 1015]);
 
-/** The close codes an end sends on purpose: normal, going away and restart (RFC 6455 7.4.1). */
-const PLANNED_CODES: ReadonlySet<number> = new Set([1000, 1001, 1012]);
-
 /** The headers a WebSocket client writes itself for each upgrade (RFC 6455 4.1). */
 const CLIENT_HEADERS = [
     "upgrade",
@@ -56,11 +53,6 @@ export const WebSocketClosure = {
         }
 
         return code;
-    },
-
-    /** Report whether an end sends a close code on purpose. */
-    isPlanned(code: number): boolean {
-        return PLANNED_CODES.has(code);
     },
 };
 

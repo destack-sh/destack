@@ -23,25 +23,19 @@ test("refuse a bearer that is no token", () => {
     );
 });
 
-test("read close codes as sent and as planned", () => {
+test("read close codes as sent", () => {
     // send no status as normal, and a lost connection as an internal error
     const codes = [1000, 1001, 1005, 1006, 1008, 1011, 1012, 1015, 4000];
 
-    expect(
-        codes.map((code) => [
-            code,
-            WebSocketClosure.sendable(code),
-            WebSocketClosure.isPlanned(code),
-        ]),
-    ).toEqual([
-        [1000, 1000, true],
-        [1001, 1001, true],
-        [1005, 1000, false],
-        [1006, 1011, false],
-        [1008, 1008, false],
-        [1011, 1011, false],
-        [1012, 1012, true],
-        [1015, 1011, false],
-        [4000, 4000, false],
+    expect(codes.map((code) => [code, WebSocketClosure.sendable(code)])).toEqual([
+        [1000, 1000],
+        [1001, 1001],
+        [1005, 1000],
+        [1006, 1011],
+        [1008, 1008],
+        [1011, 1011],
+        [1012, 1012],
+        [1015, 1011],
+        [4000, 4000],
     ]);
 });
