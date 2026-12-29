@@ -4,13 +4,13 @@ import { ScopePath } from "../declare/mount.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type * as sync from "@destack/sync";
 import { Failure } from "@destack/error";
-import { SyncError } from "@destack/sync";
+import { PAGE_BYTES, SyncError } from "@destack/sync";
 import { Bearer } from "@destack/access/token";
 import {
     type Digest,
     type Identifier,
     type JsonObject,
-    type JsonValue,
+    JsonValue,
     present,
     schema,
     Format,
@@ -42,6 +42,7 @@ import {
     StandardRPCSerializer,
     type StandardLinkClient,
 } from "@orpc/client/standard";
+import type { StandardLazyResponse, StandardRequest } from "@orpc/standard-server";
 import { ClientPeer } from "@orpc/standard-server-peer";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
@@ -229,8 +230,7 @@ export class ObjectConnection implements ObjectRemote {
     async files(): Promise<ObjectFileClient> {
         // find where the store is mounted
         const { authorize, environment, network = environment.network } = this.#options;
-        const url = new URL((await this.#socket.locate()).replace(/^ws/u, "http"));
-        url.pathname = url.pathname.slice(0, -ObjectStorePath.connect.length);
+        const url = storeAddress(await this.#socket.locate());
 
         return new ObjectFileClient({
             url: url.href,
@@ -1025,6 +1025,48 @@ class ObjectConnectionSocket {
         });
     }
 
+    /** Send a push to the store in a request of its own, answered as the socket answers it. */
+    async #post(url: string, request: StandardRequest): Promise<StandardLazyResponse> {
+        // address the store below the socket's mount, with the call's own headers
+        const address = storeAddress(url, ObjectStorePath.push);
+        const headers = new Headers({ "content-type": "application/json" });
+        for (const [name, value] of Object.entries(request.headers)) {
+            if (value !== undefined) {
+                headers.set(name, String(value));
+            }
+        }
+
+        // send it, reading a failed request as a lost connection
+        const { environment, network = environment.network } = this.#options;
+        const sent = new Request(address.href, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(request.body),
+            ...(request.signal === undefined ? {} : { signal: request.signal }),
+        });
+        const response = await network.fetch(sent).catch((error: unknown) => {
+            if (NetworkError.is(error, "FETCH_UNAVAILABLE")) {
+                throw SyncError.of(
+                    "CONNECTION_UNAVAILABLE",
+                    "connection is unavailable: the push did not arrive",
+                    { cause: error },
+                );
+            }
+            throw error;
+        });
+
+        // read the procedure's answer, or the refusal of a gateway before it
+        const text = await response.text();
+        const answer = JsonValue.parse(text) ?? text;
+        const isAnswered = typeof answer === "object" && answer !== null && "json" in answer;
+
+        return {
+            status: response.status,
+            headers: Object.fromEntries(response.headers),
+            body: () => Promise.resolve(isAnswered ? answer : { json: answer }),
+        };
+    }
+
     /** Send calls through the open socket with the release and edition each procedure speaks. */
     #link(): StandardRPCLink<CallContext> {
         // read failures with their reason and domain, which oRPC's own decoding drops
@@ -1038,6 +1080,14 @@ class ObjectConnectionSocket {
                         "CONNECTION_UNAVAILABLE",
                         `connection is unavailable: the socket to '${url}' is closing`,
                     );
+                }
+
+                // send a push too long for a message in a request of its own
+                const isLong =
+                    request.url.pathname === ObjectStorePath.push &&
+                    JsonValue.bytes(request.body) > PAGE_BYTES;
+                if (isLong) {
+                    return await this.#post(url, request);
                 }
                 const response = await peer.request(request);
 
@@ -1206,4 +1256,12 @@ class ObjectConnectionSocket {
 
         return SyncError.of("CONNECTION_UNAVAILABLE", message, isPlanned ? { retryAfter: 0 } : {});
     }
+}
+
+/** Read the address of a path of a store from its connection's URL, by default of its mount. */
+function storeAddress(url: string, path = ""): URL {
+    const address = new URL(url.replace(/^ws/u, "http"));
+    address.pathname = `${address.pathname.slice(0, -ObjectStorePath.connect.length)}${path}`;
+
+    return address;
 }

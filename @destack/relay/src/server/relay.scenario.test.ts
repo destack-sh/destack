@@ -1,12 +1,18 @@
 import { BearerProtocol, WebSocketUpgrade } from "@destack/environment";
 import { LogPosition } from "@destack/db";
-import { Scope, type Watermark } from "@destack/sync";
+import { RequestId, Scope, type Watermark } from "@destack/sync";
 import { Failure } from "@destack/error";
-import { CallError } from "@destack/object";
+import { principal } from "@destack/access";
+import { CallError, defineObject, definePackage, field, shareable } from "@destack/object";
+import { ObjectConnection } from "@destack/object/client";
+import { TestObjectStore, testIdentity } from "@destack/object/test";
+import { argument, plural, t } from "@destack/locale";
 import { S3Origin } from "@destack/account/address";
 import { TEST_UNIVERSE } from "@destack/universe/test";
+import { space } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import { expect, refusal, test } from "@destack/test";
+import { present, schema } from "@destack/schema";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import relayPackage from "../package.ts";
 import { Relay, Tunnel } from "./index.ts";
 import {
@@ -872,6 +878,90 @@ test("close a WebSocket at a message over the limit", async () => {
     expect({ code, reason }).toEqual({
         code: 1009,
         reason: "message of 1048577 bytes is too long",
+    });
+});
+
+/** Notes with a text of any length. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** The package of the notes. */
+const notesPackage = definePackage({ ...testIdentity, objects: [note] });
+
+test("forward a push longer than a message", async () => {
+    // serve a store of notes behind the computer's tunnel
+    await using computer = await TestTunnelMachine.open();
+    const { simulation } = computer;
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope: space.reference(Scope.universe.id, computer.spaceId),
+        owners: [principal.user.reference(Scope.universe.id, computer.owner.id)],
+        simulation,
+    });
+    const caller = objects.as(computer.owner.id);
+    const served = caller.network(notesPackage);
+    const paths: string[] = [];
+    const relay = await computer.relay({ names: [computer.notes] });
+    await computer.tunnel(relay, {
+        fetch: (request) => {
+            paths.push(`${request.method} ${new URL(request.url).pathname}`);
+
+            return served.fetch(request);
+        },
+        websocket: (upgrade) =>
+            served.websocket(
+                upgrade.url,
+                present(WebSocketUpgrade.of(upgrade), "the upgrade").protocols,
+            ),
+    });
+
+    // connect through the relay
+    const environment = simulation.environment("caller");
+    const connection = ObjectConnection.open({
+        scope: computer.spaceId,
+        url: `wss://${computer.notes}/store/connect`,
+        authorize: caller.authorize(notesPackage),
+        environment,
+    });
+    onTestFinished(() => connection.close("the test ended"));
+
+    // push a short note, then thirty long ones in one change
+    const push = (count: number, text: string) =>
+        connection.store.push({
+            scope: computer.spaceId,
+            mutations: [
+                {
+                    id: RequestId.create(environment),
+                    calls: Array.from({ length: count }, () => ({
+                        type: note.typeReference,
+                        method: "create",
+                        release: note.package.version,
+                        edition: 1,
+                        input: { spaceId: computer.spaceId, text },
+                    })),
+                },
+            ],
+        });
+    await simulation.wait(push(1, "short"));
+    await simulation.wait(push(30, "a".repeat(100_000)));
+
+    // expect the long one over HTTP, and every note written
+    const rows = await simulation.wait(connection.list(note));
+    expect({
+        paths,
+        lengths: rows.map((row) => schema.string().parse(row["text"]).length),
+    }).toEqual({
+        paths: ["POST /store/push"],
+        lengths: [5, ...Array.from({ length: 30 }, () => 100_000)],
     });
 });
 

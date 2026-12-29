@@ -634,6 +634,11 @@
             "locations": ["src/access/relationship.ts"],
             "translation": "Cerca"
         },
+        "1qr9ovu80hrmm": {
+            "source": "The change is too large. Make it smaller.",
+            "locations": ["src/error/error.ts"],
+            "translation": "La modifica è troppo grande. Riducila."
+        },
         "1r52ntqqa8mpy": {
             "source": "Next 7 days",
             "context": "title",

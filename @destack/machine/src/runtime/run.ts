@@ -173,7 +173,7 @@ export class ExportRun {
             "the response",
             MAX_RESPONSE_BYTES,
         ).catch((error: unknown) => {
-            if (Failure.of(error).reason !== "BODY_INVALID") {
+            if (Failure.of(error).reason !== "BODY_SIZE_INVALID") {
                 throw error;
             }
 

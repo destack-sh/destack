@@ -70,10 +70,14 @@ test("forward file parts whole", async () => {
         },
         longer: [
             "BAD_REQUEST",
-            "BODY_INVALID",
+            "BODY_SIZE_INVALID",
             `'a page's call' is invalid: exceeds ${PART_BYTES} bytes`,
         ],
-        call: ["BAD_REQUEST", "BODY_INVALID", "'a page's call' is invalid: exceeds 1048576 bytes"],
+        call: [
+            "BAD_REQUEST",
+            "BODY_SIZE_INVALID",
+            "'a page's call' is invalid: exceeds 1048576 bytes",
+        ],
     });
 });
 

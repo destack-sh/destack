@@ -195,7 +195,7 @@ export const EgressCaller = {
             (bound) => bound.installation === peer.name && bound.scope === peer.spaceId,
         );
 
-        return isBound || path === ObjectStorePath.connect;
+        return isBound || path === ObjectStorePath.connect || path === ObjectStorePath.push;
     },
 };
 

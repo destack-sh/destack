@@ -110,6 +110,31 @@ test("render over a scenario's calls", async () => {
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
 });
 
+/** A title longer than a message of the connection takes. */
+const LONG_TITLE = "a".repeat(200_000);
+
+/** The view of a card with a long title. */
+export const cardsLong = defineScenario({
+    of: cards,
+    interaction: viewInteraction,
+    name: "long",
+    when: [{ call: "card.create", as: "owner", input: { title: LONG_TITLE } }],
+});
+
+test("render a card pushed over HTTP", async () => {
+    const element = document.createElement("main");
+    const frame = {
+        declared: TEST_DECLARED,
+        scenario: cardsLong,
+        objects: [card],
+        dependencies: async () => [],
+    };
+    const rendered = renderScenario(element, frame, testBrowser());
+    onTestFinished(() => rendered[Symbol.dispose]());
+
+    await changed(element, () => element.textContent === LONG_TITLE, RENDER_MILLISECONDS);
+});
+
 /** The view whose card the home refuses. */
 export const cardsRefused = defineScenario({
     of: cards,

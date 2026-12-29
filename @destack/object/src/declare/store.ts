@@ -7,15 +7,6 @@ export const ObjectStorePath = {
     connect: `${ROOT}/connect`,
     /** Serve files: parts by digest, and objects' files by their field. */
     file: `${ROOT}/file`,
-
-    /** Stream a replica's pages to a follower. */
-    stream: `${ROOT}/stream`,
-    /** Push a replica's writes to their home. */
+    /** Take a push too long for a message of the connection. */
     push: `${ROOT}/push`,
-    /** Read a scope's watermark. */
-    watermark: `${ROOT}/watermark`,
-    /** Call a method in a scope. */
-    call: `${ROOT}/call`,
-    /** Broadcast an event in a scope. */
-    broadcast: `${ROOT}/broadcast`,
 } as const;

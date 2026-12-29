@@ -6,6 +6,7 @@ import {
     InstallationMount,
     PackageMount,
     PART_BYTES,
+    PUSH_BYTES,
     SpaceMount,
     RequestBody,
     ObjectStorePath,
@@ -75,12 +76,17 @@ export class ScopePrimary {
         // read the path below the scope
         const { path } = ScopePrimary.#parse(url);
 
-        // connect to the scope's store, confined to the scope's rows
-        if (path === ObjectStorePath.connect) {
-            const confined = new URL(`${this.url}${ObjectStorePath.connect}`);
+        // connect or push to the scope's store, confined to the scope's rows
+        if (path === ObjectStorePath.connect || path === ObjectStorePath.push) {
+            const confined = new URL(`${this.url}${path}`);
             confined.searchParams.set(CONNECTION_SCOPE_PARAMETER, this.scope);
 
-            return this.#forward(request, confined.href, this.package.id);
+            return this.#forward(
+                request,
+                confined.href,
+                this.package.id,
+                ScopePrimary.#limit(path),
+            );
         }
         // call an installation's package, or a package the space's store serves, by its mount
         else if (this.home.kind === "space") {
@@ -120,9 +126,15 @@ export class ScopePrimary {
         return this.#forward(request, target, this.package.id, ScopePrimary.#limit(mounted.path));
     }
 
-    /** Read the most bytes a page sends to a path of a package: a part of a file, else a call. */
+    /** Read the most bytes a page sends to a path: of a file's part, a push or a call. */
     static #limit(path: string): number {
-        return path.startsWith(`${ObjectStorePath.file}/`) ? PART_BYTES : BODY_BYTES;
+        if (path.startsWith(`${ObjectStorePath.file}/`)) {
+            return PART_BYTES;
+        } else if (path === ObjectStorePath.push) {
+            return PUSH_BYTES;
+        }
+
+        return BODY_BYTES;
     }
 
     /** Forward a request to a package at the primary, without the page's own credentials. */

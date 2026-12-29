@@ -1722,8 +1722,8 @@ export class Origin {
         const installed = InstallationMount.of(called);
         const mounted = PackageMount.of(installed?.request ?? called);
 
-        // connect to the space's store, vouching for the visitor anew at each call
-        if (path === ObjectStorePath.connect) {
+        // connect or push to the space's store, vouching for the visitor anew at each call
+        if (path === ObjectStorePath.connect || path === ObjectStorePath.push) {
             return this.#space.call(installationPackage.id, called, async () =>
                 this.#authentication(page, installationPackage.id, request),
             );

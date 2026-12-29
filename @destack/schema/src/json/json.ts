@@ -35,7 +35,7 @@ export const JsonValue = {
      *
      * The text has at most as many, but for escaped characters, which have twice the count.
      */
-    bytes(value: JsonValue | undefined): number {
+    bytes(value: unknown): number {
         // count a scalar as the longest of its kind
         if (typeof value === "string") {
             return MARK_BYTES + value.length * CHARACTER_BYTES;

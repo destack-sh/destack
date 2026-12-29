@@ -1446,6 +1446,39 @@ test("keep changes through a device restart, each once", async () => {
     });
 });
 
+test("push changes that fit a message, and refuse one over the limit", async () => {
+    // queue five notes of 60,000 letters, one change of 9 MB, and a short note
+    const { openDevice, simulation } = await serveNotes();
+    const phone = await openDevice(users.alice);
+    const { client } = phone;
+    for (const title of ["1", "2", "3", "4", "5"]) {
+        await client.note.create({ title, text: "a".repeat(60_000) }).predicted;
+    }
+    const long = client.$mutation(async (batch) => {
+        for (let index = 0; index < 90; index += 1) {
+            await batch.collection(note).create({ title: "long", text: "a".repeat(100_000) });
+        }
+    });
+    const refused = refusal(long);
+    await long.predicted;
+    const short = client.note.create({ title: "6" });
+    await short.predicted;
+
+    // push them
+    phone.online();
+    await short;
+    const pushes = simulation.telemetry.spans
+        .filter((span) => span.name === "destack.outbox.push")
+        .map((span) => span.attributes["destack.outbox.mutations"]);
+
+    // expect two long notes in a push at most, and the short one after the refused change
+    expect({ pushes, refused: await refused, titles: await phone.titles() }).toEqual({
+        pushes: [2, 2, 1, 1, 1],
+        refused: ["BAD_REQUEST", "BODY_SIZE_INVALID", "'a push' is invalid: exceeds 8388608 bytes"],
+        titles: ["1", "2", "3", "4", "5", "6"],
+    });
+});
+
 test("push a change after its type became unsupported", async () => {
     // serve a device over one database, its home answering pushes once told
     const simulation = testSimulation();

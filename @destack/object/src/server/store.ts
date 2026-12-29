@@ -7159,6 +7159,7 @@ export class ObjectStore {
             ...types.map((type) => `${type.route.prefix}/${Casing.kebab(type.plural)}`),
             ...mounts.map((mount) => mount.path),
             ObjectStorePath.connect,
+            ObjectStorePath.push,
             ObjectStorePath.file,
         ]);
     }

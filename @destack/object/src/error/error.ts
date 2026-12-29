@@ -60,6 +60,7 @@ export const ObjectError = defineErrorFamily({
         AGGREGATE_AT_POSITION_INVALID: {},
         ARCHIVE_INVALID: {},
         BODY_INVALID: {},
+        BODY_SIZE_INVALID: { description: t`The change is too large. Make it smaller.` },
         BROADCAST_INVALID: {},
         CALL_INVALID: {},
         CALL_OUTSIDE_BRANCH_INVALID: {},

@@ -5,6 +5,7 @@ export {
     DURABLE_PUBLICATION,
     DurableParameters,
     ObjectQueryInput,
+    PUSH_BYTES,
     objectStoreProcedures,
     PushResult,
     ApplyResult,

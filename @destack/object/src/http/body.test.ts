@@ -22,12 +22,16 @@ test("refuse oversized bodies", async () => {
     const body = "x".repeat(65);
     expect(await refusal(RequestBody.text(post(body), "a journal batch", 64))).toEqual([
         "BAD_REQUEST",
-        "BODY_INVALID",
+        "BODY_SIZE_INVALID",
         "'a journal batch' is invalid: exceeds 64 bytes",
     ]);
     expect(
         await refusal(
             RequestBody.text(post("{}", { "content-length": "65" }), "a journal batch", 64),
         ),
-    ).toEqual(["BAD_REQUEST", "BODY_INVALID", "'a journal batch' is invalid: exceeds 64 bytes"]);
+    ).toEqual([
+        "BAD_REQUEST",
+        "BODY_SIZE_INVALID",
+        "'a journal batch' is invalid: exceeds 64 bytes",
+    ]);
 });

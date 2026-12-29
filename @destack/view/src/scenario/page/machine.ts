@@ -135,6 +135,13 @@ export class MemoryMachine {
         // refuse a scope whose machine is off
         this.#requireOn(scoped.scope);
 
+        // push to the home's store, confined to the scope
+        if (scoped.path === ObjectStorePath.push) {
+            const confined = MemoryMachine.#confined(scoped.scope, scoped.path);
+
+            return await MemoryMachine.#store(home.servers).fetch(new Request(confined, request));
+        }
+
         // refuse an unserved package
         url.pathname = scoped.path;
         const mounted = present(PackageMount.of(new Request(url, request)), "the package mount");
@@ -317,15 +324,13 @@ export class MemoryMachine {
         }
 
         // confine the upgrade to the scope its path names, as a machine's gateway does
-        const { servers, sockets } = present(this.#homes.get(scope), `the home of '${scope}'`);
-        const [first] = servers.values();
-        const server = present(first, `the connecting server of '${scope}'`);
-        const confined = new URL(`${MEMORY_ORIGIN}${ObjectStorePath.connect}`);
-        confined.searchParams.set(CONNECTION_SCOPE_PARAMETER, scope);
-        const upgrade = WebSocketUpgrade.to(confined.href, protocols);
+        const home = present(this.#homes.get(scope), `the home of '${scope}'`);
+        const server = MemoryMachine.#store(home.servers);
+        const confined = MemoryMachine.#confined(scope, ObjectStorePath.connect);
+        const upgrade = WebSocketUpgrade.to(confined, protocols);
 
         // accept it at the home as the world's task, which the world settles before each step
-        const socket = sockets.open(
+        const socket = home.sockets.open(
             async () =>
                 this.#environment.scheduler.task(async () => {
                     this.#requireOn(scope);
@@ -339,6 +344,21 @@ export class MemoryMachine {
         this.#track(socket, scope);
 
         return socket;
+    }
+
+    /** Read the server a home's store connects through: its first package's. */
+    static #store(servers: ReadonlyMap<string, Server>): Server {
+        const [server] = servers.values();
+
+        return present(server, "the server of a home's store");
+    }
+
+    /** Write the URL of a path of a home's store, confined to a scope. */
+    static #confined(scope: string, path: string): string {
+        const url = new URL(path, MEMORY_ORIGIN);
+        url.searchParams.set(CONNECTION_SCOPE_PARAMETER, scope);
+
+        return url.href;
     }
 
     /** Refuse a scope whose machine is off, as the machine asked for it does. */

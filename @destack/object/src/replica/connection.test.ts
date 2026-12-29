@@ -8,8 +8,14 @@ import {
     WebSocketClosure,
 } from "@destack/environment";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { type Page, RequestId, type Subscription } from "@destack/sync";
-import { present, schema } from "@destack/schema";
+import {
+    type Mutation,
+    type MutationOutcome,
+    type Page,
+    RequestId,
+    type Subscription,
+} from "@destack/sync";
+import { type JsonValue, present, schema, type UuidEnvironment } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -28,7 +34,7 @@ import { ObjectError } from "../error/error.ts";
 import { STARTING_RETRY_MILLISECONDS } from "../server/health.ts";
 import { SocketHost } from "../workload/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
-import { notebook } from "../test/note.ts";
+import { note, notebook } from "../test/note.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { worldTelemetry } from "../test/world.ts";
 import { tapSocket } from "../../tests/fixture/socket.ts";
@@ -748,6 +754,105 @@ test("refuse pushes outside the scope", async () => {
         "SCOPE_OUTSIDE_REQUEST_NOT_FOUND",
         `scope '${OTHER_SPACE_ID}' in the request's scope not found`,
     ]);
+});
+
+/** Build a mutation creating notes of a title with the longest text a note takes. */
+function longMutation(
+    scope: string,
+    title: string,
+    count: number,
+    world: UuidEnvironment,
+): Mutation {
+    return {
+        id: RequestId.create(world),
+        calls: Array.from({ length: count }, () => ({
+            type: note.typeReference,
+            method: "create",
+            release: note.package.version,
+            edition: 1,
+            input: { spaceId: scope, title, text: "a".repeat(100_000) },
+        })),
+    };
+}
+
+/** Read the value a mutation answered, absent for a refused one. */
+function valueOf({ outcome }: MutationOutcome): JsonValue | undefined {
+    return "value" in outcome ? outcome.value : undefined;
+}
+
+test("push more than a message over HTTP", async () => {
+    // connect alice through an address confined to the notes' space, recording each request
+    const served = await serveNotes();
+    const network = served.network(users.alice);
+    const confined = new URL(TEST_CONNECTION_URL);
+    confined.searchParams.set(CONNECTION_SCOPE_PARAMETER, spaceId);
+    const requests: string[] = [];
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: confined.href,
+        authorize: served.authorize(users.alice),
+        network: {
+            ...network,
+            fetch: (request) => {
+                requests.push(`${request.method} ${new URL(request.url).pathname}`);
+
+                return network.fetch(request);
+            },
+        },
+        environment: served.environment,
+    });
+    const push = (scope: string, mutation: Mutation) =>
+        connection.store.push({ scope, mutations: [mutation] });
+
+    // push a short mutation, a long one twice, one to another space and one over the limit
+    const world = served.environment;
+    const long = longMutation(spaceId, "long", 9, world);
+    const short = { ...long, id: RequestId.create(world), calls: long.calls.slice(0, 1) };
+    const first = await push(spaceId, short);
+    const second = await push(spaceId, long);
+    const again = await push(spaceId, long);
+    const outside = await refusal(
+        push(OTHER_SPACE_ID, longMutation(OTHER_SPACE_ID, "outside", 9, world)),
+    );
+    const over = await refusal(push(spaceId, longMutation(spaceId, "over", 90, world)));
+
+    // send all but the short one over HTTP, writing the long one once
+    const rows = await served.database.select({ text: note.table.text }).from(note.table);
+    expect({
+        outcomes: [first, second].map(({ outcomes }) => outcomes.map(({ id }) => id)),
+        again: again.outcomes.map(valueOf),
+        outside,
+        over,
+        requests,
+        rows: rows.map(({ text }) => text.length),
+    }).toEqual({
+        outcomes: [[short.id], [long.id]],
+        again: second.outcomes.map(valueOf),
+        outside: [
+            "NOT_FOUND",
+            "SCOPE_OUTSIDE_REQUEST_NOT_FOUND",
+            `scope '${OTHER_SPACE_ID}' in the request's scope not found`,
+        ],
+        over: ["BAD_REQUEST", "BODY_SIZE_INVALID", "'a push' is invalid: exceeds 8388608 bytes"],
+        requests: Array.from({ length: 4 }, () => "POST /store/push"),
+        rows: Array.from({ length: 10 }, () => 100_000),
+    });
+});
+
+test("refuse a push without a caller before its body", async () => {
+    // send a push without a credential, its body not JSON
+    const served = await serveNotes();
+    const answered = await served.server.fetch(
+        new Request("https://objects.test/store/push", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{",
+        }),
+    );
+    const { reason } = schema.looseObject({ reason: schema.string() }).parse(await answered.json());
+
+    // expect the missing credential, not the invalid body
+    expect([answered.status, reason]).toEqual([401, "CREDENTIAL_UNAUTHENTICATED"]);
 });
 
 test("connect a limited signer apart", async () => {

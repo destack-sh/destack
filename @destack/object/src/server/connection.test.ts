@@ -60,7 +60,7 @@ const booksPackage = definePackage(
     { package: BOOKS },
 );
 
-test("route a protocol's types, connection and files", async () => {
+test("route a protocol's types, connection, pushes and files", async () => {
     // serve the books, which implement the ledger
     await using objects = await TestObjectStore.open({
         packages: [defineServer(booksPackage, { types: [entry, audit] })],
@@ -72,10 +72,11 @@ test("route a protocol's types, connection and files", async () => {
         "the books' handler",
     );
 
-    // expect the ledger's entries, then the store's connection and files
+    // expect the ledger's entries, then the store's connection, pushes and files
     expect([...(books.protocols?.get(LEDGER.id) ?? [])]).toEqual([
         "/spaces/{spaceId}/entries",
         "/store/connect",
+        "/store/push",
         "/store/file",
     ]);
 });

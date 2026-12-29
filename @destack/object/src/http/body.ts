@@ -16,7 +16,7 @@ export const RequestBody = {
     ): Promise<Uint8Array<ArrayBuffer>> {
         // refuse a body with a declared length over the limit before reading it
         const tooLarge = ObjectError.of(
-            "BODY_INVALID",
+            "BODY_SIZE_INVALID",
             `'${name}' is invalid: exceeds ${limit} bytes`,
         );
         if (Number(request.headers.get("content-length") ?? 0) > limit) {

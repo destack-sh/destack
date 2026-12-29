@@ -4,7 +4,7 @@ import type { DatabaseConnection, RowChange } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { Backoff, Outage, RetryPolicy, Telemetry } from "@destack/environment";
 import type { Subject } from "@destack/sync";
-import { canonicalize, found, type JsonValue, nth, present, schema, Uuid } from "@destack/schema";
+import { canonicalize, found, JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Branch, BranchType } from "../branch/index.ts";
@@ -21,8 +21,12 @@ const MILLISECONDS = 1000;
 /** The failed pushes in a row past which a change is failing, about seven seconds of retries. */
 const LASTING_FAILURES = 3;
 
-/** The refusals only the person lifts, by a sign-in or a grant, which no retry passes. */
-const PERSON_REFUSALS: ReadonlySet<string> = new Set(["ASSURANCE_UNAUTHENTICATED", "GRANT_DENIED"]);
+/** The refusals no retry passes: without a sign-in or a grant, or of a push over its limit. */
+const FINAL_REFUSALS: ReadonlySet<string> = new Set([
+    "ASSURANCE_UNAUTHENTICATED",
+    "GRANT_DENIED",
+    "BODY_SIZE_INVALID",
+]);
 
 /** How long a home may block its changes before the outbox reports it: an hour. */
 const BLOCKED_MILLISECONDS = 3_600_000;
@@ -621,7 +625,7 @@ export class Outbox {
                 const isConflict = failure?.code === "CONFLICT";
                 const refusal = failure === undefined ? undefined : Failure.of(failure);
                 const isRefused =
-                    isRouted && refusal !== undefined && PERSON_REFUSALS.has(refusal.reason);
+                    isRouted && refusal !== undefined && FINAL_REFUSALS.has(refusal.reason);
                 // stop on abort
                 if (signal.aborted) {
                     throw signal.reason;
@@ -631,7 +635,7 @@ export class Outbox {
                     this.prediction.release(mutations.map((each) => each.id));
                     throw error;
                 }
-                // reject them where only the person lifts the refusal, and keep them on any other,
+                // reject them on a refusal no retry passes, and keep them on any other,
                 //  as the home answers each change it decides on by itself
                 else if (refusal !== undefined && isRefused) {
                     await this.#refuse(
@@ -890,7 +894,7 @@ export class Outbox {
         };
     }
 
-    /** Take the leading pushed mutations that share the first one's home. */
+    /** Take the leading pushed mutations of the first one's home that fit one message. */
     #leading(pushed: readonly sync.Mutation[]): {
         readonly home: string;
         readonly mutations: sync.Mutation[];
@@ -898,9 +902,16 @@ export class Outbox {
         // read each mutation's home from its first call
         const homes = pushed.map((entry) => this.#home(nth(entry.calls, 0)));
         const home = nth(homes, 0);
-        const other = homes.findIndex((each) => each !== home);
 
-        return { home, mutations: pushed.slice(0, other === -1 ? pushed.length : other) };
+        // take the first, and the next ones of its home up to a message
+        let bytes = 0;
+        const end = pushed.findIndex((mutation, index) => {
+            bytes += JsonValue.bytes(mutation);
+
+            return homes[index] !== home || (index > 0 && bytes > sync.PAGE_BYTES);
+        });
+
+        return { home, mutations: pushed.slice(0, end === -1 ? pushed.length : end) };
     }
 
     /** Record a push's outcomes and queued mutations, then publish the outcomes by party. */

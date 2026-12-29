@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { type DigestCrypto, Uuid } from "@destack/schema";
+import { type DigestCrypto, present, Uuid } from "@destack/schema";
 import type { PackageId } from "@destack/package";
 import { type Health, STARTING_RETRY_MILLISECONDS } from "./health.ts";
 import { ObjectError } from "../error/error.ts";
@@ -26,6 +26,9 @@ import {
     CONNECTION_SCOPE_PARAMETER,
     ObjectConnection,
 } from "../replica/connection.ts";
+import { PUSH_BYTES } from "../replica/replica.ts";
+import { ObjectStorePath } from "../declare/store.ts";
+import { RequestBody } from "../http/body.ts";
 import type { Sockets, SocketHandler } from "../workload/socket.ts";
 import type { ProcedureContext } from "./procedure.ts";
 import {
@@ -33,6 +36,7 @@ import {
     Deadline,
     type Environment,
     LONGEST_DELAY,
+    Telemetry,
     WebSocketClosure,
     WebSocketUpgrade,
 } from "@destack/environment";
@@ -284,9 +288,10 @@ export class Server implements AsyncDisposable {
                 );
             }
 
-            // dispatch a request
-            const context = new RequestContext(accepted, verified);
-            const response = await this.#dispatch(accepted, context);
+            // take a push, or dispatch any other request
+            const response = Server.#isPush(accepted)
+                ? await this.#push(accepted, verified)
+                : await this.#dispatch(accepted, new RequestContext(accepted, verified));
 
             return this.#respond(this.#headers(response), controller, signal);
         } catch (error) {
@@ -418,6 +423,40 @@ export class Server implements AsyncDisposable {
             protocol: format,
             respond: { request: CONNECTION_PING, response: CONNECTION_PONG },
         });
+    }
+
+    /** Report whether a request is a push. */
+    static #isPush(request: Request): boolean {
+        return request.method === "POST" && new URL(request.url).pathname === ObjectStorePath.push;
+    }
+
+    /** Run a push as a connection does, verifying its caller before reading its body. */
+    async #push(request: Request, verified: RequestContextOptions): Promise<Response> {
+        // require a caller, confined to the scope a gateway names
+        const { telemetry } = this.#options.environment;
+        const confined = new URL(request.url).searchParams.get(CONNECTION_SCOPE_PARAMETER);
+        const context = new RequestContext(request, Server.#confine(confined, verified));
+        const procedures = this.#procedures();
+        context.credential();
+
+        // run the procedure below the request's trace
+        const body = await RequestBody.json(request, "a push", PUSH_BYTES);
+        const parent = Telemetry.extract(request.headers, telemetry);
+        const { response } = await telemetry.context.with(parent, () =>
+            procedures.handle(
+                {
+                    method: request.method,
+                    url: new URL(request.url),
+                    headers: Object.fromEntries(request.headers),
+                    signal: request.signal,
+                    body: () => Promise.resolve(body),
+                },
+                { context },
+            ),
+        );
+        const { status, body: answer } = present(response, "the answer of the push procedure");
+
+        return context.observed.attach(Response.json(answer, { status }));
     }
 
     /** Confine a connection to the scope its upgrade names, inside its credential's own scope. */

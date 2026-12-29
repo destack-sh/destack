@@ -60,24 +60,6 @@ test("route by S3 target", async () => {
             method: "POST",
             body: JSON.stringify({ requestId: "r", name: "work" }),
         }),
-        new Request(`${MOUNT}/store/stream`, {
-            method: "POST",
-            body: JSON.stringify({
-                name: "replica",
-                publication: "space",
-                scope: SPACE,
-                target: SPACE,
-            }),
-        }),
-        new Request(`${MOUNT}/store/stream`, {
-            method: "POST",
-            body: JSON.stringify({
-                name: "replica",
-                publication: "user",
-                scope: ACCOUNT,
-                target: ACCOUNT,
-            }),
-        }),
         new Request(`${MOUNT}/addresses/locale`, { method: "POST", body: "{}" }),
     ];
     const routed = await Promise.all(
@@ -101,8 +83,6 @@ test("route by S3 target", async () => {
         [SPACE, SPACE, "/.destack/workload/egress/@destack/vault/ingest"],
         [SPACE, SPACE, `${SERVICE}/spaces/${SPACE}/installations`],
         [SPACE, SPACE, `${SERVICE}/accounts/${ACCOUNT}/spaces`],
-        undefined,
-        [SPACE, SPACE, `${SERVICE}/store/stream`],
         undefined,
         undefined,
     ]);
@@ -151,22 +131,10 @@ test("route nested requests", async () => {
             method: "POST",
             body: JSON.stringify({ requestId: "r" }),
         }),
-        new Request(`${MOUNT}/store/stream`, {
+        new Request(`https://eu.destack.cloud/spaces/${SPACE}${SERVICE}/store/push`, {
             method: "POST",
-            body: JSON.stringify({
-                name: "chain",
-                publication: "chain",
-                scope: ACCOUNT,
-                target: SPACE,
-            }),
-        }),
-        new Request(`${MOUNT}/store/call`, {
-            method: "POST",
-            body: JSON.stringify({ scope: ACCOUNT, target: SPACE }),
-        }),
-        new Request(`https://eu.destack.cloud/spaces/${SPACE}${SERVICE}/store/stream`, {
-            method: "POST",
-            body: JSON.stringify({ name: "build", publication: "build", scope: "universe" }),
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ scope: "universe", mutations: [] }),
         }),
         new Request(
             `https://eu.destack.cloud/spaces/${SPACE}/installations/installation-01996ab0-0000-7000-8000-000000000004/.destack/journal`,
@@ -185,9 +153,7 @@ test("route nested requests", async () => {
     // find the space of each addressed request
     expect(routed).toEqual([
         [SPACE, `${SERVICE}/accounts/${ACCOUNT}/spaces/${SPACE}/relationships`],
-        [SPACE, `${SERVICE}/store/stream`],
-        undefined,
-        [SPACE, `${SERVICE}/store/stream`],
+        [SPACE, `${SERVICE}/store/push`],
         [
             SPACE,
             `/spaces/${SPACE}/installations/installation-01996ab0-0000-7000-8000-000000000004/.destack/journal`,
@@ -300,11 +266,12 @@ test("read the partition", async () => {
         { request: post(notes, {}), path: notes },
         { request: post("/store/describe", { scope: SPACE }), path: "/store/describe" },
         { request: post("/store/describe", {}), path: "/store/describe" },
+        { request: post("/store/push", { scope: SPACE }), path: "/store/push" },
     ];
     const partitions = await Promise.all(
         requests.map(({ request, path }) => PartitionRequest.of(request, path)),
     );
 
-    // take the header over the path, and the body only without either
-    expect(partitions).toEqual([MACHINE, SPACE, SPACE, undefined]);
+    // take the header over the path, the body only without either, and no body of a push
+    expect(partitions).toEqual([MACHINE, SPACE, SPACE, undefined, undefined]);
 });

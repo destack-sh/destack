@@ -106,6 +106,9 @@ export const ListFields = {
 /** The most mutations one push sends: at 1 to 5 ms each, about half a second. */
 export const PUSH_MUTATIONS = 100;
 
+/** The most bytes of one push in a request of its own: 8 MiB, as a part of a file has. */
+export const PUSH_BYTES = 8 * 1024 * 1024;
+
 /** The most object types one description request lists: every type of a large platform. */
 export const DESCRIBED_TYPES = 1000;
 

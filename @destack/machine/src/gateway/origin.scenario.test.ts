@@ -41,6 +41,18 @@ import {
     launch,
 } from "./test/origin.ts";
 
+/** Build calls creating 300 objects with 5,000 letters each: 1.5 MB, over a message. */
+function longCalls(object: typeof note | typeof task) {
+    return Array.from({ length: 300 }, (_, index) => ({
+        object,
+        method: "create",
+        input: {
+            title: "a".repeat(5000),
+            ...(object === note ? { slug: `long-${index}` } : {}),
+        },
+    }));
+}
+
 test("tell another origin why an installation does not serve", async () => {
     // ask for an installation the space lacks, as a page of Home does
     const opened = await openHome();
@@ -179,8 +191,10 @@ test("serve another origin by bearer", async () => {
     });
     await mounted.run(note, "create", { slug: "groceries", title: "Groceries" });
     const listed = (await mounted.list(note)).map((row) => row["title"]);
+    const created = await mounted.runMany(longCalls(note));
 
     expect({
+        created: created.length,
         preflight: [
             preflight.status,
             preflight.headers.get("access-control-allow-origin"),
@@ -190,6 +204,7 @@ test("serve another origin by bearer", async () => {
         ],
         listed,
     }).toEqual({
+        created: 300,
         preflight: [204, "*", "POST", "authorization, content-type", "7200"],
         listed: ["Groceries"],
     });
@@ -254,12 +269,20 @@ test("call a space another object of the machine serves", async () => {
         path: "/",
     });
     const page = await openPage(home, address);
-    const read = async () => ({
-        page: await installationsOf(page.connect(second.spaceId)),
-        machine: await installationsOf(
-            await machine.connection(installationPackage, second.spaceId),
-        ),
-    });
+    const read = async () => {
+        const reached = page.connect(second.spaceId);
+        const connection = await machine.connection(installationPackage, second.spaceId);
+
+        return {
+            page: await installationsOf(reached),
+            machine: await installationsOf(connection),
+            // push more than a message, which each path brings to the store
+            pushed: [
+                await refusal(reached.runMany(longCalls(note))),
+                await refusal(connection.runMany(longCalls(note))),
+            ],
+        };
+    };
     const forward = vi.spyOn(machine.bridge, "forward");
     const own = await read();
 
@@ -273,6 +296,11 @@ test("call a space another object of the machine serves", async () => {
         machine.origin,
     );
     target.searchParams.set("scope", second.spaceId);
+    const unknown = [
+        "BAD_REQUEST",
+        "METHOD_INVALID",
+        "'mutating' method 'note.create' is invalid: unknown",
+    ];
     expect({ own, other, forwarded: forward.mock.calls.map(([sent]) => sent.url) }).toEqual({
         own: {
             // list none for the person, whose grant to Home is for the first space alone
@@ -286,6 +314,7 @@ test("call a space another object of the machine serves", async () => {
                 "observability",
                 "vault",
             ],
+            pushed: [unknown, unknown],
         },
         other: own,
         forwarded: [target.href],
@@ -322,13 +351,16 @@ test("call a space on another machine", async () => {
     );
     await remote.run(task, "create", { title: "Write the report" });
     const listed = await remote.list(task);
+    const created = await remote.runMany(longCalls(task));
 
     expect({
+        created: created.length,
         host: new URL(launched.url).host,
         exchanged: [exchanged.status, header(exchanged, "location")],
         document: document.status,
         listed: listed.map((row) => [row["title"], row["status"]]),
     }).toEqual({
+        created: 300,
         host: `${InstallationOrigin.format({ ...SpaceAddress.origin(work.address), name: "tasks" })}.${TEST_UNIVERSE.domains.space}`,
         exchanged: [303, "/board"],
         document: 200,
