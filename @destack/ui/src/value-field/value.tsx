@@ -14,7 +14,7 @@ import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/sch
 import { linkHref } from "./link.tsx";
 import { Link } from "../link/index.ts";
 import * as style from "@destack/style";
-import { color, space, swatch } from "@destack/theme/tokens.stylex";
+import { color, swatch } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
 import {
     For,
@@ -46,8 +46,21 @@ import { ObjectTags } from "../object-tags/index.ts";
 /** The text an absent value shows, a dash muted beside present ones. */
 export const ABSENT = "–";
 
+/** The kinds of values that show a face or an icon of their own. */
+const ICON_KINDS: ReadonlySet<ValueType["kind"]> = new Set<ValueType["kind"]>([
+    "person",
+    "object",
+    "choice",
+]);
+
 /** The styles of a value: a choice's icon beside its title, and absence muted. */
 const styles = style.create({
+    // stand quietly before the value
+    label: {
+        display: "grid",
+        flexShrink: 0,
+        color: color.mutedForeground,
+    },
     // sit on the title's baseline among words, the icon centred beside it
     choice: {
         display: "inline-flex",
@@ -153,6 +166,27 @@ export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.El
                     <ObjectTags taggings={taggings()} />
                 </Cluster>
             </Show>
+        </Show>
+    );
+}
+
+/** Render the icon that stands for a field's label, none beside a value with its own. */
+export function ObjectFieldIcon(
+    properties: Pick<ObjectFieldValueProperties, "object" | "name">,
+): JSX.Element {
+    const icon = () => {
+        const { object, name } = properties;
+
+        return ICON_KINDS.has(object.valueType(name, {}).kind) ? undefined : object.fieldIcon(name);
+    };
+
+    return (
+        <Show when={icon()}>
+            {(shown) => (
+                <span {...style.attrs(styles.label)}>
+                    <Icon icon={shown()} />
+                </span>
+            )}
         </Show>
     );
 }
