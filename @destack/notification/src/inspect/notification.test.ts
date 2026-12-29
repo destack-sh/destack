@@ -132,10 +132,8 @@ test("read the texts of a reply as earlier releases wrote them", () => {
 });
 
 test("type declaration content", () => {
-    // pass the title and the actor to the headline, the count to the summary
-    expectTypeOf<NotificationDefinition["content"]["title"]>().toEqualTypeOf<
-        Message<"title" | "actor">
-    >();
+    // pass the actor to the sentence, the count to the summary
+    expectTypeOf<NotificationDefinition["content"]["title"]>().toEqualTypeOf<Message<"actor">>();
     expectTypeOf<NotificationDefinition["summary"]>().toEqualTypeOf<Message<"count">>();
 });
 
@@ -150,7 +148,7 @@ function base(name: string) {
         description: t`A review waits for you.`,
         icon: "bell" as const,
         interruption: "active" as const,
-        content: { title: t`Review: ${argument("title")}` },
+        content: { title: t`Review requested` },
         summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,
     };
 }

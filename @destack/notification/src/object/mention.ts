@@ -8,7 +8,7 @@ export const mention = defineNotification({
     description: t`Someone mentions you.`,
     icon: "at-sign",
     interruption: "active",
-    content: { title: t`${argument("actor")} mentioned you in ${argument("title")}` },
+    content: { title: t`${argument("actor")} mentioned you` },
     summary: t`${plural(argument("count"), { one: "# mention", other: "# mentions" })}`,
     on: { object: "any", when: "change", audience: { kind: "mentioned" } },
 });

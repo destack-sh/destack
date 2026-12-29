@@ -11,7 +11,7 @@ export const share = defineNotification({
     description: t`Someone shares something with you.`,
     icon: "user-plus",
     interruption: "active",
-    content: { title: t`${argument("actor")} shared ${argument("title")} with you` },
+    content: { title: t`${argument("actor")} shared this with you` },
     summary: t`${plural(argument("count"), { one: "# share", other: "# shares" })}`,
     on: { object: "any", when: "grant", audience: { kind: "shared" } },
 });
@@ -23,7 +23,7 @@ export const spaceShare = defineNotification({
     description: t`Someone shares a space with you.`,
     icon: "user-plus",
     interruption: "active",
-    content: { title: t`${argument("actor")} shared ${argument("title")} with you` },
+    content: { title: t`${argument("actor")} shared this space with you` },
     summary: t`${plural(argument("count"), { one: "# share", other: "# shares" })}`,
     while: {
         object: space,

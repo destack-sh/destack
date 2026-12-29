@@ -1,27 +1,66 @@
 import { Message } from "@destack/locale";
-import { type Action, ActionCallDescription } from "@destack/object";
+import { type Action, ActionCallDescription, TITLE_LINE } from "@destack/object";
 import { DeclarationName } from "@destack/package";
 import { schema } from "@destack/schema";
+import type { Notice } from "../object/notice.ts";
 
-/** The content every channel shows, rendered in its recipient's locale. */
-export const NotificationContent = schema.object({
-    /** The headline. */
-    title: schema.string(),
-    /** The text. */
-    body: schema.string(),
-});
-/** The content every channel shows, rendered in its recipient's locale. */
-export type NotificationContent = schema.Infer<typeof NotificationContent>;
+/** What a notification says without links: an object, what happened to it and the words. */
+export class NotificationContent {
+    /** The object's title, absent for a summary of several. */
+    readonly object: string | undefined;
+    /** What happened. */
+    readonly title: string;
+    /** What was written or changed, empty for none. */
+    readonly body: string;
 
-/** The content a declaration writes: the headline, over the title, the actor and the change. */
+    /** Take an object's title, what happened to it and the words. */
+    constructor(content: Pick<NotificationContent, "object" | "title" | "body">) {
+        this.object = content.object;
+        this.title = content.title;
+        this.body = content.body;
+    }
+
+    /** Read what a notice says. */
+    static of({
+        change,
+        title,
+        body,
+    }: Pick<Notice, "change" | "title" | "body">): NotificationContent {
+        return new NotificationContent({
+            object: TITLE_LINE.plain(change.title),
+            title: TITLE_LINE.plain(title),
+            body: TITLE_LINE.plain(body),
+        });
+    }
+
+    /** Write the object and what happened on one line, as an email's subject. */
+    line(): string {
+        return this.object === undefined ? this.title : `${this.object}: ${this.title}`;
+    }
+
+    /** Write the object over what happened and the words, as a banner shows them. */
+    banner(): { readonly title: string; readonly body: string } {
+        // lead with what happened where it is of several objects
+        if (this.object === undefined) {
+            return { title: this.title, body: this.body };
+        }
+
+        // put the words last, which a locked screen cuts first
+        const lines = [this.title, this.body].filter((line) => line !== "");
+
+        return { title: this.object, body: lines.join("\n") };
+    }
+}
+
+/** The content a declaration writes: what happened, over who did it. */
 export const NotificationContentDefinition = schema.object({
-    /** The headline. */
+    /** What happened, without its object. */
     title: Message,
 });
 /** The content a declaration writes. */
 export interface NotificationContentDefinition {
-    /** The headline. */
-    readonly title: Message<"title" | "actor">;
+    /** What happened, without its object, such as "Ada mentioned you". */
+    readonly title: Message<"actor">;
 }
 
 /** The text field a notification's action asks for, in the recipient's language. */

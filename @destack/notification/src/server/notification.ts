@@ -12,6 +12,7 @@ import {
 } from "@destack/object";
 import { type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
+import { NotificationContent } from "../notification/content.ts";
 import { InboxEntry } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
@@ -158,10 +159,10 @@ async function deliver(
     const sends = decided.filter(({ decision }) => decision.action === "send");
     const push = { notification: row.id, notice: entry.notice };
     const source = notification.reference(context.scope, row.id);
-    const { title, body } = entry.notice;
+    const content = NotificationContent.of(entry.notice);
     for (const { to } of sends) {
-        const content = compose(server, to, { title, body }, push, context.scope);
-        await createMessage(context, to, content, source);
+        const composed = compose(server, to, content, push, context.scope);
+        await createMessage(context, to, composed, source);
     }
 
     // join the one summary the summarized destinations wait for, as one schedule decides them

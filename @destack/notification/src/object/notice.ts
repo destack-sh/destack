@@ -78,9 +78,10 @@ export const notice = defineObject(
         fields: {
             /** The person it is for. */
             recipient: field.subject().personal().hidden(),
-            /** The principal whose revision caused it. */
+            /** The principal who caused it, absent for the time, a limit or an alert. */
             actor: field
                 .subject()
+                .optional()
                 .personal()
                 .labeled(t.context("label")`person`),
 
@@ -109,9 +110,9 @@ export const notice = defineObject(
             /** When it last occurred. */
             occurredAt: field.time().labeled(t.context("label")`time`),
 
-            /** The headline every channel shows, in its recipient's locale. */
+            /** What happened without its object, in its recipient's locale. */
             title: field.string().labeled(t.context("label")`title`),
-            /** The text below the headline, in its recipient's locale. */
+            /** The words or changes below it, in its recipient's locale. */
             body: field.string().labeled(t.context("label")`text`),
             /** What happened, as an icon or an emoji. */
             icon: field.json(Glyph).hidden(),

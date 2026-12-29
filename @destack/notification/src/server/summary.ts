@@ -3,7 +3,7 @@ import { argument, type Localization, t } from "@destack/locale";
 import type { MethodCallOf, ObjectServer, ResultOf } from "@destack/object";
 import { nth, TimeZone } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
-import type { NotificationContent } from "../notification/content.ts";
+import { NotificationContent } from "../notification/content.ts";
 import { Inbox, InboxGroup } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
@@ -76,12 +76,13 @@ async function send(
         const included = entries.filter((_entry, index) => nth(decisions, index).action === "send");
         const [latest] = included;
         if (latest !== undefined) {
-            const content: NotificationContent = {
+            const content = new NotificationContent({
+                object: undefined,
                 title: locale.render(t.context("title")`Scheduled summary`),
                 body: InboxGroup.list(included)
                     .map((line) => describe(line, locale))
                     .join("\n"),
-            };
+            });
             const composed = compose(server, to, content, undefined, context.scope);
             const source = notification.reference(context.scope, latest.notification.id);
             await createMessage(context, to, composed, source);
@@ -119,13 +120,13 @@ async function send(
 
 /** Describe a line of the inbox: its strongest notification, and how many more it has. */
 function describe({ first, entries }: InboxGroup, locale: Localization): string {
-    const { title } = first.notice;
+    const line = NotificationContent.of(first.notice).line();
     const more = entries.length - 1;
 
     return more === 0
-        ? title
+        ? line
         : locale.render(t`${argument("notification")} · ${argument("count")} more`, {
-              notification: title,
+              notification: line,
               count: more,
           });
 }

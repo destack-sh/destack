@@ -9,7 +9,7 @@ export const change = defineNotification({
     icon: "pencil",
     interruption: "passive",
     content: {
-        title: t`${argument("actor")} edited ${argument("title")}`,
+        title: t`${argument("actor")} made changes`,
     },
     summary: t`${plural(argument("count"), { one: "# change", other: "# changes" })}`,
     on: { object: "any", when: "update", audience: { kind: "subscribers", level: "all", via: [] } },

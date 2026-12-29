@@ -1,9 +1,10 @@
-import { accessRequest, relationship, TITLE_LINE } from "@destack/object";
+import { accessRequest, relationship } from "@destack/object";
 import { Role } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
+import { NotificationContent } from "../notification/content.ts";
 import { draft, folder, meeting, notesPackage } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 import { notice } from "./notice.ts";
@@ -56,13 +57,13 @@ test("ask for an object one cannot see, and get it from the inbox", async () => 
     expect([
         second.id === first.id,
         waiting
-            .map((row) => [row.recipient.id, TITLE_LINE.plain(row.title), row.body])
+            .map((row) => [row.recipient.id, NotificationContent.of(row).line(), row.body])
             .toSorted(byRecipient),
         waiting.map((row) => row.host),
     ]).toEqual([
         true,
         [fixture.space.owner.id, fixture.subject("alice").id]
-            .map((id) => [id, "bob wants access to Plan", "Can view"])
+            .map((id) => [id, "Plan: bob wants access", "Can view"])
             .toSorted(byRecipient),
         [reference, reference],
     ]);

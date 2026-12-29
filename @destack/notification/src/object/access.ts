@@ -27,7 +27,7 @@ export const accessRequests = defineNotification({
     description: t`Someone wants access to something you share.`,
     icon: "lock",
     interruption: "active",
-    content: { title: t`${argument("actor")} wants access to ${argument("title")}` },
+    content: { title: t`${argument("actor")} wants access` },
     summary: t`${plural(argument("count"), { one: "# access request", other: "# access requests" })}`,
     actions: [{ action: approveAccess }, { action: rejectAccess }],
     while: {

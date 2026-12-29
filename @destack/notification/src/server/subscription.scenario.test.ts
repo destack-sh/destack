@@ -36,7 +36,7 @@ test("notify subscribers following all of each session of changes", async () => 
     const notices = async () =>
         (await fixture.noticesOf("alice")).map((row) => [
             row.recipient.id,
-            row.actor.id,
+            row.actor?.id,
             row.name,
             row.change.title,
             row.count,
@@ -145,8 +145,8 @@ test("tell who changed what, with the values before and after", async () => {
     await change({ status: "done" });
     const reopened = await change({ status: "open" });
     expect([renamed, reopened]).toEqual([
-        ["bob edited Trip", "Title: Plan → Trip"],
-        ["bob edited Trip", "Status: done → open"],
+        ["bob made changes", "Title: Plan → Trip"],
+        ["bob made changes", "Status: done → open"],
     ]);
 });
 
@@ -173,7 +173,7 @@ test("keep the profile of someone who has only a link", async () => {
     await drafts.update({ ...scope, id: plan.id, title: "Trip" });
     await fixture.wait(1);
     const notices = await fixture.noticesOf("alice");
-    expect(notices.map((row) => [row.name, row.actor.id, row.change.title])).toEqual([
+    expect(notices.map((row) => [row.name, row.actor?.id, row.change.title])).toEqual([
         ["change", stranger.id, "Trip"],
     ]);
 

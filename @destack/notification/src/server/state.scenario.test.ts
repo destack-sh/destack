@@ -1,6 +1,7 @@
-import { relationship, TITLE_LINE } from "@destack/object";
+import { relationship } from "@destack/object";
 import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
+import { NotificationContent } from "../notification/content.ts";
 import { draft, folder } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 
@@ -40,8 +41,8 @@ test("tell an assignee while a draft is due and overdue", async () => {
             .map((row) => [
                 people.get(row.recipient.id),
                 row.name,
-                TITLE_LINE.plain(row.title),
-                row.body,
+                NotificationContent.of(row).line(),
+                row.actor,
             ]);
 
     // tell nobody two days before the deadline
@@ -57,8 +58,8 @@ test("tell an assignee while a draft is due and overdue", async () => {
     const overdue = await told();
     expect([early, due, overdue]).toEqual([
         [],
-        [["bob", "draftDue", "Plan is due soon", ""]],
-        [["bob", "draftOverdue", "Plan is overdue", ""]],
+        [["bob", "draftDue", "Plan: Due soon", null]],
+        [["bob", "draftOverdue", "Plan: Overdue", null]],
     ]);
 
     // move it with the assignee, withdraw it once done, and tell it again once reopened
@@ -74,7 +75,7 @@ test("tell an assignee while a draft is due and overdue", async () => {
     await fixture.call("alice", draft.call("archive", draft.target(current)));
     await fixture.simulation.idle();
     const archived = await told();
-    const carol = [["carol", "draftOverdue", "Plan is overdue", ""]];
+    const carol = [["carol", "draftOverdue", "Plan: Overdue", null]];
     expect([moved, done, reopened, archived]).toEqual([carol, [], carol, []]);
 });
 
@@ -102,7 +103,7 @@ test("tell a folder's owner of others' open drafts", async () => {
 
         return (await fixture.notices())
             .filter((row) => row.name === "folderOpen")
-            .map((row) => [row.recipient.id, TITLE_LINE.plain(row.title), row.count]);
+            .map((row) => [row.recipient.id, NotificationContent.of(row).line(), row.count]);
     };
     const create = (person: "alice" | "bob" | "carol", title: string) =>
         fixture.call(person, draft.call("create", { ...scope, title, folder: parent }));
@@ -128,7 +129,7 @@ test("tell a folder's owner of others' open drafts", async () => {
     await close("bob", memo.id);
     const none = await told();
     const alice = fixture.subject("alice").id;
-    const [bob, others] = ["bob left drafts in Plans", "carol and 1 other left drafts in Plans"];
+    const [bob, others] = ["Plans: bob left drafts", "Plans: carol and 1 other left drafts"];
     expect([own, one, two, back, none]).toEqual([
         [],
         [[alice, bob, 1]],
@@ -170,7 +171,7 @@ test("tell each assignee once the day is over in their time zone", async () => {
 
         return (await fixture.notices())
             .filter((row) => row.name === "draftUnsent")
-            .map((row) => TITLE_LINE.plain(row.title))
+            .map((row) => NotificationContent.of(row).line())
             .toSorted();
     };
     const minute = 60_000;
@@ -183,9 +184,9 @@ test("tell each assignee once the day is over in their time zone", async () => {
         await told(losAngeles + minute),
     ]).toEqual([
         [],
-        ["carol was not sent"],
-        ["carol was not sent"],
-        ["bob was not sent", "carol was not sent"],
+        ["carol: Not sent"],
+        ["carol: Not sent"],
+        ["bob: Not sent", "carol: Not sent"],
     ]);
 });
 
@@ -218,10 +219,14 @@ test("tell whoever may write a waiting draft, until one of them did", async () =
 
         return (await fixture.notices())
             .filter((row) => row.name === "draftWaiting" && people.has(row.recipient.id))
-            .map((row) => [people.get(row.recipient.id), TITLE_LINE.plain(row.title), row.reason]);
+            .map((row) => [
+                people.get(row.recipient.id),
+                NotificationContent.of(row).line(),
+                row.reason,
+            ]);
     };
     expect([await wait("alice", true), await wait("bob", false)]).toEqual([
-        [["bob", "Plan waits for you", "requested"]],
+        [["bob", "Plan: Waiting for you", "requested"]],
         [],
     ]);
 });

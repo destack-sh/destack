@@ -1,6 +1,6 @@
-import { TITLE_LINE } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
+import { NotificationContent } from "../notification/content.ts";
 import { reminder } from "../object/index.ts";
 import { agenda, meeting, NOTES, talk } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
@@ -57,7 +57,7 @@ test("remind before each start of a meeting that moves, and not before a cancell
         counts.push((await fixture.notices()).length);
     }
     const sent = (await fixture.notices()).map((each) => ({
-        title: TITLE_LINE.plain(each.title),
+        title: NotificationContent.of(each).line(),
         body: each.body,
         recipient: each.recipient.id,
         reason: each.reason,
@@ -67,7 +67,7 @@ test("remind before each start of a meeting that moves, and not before a cancell
 
     // remind of the standup on both days, as the app of the meetings
     const reminded = {
-        title: "Standup",
+        title: "Standup: Reminder",
         recipient: fixture.subject("alice").id,
         reason: "reminder",
         host: NOTES.id,
@@ -168,7 +168,7 @@ test("remind before each talk on an agenda, unless a talk has its own reminder",
     await fixture.call("alice", reminder.call("update", { ...target, before: 20 * MINUTE }));
     await fixture.simulation.idle();
     await reach(221);
-    const titles = (await fixture.notices()).map((each) => TITLE_LINE.plain(each.title));
+    const titles = (await fixture.notices()).map((each) => each.change.title);
 
     // stop, which takes the notices of the agenda's reminder along
     await fixture.call("alice", reminder.call("delete", target));

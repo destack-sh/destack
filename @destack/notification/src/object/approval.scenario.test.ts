@@ -1,9 +1,10 @@
 import { t } from "@destack/locale";
-import { approval, grantRequest, relationship, TITLE_LINE } from "@destack/object";
+import { approval, grantRequest, relationship } from "@destack/object";
 import { principal, Role, type StepUp } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
+import { NotificationContent } from "../notification/content.ts";
 import { nth } from "@destack/schema";
 import { draft } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
@@ -41,14 +42,12 @@ test("ask for an approval in the inbox until it is approved", async () => {
     expect(
         waiting.map((row) => [
             row.recipient,
-            TITLE_LINE.plain(row.title),
+            NotificationContent.of(row).line(),
             row.body,
             row.reason,
             row.actions.map((action) => action.title),
         ]),
-    ).toEqual([
-        [fixture.subject("bob"), "alice needs your approval for Plan", "", "requested", []],
-    ]);
+    ).toEqual([[fixture.subject("bob"), "Plan: alice needs your approval", "", "requested", []]]);
 
     // approve it, which withdraws the notice
     await fixture.call(
@@ -209,11 +208,16 @@ test("ask the managers for access, and grant it once approved", async () => {
     const told = async () => (await fixture.notices()).filter((row) => row.name === "approval");
     const waiting = await told();
     expect(
-        waiting.map((row) => [row.recipient, TITLE_LINE.plain(row.title), row.body, row.host.type]),
+        waiting.map((row) => [
+            row.recipient,
+            NotificationContent.of(row).line(),
+            row.body,
+            row.host.type,
+        ]),
     ).toEqual([
         [
             fixture.space.owner.subject,
-            "alice needs your approval for Publish the plan",
+            "Publish the plan: alice needs your approval",
             `Drafts: Can view · Drafts: Can edit (Until ${time}) · Until you remove it`,
             grantRequest.name,
         ],

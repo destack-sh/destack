@@ -119,12 +119,12 @@ test("coalesce notifications", async () => {
             row.change,
             row.count,
             row.reason,
-            row.actor.id,
+            row.actor?.id,
         ]),
     ]).toEqual([
         1,
         [
-            // notify alice of each editor's change
+            // notify alice of each change, by its last editor
             ["status", { title: "Second", text: "" }, 1, "author", fixture.subject("bob").id],
             ["edit", { title: "Fourth", text: "" }, 2, "author", fixture.subject("bob").id],
             // notify bob and carol

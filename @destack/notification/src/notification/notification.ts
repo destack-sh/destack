@@ -12,9 +12,7 @@ import {
     type ResultOf,
     type Revision,
     textNode,
-    TITLE_LINE,
 } from "@destack/object";
-import { Mention } from "@destack/object/markdown";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
 import { defineKind, PackageId, PackageVersion } from "@destack/package";
@@ -244,6 +242,11 @@ export const NotificationState = Object.assign(
             const placeholder = schema.object({ placeholder: schema.string() }).safeParse(entry);
 
             return placeholder.success ? Now.parse(placeholder.data.placeholder) : undefined;
+        },
+
+        /** Report whether time alone puts an object in a state, such as an overdue task. */
+        isTimed(state: { readonly where?: unknown; readonly rows?: unknown }): boolean {
+            return state.rows === undefined && timesIn(state.where) > 0;
         },
 
         /** Describe a state for manifests, following only the given packages' types. */
@@ -675,22 +678,14 @@ export class NotificationType {
 
     /** Render a notice's fields in its recipient's locale, counting its occurrences. */
     render(input: NotifyInput, occurrence: Occurrence, count: number) {
-        // fill the headline and the summary
+        // fill the sentence and the summary
         const { content, summary, actions, icon, interruption } = this.description;
-        const { change, body, locale } = occurrence;
-        const linked = Mention.link(input.parent, TITLE_LINE.plain(change.title));
-        const headline = locale.render(input.title ?? content.title, {
-            title: linked,
-            actor: input.actor(locale),
-        });
-
-        // start the text with the object's title where the headline leaves it out
-        const isTitled = headline.includes(linked);
-        const lines = [...(isTitled ? [] : [TITLE_LINE.plain(change.title)]), body];
+        const { body, locale } = occurrence;
 
         return {
-            title: headline,
-            body: lines.filter((line) => line !== "").join("\n"),
+            actor: occurrence.actor === undefined ? null : Subject.object(occurrence.actor),
+            title: locale.render(content.title, { actor: input.actor(locale) }),
+            body,
             icon: input.emoji === undefined ? { icon: icon ?? "bell" } : { emoji: input.emoji },
             summary: locale.render(summary, { count }),
             actions: actions.map(({ name, title, isDestructive, text }) => ({
@@ -715,7 +710,7 @@ export class NotificationType {
         localize: (recipient: Subject) => Promise<Localization>,
         context: MethodCall,
         input: NotifyInput,
-        at: { readonly occurredAt: number; readonly actor: Subject },
+        at: Pick<Occurrence, "occurredAt" | "actor">,
     ): Promise<void> {
         // read the existing notices and each recipient's localization
         const { recipients } = input;
@@ -1023,6 +1018,7 @@ export class NotificationType {
             return (
                 known.count === input.count &&
                 known.occurredAt >= occurrence.occurredAt &&
+                known.body === occurrence.body &&
                 canonicalize(known.change) === canonicalize(occurrence.change)
             );
         }
@@ -1073,7 +1069,6 @@ export class NotificationType {
         return notice.call("post", {
             parent: input.parent,
             recipient: Subject.object(recipient),
-            actor: Subject.object(occurrence.actor),
             host: input.host,
             packageId: this.reference.packageId,
             name: this.name,
@@ -1096,7 +1091,6 @@ export class NotificationType {
 
         return notice.call("occur", {
             id: known.id,
-            actor: Subject.object(occurrence.actor),
             ...(input.revisionId === undefined ? {} : { revisionId: input.revisionId }),
             reason: input.reason,
             change: occurrence.change,
@@ -1144,8 +1138,8 @@ export interface Occurrence {
     readonly body: string;
     /** When it occurred. */
     readonly occurredAt: number;
-    /** Who caused it. */
-    readonly actor: Subject;
+    /** Who caused it, absent for the passing of time. */
+    readonly actor: Subject | undefined;
 }
 
 /** What notifying writes for its recipients. */
@@ -1158,8 +1152,6 @@ export interface NotifyInput {
     readonly recipients: readonly Subject[];
     /** Why they receive it. */
     readonly reason: Reason;
-    /** The headline in place of the notification's own. */
-    readonly title?: Message<"title" | "actor">;
     /** Render its change in a recipient's locale. */
     readonly change: (locale: Localization) => Change;
     /** The revision it is about, absent for a state. */
@@ -1172,7 +1164,7 @@ export interface NotifyInput {
     readonly thread: string;
     /** Render the body in a recipient's locale. */
     readonly body: (locale: Localization) => string;
-    /** Render who caused it in a recipient's locale, as headlines show it. */
+    /** Render who caused it in a recipient's locale, as sentences show it. */
     readonly actor: (locale: Localization) => string;
 }
 

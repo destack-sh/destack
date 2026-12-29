@@ -31,6 +31,7 @@ import {
     NotificationDescription,
     NotificationType,
     type NotifyInput,
+    type Occurrence,
 } from "../notification/notification.ts";
 import { Recipient } from "../message/recipient.ts";
 import { type ObjectReference, Scope, type Subject } from "@destack/sync";
@@ -148,7 +149,7 @@ export class NotificationServer {
         context: MethodCall,
         rule: NotificationType,
         input: NotifyInput,
-        at: { readonly occurredAt: number; readonly actor: Subject },
+        at: Pick<Occurrence, "occurredAt" | "actor">,
     ): Promise<void> {
         // render in each recipient's locale, in the texts of the package declaring the parent's type
         const { package: declaring } = context.requireType(input.parent);

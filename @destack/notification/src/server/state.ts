@@ -58,9 +58,6 @@ const ObjectRow = schema.looseObject({
     scope: schema.string(),
 });
 
-/** The headline of a request to act on its own object, which its reason tells. */
-const QUESTION = t`${argument("title")}?`;
-
 /** How long permissions without an end hold. */
 const LASTING = t`Until you remove it`;
 
@@ -156,10 +153,12 @@ export async function tell(
             }
         }
         const last = [...first.values()].at(-1);
-        const by = state.rows === undefined ? creatorOf(type, row) : last?.by;
-        const actor = by ?? Subject.object(call.caller.subject);
+        const creator = NotificationState.isTimed(state) ? undefined : creatorOf(type, row);
+        const actor = state.rows === undefined ? creator : last?.by;
         const named =
-            by === undefined ? "" : Mention.link(by, await ObjectHeading.principal(call, by));
+            actor === undefined
+                ? ""
+                : Mention.link(actor, await ObjectHeading.principal(call, actor));
         const others = first.size - 1;
         const marked = state.rows?.emoji;
         const emoji =
@@ -172,8 +171,7 @@ export async function tell(
                 host: about,
                 recipients: [person],
                 reason,
-                ...(request?.isAct === true ? { title: QUESTION } : {}),
-                change: (locale) => ({ title: title(locale), text: body(locale) }),
+                change: (locale) => ({ title: title(locale), text: passage }),
                 count: Math.max(1, first.size),
                 ...(emoji === undefined ? {} : { emoji }),
                 thread,

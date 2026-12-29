@@ -9,7 +9,7 @@ export const approvals = defineNotification({
     description: t`An app or a person asks you to decide.`,
     icon: "stamp",
     interruption: "active",
-    content: { title: t`${argument("actor")} needs your approval for ${argument("title")}` },
+    content: { title: t`${argument("actor")} needs your approval` },
     summary: t`${plural(argument("count"), { one: "# approval", other: "# approvals" })}`,
     while: {
         object: "any",

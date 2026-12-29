@@ -1,6 +1,7 @@
 import { Contact, Role } from "@destack/access";
 import { nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
+import { NotificationContent } from "./content.ts";
 import { notice } from "../object/index.ts";
 import { document, remark } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
@@ -166,10 +167,10 @@ test("notify the person a document is shared with", async () => {
 
     // expect one notice
     const told = (await fixture.inbox("carol")).entries.map((entry) => [
-        TITLE_LINE.plain(entry.notice.title),
+        NotificationContent.of(entry.notice).line(),
         entry.notice.reason,
     ]);
-    expect(told).toEqual([["alice shared Launch plan with you", "share"]]);
+    expect(told).toEqual([["Launch plan: alice shared this with you", "share"]]);
 });
 
 test("notify a share with an email contact", async () => {
@@ -197,10 +198,12 @@ test("notify a share with an email contact", async () => {
 
     // read alice's and bob's notices
     const told = async (person: Person) =>
-        (await fixture.inbox(person)).entries.map((entry) => TITLE_LINE.plain(entry.notice.title));
+        (await fixture.inbox(person)).entries.map((entry) =>
+            NotificationContent.of(entry.notice).line(),
+        );
     expect({ alice: await told("alice"), bob: await told("bob") }).toEqual({
         alice: [],
-        bob: ["alice shared Launch plan with you"],
+        bob: ["Launch plan: alice shared this with you"],
     });
 });
 
@@ -463,8 +466,8 @@ test("deliver mentions", async () => {
             notification: first.notification.id,
             scope: home,
             content: {
-                title: "alice mentioned you in Launch plan",
-                body: "@bob, tighten the intro",
+                title: "Launch plan",
+                body: "alice mentioned you\n@bob, tighten the intro",
             },
             notice: { scope: fixture.scope.spaceId, id: first.notice.id },
             actions: [],
@@ -522,7 +525,7 @@ test("deliver mentions", async () => {
         )),
     ]).toEqual([
         1,
-        [["bob@example.test", "alice mentioned you in Draft", "@bob, see the draft", "string"]],
+        [["bob@example.test", "Draft: alice mentioned you", "@bob, see the draft", "string"]],
         ["desktop", "push"],
         ["desktop", "email", "push"],
     ]);

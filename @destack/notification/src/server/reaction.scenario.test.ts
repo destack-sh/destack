@@ -77,40 +77,12 @@ test("tell a comment's author who reacts to it", async () => {
     const again = await told();
     const rocket = await react("dave", "🚀");
     const second = await told();
-    const page = Mention.link(comment.reference(scope.spaceId, words.id), "Launch plan");
     const carol = Mention.link(actors.carol, "carol@example.test");
     const dave = Mention.link(actors.dave, "dave@example.test");
     expect([first, again, second]).toEqual([
-        [
-            [
-                "bob",
-                `${carol} reacted to you in ${page}`,
-                "Ship it?",
-                { emoji: "🎉" },
-                1,
-                party.createdAt,
-            ],
-        ],
-        [
-            [
-                "bob",
-                `${carol} reacted to you in ${page}`,
-                "Ship it?",
-                { emoji: "🎉" },
-                1,
-                party.createdAt,
-            ],
-        ],
-        [
-            [
-                "bob",
-                `${dave} and 1 other reacted to you in ${page}`,
-                "Ship it?",
-                { emoji: "🚀" },
-                2,
-                rocket.createdAt,
-            ],
-        ],
+        [["bob", `${carol} reacted`, "Ship it?", { emoji: "🎉" }, 1, party.createdAt]],
+        [["bob", `${carol} reacted`, "Ship it?", { emoji: "🎉" }, 1, party.createdAt]],
+        [["bob", `${dave} and 1 other reacted`, "Ship it?", { emoji: "🚀" }, 2, rocket.createdAt]],
     ]);
 
     // keep the time as a person leaves, then withdraw it with the last one
@@ -119,16 +91,7 @@ test("tell a comment's author who reacts to it", async () => {
     await undo("carol", party.id);
     await undo("carol", heart.id);
     expect([left, await told()]).toEqual([
-        [
-            [
-                "bob",
-                `${carol} reacted to you in ${page}`,
-                "Ship it?",
-                { emoji: "🎉" },
-                1,
-                rocket.createdAt,
-            ],
-        ],
+        [["bob", `${carol} reacted`, "Ship it?", { emoji: "🎉" }, 1, rocket.createdAt]],
         [],
     ]);
 });

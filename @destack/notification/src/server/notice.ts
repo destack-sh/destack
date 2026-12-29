@@ -284,7 +284,7 @@ async function notify(
             else if (date !== null) {
                 return starting(locale) ?? "";
             }
-            // leave a creation to the headline
+            // leave a creation to the sentence
             else if (session.kind === "create") {
                 return "";
             }

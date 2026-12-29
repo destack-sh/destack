@@ -38,7 +38,7 @@ export const assigned = defineNotification({
     description: t`Someone assigns you a task.`,
     icon: "user-plus",
     interruption: "active",
-    content: { title: t`Assigned to you: ${argument("title")}` },
+    content: { title: t`Assigned to you` },
     summary: t`${plural(argument("count"), { one: "# assignment", other: "# assignments" })}`,
     on: {
         object: task,
@@ -53,7 +53,7 @@ export const assigned = defineNotification({
 ### Notifications
 
 A package declares each kind of notification with `defineNotification`, and the person's settings list each kind by `title`.
-Every channel shows the same `content`, and a thread collapses later notices into the first for `collapse` (15 minutes by default).
+Every channel shows the object, what happened to it (`content`) and the words, and a thread collapses later notices into the first for `collapse` (15 minutes by default).
 
 ```ts excerpt src/notification/notification.ts
 export interface NotificationDefinition<
@@ -213,7 +213,7 @@ export const draftOverdue = defineNotification(
         description: t`A draft assigned to you is overdue.`,
         icon: "clock",
         interruption: "active",
-        content: { title: write`${argument("title")} is overdue` },
+        content: { title: write`Overdue` },
         summary: write`${plural(argument("count"), { one: "# overdue draft", other: "# overdue drafts" })}`,
         while: {
             object: draft,
@@ -282,7 +282,7 @@ export const review = defineNotification({
     description: t`A document waits for your review.`,
     icon: "eye",
     interruption: "timeSensitive",
-    content: { title: t`Review requested: ${argument("title")}` },
+    content: { title: t`Review requested` },
     summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,
     actions: [
         {
@@ -485,12 +485,12 @@ test("start bob with an empty inbox", async () => {
 Notifications follow the copy conventions of [`@destack/locale`](../locale#copy).
 A notification's texts list it in settings, and its content describes what happened.
 
-| Text          | Shape                                | Write                    |
-| ------------- | ------------------------------------ | ------------------------ |
-| title         | the kind, as a plural noun           | "Mentions"               |
-| description   | when it comes                        | "Someone mentions you."  |
-| summary       | the count first                      | "3 mentions"             |
-| content title | what happened, the object as `title` | "Mentioned in Groceries" |
+| Text          | Shape                             | Write                   |
+| ------------- | --------------------------------- | ----------------------- |
+| title         | the kind, as a plural noun        | "Mentions"              |
+| description   | when it comes                     | "Someone mentions you." |
+| summary       | the count first                   | "3 mentions"            |
+| content title | what happened, without the object | "Ada mentioned you"     |
 
 ## Comparison
 

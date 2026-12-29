@@ -207,7 +207,7 @@ export const reminded = defineNotification({
     description: t`Something you set a reminder for starts soon.`,
     icon: "alarm-clock",
     interruption: "timeSensitive",
-    content: { title: t`${argument("title")}` },
+    content: { title: t.context("title")`Reminder` },
     summary: t`${plural(argument("count"), { one: "# reminder", other: "# reminders" })}`,
     on: {
         object: reminder,

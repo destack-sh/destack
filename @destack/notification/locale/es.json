@@ -12,11 +12,6 @@
             "locations": ["src/server/notice.ts"],
             "translation": "Puedes ver"
         },
-        "13plbcsoz635e": {
-            "source": "{$actor} needs your approval for {$title}",
-            "locations": ["src/object/approval.ts"],
-            "translation": "{$actor} necesita tu aprobación para {$title}"
-        },
         "146tpr7bs95ay": {
             "source": [
                 ".input {$count :number}",
@@ -75,6 +70,12 @@
             "source": "Notifications wait in your inbox during these hours.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Las notificaciones esperan en tu bandeja durante estas horas."
+        },
+        "1d18o4ppkk6w9": {
+            "source": "Reminder",
+            "context": "title",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "Recordatorio"
         },
         "1euea7pasgsgz": {
             "source": "{$field}: {$after}",
@@ -219,11 +220,6 @@
             "locations": ["src/object/reaction.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} reacción}} * {{{$count} reacciones}}"
         },
-        "1vu1rysvt5df6": {
-            "source": "{$title}?",
-            "locations": ["src/server/state.ts"],
-            "translation": "¿{$title}?"
-        },
         "1vz54iur6pir8": {
             "source": "Someone comments on something you follow.",
             "locations": ["src/object/thread.ts"],
@@ -283,6 +279,11 @@
             "source": "Destack emails you a summary at these times.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Destack te envía un resumen por correo a estas horas."
+        },
+        "2ax3ekvq1vwsw": {
+            "source": "{$actor} shared this space with you",
+            "locations": ["src/object/share.ts"],
+            "translation": "{$actor} compartió este espacio contigo"
         },
         "2cdoy5oi5hny": {
             "source": "Reminders",
@@ -413,10 +414,10 @@
                 "* {{{$count} recordatorios}}"
             ]
         },
-        "370b66ex8h2l9": {
-            "source": "{$actor} commented on {$title}",
-            "locations": ["src/object/thread.ts"],
-            "translation": "{$actor} comentó en {$title}"
+        "37f1cm2oddhz": {
+            "source": "{$actor} wants access",
+            "locations": ["src/object/access.ts"],
+            "translation": "{$actor} quiere acceso"
         },
         "39td2dez1i2r": {
             "source": "Until you remove it",
@@ -429,10 +430,10 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Tras 15 minutos"
         },
-        "3f3097skvq0xl": {
-            "source": "{$title}",
-            "locations": ["src/object/reminder.ts"],
-            "translation": "{$title}"
+        "3dk3eqrscwkar": {
+            "source": "{$actor} needs your approval",
+            "locations": ["src/object/approval.ts"],
+            "translation": "{$actor} necesita tu aprobación"
         },
         "3g25s7jqhlou7": {
             "source": "Someone mentions you.",
@@ -465,11 +466,21 @@
             "locations": ["src/object/notice.ts"],
             "translation": "motivo"
         },
+        "3ig4mya3ytt08": {
+            "source": "{$actor} commented",
+            "locations": ["src/object/thread.ts"],
+            "translation": "{$actor} comentó"
+        },
         "3issgvxg15f3o": {
             "source": "Changes",
             "context": "title",
             "locations": ["src/object/change.ts"],
             "translation": "Cambios"
+        },
+        "3iyimtw4oos18": {
+            "source": "{$actor} made changes",
+            "locations": ["src/object/change.ts"],
+            "translation": "{$actor} hizo cambios"
         },
         "3js31jscmw91t": {
             "source": "Replies",
@@ -488,16 +499,16 @@
             "locations": ["src/server/notice.ts"],
             "translation": "Eres propietario"
         },
+        "3lz0zphzk04yp": {
+            "source": "{$actor} replied",
+            "locations": ["src/object/thread.ts"],
+            "translation": "{$actor} respondió"
+        },
         "3pab1cz81zsj1": {
             "source": "Access requests",
             "context": "title",
             "locations": ["src/object/access.ts"],
             "translation": "Solicitudes de acceso"
-        },
-        "3s8j3hc210vi2": {
-            "source": "{$actor} wants access to {$title}",
-            "locations": ["src/object/access.ts"],
-            "translation": "{$actor} quiere acceso a {$title}"
         },
         "3sejrhcy0p0lj": {
             "source": "Summary times",
@@ -541,11 +552,6 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Desarchivado: {$objects}"
         },
-        "6u583ub8gokk": {
-            "source": "{$actor} shared {$title} with you",
-            "locations": ["src/object/share.ts"],
-            "translation": "{$actor} compartió {$title} contigo"
-        },
         "8qf7j4h68nvb": {
             "source": "Alert during quiet hours",
             "context": "title",
@@ -564,21 +570,11 @@
             "locations": ["src/object/reaction.ts"],
             "translation": "Reacciones"
         },
-        "9mwzqpf7c6pp": {
-            "source": "{$actor} edited {$title}",
-            "locations": ["src/object/change.ts"],
-            "translation": "{$actor} editó {$title}"
-        },
         "acscamzt2p96": {
             "source": "Allow",
             "context": "action",
             "locations": ["src/object/access.ts"],
             "translation": "Permitir"
-        },
-        "au90z4eawl5f": {
-            "source": "{$actor} reacted to you in {$title}",
-            "locations": ["src/object/reaction.ts"],
-            "translation": "{$actor} ha reaccionado a lo que escribiste en {$title}"
         },
         "ay56bf8ka9ts": {
             "source": "text",
@@ -627,27 +623,27 @@
             "locations": ["src/server/summary.ts"],
             "translation": "{$notification} · {$count} más"
         },
+        "kz7ox4xtekg6": {
+            "source": "{$actor} shared this with you",
+            "locations": ["src/object/share.ts"],
+            "translation": "{$actor} compartió esto contigo"
+        },
         "lr8lu4757qcg": {
             "source": "Spaces shared with you",
             "context": "title",
             "locations": ["src/object/share.ts"],
             "translation": "Espacios compartidos contigo"
         },
-        "n5wzr2pt5m9q": {
-            "source": "{$actor} replied in {$title}",
-            "locations": ["src/object/thread.ts"],
-            "translation": "{$actor} respondió en {$title}"
+        "nvg9yaitff90": {
+            "source": "{$actor} mentioned you",
+            "locations": ["src/object/mention.ts"],
+            "translation": "{$actor} te mencionó"
         },
         "oc5ffhr543k8": {
             "source": "Mentions",
             "context": "title",
             "locations": ["src/object/mention.ts"],
             "translation": "Menciones"
-        },
-        "oz7sb0f2t99j": {
-            "source": "{$actor} mentioned you in {$title}",
-            "locations": ["src/object/mention.ts"],
-            "translation": "{$actor} te mencionó en {$title}"
         },
         "w027yep9y2wp": {
             "source": "Declare notifications, notify recipients, watch objects and deliver them as messages.",
@@ -664,6 +660,11 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Tras una hora"
+        },
+        "z9g0u2d2qzy2": {
+            "source": "{$actor} reacted",
+            "locations": ["src/object/reaction.ts"],
+            "translation": "{$actor} reaccionó"
         }
     }
 }

@@ -5,6 +5,7 @@ import objectPackage from "@destack/object/package";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { notice } from "../object/index.ts";
+import { NotificationContent } from "./content.ts";
 import { type Actor, article, TestActivity } from "../test/index.ts";
 
 /** Read each link of a text as its words. */
@@ -50,23 +51,23 @@ test("tell a space's reader nothing from a private article", async () => {
     const told = async (actor: Actor) =>
         (await fixture.list(actor, notice)).map((row) => [
             row.name,
-            words(row.title),
+            NotificationContent.of(row).line(),
             words(row.body),
         ]);
 
     expect({ bob: await told("bob"), dave: await told("dave") }).toEqual({
         bob: ["open", "private"].flatMap((name) => [
-            ["share", `alice@example.test shared ${name} plan with you`, "You can view"],
+            ["share", `${name} plan: alice@example.test shared this with you`, "You can view"],
             [
                 "mention",
-                `alice@example.test mentioned you in ${name} plan`,
+                `${name} plan: alice@example.test mentioned you`,
                 `${name} words @bob@example.test@dave@example.test`,
             ],
         ]),
         dave: [
             [
                 "mention",
-                "alice@example.test mentioned you in open plan",
+                "open plan: alice@example.test mentioned you",
                 "open words @bob@example.test@dave@example.test",
             ],
         ],
@@ -90,8 +91,10 @@ test("take a member's notices of a shared article back as they leave the space",
     }
     await fixture.simulation.idle();
     const told = async () => ({
-        bob: (await fixture.list("bob", notice)).map((row) => words(row.title)),
-        carol: (await fixture.list("carol", notice)).map((row) => words(row.title)),
+        bob: (await fixture.list("bob", notice)).map((row) => NotificationContent.of(row).line()),
+        carol: (await fixture.list("carol", notice)).map((row) =>
+            NotificationContent.of(row).line(),
+        ),
     });
     const before = await told();
 
@@ -110,7 +113,7 @@ test("take a member's notices of a shared article back as they leave the space",
     }
     await fixture.simulation.idle();
 
-    const shared = "alice@example.test shared Plan with you";
+    const shared = "Plan: alice@example.test shared this with you";
     expect({ left: bindings.length, before, after: await told() }).toEqual({
         left: 1,
         before: { bob: [shared], carol: [shared] },

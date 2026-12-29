@@ -1,3 +1,4 @@
+import { Message } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import { ModuleMetadata } from "@destack/package";
 import { NotificationActionDescription } from "../notification/content.ts";
@@ -25,6 +26,12 @@ export function defineNotification<
     const { actions = [], on, while: state, collapse, content, summary, ...metadata } = definition;
     const { name } = NotificationMetadata.parse(metadata);
     const followed = NotificationType.packages(owner.id);
+
+    // refuse a sentence over anything but the actor, as each channel shows the object itself
+    const other = Message.arguments(content.title).find((each) => each !== "actor");
+    if (other !== undefined) {
+        throw new TypeError(`title of notification '${name}' is invalid: it takes '${other}'`);
+    }
 
     // require a rule or a state, and describe it
     if ((on === undefined) === (state === undefined)) {
