@@ -48,6 +48,8 @@ export class BuildWatch implements AsyncDisposable {
     readonly #scope: TelemetryScope;
     /** The bytes of each package file when the bundle last loaded it, by path. */
     readonly #read: ReadonlyMap<string, Uint8Array>;
+    /** The modules of the builds whose output waits, oldest first. */
+    readonly #modules: (readonly string[])[];
     /** The recorder of a Vite bundle's stylesheets, absent for a bundle without Vite. */
     readonly #recorder: BundleRecorder | undefined;
     /** The newest file of each asset outputs still reference, by file name. */
@@ -63,21 +65,23 @@ export class BuildWatch implements AsyncDisposable {
     /** The failure of every wait once the bundle closed, absent while open. */
     #closed: Error | undefined;
 
-    /** Wrap a started engine, the bytes it read, a Vite bundle's recorder and its first output. */
+    /** Wrap a started engine, its read bytes, its builds' modules, recorder and first output. */
     private constructor(
         engine: DevEngine,
         directory: string,
         environment: Environment<"files">,
         read: ReadonlyMap<string, Uint8Array>,
+        modules: (readonly string[])[],
         recorder: BundleRecorder | undefined,
         first: BuildWatchOutput | undefined,
     ) {
-        // wrap the engine, its directory, its files, the bytes it read, the recorder and the first output
+        // wrap the engine, its files, its builds' modules, recorder and first output
         this.#engine = engine;
         this.#directory = directory;
         this.#files = environment.files;
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         this.#read = read;
+        this.#modules = modules;
         this.#recorder = recorder;
         this.#first = first;
     }
@@ -95,8 +99,9 @@ export class BuildWatch implements AsyncDisposable {
         const { files } = environment;
         const root = await files.realPath(directory);
 
-        // read and watch each package file the bundle loads, leaving the load to the other plugins
+        // read and watch each package file the bundle loads, and list the modules of each build
         const read = new Map<string, Uint8Array>();
+        const modules: (readonly string[])[] = [];
         const reading: Plugin = {
             name: "@destack/build/read",
             load: {
@@ -114,6 +119,12 @@ export class BuildWatch implements AsyncDisposable {
                     return null;
                 },
             },
+            generateBundle: {
+                order: "post",
+                handler() {
+                    modules.push([...this.getModuleIds()]);
+                },
+            },
         };
 
         // start the engine with its watcher on Vite's transforms, leaving out its build reports, handing each output to the bundle
@@ -129,7 +140,7 @@ export class BuildWatch implements AsyncDisposable {
                 watch: { skipWrite: true },
             },
         );
-        const watch = new BuildWatch(engine, root, environment, read, recorder, first);
+        const watch = new BuildWatch(engine, root, environment, read, modules, recorder, first);
         received.take = (result) => watch.#take(result);
         await engine.run();
 
@@ -279,9 +290,21 @@ export class BuildWatch implements AsyncDisposable {
             }
         }
 
-        // count the output, take it with its modules and its build's stylesheets, a failed take breaking it
+        // count the output, and take its build's modules, all of them once it failed
         this.#builds += 1;
-        const modules = this.#engine.moduleGraph.getModuleIds();
+        const isFailed = result instanceof Error;
+        const modules = isFailed ? this.#modules.splice(0).flat() : this.#modules.shift();
+        if (modules === undefined) {
+            const broken = BuildError.of(
+                "BUNDLE_BROKEN",
+                "bundle is broken: output arrived without its modules",
+            );
+            this.#output = { result: broken, modules: [], imports: undefined };
+
+            return;
+        }
+
+        // take the build's stylesheets, a failed take breaking the bundle
         try {
             const imports = this.#recorder?.take();
             this.#output = { result, modules, imports };
