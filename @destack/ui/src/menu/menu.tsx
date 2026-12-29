@@ -731,6 +731,14 @@ export class MenuState<Payload = unknown> {
         if (this.parent !== null) {
             this.parent.#children.add(this);
         }
+
+        // fit one that shows already at its new point
+        const content = this.#content;
+        if (this.#isShown && content !== undefined && point !== undefined) {
+            this.#unplace();
+            this.#unplace = Position.fit(content, point);
+            untrack(() => this.#focusItem(content));
+        }
     }
 
     /** Close the menu and its submenus. */
