@@ -75,10 +75,10 @@ export function ConnectionStatus(properties: {
     const { sync } = useSync();
     const isOnline = createMemo(() => sync().connection.status === "online");
     const poll = async (ids: readonly string[]) => {
-        // wait for every answer, leaving an outage to the next round
+        // wait for every answer, leaving a passing failure to the next round
         const polled = await Promise.allSettled(ids.map((id) => client.source.poll({ id })));
         for (const answer of polled) {
-            if (answer.status === "rejected" && !Failure.isOutage(Failure.of(answer.reason))) {
+            if (answer.status === "rejected" && !Failure.isTransient(Failure.of(answer.reason))) {
                 reportError(answer.reason);
             }
         }
