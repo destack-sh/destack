@@ -1,7 +1,8 @@
 import { expect, refusal, test } from "@destack/test";
 import { Expression, type Table } from "@destack/db";
 import { Node } from "./node.ts";
-import { project, relations, task } from "../test/fixture.ts";
+import type { Query } from "./query.ts";
+import { comment, project, relations, tag, task, taskTag } from "../test/fixture.ts";
 
 /** List the permissions guarding a task's points and title (read) and rank (manage). */
 function guards(table: Table, columns: readonly string[]): readonly string[] {
@@ -54,6 +55,26 @@ test("refuse a limit by a column other than an enum", async () => {
         "QUERY_INVALID",
         "query 'tasks' is invalid: limits by 'projectId', which is not an enum",
     ]);
+});
+
+test("list the tables of a query's nodes", () => {
+    // include tasks through a join, filtered and measured by relations at two levels
+    const query: Query = {
+        table: project,
+        scopes: ["inbox"],
+        relations,
+        where: { stats: { tags: { scope: "inbox" } } },
+        extras: { effort: Expression.rollup("sum", "tasks", { column: "points" }) },
+        with: { tasks: { where: { comments: {} }, with: { tags: true } }, tags: true },
+    };
+
+    // list each table its resolved nodes read once
+    const tables = [project, task, tag, taskTag, comment];
+    const resolved = new Set(
+        new Node("projects", query, ["inbox"]).nodes().map((each) => each.table),
+    );
+    expect([new Set(Node.tables(query)), resolved]).toEqual([new Set(tables), new Set(tables)]);
+    expect(Node.tables(query)).toHaveLength(tables.length);
 });
 
 /** Resolve projects including their tasks by title, ordered by rank. */

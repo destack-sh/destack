@@ -24,7 +24,6 @@ import {
     type Path,
     JsonKey,
     Relations,
-    describeLog,
     type RelationReader,
 } from "@destack/db";
 import type { Aggregate, Measure } from "./aggregate.ts";
@@ -155,7 +154,7 @@ export class Node {
         this.scopes = scopes;
         this.#guards = guards;
         this.columns =
-            describeLog(table) === undefined ? table[TABLE].columns : table[TABLE].logged;
+            table[TABLE].retention === "none" ? table[TABLE].columns : table[TABLE].logged;
         this.key = table[TABLE].key;
 
         // take the computed values and select the rows meeting the condition in the tree's scopes
@@ -492,7 +491,48 @@ export class Node {
 
     /** List the tables a query reads: its rows', its includes' and its followed relations'. */
     static tables(query: Query): Table[] {
-        return new Node("", query, query.scopes).nodes().map((node) => node.table);
+        return [...new Set(Node.#tables(query, query.table, query.relations ?? new Relations()))];
+    }
+
+    /** List the tables a selection of a table's rows reads, without resolving its nodes. */
+    static #tables(selection: QuerySelection, table: Table, relations: Relations): Table[] {
+        // read the tables of its includes, with the join tables between
+        const includes = FindOptions.includes(selection).flatMap(([name, selected]) => {
+            // join the relation's condition and the selection's
+            const { on, table: related, where } = relations.get(table, name);
+            const joined = {
+                ...selected,
+                where: Node.#joinedCondition(where, selected.where) ?? {},
+            };
+            const join = on.kind === "junction" ? [on.table] : [];
+
+            return [...join, ...Node.#tables(joined, related, relations)];
+        });
+
+        // read the tables of the relations its condition and computed values measure
+        const extras = selection.extras ?? {};
+        const condition = Condition.resolve(
+            table[TABLE].condition(selection.where ?? {}),
+            Namespace.fields(table, { extras }),
+        );
+        const values = Object.values(extras);
+        const measured = [
+            ...Predicate.relations(condition),
+            ...values
+                .flatMap((value) => Expression.lookups(value))
+                .map(({ via }) => ({ via, where: {} })),
+            ...values.flatMap((value) => Expression.rollups(value)),
+        ].flatMap(({ via, where: selected }) => {
+            const { table: related, where } = relations.get(table, via);
+
+            return Node.#tables(
+                { where: Node.#joinedCondition(where, selected) ?? {} },
+                related,
+                relations,
+            );
+        });
+
+        return [table, ...includes, ...measured];
     }
 
     /** Widen a query to the scopes of the replicas with a table of its tree, includes too. */
@@ -624,7 +664,7 @@ export class Node {
 
     /** Write a row's logged columns in JSON form without concealed ones. */
     encode(row: Row, concealed: readonly string[]): Record<string, JsonValue> {
-        return describeLog(this.table) === undefined
+        return this.table[TABLE].retention === "none"
             ? this.table[TABLE].encode(row, concealed)
             : this.table[TABLE].encodeLogged(row, concealed);
     }
@@ -1032,7 +1072,7 @@ export class Node {
         else if (path.kind === "junction") {
             const joins = path.table[TABLE];
             const logged = path.table[TABLE].logged;
-            if (describeLog(path.table) === undefined) {
+            if (joins.retention === "none") {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
                     `join table '${joins.name}' is invalid: not logged`,
