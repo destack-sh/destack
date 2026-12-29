@@ -35,6 +35,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-picture",
     "object-presence",
     "object-condition",
+    "object-cover",
     "object-request",
     "object-share",
     "object-type",
