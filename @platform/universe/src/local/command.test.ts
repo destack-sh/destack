@@ -169,6 +169,8 @@ test("refuse to reset main, leaving its state", async () => {
 test("refuse a second start of a universe", async () => {
     // start and reset a universe another process serves
     const { environment, process, simulation, supervising, universe } = await supervise();
+    const log = join(universe.directory, "universe.log");
+    await environment.files.writeTextFile(log, "served\n");
     const flags = ["--universe", "scratch"];
     const refused = [];
     for (const second of [universeLocal, desktopLocal, resetLocal]) {
@@ -179,10 +181,14 @@ test("refuse a second start of a universe", async () => {
         refused.push(await simulation.wait(answer));
     }
 
-    // stop the first, which leaves the universe to another
+    // leave the log of the first
+    expect(await environment.files.readTextFile(log)).toBe("served\n");
+
+    // stop the first, which leaves the universe to another with an empty log
     process.raise("SIGINT");
     await simulation.wait(supervising);
     await using _supervision = await universe.supervise();
+    expect(await environment.files.readTextFile(log)).toBe("");
 
     const checkout = join(import.meta.dirname, "../../../..");
     expect(refused).toEqual(

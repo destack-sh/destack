@@ -107,6 +107,9 @@ const SUPERVISOR_FILE = "supervisor.json";
 /** The file a supervising process locks, within the universe's directory. */
 const SUPERVISOR_LOCK = "supervisor.lock";
 
+/** The file `just local` appends the output to, within the universe's directory. */
+const LOG_FILE = "universe.log";
+
 /** The process that supervises a universe. */
 const Supervisor = schema.object({
     /** The process's identifier. */
@@ -1058,6 +1061,9 @@ export class LocalUniverse {
         const supervisor = { pid: process.id, checkout: CHECKOUT };
         await files.writeTextFile(path, `${JSON.stringify(supervisor)}\n`);
         stack.defer(() => files.remove(path, { force: true }));
+
+        // empty the log of the last start
+        await files.writeTextFile(join(this.directory, LOG_FILE), "");
 
         return stack.move();
     }
