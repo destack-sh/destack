@@ -1,5 +1,6 @@
 import type { Clock } from "@destack/environment";
 import { type ObjectType, preview, revision } from "@destack/object";
+import { Subscription } from "@destack/object/client";
 import * as style from "@destack/style";
 import type { JSX } from "@solidjs/web";
 import { useEnvironment, useMount, useTelemetry } from "../page/context.ts";
@@ -104,7 +105,9 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
                         mount().clients().get(scope),
                         `the client of scope '${scope}'`,
                     );
-                    const isWritable = await replica.$check(properties.object, id, "write").read();
+                    const isWritable = await Subscription.read(
+                        replica.$check(properties.object, id, "write"),
+                    );
                     setDue(isStale && isWritable);
                 })
                 .catch((error: unknown) => telemetry.captureException(error));

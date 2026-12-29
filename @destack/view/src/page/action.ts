@@ -3529,7 +3529,7 @@ export class ActionRegistry {
                         : references.map(async ({ scope, id }) => {
                               const client = await host.client(scope, checking.signal);
 
-                              return await client.$check(call.object, id, guard).read();
+                              return await Subscription.read(client.$check(call.object, id, guard));
                           });
 
                 return (await Promise.all(checks)).every(Boolean);
@@ -3728,7 +3728,7 @@ export class ActionRegistry {
             isSharer =
                 Shareable.of(type.declared) !== undefined &&
                 permission !== undefined &&
-                (await client.$check(type, object.id, permission).read());
+                (await Subscription.read(client.$check(type, object.id, permission)));
         } finally {
             opening.abort();
         }
@@ -4223,7 +4223,9 @@ async function permitted(
     // check each permission on every object, as their home decides, over the local access rows
     const decided = await Promise.all(
         [...permissions].map(async (permission) => {
-            const checks = held.map(({ client, id }) => client.$check(type, id, permission).read());
+            const checks = held.map(({ client, id }) =>
+                Subscription.read(client.$check(type, id, permission)),
+            );
 
             return [permission, (await Promise.all(checks)).every(Boolean)] as const;
         }),
