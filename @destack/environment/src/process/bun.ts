@@ -518,7 +518,7 @@ export class BunProcess implements Process {
         return {
             write: (chunk) =>
                 new Promise((resolve, reject) => {
-                    stream.write(chunk, (error) => (error ? reject(error) : resolve()));
+                    stream.write(chunk, undefined, (error) => (error ? reject(error) : resolve()));
                 }),
             writeSync: (chunk) => {
                 // write every byte, pausing while a non-blocking pipe is full, as sonic-boom does
