@@ -92,7 +92,7 @@ export const Reversion = schema.object({
     inverse: schema.record(schema.string(), schema.array(TextEdit)),
     /** The content relations whose objects the revert returned to the position. */
     contents: schema.array(schema.string()),
-    /** The fields and content relations it left, changed since or not the caller's to write. */
+    /** The fields and content relations it left: changed since, refused, or unable to return. */
     left: schema.array(schema.string()),
 });
 /** The result of a revert: the edits undoing its text, its contents, and what it left. */
@@ -406,10 +406,16 @@ export const Tracked = {
 
         // return each content's objects to the position
         const contents: string[] = [];
+        const left = [...reversion.left];
         for (const content of context.execution.store.relations.contents(context.object)) {
-            const isReturned = reversion.contents.includes(content.relation);
-            if (isReturned && (await Tracked.revertContents(context, content, snapshot))) {
-                contents.push(content.relation);
+            if (reversion.contents.includes(content.relation)) {
+                const { isChanged, isLeft } = await Tracked.revertContents(
+                    context,
+                    content,
+                    snapshot,
+                );
+                contents.push(...(isChanged ? [content.relation] : []));
+                left.push(...(isLeft ? [content.relation] : []));
             }
         }
 
@@ -425,7 +431,7 @@ export const Tracked = {
             await context.update(changes);
         }
 
-        return { inverse, contents, left: [...reversion.left] };
+        return { inverse, contents, left };
     },
 
     /** Undo a reversion: its fields unchanged since, and its texts. */
@@ -465,12 +471,12 @@ export const Tracked = {
         return calls.length === 0 ? undefined : calls;
     },
 
-    /** Return a content relation's objects to a position, reporting whether any changed. */
+    /** Return a content's objects to a position, reporting whether any changed or were left. */
     async revertContents(
         context: MethodCall<{ readonly table: Table }, unknown>,
         content: Content,
         snapshot: Snapshot,
-    ): Promise<boolean> {
+    ): Promise<{ readonly isChanged: boolean; readonly isLeft: boolean }> {
         // read the owner's scoped contents then and now, by identifier
         const where = { scope: context.scope, [content.reference]: { id: context.id } };
         const table = content.type.table;
@@ -478,41 +484,44 @@ export const Tracked = {
         const current = await context.transaction.read(table).findMany({ where });
         const [then, now] = [Tracked.byId(earlier), Tracked.byId(current)];
 
-        // remove the contents added since
-        const writes: { readonly before: Row | null; readonly after: Row | null }[] = [];
-        for (const [id, row] of now) {
-            if (!then.has(id)) {
-                writes.push({ before: row, after: null });
-            }
-        }
+        // remove the contents added since, without those moved here from another owner
+        const recent = [...now].filter(([id]) => !then.has(id));
+        const ids = recent.map(([id]) => id);
+        const moved = await Tracked.moved(context, content, snapshot, ids);
+        const added = recent.filter(([id]) => !moved.has(id)).map(([, row]) => row);
+        await context.write(...added.map((row) => ({ table, before: row, after: null })));
 
-        // put back each removed content, and each changed one as it stood
+        // read each content as it stood, without those that cannot return
+        const writable = await context.writable(
+            content.type,
+            [...then].map(([id, row]) => ({ table, before: now.get(id) ?? null, after: row })),
+        );
+        const returned = Tracked.byId(writable.map(({ after }) => after));
+
+        // put back each removed content, and each changed one
         const encode = (row: Row) => table[TABLE].encodeRecord(row);
-        for (const [id, row] of then) {
+        const writes = [...returned].flatMap(([id, row]) => {
+            // compare it with the content that stands
             const standing = now.get(id);
-            const changed = content.type.written.filter(
+            const isChanged = content.type.written.some(
                 (name) =>
                     standing === undefined || !Step.same(encode(row)[name], encode(standing)[name]),
             );
-            const stamped = context.with({ object: content.type, id, target: standing ?? row });
-            if (changed.length > 0) {
-                writes.push({
-                    before: standing ?? null,
-                    after: { ...row, ...stamped.revised({}) },
-                });
-            }
-        }
 
-        // write the contents back
-        for (const write of writes) {
-            await context.write({ table, ...write });
-        }
+            // stamp the call's time and author
+            const target = standing ?? row;
+            const stamped = context.with({ object: content.type, id, target });
+            const after = { ...row, ...stamped.revised({}) };
+
+            return isChanged ? [{ table, before: standing ?? null, after }] : [];
+        });
+        await context.write(...writes);
 
         // return each text the caller reads and writes of the contents that stood then
         const view = context.transaction.view();
         const owned = context.with({ object: content.type });
         let isTextChanged = false;
-        for (const [id, row] of then) {
+        for (const [id, row] of returned) {
             const reference = content.type.reference(context.scope, id);
             for (const field of await context.authorization.editable(content.type, row)) {
                 const version = await Chunk.sequence(snapshot, context.scope, reference, field);
@@ -525,7 +534,50 @@ export const Tracked = {
             }
         }
 
-        return writes.length > 0 || isTextChanged;
+        return {
+            isChanged: added.length + writes.length > 0 || isTextChanged,
+            isLeft: returned.size < then.size || moved.size > 0,
+        };
+    },
+
+    /**
+     * Find the contents of an owner that another one had at a position or since.
+     *
+     * A content without a logged creation counts as one of them.
+     */
+    async moved(
+        context: MethodCall<{ readonly table: Table }, unknown>,
+        content: Content,
+        snapshot: Snapshot,
+        ids: readonly string[],
+    ): Promise<ReadonlySet<string>> {
+        // read nothing for no contents
+        const { table } = content.type;
+        const { log } = context.transaction.database;
+        const { sequence } = present(snapshot.position, "the position of a revert");
+        if (ids.length === 0) {
+            return new Set();
+        }
+
+        // read each content as created since, or else as it stood at the position
+        const keys = ids.map((id) => ({ id }));
+        const head = await log.position();
+        const [created, standing] = await Promise.all([
+            log.created(table, keys, {
+                scope: context.scope,
+                after: sequence,
+                through: head.sequence,
+            }),
+            snapshot.select(
+                table,
+                ["id"],
+                ids.map((id) => [id]),
+            ),
+        ]);
+        const earlier = Tracked.byId([...created, ...standing]);
+
+        // list those whose first owner is another one or unknown
+        return new Set(ids.filter((id) => earlier.get(id)?.[content.column] !== context.id));
     },
 
     /** Index rows by their identifiers. */

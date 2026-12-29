@@ -130,6 +130,12 @@ export interface QueryHome {
     readonly object: ObjectType;
 }
 
+/** A change that leaves a row: its creation or its update. */
+interface RowUpsert extends RowChange {
+    /** The row after the change. */
+    readonly after: Row;
+}
+
 /** An object that a call creates, before it is stored. */
 interface NewObject {
     /** The object's row. */
@@ -739,10 +745,13 @@ export class MethodCall<
     async requireTargets(changes: readonly RowChange[]): Promise<void> {
         // collect every newly referenced target across the changed rows
         const location = this.execution;
-        const targets = changes.flatMap(
+        const all = changes.flatMap(
             (change) =>
                 this.objects.find((object) => object.table === change.table)?.targets(change) ?? [],
         );
+
+        // skip the references a foreign key checks
+        const targets = all.filter(({ field }) => !field.isForeignKey).map(({ target }) => target);
         if (targets.length === 0) {
             return;
         }
@@ -757,14 +766,99 @@ export class MethodCall<
         );
     }
 
+    /** Order the changes of a type that can be written, leaving out the others. */
+    async writable(type: ObjectType, changes: readonly RowUpsert[]): Promise<readonly RowUpsert[]> {
+        // leave out rows until each has its required references and unique keys
+        for (let left = changes; ;) {
+            const referable = await this.#referable(type, left);
+            const writable = await this.transaction.writable(type.table, referable);
+            if (writable.length === referable.length) {
+                return writable;
+            }
+            left = writable;
+        }
+    }
+
+    /** List the changes whose required references exist, clearing the other references. */
+    async #referable(
+        type: ObjectType,
+        changes: readonly RowUpsert[],
+    ): Promise<readonly RowUpsert[]> {
+        // list what each row starts to refer to
+        const { store, transaction } = this.execution;
+        const rows = changes.map((change) => {
+            // key the row and each object it refers to
+            const { scope, id } = REMOVED.parse(change.after);
+            const key = ObjectReference.key(type.reference(scope, id));
+            const targets = type
+                .targets(change)
+                .map((each) => ({ ...each, key: ObjectReference.key(each.target) }));
+
+            return { key, change, targets };
+        });
+
+        // find the objects among them that are gone, each once
+        const written = new Set(rows.map(({ key }) => key));
+        const others = new Map(
+            rows
+                .flatMap(({ targets }) => targets)
+                .filter(({ key }) => !written.has(key))
+                .map(({ key, target }) => [key, target]),
+        );
+        const missing = await MethodCall.#missing(
+            [...others.values()],
+            this.objects,
+            store.space,
+            transaction.view(),
+            transaction.changes,
+        );
+        const gone = new Set(missing.map((target) => ObjectReference.key(target)));
+
+        // leave out each row that requires one, and then the rows that require it
+        for (let size = -1; size !== gone.size;) {
+            size = gone.size;
+            for (const { key, targets } of rows) {
+                if (targets.some((each) => each.field.required && gone.has(each.key))) {
+                    gone.add(key);
+                }
+            }
+        }
+
+        // clear the optional references to them
+        const referable = rows.filter(({ key }) => !gone.has(key));
+
+        return referable.map(({ change, targets }) => {
+            const cleared = targets
+                .filter(({ key }) => gone.has(key))
+                .map(({ name }) => [name, null] as const);
+
+            return { ...change, after: { ...change.after, ...Object.fromEntries(cleared) } };
+        });
+    }
+
     /** Require the objects references point at in a space to exist, as a foreign key does. */
     static async #requireTargets(
         targets: readonly ObjectReference[],
         objects: readonly ObjectType[],
         space: string | undefined,
-        view: Pick<Snapshot, "read">,
+        view: Pick<Snapshot, "read" | "select">,
         changes?: { readonly change: (table: Table, key: Row) => RowChange | undefined },
     ): Promise<void> {
+        // refuse the first one missing
+        const [target] = await MethodCall.#missing(targets, objects, space, view, changes);
+        if (target !== undefined) {
+            throw ObjectError.of("REFERENCE_NOT_FOUND", `${target.type} '${target.id}' not found`);
+        }
+    }
+
+    /** List the references to objects that a space lacks. */
+    static async #missing(
+        targets: readonly ObjectReference[],
+        objects: readonly ObjectType[],
+        space: string | undefined,
+        view: Pick<Snapshot, "read" | "select">,
+        changes?: { readonly change: (table: Table, key: Row) => RowChange | undefined },
+    ): Promise<readonly ObjectReference[]> {
         // skip chain lookups when every target already sits in the space directly
         const otherScopes = targets.map(({ scope }) => scope).filter((scope) => scope !== space);
         const chains =
@@ -775,29 +869,40 @@ export class MethodCall<
                 chains?.get(scope)?.some(({ object }) => object.id === space) === true,
         );
 
-        // refuse a target of a type the store lacks, or a stored target its table lacks
-        for (const target of inSpace) {
-            const type = objects.find((object) => object.policy.is(target));
-            let isMissing: boolean;
-            if (type === undefined) {
-                isMissing = true;
-            } else if (type.storage !== "durable") {
-                isMissing = false;
-            } else {
-                const buffered = changes?.change(type.table, { id: target.id });
-                isMissing =
-                    buffered !== undefined
-                        ? buffered.after === null
-                        : (await view.read(type.table).findFirst({ where: { id: target.id } })) ===
-                          undefined;
-            }
-            if (isMissing) {
-                throw ObjectError.of(
-                    "REFERENCE_NOT_FOUND",
-                    `${target.type} '${target.id}' not found`,
-                );
-            }
-        }
+        // read the stored targets of each type together
+        const lists = await Promise.all(
+            [...Map.groupBy(inSpace, (target) => ObjectTypeReference.key(target)).values()].map(
+                async (each) => {
+                    // list every target of a type the store lacks, none of one it does not store
+                    const type = objects.find((object) => object.policy.is(nth(each, 0)));
+                    if (type === undefined) {
+                        return each;
+                    } else if (type.storage !== "durable") {
+                        return [];
+                    }
+
+                    // list the ones the transaction removed, and those neither it nor the table has
+                    const { table } = type;
+                    const buffered = each.map(({ id }) => changes?.change(table, { id }));
+                    const sought = each.filter((_, index) => buffered[index] === undefined);
+                    const rows = await view.select(
+                        table,
+                        ["id"],
+                        sought.map(({ id }) => [id]),
+                    );
+                    const stored = new Set(rows.map((row) => Row.parse(row)["id"]));
+
+                    return each.filter(({ id }, index) => {
+                        const change = buffered[index];
+
+                        return change === undefined ? !stored.has(id) : change.after === null;
+                    });
+                },
+            ),
+        );
+        const missing = new Set(lists.flat());
+
+        return targets.filter((target) => missing.has(target));
     }
 
     /** Keep the rows the caller holds the method's permission on, every row in a prediction. */
