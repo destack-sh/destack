@@ -479,13 +479,9 @@ function followShell<State extends schema.Object>(
             if (isPlain && installation !== null && route() === view.start()) {
                 return { title: installation.title, icon: null, object: null };
             }
-            // title another route without an object by its layout, else by its own title
+            // title another route without an object by itself or its layout
             else if (isPlain) {
-                const shownTitle = layoutTitle();
-                const title =
-                    shownTitle === undefined
-                        ? route().title(localization(), location().query)
-                        : localization().render(shownTitle);
+                const title = route().title(localization(), location().query, layoutTitle());
 
                 return { title, icon: null, object: null };
             }

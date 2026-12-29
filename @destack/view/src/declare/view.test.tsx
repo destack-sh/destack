@@ -15,6 +15,7 @@ import { Package } from "@destack/object";
 import {
     definePhaseRoute,
     defineRoute,
+    defineRoutes,
     defineView,
     type RouteDefinition,
     type RouteParameters,
@@ -224,21 +225,32 @@ test("refuse own state under a key every view keeps", async () => {
     ]);
 });
 
-test("title a route by its listed type, else by its own title", () => {
-    // read the heading of a list of notes and of an archive in English
+test("title a route by itself, its layout or its type", () => {
+    // read the headings of two lists of notes and of an archive in English
     const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     const listing = defineRoute("/notes", {
         collection: note,
         component: async () => ({ default: () => null }),
+    });
+    const { list } = defineRoutes(note, {
+        title: t`Diary`,
+        list: async () => ({ default: () => null }),
     });
     const archive = defineRoute("/archive", {
         title: t`Archive`,
         component: async () => ({ default: () => null }),
     });
 
-    expect([listing.title(localization, {}), archive.title(localization, {})]).toEqual([
+    expect([listing, list, archive].map((route) => route.title(localization, {}))).toEqual([
         "Notes",
+        "Diary",
         "Archive",
+    ]);
+
+    // title the list without a title of its own by the layout it shows
+    expect([listing, list].map((route) => route.title(localization, {}, t`Board`))).toEqual([
+        "Board",
+        "Diary",
     ]);
 });
 

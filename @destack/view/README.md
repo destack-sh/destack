@@ -928,8 +928,9 @@ The sidebar lists the layouts of a type with several as rows below its heading, 
 ```tsx
 import { defineRoutes } from "@destack/view/declare";
 
-// list notes at /notes, and show one at /notes/groceries
+// list notes at /notes, titled Diary, and show one at /notes/groceries
 export const noteRoutes = defineRoutes(note, {
+    title: t`Diary`,
     list: async () => ({ default: (): JSX.Element => <p>Notes</p> }),
     object: async () => ({ default: Note }),
 });

@@ -19,6 +19,7 @@ import {
     Action,
     ActionDescription,
     Keybinding,
+    type Layout,
     ObjectType,
     cover,
     revision,
@@ -308,13 +309,13 @@ export type RouteDefinition<Path extends string, Declared extends RouteParameter
         ? RouteTitle
         : { readonly collection?: ObjectType; readonly title?: never });
 
-/** How a route without an object is titled: by the type it lists, else by its own title. */
+/** How a route without an object is titled: by its own title, else by the type it lists. */
 type RouteTitle =
     | {
           /** The object type the route lists, where trails of its objects start. */
           readonly collection: ObjectType;
-          /** No title of its own, as the listed type titles it. */
-          readonly title?: never;
+          /** The title, as people read it, by default the listed type's plural. */
+          readonly title?: Message;
       }
     | {
           /** No listed type. */
@@ -366,19 +367,20 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
         this.component = lazyModule<never>(component);
     }
 
-    /** Read the title of the route without an object: its listed type's plural, else its own. */
-    title(localization: Localization, query: ViewQuery): string {
-        // the listed type's plural title, as a sidebar lists it
-        if (this.collection !== null) {
-            const plural = localization.render(this.collection.declared.title, { count: 2 });
-
-            return localization.capitalize(plural);
+    /** Title the route without an object: its own, else its layout's, else its type's plural. */
+    title(localization: Localization, query: ViewQuery, layout?: Layout["title"]): string {
+        // render its own title, which may select on the address's query, else the layout's
+        const title = this.#title ?? layout;
+        if (title !== undefined) {
+            return localization.render(title, { phase: query.phase ?? "" });
         }
 
-        // render its own title, which may select on the address's query
-        const title = present(this.#title, `the title of route '${this.path}'`);
+        // read the listed type's plural title, as a sidebar lists it
+        const collection = present(this.collection, `the type that route '${this.path}' lists`);
 
-        return localization.render(title, { phase: query.phase ?? "" });
+        return localization.capitalize(
+            localization.render(collection.declared.title, { count: 2 }),
+        );
     }
 
     /** The types of the objects the route shows, by its parameters. */
@@ -574,21 +576,25 @@ type ObjectParameters<Type extends ObjectType> = Readonly<Record<CamelCase<Type[
 /** The components of a type's routes: the list of its objects, an object's page, or both. */
 export type RoutesDefinition<Type extends ObjectType> =
     | {
+          /** The list's title in place of its layout's, by default that or the type's plural. */
+          readonly title?: Message;
           /** Load the list of the type's objects. */
           readonly list: RouteComponent<{}>;
           /** Load the page of one object. */
           readonly object?: RouteComponent<ObjectParameters<Type>>;
       }
     | {
-          /** Load the list of the type's objects. */
-          readonly list?: RouteComponent<{}>;
+          /** No title without a list. */
+          readonly title?: never;
+          /** No list of the type's objects. */
+          readonly list?: never;
           /** Load the page of one object. */
           readonly object: RouteComponent<ObjectParameters<Type>>;
       };
 
 /** A type's routes: the list at its plural, an object's page below it by its key. */
 export type Routes<Type extends ObjectType, Definition extends RoutesDefinition<Type>> = {
-    readonly [Key in keyof Definition]: Key extends "list"
+    readonly [Key in keyof Definition as Exclude<Key, "title">]: Key extends "list"
         ? Route<{}>
         : Route<ObjectParameters<Type>>;
 };
@@ -622,6 +628,7 @@ export function defineRoutes<
             : {
                   list: defineRoute(path, {
                       collection: type,
+                      ...(definition.title === undefined ? {} : { title: definition.title }),
                       component: definition.list,
                   }),
               };
