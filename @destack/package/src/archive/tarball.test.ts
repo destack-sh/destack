@@ -17,6 +17,17 @@ async function read(stream: ReadableStream<Uint8Array>): Promise<Uint8Array<Arra
     return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
+/** Give one entry of zeros, whose bytes are made as they are read. */
+async function* zeros(size: number): AsyncGenerator<TarballEntry> {
+    const chunk = new Uint8Array(65_536);
+    const body = (async function* () {
+        for (let left = size; left > 0; left -= chunk.byteLength) {
+            yield chunk.subarray(0, Math.min(left, chunk.byteLength));
+        }
+    })();
+    yield { path: "rows.jsonl", size, body };
+}
+
 /** Extract a tarball with the system tar into a directory. */
 async function extract(
     archive: Uint8Array,
@@ -194,6 +205,24 @@ function sliced(bytes: Uint8Array<ArrayBuffer>, size: number): ReadableStream<Ui
         },
     });
 }
+
+test("read the size of an entry over 8 GiB", async () => {
+    // archive files around the largest size of a ustar header, whose bytes are read on demand
+    const sizes = [8 ** 11 - 1, 8 ** 11, 5 * 1024 ** 4];
+    const found: number[] = [];
+    for (const size of sizes) {
+        const archive = Tarball.stream(zeros(size));
+
+        // read the entry's header alone
+        for await (const entry of Tarball.read(archive)) {
+            found.push(entry.size);
+            break;
+        }
+    }
+
+    // expect each size as written
+    expect(found).toEqual(sizes);
+});
 
 test("count an entry's blocks", () => {
     expect([0, 1, 511, 512, 513, 1024].map((size) => TarballEntry.length(size))).toEqual([

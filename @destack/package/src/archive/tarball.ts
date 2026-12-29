@@ -16,6 +16,9 @@ const NAME_BYTES = 100;
 /** The longest directory prefix that fits a ustar header's prefix field. */
 const PREFIX_BYTES = 155;
 
+/** The largest size a ustar header's size field writes: 11 octal digits, 8 GiB minus one byte. */
+const MAX_SIZE = 8 ** 11 - 1;
+
 /** The permissions of every archived file: readable by all, written by the owner. */
 const FILE_MODE = 0o644;
 
@@ -44,7 +47,9 @@ export const TarballEntry = {
 
     /** Count the bytes an entry of a size takes in a tarball, its header block included. */
     length(size: number): number {
-        return BLOCK_BYTES + Math.ceil(size / BLOCK_BYTES) * BLOCK_BYTES;
+        const extended = size > MAX_SIZE ? 2 * BLOCK_BYTES : 0;
+
+        return extended + BLOCK_BYTES + Math.ceil(size / BLOCK_BYTES) * BLOCK_BYTES;
     },
 
     /** Read an entry's whole bytes. */
@@ -115,13 +120,13 @@ export const Tarball = {
     },
 
     /** Read a ustar archive's regular files in order, refusing a malformed one. */
-    async *read(stream: ReadableStream<Uint8Array>): AsyncIterable<TarballEntry> {
+    async *read(stream: AsyncIterable<Uint8Array>): AsyncIterable<TarballEntry> {
         // read the archive's bytes through a cursor over its chunks
         await using reader = new ChunkReader(stream, () =>
             PackageError.of("FILE_INVALID", "tarball is invalid: ends before its last entry"),
         );
 
-        let path: string | undefined;
+        let extended: PaxRecords = {};
         for (;;) {
             // end at the first zero block, and refuse a header whose checksum fails
             const head = await reader.read(BLOCK_BYTES);
@@ -136,21 +141,21 @@ export const Tarball = {
                 );
             }
 
-            // take a PAX path for the next file, skipping other entries' bytes
-            const size = readOctal(head, 124, 12);
-            const padded = Math.ceil(size / BLOCK_BYTES) * BLOCK_BYTES;
+            // take the PAX records of the next file, skipping other entries' bytes
             const type = String.fromCharCode(head[156] ?? 0);
             const isFile = type === "0" || type === "\u0000";
+            const size = (isFile ? extended.size : undefined) ?? readOctal(head, 124, 12);
+            const padded = Math.ceil(size / BLOCK_BYTES) * BLOCK_BYTES;
             if (!isFile) {
-                const record = (await reader.read(padded)).subarray(0, size);
-                path = type === "x" ? (readPaxPath(record) ?? path) : path;
+                const records = (await reader.read(padded)).subarray(0, size);
+                extended = type === "x" ? { ...extended, ...readPax(records) } : extended;
                 continue;
             }
 
             // yield a regular file whose body streams its bytes, draining what its reader skips
             const body = reader.stream(size);
-            yield { path: path ?? readName(head), size, body };
-            path = undefined;
+            yield { path: extended.path ?? readName(head), size, body };
+            extended = {};
             const drained = body[Symbol.asyncIterator]();
             while ((await drained.next()).done !== true) {
                 // drain what the reader left
@@ -197,16 +202,25 @@ function readName(head: Uint8Array): string {
     return prefix === "" ? name : `${prefix}/${name}`;
 }
 
-/** Read the path record of a PAX extended header, absent without one. */
-function readPaxPath(records: Uint8Array): string | undefined {
-    for (const record of DECODER.decode(records).split("\n")) {
-        const match = /^\d+ path=(.*)$/su.exec(record);
-        if (match !== null) {
-            return match[1];
-        }
-    }
+/** What a PAX extended header tells of the next file, in place of its ustar header. */
+interface PaxRecords {
+    /** The path. */
+    readonly path?: string;
+    /** The size in bytes. */
+    readonly size?: number;
+}
 
-    return undefined;
+/** Read the path and the size of a PAX extended header. */
+function readPax(records: Uint8Array): PaxRecords {
+    // read each record's value by its key
+    const text = DECODER.decode(records);
+    const path = /^\d+ path=(.*)$/mu.exec(text)?.[1];
+    const size = /^\d+ size=(\d+)$/mu.exec(text)?.[1];
+
+    return {
+        ...(path === undefined ? {} : { path }),
+        ...(size === undefined ? {} : { size: Number.parseInt(size, 10) }),
+    };
 }
 
 /** View a chunk over its own buffer, copying only a chunk over a shared one. */
@@ -228,15 +242,23 @@ async function* archive(
     yield new Uint8Array(BLOCK_BYTES * 2);
 }
 
-/** Write one regular file as ustar blocks: its header, a PAX path record, and its padded bytes. */
+/** Write one regular file as ustar blocks: its PAX records, its header and its padded bytes. */
 async function* blocks(entry: TarballEntry): AsyncGenerator<Uint8Array<ArrayBuffer>> {
-    // split the path into a ustar prefix and name, or record it in a PAX header
+    // split the path into a ustar prefix and name
     const encoded = new TextEncoder().encode(entry.path);
     const split = splitPath(encoded);
-    if (split === undefined) {
-        const record = paxRecord("path", entry.path);
-        yield header("PaxHeader", new Uint8Array(0), record.byteLength, "x");
-        yield* pad(record);
+    const isLarge = entry.size > MAX_SIZE;
+
+    // record a path and a size that do not fit in a PAX header
+    const records = new TextEncoder().encode(
+        [
+            ...(split === undefined ? [paxRecord("path", entry.path)] : []),
+            ...(isLarge ? [paxRecord("size", String(entry.size))] : []),
+        ].join(""),
+    );
+    if (records.byteLength > 0) {
+        yield header("PaxHeader", new Uint8Array(0), records.byteLength, "x");
+        yield* pad(records);
     }
 
     // write the file's header, then its bytes, refusing a body of another size
@@ -244,7 +266,7 @@ async function* blocks(entry: TarballEntry): AsyncGenerator<Uint8Array<ArrayBuff
         prefix: new Uint8Array(0),
         name: encoded.slice(0, NAME_BYTES),
     };
-    yield header(name, prefix, entry.size, "0");
+    yield header(name, prefix, isLarge ? 0 : entry.size, "0");
     let written = 0;
     for await (const chunk of entry.body) {
         written += chunk.byteLength;
@@ -312,7 +334,7 @@ function header(
 }
 
 /** Write a PAX extended header record: its length, key and value. */
-function paxRecord(key: string, value: string): Uint8Array<ArrayBuffer> {
+function paxRecord(key: string, value: string): string {
     // count the record's own length digits into its length
     const body = ` ${key}=${value}\n`;
     const bytes = new TextEncoder().encode(body).byteLength;
@@ -321,7 +343,7 @@ function paxRecord(key: string, value: string): Uint8Array<ArrayBuffer> {
         length += 1;
     }
 
-    return new TextEncoder().encode(`${length}${body}`);
+    return `${length}${body}`;
 }
 
 /** Pad contents with zeros to whole blocks. */
