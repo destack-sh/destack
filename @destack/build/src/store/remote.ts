@@ -2,7 +2,7 @@ import { PackageName } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { Digest, type DigestCrypto, found, present, schema } from "@destack/schema";
 import { CallError } from "@destack/object";
-import type { Environment } from "@destack/environment";
+import { Pipe, type Environment } from "@destack/environment";
 import { PackageFile } from "@destack/package/file";
 import {
     BuildImage,
@@ -335,7 +335,7 @@ export class RemoteBuildStore {
         let pending: TarballEntry[] = [];
         let size = 0;
         for await (const entry of store.read([file])) {
-            for await (const bytes of partsOf(entry.body, PACK_BYTES)) {
+            for await (const bytes of Pipe.cut(entry.body, PACK_BYTES)) {
                 // send the parts gathered so far before one that would pass the write limit
                 const length = TarballEntry.length(bytes.byteLength);
                 if (size > 0 && size + length > MAX_WRITE_BYTES) {
@@ -406,36 +406,6 @@ async function* concatenated(
 ): AsyncIterable<TarballEntry> {
     yield* first;
     yield* second;
-}
-
-/** Cut a body into parts of one size and a last shorter one. */
-async function* partsOf(
-    body: AsyncIterable<Uint8Array>,
-    bytes: number,
-): AsyncIterable<Uint8Array<ArrayBuffer>> {
-    // fill a part, passing it on once full
-    let part = new Uint8Array(bytes);
-    let filled = 0;
-    for await (const chunk of body) {
-        let offset = 0;
-        while (offset < chunk.byteLength) {
-            // copy what fits, then pass on a full part
-            const taken = Math.min(bytes - filled, chunk.byteLength - offset);
-            part.set(chunk.subarray(offset, offset + taken), filled);
-            filled += taken;
-            offset += taken;
-            if (filled === bytes) {
-                yield part;
-                part = new Uint8Array(bytes);
-                filled = 0;
-            }
-        }
-    }
-
-    // pass on the last part
-    if (filled > 0) {
-        yield part.slice(0, filled);
-    }
 }
 
 /** Read entries as an upload's stream of them. */
