@@ -597,7 +597,7 @@ export function ActivityComposer(properties: {
 }): JSX.Element {
     return (
         <ActivityCommentForm onComment={properties.onComment}>
-            <ComposerFrame size="sm">
+            <ComposerFrame size="sm" variant="outline">
                 <ActivityCommentInput>{properties.children}</ActivityCommentInput>
                 <ComposerAddon>
                     <ComposerSubmit size="sm" />
