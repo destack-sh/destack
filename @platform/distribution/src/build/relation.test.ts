@@ -1,7 +1,7 @@
 import accountPackage from "@destack/account/package";
 import bridgePackage from "@destack/bridge/package";
 import connectionPackage from "@destack/connection/package";
-import { sql, TABLE, type Table } from "@destack/db";
+import { defineDatabase, sql, TABLE, type Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import financePackage from "@destack/finance/package";
 import forgePackage from "@destack/forge/package";
@@ -9,7 +9,7 @@ import installationPackage from "@destack/installation/package";
 import machinePackage from "@destack/machine/package";
 import messagePackage from "@destack/message/package";
 import notificationPackage from "@destack/notification/package";
-import { RelationGraph, type ObjectType } from "@destack/object";
+import { type ObjectType, type Package, RelationGraph, tablesOf } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import observabilityPackage from "@destack/observability/package";
 import registryPackage from "@destack/registry/package";
@@ -23,7 +23,9 @@ import vaultPackage from "@destack/vault/package";
 import workflowPackage from "@destack/workflow/package";
 
 /** The packages with the engine's object types. */
-const PACKAGES: readonly { readonly objects: Readonly<Record<string, ObjectType>> }[] = [
+const PACKAGES: readonly (Pick<Package, "tables"> & {
+    readonly objects: Readonly<Record<string, ObjectType>>;
+})[] = [
     accountPackage,
     bridgePackage,
     connectionPackage,
@@ -44,12 +46,20 @@ const PACKAGES: readonly { readonly objects: Readonly<Record<string, ObjectType>
 ];
 
 test("follow every relation through an index", async () => {
-    // create the tables of every stored type
+    // read the tables of every stored type
     const graph = new RelationGraph(PACKAGES.flatMap((each) => Object.values(each.objects)));
     const stored = graph.objects.filter(({ storage }) => storage === "durable");
     const tables = [...new Set(stored.map(({ table }) => table))];
+
+    // create every table of the packages
     const environment = testSimulation().environment("relations");
-    const opened = await TestDatabase.create(tables, { environment, isMigrated: true });
+    const opened = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({ packages: PACKAGES, follows: [], tables: [] }),
+        }),
+        { environment, isMigrated: true },
+    );
     onTestFinished(() => opened.close());
 
     // list the columns of both ends of each relation
