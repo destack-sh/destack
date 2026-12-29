@@ -1,18 +1,39 @@
-import { Cover, type ObjectRow, type ObjectType, Presentation, preview } from "@destack/object";
+import {
+    Cover,
+    cover,
+    file,
+    ObjectFile,
+    type ObjectRow,
+    type ObjectType,
+    Presentation,
+    TextSpan,
+} from "@destack/object";
+import { Embed } from "@destack/object/markdown";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { onNear } from "../near/index.ts";
 import * as style from "@destack/style";
 import {
+    children,
+    createMemo,
     createSignal,
+    dynamic,
     type JSX,
     ObjectLookupContext,
     Show,
+    untrack,
     useClient,
+    CoverCaptureContext,
     useContext,
+    useMount,
     useQuery,
 } from "@destack/view";
-import { usePreviewScheme } from "@destack/view/media";
+import type { ViewCover } from "@destack/view/declare";
+import { useCover, useDrawingScheme, useStoredCover } from "@destack/view/media";
 import { present } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
+
+/** The files of an object looked through for a picture, a few as most have one or none. */
+const FILES = 8;
 
 /** The styles of an object's picture. */
 const styles = style.create({
@@ -28,6 +49,13 @@ const styles = style.create({
         minBlockSize: "100%",
         objectFit: "cover",
     },
+    // fill the media with what the view draws
+    drawn: {
+        display: "block",
+        inlineSize: "100%",
+        blockSize: "100%",
+        overflow: "hidden",
+    },
     focus: (focus: number) => ({
         objectPosition: `center ${String(focus * 100)}%`,
     }),
@@ -39,11 +67,13 @@ export interface ObjectPictureProperties {
     readonly object: ObjectType;
     /** The object's row. */
     readonly row: ObjectRow;
-    /** What shows without a cover or a preview, such as the object's text or icon. */
+    /** How the view draws the object while no stored cover is up to date, not drawn by default. */
+    readonly drawing?: ViewCover | undefined;
+    /** What shows without a picture, such as the object's text or icon. */
     readonly children?: JSX.Element;
 }
 
-/** Render an object's picture once near the screen: its cover, else its preview or children. */
+/** Render an object's picture once near the screen: picked, stored, drawn or its first file. */
 export function ObjectPicture(properties: ObjectPictureProperties): JSX.Element {
     // read it once its parent comes near, as the holder has no box
     const [holder, setHolder] = createSignal<HTMLElement>();
@@ -62,7 +92,7 @@ export function ObjectPicture(properties: ObjectPictureProperties): JSX.Element 
     );
 }
 
-/** Render an object's cover, else its app's preview, else the children. */
+/** Render an object's picked, stored or drawn cover or first file, else the children. */
 function ObjectPictureImage(
     properties: ObjectPictureProperties & {
         /** The element the picture is in, whose scheme it draws in. */
@@ -71,61 +101,214 @@ function ObjectPictureImage(
 ): JSX.Element {
     // follow the scheme the page draws the picture in
     const lookup = present(useContext(ObjectLookupContext), "the object lookup of a mounted view");
-    const scheme = usePreviewScheme(() => properties.holder);
+    const scheme = useDrawingScheme(() => properties.holder);
 
-    // read the object's cover
-    const cover = (): Cover | undefined =>
+    // read the cover a person picked
+    const picked = (): Cover | undefined =>
         Presentation.cover(properties.object.presentation, properties.row);
 
-    // read its stored preview
-    const client = useClient({ preview }, { scope: () => properties.row.scope });
-    const previews = useQuery(() =>
-        client.preview.findMany({
-            where: {
-                parent: {
-                    packageId: properties.object.package.id,
-                    type: properties.object.name,
-                    id: properties.row.id,
-                },
-            },
-        }),
+    // read what is stored under it
+    const parent = () => ({
+        packageId: properties.object.package.id,
+        type: properties.object.name,
+        id: properties.row.id,
+    });
+
+    // read its stored cover, which an object of the universe never has
+    const stored = untrack(() => {
+        // show nothing stored for an object of the universe
+        const { object, row, drawing } = properties;
+        if (object.isGlobal) {
+            return () => undefined;
+        }
+
+        // leave out an outdated one where the view draws it
+        const covered = { type: object, reference: object.reference(row.scope, row.id) };
+
+        return drawing === undefined ? useStoredCover(covered) : useCover(covered);
+    });
+
+    // read the first picture in its text where no view draws it, else among its files
+    const mount = useMount();
+    const attachments = useClient({ file }, { scope: () => properties.row.scope });
+    const isCaptured = useContext(CoverCaptureContext) !== null;
+    const hasFiles = untrack(
+        () =>
+            !isCaptured &&
+            !mount().covers.some(({ type }) => type.same(properties.object)) &&
+            properties.object.attachments.some(({ object }) => object.same(file)),
     );
-    const stored = () => previews()[0];
+    const embedded = createMemo(() => filesOf(properties.object, properties.row));
+    const files = hasFiles
+        ? useQuery(() => {
+              // take a text's own, as one removed from it stays stored
+              const isText = properties.object.text.length > 0;
+
+              return attachments.file.findMany({
+                  where: isText ? { id: { in: embedded() } } : { parent: parent() },
+                  orderBy: { createdAt: "asc" },
+                  limit: FILES,
+              });
+          })
+        : () => [];
+    const attached = () => {
+        const images = files().filter((row) => ObjectFile.isImage(row.content));
+
+        return images.toSorted(
+            (one, other) => embedded().indexOf(one.id) - embedded().indexOf(other.id),
+        )[0];
+    };
 
     return (
-        <AsyncBoundary fallback={<span data-slot="loading" aria-busy="true" />}>
+        <AsyncBoundary
+            fallback={<span data-slot="loading" aria-busy="true" />}
+            failure={() => properties.children}
+        >
             <Show
-                when={cover()}
+                when={picked()}
                 fallback={
-                    <Show when={stored()} fallback={properties.children}>
+                    <Show
+                        when={stored()}
+                        fallback={
+                            <Show
+                                when={properties.drawing}
+                                fallback={
+                                    <Show when={attached()} fallback={properties.children}>
+                                        {(shown) => (
+                                            <ObjectPictureFile
+                                                source={lookup.address(
+                                                    { type: file, row: shown() },
+                                                    "content",
+                                                    shown().content,
+                                                )}
+                                            >
+                                                {properties.children}
+                                            </ObjectPictureFile>
+                                        )}
+                                    </Show>
+                                }
+                            >
+                                {(drawing) => (
+                                    <ObjectPictureDrawing
+                                        cover={drawing()}
+                                        reference={properties.object.reference(
+                                            properties.row.scope,
+                                            properties.row.id,
+                                        )}
+                                    >
+                                        {properties.children}
+                                    </ObjectPictureDrawing>
+                                )}
+                            </Show>
+                        }
+                    >
                         {(shown) => (
-                            <img
-                                data-slot="object-picture"
-                                src={lookup.address(
-                                    { type: preview, row: shown() },
+                            <ObjectPictureFile
+                                source={lookup.address(
+                                    { type: cover, row: shown() },
                                     scheme(),
                                     shown()[scheme()],
                                 )}
-                                alt=""
-                                {...style.attrs(styles.image)}
-                            />
+                            >
+                                {properties.children}
+                            </ObjectPictureFile>
                         )}
                     </Show>
                 }
             >
                 {(image) => (
-                    <img
-                        data-slot="object-picture"
-                        src={lookup.address(
+                    <ObjectPictureFile
+                        source={lookup.address(
                             { type: properties.object, row: properties.row },
                             present(properties.object.presentation.cover, "a cover field").field,
                             image().file,
                         )}
-                        alt=""
-                        {...style.attrs(styles.image, styles.focus(image().focus))}
-                    />
+                        focus={image().focus}
+                    >
+                        {properties.children}
+                    </ObjectPictureFile>
                 )}
             </Show>
         </AsyncBoundary>
     );
+}
+
+/** Render an image that fills the picture's place, the children where it does not load. */
+function ObjectPictureFile(properties: {
+    /** The image's address. */
+    readonly source: string;
+    /** The share of its height to keep in view, its middle by default. */
+    readonly focus?: number;
+    /** What shows where it does not load. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    const [broken, setBroken] = createSignal<string>();
+
+    return (
+        <Show when={properties.source !== broken()} fallback={properties.children}>
+            <img
+                data-slot="object-picture"
+                src={properties.source}
+                alt=""
+                onError={() => setBroken(properties.source)}
+                {...style.attrs(
+                    styles.image,
+                    properties.focus !== undefined && styles.focus(properties.focus),
+                )}
+            />
+        </Show>
+    );
+}
+
+/** Render the cover a view draws for an object, the children where it draws nothing. */
+function ObjectPictureDrawing(properties: {
+    /** The view's cover. */
+    readonly cover: ViewCover;
+    /** The object. */
+    readonly reference: ObjectReference;
+    /** What shows where the view draws nothing, such as for a blank canvas. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    const Drawing = dynamic(() => properties.cover.component);
+    const reference = untrack(() => properties.reference);
+
+    return (
+        <CoverCaptureContext value={reference}>
+            <ObjectPictureFrame backup={properties.children}>
+                <Drawing reference={reference} />
+            </ObjectPictureFrame>
+        </CoverCaptureContext>
+    );
+}
+
+/** Render a drawing that fills the picture's place, the backup for an empty one. */
+function ObjectPictureFrame(properties: {
+    /** The drawing. */
+    readonly children: JSX.Element;
+    /** What shows without one. */
+    readonly backup: JSX.Element;
+}): JSX.Element {
+    const drawn = children(() => properties.children);
+
+    return (
+        <Show when={drawn.toArray().some(Boolean)} fallback={properties.backup}>
+            <span data-slot="object-picture" inert {...style.attrs(styles.drawn)}>
+                {drawn()}
+            </span>
+        </Show>
+    );
+}
+
+/** List the files an object's text embeds, in the order they stand. */
+function filesOf(type: ObjectType, row: ObjectRow) {
+    const references = type.text.flatMap((name) =>
+        TextSpan.array()
+            .parse(type.value(row, name) ?? [])
+            .flatMap((span) => ("node" in span ? (Embed.of(span.node) ?? []) : [])),
+    );
+
+    return references
+        .filter((each) => file.is(each))
+        .slice(0, FILES)
+        .map(({ id }) => file.identifier(id));
 }

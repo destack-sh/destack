@@ -8,9 +8,10 @@ import {
     type JSX,
     Loading,
     type LookupObject,
-    PreviewCaptureContext,
+    CoverCaptureContext,
     Show,
     useContext,
+    useLookup,
     useObject,
 } from "@destack/view";
 import { Icon } from "../icon/index.ts";
@@ -50,11 +51,13 @@ export interface ObjectEmbedProperties {
 
 /** Render an embedded object: its picture, else a card of its icon and title. */
 export function ObjectEmbed(properties: ObjectEmbedProperties): JSX.Element {
-    // read the object for its cover or preview
+    // read the object for its cover
     const found = useObject(() => properties.reference);
 
-    // show in a stored preview only what each of its readers may read
-    const captured = useContext(PreviewCaptureContext);
+    // show in a stored cover only what each of its readers may read
+    const captured = useContext(CoverCaptureContext);
+    const lookup = useLookup();
+    const isWaiting = () => captured !== null && lookup.isOffline(properties.reference);
     const isShown = () => {
         const object = found();
 
@@ -66,7 +69,11 @@ export function ObjectEmbed(properties: ObjectEmbedProperties): JSX.Element {
             <Show
                 when={isShown()}
                 fallback={
-                    <span data-slot="object-embed-icon" {...style.attrs(styles.card)}>
+                    <span
+                        data-slot="object-embed-icon"
+                        aria-busy={isWaiting() ? "true" : undefined}
+                        {...style.attrs(styles.card)}
+                    >
                         <Icon icon="box" />
                     </span>
                 }

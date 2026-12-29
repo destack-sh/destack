@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { flush, type JSX } from "@destack/view";
-import { PreviewCaptureContext } from "@destack/view";
+import { CoverCaptureContext } from "@destack/view";
 import { render } from "@destack/view/test";
 import { note } from "../test/wiki.ts";
 import { onNear } from "./index.ts";
@@ -35,9 +35,9 @@ test("run at once in a capture, whatever the observer reports", () => {
     render(() => (
         <>
             <Picture name="page" />
-            <PreviewCaptureContext value={CAPTURED}>
+            <CoverCaptureContext value={CAPTURED}>
                 <Picture name="capture" />
-            </PreviewCaptureContext>
+            </CoverCaptureContext>
         </>
     ));
     flush();

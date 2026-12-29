@@ -202,11 +202,11 @@ function isOf(value: unknown, principal: ObjectReference | undefined): boolean {
 }
 
 /** Report whether a field tells something: any state, and any other value but its default. */
-function isTelling(type: ObjectType, row: ObjectRow, name: string): boolean {
-    // leave out a field without a value, a concealed one among them
+export function isTelling(type: ObjectType, row: ObjectRow, name: string): boolean {
+    // leave out a field without a value, a concealed one, an empty text or list among them
     const [field = name] = name.split(".");
     const value = row[field] ?? null;
-    if (value === null) {
+    if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) {
         return false;
     }
 

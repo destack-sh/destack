@@ -313,7 +313,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                     <Show when={shown()}>
                         {(image) =>
                             isCoverStored ? (
-                                <ObjectCover
+                                <ObjectHeaderCover
                                     value={properties.row[PresentableField.cover]}
                                     isLocked={isLocked()}
                                     onValueChange={(value) => set(PresentableField.cover, value)}
@@ -440,7 +440,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
 }
 
 /** Render an object's stored cover with its controls. */
-function ObjectCover(properties: {
+function ObjectHeaderCover(properties: {
     /** The stored cover. */
     readonly value: JsonValue | undefined;
     /** Whether the object is locked. */

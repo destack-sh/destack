@@ -100,6 +100,7 @@ function showBoard(
         signal: new AbortController().signal,
         clients: () => new Map(),
         relations: new RelationGraph([]),
+        covers: [],
         packages: new Map(),
         open: unreached,
         describe: () => unreached("describe"),

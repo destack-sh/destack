@@ -66,7 +66,7 @@ import {
     usePresences,
     usePageWindow,
 } from "@destack/view";
-import { Preview } from "@destack/view/media";
+import { Drawing } from "@destack/view/media";
 import { FileDialog } from "@destack/view/primitives/dialog";
 import type { Network } from "@destack/environment";
 import type { Display } from "@destack/environment/browser";
@@ -3992,7 +3992,7 @@ async function pictureOf(canvas: CanvasState, view: HTMLElement, network: Networ
         world?.style.setProperty("transform", `translate(${String(x)}px, ${String(y)}px)`);
     };
 
-    return await Preview.png(view, Preview.schemeOf(view), network, adapt, extent);
+    return await Drawing.png(view, Drawing.schemeOf(view), network, adapt, extent);
 }
 
 /** Report whether a file is JSON. */

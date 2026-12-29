@@ -1,5 +1,5 @@
 import { defineScenario } from "@destack/scenario";
-import { For, type JSX, PreviewCaptureContext, useClient, useQuery } from "@destack/view";
+import { For, type JSX, CoverCaptureContext, useClient, useQuery } from "@destack/view";
 import { defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { check, memo, sticker } from "../test/memo.ts";
@@ -15,7 +15,7 @@ const notebook = defineView({
     component: async () => ({ default: () => null }),
 });
 
-/** Embed a note and what is under it, on the page and in the note's stored preview. */
+/** Embed a note and what is under it, on the page and in the note's stored cover. */
 export const objectEmbedCapture = defineScenario({
     of: notebook,
     interaction: viewInteraction,
@@ -53,7 +53,7 @@ export const objectEmbedCapture = defineScenario({
     ],
 });
 
-/** Render the objects on the page, then as the preview of the first note captures them. */
+/** Render the objects on the page, then as the cover of the first note captures them. */
 function Embeds(): JSX.Element {
     // read the notes by title, Incidents first
     const client = useClient({ note, term, memo, sticker, check });
@@ -79,16 +79,16 @@ function Embeds(): JSX.Element {
                 </For>
             </div>
 
-            {/* The preview */}
+            {/* The cover */}
             <For each={notes().slice(0, 1)}>
                 {(each) => (
-                    <PreviewCaptureContext value={note.reference(each.scope, each.id)}>
+                    <CoverCaptureContext value={note.reference(each.scope, each.id)}>
                         <div data-slot="capture">
                             <For each={embedded()} keyed={({ id }) => id}>
                                 {(reference) => <ObjectEmbed reference={reference()} />}
                             </For>
                         </div>
-                    </PreviewCaptureContext>
+                    </CoverCaptureContext>
                 )}
             </For>
         </>

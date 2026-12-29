@@ -2,26 +2,26 @@ import { defineScenario } from "@destack/scenario";
 import { createSignal, Show, type JSX, useEnvironment } from "@destack/view";
 import { present } from "@destack/schema";
 import { viewInteraction } from "@destack/view/scenario";
-import { Preview } from "@destack/view/media";
+import { Drawing } from "@destack/view/media";
 import { Canvas, CanvasShapes, CanvasViewport } from "../canvas/index.ts";
 import { PLAN } from "../canvas/canvas.scenario.tsx";
 
-/** A preview a capture drew: its address and what it is. */
+/** A cover a capture drew: its address and what it is. */
 interface Captured {
     /** The image's address. */
     readonly source: string;
-    /** The image's type and size, such as `image/webp 640x320`. */
+    /** The image's type and size, such as `image/webp 960x480`. */
     readonly label: string;
 }
 
-/** Draw a box red in light and blue in dark, and its dark preview once captured. */
+/** Draw a box red in light and blue in dark, and its dark cover once captured. */
 function Capture(): JSX.Element {
     // capture the box on a press
     let box: HTMLDivElement | undefined;
     const [captured, setCaptured] = createSignal<Captured | undefined>(undefined);
     const environment = useEnvironment();
     const capture = async () => {
-        const blob = await Preview.capture(present(box, "the box"), "dark", environment.network);
+        const blob = await Drawing.capture(present(box, "the box"), "dark", environment.network);
         const bitmap = await createImageBitmap(blob);
         setCaptured({
             source: URL.createObjectURL(blob),
@@ -50,11 +50,11 @@ function Capture(): JSX.Element {
                 Capture
             </button>
 
-            {/* Preview and its type and size */}
+            {/* Picture and its type and size */}
             <Show when={captured()}>
                 {(shown) => (
                     <figure>
-                        <img src={shown().source} alt="Preview" width="320" />
+                        <img src={shown().source} alt="Picture" width="320" />
                         <figcaption>{shown().label}</figcaption>
                     </figure>
                 )}
@@ -63,18 +63,18 @@ function Capture(): JSX.Element {
     );
 }
 
-/** Capture a light page's box in the dark scheme as a WebP, its longest side 640 pixels. */
-export const previewCapture = defineScenario({
+/** Capture a light page's box in the dark scheme as a WebP, its longest side 960 pixels. */
+export const drawingCapture = defineScenario({
     of: Capture,
     interaction: viewInteraction,
     name: "capture",
     parameters: {},
     render: () => <Capture />,
     when: [{ click: { role: "button", name: "Capture" } }],
-    then: [{ text: { css: "figcaption" }, is: "image/webp 640x320" }],
+    then: [{ text: { css: "figcaption" }, is: "image/webp 960x480" }],
 });
 
-/** Draw the plan on a card-sized canvas, and its dark preview once captured. */
+/** Draw the plan on a card-sized canvas, and its dark cover once captured. */
 function CaptureCanvas(): JSX.Element {
     // capture the canvas on a press
     let box: HTMLDivElement | undefined;
@@ -88,7 +88,7 @@ function CaptureCanvas(): JSX.Element {
         }
 
         // capture it dark
-        const blob = await Preview.capture(canvas, "dark", environment.network);
+        const blob = await Drawing.capture(canvas, "dark", environment.network);
         setCaptured(URL.createObjectURL(blob));
     };
 
@@ -109,21 +109,21 @@ function CaptureCanvas(): JSX.Element {
                 Capture
             </button>
 
-            {/* Preview */}
+            {/* Picture */}
             <Show when={captured()}>
-                {(source) => <img src={source()} alt="Preview" width="480" />}
+                {(source) => <img src={source()} alt="Picture" width="480" />}
             </Show>
         </div>
     );
 }
 
 /** Capture a canvas's shapes with their colors in the dark scheme. */
-export const previewCanvas = defineScenario({
+export const drawingCanvas = defineScenario({
     of: CaptureCanvas,
     interaction: viewInteraction,
     name: "canvas",
     parameters: {},
     render: () => <CaptureCanvas />,
     when: [{ click: { role: "button", name: "Capture" } }],
-    then: [{ count: { role: "img", name: "Preview" }, is: 1 }],
+    then: [{ count: { role: "img", name: "Picture" }, is: 1 }],
 });
