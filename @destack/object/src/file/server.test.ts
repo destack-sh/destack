@@ -67,7 +67,7 @@ async function* chunk(text: string): AsyncIterable<Uint8Array> {
 }
 
 test("assemble and read files", async () => {
-    const { environment, files, key, send } = await openFiles();
+    const { blobs, environment, files, key, send } = await openFiles();
     const part = await send("user-a", "hello file");
     const file = await files.complete("user-a", {
         parts: [part],
@@ -85,8 +85,8 @@ test("assemble and read files", async () => {
             await ObjectFile.verify({ ...file, signature: part.signature }, key),
             await ObjectFile.verify(file, other),
         ],
-        whole: await textOf(files.read(file)),
-        range: await textOf(files.read(file, { offset: 6, length: 100 })),
+        whole: await textOf(ObjectFile.read(file, blobs)),
+        range: await textOf(ObjectFile.read(file, blobs, { offset: 6, length: 100 })),
     }).toEqual({
         shown: {
             parts: [part.digest],

@@ -1,8 +1,9 @@
 import { ObjectStorePath } from "../declare/store.ts";
-import { canonicalize, Digest, JsonValue, schema } from "@destack/schema";
+import { canonicalize, Digest, JsonValue, present, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { TABLE } from "@destack/db";
-import type { Transaction } from "@destack/db/database";
+import type { BlobStore, Transaction } from "@destack/db/database";
+import { Pipe } from "@destack/environment";
 import { ObjectError } from "../error/index.ts";
 import type { ObjectStore } from "../server/store.ts";
 import type { HmacKey } from "../webhook/hmac.ts";
@@ -95,6 +96,44 @@ export const ObjectFile = Object.assign(objectFile, {
     /** Report whether a store's key signed a file as it is. */
     verify({ signature, ...file }: ObjectFile, key: HmacKey): Promise<boolean> {
         return key.verify(Uint8Array.fromBase64(signature), contentOf(FILE_LABEL, file));
+    },
+
+    /** Read a range of a file's bytes, its parts joined in order. */
+    async *read(
+        file: ObjectFile,
+        blobs: Pick<BlobStore, "slice">,
+        { offset, length }: { readonly offset: number; readonly length: number } = {
+            offset: 0,
+            length: file.size,
+        },
+    ): AsyncGenerator<Uint8Array, void> {
+        // read what the range has of each part
+        const end = Math.min(offset + length, file.size);
+        for (let start = offset; start < end;) {
+            const place = Math.floor(start / PART_BYTES);
+            const part = present(file.parts[place], "the part of a file's range");
+            const within = start - place * PART_BYTES;
+            const count = Math.min(PART_BYTES - within, end - start);
+            yield* blobs.slice(part, within, count);
+            start += count;
+        }
+    },
+
+    /** Write a file of a store's own from its bytes, with one part in memory. */
+    async write(
+        body: AsyncIterable<Uint8Array>,
+        { name, type }: Pick<ObjectFile, "name" | "type">,
+        store: Pick<ObjectFileStore, "blobs" | "fileKey">,
+    ): Promise<ObjectFile> {
+        // store each part, then sign them as one file
+        const parts: Digest[] = [];
+        let size = 0;
+        for await (const part of Pipe.cut(body, PART_BYTES)) {
+            parts.push(await store.blobs.write(new Blob([part]).stream()));
+            size += part.byteLength;
+        }
+
+        return ObjectFile.sign({ parts, size, name, type, image: null }, await store.fileKey());
     },
 
     /** Enlist a store's written files in their transaction's commit, which requires them. */
