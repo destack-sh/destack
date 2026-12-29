@@ -4,6 +4,7 @@ import { backupSchedule } from "@destack/installation/setting";
 import settingPackage from "@destack/setting/package";
 import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
+import { Duration, Retention } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
@@ -128,4 +129,38 @@ test("back a space up after a push", async () => {
     await worktree.push(url, "main");
     const pushed = await pass(4);
     expect({ opened: opened - first, pushed: pushed - opened }).toEqual({ opened: 0, pushed: 1 });
+});
+
+test("back a space up after its log was compacted", async () => {
+    // open a space, and install an app before the first backup
+    const { fixture } = await openSpace();
+    const { simulation } = fixture;
+    await fixture.install(JOURNAL_PACKAGE.build);
+    await simulation.idle();
+
+    // sleep for longer than the log has its changes, then pass some hours
+    const { table } = object.backup;
+    const sleep = async () => {
+        await simulation.jump(
+            simulation.clock.now() + Duration.milliseconds(Retention.week) + HOUR,
+        );
+        await simulation.idle();
+        for (let hour = 0; hour < 3; hour += 1) {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await simulation.idle();
+        }
+        const rows = await fixture.database.select().from(table).orderBy(table.createdAt);
+
+        return rows.map((row) => object.backup.progress(row));
+    };
+    const first = await sleep();
+
+    // write a note after the next sleep
+    await sleep();
+    const notes = fixture.as(fixture.owner.subject).client(journal).note;
+    await notes.create({ scope: fixture.id, title: "Last", body: [] });
+    const later = await sleep();
+    expect({ first, later: later.at(-1) }).toEqual({ first: ["current"], later: "current" });
+    expect(later.length).toBeGreaterThan(first.length);
+    expect(fixture.takeRefusals()).toEqual([]);
 });

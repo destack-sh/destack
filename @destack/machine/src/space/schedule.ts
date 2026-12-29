@@ -1,6 +1,7 @@
 import { AccessContext, Caller } from "@destack/access";
 import { and, desc, eq, type Table, TABLE } from "@destack/db";
 import { type Cursor, DatabaseSnapshot, type LogCursor } from "@destack/db/database";
+import { DatabaseError } from "@destack/db/error";
 import { backup } from "@destack/installation/object";
 import { backupSchedule, BackupSchedule } from "@destack/installation/setting";
 import { revision } from "@destack/object";
@@ -41,7 +42,7 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
             const now = store.clock.now();
             const checkpoint = await database.log.checkpoint(cursor.name);
             if (checkpoint === undefined) {
-                await database.log.place(cursor, Number.MAX_SAFE_INTEGER);
+                await database.log.place(cursor, 0);
 
                 return now + DELAY_MILLISECONDS;
             }
@@ -68,23 +69,15 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
                 .orderBy(desc(table.createdAt));
             const rows = scheduled.filter((row) => backup.progress(row) !== "failed");
             const [last] = rows;
-            if (last !== undefined && last.snapshot === null) {
+            const copied = last?.snapshot;
+            if (copied === null) {
                 return now + DELAY_MILLISECONDS;
             }
 
-            // go on after the changes that the last finished one has, whatever failed since
-            const after =
-                last?.snapshot == null
-                    ? checkpoint
-                    : await advance(space, cursor, last.snapshot, checkpoint);
-
-            // skip a space that has not changed, comparing the marks of its resources
-            const { changes } = await database.log.read({ tables: cursor.tables, after, limit: 1 });
-            if (last !== undefined && changes.length === 0) {
+            // skip a space without a change since then, comparing the marks of its resources
+            if (copied !== undefined && !(await advance(space, cursor, copied, checkpoint))) {
                 const isStale =
-                    interval !== undefined &&
-                    last.snapshot !== null &&
-                    (await SpaceSnapshot.isStale(space, last.snapshot));
+                    interval !== undefined && (await SpaceSnapshot.isStale(space, copied));
                 if (!isStale) {
                     return undefined;
                 }
@@ -120,22 +113,35 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
     };
 }
 
-/** Advance a cursor to the position of a backup, and return where it is. */
+/** Advance a cursor past the changes that a backup has, and report whether there are others. */
 async function advance(
     { blobs, database }: Space,
     cursor: LogCursor,
     digest: Digest,
     checkpoint: number,
-): Promise<number> {
-    // leave it where it is for a backup of another log
+): Promise<boolean> {
+    // start where it is for a backup of another log
     const { database: rows } = await SpaceSnapshot.read(blobs, digest);
     const { position } = await DatabaseSnapshot.read(blobs, rows);
     const current = await database.log.position();
     const isSame = position.log === current.log && position.epoch === current.epoch;
-    if (!isSame || position.sequence <= checkpoint) {
-        return checkpoint;
-    }
-    await database.log.advance(cursor, position.sequence, Number.MAX_SAFE_INTEGER);
+    let after = isSame ? Math.max(position.sequence, checkpoint) : checkpoint;
 
-    return position.sequence;
+    // look for a change, of which a compacted log may have had one
+    let isChanged = true;
+    try {
+        const { tables } = cursor;
+        const { changes, sequence } = await database.log.read({ tables, after, limit: 1 });
+        isChanged = changes.length > 0;
+        after = isChanged ? after : sequence;
+    } catch (error) {
+        if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+            throw error;
+        }
+    }
+    if (after > checkpoint) {
+        await database.log.advance(cursor, after, 0);
+    }
+
+    return isChanged;
 }
