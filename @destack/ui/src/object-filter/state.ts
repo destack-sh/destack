@@ -439,10 +439,11 @@ export class ObjectFilterState {
     }
 
     /** Whether a field can leave a value out, as a boolean's other value says the same. */
-    isExcludable(name: string, value: JsonValue): boolean {
-        const comparison = comparisonOf(value === null, true);
+    isExcludable(field: string, value: JsonValue): boolean {
+        const name = comparisonOf(value === null, true);
+        const comparison = this.comparisons(field).find((each) => each.name === name);
 
-        return this.comparisons(name).some((each) => each.name === comparison);
+        return comparison?.write(value === null ? [] : [value]) !== undefined;
     }
 
     /** Add a value to those the filter takes or leaves of a field, or remove it from them. */

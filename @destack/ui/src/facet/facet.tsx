@@ -6,12 +6,13 @@ import {
     ChoiceValue,
     type ObjectFacet,
     type ObjectFacetValue,
+    type ObjectType,
     type QuickFilter,
 } from "@destack/object";
 import { canonicalize, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -21,8 +22,12 @@ import {
     For,
     type JSX,
     Show,
+    scopeOf,
+    untrack,
     useContext,
     useLocale,
+    useMount,
+    useObjectTypes,
 } from "@destack/view";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -185,6 +190,7 @@ export function Facet(properties: {
         return values.some(
             ({ stored, value }) =>
                 ObjectReference.safeParse(stored).success ||
+                ObjectTypeReference.safeParse(stored).success ||
                 (value !== null &&
                     field.choice(ChoiceValue.parse(value), locale()).icon !== undefined),
         );
@@ -219,13 +225,21 @@ export function Facet(properties: {
     );
 }
 
-/** Render the title of the facet's field. */
+/** Render the title of the facet's field, or of the types it refers to. */
 export function FacetTitle(): JSX.Element {
+    // find whether its values are types
     const state = useFacet();
+    const locale = useLocale();
+    const isType = () => state.facet.object.typeColumns(state.facet.name) !== undefined;
 
     return (
         <ObjectPropertiesTitle>
-            <ObjectFieldLabel object={state.facet.object} name={state.facet.name} />
+            <Show
+                when={isType()}
+                fallback={<ObjectFieldLabel object={state.facet.object} name={state.facet.name} />}
+            >
+                {locale().render(t.context("title")`Type`)}
+            </Show>
         </ObjectPropertiesTitle>
     );
 }
@@ -461,22 +475,35 @@ export function FacetButton(properties: {
 
 /** Read the choice a value is, the field's none for none. */
 function useChoice(): Accessor<Choice> {
-    // read the value and its field
+    // read the value, its field and the type it is
     const locale = useLocale();
     const state = useFacet();
     const value = useFacetValue();
+    const type = useValueType();
 
     return () => {
         // find the field
         const { object, name } = state.facet;
         const field = present(object.field(name), `the facet's field '${name}'`);
 
-        // read the value as its choice
+        // no value
         const { value: chosen } = value();
-
-        return chosen === null
-            ? Choice.none(locale(), field)
-            : field.choice(ChoiceValue.parse(chosen), locale());
+        const shown = type();
+        if (chosen === null) {
+            return Choice.none(locale(), field);
+        }
+        // a type by its plural
+        else if (shown !== undefined) {
+            return {
+                value: chosen,
+                title: locale().capitalize(locale().render(shown.declared.title, { count: 2 })),
+                icon: { icon: shown.declared.icon ?? "box" },
+            };
+        }
+        // a value of the field
+        else {
+            return field.choice(ChoiceValue.parse(chosen), locale());
+        }
     };
 }
 
@@ -489,9 +516,30 @@ function useReference(): Accessor<ObjectReference | undefined> {
     });
 }
 
+/** Follow the object type a value is, undefined for another value. */
+function useValueType(): Accessor<ObjectType | undefined> {
+    // skip a facet of values
+    const state = useFacet();
+    const value = useFacetValue();
+    const mount = useMount();
+    const isType = untrack(() => state.facet.object.typeColumns(state.facet.name) !== undefined);
+    if (!isType) {
+        return () => undefined;
+    }
+
+    // declare the type where the objects live
+    const reference = createMemo(() => ObjectTypeReference.safeParse(value().stored).data);
+    const types = useObjectTypes(
+        () => [reference() ?? []].flat(),
+        () => scopeOf(mount().context, state.facet.object, {}),
+    );
+
+    return () => types()[0];
+}
+
 /** Render a value's icon or avatar, nothing in a facet without any. */
 export function FacetIcon(): JSX.Element {
-    // read the icon of the choice or object
+    // read the icon of the type, the choice or the object
     const state = useFacet();
     const choice = useChoice();
     const reference = useReference();
@@ -509,7 +557,7 @@ export function FacetIcon(): JSX.Element {
 
 /** Render a value's title. */
 export function FacetLabel(): JSX.Element {
-    // read the title of the choice or object
+    // read the title of the type, the choice or the object
     const state = useFacetItem();
     const choice = useChoice();
     const reference = useReference();
