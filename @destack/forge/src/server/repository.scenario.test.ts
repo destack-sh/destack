@@ -20,6 +20,7 @@ import {
     Shape,
 } from "@destack/object";
 import { nth, Identifier } from "@destack/schema";
+import { Archive } from "@destack/machine";
 import { PackageId } from "@destack/package";
 import { reference, repository } from "@destack/registry/object";
 import type { TestPerson } from "@destack/account/test";
@@ -62,6 +63,44 @@ test("serve repositories to git", async () => {
         401,
         404,
     ]);
+});
+
+test("restore a repository in another space", async () => {
+    // push a commit into a platform repository
+    const forge = await TestForge.open();
+    const tenant = await forge.tenant();
+    const owner = forge.client(forge.owner);
+    const created = await owner.repository.create({
+        spaceId: forge.space,
+        account: account.reference(Scope.universe.id, account.identifier(ACCOUNT_ID)),
+        name: "site",
+        hosting: "platform",
+    });
+    const lease = await owner.repository.push({ spaceId: forge.space, id: created.id });
+    const worktree = await Worktree.open();
+    const commit = await worktree.commit("README.md", "# Site\n");
+    await worktree.push(lease.url, "main");
+
+    // restore the home in the tenant's
+    const { environment } = forge.home;
+    const source = await forge.home.space;
+    const target = await tenant.forge.home.space;
+    const now = environment.clock.now();
+    const file = await new Archive(source.blobs, environment).write(await source.snapshot(), now);
+    await target.restore(await new Archive(target.blobs, environment).read(file));
+
+    // open it there through its row
+    const restored = nth(await tenant.forge.home.database.select().from(repository.table), 0);
+    const storage = await tenant.forge.storage();
+    expect({
+        isSame: restored.id === created.id,
+        name: restored.name,
+        references: (await storage.references(restored.id)).references,
+    }).toEqual({
+        isSame: false,
+        name: "site",
+        references: [{ name: "refs/heads/main", object: commit, commit }],
+    });
 });
 
 test("manage a repository", async () => {
