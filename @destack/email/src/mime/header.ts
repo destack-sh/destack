@@ -1,4 +1,5 @@
 import { MailError } from "../error/error.ts";
+import { Charset } from "./charset.ts";
 import type { Mailbox } from "./mailbox.ts";
 
 /** The line length folding aims for: RFC 2047 limits lines with encoded-words to 76 characters. */
@@ -12,6 +13,12 @@ const ENCODED_WORD_BYTES = 36;
 
 /** A value of printable ASCII and spaces, written as it stands. */
 const PRINTABLE = /^[\x20-\x7E]*$/u;
+
+/** An encoded word of a header (RFC 2047). */
+const ENCODED_WORD = /=\?([^?\s]+)\?([bq])\?([^?\s]*)\?=/giu;
+
+/** The space between two encoded words, which belongs to neither. */
+const BETWEEN_WORDS = /(\?=)\s+(?==\?[^?\s]+\?[bq]\?)/giu;
 
 /** One header field, as the tokens that folding may split between lines. */
 export class Header {
@@ -82,6 +89,41 @@ export class Header {
         return chunks.map((part) => `=?UTF-8?B?${encoder.encode(part).toBase64()}?=`);
     }
 
+    /** Decode the encoded words of a value, several in one character set as one text. */
+    static decodeWords(value: string): string {
+        // join the bytes of neighbors, as some programs cut a character in two
+        const text = value.replaceAll(BETWEEN_WORDS, "$1");
+        const written: string[] = [];
+        let run: { readonly charset: string; readonly bytes: Uint8Array[] } | undefined;
+        let at = 0;
+        const end = () => {
+            written.push(run === undefined ? "" : new Charset(run.charset).decode(join(run.bytes)));
+            run = undefined;
+        };
+        for (const match of text.matchAll(ENCODED_WORD)) {
+            const [word, named = "", encoding = "", content = ""] = match;
+            const charset = named.replace(/\*.*$/u, "").toLowerCase();
+            const bytes = bytesOf(encoding, content);
+            if (match.index > at || run?.charset !== charset || bytes === undefined) {
+                end();
+            }
+            written.push(text.slice(at, match.index));
+
+            // write an invalid word as it is
+            if (bytes === undefined) {
+                written.push(word);
+            } else {
+                run ??= { charset, bytes: [] };
+                run.bytes.push(bytes);
+            }
+            at = match.index + word.length;
+        }
+        end();
+        written.push(text.slice(at));
+
+        return written.join("");
+    }
+
     /** Write the field with its line break, folded at spaces toward 76 characters a line. */
     write(): string {
         // fold before each word that would overrun its line
@@ -107,4 +149,45 @@ export class Header {
 
         return `${lines.join("\r\n")}\r\n`;
     }
+}
+
+/** Read the bytes of an encoded word, absent for one that is not valid. */
+function bytesOf(encoding: string, content: string): Uint8Array | undefined {
+    try {
+        return encoding.toLowerCase() === "b"
+            ? Uint8Array.fromBase64(content)
+            : bytesOfQuoted(content);
+    } catch (error) {
+        if (!(error instanceof SyntaxError)) {
+            throw error;
+        }
+
+        return undefined;
+    }
+}
+
+/** Join bytes. */
+function join(parts: readonly Uint8Array[]): Uint8Array {
+    // reserve the length of all
+    const joined = new Uint8Array(parts.reduce((sum, { length }) => sum + length, 0));
+
+    // write each after the last
+    let at = 0;
+    for (const each of parts) {
+        joined.set(each, at);
+        at += each.length;
+    }
+
+    return joined;
+}
+
+/** Read the bytes of an encoded word in the "Q" encoding. */
+function bytesOfQuoted(text: string): Uint8Array {
+    const tokens = [...text.replaceAll("_", " ").matchAll(/=([\da-f]{2})|(.)/giu)];
+
+    return Uint8Array.from(
+        tokens.map(([, hex, character = ""]) =>
+            hex === undefined ? character.charCodeAt(0) : Number.parseInt(hex, 16),
+        ),
+    );
 }

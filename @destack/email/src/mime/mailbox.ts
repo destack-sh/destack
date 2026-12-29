@@ -29,6 +29,9 @@ const PRINTABLE = /^[\x20-\x7E]*$/u;
 /** A mailbox written with a display name: the name, then the address in angle brackets. */
 const NAMED_MAILBOX = /^(.*)<([^<>]*)>$/u;
 
+/** The characters that end a word of an address list. */
+const WORD_END = /[\s,;"<>()]/u;
+
 /** An RFC 5322 mailbox: an address with an optional display name. */
 export class Mailbox {
     /** The addr-spec, such as ada@example.com. */
@@ -63,6 +66,41 @@ export class Mailbox {
         const unquoted = isQuoted ? name.slice(1, -1).replaceAll(/\\(.)/gu, "$1") : name;
 
         return new Mailbox(nth(named, 2), unquoted === "" ? undefined : unquoted);
+    }
+
+    /** Read the address list of a stranger's header, without groups and invalid addresses. */
+    static list(value: string): Mailbox[] {
+        // read the tokens before decoding, as an encoded name can contain a comma
+        const mailboxes: Mailbox[] = [];
+        let words: string[] = [];
+        let bracketed: string | undefined;
+        const end = () => {
+            // take a bare address, else the words as the name
+            const text = Header.decodeWords(words.join(" ")).trim();
+            const address = bracketed ?? text;
+            if (Mailbox.isAddress(address)) {
+                const isNamed = text !== "" && text !== address;
+                mailboxes.push(new Mailbox(address, isNamed ? text : undefined));
+            }
+            words = [];
+            bracketed = undefined;
+        };
+        for (const { kind, text } of tokensOf(value)) {
+            if (kind === "separator") {
+                end();
+            } else if (kind === "address") {
+                bracketed = text.trim();
+            }
+            // start a group anew after its name
+            else if (kind === "word" && text.endsWith(":")) {
+                words = [];
+            } else {
+                words.push(text);
+            }
+        }
+        end();
+
+        return mailboxes;
     }
 
     /** Report whether text is a dot-atom addr-spec within the RFC 5321 length limits. */
@@ -118,5 +156,49 @@ export class Mailbox {
         } else {
             return [...Header.encodeWords(name), address];
         }
+    }
+}
+
+/** Read the tokens of an address list in one pass, without comments and spaces. */
+function* tokensOf(value: string): Generator<{
+    readonly kind: "word" | "quoted" | "address" | "separator";
+    readonly text: string;
+}> {
+    let at = 0;
+    while (at < value.length) {
+        // read a quoted text, up to the end without a closing mark
+        const first = value.charAt(at);
+        let end = at + 1;
+        if (first === '"') {
+            let text = "";
+            while (end < value.length && value.charAt(end) !== first) {
+                end += value.charAt(end) === "\\" ? 1 : 0;
+                text += value.charAt(end);
+                end += 1;
+            }
+            end += 1;
+            yield { kind: "quoted", text };
+        }
+        // skip a comment with the comments inside
+        else if (first === "(") {
+            let depth = 1;
+            while (end < value.length && depth > 0) {
+                const character = value.charAt(end);
+                depth += character === "(" ? 1 : character === ")" ? -1 : 0;
+                end += character === "\\" ? 2 : 1;
+            }
+        } else if (first === "<") {
+            const close = value.indexOf(">", at);
+            end = close === -1 ? value.length : close + 1;
+            yield { kind: "address", text: value.slice(at + 1, close === -1 ? undefined : close) };
+        } else if (first === "," || first === ";") {
+            yield { kind: "separator", text: first };
+        } else if (!WORD_END.test(first)) {
+            while (end < value.length && !WORD_END.test(value.charAt(end))) {
+                end += 1;
+            }
+            yield { kind: "word", text: value.slice(at, end) };
+        }
+        at = end;
     }
 }
