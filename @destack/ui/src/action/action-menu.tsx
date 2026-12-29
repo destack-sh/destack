@@ -243,7 +243,12 @@ export function MenuEntryList(properties: {
             <Show when={listed().folded.length > 0}>
                 <Autocomplete>
                     <Menu>
-                        <MenuSubTrigger>{locale().render(t.context("title")`More`)}</MenuSubTrigger>
+                        <MenuSubTrigger>
+                            <MenuMedia>
+                                <Icon icon="ellipsis" />
+                            </MenuMedia>
+                            {locale().render(t.context("title")`More`)}
+                        </MenuSubTrigger>
                         <MenuContent side="right" align="start">
                             <MenuEntryList source={source} entries={listed().folded} />
                         </MenuContent>

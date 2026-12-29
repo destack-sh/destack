@@ -173,7 +173,7 @@ const styles = style.create({
         // reserve every row's last column while any row takes a check
         [gutter.check]: {
             default: "0px",
-            ":is([data-checks])": `calc(${icon.base} + ${space[3]})`,
+            ":is([data-checks])": `calc(${icon.base} + ${space.rowGap})`,
         },
     },
     submenu: {
@@ -264,8 +264,30 @@ const styles = style.create({
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
     },
+    // show its icon where the rows show theirs, and none in a menu without icons
+    searchFrame: {
+        position: "relative",
+    },
+    searchIcon: {
+        [icons.size]: icon.base,
+        position: "absolute",
+        insetBlock: 0,
+        insetInlineStart: space.rowInset,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: `max(0px, calc(${gutter.width} - ${space.rowGap}))`,
+        overflow: "hidden",
+        color: color.mutedForeground,
+        pointerEvents: "none",
+    },
     // center a row's icon or avatar in the menu's room before the text, back from the text's start
     media: {
+        // quiet an icon beside its words, as in a sidebar
+        color: {
+            default: color.mutedForeground,
+            ":is([data-variant=destructive] *)": "inherit",
+        },
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -1495,12 +1517,17 @@ export function MenuGroup(properties: MenuElementProperties<HTMLDivElement>): JS
 /** Render a search field over a menu's items, lined up with their text. */
 export function MenuSearch(properties: AutocompleteInputProperties): JSX.Element {
     return (
-        <AutocompleteInput
-            variant="plain"
-            data-slot="menu-search"
-            {...properties}
-            xstyle={[styles.search, properties.xstyle]}
-        />
+        <div {...style.attrs(styles.searchFrame)}>
+            <span aria-hidden="true" {...style.attrs(styles.searchIcon)}>
+                <Icon icon="search" />
+            </span>
+            <AutocompleteInput
+                variant="plain"
+                data-slot="menu-search"
+                {...properties}
+                xstyle={[styles.search, properties.xstyle]}
+            />
+        </div>
     );
 }
 
