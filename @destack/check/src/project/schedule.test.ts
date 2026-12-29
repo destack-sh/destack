@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryBucket } from "@destack/bucket";
 import { SimulatedClock } from "@destack/environment/simulation";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { Toolchain } from "../toolchain/index.ts";
 import { Project } from "./project.ts";
@@ -20,6 +20,43 @@ function emptyStore(): TestStore {
     const clock = new SimulatedClock(START);
 
     return new TestStore(new MemoryBucket({ ...testHost(), clock }), { ...testHost(), clock });
+}
+
+/** Create an empty workspace, removed after the test. */
+async function workspace(): Promise<string> {
+    const { files } = testHost();
+    const root = await files.makeTemporaryDirectory("schedule-");
+    onTestFinished(() => files.remove(root, { recursive: true }));
+
+    return root;
+}
+
+/** Write a package of empty scenarios and record one duration for each. */
+async function scenarioPackage(
+    root: string,
+    store: TestStore,
+    name: string,
+    count: number,
+    milliseconds: number,
+): Promise<void> {
+    // write its manifest and definition
+    const { files } = testHost();
+    const directory = join(root, name);
+    await files.mkdir(join(directory, "src"), { recursive: true });
+    await files.writeTextFile(join(directory, "package.json"), JSON.stringify({ name }));
+    const definition = {
+        $schema: "https://destack.app/schemas/destack.json",
+        id: "package-01996ab0-0000-7000-8000-000000000001",
+        role: "library",
+        language: "typescript",
+        runtimes: ["bun"],
+    };
+    await files.writeTextFile(join(directory, "destack.json"), JSON.stringify(definition));
+
+    // write its scenarios and record their durations
+    const paths = Array.from({ length: count }, (_, index) => `src/${index}.scenario.test.ts`);
+    await Promise.all(paths.map((path) => files.writeTextFile(join(directory, path), "")));
+    await store.record(name, new Map(paths.map((path) => [path, milliseconds])));
 }
 
 /** Report whether a test file is a browser scenario. */
@@ -200,55 +237,21 @@ test("shard a heavy unit package across multiple runners", async () => {
     });
 });
 
-test("do not let light unsharded packages starve a heavy scenario package's shards", async () => {
-    // discover every @destack package in the workspace
-    const host = testHost();
-    const entries = await host.files.readDirectory(join(ROOT, "@destack"));
-    const packages: string[] = [];
-    for (const entry of entries) {
-        if (entry.kind !== "directory") {
-            continue;
-        }
-        const name = `@destack/${entry.name}`;
-        if (await host.files.exists(join(ROOT, name, "package.json"))) {
-            packages.push(name);
-        }
-    }
-
-    // record @destack/notification as heavy (8 shards worth) and all other packages as light
+test("shard a heavy package beside light ones", async () => {
+    // write a package of 16 scenarios of 17.5 s, eight runners of 35 s, and 20 of two of 1 s
+    const root = await workspace();
     const store = emptyStore();
-    const { TestPlan } = await import("@destack/test/plan");
-    let notificationFiles: readonly string[] = [];
-    for (const name of packages) {
-        const project = await Project.open(join(ROOT, name), host, Toolchain.workspace());
-        const planned = await TestPlan.of(project.directory, host.files, "dom");
-        const scenarioFiles = project.files(planned, { tiers: ["scenario"] });
-        if (scenarioFiles.length === 0) {
-            continue;
-        }
-        // mark notification as heavy so it needs 8 shards
-        if (name === "@destack/notification") {
-            notificationFiles = scenarioFiles;
-            await store.record(name, new Map(scenarioFiles.map((file) => [file, 15_000])));
-        }
-        // mark all other scenario packages as light
-        else {
-            await store.record(name, new Map(scenarioFiles.map((file) => [file, 1_000])));
-        }
+    const heavy = "@example/heavy";
+    await scenarioPackage(root, store, heavy, 16, 17_500);
+    const light = Array.from({ length: 20 }, (_, index) => `@example/light-${index}`);
+    for (const name of light) {
+        await scenarioPackage(root, store, name, 2, 1_000);
     }
 
-    // schedule the workspace and count how many scenario runners @destack/notification receives
-    const schedule = await Schedule.of(ROOT, packages, store, host);
-    const notificationRunners = schedule.scenario.filter((runner) =>
-        runner.work.some((work) => work.package === "@destack/notification"),
+    // expect two of its files on each of its eight runners
+    const schedule = await Schedule.of(root, [heavy, ...light], store, testHost());
+    const shards = schedule.scenario.flatMap((runner) =>
+        runner.work.filter((work) => work.package === heavy).map((work) => work.files.length),
     );
-
-    // expect notification to keep its 8 shards instead of being starved by light unsharded packages
-    expect({
-        isEnoughFiles: notificationFiles.length > 8,
-        shards: notificationRunners.length,
-    }).toEqual({
-        isEnoughFiles: true,
-        shards: 8,
-    });
+    expect(shards).toEqual([2, 2, 2, 2, 2, 2, 2, 2]);
 });
