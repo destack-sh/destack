@@ -201,8 +201,8 @@ export class DiscoveryEntry {
         return levels.length === 0 || levels.some((level) => own.includes(level));
     }
 
-    /** Whether the package is an app people open, one with a view. */
-    get isApp(): boolean {
+    /** Whether the package has a view people open. */
+    get hasView(): boolean {
         const { kindPackageId, kind } = VIEW_KIND.identity;
 
         return (this.package.kinds ?? []).some(
@@ -719,7 +719,7 @@ export class Discovery {
 
             return {
                 description: `List ${words}`,
-                ...(isMain ? { app: { name: app, description: contents } } : {}),
+                ...(isMain ? { package: { name: app, description: contents } } : {}),
                 load: async (context) => (await entry.open(context, word)).list(),
             };
         }
@@ -767,7 +767,7 @@ export class Discovery {
     main(app: string): DiscoveryEntry | undefined {
         const own = this.entries.filter(
             (noun) =>
-                noun.package.installation?.name === app && noun.isApp && noun.entry.isPresentable,
+                noun.package.installation?.name === app && noun.hasView && noun.entry.isPresentable,
         );
 
         return own.find((noun) => noun.forms.includes(app)) ?? own[0];

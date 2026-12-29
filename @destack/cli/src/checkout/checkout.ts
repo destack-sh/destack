@@ -77,7 +77,7 @@ export class LocalCheckout {
         context: CommandContext,
     ): Promise<LocalCheckout> {
         // refuse a directory without an app
-        await context.requireApp(directory);
+        await context.requirePackage(directory);
 
         // find the checkout of the directory, registering its working tree when none has it
         const client = await context.device();

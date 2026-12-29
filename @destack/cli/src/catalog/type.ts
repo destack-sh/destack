@@ -1887,8 +1887,8 @@ export async function runMethod(
         await (isPerson ? undefined : settle());
 
         // read the types of an app that came or went, for the next command
-        const isApp = noun.entry.isOf(installation.typeReference);
-        await (isApp && options["wait"] === true ? context.discover() : undefined);
+        const isInstallation = noun.entry.isOf(installation.typeReference);
+        await (isInstallation && options["wait"] === true ? context.discover() : undefined);
         const next = isPerson ? await outcome?.next?.() : undefined;
         await (next === undefined ? undefined : terminal.print(terminal.next(next)));
     }

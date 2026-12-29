@@ -73,8 +73,8 @@ export interface Command {
     readonly target?: CommandTarget;
     /** The groups help lists the subcommands in, absent for one list. */
     readonly groups?: readonly CommandGroup[];
-    /** The app whose main objects it lists, absent to leave it out of the start page. */
-    readonly app?: CommandApp;
+    /** The package whose main objects it lists, absent to leave it out of the start page. */
+    readonly package?: CommandPackage;
     /** Whether the start page shows it to a person signed in or signed out, absent for both. */
     readonly isSignedIn?: boolean;
     /** The block of help that lists it, absent for the last. */
@@ -96,9 +96,9 @@ export const COMMAND_SECTIONS = ["main", "attached"] as const;
 /** A block of a command's help before the rest. */
 export type CommandSection = (typeof COMMAND_SECTIONS)[number];
 
-/** An app as the start page lists it. */
-export interface CommandApp {
-    /** The app's name. */
+/** A package as the start page lists it. */
+export interface CommandPackage {
+    /** The name. */
     readonly name: string;
     /** Its main objects, empty where its package describes none. */
     readonly description: string;
@@ -595,10 +595,10 @@ export class CommandTree {
         children: readonly [string, Command][],
     ): Promise<string[]> {
         // list the main command of each app
-        const apps = children.flatMap(([name, { app, description }]) =>
-            app === undefined
+        const apps = children.flatMap(([name, { package: listed, description }]) =>
+            listed === undefined
                 ? []
-                : [[name, app.description.replace(/\.$/u, "") || description] as const],
+                : [[name, listed.description.replace(/\.$/u, "") || description] as const],
         );
 
         // put the account first for a person signed out, and leave out the space without one

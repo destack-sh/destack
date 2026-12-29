@@ -617,8 +617,8 @@ export class CommandContext implements AsyncDisposable {
         return answer === "yes" ? "approve" : "deny";
     }
 
-    /** Refuse a directory without an app. */
-    async requireApp(directory: string): Promise<void> {
+    /** Refuse a directory without a package. */
+    async requirePackage(directory: string): Promise<void> {
         const path = join(directory, "package.json");
         if (!(await this.environment.files.exists(path))) {
             throw CliError.of("APP_NOT_FOUND", `package.json in '${directory}' not found`, {
@@ -633,7 +633,7 @@ export class CommandContext implements AsyncDisposable {
         const { Workspace } = await this.module(() => import("@destack/build"));
         const { Project } = await this.module(() => import("@destack/check/project"));
         const resolved = resolve(directory);
-        await this.requireApp(resolved);
+        await this.requirePackage(resolved);
         await Workspace.install(resolved, this.environment, {
             isFrozen: false,
             signal: this.environment.clock.timeout(INSTALL_MILLISECONDS),

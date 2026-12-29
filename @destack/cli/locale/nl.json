@@ -14,7 +14,7 @@
         },
         "165srrql8jydo": {
             "source": "{$count} more, find one with “destack install <name>”",
-            "locations": ["src/catalog/app.ts"],
+            "locations": ["src/catalog/package.ts"],
             "translation": "Nog {$count}, zoek met “destack install <name>”"
         },
         "18ukskxmadct1": {
@@ -70,7 +70,7 @@
         },
         "1uhghkgmwlujh": {
             "source": "“{$title}” added to {$space}",
-            "locations": ["src/catalog/app.ts"],
+            "locations": ["src/catalog/package.ts"],
             "translation": "“{$title}” toegevoegd aan {$space}"
         },
         "1v3yp2wp9kzdl": {
@@ -148,7 +148,7 @@
         },
         "33u6201bgtkef": {
             "source": "“{$title}” stays in {$space}",
-            "locations": ["src/catalog/app.ts"],
+            "locations": ["src/catalog/package.ts"],
             "translation": "“{$title}” blijft in {$space}"
         },
         "36pg8k2bdvmp4": {
@@ -174,7 +174,7 @@
         },
         "3p5mj5a5wkw66": {
             "source": "Could not find the app “{$name}”",
-            "locations": ["src/catalog/app.ts"],
+            "locations": ["src/catalog/package.ts"],
             "translation": "Kan de app “{$name}” niet vinden"
         },
         "3s2u5r2o0z5wh": {
@@ -194,7 +194,7 @@
         },
         "3vsnhc1g8buxs": {
             "source": "“{$title}” removed from {$space}",
-            "locations": ["src/catalog/app.ts"],
+            "locations": ["src/catalog/package.ts"],
             "translation": "“{$title}” verwijderd uit {$space}"
         },
         "5fvrods9auqf": {
@@ -214,7 +214,7 @@
         },
         "dgo3s4jz7atl": {
             "source": "“{$title}” is already in {$space}",
-            "locations": ["src/catalog/app.ts"],
+            "locations": ["src/catalog/package.ts"],
             "translation": "“{$title}” staat al in {$space}"
         },
         "f8drc1tra4m5": {
@@ -286,7 +286,7 @@
         },
         "zhft84j31bbr": {
             "source": "Several apps are called “{$name}”. Use one of these instead.",
-            "locations": ["src/catalog/app.ts"],
+            "locations": ["src/catalog/package.ts"],
             "translation": "Er zijn meerdere apps met de naam “{$name}”. Gebruik een van deze."
         }
     }

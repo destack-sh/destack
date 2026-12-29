@@ -43,53 +43,53 @@ const ADDRESS = /^@([^/]+)\/(.+)$/u;
 /** The most apps one read lists, a page of a terminal. */
 const PAGE = 20;
 
-/** An app a person may add, with the account publishing it. */
-interface App {
-    /** The app's package. */
+/** A package a person may add, with its full name. */
+interface PackageEntry {
+    /** The package. */
     readonly package: Package;
-    /** The app's full name, such as `@destack/tasks`. */
+    /** The full name, such as `@destack/tasks`. */
     readonly address: string;
 }
 
-/** What selects apps among the packages. */
-type AppCondition = ConditionOf<typeof packageObject, typeof packageObject>;
+/** What selects packages. */
+type PackageCondition = ConditionOf<typeof packageObject, typeof packageObject>;
 
 /** Selects the packages a space installs: apps, and bridges to other services. */
 const INSTALLABLE = {
     role: { in: PACKAGE_ROLES.filter((role) => PackageRole.isInstallable(role)) },
-} as const satisfies AppCondition;
+} as const satisfies PackageCondition;
 
 /** Selects apps alone, as a list offers them. */
-const APPS = { role: "app" } as const satisfies AppCondition;
+const APPS = { role: "app" } as const satisfies PackageCondition;
 
 /** Where packages are read: the registry's client, and the scope. */
-interface AppPackages {
+interface PackageSource {
     /** The registry's client. */
     readonly client: ObjectClient<ObjectsOf<typeof registryPackage>>;
     /** The scope to read in. */
     readonly scope: string;
     /** The accounts publishing them. */
-    readonly by: AppCondition;
+    readonly by: PackageCondition;
 }
 
 /** The apps a person may add to their space: those published to everybody, and their own. */
-export class AppCatalog {
+export class PackageCatalog {
     /** The command's context. */
     readonly #context: CommandContext;
     /** The packages others published to everybody. */
-    readonly #published: AppPackages;
+    readonly #published: PackageSource;
     /** The packages of the person's own account. */
-    readonly #own: AppPackages;
+    readonly #own: PackageSource;
 
     /** Take the packages to read. */
-    constructor(published: AppPackages, own: AppPackages, context: CommandContext) {
+    constructor(published: PackageSource, own: PackageSource, context: CommandContext) {
         this.#published = published;
         this.#own = own;
         this.#context = context;
     }
 
     /** Open the universe's packages, and those of the person's own account. */
-    static async open(context: CommandContext): Promise<AppCatalog> {
+    static async open(context: CommandContext): Promise<PackageCatalog> {
         // read the person's own account
         const session = await context.session();
         const personal = await session.personal(session.credential.userId);
@@ -97,7 +97,7 @@ export class AppCatalog {
         const own = await context.registryAt(home);
         const by = { account: { id: personal.id } };
 
-        return new AppCatalog(
+        return new PackageCatalog(
             { client: session.client(registryPackage), scope: EVERY_SCOPE, by: { NOT: by } },
             { client: own, scope: home, by },
             context,
@@ -105,7 +105,7 @@ export class AppCatalog {
     }
 
     /** Find an app or a bridge by its name or its full name, refusing one that several have. */
-    async find(name: string): Promise<App | undefined> {
+    async find(name: string): Promise<PackageEntry | undefined> {
         // match the full name, else the short one
         const [, handle, short] = ADDRESS.exec(name) ?? [];
         const publisher = handle === undefined ? undefined : await this.#publisher(handle);
@@ -132,7 +132,7 @@ export class AppCatalog {
     }
 
     /** Search the apps and bridges by a text. */
-    async search(text: string): Promise<readonly App[]> {
+    async search(text: string): Promise<readonly PackageEntry[]> {
         return await this.#read({ SEARCH: text });
     }
 
@@ -144,7 +144,7 @@ export class AppCatalog {
     /** List the person's own apps and some by identifier, then others, with how many are left. */
     async list(
         added: readonly PackageId[],
-    ): Promise<{ readonly apps: readonly App[]; readonly left: number }> {
+    ): Promise<{ readonly apps: readonly PackageEntry[]; readonly left: number }> {
         // read the person's own, and those of the identifiers
         const [own, present] = await Promise.all([
             this.#rows(this.#own, APPS),
@@ -179,7 +179,7 @@ export class AppCatalog {
     }
 
     /** Read a page of the apps and bridges a condition selects, the person's own first. */
-    async #read(where: AppCondition): Promise<App[]> {
+    async #read(where: PackageCondition): Promise<PackageEntry[]> {
         const read = await Promise.all([
             this.#rows(this.#own, { AND: [INSTALLABLE, where] }),
             this.#rows(this.#published, { AND: [INSTALLABLE, where] }),
@@ -191,8 +191,8 @@ export class AppCatalog {
 
     /** Read the apps a condition selects among packages, by name and up to a limit. */
     async #rows(
-        { client, scope, by }: AppPackages,
-        where: AppCondition,
+        { client, scope, by }: PackageSource,
+        where: PackageCondition,
         limit: number = PAGE,
     ): Promise<readonly Package[]> {
         return limit === 0
@@ -206,7 +206,7 @@ export class AppCatalog {
     }
 
     /** Count the apps a condition selects among packages. */
-    async #count({ client, scope, by }: AppPackages, where: AppCondition): Promise<number> {
+    async #count({ client, scope, by }: PackageSource, where: PackageCondition): Promise<number> {
         const [counted] = await client.package.aggregate({
             where: { AND: [where, by] },
             scope,
@@ -224,7 +224,7 @@ export class AppCatalog {
     }
 
     /** Address packages by the publishers the person can see. */
-    async #addressed(packages: readonly Package[]): Promise<App[]> {
+    async #addressed(packages: readonly Package[]): Promise<PackageEntry[]> {
         // read the publishers
         const accounts = (await this.#context.session()).client(accountPackage);
         const publishers = await accounts.account.findMany({
@@ -244,7 +244,7 @@ export class AppCatalog {
     }
 
     /** Read how far the space trusts an app, by who publishes it. */
-    async trust(app: App): Promise<Installation["trust"]> {
+    async trust(app: PackageEntry): Promise<Installation["trust"]> {
         // read the accounts the universe vouches for, and the space's own
         const accounts = (await this.#context.session()).client(accountPackage);
         const [accredited, owner] = await Promise.all([
@@ -278,7 +278,11 @@ async function stepOf(app: string, context: CommandContext): Promise<string | un
 }
 
 /** Draw apps for a person, those of the space with a mark. */
-function draw(apps: readonly App[], added: ReadonlySet<string>, terminal: Terminal): string {
+function draw(
+    apps: readonly PackageEntry[],
+    added: ReadonlySet<string>,
+    terminal: Terminal,
+): string {
     // title each, with its objects
     const { localization } = terminal;
     const rows = apps.map(({ package: { id, title, description }, address }) => ({
@@ -309,13 +313,14 @@ export const installCommand: CommandBody = {
         {
             name: "app",
             default: "",
-            complete: async (context, start) => await (await AppCatalog.open(context)).names(start),
+            complete: async (context, start) =>
+                await (await PackageCatalog.open(context)).names(start),
         },
     ],
     isJson: true,
     async run({ arguments: { app: name = "" }, rest, isJson }, context) {
         // read the apps, and the space's own
-        const catalog = await AppCatalog.open(context);
+        const catalog = await PackageCatalog.open(context);
         const noun = await installations(context);
 
         // find the packages the space has

@@ -64,12 +64,12 @@ const COMMANDS = {
     install: {
         description: "Add an app",
         load: async (context) =>
-            (await context.module(() => import("../catalog/app.ts"))).installCommand,
+            (await context.module(() => import("../catalog/package.ts"))).installCommand,
     },
     uninstall: {
         description: "Remove an app",
         load: async (context) =>
-            (await context.module(() => import("../catalog/app.ts"))).uninstallCommand,
+            (await context.module(() => import("../catalog/package.ts"))).uninstallCommand,
     },
     batch: {
         description: "Run changes together",
@@ -175,9 +175,9 @@ export const root: Command = {
     },
     unavailable,
     alternative: async (word, context) => {
-        const { AppCatalog } = await context.module(() => import("../catalog/app.ts"));
+        const { PackageCatalog } = await context.module(() => import("../catalog/package.ts"));
 
-        return await (await AppCatalog.open(context)).suggestion(word);
+        return await (await PackageCatalog.open(context)).suggestion(word);
     },
 };
 
