@@ -110,6 +110,7 @@ import { ActionButton, MenuAction } from "../action/index.ts";
 import { Overflow, OverflowMenuItem, useOverflow } from "../overflow/index.ts";
 import { undo } from "@destack/view/declare";
 import { Icon } from "../icon/index.ts";
+import { anchor } from "../shell/bands.stylex.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { TOUCH, Zoom } from "../interaction/index.ts";
@@ -639,6 +640,8 @@ const styles = style.create({
     },
     // lay the zoom out before the toolbar, which stays centred while the sides have room
     controls: {
+        // stack toasts above the controls
+        anchorName: anchor.toolbar,
         position: "absolute",
         insetInline: space[4],
         insetBlockEnd: space[4],

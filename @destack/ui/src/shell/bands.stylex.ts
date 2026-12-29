@@ -33,6 +33,18 @@ export const titlebar = defineConsts({
     height: "min(env(titlebar-area-x, var(--titlebar-area-x, 0px)), env(titlebar-area-height, var(--titlebar-area-height, 0px)))",
 });
 
+/** The anchors of a shell's content, where its toasts stand. */
+export const anchor = defineConsts({
+    /** The name of the anchor of the content. */
+    content: "--destack-shell-content",
+    /** The name of the anchor of a toolbar at the content's bottom. */
+    toolbar: "--destack-shell-toolbar",
+    /** The room from the window's end to the content's, none without a shell. */
+    end: "anchor(--destack-shell-content right, 0px)",
+    /** The room from the window's bottom to the toolbar's top, none without a toolbar. */
+    bottom: "anchor(--destack-shell-toolbar top, 0px)",
+});
+
 /** The column of a shell's rail. */
 export const column = defineConsts({
     /** The width of the rail, at least that of the window's buttons. */

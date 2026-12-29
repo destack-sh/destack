@@ -48,7 +48,7 @@ import { type FrameToast, type Shell, useShell } from "@destack/view/frame";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
-import { bar } from "../shell/bands.stylex.ts";
+import { anchor, bar } from "../shell/bands.stylex.ts";
 import { Button } from "../button/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { Spinner } from "../spinner/index.ts";
@@ -350,7 +350,11 @@ const positions = style.create({
     "top-right": { top: space[4], right: space[4] },
     "bottom-left": { bottom: space[4], left: space[4] },
     "bottom-center": { bottom: space[4], left: "50%", transform: "translateX(-50%)" },
-    "bottom-right": { bottom: space[4], right: space[4] },
+    // stand in the shell's content, above its toolbar and beside its end region
+    "bottom-right": {
+        bottom: `calc(${anchor.bottom} + ${space[4]})`,
+        right: `calc(${anchor.end} + ${space[4]})`,
+    },
 });
 
 /** The corner or edge of the viewport a toaster stacks its toasts in. */
