@@ -1190,16 +1190,10 @@ export class ControlLoop {
 
     /** List the matching rows, then follow the logged tables from the loop's position. */
     async #follow(signal: AbortSignal): Promise<void> {
-        // read each set's saved position
-        const names = [...this.#sets.keys()].flatMap((set) => set.position ?? []);
-        const saved = await this.database.log.checkpointed(names);
-        for (const [name, position] of saved) {
-            this.#checkpointed.set(name, position);
-        }
-
-        // continue the running sets' jobs at the first listing, else list every job
+        // continue the running sets' jobs at the first listing and after a compaction, else list
         const active = () => this.#jobs.filter((job) => job.status === "active");
         let isFirst = true;
+        let isCompacted = false;
         let isListing = true;
         let after = 0;
         while (!signal.aborted) {
@@ -1207,9 +1201,13 @@ export class ControlLoop {
             if (isListing) {
                 after = (await this.database.log.position()).sequence;
                 const continued = new Set<Job>();
+                if (isFirst || isCompacted) {
+                    await this.#readPositions();
+                }
+                const sets = isFirst || isCompacted ? [...this.#sets] : [];
                 const running = isFirst
-                    ? [...this.#sets].filter(([set]) => set.activation === undefined)
-                    : [];
+                    ? sets.filter(([set]) => set.activation === undefined)
+                    : sets;
                 const resumedSets = new Set<ControllerSet>();
                 for (const [set, members] of running) {
                     const jobs = members.filter((job) => job.status === "active");
@@ -1252,7 +1250,7 @@ export class ControlLoop {
             // follow the changes after the listing
             const relists = this.#relists.signal;
             const following = AbortSignal.any([signal, relists, retables]);
-            let isCompacted = false;
+            isCompacted = false;
             try {
                 for await (const page of this.database.log.follow({ tables, after }, following)) {
                     // select the keys of the page's changes in one span
@@ -1295,6 +1293,15 @@ export class ControlLoop {
             // list again when asked, else follow the new tables from the last selected change
             isListing = isCompacted || relists.aborted;
             after = this.#selected;
+        }
+    }
+
+    /** Read each set's saved position. */
+    async #readPositions(): Promise<void> {
+        const names = [...this.#sets.keys()].flatMap((set) => set.position ?? []);
+        const saved = await this.database.log.checkpointed(names);
+        for (const [name, position] of saved) {
+            this.#checkpointed.set(name, position);
         }
     }
 
