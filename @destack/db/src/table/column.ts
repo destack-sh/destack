@@ -133,6 +133,11 @@ export class Column<
         );
     }
 
+    /** Report whether a column stores its values encrypted. */
+    static isEncrypted(column: Column): boolean {
+        return column.definition.encryption !== undefined;
+    }
+
     /** Report whether two of the column's values encode to the same JSON. */
     equals(left: ColumnValue | undefined, right: ColumnValue | undefined): boolean {
         return left === right || JsonValue.equals(this.#json(left), this.#json(right));

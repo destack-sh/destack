@@ -506,6 +506,8 @@ export class TableDefinition<
     #uniqueKeys: readonly UniqueKey[] | undefined;
     /** The columns in declaration order, read on first use. */
     #entries: readonly (readonly [string, Column])[] | undefined;
+    /** The table with its encrypted columns as ciphertext, built on first read. */
+    #ciphertext: Table | undefined;
     /** The logged columns, read on first use. */
     #logged: Readonly<Record<string, Column>> | undefined;
     /** The logged column entries, read on first use. */
@@ -642,6 +644,15 @@ export class TableDefinition<
         this.#uniqueKeys ??= this.#gatherUniqueKeys();
 
         return this.#uniqueKeys;
+    }
+
+    /** The table with its encrypted columns as ciphertext, itself without any. */
+    get ciphertext(): Table {
+        this.#ciphertext ??= this.entries.some(([, column]) => Column.isEncrypted(column))
+            ? ciphertextOf(this.#table)
+            : this.#table;
+
+        return this.#ciphertext;
     }
 
     /** Gather the unique keys, each column by its property. */
@@ -1780,6 +1791,41 @@ export function alias<Definition extends Table, Name extends string>(
     );
 
     return Object.assign(definition, columns);
+}
+
+/** Build a table whose encrypted columns read and write their ciphertext as text. */
+function ciphertextOf(table: Table): Table {
+    // take the text of each encrypted column, and the others as declared
+    const { sqlName, columns, ...declared } = table[TABLE];
+    const read = mapValues<ColumnMap, ColumnMap>(columns, (column) => {
+        const { name, nullable } = column.definition;
+        const opaque = { ...text(name).definition, nullable, classification: "sensitive" as const };
+
+        return Column.isEncrypted(column) ? new Column(sqlName, column.property, opaque) : column;
+    });
+
+    return new Table(
+        { package: declared.package, name: declared.name, sqlName },
+        read,
+        {
+            constraints: () => [],
+            composites: declared.composites,
+            retention: declared.retention,
+            expiry: declared.expiry,
+            isAppendOnly: declared.isAppendOnly,
+            window: declared.window,
+            generation: declared.generation,
+            moved: {},
+            convert: {},
+            dependents: [],
+            tags: undefined,
+            parents: [],
+            predefined: [],
+            fullText: undefined,
+            globalIndexes: () => [],
+        },
+        {},
+    );
 }
 
 /** Columns whose values no two rows share, among the rows meeting a condition. */

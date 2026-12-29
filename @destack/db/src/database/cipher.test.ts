@@ -99,6 +99,29 @@ test("encrypt sensitive columns", async () => {
     ]);
 });
 
+test("copy rows as ciphertext", async () => {
+    // read the credentials as ciphertext, as the database stores them
+    const source = await open();
+    const { ciphertext } = credential[TABLE];
+    const rows = await source.select().from(ciphertext).orderBy(asc(credential.id));
+    const encrypted = await stored(source);
+    expect(rows).toEqual([
+        { id: "a", scope: "s", ...encrypted[0] },
+        { id: "b", scope: "s", ...encrypted[1] },
+    ]);
+
+    // write them to another database under the same key, and read the plaintext there
+    const target = await open();
+    await target.transaction(async (transaction) => {
+        await transaction.delete(credential);
+        await transaction.insert(ciphertext).values(rows);
+    });
+    expect([
+        await stored(target),
+        await target.select().from(credential).orderBy(asc(credential.id)),
+    ]).toEqual([encrypted, await source.select().from(credential).orderBy(asc(credential.id))]);
+});
+
 test("bind ciphertexts to columns", async () => {
     const database = await open();
     await database.transaction((transaction) =>
