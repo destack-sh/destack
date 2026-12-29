@@ -387,6 +387,7 @@ export const ObjectTable = {
                     : { convert: ObjectTable.conversions(definition, builders) }),
                 // record history for tracked objects, append events, and index a tree
                 log: ObjectTable.readLog(definition, object.storage),
+                ...(definition.snapshot === undefined ? {} : { snapshot: definition.snapshot }),
                 ...(tree === undefined ? {} : { tree }),
                 ...(fullText.length === 0 ? {} : { fullText }),
                 ...(definition.predefined === undefined
