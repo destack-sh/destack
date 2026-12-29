@@ -1,11 +1,13 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { schema } from "@destack/schema";
 
-/** The codes PostgreSQL's driver fails statements with once their connection closed. */
+/** The codes PostgreSQL's driver and its socket fail statements with after a close. */
 const CLOSED_CODES: ReadonlySet<string> = new Set([
     "CONNECTION_CLOSED",
     "CONNECTION_DESTROYED",
     "CONNECTION_ENDED",
+    "ECONNRESET",
+    "EPIPE",
 ]);
 
 /** The refusal of a logged write outside a transaction, as the change triggers word it. */
