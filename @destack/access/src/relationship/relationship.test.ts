@@ -331,6 +331,13 @@ test("keep required relationships", async () => {
         ),
     );
 
+    // refuse a relation that an account does not have
+    const unknown = await refusal(
+        asAlice((authorization) =>
+            Relationship.grant({ ...root(fixture.bob.subject), relation: "reader" }, authorization),
+        ),
+    );
+
     // move the last root to bob in one change
     await asAlice((authorization) =>
         Relationship.change(alice.id, root(fixture.bob.subject), authorization),
@@ -339,7 +346,7 @@ test("keep required relationships", async () => {
         .select({ subjectId: accessRelationship.subjectId })
         .from(accessRelationship)
         .where(eq(accessRelationship.relation, "root"));
-    expect({ refused, lapsing, named, roots }).toEqual({
+    expect({ refused, lapsing, named, unknown, roots }).toEqual({
         refused: [
             "PRECONDITION_FAILED",
             "RELATIONSHIP_BLOCKED",
@@ -354,6 +361,11 @@ test("keep required relationships", async () => {
             "BAD_REQUEST",
             "RELATIONSHIP_INVALID",
             "relationship is invalid: a link shares with anyone",
+        ],
+        unknown: [
+            "BAD_REQUEST",
+            "RELATIONSHIP_INVALID",
+            "relationship is invalid: 'account' has no relation 'reader'",
         ],
         roots: [{ subjectId: "bob" }],
     });

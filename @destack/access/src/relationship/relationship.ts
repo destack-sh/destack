@@ -344,13 +344,13 @@ export const Relationship = {
     /** Relate a subject to an object by a relation or bound role, as the caller may grant. */
     grant(request: RelationshipRequest, authorization: Authorization): Promise<Relationship> {
         return authorization.trace("relationship.grant", async () => {
-            const relationship = await authorization.transaction.savepoint(async () => {
+            return authorization.transaction.savepoint(async () => {
+                // require a valid request and the grant
+                authorization.authorizer.validate(request, authorization.context().now);
                 const scope = await authorization.authorizeGrant(request);
 
                 return Relationship.create(request, scope, authorization);
             });
-
-            return relationship;
         });
     },
 
