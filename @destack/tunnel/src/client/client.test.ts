@@ -67,7 +67,7 @@ function silentRelay(simulation: Simulation) {
 
             return {
                 attachment: connection,
-                headers: { "sec-websocket-protocol": SESSION_FORMAT.token },
+                headers: { "sec-websocket-protocol": SESSION_FORMAT.protocol },
             };
         },
         websocket: {
@@ -99,7 +99,7 @@ function answeringRelay(simulation: Simulation, dropped = 0) {
 
             return {
                 attachment: undefined,
-                headers: { "sec-websocket-protocol": SESSION_FORMAT.token },
+                headers: { "sec-websocket-protocol": SESSION_FORMAT.protocol },
             };
         },
         websocket: {
@@ -141,7 +141,7 @@ function forwardingRelay(simulation: Simulation) {
         fetch: (request) =>
             metadata(request) ?? {
                 attachment: undefined,
-                headers: { "sec-websocket-protocol": SESSION_FORMAT.token },
+                headers: { "sec-websocket-protocol": SESSION_FORMAT.protocol },
             },
         websocket: {
             message: (socket, message) => {
@@ -326,12 +326,12 @@ test("drop silent relays", async () => {
     expect([relay.connections, telemetry.records(), statuses]).toEqual([
         [
             {
-                protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.token`,
+                protocols: `${SESSION_FORMAT.protocol}, ${REFUSAL_PROTOCOL}, destack.bearer.token`,
                 messages: [ping, PING_MESSAGE],
                 closed: WebSocketClosure.normal,
             },
             {
-                protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.token`,
+                protocols: `${SESSION_FORMAT.protocol}, ${REFUSAL_PROTOCOL}, destack.bearer.token`,
                 messages: [ping, away],
                 closed: WebSocketClosure.normal,
             },
