@@ -40,7 +40,6 @@ import {
     useObjects,
     useQuery,
     useDocument,
-    useLocation,
     useSelection,
 } from "@destack/view";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
@@ -79,7 +78,6 @@ import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTypeLink } from "../object-type/index.ts";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
-import { useFrame } from "../frame/context.ts";
 import { InspectorList, InspectorListHeader, InspectorListSections } from "./list.tsx";
 import { contentMarker } from "../card/marker.stylex.ts";
 import { touchLines } from "../position/index.ts";
@@ -454,12 +452,10 @@ export function InspectorPanel(properties: {
                 when={objects().length > 0}
                 fallback={
                     <Show
-                        when={document().list !== null}
+                        when={document().list}
                         fallback={
                             <InspectorPage>
-                                {contentOr({ children: properties.fallback }, () => (
-                                    <InspectorEmpty />
-                                ))}
+                                {properties.fallback ?? <InspectorEmpty />}
                             </InspectorPage>
                         }
                     >
@@ -503,16 +499,11 @@ export function InspectorPanel(properties: {
     );
 }
 
-/** Render the inspector of a page, once the page needs no object or list. */
+/** Render the inspector of a page without an object, once the page settles without a list. */
 function InspectorPage(properties: { readonly children: JSX.Element }): JSX.Element {
-    const [location] = useLocation(useFrame());
-    const isPending = () => {
-        const { route } = location();
+    const document = useDocument();
 
-        return route.collection !== null || route.types.length > 0;
-    };
-
-    return <Show when={!isPending()}>{properties.children}</Show>;
+    return <Show when={document().list === null}>{properties.children}</Show>;
 }
 
 /** Render an inspector without a selection. */

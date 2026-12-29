@@ -3,9 +3,11 @@ import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type FindResult, Layout, presentable } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import {
+    createSignal,
     type JSX,
     LayoutCatalog,
     LayoutQuery,
+    Show,
     useClient,
     useQuery,
     ViewContent,
@@ -16,7 +18,7 @@ import { FrameHeader, FrameRoot } from "../frame/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
 import { ObjectLayoutDisplay } from "../object-layout/index.ts";
-import { InspectorField, InspectorFieldGroup, InspectorPanel } from "./index.ts";
+import { InspectorEmpty, InspectorField, InspectorFieldGroup, InspectorPanel } from "./index.ts";
 
 /** A chore someone does. */
 const chore = defineObject(
@@ -103,17 +105,29 @@ function Chores(): JSX.Element {
     );
 }
 
-/** Render the inspector of chores. */
+/** Render the inspector of chores, telling whether it ever drew its fallback. */
 function ChoreInspector(): JSX.Element {
+    const [isDrawn, setDrawn] = createSignal(false, { ownedWrite: true });
+    const Fallback = () => {
+        setDrawn(true);
+
+        return <InspectorEmpty />;
+    };
+
     return (
-        <InspectorPanel>
-            {() => (
-                <InspectorFieldGroup>
-                    <InspectorField object={chore} name="look" member="width" />
-                    <InspectorField object={chore} name="look" member="color" />
-                </InspectorFieldGroup>
-            )}
-        </InspectorPanel>
+        <>
+            <InspectorPanel fallback={<Fallback />}>
+                {() => (
+                    <InspectorFieldGroup>
+                        <InspectorField object={chore} name="look" member="width" />
+                        <InspectorField object={chore} name="look" member="color" />
+                    </InspectorFieldGroup>
+                )}
+            </InspectorPanel>
+            <Show when={isDrawn()}>
+                <output data-slot="fallback" />
+            </Show>
+        </>
     );
 }
 
@@ -122,7 +136,13 @@ const chores = defineView({
     name: "chores",
     title: t.context("title")`Chores`,
     objects: [chore],
-    routes: [defineRoute("/", { collection: chore, component: async () => ({ default: Chores }) })],
+    routes: [
+        defineRoute("/", { collection: chore, component: async () => ({ default: Chores }) }),
+        defineRoute("/plan", {
+            collection: chore,
+            component: async () => ({ default: () => <FrameHeader>Plan</FrameHeader> }),
+        }),
+    ],
     panels: [
         {
             name: "inspector",
@@ -152,6 +172,9 @@ const HEADER = {
 /** The box that selects a chore. */
 const SWEEP = { role: "checkbox", name: "Sweep" } as const;
 
+/** The mark of an inspector that drew its fallback, even for a moment. */
+const FALLBACK = { css: "[data-slot=fallback]", within: { frame: "Inspector" } } as const;
+
 /** Leave the inspector as the person has it while a chore is selected and not. */
 export const inspectorPanelFold = defineScenario({
     of: chores,
@@ -161,7 +184,14 @@ export const inspectorPanelFold = defineScenario({
     render: () => <ViewContent view={chores} />,
     when: [
         { call: "chore.create", as: "owner", input: { title: "Sweep" } },
-        { pointerMove: { text: "Sweep" }, then: [{ count: FOLDED, is: 0 }] },
+        {
+            pointerMove: { text: "Sweep" },
+            then: [
+                { count: FOLDED, is: 0 },
+                { count: { css: "[data-slot=header]", within: { frame: "Inspector" } }, is: 1 },
+                { count: FALLBACK, is: 0 },
+            ],
+        },
         { click: SWEEP, then: [{ count: FOLDED, is: 0 }] },
         { click: SWEEP, then: [{ count: FOLDED, is: 0 }] },
         {
@@ -174,6 +204,24 @@ export const inspectorPanelFold = defineScenario({
         { click: SWEEP, then: [{ count: FOLDED, is: 1 }] },
         { click: TOGGLE, then: [{ count: FOLDED, is: 0 }] },
         { press: "ControlOrMeta+Alt+b", then: [{ count: FOLDED, is: 1 }] },
+    ],
+});
+
+/** Show the inspector's fallback beside a page that lists the chores its own way. */
+export const inspectorPanelFallback = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "fallback",
+    layout: "fullscreen",
+    render: () => <ViewContent view={chores} />,
+    when: [
+        {
+            set: { path: "/plan" },
+            then: [
+                { count: { text: "Nothing selected", within: { frame: "Inspector" } }, is: 1 },
+                { count: FALLBACK, is: 1 },
+            ],
+        },
     ],
 });
 
