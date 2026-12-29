@@ -307,18 +307,21 @@ export const source = bridges.source.implement({
                 return await Promise.resolve({
                     root: lent === undefined ? { name: "School holidays" } : null,
                     records,
-                    gone: "unknown" as const,
-                    refusals: [],
+                    deleted: "unknown" as const,
+                    unreadable: [],
                     isCreatable: false,
-                    cursor: null,
-                    hasMore: account?.title === "press@example.org",
+                    next:
+                        account?.title === "press@example.org"
+                            ? { kind: "page" as const, cursor: "2" }
+                            : { kind: "later" as const, cursor: null },
                     interval: null,
                 });
             },
             handle: async (call) => {
-                const { root, records, refusals, hasMore } = call.prepared;
+                const { root, records, unreadable, next } = call.prepared;
+                const hasMore = next.kind === "page";
 
-                return await Promise.resolve({ root, records, refusals, hasMore });
+                return await Promise.resolve({ root, records, unreadable, hasMore });
             },
         },
         // create a calendar for each address

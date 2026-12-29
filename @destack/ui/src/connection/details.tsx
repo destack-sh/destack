@@ -180,7 +180,7 @@ function ConnectionDetailsSource(properties: {
 
                     {/* The unsaved changes */}
                     <Show when={isActive()}>
-                        <For each={properties.source.refusals}>
+                        <For each={properties.source.unreadable}>
                             {({ title }) => (
                                 <ObjectSummaryLine icon="triangle-alert">
                                     <span {...style.attrs(styles.text)}>
