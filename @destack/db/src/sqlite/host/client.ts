@@ -11,6 +11,7 @@ import {
     SqliteSavepoint,
     SqliteWorkQueue,
     MEMORY_POOL,
+    type SqliteFileClient,
     type SqliteImageClient,
     type SqliteLocking,
     type SqliteQueryClient,
@@ -154,7 +155,7 @@ export interface BunConfiguration {
 }
 
 /** A connection client over one SQLite database, one transaction at a time per file and process. */
-export class BunClient extends BunQuery implements SqliteImageClient {
+export class BunClient extends BunQuery implements SqliteImageClient, SqliteFileClient {
     /** The work queue of the database file. */
     readonly #queue: SqliteWorkQueue;
     /** The environment the client's turns wait in. */
@@ -166,14 +167,14 @@ export class BunClient extends BunQuery implements SqliteImageClient {
     /** The reusable turn handle for the current SQLite database handle. */
     #turn: BunTurn | undefined;
 
-    /** Create the client, its turns waited for in an environment. */
+    /** Create the client, its turns waited for in the file's queue by default. */
     constructor(
         database: Database,
         environment: DatabaseEnvironment,
         configuration?: BunConfiguration,
+        queue: SqliteWorkQueue = BunClient.queue(database, environment),
     ) {
-        // share the file's queue, each turn waited for in the client's environment
-        const queue = BunClient.queue(database, environment);
+        // prepare statements on the database, each turn waited for in the environment
         super(
             database,
             new SqliteStatementCache<BunStatement>(
@@ -232,6 +233,27 @@ export class BunClient extends BunQuery implements SqliteImageClient {
         database.run(ENFORCED);
 
         return Promise.resolve(new BunClient(database, environment));
+    }
+
+    /** Open the file read only, its work queued apart, or none for a database in memory. */
+    reader(): BunClient | undefined {
+        // leave a database that no other connection reaches
+        const file = BunClient.file(this.database);
+        if (file === "") {
+            return undefined;
+        }
+
+        // open the file with its configuration, whose pragmas write nothing
+        const database = new Database(file, { readonly: true });
+        try {
+            this.#configuration?.apply(database);
+        } catch (error) {
+            database.close();
+            throw error;
+        }
+        const queue = new SqliteWorkQueue(this.#environment.telemetry, basename(file));
+
+        return new BunClient(database, this.#environment, this.#configuration, queue);
     }
 
     /** Read the database as one image, after its earlier work. */

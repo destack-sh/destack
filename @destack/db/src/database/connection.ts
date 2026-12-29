@@ -886,6 +886,14 @@ export class DatabaseConnection<
         await this.#readApplied();
     }
 
+    /** Read at one moment, on a connection of its own where writers would wait for the reads. */
+    readOnly<Value>(operation: (reader: DatabaseConnection) => Promise<Value>): Promise<Value> {
+        return this.transaction(operation, {
+            isReadOnly: true,
+            isolationLevel: "repeatable read",
+        });
+    }
+
     /** Commit a callback, or roll back on failure or on its rollback, then resolve undefined. */
     async transaction<Value>(
         operation: (transaction: DatabaseConnection<Models>) => Promise<Value>,
@@ -1082,10 +1090,10 @@ export interface StampOptions extends Omit<MigrateOptions, "scope"> {
 /** Whether a connection writes its database, or only reads one others write unseen. */
 export type DatabaseConnectionRole = "writer" | "reader";
 
-/** What a connection runs on: its clock, randomness, crypto, telemetry and build. */
+/** What a connection runs on: its clock, randomness, crypto, compression, telemetry and build. */
 export type DatabaseEnvironment = Pick<
     Environment,
-    "clock" | "scheduler" | "crypto" | "random" | "telemetry" | "build"
+    "clock" | "scheduler" | "crypto" | "random" | "compression" | "telemetry" | "build"
 >;
 
 /** How a physical connection runs: where, over which channels, and who announces commits. */
