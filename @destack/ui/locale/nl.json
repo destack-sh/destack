@@ -7067,7 +7067,12 @@
         "3ne2qwuw33z3u": {
             "source": "Not up to date",
             "context": "label",
-            "locations": ["src/empty/empty.tsx", "src/section/section.tsx", "src/status/sync.tsx"],
+            "locations": [
+                "src/empty/empty.tsx",
+                "src/list-box/list-box.tsx",
+                "src/section/section.tsx",
+                "src/status/sync.tsx"
+            ],
             "translation": "Niet bijgewerkt"
         },
         "3njg646gzvray": {
