@@ -384,8 +384,8 @@ export class DeviceReplica<
         this.$branch = options.branch;
         this.$store = base?.$store ?? this.#openStore(options);
         this.#outbox = present(this.$store.outbox, "the client's outbox");
-        const stopReplays = this.$store.listenRefusals((error) => {
-            if (Replay.failure(error) !== undefined) {
+        const stopReplays = this.$store.listenRefusals((error, scope) => {
+            if (scope === this.$scope && Replay.failure(error) !== undefined) {
                 this.#refusal = this.#refusal.refuse(error);
             }
         });

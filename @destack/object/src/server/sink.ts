@@ -923,7 +923,7 @@ export class ObjectSink {
         } catch (error) {
             // refuse the store's waits on a failure
             if (error !== until.reason) {
-                this.store.refuse(error);
+                this.store.refuse(error, replica.scope);
             }
 
             // mark a lasting one, as the stream does not fail with a moved request

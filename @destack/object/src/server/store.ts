@@ -680,7 +680,7 @@ export class ObjectStore {
     /** The listeners of the events the followed replicas bring, by topic. */
     readonly #listeners = new Map<string, Set<(event: JsonValue) => void>>();
     /** The listeners of the followed replicas' refusals. */
-    readonly #refusals = new Set<(error: unknown) => void>();
+    readonly #refusals = new Set<(error: unknown, scope: string) => void>();
     /** The relays of every event the followed replicas bring. */
     readonly #relays = new Set<(broadcasts: readonly sync.Broadcast[]) => void>();
     /** The node's writes of rows homed elsewhere, absent for a store writing none. */
@@ -2532,16 +2532,16 @@ export class ObjectStore {
     }
 
     /** Listen to the refusals of the followed replicas' sources, until the returned stop. */
-    listenRefusals(listener: (error: unknown) => void): () => void {
+    listenRefusals(listener: (error: unknown, scope: string) => void): () => void {
         this.#refusals.add(listener);
 
         return () => this.#refusals.delete(listener);
     }
 
-    /** Hand a followed replica's refusal to the listeners. */
-    refuse(error: unknown): void {
+    /** Hand the refusal of a followed scope's replica to the listeners. */
+    refuse(error: unknown, scope: string): void {
         for (const listener of this.#refusals) {
-            listener(error);
+            listener(error, scope);
         }
     }
 
