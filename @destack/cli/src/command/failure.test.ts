@@ -1,3 +1,4 @@
+import { DatabaseError } from "@destack/db/error";
 import { AccountError } from "@destack/account/error";
 import { t } from "@destack/locale";
 import { ObjectError } from "@destack/object/error";
@@ -48,11 +49,16 @@ test("tell a person what stops a command", () => {
     expect(drawn(ended)).toEqual(["  ✕  You are signed out", "  →  destack login"]);
 
     // tell a person with an older Destack to update it
-    const older = ObjectError.of("STORE_FORMAT_UNSUPPORTED", "format 'store.26' is not supported");
-    expect(drawn(older)).toEqual([
-        "  ✕  This computer needs the latest version of Destack",
-        "  →  destack self update",
-    ]);
+    const outdated = [
+        ObjectError.of("STORE_FORMAT_UNSUPPORTED", "format 'store.26' is not supported"),
+        DatabaseError.of("DATABASE_FORMAT_UNSUPPORTED", "database is not supported"),
+    ];
+    for (const error of outdated) {
+        expect(drawn(error)).toEqual([
+            "  ✕  This computer needs the latest version of Destack",
+            "  →  destack self update",
+        ]);
+    }
 });
 
 test("write what a value breaks in words", () => {

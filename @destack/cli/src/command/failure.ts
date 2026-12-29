@@ -26,13 +26,17 @@ const INTERRUPTED_STATUS = 130;
 /** The failures a person meets often, each telling what to do. */
 const DESCRIBED = [CliError, ObjectError, AccessError, AccountError, InstallationError];
 
+/** The solution where a server or a file on this computer needs a newer Destack. */
+const OUTDATED = {
+    title: t`This computer needs the latest version of Destack`,
+    next: "destack self update",
+};
+
 /** The failures a command solves whatever caused them, by reason: the sentence and the command. */
 const SOLUTIONS: Readonly<Record<string, { readonly title: Message; readonly next: string }>> = {
     SESSION_UNAUTHENTICATED: { title: t`You are signed out`, next: "destack login" },
-    STORE_FORMAT_UNSUPPORTED: {
-        title: t`This computer needs the latest version of Destack`,
-        next: "destack self update",
-    },
+    STORE_FORMAT_UNSUPPORTED: OUTDATED,
+    DATABASE_FORMAT_UNSUPPORTED: OUTDATED,
 };
 
 /** The sentence for a universe out of reach. */
