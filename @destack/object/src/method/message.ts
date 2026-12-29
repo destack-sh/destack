@@ -93,10 +93,10 @@ export const KIND_MESSAGES: Readonly<
         event: t`bound ${argument("objects")}`,
     },
     revert: {
-        question: t`Revert ${argument("objects")}?`,
-        success: t`${argument("objects")} reverted`,
-        failure: t`Could not revert ${argument("objects")}`,
-        event: t`reverted ${argument("objects")}`,
+        question: t`Restore ${argument("objects")}?`,
+        success: t`${argument("objects")} restored`,
+        failure: t`Could not restore ${argument("objects")}`,
+        event: t`restored ${argument("objects")}`,
     },
     edit: {
         question: t`Edit ${argument("objects")}?`,

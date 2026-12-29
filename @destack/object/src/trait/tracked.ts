@@ -120,7 +120,7 @@ export const Tracked = {
             output: typeof Reversion;
             mutates: true;
         }>({
-            title: t.context("action")`Revert`,
+            title: t.context("action")`Restore`,
             kind: "revert",
             permission,
             mutates: true,
