@@ -32,7 +32,7 @@ import {
     type FrameDirection,
     type FrameEdge,
     FrameRefusal,
-    type FrameApp,
+    type FrameAppearance,
     type FrameLifecycle,
     type FramePlacement,
     type FrameLocation,
@@ -201,7 +201,7 @@ function connect(
     const prompted: FrameQuestion[] = [];
     const entered: FrameEdge[] = [];
     const typed: string[] = [];
-    const apps: FrameApp[] = [];
+    const installations: FrameAppearance[] = [];
     const badges: Readonly<Record<string, FrameBadge>>[] = [];
     const running: Record<string, boolean>[] = [];
     const asked: string[] = [];
@@ -216,7 +216,7 @@ function connect(
         prompted,
         entered,
         typed,
-        apps,
+        installations,
         badges,
         running,
         asked,
@@ -245,7 +245,7 @@ function connect(
             "menu.command": () => "",
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "header.set": (inset) => void called.insets.push(inset),
-            "app.set": (shown) => void called.apps.push(shown),
+            "installation.set": (shown) => void called.installations.push(shown),
             "badges.set": ({ objects }) => void called.badges.push(objects),
             "appearance.set": () => undefined,
             "appearance.fail": () => undefined,
@@ -390,7 +390,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 prompted: [],
                 entered: [],
                 typed: [],
-                apps: [],
+                installations: [],
                 badges: [{}],
                 running: [],
                 asked: [],
@@ -866,7 +866,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
     const { element, frame, closing } = frameApp();
     frame.setLifecycle("hidden");
     frame.setHeaderInset({ start: 96, end: 0 });
-    frame.setApp({ title: "Tasks", icon: { icon: "app/tasks" } });
+    frame.setInstallation({ title: "Tasks", icon: { icon: "app/tasks" } });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await expect.poll(() => app.called.lifecycles).toEqual(["hidden"]);
     frame.setLifecycle("active");
@@ -876,8 +876,8 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
     frame.setHeaderInset({ start: 96, end: 32 });
 
     // tell a renamed app once, the same app again not at all
-    frame.setApp({ title: "Launch", icon: { emoji: "🚀" } });
-    frame.setApp({ title: "Launch", icon: { emoji: "🚀" } });
+    frame.setInstallation({ title: "Launch", icon: { emoji: "🚀" } });
+    frame.setInstallation({ title: "Launch", icon: { emoji: "🚀" } });
 
     await expect
         .poll(() => app.called)
@@ -894,7 +894,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
             prompted: [],
             entered: [],
             typed: [],
-            apps: [
+            installations: [
                 { title: "Tasks", icon: { icon: "app/tasks" } },
                 { title: "Launch", icon: { emoji: "🚀" } },
             ],

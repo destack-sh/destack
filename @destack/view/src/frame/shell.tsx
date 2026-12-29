@@ -55,7 +55,7 @@ import type { FrameBadge } from "./badge.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import { type PageWindow, usePageWindow } from "../page/window.ts";
 import type {
-    FrameApp,
+    FrameAppearance,
     FrameDirection,
     FrameEdge,
     FrameDocument,
@@ -109,8 +109,8 @@ export class Shell {
     readonly root: HTMLElement;
     /** The shell's key combinations, whose presses the app passes on. */
     readonly keybindings: Accessor<readonly Keybinding[]>;
-    /** The app as the person's space presents it, null until the shell says. */
-    readonly app: Accessor<FrameApp | null>;
+    /** The installation as the person's space presents it, null until the shell says. */
+    readonly installation: Accessor<FrameAppearance | null>;
     /** The badges on the app's objects, by identifier. */
     readonly badges: Accessor<Readonly<Record<string, FrameBadge>>>;
     /** How present the shell shows the app. */
@@ -173,9 +173,9 @@ export class Shell {
             ownedWrite: true,
             name: "shell header inset",
         });
-        const [app, setApp] = createSignal<FrameApp | null>(null, {
+        const [installation, setInstallation] = createSignal<FrameAppearance | null>(null, {
             ownedWrite: true,
-            name: "shell app",
+            name: "shell installation",
         });
         const [badges, setBadges] = createSignal<Readonly<Record<string, FrameBadge>>>(
             {},
@@ -198,7 +198,7 @@ export class Shell {
         this.keybindings = keybindings;
         this.lifecycle = lifecycle;
         this.headerInset = headerInset;
-        this.app = app;
+        this.installation = installation;
         this.badges = badges;
 
         // follow the actions of the other side
@@ -210,7 +210,7 @@ export class Shell {
 
         // answer the shell's calls: move, run actions, take focus, follow its keybindings, lifecycle and previews
         const handlers: FrameHandlers<"frame"> = {
-            "app.set": (shown) => void setApp(shown),
+            "installation.set": (shown) => void setInstallation(shown),
             "badges.set": ({ objects }) => void setBadges(objects),
             "appearance.set": ({ object, appearance }) => {
                 // set it while the app still follows it
@@ -865,12 +865,12 @@ export function useShell(): Shell | null {
     return useContext(ShellContext);
 }
 
-/** The app as the person sees it around the view, from its shell or its scenario, null unknown. */
-export const AppContext = createContext<Accessor<FrameApp | null>>(() => null);
+/** How the shell or a scenario presents the view's installation, null while unknown. */
+export const InstallationContext = createContext<Accessor<FrameAppearance | null>>(() => null);
 
-/** Read the app as the person sees it around the view, null while unknown. */
-export function useApp(): Accessor<FrameApp | null> {
-    return useContext(AppContext);
+/** Read how the view's installation is presented, null while unknown. */
+export function useInstallation(): Accessor<FrameAppearance | null> {
+    return useContext(InstallationContext);
 }
 
 /** Read the room the shell's controls take from the view's header, none outside a shell. */
@@ -929,8 +929,8 @@ export function ShellRoot(properties: {
     return createComponent(ShellContext, {
         value: shell,
         get children() {
-            return createComponent(AppContext, {
-                value: shell.app,
+            return createComponent(InstallationContext, {
+                value: shell.installation,
                 get children() {
                     return createComponent(EnvironmentContext, {
                         value: { ...environment, navigation: shell.navigation },

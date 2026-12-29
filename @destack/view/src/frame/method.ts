@@ -17,7 +17,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 59, oldest: 59 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 60, oldest: 60 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -162,15 +162,15 @@ export const FrameDocument = schema.object({
 /** What a framed app shows. */
 export type FrameDocument = schema.Infer<typeof FrameDocument>;
 
-/** The app a frame shows, as the person's space presents its installation. */
-export const FrameApp = schema.object({
+/** How the person's space presents the installation a frame shows. */
+export const FrameAppearance = schema.object({
     /** The title, in the person's language. */
     title: schema.string().min(1),
     /** The icon: an emoji, a named icon, or the address of an image. */
     icon: schema.union([Glyph, schema.object({ source: schema.string().min(1) })]),
 });
-/** The app a frame shows. */
-export type FrameApp = schema.Infer<typeof FrameApp>;
+/** How a space presents the installation a frame shows. */
+export type FrameAppearance = schema.Infer<typeof FrameAppearance>;
 
 /** A surface a framed app asks its shell to draw over the window, anchored in the app. */
 export const FrameOverlay = schema.union([
@@ -266,8 +266,8 @@ export const FRAME_METHODS = {
             isInspecting: schema.boolean(),
         }),
     }),
-    /** Set the app as the person's space presents it. */
-    "app.set": FrameMethod.define({ from: "shell", parameters: FrameApp }),
+    /** Set the installation as the person's space presents it. */
+    "installation.set": FrameMethod.define({ from: "shell", parameters: FrameAppearance }),
     /** Set the badges on the app's objects. */
     "badges.set": FrameMethod.define({
         from: "shell",

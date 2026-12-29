@@ -75,7 +75,7 @@ function openPair(run: (action: DeclarationReference) => void) {
     const frame = new FrameChannel<"frame">(
         port2,
         {
-            "app.set": ignore,
+            "installation.set": ignore,
             "badges.set": ignore,
             "appearance.set": ignore,
             "appearance.fail": ignore,

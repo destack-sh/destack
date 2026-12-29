@@ -430,7 +430,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
             dependencies: present(frame.dependencies, "the builds of the page's image"),
             calls: callsOf(scenario),
             actions: frame.declared.actions,
-            app: frame.declared.app,
+            package: frame.declared.package,
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view's scenario sets its location as its properties
             location: properties,
             membership,

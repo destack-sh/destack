@@ -35,7 +35,7 @@ import { palette } from "../declare/action.ts";
 import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import type {
-    FrameApp,
+    FrameAppearance,
     FrameDirection,
     FrameDocument,
     FrameEntry,
@@ -152,8 +152,8 @@ export class Frame {
         readonly isCovered: (isCovered: boolean) => void;
         readonly menu: (menu: FrameMenu | null) => void;
     };
-    /** The app as the person's space presents it, sent to each new channel once set. */
-    #app: FrameApp | null = null;
+    /** The installation as the person's space presents it, sent to each new channel once set. */
+    #installation: FrameAppearance | null = null;
     /** The badges on the app's objects by identifier, sent to each new channel. */
     #badges: Readonly<Record<string, FrameBadge>> = {};
     /** How present the shell shows the app, sent to each new channel. */
@@ -438,8 +438,8 @@ export class Frame {
         };
     }
 
-    /** Move a box from the window's viewport into the app's. */
-    #toApp(anchor: FrameRect): FrameRect {
+    /** Move a box from the window's viewport into the frame's. */
+    #toFrame(anchor: FrameRect): FrameRect {
         // offset a framed document by its element's content box
         const element = present(this.#element, "the element of an app asked to prompt");
         if (!(element instanceof HTMLIFrameElement)) {
@@ -579,8 +579,8 @@ export class Frame {
         });
         channel.notify("lifecycle.set", { state: this.#lifecycle });
         channel.notify("header.set", this.#headerInset);
-        if (this.#app !== null) {
-            channel.notify("app.set", this.#app);
+        if (this.#installation !== null) {
+            channel.notify("installation.set", this.#installation);
         }
         channel.notify("badges.set", { objects: this.#badges });
         if (this.#entry !== undefined) {
@@ -700,7 +700,7 @@ export class Frame {
     /** Prompt the person in the app for an action's inputs, null once they cancel. */
     async prompt(question: FrameQuestion): Promise<ActionAnswer | null> {
         const channel = await this.#channel.promise;
-        const anchor = question.anchor === null ? null : this.#toApp(question.anchor);
+        const anchor = question.anchor === null ? null : this.#toFrame(question.anchor);
 
         return channel.request("action.prompt", { ...question, anchor });
     }
@@ -810,14 +810,16 @@ export class Frame {
         }
     }
 
-    /** Set the app as the person's space presents it, telling it once it opened a channel. */
-    setApp(app: FrameApp): void {
-        // skip the same app, else keep it and tell this channel
-        const isSame = this.#app !== null && canonicalize(this.#app) === canonicalize(app);
-        this.#app = app;
+    /** Set how the space presents the installation, telling it once it opened a channel. */
+    setInstallation(installation: FrameAppearance): void {
+        // skip the same one, else keep it and tell this channel
+        const isSame =
+            this.#installation !== null &&
+            canonicalize(this.#installation) === canonicalize(installation);
+        this.#installation = installation;
         if (!isSame && this.#isOpen) {
             this.#channel.promise
-                .then((channel) => channel.notify("app.set", app))
+                .then((channel) => channel.notify("installation.set", installation))
                 .catch(reportError);
         }
     }

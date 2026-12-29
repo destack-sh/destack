@@ -107,8 +107,8 @@ import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
 import { ViewPerson } from "../../scope/person.ts";
 import { ViewRoot } from "../../page/mount.ts";
-import { mountPackages, type PageApp } from "../../page/view.ts";
-import { AppContext } from "../../frame/shell.tsx";
+import { mountPackages, type PagePackage } from "../../page/view.ts";
+import { InstallationContext } from "../../frame/shell.tsx";
 import type { Endpoint } from "@destack/object/client";
 import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
@@ -140,7 +140,7 @@ export interface MemoryViewProperties {
     /** The actions its package declares, offered on the types it opens. */
     readonly actions: readonly ActionDeclaration[];
     /** The app the view's package presents, null for a library. */
-    readonly app: PageApp | null;
+    readonly package: PagePackage | null;
     /** Where the view opens, its root and its default state for what is left out. */
     readonly location: Partial<ViewProperties<schema.Object>>;
     /** The person's membership in the organization of the space, undefined in their own space. */
@@ -933,14 +933,14 @@ export class MemorySpace {
 
         // load the view's code, as a browser does before it renders
         await view.preload();
-        // present the app as a fresh installation does
-        const { app } = properties;
+        // present the package as a fresh installation does
+        const { package: declared } = properties;
         const presented = () =>
-            app === null
+            declared === null
                 ? null
-                : { title: localization().render(app.title), icon: { icon: app.icon } };
+                : { title: localization().render(declared.title), icon: { icon: declared.icon } };
         const component = () =>
-            createComponent(AppContext, {
+            createComponent(InstallationContext, {
                 value: presented,
                 get children() {
                     return createComponent(ViewContent, { view });

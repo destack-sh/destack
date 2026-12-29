@@ -16,8 +16,8 @@ import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "./context.ts";
 import { type Accessor, createMemo } from "../solid/reactive.ts";
 
-/** The app a package presents: the title and icon a fresh installation shows. */
-export interface PageApp {
+/** How a package presents itself: the title and icon of a fresh installation. */
+export interface PagePackage {
     /** The title. */
     readonly title: Message;
     /** The icon. */
@@ -26,8 +26,8 @@ export interface PageApp {
 
 /** The declarations of a view's package that its pages run with. */
 export interface PageDeclarations {
-    /** The app the package presents, null for a library. */
-    readonly app: PageApp | null;
+    /** How the package presents itself, null for a library. */
+    readonly package: PagePackage | null;
     /** The actions calling methods, with their key combinations. */
     readonly actions: readonly ActionDeclaration[];
     /** The theme, Destack's own when absent. */

@@ -533,10 +533,12 @@ test("generate a view's mount", async () => {
         { packageId: owner.id, name: "archive", description: action("archive", owner) },
     ];
     // take the package from its release module wherever the mount names it
-    const mounted = JSON.stringify({ app: null, actions, icons: [badge], theme: ocean }).replaceAll(
-        JSON.stringify(owner),
-        "__destackPackage",
-    );
+    const mounted = JSON.stringify({
+        package: null,
+        actions,
+        icons: [badge],
+        theme: ocean,
+    }).replaceAll(JSON.stringify(owner), "__destackPackage");
     // expect the device and the examples to store every type of the packages the view opens
     expect([
         [...entries.keys()],

@@ -476,12 +476,12 @@ function followShell<State extends schema.Object>(
     };
     const appearance = createMemo(
         () => {
-            // title the view's start by its app, as the shell presents it
+            // title the view's start by its installation, as the shell presents it
             const found = object();
-            const app = shell.app();
+            const installation = shell.installation();
             const isPlain = route().types.length === 0 && found === undefined;
-            if (isPlain && app !== null && route() === view.start()) {
-                return { title: app.title, icon: null, object: null };
+            if (isPlain && installation !== null && route() === view.start()) {
+                return { title: installation.title, icon: null, object: null };
             }
             // title another route without an object by its place, else by its own title
             else if (isPlain) {
