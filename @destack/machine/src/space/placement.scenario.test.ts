@@ -3,7 +3,7 @@ import * as accountObject from "@destack/account/object";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import { eq } from "@destack/db";
 import { testSignal } from "@destack/test/world";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
 import { installation, database } from "@destack/installation/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
@@ -52,10 +52,13 @@ test("finish removing a deleted space", async () => {
     const fixture = await TestSpace.open();
     await fixture.serve();
     const owner = await fixture.universe.elevate(fixture.owner);
-    await owner.client(accountPackage).space.delete({
-        accountId: ids.account,
-        id: ids.space,
-    });
+    const spaces = owner.client(accountPackage).space;
+    await spaces.delete({ accountId: ids.account, id: ids.space });
+
+    // refuse its identifier while it is removed
+    const again = { accountId: ids.account, id: ids.space, name: "again", title: "Again" };
+    const taken = ["CONFLICT", "SPACE_EXISTS", `space '${ids.space}' already exists`];
+    expect(await refusal(spaces.create(again))).toEqual(taken);
 
     // drain its installations, then remove its row at the universe and its volume here
     await fixture.simulation.idle();
@@ -69,6 +72,9 @@ test("finish removing a deleted space", async () => {
         homed: [],
         isStored: false,
     });
+
+    // refuse its identifier for good, as its identity stays with its keys
+    expect(await refusal(spaces.create(again))).toEqual(taken);
 });
 
 /** Remove a space's placement and row at the universe, as accounts without it have it. */

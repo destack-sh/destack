@@ -17,6 +17,7 @@ import type { Snapshot } from "@destack/db/database";
 import { type DigestCrypto, type Identifier, schema } from "@destack/schema";
 import { Directory } from "../client/directory.ts";
 import { account } from "../object/account.ts";
+import { identity } from "../object/identity.ts";
 import { machine } from "../object/machine.ts";
 import { Placement, placement } from "../object/placement.ts";
 import type { Entitlement } from "./entitlement.ts";
@@ -183,9 +184,15 @@ async function create(
     installations: Installations,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): Promise<ResultOf<typeof space, "create">> {
+    // refuse the identifier of a present or deleted space, whose identity has other keys
+    const spaceId = space.identifier(context.id);
+    const former = await context.read(identity.table).findFirst({ where: { subject: spaceId } });
+    if (former !== undefined) {
+        throw AccountError.of("SPACE_EXISTS", `space '${spaceId}' already exists`);
+    }
+
     // create the space with the platform's installations
     const accountId = schema.identifier("account").parse(context.scope);
-    const spaceId = space.identifier(context.id);
     const { machine: chosen, role } = context.input;
     const requested = chosen === undefined ? undefined : machine.identifier(chosen);
     const { crypto } = context.environment;
