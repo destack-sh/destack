@@ -1045,6 +1045,47 @@ test("replicate swapped names", async () => {
     ]);
 });
 
+test("replicate names swapped in one commit", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const tables = [label, ...replicaTables];
+    const source = await open({ simulation, tables });
+    const local = await openReplica({
+        simulation,
+        tables: defineDatabase({ name: "replica", tables: replicaTables, replicated: [label] }),
+    });
+    const feed = new Feed(source, [label, replicaPosition]);
+    const red = { id: "l1", scope: "inbox", name: "red" };
+    const blue = { id: "l2", scope: "inbox", name: "blue" };
+    await source.transaction(
+        async (transaction) => await transaction.insert(label).values([red, blue]),
+    );
+
+    // replicate the labels until synced
+    const labels = new Replica({ name: "work", scope: "inbox", tables: [label] });
+    await syncLabels(labels, source, local, feed, simulation.network.of("replica"));
+
+    // swap the names in one commit
+    const swapped = [
+        { ...red, name: "blue" },
+        { ...blue, name: "red" },
+    ];
+    await source.commit((next) =>
+        next.write(
+            { table: label, before: red, after: nth(swapped, 0) },
+            { table: label, before: blue, after: nth(swapped, 1) },
+        ),
+    );
+    await syncLabels(labels, source, local, feed, simulation.network.of("replica"));
+
+    // retain both rows under their swapped names
+    const read = async (database: DatabaseConnection) =>
+        await database.select().from(label).orderBy(label.id);
+    expect({ source: await read(source), local: await read(local) }).toEqual({
+        source: swapped,
+        local: swapped,
+    });
+});
+
 test("arrive through a replica", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
