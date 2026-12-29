@@ -1946,12 +1946,22 @@ export class Replica {
         left: ReadonlySet<string>,
         { open, isChanged }: WriteOptions,
     ): Promise<LogPosition | undefined> {
+        // describe the tables by the columns the run's pages have
+        const isStored = pages.some((page) => page.isStored === true);
+        const columnsOf = (table: Table) => (isStored ? transaction.stored(table) : table);
+
         // batch each table's writes across the pages
         const batches = new Map<Table, Batch>();
         let origin: LogPosition | undefined;
         const results: NonNullable<Page["results"]>[number][] = [];
         for (const page of pages) {
-            const collected = await this.#collect(page, delivered, left, open, batches);
+            const collected = await this.#collect(
+                page,
+                delivered,
+                left,
+                { open, columnsOf },
+                batches,
+            );
             origin = collected.origin ?? origin;
             if (page.results !== undefined) {
                 results.push(...page.results);
@@ -1978,7 +1988,7 @@ export class Replica {
         }
         for (const [table, batch] of ordered) {
             if (batch.shown.size > 0) {
-                await this.#writeRows(transaction, table, batch);
+                await this.#writeRows(transaction, columnsOf(table), batch);
             }
         }
 
@@ -2049,7 +2059,7 @@ export class Replica {
         page: Page,
         delivered: ReadonlyMap<string, Set<string>> | undefined,
         left: ReadonlySet<string>,
-        open: ApplyOptions["open"],
+        options: CollectOptions,
         batches: Map<Table, Batch> = new Map<Table, Batch>(),
     ): Promise<{
         readonly batches: Map<Table, Batch>;
@@ -2077,7 +2087,7 @@ export class Replica {
             }
             // stage a replicated row's change with its machine-bound values opened
             else {
-                await Replica.#collectBatched(batches, table, change, delivered, open);
+                await Replica.#collectBatched(batches, table, change, delivered, options);
             }
         }
 
@@ -2539,10 +2549,10 @@ export class Replica {
         table: Table,
         change: RowChange,
         delivered: ReadonlyMap<string, Set<string>> | undefined,
-        open: ApplyOptions["open"],
+        { open, columnsOf }: CollectOptions,
     ): Promise<void> {
         // leave a predefined row to the database, which stores it identical everywhere
-        const { decoded, error } = Replica.#decode(table, change);
+        const { decoded, error } = Replica.#decode(columnsOf(table), change);
         if (Key.isPredefined(table, decoded)) {
             return;
         }
@@ -2843,6 +2853,14 @@ type WriteOptions = ApplyOptions & {
     /** Whether a row has changes that its home has not executed, none when absent. */
     readonly isChanged?: ChangeCheck;
 };
+
+/** How a replica reads the rows of its source's pages. */
+interface CollectOptions {
+    /** Open the machine-bound values a fenced source sealed to this replica. */
+    readonly open: ApplyOptions["open"];
+    /** Describe a table by the columns the pages have. */
+    readonly columnsOf: (table: Table) => Table;
+}
 
 /** A table's netted writes across a batch of pages. */
 interface Batch {

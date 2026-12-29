@@ -293,7 +293,7 @@ export class Feed implements RunCache {
         }
     }
 
-    /** Read every column of the queries' rows as one snapshot run, in one read transaction. */
+    /** Read every column of the queries' rows as stored, in one read transaction. */
     async *capture(
         queries: Readonly<Record<string, Query>>,
         signal: AbortSignal,
@@ -339,13 +339,20 @@ export class Feed implements RunCache {
                     seal === undefined
                         ? rows
                         : await Promise.all(rows.map((row) => seal(query.table, row)));
-                let rest = sealed.map((row) => Feed.#captured(query.table, row));
+                const stored = database.stored(query.table);
+                let rest = sealed.map((row) => Feed.#captured(stored, row));
 
                 // fill the page, sending a full one once more rows follow it
                 while (rest.length > 0) {
                     // send the full page
                     if (changes.length === CAPTURE_ROWS) {
-                        yield { reset: isFirst, complete: false, changes, position };
+                        yield {
+                            reset: isFirst,
+                            complete: false,
+                            isStored: true,
+                            changes,
+                            position,
+                        };
                         isFirst = false;
                         changes = [];
                     }
@@ -359,7 +366,7 @@ export class Feed implements RunCache {
         }
 
         // complete the run with the last page
-        yield { reset: isFirst, complete: true, changes, position };
+        yield { reset: isFirst, complete: true, isStored: true, changes, position };
     }
 
     /** Read one query's rows in key order a page at a time. */
@@ -374,7 +381,7 @@ export class Feed implements RunCache {
                 `table '${query.table[TABLE].name}' is invalid: a capture cannot read tables across scopes`,
             );
         }
-        const table = query.table;
+        const table = database.stored(query.table);
         const order = Order.complete([], table);
         const where = Condition.render(
             { AND: [Node.scoped(query.scopes), query.where ?? {}] },

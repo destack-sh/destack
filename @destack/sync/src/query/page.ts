@@ -70,6 +70,8 @@ const pageSchema = schema.object({
     reset: schema.boolean(),
     /** Whether the subscriber has all its queries after the page. */
     complete: schema.boolean(),
+    /** Whether the rows have their encrypted values as stored, as a capture sends them. */
+    isStored: schema.literal(true).exactOptional(),
     /** The row changes. */
     changes: schema.array(RowChange),
     /** The group changes. */
@@ -119,7 +121,8 @@ export const Page = Object.assign(pageSchema, {
         ];
 
         // send the items that fit before one that does not
-        const { position } = page;
+        const { position, isStored } = page;
+        const head = { position, ...(isStored === undefined ? {} : { isStored }) };
         let taken: PageItem[] = [];
         let bytes = 0;
         let isFirst = true;
@@ -129,7 +132,7 @@ export const Page = Object.assign(pageSchema, {
                 yield {
                     reset: page.reset && isFirst,
                     complete: false,
-                    position,
+                    ...head,
                     ...listsOf(taken),
                 };
                 isFirst = false;
@@ -142,7 +145,7 @@ export const Page = Object.assign(pageSchema, {
 
         // send the last items before a rest that does not fit beside them
         if (taken.length > 0 && bytes + JsonValue.bytes(rest) > limit) {
-            yield { reset: page.reset && isFirst, complete: false, position, ...listsOf(taken) };
+            yield { reset: page.reset && isFirst, complete: false, ...head, ...listsOf(taken) };
             isFirst = false;
             taken = [];
         }
