@@ -53,7 +53,7 @@ import {
 import { ABSENT } from "../primitives/utils.ts";
 import { useSetting } from "./scope.ts";
 import type { LocationList } from "../location/location.ts";
-import { useOutlet } from "../location/outlet.tsx";
+import { useOutlet, useOutletList } from "../location/outlet.tsx";
 import { useLocationState } from "../location/state.ts";
 import { useActions } from "../page/action.ts";
 
@@ -450,7 +450,7 @@ export class LayoutQuery<Row extends ObjectRow> {
         const { key, state, change } = useLocationState();
         const object = untrack(() => properties.catalog.type.typeReference);
         const list = () => {
-            const shown = state().list;
+            const shown = state().list ?? null;
             const isShown =
                 shown !== null &&
                 ObjectTypeReference.key(shown.object) === ObjectTypeReference.key(object) &&
@@ -487,6 +487,7 @@ export class LayoutQuery<Row extends ObjectRow> {
 
         // show the list in the page's entry, except in a phase, whose page lists several types
         const isPhase = createMemo(() => this.phase() !== undefined);
+        useOutletList(() => !isPhase());
         createEffect(
             () => ({
                 key: key(),

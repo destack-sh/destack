@@ -96,12 +96,16 @@ export class FrameNavigation implements Navigation {
     updateCurrentEntry(options: { readonly state: unknown }): void {
         // read the fields that change
         const state = LocationState.parse(options.state);
-        const before = new Map(Object.entries(LocationState.read(this.#entry)));
+        const before = new Map(
+            Object.entries(LocationState.read(this.#entry)).map(([name, value]) => [
+                name,
+                canonicalize(value),
+            ]),
+        );
         const change = LocationChange.parse(
             Object.fromEntries(
                 Object.entries(state).filter(
-                    ([name, value]) =>
-                        canonicalize(value) !== canonicalize(before.get(name) ?? null),
+                    ([name, value]) => canonicalize(value) !== before.get(name),
                 ),
             ),
         );

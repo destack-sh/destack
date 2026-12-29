@@ -34,9 +34,9 @@ test("keep an entry's list through a step away and back", () => {
     navigation.back();
 
     expect({ before, changed, opened, back: list() }).toEqual({
-        before: null,
+        before: undefined,
         changed: filtered,
-        opened: null,
+        opened: undefined,
         back: filtered,
     });
 });
@@ -64,7 +64,6 @@ test("open an earlier version's entry at its address with an empty state", () =>
         selection: [],
         focus: null,
         details: null,
-        list: null,
         scroll: null,
     };
     expect({ opened, back: entry.state() }).toEqual({

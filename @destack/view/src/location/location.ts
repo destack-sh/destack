@@ -61,8 +61,8 @@ const fields = {
     focus: ObjectReference.nullable(),
     /** The object whose details the page shows. */
     details: ObjectReference.nullable(),
-    /** The list the entry shows, none on an object's page. */
-    list: LocationList.nullable(),
+    /** The list the entry shows, null for a page without one, absent until the page settles. */
+    list: LocationList.nullable().exactOptional(),
     /** Where the entry's page is scrolled to, null before the person scrolls it. */
     scroll: LocationScroll.nullable(),
 };
@@ -75,7 +75,7 @@ export const LocationChange = schema.object({
     objects: fields.objects.exactOptional(),
     selection: fields.selection.exactOptional(),
     focus: fields.focus.exactOptional(),
-    list: fields.list.exactOptional(),
+    list: fields.list,
     scroll: fields.scroll.exactOptional(),
     details: fields.details.exactOptional(),
 });
@@ -101,7 +101,6 @@ export const LocationState = Object.assign(locationState, {
                 objects: {},
                 selection: [],
                 focus: null,
-                list: null,
                 scroll: null,
                 details: null,
             }
@@ -314,7 +313,7 @@ export function useLocation<State extends schema.Object>(
         const focus = isReplace ? current.focus : null;
         const scroll = isReplace && isSameParameters ? current.scroll : null;
         const details = isReplace && isSameParameters ? current.details : null;
-        const list = isSameRoute ? current.list : null;
+        const list = isSameRoute && current.list !== undefined ? { list: current.list } : undefined;
 
         // log the move, then move
         log.info("destack.view.navigate", {
@@ -323,7 +322,7 @@ export function useLocation<State extends schema.Object>(
         });
         navigation.navigate(href, {
             history,
-            state: { objects, selection, focus, list, scroll, details } satisfies LocationState,
+            state: { objects, selection, focus, scroll, details, ...list } satisfies LocationState,
         });
     };
     const navigate = Object.assign(move, {

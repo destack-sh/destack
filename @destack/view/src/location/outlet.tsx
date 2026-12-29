@@ -36,6 +36,7 @@ import { useActionContext } from "../scope/query.ts";
 import { followRoute } from "../scope/presence.ts";
 import { markRead } from "../scope/unread.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
+import { useLocationState } from "./state.ts";
 
 /** The styles of an outlet. */
 const styles = style.create({
@@ -59,6 +60,8 @@ interface OutletState {
     readonly navigate: Navigate<schema.Object>;
     /** The action creating an object of the type its route lists, none where it creates none. */
     readonly creation: Accessor<Action | undefined>;
+    /** Add a list of its page, by whether it shows, and return its removal. */
+    readonly add: (isShown: Accessor<boolean>) => () => void;
 }
 
 /** The nearest outlet, null outside one. */
@@ -72,6 +75,12 @@ export function useOutlet(): readonly [
     const { location, navigate } = present(useContext(OutletContext), "an outlet around");
 
     return [location, navigate];
+}
+
+/** Tell the nearest outlet of a list its page shows, while the component that calls lives. */
+export function useOutletList(isShown: Accessor<boolean>): void {
+    const { add } = present(useContext(OutletContext), "an outlet around");
+    onBrowser(() => onCleanup(add(isShown)));
 }
 
 /** The properties of an outlet. */
@@ -194,9 +203,18 @@ export function Outlet<State extends schema.Object>(
         }
     });
 
+    // follow the lists of the page
+    const entry = useLocationState();
+    const [lists, setLists] = createSignal<readonly Accessor<boolean>[]>([], { ownedWrite: true });
+    const add = (isShown: Accessor<boolean>) => {
+        setLists((each) => [...each, isShown]);
+
+        return () => void setLists((each) => each.filter((other) => other !== isShown));
+    };
+
     // show a route's failure and wait inside the outlet, so the frame around it stays
     return createComponent(OutletContext, {
-        value: { location, navigate, creation },
+        value: { location, navigate, creation, add },
         get children() {
             // show the route's component, anew for each route and each object it shows
             const shownKey = createMemo(
@@ -214,13 +232,35 @@ export function Outlet<State extends schema.Object>(
                         before.objects === after.objects,
                 },
             );
+
+            // tell the panels of a route that settles without a list
+            const [settled, setSettled] = createSignal<OutletKey | undefined>(undefined, {
+                ownedWrite: true,
+            });
+            onBrowser(() => {
+                createEffect(
+                    () => {
+                        const isBare =
+                            settled() === shownKey() && !lists().some((isShown) => isShown());
+
+                        return isBare ? entry.key() : undefined;
+                    },
+                    (bare) => {
+                        if (bare !== undefined && untrack(entry.state).list === undefined) {
+                            entry.change({ list: null });
+                        }
+                    },
+                );
+            });
+
+            // draw each route with its cover
             let isFirst = true;
             const queue = useContext(CoverQueueContext);
             const mount = useMount();
             const Shown = () => {
                 const drawn = createMemo(() => {
                     // move a lost focus into each route moved to, once it settles
-                    shownKey();
+                    const key = shownKey();
                     const isMoved = !isFirst;
                     isFirst = false;
 
@@ -243,6 +283,7 @@ export function Outlet<State extends schema.Object>(
                         restore: () => {
                             // log the route settled, then move a lost focus into it
                             log.info("destack.view.route.settle", { "url.path": path });
+                            setSettled(key);
                             if (isMoved) {
                                 restoreFocus(present(root, "the outlet's route"));
                             }
