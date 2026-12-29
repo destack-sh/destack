@@ -8,9 +8,8 @@ import {
     Table,
 } from "@destack/db";
 import type { DatabaseConnection, LogCursor } from "@destack/db/database";
-import type { Clock } from "@destack/environment";
 import { PackageId } from "@destack/package";
-import { canonicalize, type JsonObject, JsonValue } from "@destack/schema";
+import { canonicalize, type JsonObject, JsonValue, schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import { TextNode, type TextInlineNode } from "../sequence/element.ts";
 import { textChunkTable } from "../text/table.ts";
@@ -46,6 +45,47 @@ interface SearchTarget {
     readonly row?: Row | null;
 }
 
+/** What the checkpoint records of an indexed type. */
+const TypeCheckpoint = schema.object({
+    /** The fingerprint of the search definition its documents were written with. */
+    fingerprint: schema.string(),
+    /** The log sequence its documents reached. */
+    sequence: schema.number(),
+});
+
+/** What the checkpoint records of an indexed type. */
+type TypeCheckpoint = schema.Infer<typeof TypeCheckpoint>;
+
+/** The searchable types a projector follows, with their tables. */
+class SearchTypes {
+    /** The types by SQL table name. */
+    readonly byTable: ReadonlyMap<string, ObjectType>;
+    /** The types by `<packageId>/<type>`. */
+    readonly byKey: ReadonlyMap<string, ObjectType>;
+    /** The tables whose log entries change their documents. */
+    readonly watched: readonly Table[];
+
+    /** Take the searchable ones of some types. */
+    constructor(objects: readonly ObjectType[]) {
+        // key the searchable types
+        const types = objects.filter((object) => object.isSearchable);
+        this.byTable = new Map(types.map((object) => [object.table[TABLE].sqlName, object]));
+        this.byKey = new Map(types.map((object) => [SearchTypes.key(object), object]));
+
+        // watch the text chunks where a type has text
+        const hasText = types.some((object) => object.text.length > 0);
+        this.watched = [
+            ...types.map((object) => object.table),
+            ...(hasText ? [textChunkTable] : []),
+        ];
+    }
+
+    /** Key a type by its package and name. */
+    static key(object: ObjectType): string {
+        return `${object.policy.definition.packageId}/${object.name}`;
+    }
+}
+
 /** Projects presentable and searchable objects from the commit log into `search_document`. */
 export class SearchProjector {
     /** Read an object's creator and declared filter values, as its document counts them. */
@@ -74,18 +114,16 @@ export class SearchProjector {
 
     /** The database holding the objects and `search_document`. */
     readonly #database: DatabaseConnection;
-    /** Served object types indexed by this projector, keyed by SQL table name. */
-    readonly #byTable = new Map<string, ObjectType>();
-    /** Served object types indexed by this projector, keyed by `<packageId>/<type>`. */
-    readonly #byKey = new Map<string, ObjectType>();
-    /** Tables whose log entries trigger re-indexing. */
-    #watched: readonly Table[] = [];
+    /** Report whether a package's types return once an installation of it serves. */
+    readonly #isMissing: (packageId: PackageId) => boolean;
+    /** The types declared last. */
+    #types: SearchTypes;
+    /** The types last checked against the checkpoint. */
+    #checked: SearchTypes | undefined;
     /** Ends the current follow of the watched tables, so a declare restarts it on new ones. */
     #following = new AbortController();
-    /** Type search fingerprints saved in the checkpoint, keyed by `<packageId>/<type>`. */
-    readonly #fingerprints = new Map<string, string>();
-    /** Whether `#byKey` has been checked against `#fingerprints`. */
-    #isDeclared = false;
+    /** What the checkpoint records of each indexed type, by `<packageId>/<type>`. */
+    readonly #indexed = new Map<string, TypeCheckpoint>();
     /** The last log sequence projected into `search_document`. */
     #sequence = 0;
     /** Whether the persisted checkpoint has been loaded from `__destack_log_checkpoint`. */
@@ -97,36 +135,16 @@ export class SearchProjector {
     constructor(
         database: DatabaseConnection,
         objects: readonly ObjectType[],
-        _clock?: Pick<Clock, "now">,
+        isMissing: (packageId: PackageId) => boolean,
     ) {
         this.#database = database;
-        this.declare(objects);
+        this.#isMissing = isMissing;
+        this.#types = new SearchTypes(objects);
     }
 
     /** Index the searchable types a store serves now, following their tables from here on. */
     declare(objects: readonly ObjectType[]): void {
-        // index all searchable and presentable object tables, plus text chunks when needed
-        this.#byTable.clear();
-        this.#byKey.clear();
-        const watched: Table[] = [];
-        let hasText = false;
-        for (const object of objects) {
-            if (!object.isSearchable) {
-                continue;
-            }
-            const packageId = object.policy.definition.packageId;
-            this.#byTable.set(object.table[TABLE].sqlName, object);
-            this.#byKey.set(`${packageId}/${object.name}`, object);
-            watched.push(object.table);
-            if (object.text.length > 0) {
-                hasText = true;
-            }
-        }
-        if (hasText) {
-            watched.push(textChunkTable);
-        }
-        this.#watched = watched;
-        this.#isDeclared = false;
+        this.#types = new SearchTypes(objects);
 
         // restart the follow on the new tables
         this.#following.abort();
@@ -135,22 +153,17 @@ export class SearchProjector {
 
     /** The tables whose commits can change `search_document`. */
     get watched(): readonly Table[] {
-        return this.#watched;
+        return this.#types.watched;
     }
 
-    /** Whether a declare left types to check against the checkpoint fingerprints. */
+    /** Whether a declare left types to check against the checkpoint. */
     get #isPending(): boolean {
-        return !this.#isDeclared;
-    }
-
-    /** The durable checkpoint cursor over the watched tables. */
-    get #cursor(): LogCursor {
-        return { name: CHECKPOINT_NAME, tables: this.#watched };
+        return this.#checked !== this.#types;
     }
 
     /** Drain any unprojected log changes into `search_document`, coalescing concurrent calls. */
     async catchUp(): Promise<void> {
-        if (this.#watched.length === 0 && !this.#isPending) {
+        if (this.#types.watched.length === 0 && !this.#isPending) {
             return;
         }
         // skip all SQL when in-memory commit state already confirms we are at the log head
@@ -204,7 +217,7 @@ export class SearchProjector {
     async #follow(signal: AbortSignal): Promise<void> {
         // catch up, then wait for a declare while no table is watched
         await this.catchUp();
-        if (this.#watched.length === 0) {
+        if (this.#types.watched.length === 0) {
             await new Promise((resolve) => {
                 signal.addEventListener("abort", resolve, { once: true });
             });
@@ -218,7 +231,7 @@ export class SearchProjector {
             if (known === undefined || known.sequence <= this.#sequence) {
                 await this.#database.log.waitUntil(() => Promise.resolve(true), signal, {
                     generation,
-                    tables: this.#watched,
+                    tables: this.#types.watched,
                 });
             }
             await this.#database.state.clock.sleep(COALESCE_MILLISECONDS, signal);
@@ -228,6 +241,7 @@ export class SearchProjector {
 
     /** Project every existing row of a type, in bounded pages, writing only changed documents. */
     async #backfill(object: ObjectType): Promise<void> {
+        const types = new SearchTypes([object]);
         let after: Row | undefined;
         do {
             // read the next page of rows by identifier
@@ -242,7 +256,13 @@ export class SearchProjector {
             // materialize and commit the page's changed documents
             const targets = new Map<string, SearchTarget>();
             for (const row of rows) {
-                this.#collect(object.table[TABLE].sqlName, "update", row, targets);
+                SearchProjector.#collect(
+                    types,
+                    object.table[TABLE].sqlName,
+                    "update",
+                    row,
+                    targets,
+                );
             }
             const { upserts, deleted } = await this.#materialize([...targets.values()], true);
             if (upserts.length > 0 || deleted.length > 0) {
@@ -275,150 +295,204 @@ export class SearchProjector {
         }
     }
 
-    /** Read the type fingerprints as a JSON object for the checkpoint row. */
-    #bookmark(): JsonObject {
-        return Object.fromEntries(this.#fingerprints);
+    /** Restore the checkpoint and what it records of each type. */
+    async #restore(): Promise<void> {
+        const saved = await this.#database.log.checkpointState(CHECKPOINT_NAME);
+        this.#sequence = Math.max(this.#sequence, saved?.sequence ?? 0);
+        for (const [key, value] of Object.entries(saved?.state ?? {})) {
+            const indexed = TypeCheckpoint.safeParse(value);
+            if (indexed.success) {
+                this.#indexed.set(key, indexed.data);
+            }
+        }
+    }
+
+    /** Save the checkpoint at a sequence, which the followed types reached. */
+    async #save(database: DatabaseConnection, types: SearchTypes, sequence: number): Promise<void> {
+        const state: JsonObject = Object.fromEntries(
+            [...this.#indexed].map(([key, indexed]) => [
+                key,
+                types.byKey.has(key) ? { ...indexed, sequence } : { ...indexed },
+            ]),
+        );
+        const cursor: LogCursor = { name: CHECKPOINT_NAME, tables: types.watched };
+        await database.log.advance(cursor, sequence, 0, state);
+    }
+
+    /** Record the sequence the followed types reached. */
+    #reach(types: SearchTypes, sequence: number): void {
+        this.#sequence = sequence;
+        for (const key of types.byKey.keys()) {
+            const indexed = this.#indexed.get(key);
+            if (indexed !== undefined) {
+                this.#indexed.set(key, { ...indexed, sequence });
+            }
+        }
     }
 
     /** Drain all pending changes up to the current log head. */
     async #drain(): Promise<void> {
-        // restore the durable checkpoint and type fingerprints once on first run
+        // restore the durable checkpoint once on first run
         if (!this.#isInitialized) {
-            const saved = await this.#database.log.checkpointState(this.#cursor.name);
-            if (saved !== undefined) {
-                if (saved.sequence > this.#sequence) {
-                    this.#sequence = saved.sequence;
-                }
-                for (const [key, value] of Object.entries(saved.state)) {
-                    if (typeof value === "string") {
-                        this.#fingerprints.set(key, value);
-                    }
-                }
-            }
+            await this.#restore();
             this.#isInitialized = true;
         }
 
         // read the log head before backfilling so newly indexed types start from a consistent sequence
+        const types = this.#types;
         const head = await this.#database.log.position();
 
-        // check declared searchable types against the saved fingerprints
+        // check the declared types against the checkpoint
         let isChanged = false;
-        if (!this.#isDeclared) {
-            const wasEmpty = this.#fingerprints.size === 0 && this.#sequence === 0;
-            for (const [key, object] of this.#byKey) {
-                const fingerprint = searchFingerprint(object);
-                if (this.#fingerprints.get(key) !== fingerprint) {
-                    await this.#backfill(object);
-                    this.#fingerprints.set(key, fingerprint);
-                    isChanged = true;
-                }
-            }
-            for (const key of this.#fingerprints.keys()) {
-                if (!this.#byKey.has(key)) {
-                    const slash = key.indexOf("/");
-                    if (slash > 0) {
-                        const parsed = PackageId.safeParse(key.slice(0, slash));
-                        if (parsed.success) {
-                            await this.#retire(parsed.data, key.slice(slash + 1));
-                        }
-                    }
-                    this.#fingerprints.delete(key);
-                    isChanged = true;
-                }
-            }
-            if (wasEmpty && isChanged) {
-                this.#sequence = head.sequence;
-            }
-            this.#isDeclared = true;
+        if (this.#checked !== types) {
+            isChanged = await this.#check(types, head.sequence);
+            this.#checked = types;
         }
 
-        // drain log entries in bounded pages, backfilling if compaction passed the saved cursor
-        if (this.#watched.length > 0 && head.sequence > this.#sequence) {
-            let cursor = this.#sequence;
-            while (cursor < head.sequence) {
-                let page: ChangePage;
-                try {
-                    page = await this.#database.log.read({
-                        after: cursor,
-                        tables: this.#watched,
-                        limit: BATCH_LIMIT,
-                    });
-                } catch (error) {
-                    if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
-                        throw error;
-                    }
-                    for (const [key, object] of this.#byKey) {
-                        await this.#backfill(object);
-                        this.#fingerprints.set(key, searchFingerprint(object));
-                    }
-                    await this.#database.log.advance(
-                        this.#cursor,
-                        head.sequence,
-                        0,
-                        this.#bookmark(),
+        // project the log up to the head, saving the checkpoint with each page
+        if (types.watched.length > 0) {
+            for await (const { page, through } of this.#pages(
+                types,
+                this.#sequence,
+                head.sequence,
+            )) {
+                // save a page's changes with their documents
+                if (page !== undefined && page.changes.length > 0) {
+                    await this.#projectPage(types, page, (database) =>
+                        this.#save(database, types, through),
                     );
-                    this.#sequence = head.sequence;
-
-                    return;
-                }
-                const nextCursor =
-                    page.sequence <= cursor
-                        ? head.sequence
-                        : page.isLast
-                          ? Math.max(page.sequence, head.sequence)
-                          : page.sequence;
-                // project watched changes, else advance the in-memory cursor alone
-                if (page.changes.length > 0) {
-                    await this.#projectPage(page, nextCursor);
                     isChanged = false;
                 }
-                // skip writing the checkpoint when no watched table changed
-                else {
-                    this.#sequence = nextCursor;
+                // save the checkpoint of types indexed whole at the end
+                else if (page === undefined) {
+                    isChanged = true;
                 }
-                cursor = nextCursor;
-                if (page.isLast || page.sequence <= cursor - page.changes.length) {
-                    if (cursor >= head.sequence) {
-                        break;
-                    }
-                }
+                this.#reach(types, through);
             }
         }
 
-        // save the fingerprints when types changed
+        // save the checkpoint when types changed
         if (isChanged) {
-            await this.#database.log.advance(this.#cursor, this.#sequence, 0, this.#bookmark());
+            await this.#save(this.#database, types, this.#sequence);
         }
     }
 
-    /** Project one log page into `search_document`. */
-    async #projectPage(page: ChangePage, through = page.sequence): Promise<void> {
+    /** Index the types new to the checkpoint or behind it, and retire the removed ones. */
+    async #check(types: SearchTypes, head: number): Promise<boolean> {
+        // start an empty index at the log head
+        const isEmpty = this.#indexed.size === 0 && this.#sequence === 0;
+        const sequence = isEmpty ? head : this.#sequence;
+        const late = new Map<number, ObjectType[]>();
+        let isChanged = false;
+        for (const [key, object] of types.byKey) {
+            // index a new or changed type whole
+            const fingerprint = searchFingerprint(object);
+            const indexed = this.#indexed.get(key);
+            if (indexed?.fingerprint !== fingerprint) {
+                await this.#backfill(object);
+                this.#indexed.set(key, { fingerprint, sequence });
+                isChanged = true;
+            }
+            // collect a type that was absent by the sequence it reached
+            else if (indexed.sequence < sequence) {
+                late.set(indexed.sequence, [...(late.get(indexed.sequence) ?? []), object]);
+            }
+        }
+
+        // project what the absent types missed
+        for (const [after, objects] of late) {
+            const missed = new SearchTypes(objects);
+            for await (const { page } of this.#pages(missed, after, sequence)) {
+                if (page !== undefined) {
+                    await this.#projectPage(missed, page);
+                }
+            }
+            isChanged = true;
+        }
+
+        // retire the other types unless their package is missing
+        for (const key of [...this.#indexed.keys()].filter((each) => !types.byKey.has(each))) {
+            const slash = key.indexOf("/");
+            const packageId = PackageId.parse(key.slice(0, slash));
+            if (!this.#isMissing(packageId)) {
+                await this.#retire(packageId, key.slice(slash + 1));
+                this.#indexed.delete(key);
+                isChanged = true;
+            }
+        }
+        this.#reach(types, sequence);
+
+        return isChanged;
+    }
+
+    /** Read types' log in pages, else index them whole once it is compacted. */
+    async *#pages(
+        types: SearchTypes,
+        after: number,
+        head: number,
+    ): AsyncGenerator<{ readonly page: ChangePage | undefined; readonly through: number }> {
+        let cursor = after;
+        while (cursor < head) {
+            // read the next page
+            let page: ChangePage;
+            try {
+                page = await this.#database.log.read({
+                    after: cursor,
+                    tables: types.watched,
+                    limit: BATCH_LIMIT,
+                });
+            } catch (error) {
+                if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                    throw error;
+                }
+
+                // index the types whole
+                for (const object of types.byKey.values()) {
+                    await this.#backfill(object);
+                }
+                yield { page: undefined, through: head };
+
+                return;
+            }
+
+            // reach the head with the last page
+            const isLast = page.isLast || page.sequence <= cursor;
+            cursor = isLast ? Math.max(page.sequence, head) : page.sequence;
+            yield { page, through: cursor };
+        }
+    }
+
+    /** Project one log page into `search_document`, saving the checkpoint in one transaction. */
+    async #projectPage(
+        types: SearchTypes,
+        page: ChangePage,
+        save: (database: DatabaseConnection) => Promise<void> = async () => {},
+    ): Promise<void> {
         // collect the touched objects
         const targets = new Map<string, SearchTarget>();
         for (const change of page.changes) {
             const row = change.operation === "delete" ? change.before : change.after;
-            this.#collect(change.table[TABLE].sqlName, change.operation, row, targets);
+            SearchProjector.#collect(
+                types,
+                change.table[TABLE].sqlName,
+                change.operation,
+                row,
+                targets,
+            );
         }
 
-        // build upserts and deletes
-        const { upserts, deleted } =
-            targets.size === 0
-                ? { upserts: [], deleted: [] }
-                : await this.#materialize([...targets.values()], false);
-
-        // commit document writes and checkpoint advance together in one transaction
-        const bookmark = this.#bookmark();
+        // write their documents
+        const { upserts, deleted } = await this.#materialize([...targets.values()], false);
         if (upserts.length > 0 || deleted.length > 0) {
             await this.#database.transaction(async (transaction) => {
                 await SearchProjector.#write(transaction, upserts, deleted);
-                await transaction.log.advance(this.#cursor, through, 0, bookmark);
+                await save(transaction);
             });
         }
-        // advance the checkpoint alone when no document changed
+        // save the checkpoint alone when no document changed
         else {
-            await this.#database.log.advance(this.#cursor, through, 0, bookmark);
+            await save(this.#database);
         }
-        this.#sequence = through;
     }
 
     /** Apply upserts and deletes to `search_document`. */
@@ -438,7 +512,8 @@ export class SearchProjector {
     }
 
     /** Collect the touched object identity from one logged row change. */
-    #collect(
+    static #collect(
+        types: SearchTypes,
         tableName: string,
         operation: "insert" | "update" | "delete",
         row: Row | null | undefined,
@@ -462,7 +537,7 @@ export class SearchProjector {
             ) {
                 return;
             }
-            const object = this.#byKey.get(`${packageId}/${type}`);
+            const object = types.byKey.get(`${packageId}/${type}`);
             if (object !== undefined) {
                 const documentId = searchDocumentId(packageId, type, id);
                 if (!targets.has(documentId)) {
@@ -474,7 +549,7 @@ export class SearchProjector {
         }
 
         // map an object table change to its object
-        const object = this.#byTable.get(tableName);
+        const object = types.byTable.get(tableName);
         if (object === undefined) {
             return;
         }

@@ -1,12 +1,11 @@
-import { PackageId } from "@destack/package";
+import { PackageId, PackageVersion } from "@destack/package";
 import { nested } from "../trait/nested.ts";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { principal, relation, through, PRESENT } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { PackageVersion } from "@destack/package";
-import { present, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -14,6 +13,7 @@ import {
     defineObject,
     field,
     numbered,
+    type ObjectType,
     presentable,
     searchable,
     shareable,
@@ -97,6 +97,32 @@ const task = defineObject(
         delete: method.delete(),
         list: method.list(),
     }),
+);
+
+/** Letters of another package than the tasks'. */
+const letter = defineObject(
+    {
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller().hidden(),
+            title: field.string().labeled(t.context("label")`title`),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [presentable({ title: "title" }), searchable({})],
+    },
+    (method) => ({ create: method.create() }),
+    {
+        package: PackageVersion.parse({
+            id: "package-01a20874-9902-72d2-82c8-45c26af8a822",
+            name: "@example/letters",
+            version: "2026.9.0",
+        }),
+    },
 );
 
 /** An internal audit object, which declares no search. */
@@ -306,7 +332,7 @@ test("search across presentable types with access control, text edits, typo corr
     ).toEqual(["Architecture roadmap", "Verify deployment"]);
 
     // restore the durable checkpoint from __destack_log_checkpoint in a fresh projector
-    const restarted = new SearchProjector(store.database, store.objects, world.clock);
+    const restarted = new SearchProjector(store.database, store.objects, () => false);
     await restarted.catchUp();
 
     // remove the page from universal search once deleted
@@ -1066,4 +1092,91 @@ test("skip backfilling already indexed types on a fresh store", async () => {
         .read(searchDocumentTable)
         .findMany({ where: { type: "task" } });
     expect(after?.title).toBe("Bookmark kept");
+});
+
+test.for([
+    { name: "without a write", missed: [], isServed: true, writes: [], found: ["Water the seeds"] },
+    {
+        name: "with a write its documents lack",
+        missed: ["Order seeds"],
+        isServed: true,
+        writes: ["insert"],
+        found: ["Order seeds", "Water the seeds"],
+    },
+    { name: "whose package goes", missed: [], isServed: false, writes: ["delete"], found: [] },
+])("restart a store with a late type, $name", async ({ missed, isServed, writes, found }) => {
+    // serve letters and tasks, and index a task
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [
+                    objectPackage,
+                    { objects: { letter }, tables: [] },
+                    { objects: { task }, tables: [] },
+                ],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const open = async (types: readonly ObjectType[]) =>
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            chain: async () => undefined,
+            environment: world,
+            principal: spacePrincipal(spaceId),
+            servers: serversOf(types),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+            origin: { package: letter.package },
+        });
+    const first = await open([letter, task]);
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    const create = (store: ObjectStore, type: typeof letter | typeof task, title: string) =>
+        store.mutate(alice, {
+            id: RequestId.create(world),
+            calls: [type.call("create", { spaceId, title })],
+        });
+    await create(first, task, "Water the seeds");
+    await first.search(alice, spaceId, "seeds", { limit: 10 });
+
+    // write tasks the index lacks at the stop
+    for (const title of missed) {
+        await create(first, task, title);
+    }
+    const { sequence } = await storage.database.log.position();
+
+    // start again with letters alone, and index one
+    const second = await open([letter]);
+    const installation = Identifier.create("installation", world);
+    second.setPending(new Map([[installation, task.package.id]]));
+    await create(second, letter, "Dear gardener");
+    const early = await second.search(alice, spaceId, "gardener", { limit: 10 });
+
+    // serve the tasks or remove their package
+    if (isServed) {
+        second.apply(serversOf([letter, task]), second.handlerClients);
+    }
+    second.setPending(new Map());
+    const late = await second.search(alice, spaceId, "seeds", { limit: 10 });
+
+    // read the writes of the tasks' documents since the stop
+    const { changes } = await storage.database.log.read({
+        after: sequence,
+        tables: [searchDocumentTable],
+        limit: 100,
+    });
+    const written = changes.filter(
+        (change) => (change.operation === "delete" ? change.before : change.after)?.type === "task",
+    );
+
+    expect({
+        early: early.hits.map((hit) => hit.row["title"]),
+        writes: written.map((change) => change.operation),
+        found: late.hits.map((hit) => schema.string().parse(hit.row["title"])).toSorted(),
+    }).toEqual({ early: ["Dear gardener"], writes, found });
 });
