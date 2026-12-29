@@ -81,6 +81,19 @@ test("write what a page shows when its files stay away, in the person's language
     ]);
 });
 
+test("link a page that failed to itself, unless it was sent", () => {
+    // fail a page and a sent form at one address
+    const failed = Failure.http("INTERNAL_SERVER_ERROR", "the page is broken");
+    const links = ["GET", "POST"].map(
+        (method) => pageOf(failed, "/notes?tag=a", "en", method).link,
+    );
+
+    expect(links).toEqual([
+        ["", "Reload"],
+        [undefined, undefined],
+    ]);
+});
+
 /** Read the names and words of a page's templates. */
 function words(locale: "de" | "ja") {
     const pattern = /id="(.*?)"|<h1 .*?>(.*?)<|<button>(.*?)</gu;
@@ -91,8 +104,9 @@ function words(locale: "de" | "ja") {
 }
 
 /** Read the refresh, role and words of a failure's page. */
-function pageOf(failure: Failure, path = "/", language = "en") {
+function pageOf(failure: Failure, path = "/", language = "en", method = "GET") {
     const request = new Request(new URL(path, "http://notes.localhost"), {
+        method,
         headers: { "accept-language": language },
     });
     const html = FailurePage.document(failure, request);
