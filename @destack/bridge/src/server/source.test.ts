@@ -1874,15 +1874,17 @@ test("list the accounts of one app only", async () => {
 
     // list them as each app
     const titles = async (caller: Caller) =>
-        (await query(caller)).providers.flatMap(({ loans }) => loans.map(({ title }) => title));
+        (await query(caller)).providers.map(
+            ({ loans }) => loans?.map(({ title }) => title) ?? null,
+        );
     expect({
         agenda: await titles(Caller.onBehalfOf(ada, app(APP))),
         person: await titles(Caller.of(ada)),
         other: await titles(Caller.onBehalfOf(ada, app(BRIDGE))),
     }).toEqual({
-        agenda: ["ada@example.org"],
-        person: ["ada@example.org"],
-        other: [],
+        agenda: [["ada@example.org"]],
+        person: [["ada@example.org"]],
+        other: [null],
     });
 });
 

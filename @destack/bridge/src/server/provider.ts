@@ -363,10 +363,9 @@ export class Provider {
         if (app === undefined) {
             throw unavailable("Uninstalled");
         }
+        const isVisible = principal.user.is(person) && Provider.isFrom(call.caller, app);
         const isLendable =
-            principal.user.is(person) &&
-            Provider.isFrom(call.caller, app) &&
-            collections.some(({ description }) => description.account !== null);
+            isVisible && collections.some(({ description }) => description.account !== null);
         const lent = isLendable
             ? await call.query(
                   call.self,
@@ -401,18 +400,20 @@ export class Provider {
                         isPublic: description.account === null,
                     },
                 ],
-                loans: lent.items
-                    .filter(
-                        (each) =>
-                            each.object.id === bridge.id &&
-                            Subject.same(each.installation, app) &&
-                            account !== null &&
-                            CollectionAccount.matches(account, each),
-                    )
-                    .map((each) => ({
-                        loan: loan.reference(each.scope, each.id),
-                        title: each.title,
-                    })),
+                loans: !isVisible
+                    ? null
+                    : lent.items
+                          .filter(
+                              (each) =>
+                                  each.object.id === bridge.id &&
+                                  Subject.same(each.installation, app) &&
+                                  account !== null &&
+                                  CollectionAccount.matches(account, each),
+                          )
+                          .map((each) => ({
+                              loan: loan.reference(each.scope, each.id),
+                              title: each.title,
+                          })),
             });
         }
 
