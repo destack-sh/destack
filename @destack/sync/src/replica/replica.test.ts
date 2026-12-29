@@ -17,6 +17,7 @@ import {
     uniqueIndex,
     type Row,
     type Relation,
+    Relations,
     type Table,
     defineDatabase,
     DatabaseError,
@@ -25,7 +26,7 @@ import {
 import { Log, type DatabaseConnection, type Snapshot } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Feed } from "../feed/feed.ts";
-import { canonicalize, nth, schema } from "@destack/schema";
+import { canonicalize, Digest, nth, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { Replica } from "./replica.ts";
 import { Prediction } from "../prediction/prediction.ts";
@@ -3227,9 +3228,9 @@ test("include two-step links", async () => {
         name: "links",
         scope: "a",
         tables: [link],
-        where: new Map([[link, { id: "a1" }]]),
+        where: new Map([[link, [{ id: "a1" }]]]),
         includes: new Map([[link, { targets: { with: { targets: true } } }]]),
-        relations: new Map([[link, { targets: TARGETS }]]),
+        relations: new Relations(new Map([[link, { targets: TARGETS }]])),
     });
     const controller = new AbortController();
     const { following, confirmed } = followConfirmed(
@@ -3284,9 +3285,9 @@ test("hold included comments", async () => {
         name: "commented",
         scope: "a",
         tables: [task],
-        where: new Map([[task, { id: "t1" }]]),
+        where: new Map([[task, [{ id: "t1" }]]]),
         includes: new Map([[task, { comments: true }]]),
-        relations: new Map([[task, { comments: relations.get(task, "comments") }]]),
+        relations,
     });
     const controller = new AbortController();
     const { following, confirmed } = followConfirmed(
@@ -3314,13 +3315,50 @@ test("hold included comments", async () => {
     }).toEqual({
         held: { tasks: ["t1"], comments: ["c1"] },
         tables: [task[TABLE].sqlName, comment[TABLE].sqlName],
-        queried: [task[TABLE].sqlName, replicaPosition[TABLE].sqlName],
+        queried: [
+            `${task[TABLE].sqlName}:${Digest.name({ id: "t1" })}`,
+            replicaPosition[TABLE].sqlName,
+        ],
         captured: [
             "BAD_REQUEST",
             "SCOPE_INVALID",
             "replica 'commented' is invalid: rows of other tables are not capturable",
         ],
     });
+});
+
+test("prune by many conditions", async () => {
+    // store one note at the source, and two stale notes in the replica
+    const simulation = testSimulation({ seed: 1, start: START });
+    const source = await open({ simulation });
+    const local = await openReplica({ simulation });
+    const stale = ["last", "none"].map((id) => ({ ...first, id }));
+    await source.transaction(async (transaction) => await transaction.insert(note).values(first));
+    await local.transaction(async (transaction) => await transaction.insert(note).values(stale));
+
+    // replicate notes by 1500 conditions, whose last matches a stale note
+    const ids = Array.from({ length: 1498 }, (_, index) => `n${index}`);
+    const notes = new Replica({
+        name: "notes",
+        scope: "inbox",
+        tables: [note],
+        where: new Map([[note, ["a", ...ids, "last"].map((id) => ({ id }))]]),
+    });
+    const controller = new AbortController();
+    const { following, confirmed } = followConfirmed(
+        notes,
+        local,
+        source,
+        new Feed(source, [note, replicaPosition]),
+        controller.signal,
+        simulation.network.of("replica"),
+    );
+    await confirmed();
+    controller.abort();
+    await simulation.wait(following);
+
+    const left = await local.select({ id: note.id }).from(note).orderBy(asc(note.id));
+    expect(left.map((row) => row.id)).toEqual(["a", "none"]);
 });
 
 test("prune by related conditions", async () => {
@@ -3347,8 +3385,8 @@ test("prune by related conditions", async () => {
         name: "filtered",
         scope: "a",
         tables: [comment],
-        where: new Map([[comment, { task: { state: "open" } }]]),
-        relations: new Map([[comment, { task: relations.get(comment, "task") }]]),
+        where: new Map([[comment, [{ task: { state: "open" } }]]]),
+        relations,
     });
     const controller = new AbortController();
     const { following, confirmed } = followConfirmed(

@@ -32,7 +32,15 @@ import {
 import { type DatabaseConnection, type Snapshot, type Transaction } from "@destack/db/database";
 import type { QuerySelection, Query, Item } from "../query/query.ts";
 import { SyncError } from "../error/error.ts";
-import { schema, canonicalize, found, zip, type JsonObject, JsonValue } from "@destack/schema";
+import {
+    schema,
+    canonicalize,
+    Digest,
+    found,
+    zip,
+    type JsonObject,
+    JsonValue,
+} from "@destack/schema";
 import { Page, type ReplicaTables, type ResultChange, type RowChange } from "../query/page.ts";
 import {
     PublicationAudience,
@@ -100,6 +108,9 @@ const RESTORE_MILLISECONDS = OUTAGE_RETRY.maximumInterval;
 /** A group's values as a retained group's canonical JSON text has them. */
 const GroupValues = schema.record(schema.string(), Scalar);
 
+/** The relations of replicas without includes. */
+const NO_RELATIONS = new Relations();
+
 /** How far an apply got in its stream: its buffered run, its record and the position it reached. */
 interface ApplyProgress {
     /** The incomplete pages buffered in memory for the current run. */
@@ -130,8 +141,8 @@ export class Replica {
     readonly roots: readonly Table[];
     /** The replicated tables: the roots and the tables their includes reach, parents first. */
     readonly tables: readonly Table[];
-    /** The condition on each table's replicated rows. */
-    readonly where: ReadonlyMap<Table, Condition>;
+    /** The conditions on each table's replicated rows, which match any of them. */
+    readonly where: ReadonlyMap<Table, readonly Condition[]>;
     /** The scopes of each table whose rows live outside the replica's scope, or in several. */
     readonly scopes: ReadonlyMap<Table, readonly string[]>;
     /** The tables whose rows are replicated from each row's scope. */
@@ -141,7 +152,7 @@ export class Replica {
     /** The rows each table's rows include within the replica's scopes, nested as query includes. */
     readonly includes: ReadonlyMap<Table, NonNullable<QuerySelection["with"]>>;
     /** The relations of each table the includes follow, by name. */
-    readonly relations: ReadonlyMap<Table, Readonly<Record<string, Relation>>>;
+    readonly relations: Relations;
     /** Whether the source may store a replica itself, which the replica follows to its home. */
     readonly isRelayed: boolean;
     /** The scopes the replica reads beyond its scope, sorted. */
@@ -157,8 +168,8 @@ export class Replica {
         readonly scope: string;
         /** The tables the replica lists, parents first. */
         readonly tables: readonly Table[];
-        /** The condition on each table's replicated rows, none by default. */
-        readonly where?: ReadonlyMap<Table, Condition>;
+        /** The conditions on each table's replicated rows, which match any, none by default. */
+        readonly where?: ReadonlyMap<Table, readonly Condition[]>;
         /** The scopes of each table with rows outside the replica's scope, none by default. */
         readonly scopes?: ReadonlyMap<Table, readonly string[]>;
         /** The tables whose rows are replicated from each row's scope, none by default. */
@@ -168,7 +179,7 @@ export class Replica {
         /** The rows each table's rows include, none by default. */
         readonly includes?: ReadonlyMap<Table, NonNullable<QuerySelection["with"]>>;
         /** The relations of each table the includes follow, none by default. */
-        readonly relations?: ReadonlyMap<Table, Readonly<Record<string, Relation>>>;
+        readonly relations?: Relations;
         /** Whether the source may store a replica itself, true by default. */
         readonly isRelayed?: boolean;
     }) {
@@ -180,13 +191,12 @@ export class Replica {
         this.everywhere = definition.everywhere ?? new Set();
         this.within = definition.within ?? new Map();
         this.includes = definition.includes ?? new Map();
-        this.relations = definition.relations ?? new Map();
+        this.relations = definition.relations ?? NO_RELATIONS;
         this.isRelayed = definition.isRelayed ?? true;
 
         // hold the queried tables and every table their includes reach
-        const relations = new Relations(this.relations);
         const reached = [...this.includes].flatMap(([table, included]) =>
-            Node.tables({ table, scopes: [this.scope], with: included, relations }),
+            Node.tables({ table, scopes: [this.scope], with: included, relations: this.relations }),
         );
         this.roots = definition.tables;
         this.tables = [...new Set([...definition.tables, ...reached])];
@@ -208,29 +218,22 @@ export class Replica {
     static union(name: string, scope: string, replicas: readonly Replica[]): Replica {
         // list the tables in the order the replicas list them, parents first
         const tables = [...new Set(replicas.flatMap((each) => each.roots))];
-        const where = new Map<Table, Condition>();
+        const where = new Map<Table, readonly Condition[]>();
         const scopes = new Map<Table, readonly string[]>();
         const everywhere = new Set<Table>();
         for (const table of tables) {
             // read a table as its replicas read it, each arm within its own scopes unless it reads every scope
             const reading = replicas.filter((each) => each.roots.includes(table));
-            const arms = reading.map((each): Condition | undefined => {
-                const condition = each.where.get(table);
+            const arms = reading.flatMap((each): readonly Condition[] => {
+                const conditions = each.where.get(table);
+                const scoped = Node.scoped(each.scopes.get(table) ?? [each.scope]);
 
                 return each.everywhere.has(table) || reading.length === 1
-                    ? condition
-                    : {
-                          AND: [
-                              Node.scoped(each.scopes.get(table) ?? [each.scope]),
-                              condition ?? {},
-                          ],
-                      };
+                    ? (conditions ?? [{}])
+                    : (conditions ?? [{}]).map((condition) => ({ AND: [scoped, condition] }));
             });
-            const [only] = arms;
-            if (arms.length === 1 && only !== undefined) {
-                where.set(table, only);
-            } else if (arms.length > 1) {
-                where.set(table, { OR: arms.map((arm) => arm ?? {}) });
+            if (reading.length > 1 || reading.some((each) => each.where.has(table))) {
+                where.set(table, arms);
             }
 
             // read every scope once any replica does, and record the scopes the rows live in
@@ -245,13 +248,12 @@ export class Replica {
         // keep the parents, includes and relations of every replica
         const within = new Map(replicas.flatMap((each) => [...each.within]));
         const includes = new Map<Table, NonNullable<QuerySelection["with"]>>();
-        const relations = new Map<Table, Readonly<Record<string, Relation>>>();
+        const related = new Set(replicas.map((each) => each.relations));
+        related.delete(NO_RELATIONS);
+        const relations = related.size <= 1 ? [...related][0] : Relations.merge(...related);
         for (const each of replicas) {
             for (const [table, included] of each.includes) {
                 includes.set(table, { ...includes.get(table), ...included });
-            }
-            for (const [table, named] of each.relations) {
-                relations.set(table, { ...relations.get(table), ...named });
             }
         }
 
@@ -264,7 +266,7 @@ export class Replica {
             everywhere,
             within,
             includes,
-            relations,
+            ...(relations === undefined ? {} : { relations }),
             isRelayed: replicas.every((each) => each.isRelayed),
         });
     }
@@ -287,7 +289,10 @@ export class Replica {
         }
 
         return Object.fromEntries(
-            this.tables.map((table) => [table[TABLE].sqlName, this.#query(table)]),
+            this.tables.map((table) => [
+                table[TABLE].sqlName,
+                this.#query(table, this.#condition(table)),
+            ]),
         );
     }
 
@@ -296,7 +301,7 @@ export class Replica {
         // follow each queried logged table outside a parent's rows
         const queries = this.roots
             .filter((table) => !this.within.has(table) && table[TABLE].retention !== "none")
-            .map((table): [string, Query] => {
+            .flatMap((table): [string, Query][] => {
                 // include the parent's children and the declared includes
                 const included = this.includes.get(table);
                 const nested = this.#children(table).with;
@@ -305,10 +310,14 @@ export class Replica {
                         ? {}
                         : { with: { ...nested, ...included } };
 
-                return [
-                    table[TABLE].sqlName,
-                    { ...this.#query(table), ...selection, relations: this.#relate() },
-                ];
+                // follow each condition as a query of its own, named by its digest
+                const name = table[TABLE].sqlName;
+                const conditions = this.where.get(table) ?? [undefined];
+
+                return conditions.map((where) => [
+                    where === undefined ? name : `${name}:${Digest.name(where)}`,
+                    { ...this.#query(table, where), ...selection, relations: this.#relate() },
+                ]);
             });
 
         // follow the source's replica position when relayed
@@ -345,7 +354,7 @@ export class Replica {
         const relations = new Map<Table, Record<string, Relation>>();
         for (const table of this.tables) {
             for (const parent of this.within.get(table) ?? []) {
-                const where = this.where.get(table);
+                const where = this.#condition(table);
                 relations.set(parent, {
                     ...relations.get(parent),
                     [table[TABLE].sqlName]: {
@@ -359,16 +368,22 @@ export class Replica {
         }
 
         // add the relations the includes follow
-        for (const [table, named] of this.relations) {
-            relations.set(table, { ...relations.get(table), ...named });
-        }
-
-        return new Relations(relations);
+        return relations.size === 0
+            ? this.relations
+            : Relations.merge(this.relations, new Relations(relations));
     }
 
-    /** Build the query reading one replicated table's rows in its scope. */
-    #query(table: Table): Query {
-        const where = this.where.get(table);
+    /** Build the one condition on a table's replicated rows, none without conditions. */
+    #condition(table: Table): Condition | undefined {
+        const conditions = this.where.get(table);
+
+        return conditions === undefined || conditions.length === 1
+            ? conditions?.[0]
+            : { OR: conditions };
+    }
+
+    /** Build a query reading a replicated table's rows of a condition in its scope. */
+    #query(table: Table, where: Condition | undefined): Query {
         const scopes = this.scopes.get(table) ?? [this.scope];
 
         return {
@@ -2281,11 +2296,8 @@ export class Replica {
 
     /** Decide whether only the replica's keys select a table's rows here. */
     #isKeyed(table: Table): boolean {
-        const where = this.where.get(table);
         const isRelated =
-            where !== undefined &&
-            Predicate.relations(Condition.resolve(where, Namespace.fields(table, { extras: {} })))
-                .length > 0;
+            Predicate.relations(Condition.any(this.where.get(table) ?? [], table)).length > 0;
 
         return (
             this.within.has(table) ||
@@ -2349,14 +2361,11 @@ export class Replica {
         const fields = Object.fromEntries(
             table[TABLE].key.map((name) => [name, table[TABLE].column(name)]),
         );
-        const where = Condition.render(
-            {
-                AND: [
-                    Node.scoped(this.scopes.get(table) ?? [this.scope]),
-                    this.where.get(table) ?? {},
-                ],
-            },
-            table,
+        const scoped = Node.scoped(this.scopes.get(table) ?? [this.scope]);
+        const matching = Condition.any(this.where.get(table) ?? [{}], table);
+        const where = and(
+            Condition.render(scoped, table),
+            Predicate.render(matching, Predicate.bind(table, {})),
         );
         let last: Row | undefined;
         do {
