@@ -11,7 +11,7 @@ import { Scope } from "@destack/sync";
 import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
 import { LineExporter } from "@destack/environment/line";
 import { startTelemetry } from "@destack/telemetry/browser";
-import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
+import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
@@ -349,7 +349,12 @@ class BrowserMount {
         for (const connection of this.#connections.values()) {
             connection.close("the browser closed");
         }
-        await (await this.scopes).close();
+
+        // close the opened scopes, whose failure to open is reported then
+        await this.scopes.then(
+            (opened) => opened.close(),
+            () => undefined,
+        );
         if (this.#isOwner) {
             await this.#device.close();
         }
@@ -505,17 +510,31 @@ export async function mount(
     const { context } = device;
     const release = view.package.version;
 
-    // export the page's telemetry and uncaught failures once its tabs open: through the person's device,
-    //  which stores them until its origin takes them, else straight to the origin for a page without tabs
+    // hear of the page's leaving before its telemetry does
     const { network, navigation, display } = browser;
-    const sending = Promise.withResolvers<OtlpSend>();
-    const exporter = new OtlpExporter(
-        async (signal, body, abort) => (await sending.promise)(signal, body, abort),
-        LineExporter.reportToConsole,
-    );
+    const address = new URL(navigation.currentEntry.url);
+    const left = new AbortController();
+    display.onLeave(() => left.abort());
+
+    // export through the person's device, which stores the records until its origin takes them
+    const storing = Promise.withResolvers<ChannelReplica | undefined>();
+    left.signal.addEventListener("abort", () => storing.resolve(undefined), { once: true });
+    const target = {
+        endpoint: `${address.origin}${context.base}${OriginPath.telemetry}`,
+        isKeepalive: () => left.signal.aborted || document.visibilityState === "hidden",
+        fetch: (request: Request) => network.fetch(request),
+        environment: browser,
+    };
+    const exporter = new OtlpExporter(async (signal, body, abort) => {
+        const replica = await storing.promise;
+
+        // send straight to the origin without a device, past a later build's, and on leaving
+        await (replica === undefined || replica.$end.aborted || left.signal.aborted
+            ? OtlpExporter.post(target, signal, body, abort)
+            : replica.$export(signal, body));
+    }, LineExporter.reportToConsole);
 
     // print the page's records to its console from its address's level, and keep every trace then
-    const address = new URL(navigation.currentEntry.url);
     const level = address.searchParams.get(LOG_PARAMETER);
     const local = LineExporter.at(release, level);
     const telemetry = await startTelemetry(
@@ -546,8 +565,7 @@ export async function mount(
             const page = new ViewPage(view, declared);
 
             // open the view's scopes below the page's base, a person's own scope on this browser's device
-            const origin = new URL(navigation.currentEntry.url).origin;
-            const root = `${origin}${context.base}`;
+            const root = `${address.origin}${context.base}`;
             const stopping = new AbortController();
             const update = new PageUpdate(environment);
             const record = ViewState.recorder(instruments, () => untrack(update.isOutdated));
@@ -574,28 +592,10 @@ export async function mount(
                 () => windowStyle,
             );
 
-            // send through a scope replica once they open, else to the origin, failing the exports once they cannot open
-            const target = {
-                endpoint: `${context.base}${OriginPath.telemetry}`,
-                isKeepalive: () => document.visibilityState === "hidden",
-                fetch: (request: Request) => network.fetch(request),
-                environment: browser,
-            };
+            // export through the first scope's replica, else without a device
             opened.scopes.then(
-                ({ scopes }) => {
-                    const replica = scopes.values().next().value;
-                    sending.resolve(
-                        replica === undefined
-                            ? (signal, body, abort) =>
-                                  OtlpExporter.post(target, signal, body, abort)
-                            : async (signal, body, abort) =>
-                                  // leave a device of a later build
-                                  await (replica.$end.aborted
-                                      ? OtlpExporter.post(target, signal, body, abort)
-                                      : replica.$export(signal, body)),
-                    );
-                },
-                (error: unknown) => sending.reject(error),
+                ({ scopes }) => storing.resolve(scopes.values().next().value),
+                () => storing.resolve(undefined),
             );
 
             // load Destack's typefaces
