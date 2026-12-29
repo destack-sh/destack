@@ -21,22 +21,39 @@ const JOURNAL_OPTIONS: TestSpaceOptions = {
     ...TestPackage.options([VAULT, CONNECTION, FORGE, JOURNAL_PACKAGE]),
 };
 
+/** The account's home that serves the journal, whose copies have the same identifiers. */
+const JOURNAL_FIXTURE = TestSpace.fixture(JOURNAL_OPTIONS, {
+    name: "journal",
+    value: schema.null(),
+    spaces: [{ id: accountObject.Account.home(ids.account), account: ids.account, name: "space" }],
+    write: async () => null,
+});
+
+/** The bucket and the Git storage of the account's home. */
+const PROVIDED = {
+    files: schema.identifier("bucket").parse("bucket-01996ab0-0000-7000-8000-0000000000e1"),
+    repositories: schema.identifier("git").parse("git-01996ab0-0000-7000-8000-0000000000e2"),
+};
+
 /** Open a space with an empty bucket and an empty Git storage. */
 export async function openSpace() {
-    const id = accountObject.Account.home(ids.account);
+    const { space } = await TestSpace.copy(JOURNAL_FIXTURE, JOURNAL_OPTIONS);
 
-    return await provide(await TestSpace.open({ ...JOURNAL_OPTIONS, id }));
+    return await provide(space, PROVIDED);
 }
 
 /** Open the home of another person beside a space, with the same resources. */
 export async function openHome(fixture: TestSpace, email: string) {
     const person = await fixture.universe.signIn(email);
 
-    return await provide(await fixture.home(person.account, person));
+    return await provide(await fixture.home(person.account, person), {
+        files: Identifier.create("bucket", fixture.environment),
+        repositories: Identifier.create("git", fixture.environment),
+    });
 }
 
 /** Declare a bucket and a Git storage, which the space provisions. */
-async function provide(fixture: TestSpace) {
+async function provide(fixture: TestSpace, { files, repositories }: typeof PROVIDED) {
     const { environment, id: space } = fixture;
     const now = environment.clock.now();
     const declared = (name: string) => ({
@@ -50,8 +67,6 @@ async function provide(fixture: TestSpace) {
         definitionName: name,
         spec: {},
     });
-    const files = Identifier.create("bucket", environment);
-    const repositories = Identifier.create("git", environment);
     await fixture.database.transaction(async (transaction) => {
         for (const [table, row] of [
             [object.bucket.table, { ...declared("files"), id: files }],
