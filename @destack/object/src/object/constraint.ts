@@ -26,8 +26,8 @@ export type ObjectConstraint<Property extends string = string, Foreign extends s
     | {
           /** An ordered index. */
           readonly kind: "index";
-          /** The indexed columns, in key order. */
-          readonly on: readonly Property[];
+          /** The indexed columns, in key order, a reference's type alone as `parent.type`. */
+          readonly on: readonly (Property | `${Property}.type`)[];
           /** Whether each key identifies at most one object. */
           readonly unique?: true;
           /** The condition selecting the indexed objects, all objects when absent. */
@@ -94,11 +94,18 @@ export const ObjectConstraint = {
         }
     },
 
-    /** Read the columns of some fields, a reference's identifier first, refusing none. */
+    /** Read the columns of some fields or parts, a reference's identifier first, refusing none. */
     readColumns(fields: readonly string[], table: Table): [Column, ...Column[]] {
         // start each reference with its identifier
         const definition = table[TABLE];
         const [first, ...rest] = fields.flatMap((field) => {
+            // read the column of a part, such as `parent.type`
+            const [name = field, ...path] = field.split(".");
+            const part = definition.composites[name]?.column(path.join("."));
+            if (part !== undefined) {
+                return [part];
+            }
+
             // find the identifier's column
             const stored = definition.composites[field];
             const isKeyed = stored instanceof Composite && stored.key !== undefined;

@@ -70,6 +70,10 @@ export const revision = defineObject({
             kind: "index",
             on: ["scope", "endedAt"],
         },
+        type: {
+            kind: "index",
+            on: ["scope", "parent.type", "endedAt"],
+        },
     },
     access: {
         attributes: { kind: "string" },
