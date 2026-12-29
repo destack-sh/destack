@@ -189,7 +189,7 @@ export function MenuEntryList(properties: {
             properties.entries !== undefined ||
             state.isSearching() ||
             entries.length <= SHORT_MENU ||
-            main.length === 0;
+            main.every((entry) => entry.isRemoval);
 
         return isWhole
             ? { shown: entries, folded: [] }
