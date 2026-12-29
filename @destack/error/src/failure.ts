@@ -239,15 +239,19 @@ export const Failure = Object.assign(failureSchema, {
 
     /** Report whether a thrown value refuses for good: declared, lasting and uncancelled. */
     isRefusal(error: unknown): error is Error {
-        // refuse only a declared failure
-        if (!(error instanceof Error) || !Failure.isDeclared(error)) {
-            return false;
-        }
+        return (
+            error instanceof Error &&
+            Failure.isDeclared(error) &&
+            Failure.isFinal(Failure.of(error))
+        );
+    },
 
-        // refuse a lasting failure its caller did not cancel
-        const failure = Failure.of(error);
+    /** Report whether a failure refuses for good: declared, lasting and uncancelled. */
+    isFinal(failure: Pick<Failure, "code" | "reason" | "domain" | "retryAfter">): boolean {
+        const isLasting = !Failure.isTransient(failure);
+        const isCancelled = Failure.condition(failure) === "CANCELLED";
 
-        return !Failure.isTransient(failure) && Failure.condition(failure) !== "CANCELLED";
+        return failure.code !== "INTERNAL_SERVER_ERROR" && isLasting && !isCancelled;
     },
 
     /** Read a failure's condition: an HTTP failure's by its code, a package's by its reason. */
