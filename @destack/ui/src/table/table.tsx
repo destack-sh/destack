@@ -5,12 +5,14 @@ import { color, size, space, stroke, weight } from "@destack/theme/tokens.stylex
 import { text } from "@destack/theme/text";
 import { type JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { outset, rowMarker } from "./outset.stylex.ts";
 
 /** The styles of a table and its elements. */
 const styles = style.create({
     container: {
         position: "relative",
         width: "100%",
+        paddingInline: outset.inline,
         overflowX: "auto",
     },
     table: {
@@ -39,9 +41,51 @@ const styles = style.create({
             },
         },
     },
+    // start the first column and end the last one with the content around
+    column: {
+        paddingInlineStart: {
+            default: space[3],
+            ":first-child": `calc(${space[3]} - ${outset.inline})`,
+        },
+        paddingInlineEnd: {
+            default: space[3],
+            ":last-child": `calc(${space[3]} - ${outset.inline})`,
+        },
+    },
+    // reach out of the content with the fill of the row
+    fill: {
+        position: "relative",
+        "::before": {
+            content: { default: null, ":first-child": "''" },
+            position: "absolute",
+            insetBlock: 0,
+            insetInlineEnd: "100%",
+            width: outset.inline,
+            backgroundColor: {
+                default: "transparent",
+                [style.when.ancestor(":hover", rowMarker)]: {
+                    default: null,
+                    [media.hover]: `color-mix(in oklab, ${color.muted} 50%, transparent)`,
+                },
+            },
+        },
+        "::after": {
+            content: { default: null, ":last-child": "''" },
+            position: "absolute",
+            insetBlock: 0,
+            insetInlineStart: "100%",
+            width: outset.inline,
+            backgroundColor: {
+                default: "transparent",
+                [style.when.ancestor(":hover", rowMarker)]: {
+                    default: null,
+                    [media.hover]: `color-mix(in oklab, ${color.muted} 50%, transparent)`,
+                },
+            },
+        },
+    },
     head: {
         height: size[3],
-        paddingInline: space[3],
         textAlign: "start",
         verticalAlign: "middle",
         whiteSpace: "nowrap",
@@ -51,7 +95,6 @@ const styles = style.create({
     cell: {
         height: size[3],
         paddingBlock: space[2],
-        paddingInline: space[3],
         verticalAlign: "middle",
         whiteSpace: "nowrap",
     },
@@ -114,21 +157,21 @@ export function TableFooter(
 export function TableRow(
     properties: TableElementProperties<JSX.HTMLAttributes<HTMLTableRowElement>>,
 ): JSX.Element {
-    return renderElement("tr", "table-row", properties, [styles.row, transition.hover]);
+    return renderElement("tr", "table-row", properties, [rowMarker, styles.row, transition.hover]);
 }
 
 /** Render a header cell that names its column or row. */
 export function TableHead(
     properties: TableElementProperties<JSX.ThHTMLAttributes<HTMLTableCellElement>>,
 ): JSX.Element {
-    return renderElement("th", "table-head", properties, [text.xs, styles.head]);
+    return renderElement("th", "table-head", properties, [text.xs, styles.head, styles.column]);
 }
 
 /** Render a data cell. */
 export function TableCell(
     properties: TableElementProperties<JSX.TdHTMLAttributes<HTMLTableCellElement>>,
 ): JSX.Element {
-    return renderElement("td", "table-cell", properties, styles.cell);
+    return renderElement("td", "table-cell", properties, [styles.cell, styles.column, styles.fill]);
 }
 
 /** Render the caption that names a table. */

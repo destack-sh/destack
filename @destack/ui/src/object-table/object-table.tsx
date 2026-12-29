@@ -45,6 +45,7 @@ import {
     TableRow,
     tableControl,
 } from "../table/index.ts";
+import { outset } from "../table/outset.stylex.ts";
 import { LineText } from "../line-text/index.ts";
 import { Virtualizer } from "../virtualizer/index.ts";
 
@@ -61,9 +62,10 @@ const styles = style.create({
         paddingInline: space[2],
         paddingBlockEnd: space[8],
     },
-    // grow with the rows, which the page around them scrolls
+    // grow with the rows, which the page around them scrolls, in line with its content
     flow: {
-        paddingInline: space[2],
+        [outset.inline]: space[3],
+        marginInline: `calc(-1 * ${space[3]})`,
     },
     // a title that starts where its column's heading does
     title: {
