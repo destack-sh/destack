@@ -20,7 +20,7 @@ export function useFavoriteToggle(view: View): void {
     // star only the objects of the view's types a sidebar titles
     const starrable = new Set(
         view.objects
-            .filter((type) => type.has(presentableTrait))
+            .filter((type) => type.has(presentableTrait) && type.presentation.title !== "parent")
             .map((type) => ObjectTypeReference.key(type.typeReference)),
     );
 
