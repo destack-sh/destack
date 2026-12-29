@@ -897,6 +897,7 @@ function spawn(
             network: [],
             sockets: [],
             listening: "denied",
+            isPublicOnly: true,
         },
         environment,
     );
