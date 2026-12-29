@@ -15,7 +15,14 @@ import { RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "../client/index.ts";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { anyone, principal, relation, through, union, Role } from "@destack/access";
-import { asc, defineDatabase, Expression, type LogPosition } from "@destack/db";
+import {
+    asc,
+    defineDatabase,
+    eq,
+    Expression,
+    type JsonCondition,
+    type LogPosition,
+} from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
 import {
@@ -665,6 +672,24 @@ test("list the activity of people and agents, without an app that acts by itself
         ["agent", "user"],
         ["installation", "agent", "user"],
     ]);
+});
+
+test("find the objects that people changed", async () => {
+    // revise one ticket as a person, and leave the other to an app
+    const { call, storage } = await servePages();
+    const changed = await call(ticket, "create", { title: "Plan" });
+    const left = await call(ticket, "create", { title: "Trip" });
+    await storage.database.transaction(async (transaction) => {
+        await transaction
+            .update(revision.table)
+            .set({ callerType: principal.installation.name, callerId: APP })
+            .where(eq(revision.table.parentId, left.id));
+    });
+
+    // expect the first alone
+    const where: JsonCondition = { [revision.plural]: ACTIVITY };
+    const found = await call(ticket, "list", { where });
+    expect(found.items.map(({ id }) => id)).toEqual([changed.id]);
 });
 
 /** Whether a prototype reads rows as a database session does. */
