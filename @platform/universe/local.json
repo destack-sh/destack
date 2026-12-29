@@ -1,7 +1,7 @@
 {
     "main": {
         "port": 4100,
-        "server": "postgres://postgres@127.0.0.1:55432",
+        "server": "postgres://postgres@127.0.0.1:4105",
         "isProtected": true
     },
     "scratch": {

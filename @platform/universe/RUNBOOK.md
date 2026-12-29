@@ -61,6 +61,11 @@ Each has its own database, directory and ports, so they run side by side.
 `main` is protected: it has your data and refuses `reset` and `check`.
 `scratch` is for trying things out.
 
+A protected universe has a PostgreSQL server of its own, with its data in `~/.destack-local/<name>/postgres` and its password beside it.
+Another one uses the tests' server, which loses data in a crash.
+`just local` starts the server it needs, and `just postgres stop main` stops the one of `main`.
+A second start of a universe is refused with the process and the checkout that serve it.
+
 | Universe                        | Database          | Directory                  | Ports                                                          |
 | ------------------------------- | ----------------- | -------------------------- | -------------------------------------------------------------- |
 | `main`, the default             | `destack_main`    | `~/.destack-local/main`    | 4100 universe and eu-central, 4101 this computer, 4102 us-east |

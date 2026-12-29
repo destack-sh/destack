@@ -173,3 +173,18 @@ test("refuse to check a protected universe", async () => {
         new Error("local universe 'main' refuses 'check': it is protected, use another --universe"),
     );
 });
+
+test("refuse a protected universe without its PostgreSQL server", async () => {
+    // serve main in a home where its server never started
+    const simulation = testSimulation();
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const environment = simulation.environment("host");
+    const main = LocalUniverse.of([], environment);
+    const serving = main.serve(new AbortController().signal, false);
+
+    await expect(serving.next()).rejects.toThrow(
+        new Error(
+            "cannot reach the PostgreSQL server of 'main': run 'just postgres up main' first",
+        ),
+    );
+});

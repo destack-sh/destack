@@ -61,6 +61,9 @@ import universes from "../../local.json" with { type: "json" };
 /** The root of this repository checkout. */
 const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
+/** The file with the password of a protected universe's PostgreSQL server, within its directory. */
+const PASSWORD_FILE = "postgres.password";
+
 /** The person a local universe declares as its organization's owner. */
 export const OPERATOR = {
     email: "operator@destack.test",
@@ -86,9 +89,9 @@ export const USAGE = "use local <universe|reset|restart|publish|seed|desktop> [-
 const LocalConfiguration = schema.object({
     /** The universe's port, followed by its other ports. */
     port: schema.number().int().positive(),
-    /** The URL of its PostgreSQL server. */
+    /** The URL of its PostgreSQL server, without a password. */
     server: schema.url(),
-    /** Whether it has a person's data: no reset and no check. */
+    /** Whether it has a person's data: no reset, no check and a server with a password. */
     isProtected: schema.boolean(),
 });
 
@@ -195,7 +198,7 @@ const INHERITED = [
 export class LocalUniverse {
     /** The universe's name as `--universe` gives it. */
     readonly name: string;
-    /** The URL of the universe's PostgreSQL server. */
+    /** The URL of the universe's PostgreSQL server, without a password. */
     readonly server: string;
     /** Whether the universe has a person's data, which a reset or a check would lose. */
     readonly isProtected: boolean;
@@ -1388,7 +1391,7 @@ export class LocalUniverse {
                 environment,
                 definition,
                 origin: deployment.universe,
-                database: `${this.server}/${this.database}`,
+                database: `${await this.#server()}/${this.database}`,
                 rootKey: custody.record.universe.rootKey,
                 providers: deployment.providers(
                     (id) => environment.process.variables[Deployment.providerSecret(id)],
@@ -1649,11 +1652,36 @@ export class LocalUniverse {
         return present(MACHINE_ROOT_KEYS.get(region.code), `the root keys of ${region.code}`);
     }
 
+    /** Read the URL of the universe's PostgreSQL server, with the password of a protected one. */
+    async #server(): Promise<string> {
+        // sign in to an unprotected universe's server without a password
+        if (!this.isProtected) {
+            return this.server;
+        }
+
+        // sign in to a protected one's with the password `just postgres` drew
+        const path = join(this.directory, PASSWORD_FILE);
+        const password = await this.environment.files
+            .readTextFile(path)
+            .catch(FileSystemError.absent);
+        if (password === undefined) {
+            const command = `just postgres up ${this.name}`;
+            throw new Error(
+                `cannot reach the PostgreSQL server of '${this.name}': run '${command}' first`,
+            );
+        }
+
+        // add the password to the server's URL
+        const url = new URL(this.server);
+        url.password = password.trim();
+
+        return url.href;
+    }
+
     /** Run work on the server's maintenance database over one connection, closed after it. */
     async #administer(work: (pool: PostgresPool) => Promise<void>): Promise<void> {
-        const pool = new PostgresPool(`${this.server}/postgres`, this.environment, {
-            connections: 1,
-        });
+        const server = await this.#server();
+        const pool = new PostgresPool(`${server}/postgres`, this.environment, { connections: 1 });
         try {
             await work(pool);
         } finally {
