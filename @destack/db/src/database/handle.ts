@@ -1,41 +1,24 @@
-import { canonicalize, Digest, type JsonObject, schema } from "@destack/schema";
+import { type Digest, present, type schema } from "@destack/schema";
 import type { Opener, Snapshotter, ContentStore } from "@destack/resource";
 import type { DatabaseConnection } from "./connection.ts";
 import { mergeStates } from "../migration/merge.ts";
 import type { TableState } from "../migration/state.ts";
 import type { DatabasePlan } from "../migration/plan.ts";
-import { Order } from "../query/order.ts";
-import type { Row } from "../table/row.ts";
+import type { SQLWrapper } from "../sql/index.ts";
 import { TABLE, Table } from "../table/table.ts";
 import { BLOB_TABLES } from "../blob/table.ts";
+import { DatabaseError } from "../error/error.ts";
 import type { Kind, Provisioning } from "@destack/package";
+import { type RowRewrite, SnapshotManifest, SnapshotPage } from "./page.ts";
+import { DatabaseRestore, type RestoreOptions } from "./restore.ts";
 
-/** The rows one read of a snapshot takes: 1000 rows of about 500 B make a read near 500 kB. */
-const SNAPSHOT_READ_ROWS = 1000;
-
-/** The shift that leaves a row hash's high 10 bits, which end a page when zero. */
-const PAGE_BOUNDARY_SHIFT = 22;
-
-/** The most rows of a page that no row ends sooner: 8192, missed once in e^8 pages. */
-const PAGE_MAX_ROWS = 8192;
-
-/** The FNV-1a 32-bit offset basis. */
-const FNV_OFFSET = 0x811c9dc5;
-
-/** The FNV-1a 32-bit prime. */
-const FNV_PRIME = 0x01000193;
-
-/** A snapshot of a database's rows: each table's pages of encoded rows, each page by its digest. */
-const SnapshotManifest = schema.object({
-    /** The digests of each table's pages of encoded rows, by the table's SQL name. */
-    tables: schema.record(schema.string(), schema.array(Digest)),
-});
-
-/** A page of encoded rows. */
-const SnapshotPage = schema.array(schema.jsonObject());
-
-/** Rewrite a row of a table, such as wrapping its host-bound values for another host. */
-type RowRewrite = (table: Table, row: Row) => Promise<Row>;
+/** Which rows a snapshot copies, and how. */
+export interface SnapshotOptions {
+    /** Rewrite each copied row, such as wrapping its host-bound values. */
+    readonly rewrite?: RowRewrite;
+    /** Select a table's rows to copy, every row when absent. */
+    readonly where?: (table: Table) => SQLWrapper | undefined;
+}
 
 /** A resource's tables on its host's connection, and how they migrate. */
 export interface DatabaseHandle {
@@ -101,77 +84,94 @@ export const DatabaseHandle = {
         return tables.filter((table) => !BLOB_TABLES.some((blobs) => blobs === table));
     },
 
-    /** Copy every row of the handle's tables into a store as content-addressed pages. */
-    async snapshot(
+    /** Copy the rows of the handle's tables at one moment into a store, as stored. */
+    snapshot(
         handle: Pick<DatabaseHandle, "database" | "tables">,
         store: Pick<ContentStore, "write">,
-        rewrite?: RowRewrite,
+        options: SnapshotOptions = {},
     ): Promise<Digest> {
-        // read each table's rows in content-defined pages, in one read transaction
-        const tables: Record<string, Digest[]> = {};
-        await handle.database.transaction(
-            async (transaction) => {
-                for (const table of DatabaseHandle.copied(handle.tables)) {
-                    const pages: Digest[] = [];
-                    for await (const rows of pagesOf(transaction, table)) {
-                        // rewrite the page's rows and store the page under its digest
-                        const rewritten =
-                            rewrite === undefined
-                                ? rows
-                                : await Promise.all(rows.map((row) => rewrite(table, row)));
-                        const encoded = rewritten.map((row) => table[TABLE].encode(row));
-                        pages.push(await write(store, canonicalize(encoded)));
-                    }
-                    tables[table[TABLE].sqlName] = pages;
-                }
-            },
-            { isReadOnly: true, isolationLevel: "repeatable read" },
-        );
+        const { rewrite, where } = options;
+        const { environment } = handle.database.state;
 
-        return write(store, canonicalize({ tables }));
+        return handle.database.readOnly(async (reader) => {
+            // read the applied state of each table, whose encrypted values stay encrypted
+            const position = await reader.log.position();
+            const applied = await DatabaseRestore.applied(reader);
+            const derived = DatabaseRestore.derived(
+                [...applied.values()].map(({ state }) => state),
+            );
+
+            // store each table's pages, none of a table that triggers fill
+            const tables: SnapshotManifest["tables"] = {};
+            for (const table of DatabaseHandle.copied(handle.tables)) {
+                const name = table[TABLE].sqlName;
+                const { manager, state } = present(applied.get(name), `the state of '${name}'`);
+                const pages: SnapshotPage[] = [];
+                if (!derived.has(name)) {
+                    const listed = SnapshotPage.list(reader, Table.describe(state), {
+                        where: where?.(table),
+                        ...(rewrite === undefined
+                            ? {}
+                            : { rewrite: (_described, row) => rewrite(table, row) }),
+                    });
+                    for await (const page of listed) {
+                        pages.push(await SnapshotPage.write(store, page, environment));
+                    }
+                }
+                tables[name] = { manager, state, pages };
+            }
+
+            return await SnapshotManifest.write(store, { position, tables });
+        });
     },
 
-    /** Restore a snapshot's rows into the handle's tables, rewriting rows on the way. */
+    /** Restore a snapshot's rows into the handle's tables, writing only the rows that differ. */
     async restore(
         handle: Pick<DatabaseHandle, "database" | "tables">,
         digest: Digest,
         store: Pick<ContentStore, "read">,
-        rewrite?: RowRewrite,
-        base?: Digest,
+        options: RestoreOptions = {},
     ): Promise<void> {
-        // read the snapshot's pages and the base's
-        const manifest = await readManifest(store, digest);
-        const held = base === undefined ? { tables: {} } : await readManifest(store, base);
+        // read the snapshot, and retain what the connection knows of its tables
+        const manifest = await SnapshotManifest.read(store, digest);
+        const { state } = handle.database;
+        const triggers = state.triggerLog?.snapshot();
+        const declared = [...state.tables];
+        const names = DatabaseHandle.copied(handle.tables).map((table) => table[TABLE].sqlName);
+        const reset = () => {
+            state.undeclare(state.tables.map((table) => table[TABLE].sqlName));
+            state.declare(declared);
+            if (triggers !== undefined) {
+                state.triggerLog?.restore(triggers);
+            }
+        };
 
-        // replace the rows of pages the snapshot lacks, checking references at commit
-        await handle.database.transaction(
-            async (transaction) => {
-                for (const table of DatabaseHandle.copied(handle.tables)) {
-                    // take out the rows of the pages that left
-                    const pages = manifest.tables[table[TABLE].sqlName] ?? [];
-                    const previous = held.tables[table[TABLE].sqlName] ?? [];
-                    for (const page of previous.filter((entry) => !pages.includes(entry))) {
-                        const rows = await readPage(store, table, page);
-                        if (rows.length > 0) {
-                            await transaction.remove(table, rows);
-                        }
-                    }
+        // refuse a table whose rows the snapshot does not have, as each would go
+        const lacking = names.find((name) => manifest.tables[name] === undefined);
+        if (lacking !== undefined) {
+            throw DatabaseError.of(
+                "MIGRATION_BROKEN",
+                `cannot restore table '${lacking}': the snapshot lacks it`,
+            );
+        }
 
-                    // insert the rows of the pages that arrived
-                    for (const page of pages.filter((entry) => !previous.includes(entry))) {
-                        const decoded = await readPage(store, table, page);
-                        const rows =
-                            rewrite === undefined
-                                ? decoded
-                                : await Promise.all(decoded.map((row) => rewrite(table, row)));
-                        if (rows.length > 0) {
-                            await transaction.insert(table).values(rows);
-                        }
+        // restore in one transaction that checks references at its commit
+        let attempts = 0;
+        try {
+            await handle.database.transaction(
+                async (transaction) => {
+                    if (attempts > 0) {
+                        reset();
                     }
-                }
-            },
-            { constraints: "deferred" },
-        );
+                    attempts += 1;
+                    await new DatabaseRestore(transaction, manifest, store, options).run(names);
+                },
+                { constraints: "deferred" },
+            );
+        } catch (error) {
+            reset();
+            throw error;
+        }
     },
 
     /** Snapshot and restore an opener's databases, each opened for the copy. */
@@ -182,93 +182,18 @@ export const DatabaseHandle = {
             snapshot: async (record, desired, store) =>
                 DatabaseHandle.snapshot(await opener.open(record, desired), store),
             restore: async (record, desired, digest, store, _recipient, base) => {
+                // fetch the pages the base lacks, as a transaction must not wait for another host
+                await SnapshotManifest.fetch(store, digest, base);
+
+                // restore them
                 const opened = await opener.open(record, desired);
-                await DatabaseHandle.restore(opened, digest, store, undefined, base);
+                await DatabaseHandle.restore(
+                    opened,
+                    digest,
+                    store,
+                    base === undefined ? {} : { base },
+                );
             },
         };
     },
 };
-
-/** Read a table's rows in key order, in pages ending at rows whose content hashes to a break. */
-async function* pagesOf(database: DatabaseConnection, table: Table): AsyncGenerator<Row[]> {
-    // seek in key order and gather rows into the current page
-    const order = Order.complete([], table);
-    let page: Row[] = [];
-    let last: Row | undefined;
-    do {
-        // read the next rows in key order
-        const rows: Row[] = await database
-            .select()
-            .from(table)
-            .where(last === undefined ? undefined : Order.after(order, table, last))
-            .orderBy(...Order.render(order, table))
-            .limit(SNAPSHOT_READ_ROWS);
-        last = rows.length === SNAPSHOT_READ_ROWS ? rows.at(-1) : undefined;
-
-        // end a page after a page's last row or at its most rows
-        for (const row of rows) {
-            page.push(row);
-            const hash = fnv(canonicalize(table[TABLE].encode(row)));
-            if (hash >>> PAGE_BOUNDARY_SHIFT === 0 || page.length === PAGE_MAX_ROWS) {
-                yield page;
-                page = [];
-            }
-        }
-    } while (last !== undefined);
-
-    // end the last page
-    if (page.length > 0) {
-        yield page;
-    }
-}
-
-/** Hash text with FNV-1a over its UTF-16 code units. */
-function fnv(text: string): number {
-    let hash = FNV_OFFSET;
-    for (let index = 0; index < text.length; index++) {
-        hash = Math.imul(hash ^ text.charCodeAt(index), FNV_PRIME);
-    }
-
-    return hash >>> 0;
-}
-
-/** Read a snapshot's manifest from a store. */
-async function readManifest(
-    store: Pick<ContentStore, "read">,
-    digest: Digest,
-): Promise<{ readonly tables: Record<string, Digest[]> }> {
-    return SnapshotManifest.parse(JSON.parse(await read(store, digest)));
-}
-
-/** Read a page of a table's rows from a store. */
-async function readPage(
-    store: Pick<ContentStore, "read">,
-    table: Table,
-    digest: Digest,
-): Promise<Row[]> {
-    const encoded = SnapshotPage.parse(JSON.parse(await read(store, digest)));
-
-    return encoded.map((row: JsonObject) => Table.decode(table, row));
-}
-
-/** Store text under its digest. */
-function write(store: Pick<ContentStore, "write">, text: string): Promise<Digest> {
-    return store.write(chunked(new TextEncoder().encode(text)));
-}
-
-/** Read the text stored under a digest. */
-async function read(store: Pick<ContentStore, "read">, digest: Digest): Promise<string> {
-    // decode the chunks as one text
-    const decoder = new TextDecoder();
-    let text = "";
-    for await (const chunk of store.read(digest)) {
-        text += decoder.decode(chunk, { stream: true });
-    }
-
-    return text + decoder.decode();
-}
-
-/** Yield bytes as one chunk. */
-async function* chunked(bytes: Uint8Array): AsyncIterable<Uint8Array> {
-    yield bytes;
-}
