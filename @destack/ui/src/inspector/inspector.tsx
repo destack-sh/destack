@@ -16,7 +16,7 @@ import { comment } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { color, icon, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createDeferred,
@@ -96,7 +96,7 @@ const styles = style.create({
         flexGrow: 1,
         minBlockSize: 0,
         overflowY: "auto",
-        gap: space[6],
+        gap: space[4],
         paddingBlockStart: space[3],
         paddingBlockEnd: space[4],
         // set its content at the pane's inset, under its header's first glyph
@@ -108,7 +108,7 @@ const styles = style.create({
         flexDirection: "column",
         flexGrow: 1,
     },
-    // set the line over the activity across the panel
+    // space the activity as the sections above it
     activity: {
         order: order.activity,
         display: "flex",
@@ -116,14 +116,7 @@ const styles = style.create({
         flexGrow: 1,
         // scroll with the panel at its full height
         flexShrink: 0,
-        gap: space[2],
         marginBlockStart: space[4],
-        marginInline: `calc(-1 * (${space[2]} + ${space.rowInset}))`,
-        paddingInline: `calc(${space[2]} + ${space.rowInset})`,
-        paddingBlockStart: space[4],
-        borderBlockStartWidth: stroke.border,
-        borderBlockStartStyle: "solid",
-        borderBlockStartColor: color.border,
     },
     header: {
         display: "flex",
