@@ -1479,22 +1479,31 @@ test("start the handler of a first install with its first request, an update's a
     const firstInstalled = await readInstalled(fixture.database, notes.id);
     const firstStandby = present(runtime.started[0], "first handler start").isStandby;
 
+    // suspend and enable it, starting the served revision again
+    for (const status of ["suspended", "enabled"] as const) {
+        await installations(fixture).update({ scope: ids.space, id: notes.id, status });
+        await fixture.simulation.idle();
+    }
+    const enabledStandby = present(runtime.started[1], "enabled handler start").isStandby;
+
     // update it, starting the new handler at once
     await submitRevision(fixture, notes.id, await handlerBuild("2026.10.0"));
     await fixture.simulation.idle();
     await approve(notes.id);
     await fixture.simulation.idle();
-    const secondStandby = present(runtime.started[1], "updated handler start").isStandby;
+    const secondStandby = present(runtime.started[2], "updated handler start").isStandby;
 
     expect({
         firstStandby,
         firstServed: firstInstalled.current?.id === firstInstalled.desired?.id,
         firstProgress: object.installation.progress(firstInstalled),
+        enabledStandby,
         secondStandby,
     }).toEqual({
         firstStandby: true,
         firstServed: true,
         firstProgress: "current",
+        enabledStandby: true,
         secondStandby: false,
     });
 });

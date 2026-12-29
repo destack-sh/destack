@@ -759,6 +759,12 @@ class InstanceReconciler {
         const current = this.#current;
         const reader = await this.#options.space.root(installed.packageId, image);
 
+        // start a handler at once only for an update or after a failure
+        const isStandby =
+            current.description.kind === "handler" &&
+            recorded.status !== "failed" &&
+            (recorded.startedAt !== null || !(await this.#isUpdate()));
+
         return {
             instanceId: recorded.id,
             installationId: current.installation.id,
@@ -771,10 +777,7 @@ class InstanceReconciler {
             output: current.output,
             workload: current.workload,
             kind: current.description.kind,
-            isStandby:
-                current.description.kind === "handler" &&
-                recorded.status !== "failed" &&
-                (installed.current === null || recorded.startedAt !== null),
+            isStandby,
             sandbox: current.description.sandbox,
             directories: current.directories,
             served: this.#served(bindings),
@@ -788,6 +791,22 @@ class InstanceReconciler {
                 current.installation.id,
             ),
         };
+    }
+
+    /** Report whether the installation deployed another revision before. */
+    async #isUpdate(): Promise<boolean> {
+        const { installation: owner, installationRevision: revision } = this.#current;
+        const other = await this.#reconciliation.database
+            .snapshot()
+            .read(deployment.table)
+            .findFirst({
+                where: {
+                    installation: { id: owner.id },
+                    installationRevision: { id: { ne: revision.id } },
+                },
+            });
+
+        return other !== undefined;
     }
 
     /** Report whether a workload uses a bound resource, as its description lists it. */
