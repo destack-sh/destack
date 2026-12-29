@@ -362,11 +362,7 @@ export const source = bridges.source.implement({
                 return await next(call.with({ input: { ...input, ...read } }));
             },
         },
-        // stand in for the handlers of a view
-        poll: {
-            prepare: async () => await Promise.resolve({}),
-            handle: async (call) => await Promise.resolve(call.prepared),
-        },
+        // stand in for the handler of a view
         unfollow: (call) => call.update({ endedAt: call.now }),
     },
 });
