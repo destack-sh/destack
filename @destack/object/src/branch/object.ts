@@ -30,8 +30,8 @@ export const branch = defineObject(
             state: field.enum(["open", "merged", "discarded"]).default("open"),
             /** The log position of the main line the branch starts from. */
             base: field.position(),
-            /** The log position the branch's rows were last built at. */
-            built: field.position(),
+            /** The log position the branch's rows were last built at, absent after a restore. */
+            built: field.position().optional(),
             /** The SQL names of the tables the branch's calls read or write. */
             tables: field.json(schema.array(schema.string())).default([]),
         },
@@ -177,6 +177,7 @@ export const branchChange = defineObject(
     {
         name: "branch-change",
         plural: "branchChanges",
+        restore: "none",
         title: t`${plural(argument("count"), { one: "branch change", other: "branch changes" })}`,
         scope: [principal.space],
         fields: {

@@ -1,12 +1,13 @@
-import { TABLE, DatabaseError, type LogPosition } from "@destack/db";
+import { Change, TABLE, DatabaseError, type LogPosition } from "@destack/db";
 import type { DatabaseConnection, Overlay, Snapshot } from "@destack/db/database";
 import { ObjectReference, Subject } from "@destack/sync";
 import { schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
+import { revision } from "../history/revision.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodCall } from "../method/index.ts";
 
-import type { ObjectType } from "../object/index.ts";
+import { ObjectKey, type ObjectType } from "../object/index.ts";
 import { BranchEntry } from "./entry.ts";
 import { type BranchChange, BranchWrite } from "./write.ts";
 import type { BranchType } from "./type.ts";
@@ -17,10 +18,13 @@ const STORED_ENTRY = sync.Call.extend({
     actors: schema.array(Subject),
 }).loose();
 
+/** The most changed calls that a branch reads for its own: past them a rebuild is cheaper. */
+const READ_CHANGES = 1000;
+
 /** The fields of a branch that its rows depend on. */
 export interface BranchState {
-    /** The log position the branch's rows were last built at. */
-    readonly built: LogPosition;
+    /** The log position the branch's rows were last built at, null after a restore. */
+    readonly built: LogPosition | null;
     /** The SQL names of the tables the branch's calls read or write. */
     readonly tables: readonly string[];
 }
@@ -201,7 +205,7 @@ export class Branch {
         }
     }
 
-    /** Report whether the main line changed a branch table since the branch's rows were built. */
+    /** Report whether the calls or a table they touch changed since the branch was built. */
     async isStale(
         database: DatabaseConnection,
         objects: readonly ObjectType[],
@@ -211,21 +215,46 @@ export class Branch {
         const tables = [...this.types.tables(objects).values()].filter((table) =>
             state.tables.includes(table[TABLE].sqlName),
         );
-        if (tables.length === 0) {
+
+        // leave a branch with rows of an app that is not there, until it is
+        const isServed = tables.length === state.tables.length;
+        if (tables.length === 0 || !isServed) {
             return false;
-        } else if ((await database.log.position()).epoch !== state.built.epoch) {
+        } else if (
+            state.built === null ||
+            (await database.log.position()).epoch !== state.built.epoch
+        ) {
             return true;
         }
 
-        // look for one change after the build, rebuilding when the log no longer has them
+        // look for a change after the build, rebuilding when the log no longer has them
+        const { entry } = this.types;
         try {
-            const read = await database.log.read({
-                tables,
-                after: state.built.sequence,
+            const { sequence: after } = state.built;
+            const main = await database.log.read({
+                tables: tables.filter(
+                    (table) => table[TABLE].sqlName !== revision.table[TABLE].sqlName,
+                ),
+                after,
                 limit: 1,
             });
+            if (main.changes.length > 0) {
+                return true;
+            }
+            const { changes } = await database.log.read({
+                tables: [entry.table],
+                after,
+                limit: READ_CHANGES,
+            });
 
-            return read.changes.length > 0;
+            return (
+                changes.length === READ_CHANGES ||
+                changes.some((change) => {
+                    const { parent } = entry.table[TABLE].record(Change.image(change));
+
+                    return ObjectKey.parse(parent).id === this.id;
+                })
+            );
         } catch (error) {
             if (DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
                 return true;

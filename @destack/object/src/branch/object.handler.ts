@@ -84,14 +84,16 @@ export default defineHandler(branch, {
         return call.update({ state: "discarded" });
     },
     rebuild: async (call) => {
-        // leave a closed branch, which its controller found stale while open
+        // leave a closed branch without rows
         const target = call.target;
+        const opened = new Branch(branchType, call, target.id);
         if (target.state !== "open") {
-            return target;
+            await opened.store(call, []);
+
+            return call.update({ built: call.base });
         }
 
         // replay every call over the main line
-        const opened = new Branch(branchType, call, target.id);
 
         return call.update(
             await opened.build(call, target, [...(await opened.entries()).values()], []),

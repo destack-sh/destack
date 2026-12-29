@@ -1,3 +1,4 @@
+import { revision } from "../history/revision.ts";
 import type { Method } from "../method/method.ts";
 import { ObjectError } from "../error/error.ts";
 import { TABLE, type Row, type Table, LogPosition } from "@destack/db";
@@ -14,7 +15,7 @@ const BRANCH_RECORD = schema.looseObject({
     id: schema.string(),
     state: schema.string(),
     tables: schema.array(schema.string()),
-    built: LogPosition,
+    built: LogPosition.nullable(),
 });
 
 /** A branch as its row records it. */
@@ -118,15 +119,20 @@ export class BranchType {
     ): Extract<ObjectController, { readonly when: unknown }> {
         return {
             name: "rebuild",
-            when: { state: "open" },
-            // decide the open branches of a changed row's scope again
-            reads: [...this.tables(objects).values()].map((table) => ({
-                table,
-                fields: ObjectController.fields(table),
-                on: { scope: "scope" },
-            })),
+            when: { OR: [{ state: "open" }, { built: { isNull: true } }] },
+            // decide the open branches of a changed row's scope again, leaving out the history
+            reads: [
+                { table: this.entry.table, fields: ["position"], on: { scope: "scope" } },
+                ...[...this.tables(objects).values()]
+                    .filter((table) => table[TABLE].sqlName !== revision.table[TABLE].sqlName)
+                    .map((table) => ({
+                        table,
+                        fields: ObjectController.fields(table),
+                        on: { scope: "scope" },
+                    })),
+            ],
             reconcile: async (reconciliation) => {
-                // rebuild the open branches whose rows the main line moved under
+                // rebuild the open branches whose rows the main line moved under, and those restored
                 const { database } = reconciliation;
                 const stale = [];
                 for (const row of reconciliation.rows) {
