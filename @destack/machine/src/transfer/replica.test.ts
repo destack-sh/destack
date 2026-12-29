@@ -1,12 +1,20 @@
 import { expect, test, onTestFinished } from "@destack/test";
-import { declareState, defineTable, Table, text } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
+import { declareState, defineTable, sql, TABLE, Table, text } from "@destack/db";
+import {
+    type DatabaseConnection,
+    DatabaseHandle,
+    SnapshotManifest,
+    SnapshotPage,
+} from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { testSimulation } from "@destack/object/test";
 import { Recipient } from "@destack/identity";
 import { present, schema } from "@destack/schema";
 import type { Environment } from "@destack/environment";
+import { MemoryContentStore } from "@destack/resource";
 import { Scope, replicaTables } from "@destack/sync";
+import { Feed } from "@destack/sync/dataflow";
+import { SpaceDatabase } from "../space/database.ts";
 import { TransferReplica } from "./replica.ts";
 
 /** The space that moves, with a room inside it. */
@@ -172,3 +180,85 @@ test.each(["declared", "described"])(
         ]);
     },
 );
+
+test("capture and snapshot encrypted columns as stored", async () => {
+    // store a row with a secret in each encrypted column of a space's tables, unchecked
+    const world = testSimulation().environment("test");
+    const tables = [...SpaceDatabase.declare().main.tables, note];
+    const options = { environment: world, isMigrated: true, dialect: "sqlite" } as const;
+    const opened = await TestDatabase.create(tables, options);
+    onTestFinished(() => opened.close());
+    const { database } = opened;
+    const cipher = present(database.state.cipher, "the database's cipher");
+    const encrypted = database.tables.filter((table) =>
+        table[TABLE].entries.some(([, column]) => column.definition.encryption !== undefined),
+    );
+    const secrets: string[] = [];
+    await database.executeScript(
+        "PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = ON",
+        new Set(),
+    );
+    for (const table of encrypted) {
+        const columns = table[TABLE].entries
+            .map(([, { definition }]) => definition)
+            .filter((definition) => definition.generated === undefined);
+        const values = columns.map((definition) => {
+            const { name, encryption, kind } = definition;
+            if (encryption !== undefined) {
+                const secret = `secret of ${table[TABLE].sqlName} ${name}`;
+                secrets.push(secret);
+
+                return cipher.encrypt(
+                    kind === "json" ? JSON.stringify(secret) : secret,
+                    name,
+                    encryption,
+                );
+            } else if (name === "scope") {
+                return SPACE;
+            } else if (definition.nullable) {
+                return null;
+            } else {
+                return kind === "json" ? "{}" : kind === "text" ? "text" : 1;
+            }
+        });
+        const names = columns.map(({ name }) => sql.identifier(name));
+        const written = values.map((value) => sql`${value}`);
+        await database.transaction(
+            async (transaction) =>
+                await transaction.run(
+                    sql`INSERT INTO ${table} (${sql.join(names, sql`, `)}) VALUES (${sql.join(written, sql`, `)})`,
+                ),
+        );
+    }
+
+    // read the rows' text in a capture's pages and in a snapshot's
+    const queries = Object.fromEntries(
+        encrypted.map((table) => [table[TABLE].sqlName, { table, scopes: [SPACE] }]),
+    );
+    const feed = new Feed(database, encrypted);
+    const captured = await Array.fromAsync(feed.capture(queries, AbortSignal.timeout(4000)));
+    const store = new MemoryContentStore(world.crypto);
+    const handle = { database, tables: encrypted };
+    const manifest = await SnapshotManifest.read(
+        store,
+        await DatabaseHandle.snapshot(handle, store),
+    );
+    const pages: unknown[] = [];
+    for (const { state, pages: listed } of Object.values(manifest.tables)) {
+        for (const page of listed) {
+            pages.push(await SnapshotPage.read(store, page, Table.describe(state), world));
+        }
+    }
+
+    // find each row in both, and no secret
+    const texts = [JSON.stringify(captured), JSON.stringify(pages)];
+    expect({
+        captured: captured.flatMap(({ changes }) => changes.map(({ table }) => table)).toSorted(),
+        pages: pages.length,
+        readable: secrets.filter((secret) => texts.some((pageText) => pageText.includes(secret))),
+    }).toEqual({
+        captured: encrypted.map((table) => table[TABLE].sqlName).toSorted(),
+        pages: encrypted.length,
+        readable: [],
+    });
+});
