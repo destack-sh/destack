@@ -1,4 +1,4 @@
-import { type Digest, present, schema } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
 import { MemoryContentStore } from "@destack/resource";
@@ -15,6 +15,7 @@ import {
     unique,
     uniqueIndex,
 } from "../index.ts";
+import { blob, blobMap, blobs, json } from "../table/column.ts";
 import { index } from "../table/constraint.ts";
 import { playlist } from "../multikey/test/fixture.ts";
 import { declareState } from "../migration/state.ts";
@@ -36,6 +37,11 @@ const attachment = defineTable("attachment", {
 
 /** The digest of the file most attachments share. */
 const SHARED = "a".repeat(64);
+
+/** Repeat a digit as a digest. */
+function digestOf(digit: string): Digest {
+    return Digest.parse(digit.repeat(64));
+}
 
 /** Open two migrated SQLite databases of attachments, closed after the test. */
 async function openPair() {
@@ -615,12 +621,12 @@ test("retain the tables and their log when replacing them fails", async () => {
             { database, tables: two },
             digest,
             {
-                read: (blob) => {
-                    if (blob !== digest) {
+                read: (page) => {
+                    if (page !== digest) {
                         throw DatabaseError.of("DATABASE_BROKEN", "the page is gone");
                     }
 
-                    return store.read(blob);
+                    return store.read(page);
                 },
             },
             { isReplacing: true },
@@ -965,4 +971,41 @@ test("restore unique values that each moved to the next row", async () => {
     // restore them
     await DatabaseHandle.restore(handle, digest, store);
     expect(await database.select().from(place).orderBy(place.id)).toEqual(rows);
+});
+
+test("list the blobs of a snapshot's rows", async () => {
+    // store digests alone, in a list, in a map, at a path and under a condition
+    const world = testSimulation().environment("test");
+    const album = defineTable("album", {
+        id: text("id").primaryKey(),
+        cover: blob("cover").notNull(),
+        tracks: blobs("tracks").notNull(),
+        sizes: blobMap("size_digests").notNull(),
+        video: json("video", schema.object({ file: schema.object({ blob: schema.string() }) }), {
+            blobs: "file.blob",
+        }),
+        draft: blob("draft", { while: { id: "a" } }),
+    });
+    const store = new MemoryContentStore(world.crypto);
+    const write = (value: string) => store.write(new Blob([value]).stream());
+    const draft = await write("draft");
+    const [cover, first, second] = [digestOf("1"), digestOf("2"), digestOf("3")];
+    const [small, video, lost] = [digestOf("4"), digestOf("5"), digestOf("6")];
+    const opened = await TestDatabase.create([album], { environment: world, isMigrated: true });
+    onTestFinished(() => opened.close());
+    const row = {
+        cover,
+        tracks: [first, second],
+        sizes: { small },
+        video: { file: { blob: video } },
+    };
+    await opened.database.insert(album).values([
+        { ...row, id: "a", draft },
+        { ...row, id: "b", video: null, draft: lost },
+    ]);
+
+    // list each digest once, without the one let go that the store lacks
+    const snapshot = await DatabaseHandle.snapshot(opened, store);
+    const listed = await Array.fromAsync(SnapshotManifest.blobs(store, snapshot, world));
+    expect(listed.toSorted()).toEqual([cover, first, second, small, video, draft].toSorted());
 });

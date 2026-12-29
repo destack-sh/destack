@@ -175,14 +175,22 @@ export class Column<
 
     /** List the blobs a column's value references: one, a list or a map, else none. */
     digests(value: unknown): Digest[] {
-        // reference no blob from another column or an absent value
-        if (this.definition.blob === undefined || value === null || value === undefined) {
+        const options = this.definition.blob;
+        if (options === undefined) {
+            return [];
+        }
+
+        return Column.digestsAt(value, options.onDelete === "cascade" ? undefined : options.path);
+    }
+
+    /** List the digests a value has: one, a list or a map, at an object's dotted path if given. */
+    static digestsAt(value: unknown, path: string | undefined): Digest[] {
+        // find none in an absent value
+        if (value === null || value === undefined) {
             return [];
         }
         // reference the digest at a path of an object, or each of a list there
-        const options = this.definition.blob;
-        const path = options.onDelete === "cascade" ? undefined : options.path;
-        if (path !== undefined) {
+        else if (path !== undefined) {
             const found = path
                 .split(".")
                 .reduce<unknown>((each, name) => STRUCTURE.safeParse(each).data?.[name], value);

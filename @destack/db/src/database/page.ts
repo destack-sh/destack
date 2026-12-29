@@ -6,6 +6,7 @@ import { TableState } from "../migration/state.ts";
 import { Order } from "../query/order.ts";
 import { and, type SQLWrapper } from "../sql/index.ts";
 import type { Row } from "../table/row.ts";
+import { Column } from "../table/column.ts";
 import { TABLE, Table } from "../table/table.ts";
 import type { DatabaseConnection, DatabaseEnvironment } from "./connection.ts";
 
@@ -184,6 +185,64 @@ export const SnapshotManifest = Object.assign(manifestSchema, {
         return manifestSchema.parse(JSON.parse(text));
     },
 
+    /** List the blobs of a snapshot's pages. */
+    pages(manifest: SnapshotManifest): Digest[] {
+        return Object.values(manifest.tables).flatMap(({ pages }) =>
+            pages.map((page) => page.blob),
+        );
+    },
+
+    /**
+     * List the blobs a snapshot's rows reference, each once.
+     *
+     * Leaves out a blob the store lacks where its column keeps blobs only under a condition.
+     */
+    async *blobs(
+        store: Pick<ContentStore, "read" | "missing">,
+        digest: Digest,
+        environment: PageEnvironment,
+    ): AsyncGenerator<Digest> {
+        const listed = new Set<Digest>();
+        const { tables } = await SnapshotManifest.read(store, digest);
+        for (const { state, pages } of Object.values(tables)) {
+            // find the columns with digests, passing over a table without any
+            const columns = state.table.columns.flatMap(({ name, blob }) =>
+                blob === undefined
+                    ? []
+                    : [
+                          {
+                              property: present(
+                                  state.properties[name],
+                                  `the property of '${name}'`,
+                              ),
+                              blob,
+                          },
+                      ],
+            );
+            if (columns.length === 0) {
+                continue;
+            }
+
+            for (const page of pages) {
+                const rows = await SnapshotPage.encoded(store, page, environment);
+                for (const { property, blob } of columns) {
+                    // read the digests listed by no earlier row
+                    const found = new Set(
+                        rows.flatMap((row) => Column.digestsAt(row[property], blob.path)),
+                    ).difference(listed);
+
+                    // leave out those a condition let go
+                    const missing =
+                        blob.isConditional === true ? await store.missing([...found]) : [];
+                    for (const each of found.difference(new Set(missing))) {
+                        listed.add(each);
+                        yield each;
+                    }
+                }
+            }
+        }
+    },
+
     /** Fetch the pages a base lacks through a store that retains what it reads, in batches. */
     async fetch(
         store: Pick<ContentStore, "read" | "batch">,
@@ -191,8 +250,11 @@ export const SnapshotManifest = Object.assign(manifestSchema, {
         base?: Digest,
     ): Promise<void> {
         // list the pages of the snapshot, then leave out the base's
-        const blobs = new Set(blobsOf(await SnapshotManifest.read(store, digest)));
-        const earlier = base === undefined ? [] : blobsOf(await SnapshotManifest.read(store, base));
+        const blobs = new Set(SnapshotManifest.pages(await SnapshotManifest.read(store, digest)));
+        const earlier =
+            base === undefined
+                ? []
+                : SnapshotManifest.pages(await SnapshotManifest.read(store, base));
         for (const blob of earlier) {
             blobs.delete(blob);
         }
@@ -232,11 +294,6 @@ async function* rowsOf(
         }
         yield rewritten;
     } while (last !== undefined);
-}
-
-/** List the blobs of a snapshot's pages. */
-function blobsOf(manifest: SnapshotManifest): Digest[] {
-    return Object.values(manifest.tables).flatMap(({ pages }) => pages.map((page) => page.blob));
 }
 
 /** Join a page's rows and their texts, with the key of the first row. */
