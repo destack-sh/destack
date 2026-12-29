@@ -30,16 +30,24 @@ import {
     useLookup,
     useObjects,
     useObjectAppearance,
+    type LookupObject,
 } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { TextVoid } from "./flow.tsx";
 import { frameMarker } from "./media.stylex.ts";
+import {
+    ObjectCardCover,
+    ObjectCardHeader,
+    ObjectCardLink,
+    ObjectCardTitle,
+} from "../object-card/index.ts";
 import {
     ObjectChip,
     ObjectChipIcon,
     ObjectChipPreview,
     ObjectChipTitle,
     ObjectChipTrigger,
+    useObjectNavigation,
 } from "../object-chip/index.ts";
 import { TextLinkMark } from "./span.tsx";
 import { openItem } from "../action/index.ts";
@@ -53,6 +61,9 @@ const WIDTH_STEP = 0.1;
 
 /** The step a dragged width snaps to, a twentieth of the text's width. */
 const WIDTH_SNAP = 0.05;
+
+/** The width of an embedded object's card in pixels, as wide as its hover card. */
+const CARD_WIDTH = 288;
 
 /** The styles placing a figure across the text's width. */
 const aligned = style.create({
@@ -74,6 +85,12 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: color.border,
         borderRadius: radius[3],
+        userSelect: "none",
+    },
+    // an object's card, as wide as elsewhere
+    object: {
+        inlineSize: "100%",
+        maxInlineSize: CARD_WIDTH,
         userSelect: "none",
     },
     // a picture and its caption
@@ -214,7 +231,10 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
 
     return (
         <TextVoid block={properties.block}>
-            <Show when={picture()} fallback={<TextEmbedCard object={reference()} />}>
+            <Show
+                when={picture()}
+                fallback={<TextEmbedCard object={found()[0]} reference={reference()} />}
+            >
                 {(shown) => (
                     <figure
                         {...style.attrs(
@@ -614,21 +634,41 @@ function TextEmbedCaption(properties: {
     );
 }
 
-/** Render an embedded object as a card of its icon and title. */
+/** Render an embedded object as its card, or its icon and title where no page opens. */
 function TextEmbedCard(properties: {
-    /** The object. */
-    readonly object: ObjectReference;
+    /** The object, absent while it loads and for one the person may not read. */
+    readonly object: LookupObject | undefined;
+    /** Its reference. */
+    readonly reference: ObjectReference;
 }): JSX.Element {
+    const navigation = useObjectNavigation();
+    const isLinked = () =>
+        properties.object !== undefined && navigation.link(properties.reference) !== undefined;
+
     return (
-        <div {...style.attrs(styles.card)}>
-            <ObjectChip reference={properties.object}>
-                <ObjectChipTrigger>
-                    <ObjectChipIcon />
-                    <ObjectChipTitle />
-                </ObjectChipTrigger>
-                <ObjectChipPreview />
-            </ObjectChip>
-        </div>
+        <Show
+            when={isLinked()}
+            fallback={
+                <div {...style.attrs(styles.card)}>
+                    <ObjectChip reference={properties.reference}>
+                        <ObjectChipTrigger>
+                            <ObjectChipIcon />
+                            <ObjectChipTitle />
+                        </ObjectChipTrigger>
+                        <ObjectChipPreview />
+                    </ObjectChip>
+                </div>
+            }
+        >
+            <div {...style.attrs(styles.object)}>
+                <ObjectCardLink reference={properties.reference}>
+                    <ObjectCardCover />
+                    <ObjectCardHeader>
+                        <ObjectCardTitle />
+                    </ObjectCardHeader>
+                </ObjectCardLink>
+            </div>
+        </Show>
     );
 }
 
