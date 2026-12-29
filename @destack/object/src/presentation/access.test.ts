@@ -1,9 +1,12 @@
 import { relation } from "@destack/access";
-import { argument, plural, t } from "@destack/locale";
+import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { defineObject } from "../index.ts";
 import { space } from "../test/space.ts";
 import { AccessPresentation } from "./access.ts";
+
+/** English without marks around arguments. */
+const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC", bidiIsolation: "none" });
 
 /** Contacts whose export says what it covers. */
 const contact = defineObject({
@@ -50,5 +53,20 @@ test("merge the access to the same things", () => {
             asks: [],
             limits: [t`Names and addresses`, t`Through ${"print"}`],
         },
+    ]);
+});
+
+/** Write the access to everything as one entry narrows it. */
+function written(entry: object): string {
+    const access = AccessPresentation.of({ permission: "*", ...entry }, () => undefined);
+
+    return AccessPresentation.write(access, SOURCE);
+}
+
+test("write the whole access by its level, and what narrows it", () => {
+    expect([{}, { mode: "approval" }, { objectId: "ada" }].map(written)).toEqual([
+        "Full access",
+        "Everything you have access to: Full access (Asks first)",
+        "Everything you have access to: Full access (One item)",
     ]);
 });
