@@ -396,6 +396,31 @@ test("refuse invalid presentations", () => {
     expect(declare({ traits: [presentable({ cover: { field: "body" } })] })).toThrow(
         "object 'card' presents 'body' as its cover, which is not a file field",
     );
+    expect(
+        declare({ traits: [presentable({ progress: { completed: "body", total: "body" } })] }),
+    ).toThrow("object 'card' presents 'body' as its progress, which is not a number field");
+});
+
+test("read progress from two counts", () => {
+    // count the pages read of a book
+    const { presentation } = defineObject({
+        name: "book",
+        plural: "books",
+        title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
+        scope: space,
+        fields: { name: field.string(), read: field.integer(), pages: field.integer() },
+        traits: [presentable({ progress: { completed: "read", total: "pages" } })],
+    });
+
+    expect({
+        presentation,
+        started: Presentation.progress(presentation, { read: 3, pages: 12 }),
+        blank: Presentation.progress(presentation, { read: 0, pages: 0 }),
+    }).toEqual({
+        presentation: { title: "name", progress: { completed: "read", total: "pages" } },
+        started: { completed: 3, total: 12 },
+        blank: undefined,
+    });
 });
 
 test("read a file field as a cover, centred", async () => {

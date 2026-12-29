@@ -23,6 +23,7 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
     "color",
     "unread",
     "cover",
+    "progress",
     "card",
     "properties",
     "layouts",
@@ -96,12 +97,22 @@ export interface PresentableOptions {
     readonly unread?: PresentableUnread;
     /** Each object's cover: a file field the type declares, or a stored image within limits. */
     readonly cover?: { readonly field: string } | { readonly limits: ObjectFileLimits };
+    /** How far each object is: the fields counting what is completed and all that counts. */
+    readonly progress?: PresentableProgress;
     /** The fields a card shows beside the chip. */
     readonly card?: readonly string[];
     /** The fields people inspect and set on one object, in order, some under a condition. */
     readonly properties?: readonly (string | PresentableProperty)[];
     /** The layouts lists show the objects in, the first one by default. */
     readonly layouts?: readonly Layout[];
+}
+
+/** The fields that tell how far an object is, such as the tasks of a project. */
+export interface PresentableProgress {
+    /** The field counting what is completed. */
+    readonly completed: string;
+    /** The field counting all that counts. */
+    readonly total: string;
 }
 
 /** What a value tells people, the stronger first: a problem now, or one ahead. */
@@ -222,6 +233,10 @@ const PresentationSchema = schema.object({
     cover: schema
         .object({ field: schema.string().min(1), limits: ObjectFileLimits.exactOptional() })
         .exactOptional(),
+    /** The fields counting what is completed of an object, and all that counts. */
+    progress: schema
+        .object({ completed: schema.string().min(1), total: schema.string().min(1) })
+        .exactOptional(),
     /** The fields a card shows beside the chip. */
     card: schema.array(schema.string().min(1)).exactOptional(),
     /** The fields people inspect and set on one object, in order, some under a condition. */
@@ -303,6 +318,20 @@ export const Presentation = Object.assign(PresentationSchema, {
             : file.success && ObjectFile.isImage(file.data)
               ? { file: file.data, focus: COVER_FOCUS }
               : undefined;
+    },
+
+    /** Read how far an object is from its row, none where nothing counts. */
+    progress(
+        { progress }: Presentation,
+        row: Readonly<Record<string, unknown>>,
+    ): { readonly completed: number; readonly total: number } | undefined {
+        // read both counts
+        const completed = progress === undefined ? undefined : row[progress.completed];
+        const total = progress === undefined ? undefined : row[progress.total];
+
+        return typeof completed === "number" && typeof total === "number" && total > 0
+            ? { completed, total }
+            : undefined;
     },
 
     /** Read the fields a presentation draws: its title, icon, color and cover. */
@@ -430,6 +459,16 @@ export const Presentable = {
             );
         }
 
+        // take progress only from numbers
+        const { progress } = options;
+        const counted = progress === undefined ? [] : [progress.completed, progress.total];
+        const uncounted = counted.find((name) => fields[name]?.valueType.kind !== "number");
+        if (uncounted !== undefined) {
+            throw new TypeError(
+                `object '${definition.name}' presents '${uncounted}' as its progress, which is not a number field`,
+            );
+        }
+
         // take a choice's icon and color only from a field with choices
         for (const chosen of [icon, color]) {
             const name = Presentable.choiceField(chosen);
@@ -488,6 +527,7 @@ export const Presentable = {
                 : "field" in cover
                   ? { cover: { field: cover.field } }
                   : { cover: { field: PresentableField.cover, limits: cover.limits } }),
+            ...(progress === undefined ? {} : { progress }),
             ...(options.card === undefined ? {} : { card: options.card }),
             ...(options.properties === undefined
                 ? {}
