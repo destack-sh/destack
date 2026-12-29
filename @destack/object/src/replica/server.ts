@@ -285,7 +285,10 @@ export class ObjectChannelServer {
 
                 // send the prediction at its position, unless the node stops before it
                 signal.throwIfAborted();
-                const submission = replica.$call(object, send.method, send.input, send.mutation);
+                const submission = replica.$call(object, send.method, send.input, {
+                    id: send.mutation,
+                    actor: send.actor,
+                });
                 await this.#predict(async () => {
                     const value = await this.#scope.span(
                         "destack.channel.predict",
@@ -300,8 +303,8 @@ export class ObjectChannelServer {
 
                 // delete an ephemeral object once its party ends
                 if (object.storage === "ephemeral") {
-                    const { method, input } = send;
-                    party.record(replica, object, { method, input, answer: answered });
+                    const { method, input, actor } = send;
+                    party.record(replica, object, { method, input, answer: answered }, actor);
                 }
                 channel.notify({
                     kind: "answer",
@@ -314,7 +317,7 @@ export class ObjectChannelServer {
             else if (send.verb === "ask") {
                 const replica = await this.#replica(send);
                 const object = ObjectChannelServer.#object(replica, send.package, send.object);
-                const value = await replica.$ask(object, send.method, send.input);
+                const value = await replica.$ask(object, send.method, send.input, send.actor);
                 channel.notify({
                     kind: "answer",
                     to,
@@ -337,11 +340,14 @@ export class ObjectChannelServer {
                 signal.addEventListener("abort", drop, { once: true });
 
                 // predict the party's calls until it commits
-                const submission = replica.$mutation(async (mutation) => {
-                    party.mutations.set(send.mutation, { replica, mutation, closed });
-                    channel.notify({ kind: "value", to, id, value: "open" });
-                    await closed.promise;
-                }, send.mutation);
+                const submission = replica.$mutation(
+                    async (mutation) => {
+                        party.mutations.set(send.mutation, { replica, mutation, closed });
+                        channel.notify({ kind: "value", to, id, value: "open" });
+                        await closed.promise;
+                    },
+                    { id: send.mutation, actor: send.actor },
+                );
 
                 // send the prediction's position, then the home's answer
                 await this.#predict(async () => {
@@ -826,9 +832,10 @@ class ObjectChannelParty {
 
     /** Record an ephemeral object the party creates or deletes, deleted once the party ends. */
     record(
-        replica: ObjectReplica,
+        replica: DeviceReplica,
         object: ObjectType,
         call: { readonly method: string; readonly input: JsonObject; readonly answer: unknown },
+        actor: sync.Subject | undefined,
     ): void {
         // take calls creating and deleting one object of a type with a delete
         const kind = object.methods[call.method]?.kind;
@@ -848,7 +855,14 @@ class ObjectChannelParty {
         // record one it creates, watching for its end from the first
         else {
             const isFirst = this.#ephemerals.size === 0;
-            this.#ephemerals.set(key, () => replica.$call(object, "delete", { id }));
+            this.#ephemerals.set(key, () =>
+                replica.$call(
+                    object,
+                    "delete",
+                    { id },
+                    { id: sync.RequestId.create(replica.$environment), actor },
+                ),
+            );
             if (isFirst) {
                 this.#watchEnd();
             }

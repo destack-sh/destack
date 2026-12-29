@@ -46,9 +46,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/24",
-        oldest: 24,
-        digest: "d7415c52ba636acc33a1e1fd5ae04436d2458c280ce3a76adc69c21af3a5135d",
+        format: "destack.object.channel/25",
+        oldest: 25,
+        digest: "9033d74407fb37ce8a4b527dd4eebf9057f6cd865645081da473388561b88847",
     });
 });
 
@@ -192,7 +192,7 @@ test("send a mutation to a serving node once", async () => {
     serve();
     const described = party.describe("inbox").catch(() => undefined);
     await hear(1);
-    party.mutate("inbox", note, "update", {}, "request-note");
+    party.mutate("inbox", note, "update", {}, undefined, "request-note");
     await hear(2);
 
     // tell the node's sync again, then read

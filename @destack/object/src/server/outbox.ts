@@ -1,6 +1,7 @@
 import { Observable } from "../client/observable.ts";
 import { type Table, TABLE } from "@destack/db";
 import type { DatabaseConnection, RowChange } from "@destack/db/database";
+import { Caller } from "@destack/access";
 import { Failure } from "@destack/error";
 import { Backoff, Outage, RetryPolicy, Telemetry } from "@destack/environment";
 import type { Subject } from "@destack/sync";
@@ -12,6 +13,7 @@ import { CallError } from "../error/call.ts";
 import { Replay } from "../audit/replay.ts";
 import { ObjectType } from "../object/object.ts";
 import { PUSH_MUTATIONS, type PushResult } from "../replica/replica.ts";
+import { Signer } from "../replica/remote.ts";
 import type { ObjectStore } from "./store.ts";
 import { TelemetryScope } from "@destack/telemetry";
 
@@ -25,6 +27,8 @@ const LASTING_FAILURES = 3;
 const FINAL_REFUSALS: ReadonlySet<string> = new Set([
     "ASSURANCE_UNAUTHENTICATED",
     "GRANT_DENIED",
+    "VIEW_GRANT_DENIED",
+    "INSTALLATION_NOT_FOUND",
     "BODY_SIZE_INVALID",
 ]);
 
@@ -170,6 +174,7 @@ export class Outbox {
     async queue(
         mutation: { readonly id: string; readonly calls: readonly sync.Call[] },
         origin: string,
+        actor: Subject | undefined,
     ): Promise<void> {
         // predict and queue a mutation not queued already, as the principal with its groups at the home
         const { database } = this.#store;
@@ -201,7 +206,7 @@ export class Outbox {
                                 changes,
                             };
                         },
-                        { isMainLine: true },
+                        { isMainLine: true, actor },
                     );
                 },
             );
@@ -514,6 +519,7 @@ export class Outbox {
             await this.queue(
                 { id: sync.RequestId.create(environment), calls: refused.calls },
                 origin,
+                refused.actor,
             );
             await this.dismiss(id);
         }
@@ -553,7 +559,7 @@ export class Outbox {
             });
 
             // push the leading ones of one home, one alone after a failure, and release the others
-            const leaders = this.#leading(claimed.map((entry) => this.#pushed(entry)));
+            const leaders = this.#leading(claimed);
             const { home } = leaders;
             const limit = this.#outages.has(home) ? 1 : undefined;
             const mutations = leaders.mutations.slice(0, limit);
@@ -608,11 +614,20 @@ export class Outbox {
                         ),
                     },
                     async () => {
+                        // push them as the installation that queued them
+                        const signer = await this.#signer(home, leaders.actor);
                         const result = await remote.push(
                             home,
-                            { mutations, chain, origin },
+                            {
+                                mutations,
+                                chain,
+                                origin,
+                                ...(signer === undefined ? {} : { signer }),
+                            },
                             signal,
                         );
+
+                        // record the home's answer
                         isAnswered = true;
                         await this.#record(result, edits, { home, written, origins });
                     },
@@ -894,24 +909,46 @@ export class Outbox {
         };
     }
 
-    /** Take the leading pushed mutations of the first one's home that fit one message. */
-    #leading(pushed: readonly sync.Mutation[]): {
+    /** Sign a push as the installation acting for the person, absent for the outbox's own. */
+    async #signer(home: string, actor: Subject | undefined): Promise<Signer | undefined> {
+        if (actor === undefined) {
+            return undefined;
+        }
+        const { subject } = await this.#store.callerContext(home);
+
+        return Signer.of(Caller.onBehalfOf(present(subject, "the person changing"), actor));
+    }
+
+    /** Take the leading mutations of the first one's home and actor that fit one message. */
+    #leading(
+        claimed: readonly (sync.Mutation & {
+            readonly actor?: Subject;
+            readonly branch?: string;
+        })[],
+    ): {
         readonly home: string;
+        readonly actor: Subject | undefined;
         readonly mutations: sync.Mutation[];
     } {
         // read each mutation's home from its first call
+        const pushed = claimed.map((entry) => this.#pushed(entry));
         const homes = pushed.map((entry) => this.#home(nth(entry.calls, 0)));
         const home = nth(homes, 0);
+        const { actor } = nth(claimed, 0);
 
-        // take the first, and the next ones of its home up to a message
+        // take the first, and the next ones of its home and actor up to a message
         let bytes = 0;
         const end = pushed.findIndex((mutation, index) => {
             bytes += JsonValue.bytes(mutation);
 
-            return homes[index] !== home || (index > 0 && bytes > sync.PAGE_BYTES);
+            return (
+                homes[index] !== home ||
+                !sync.Subject.same(actor, nth(claimed, index).actor) ||
+                (index > 0 && bytes > sync.PAGE_BYTES)
+            );
         });
 
-        return { home, mutations: pushed.slice(0, end === -1 ? pushed.length : end) };
+        return { home, actor, mutations: pushed.slice(0, end === -1 ? pushed.length : end) };
     }
 
     /** Record a push's outcomes and queued mutations, then publish the outcomes by party. */

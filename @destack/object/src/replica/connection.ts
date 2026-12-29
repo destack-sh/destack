@@ -311,7 +311,7 @@ export class ObjectConnection implements ObjectRemote {
     ): Promise<ApplyResult> {
         // apply through the signer's connection
         if (signer !== undefined) {
-            return this.#signed(signer).apply(subscription, pages);
+            return this.#signing(signer).apply(subscription, pages);
         }
 
         // apply at the store serving the target, else at the target's home
@@ -326,7 +326,13 @@ export class ObjectConnection implements ObjectRemote {
     /** Push one home's mutations, reading the replica's watermark after a home commits. */
     async push(home: string, push: Push, signal?: AbortSignal): Promise<PushResult> {
         // push signed mutations as their signer
-        const { mutations, writerId, chain, signer, origin } = push;
+        const { signer, ...unsigned } = push;
+        if (signer !== undefined) {
+            return this.#signing(signer).push(home, unsigned, signal);
+        }
+
+        // write the mutations with their writer and origin
+        const { mutations, writerId, chain, origin } = push;
         const options = signal === undefined ? {} : { signal };
         const input = {
             scope: home,
@@ -334,9 +340,6 @@ export class ObjectConnection implements ObjectRemote {
             ...(writerId === undefined ? {} : { writerId }),
             ...(origin === undefined ? {} : { origin }),
         };
-        if (signer !== undefined) {
-            return this.#signed(signer).store.push(input, options);
-        }
 
         // push to the store serving the scope, which forwards replicated rows to their home
         if (home === this.scope || this.#options.homes === undefined) {
@@ -368,7 +371,7 @@ export class ObjectConnection implements ObjectRemote {
     async call(scope: string, call: sync.Call, signer?: Signer): Promise<JsonValue> {
         return signer === undefined
             ? this.#call((store) => store.call({ scope, call }))
-            : this.#signed(signer).store.call({ scope, call });
+            : this.#signing(signer).store.call({ scope, call });
     }
 
     /** Search a scope at its home. */
@@ -390,7 +393,7 @@ export class ObjectConnection implements ObjectRemote {
     ): Promise<void> {
         // send as the signer on its own connection
         if (signer !== undefined) {
-            await this.#signed(signer).store.broadcast({ scope, object, event });
+            await this.#signing(signer).store.broadcast({ scope, object, event });
 
             return;
         }
@@ -634,7 +637,7 @@ export class ObjectConnection implements ObjectRemote {
     }
 
     /** Call as a signer over the same socket. */
-    #signed(signer: Signer): ObjectConnection {
+    #signing(signer: Signer): ObjectConnection {
         // reuse the signer's connection by its key
         const signing = present(this.#options.signing, "the connection's signers");
         const key = Signer.key(signer);

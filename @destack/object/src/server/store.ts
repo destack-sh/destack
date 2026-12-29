@@ -3430,7 +3430,7 @@ export class ObjectStore {
                 return results;
             }
             const origin = Outbox.origin(caller.subject);
-            await this.outbox.queue(sent, origin);
+            await this.outbox.queue(sent, origin, undefined);
 
             return this.outbox.results(sent.id);
         }
@@ -4138,7 +4138,11 @@ export class ObjectStore {
                 const home =
                     this.outbox === undefined ? undefined : await this.#remote(mutation, caller);
                 if (this.outbox !== undefined && home !== undefined) {
-                    await this.outbox.queue(mutation, origin ?? Outbox.origin(caller.subject));
+                    await this.outbox.queue(
+                        mutation,
+                        origin ?? Outbox.origin(caller.subject),
+                        undefined,
+                    );
                     queued.push(mutation.id);
                 } else {
                     let tables: readonly string[] | undefined;

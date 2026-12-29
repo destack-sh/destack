@@ -146,9 +146,17 @@ const Send = schema.discriminatedUnion("verb", [
         mutation: schema.string(),
         /** What the nodes before this one did with it. */
         stage: MutationStage,
+        /** The installation acting for the person, absent for the page's own. */
+        actor: sync.Subject.exactOptional(),
         ...CALL,
     }),
-    schema.object({ verb: schema.literal("ask"), scope: schema.string(), ...CALL }),
+    schema.object({
+        verb: schema.literal("ask"),
+        scope: schema.string(),
+        /** The installation acting for the person, absent for the page's own. */
+        actor: sync.Subject.exactOptional(),
+        ...CALL,
+    }),
     schema.object({
         verb: schema.literal("mutation"),
         scope: schema.string(),
@@ -157,6 +165,8 @@ const Send = schema.discriminatedUnion("verb", [
         stage: MutationStage,
         /** The types of the calls a node before this one predicted. */
         types: schema.array(TYPE),
+        /** The installation acting for the person, absent for the page's own. */
+        actor: sync.Subject.exactOptional(),
     }),
     schema.object({ verb: schema.literal("invoke"), mutation: schema.string(), ...CALL }),
     schema.object({ verb: schema.literal("commit"), mutation: schema.string() }),
@@ -345,7 +355,7 @@ export const DeclareAnswer = schema.object({
 export type DeclareAnswer = schema.Infer<typeof DeclareAnswer>;
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 24, oldest: 24 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 25, oldest: 25 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -735,6 +745,7 @@ export class ObjectChannel implements ObjectRemote {
         object: ObjectType,
         method: string,
         input: JsonObject,
+        actor: sync.Subject | undefined,
         mutation = sync.RequestId.create(this.#environment),
     ): Submission<unknown> {
         // order the scope's undo stack after a mutation the node queues
@@ -749,6 +760,7 @@ export class ObjectChannel implements ObjectRemote {
             scope,
             mutation,
             stage: "new",
+            ...(actor === undefined ? {} : { actor }),
             package: object.package.id,
             object: object.name,
             method,
@@ -779,10 +791,17 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Call an object type's method that reads at its home, through the node. */
-    ask(scope: string, object: ObjectType, method: string, input: JsonObject): Promise<unknown> {
+    ask(
+        scope: string,
+        object: ObjectType,
+        method: string,
+        input: JsonObject,
+        actor: sync.Subject | undefined,
+    ): Promise<unknown> {
         return this.#send({
             verb: "ask",
             scope,
+            ...(actor === undefined ? {} : { actor }),
             package: object.package.id,
             object: object.name,
             method,
@@ -794,8 +813,12 @@ export class ObjectChannel implements ObjectRemote {
     mutation<Value>(
         scope: string,
         run: (mutation: MutationContext) => Promise<Value>,
+        actor: sync.Subject | undefined,
         id = sync.RequestId.create(this.#environment),
     ): Submission<Value> {
+        // act as the installation at every node
+        const sender = actor === undefined ? {} : { actor };
+
         // order the scope's undo stack after the mutation
         const predictedThere = Promise.withResolvers<void>();
         this.#queue(scope, predictedThere.promise);
@@ -804,7 +827,7 @@ export class ObjectChannel implements ObjectRemote {
         let stage: MutationStage = "sent";
         let end: SendOf<"commit" | "cancel"> | undefined;
         const settled = this.#send(
-            { verb: "mutation", scope, mutation: id, stage: "new", types: [] },
+            { verb: "mutation", scope, mutation: id, stage: "new", types: [], ...sender },
             {
                 // open for invokes, then predicted after the follows the prediction changed
                 value: (signal) => {
@@ -836,6 +859,7 @@ export class ObjectChannel implements ObjectRemote {
                         scope,
                         mutation: id,
                         stage,
+                        ...sender,
                         types: calls.map((call) => ({
                             package: call.package,
                             object: call.object,

@@ -1,5 +1,5 @@
 import { JsonValue, schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import * as sync from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { Step, StoredStep } from "../method/step.ts";
@@ -46,6 +46,8 @@ export interface UndoEntry {
     mutationId: string;
     /** When the steps were last applied, in UTC epoch milliseconds. */
     time: number;
+    /** The installation acting for the person, absent for the client's own. */
+    readonly actor?: Subject;
 }
 
 /** The schema of an undo entry, for worker channel transport. */
@@ -59,6 +61,7 @@ export const UndoEntry = schema.object({
     steps: schema.array(StoredStep.schema),
     mutationId: schema.string(),
     time: schema.number(),
+    actor: Subject.exactOptional(),
 });
 
 /** A selection that undo and redo restore, such as a text editor's. */
@@ -183,6 +186,7 @@ export class UndoStack {
         id: string,
         steps: readonly StoredStep[],
         composable: string | undefined,
+        actor: Subject | undefined,
     ): readonly StoredStep[] | undefined {
         // close the open group
         const open = this.#open;
@@ -214,7 +218,8 @@ export class UndoStack {
 
         // read the newest entry, which the mutation may join
         const latest = this.#entries.at(-1);
-        const isOpen = latest !== undefined && latest.id === open;
+        const isOpen =
+            latest !== undefined && latest.id === open && Subject.same(latest.actor, actor);
 
         // join the latest entry's group while open, within the delay, when every step composes into its steps
         const time = this.client.$environment.clock.now();
@@ -246,6 +251,7 @@ export class UndoStack {
             steps: [...steps],
             mutationId: id,
             time,
+            ...(actor === undefined ? {} : { actor }),
         });
         this.#open = id;
 
@@ -588,6 +594,8 @@ export class UndoStack {
 
                 return { kind: "add", calls, result: undefined };
             },
+            // send it as the installation that made the change
+            { actor: first.actor },
         );
 
         // close the group and fold it into its first entry once the inverse predicted
