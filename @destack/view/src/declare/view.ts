@@ -839,6 +839,11 @@ export class View<State extends schema.Object = schema.Object> {
         return this.routes.find((route) => route.path === PHASES_PATH);
     }
 
+    /** The types the view's routes list, in the routes' order. */
+    get collections(): readonly ObjectType[] {
+        return this.routes.flatMap(({ collection }) => (collection === null ? [] : [collection]));
+    }
+
     /** Find the route listing a type's objects, absent where none does. */
     listing(type: ObjectType): Route | undefined {
         return this.routes.find((route) => route.collection?.same(type) === true);
@@ -886,7 +891,7 @@ export class View<State extends schema.Object = schema.Object> {
 
     /** List the actions creating an object of each type a route lists, in the routes' order. */
     #creations(): Action[] {
-        return this.routes.flatMap(({ collection }) => collection?.creation() ?? []);
+        return this.collections.flatMap((type) => type.creation() ?? []);
     }
 
     /** Bind a declared action to the types the view opens, absent where it calls others. */
