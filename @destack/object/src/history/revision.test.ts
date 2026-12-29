@@ -162,13 +162,17 @@ const ticket = defineObject(
         fields: {
             owner: field.reference(principal.user).caller().hidden(),
             title: field.string().labeled(t.context("label")`title`),
+            views: field
+                .integer()
+                .default(0)
+                .labeled(t.context("label")`views`),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
         traits: [
             presentable({ title: "title" }),
-            tracked({ by: "write" }),
+            tracked({ by: "write", except: ["views"] }),
             trashable({ within: { days: 30 }, by: "write" }),
             archivable({ by: "write" }),
         ],
@@ -593,6 +597,51 @@ test("drop a session whose changes undo each other", async () => {
     // keep only its creation
     const listed = await call(revision, "list", {});
     expect(listed.items.map((each) => each.kind)).toEqual(["create"]);
+});
+
+test("skip excepted fields", async () => {
+    // change the views and the title
+    const { call, at } = await servePages();
+    const { id } = await call(ticket, "create", { title: "Plan", views: 1 });
+    await at(30 * MINUTE);
+    await call(ticket, "update", { id, views: 2 });
+    await at(60 * MINUTE);
+    await call(ticket, "update", { id, title: "Trip", views: 3 });
+    await at(90 * MINUTE);
+    await call(ticket, "update", { id, views: 4 });
+
+    // revert the title
+    const listed = await call(revision, "list", {});
+    const sessions = listed.items.toSorted((left, right) => left.startedAt - right.startedAt);
+    await call(ticket, "revert", { id, at: present(sessions[1], "the retitling").from });
+    const { title, views } = await call(ticket, "get", { id });
+
+    // expect revisions of the title and the last views
+    expect({
+        sessions: sessions.map(({ kind, fields }) => [kind, fields["title"], fields["views"]]),
+        reverted: { title, views },
+    }).toEqual({
+        sessions: [
+            ["create", { before: null, after: "Plan" }, undefined],
+            ["update", { before: "Plan", after: "Trip" }, undefined],
+        ],
+        reverted: { title: "Plan", views: 4 },
+    });
+});
+
+test("refuse an unknown excepted field", () => {
+    const poll = defineObject({
+        name: "poll",
+        plural: "polls",
+        title: t`${plural(argument("count"), { one: "poll", other: "polls" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller().hidden() },
+        access: { permissions: { read: relation("owner") } },
+        traits: [tracked({ by: "read", except: ["votes"] })],
+    });
+    expect(() => poll.requireValid()).toThrow(
+        new TypeError("history of 'poll' is invalid: 'votes' in except is not a field"),
+    );
 });
 
 test("open a device after a session undid its changes", async () => {

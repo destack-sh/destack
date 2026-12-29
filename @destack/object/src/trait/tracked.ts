@@ -23,6 +23,8 @@ export interface TrackedDefinition<
     readonly session?: Duration;
     /** The inverse relations whose objects belong to the object's history, such as shapes. */
     readonly contents?: readonly string[];
+    /** The fields without a history, such as the count of an issue's events. */
+    readonly except?: readonly string[];
 }
 
 /** The methods history derives. */
@@ -80,6 +82,14 @@ const trackedTrait: TraitBehavior<TrackedDefinition> = {
         // require a valid session
         if (options.session !== undefined) {
             Duration.require(options.session, `history session of ${object.name}`);
+        }
+
+        // require fields of the object
+        const unknown = options.except?.find((name) => !Object.hasOwn(object.fields, name));
+        if (unknown !== undefined) {
+            throw new TypeError(
+                `history of '${object.name}' is invalid: '${unknown}' in except is not a field`,
+            );
         }
     },
 };
@@ -150,13 +160,14 @@ export const Tracked = {
                 const current = context.object.table[TABLE].encodeRecord(target);
                 const guarded = new Set(context.object.concealable(context.object.reading?.name));
                 const sensitive = new Set(context.object.sensitive);
+                const excepted = new Set(context.object.declared.tracked?.except);
                 const changes = Object.fromEntries(
                     context.object.written.flatMap((name) => {
-                        // leave guarded fields, such as who has access, to their own permission
+                        // skip guarded, sensitive and excepted fields
                         const isGuarded =
                             guarded.has(name) ||
                             context.object.fields[name]?.access?.write !== undefined;
-                        if (isGuarded || sensitive.has(name)) {
+                        if (isGuarded || sensitive.has(name) || excepted.has(name)) {
                             return [];
                         }
                         const value = earlier[name];

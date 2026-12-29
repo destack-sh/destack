@@ -78,7 +78,9 @@ export const TrackedHistory = {
         },
     ): Promise<void> {
         // read each changed field's values as JSON, the text fields apart, skipping a field left as it was
-        const { object, parent, changed } = change;
+        const { object, parent } = change;
+        const excepted = new Set(options.except);
+        const changed = change.changed.filter((name) => !excepted.has(name));
         const encode = (row: Row | undefined) =>
             row === undefined ? {} : object.table[TABLE].encodeRecord(row);
         const before = encode(change.before);
@@ -258,11 +260,15 @@ export const TrackedHistory = {
             readonly environment: Pick<Environment, "clock" | "random">;
         },
     ): Promise<void> {
-        // skip untracked objects and guarded fields
+        // skip untracked objects, guarded and excepted fields
         const { object, parent, caller, now, environment } = change;
         const guarded = new Set(object.concealable(object.reading?.name));
-        const fields = Object.entries(change.fields).filter(([name]) => !guarded.has(name));
-        if (object.declared.tracked === undefined || fields.length === 0) {
+        const { tracked } = object.declared;
+        const excepted = new Set(tracked?.except);
+        const fields = Object.entries(change.fields).filter(
+            ([name]) => !guarded.has(name) && !excepted.has(name),
+        );
+        if (tracked === undefined || fields.length === 0) {
             return;
         }
 
