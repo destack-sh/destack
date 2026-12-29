@@ -320,7 +320,7 @@ test("call cards from the command line", async () => {
      <id> unmerge         Separate
      <id> save-template   Save as template
      <id> repeat          Repeat
-     <id> revert          Revert
+     <id> revert          Restore
      <id> series          Read series
      <id> detach          Stop syncing
      <id> attach          Sync again
