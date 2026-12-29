@@ -293,7 +293,7 @@ export class Feed implements RunCache {
         }
     }
 
-    /** Read every column of the queries' rows as one snapshot run, in one read transaction. */
+    /** Read all columns of the queries' rows in one transaction, encrypted ones as ciphertext. */
     async *capture(
         queries: Readonly<Record<string, Query>>,
         signal: AbortSignal,
@@ -339,7 +339,8 @@ export class Feed implements RunCache {
                     seal === undefined
                         ? rows
                         : await Promise.all(rows.map((row) => seal(query.table, row)));
-                let rest = sealed.map((row) => Feed.#captured(query.table, row));
+                const table = query.table[TABLE].ciphertext;
+                let rest = sealed.map((row) => Feed.#captured(table, row));
 
                 // fill the page, sending a full one once more rows follow it
                 while (rest.length > 0) {
@@ -374,7 +375,7 @@ export class Feed implements RunCache {
                 `table '${query.table[TABLE].name}' is invalid: a capture cannot read tables across scopes`,
             );
         }
-        const table = query.table;
+        const table = query.table[TABLE].ciphertext;
         const order = Order.complete([], table);
         const where = Condition.render(
             { AND: [Node.scoped(query.scopes), query.where ?? {}] },

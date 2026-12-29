@@ -1978,7 +1978,7 @@ export class Replica {
         }
         for (const [table, batch] of ordered) {
             if (batch.shown.size > 0) {
-                await this.#writeRows(transaction, table, batch);
+                await this.#writeRows(transaction, table[TABLE].ciphertext, batch);
             }
         }
 
@@ -2542,7 +2542,7 @@ export class Replica {
         open: ApplyOptions["open"],
     ): Promise<void> {
         // leave a predefined row to the database, which stores it identical everywhere
-        const { decoded, error } = Replica.#decode(table, change);
+        const { decoded, error } = Replica.#decode(table[TABLE].ciphertext, change);
         if (Key.isPredefined(table, decoded)) {
             return;
         }
