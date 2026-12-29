@@ -32,7 +32,7 @@ const icons = Shape.per(page, {
             : { scope: row.scope, queries: [page.query({ where: { icon: row.icon } })] },
 });
 
-test("refuse a lasting failure", async () => {
+test("refuse a final failure", async () => {
     // mark a follow as failed
     const environment = testSimulation().environment("test");
     const storage = await TestDatabase.create(pageDatabase, { environment, isMigrated: true });
@@ -44,17 +44,20 @@ test("refuse a lasting failure", async () => {
     const fail = (error: Error) =>
         new ReplicaSet(database).fail({ name, scope: plans.scope }, Failure.of(error));
 
-    // report an outage as not synced
+    // expect no refusal of an outage or a fault
     fail(SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable: lost"));
     const lost = await Shape.isReady(database, plans, [page]);
-
-    // refuse a lasting failure, also during a wait
-    const waiting = refusal(Shape.ready(database, plans, [page], new AbortController().signal));
     fail(new TypeError("table 'page' not found"));
+    const broken = await Shape.isReady(database, plans, [page]);
+
+    // refuse a final failure, also during a wait
+    const waiting = refusal(Shape.ready(database, plans, [page], new AbortController().signal));
+    fail(SyncError.of("SCOPE_NOT_FOUND", "scope not found"));
     const read = refusal(Shape.isReady(database, plans, [page]));
-    const refused = ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "table 'page' not found"];
-    expect({ lost, read: await read, waited: await waiting }).toEqual({
+    const refused = ["NOT_FOUND", "SCOPE_NOT_FOUND", "scope not found"];
+    expect({ lost, broken, read: await read, waited: await waiting }).toEqual({
         lost: false,
+        broken: false,
         read: refused,
         waited: refused,
     });

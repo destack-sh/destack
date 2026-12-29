@@ -9,7 +9,7 @@ import {
 } from "@destack/sync";
 import type { RecordImage, Table, TableCondition } from "@destack/db";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
-import { canonicalize, present, schema } from "@destack/schema";
+import { canonicalize, Digest, present, schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import {
     EPHEMERAL_PUBLICATION,
@@ -20,12 +20,6 @@ import {
 
 /** How long a live query stays followed once no follower asks: five minutes, Zero's default. */
 export const QUERY_TTL = { minutes: 5 } as const;
-
-/** The 64-bit FNV-1a offset basis. */
-const FNV_OFFSET = 0xcbf29ce484222325n;
-
-/** The 64-bit FNV-1a prime. */
-const FNV_PRIME = 0x100000001b3n;
 
 /** Some queries at one scope. */
 export interface Shape {
@@ -119,7 +113,7 @@ export const Shape = {
 
     /** Name a query by its digest and type. */
     named(query: ObjectQueryInput): string {
-        return `${digest(canonicalize(query))}:${query.object}`;
+        return `${Digest.name(query)}:${query.object}`;
     },
 
     /** Subscribe a follower to some shapes of one replica: one scope, principal and publication. */
@@ -199,7 +193,7 @@ export const Shape = {
                 const name = Shape.replicaName(publication, shape.subject);
                 const replicas = new ReplicaSet(database);
                 const failure = replicas.failure(name, shape.scope);
-                if (failure !== undefined && !Failure.isTransient(failure)) {
+                if (failure !== undefined && Failure.isFinal(failure)) {
                     throw Failure.error(failure);
                 }
 
@@ -260,7 +254,7 @@ export const Shape = {
             // fail on a lasting mark
             const fail = () => {
                 const failure = replicas.failure(name, scope);
-                if (failure !== undefined && !Failure.isTransient(failure)) {
+                if (failure !== undefined && Failure.isFinal(failure)) {
                     failed.abort(Failure.error(failure));
                 }
             };
@@ -280,13 +274,3 @@ export const Shape = {
         }
     },
 };
-
-/** Digest canonical JSON with 64-bit FNV-1a, as 16 hexadecimal digits. */
-function digest(text: string): string {
-    let hash = FNV_OFFSET;
-    for (const byte of new TextEncoder().encode(text)) {
-        hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * FNV_PRIME);
-    }
-
-    return hash.toString(16).padStart(16, "0");
-}
