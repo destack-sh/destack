@@ -2,8 +2,8 @@ import { installation } from "@destack/installation/object";
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";
-import { schema } from "@destack/schema";
-import { EVENT_FLUSH, INCIDENT_RETENTION } from "../event/policy.ts";
+import { Retention, schema } from "@destack/schema";
+import { EVENT_FLUSH } from "../event/policy.ts";
 import { IssueOpening } from "./issue.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -28,7 +28,7 @@ export const exception = defineObject(
             kind: "events",
             indexes: ["issue"],
             flush: EVENT_FLUSH,
-            retention: INCIDENT_RETENTION,
+            retention: Retention.month,
             delivery: "exactly-once",
             subject: "person",
         },

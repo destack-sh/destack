@@ -3,9 +3,9 @@ import { through } from "@destack/access";
 import { machine, space } from "@destack/account/object";
 import { Histogram } from "@destack/event";
 import { defineObject, field, presentable } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { AttributeKey, Instrumentation } from "../event/attribute.ts";
-import { EVENT_FLUSH, TELEMETRY_RETENTION } from "../event/policy.ts";
+import { EVENT_FLUSH } from "../event/policy.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The instruments a metric point aggregates. */
@@ -36,7 +36,7 @@ export const metric = defineObject(
             kind: "events",
             indexes: ["name"],
             flush: EVENT_FLUSH,
-            retention: TELEMETRY_RETENTION,
+            retention: Retention.week,
             delivery: "at-most-once",
             distribution: "histogram",
         },

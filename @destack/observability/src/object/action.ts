@@ -2,9 +2,9 @@ import { installation } from "@destack/installation/object";
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { defineObject, field, presentable } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { AttributeKey, PersonalAttributes } from "../event/attribute.ts";
-import { EVENT_FLUSH, ANALYTICS_RETENTION } from "../event/policy.ts";
+import { EVENT_FLUSH } from "../event/policy.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** What an action keeps beside its keys. */
@@ -23,7 +23,7 @@ export const action = defineObject(
         storage: {
             kind: "events",
             flush: EVENT_FLUSH,
-            retention: ANALYTICS_RETENTION,
+            retention: Retention.year,
             delivery: "at-most-once",
             subject: "person",
         },

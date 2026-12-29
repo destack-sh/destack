@@ -1,7 +1,7 @@
 import { space } from "@destack/account/object";
 import { type SelectRecord } from "@destack/db";
 import { type ObjectOf, defineObject, field } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { type Alert } from "./alert.ts";
 import { alertRule } from "./alert-rule.ts";
 import { expiring } from "@destack/object";
@@ -12,9 +12,6 @@ const COMMENT_LENGTH = 1000;
 
 /** The most matchers one silence takes. */
 const MATCHERS = 20;
-
-/** How long an ended silence stays readable: 120 hours, Alertmanager's default data retention. */
-const ENDED_RETENTION = { hours: 120 };
 
 /** A condition on one label of an alert: equal to a value, or not. */
 export const LabelMatcher = schema.object({
@@ -60,7 +57,7 @@ export const silence = defineObject(
         access: {
             permissions: ["read", "write"],
         },
-        traits: [expiring([{ after: ENDED_RETENTION, from: "endsAt" }])],
+        traits: [expiring([{ after: Retention.week, from: "endsAt" }])],
     },
     (method) => ({
         create: method.create({

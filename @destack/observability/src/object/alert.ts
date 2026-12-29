@@ -3,7 +3,7 @@ import { space } from "@destack/account/object";
 import { type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { type ObjectOf, defineObject, field, tracked, presentable } from "@destack/object";
-import { Digest, schema } from "@destack/schema";
+import { Digest, Retention, schema } from "@destack/schema";
 import { defineWorkflow, NO_OUTPUT } from "@destack/workflow";
 import { alertRule } from "./alert-rule.ts";
 import { issue } from "./issue.ts";
@@ -15,8 +15,8 @@ export const ALERT_TITLE_LENGTH = 500;
 /** The longest rule title: 100 characters, a notification's subject line. */
 export const RULE_TITLE_LENGTH = 100;
 
-/** How long a resolved alert stays readable: 120 hours, Alertmanager's default data retention. */
-export const RESOLVED_RETENTION = { hours: 120 };
+/** How long a resolved alert stays readable, and how far back a rule looks for changed issues. */
+export const RESOLVED_RETENTION = Retention.week;
 
 /** The key values identifying an alert's subject, such as its installation and route. */
 export const AlertLabels = schema.record(

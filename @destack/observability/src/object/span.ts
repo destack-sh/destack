@@ -2,14 +2,14 @@ import { installation } from "@destack/installation/object";
 import { through } from "@destack/access";
 import { machine, space } from "@destack/account/object";
 import { defineObject, field, timed, presentable } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import {
     AttributeKey,
     Attributes,
     Instrumentation,
     PersonalAttributes,
 } from "../event/attribute.ts";
-import { EVENT_FLUSH, TELEMETRY_RETENTION } from "../event/policy.ts";
+import { EVENT_FLUSH } from "../event/policy.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A span's outcome, as OpenTelemetry's status codes name it. */
@@ -54,7 +54,7 @@ export const span = defineObject(
             kind: "events",
             indexes: ["trace"],
             flush: EVENT_FLUSH,
-            retention: TELEMETRY_RETENTION,
+            retention: Retention.week,
             delivery: "at-most-once",
             subject: "person",
         },

@@ -2,10 +2,10 @@ import { installation } from "@destack/installation/object";
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Retention, schema } from "@destack/schema";
 import { SESSION_STATUSES } from "@destack/telemetry";
 import { PersonalAttributes } from "../event/attribute.ts";
-import { EVENT_FLUSH, INCIDENT_RETENTION } from "../event/policy.ts";
+import { EVENT_FLUSH } from "../event/policy.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** What a session keeps beside its keys. */
@@ -26,7 +26,7 @@ export const session = defineObject(
         storage: {
             kind: "events",
             flush: EVENT_FLUSH,
-            retention: INCIDENT_RETENTION,
+            retention: Retention.month,
             delivery: "at-most-once",
             subject: "person",
         },

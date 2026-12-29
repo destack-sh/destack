@@ -420,7 +420,7 @@ test("fire issue rules", async () => {
     const regressed = [await fired("Opened"), await fired("Regressed")];
 
     // let the resolved alerts expire, evaluating the rules again after
-    await fixture.space.simulation.jump(now + 121 * 3_600_000);
+    await fixture.space.simulation.jump(now + 169 * 3_600_000);
     await fixture.simulation.sleep(2 * 60_000);
     const expired = [await fired("Opened"), await fired("Regressed")];
 
