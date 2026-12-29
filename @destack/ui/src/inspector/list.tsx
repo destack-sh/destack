@@ -1,6 +1,7 @@
 import type { JsonCondition } from "@destack/db";
 import { AsyncBoundary } from "../boundary/index.ts";
 import {
+    ACTIVITY,
     type Layout,
     type ObjectType,
     type QueryPhase,
@@ -452,15 +453,15 @@ function ListTags(): JSX.Element {
     return <InspectorListTags tags={tags()} />;
 }
 
-/** Read the last revisions of the list's objects. */
+/** Read the last revisions of the list's objects by people and agents. */
 function ListActivity(): JSX.Element {
-    // find the objects changed last, the same while their order stays
+    // find the last objects with such a revision, the same while their order stays
     const state = useInspectorList();
     const client = useClient({ object: state.object, revision });
     const changed = useQuery(() =>
         client.object.findMany({
             layout: state.layout(),
-            ...state.where(state.list().filter),
+            ...state.where(state.list().filter, { [revision.plural]: ACTIVITY }),
             orderBy: { updatedAt: "desc" },
             limit: FEW_CHANGED,
         }),
@@ -472,7 +473,7 @@ function ListActivity(): JSX.Element {
     // read their revisions
     const revisions = useQuery(() =>
         client.revision.findMany({
-            where: { parent: { id: { in: [...ids()] } } },
+            where: { ...ACTIVITY, parent: { id: { in: [...ids()] } } },
             orderBy: { endedAt: "desc" },
             limit: FEW_REVISIONS,
         }),
