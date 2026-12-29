@@ -1782,18 +1782,18 @@ export class Space {
     }
 
     /** Decide whether a row says where the space is, or who and what has access to it. */
-    #isPlaced(table: Table, row: Row): boolean {
+    #isPlaced(table: Table, row: Row, isSame: boolean): boolean {
         // leave the space's own scope
         const name = table[TABLE].sqlName;
         if (name === Scope.table[TABLE].sqlName) {
             return row["scope"] === this.id;
         }
-        // leave relationships of the space, of people and links, and those installations declare
+        // leave relationships of the space, links and installations, and another space's people
         else {
             return (
                 name === accessRelationship[TABLE].sqlName &&
                 (row["objectId"] === this.id ||
-                    row["subjectType"] === principal.user.name ||
+                    (!isSame && row["subjectType"] === principal.user.name) ||
                     row["linkDigest"] !== null ||
                     row["managerInstallationId"] !== null)
             );
@@ -1814,17 +1814,19 @@ export class Space {
                 .from(table)
                 .where(isNotNull(managerInstallationId));
             for (const row of rows) {
-                const key = present(declarationKey(table[TABLE].sqlName, row), "the declaration");
-                declared.set(key, schema.string().parse(row["id"]));
+                const key = declarationKey(table[TABLE].sqlName, row);
+                if (key !== undefined) {
+                    declared.set(key, schema.string().parse(row["id"]));
+                }
             }
         }
 
         return declared;
     }
 
-    /** Restore a snapshot into the empty space: its resources, then its database at once. */
-    async restore(digest: Digest): Promise<void> {
-        // refuse a space with something a person made
+    /** Refuse the space unless nobody made anything in it. */
+    async requireEmpty(): Promise<void> {
+        // list the tables that say who made a row
         const tables = await DatabaseHandle.applied(this.database);
         const access = new Set(accessTables.map((table) => table[TABLE].sqlName));
         const written = DatabaseHandle.copied(tables).filter(
@@ -1843,7 +1845,12 @@ export class Space {
                         // leave the rows its installations declare
                         ...(table[TABLE].columns["managerInstallationId"] === undefined
                             ? {}
-                            : { managerInstallationId: { isNull: true } }),
+                            : {
+                                  OR: [
+                                      { managerInstallationId: { isNull: true } },
+                                      { managerObject: { isNotNull: true } },
+                                  ],
+                              }),
                     },
                 });
             if (made !== undefined) {
@@ -1853,8 +1860,12 @@ export class Space {
                 );
             }
         }
+    }
 
+    /** Restore a snapshot into the empty space: its resources, then its database at once. */
+    async restore(digest: Digest): Promise<void> {
         // find the resource here for each of the snapshot
+        const tables = await DatabaseHandle.applied(this.database);
         const manifest = await SpaceManifest.read(this.blobs, digest);
         const known = await this.#contents();
         const resources = manifest.resources.map(({ resource, name, snapshot }) => {
@@ -1920,7 +1931,7 @@ export class Space {
                 filter: (table, row) =>
                     scopes.has(schema.string().parse(row["scope"])) &&
                     !isResource(table) &&
-                    !this.#isPlaced(table, row),
+                    !this.#isPlaced(table, row, isSame),
             },
         );
     }

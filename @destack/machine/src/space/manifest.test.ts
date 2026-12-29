@@ -46,6 +46,7 @@ test("list the tables snapshots leave out", () => {
         "destack__db__destack_lease",
         "destack__db__destack_lock",
         "destack__db__pack",
+        "destack__installation__backup",
         "destack__installation__bucket",
         "destack__installation__build",
         "destack__installation__compile_run",

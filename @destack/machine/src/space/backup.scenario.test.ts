@@ -1,12 +1,14 @@
+import installationPackage from "@destack/installation/package";
 import * as object from "@destack/installation/object";
 import { accessRelationship, accessRole, principal } from "@destack/access";
 import { ne, Table, TABLE } from "@destack/db";
 import { GitStorage } from "@destack/git/host";
 import { tag } from "@destack/object";
+import { ObjectFileClient } from "@destack/object/client";
 import { type DatabaseConnection, SnapshotManifest, SnapshotPage } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import type { ContentStore } from "@destack/resource";
-import { type Digest, Identifier, schema } from "@destack/schema";
+import { type Digest, Identifier, nth, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
@@ -165,8 +167,8 @@ test("export a space and restore it from its file", async () => {
         reports: [],
     });
 
-    // refuse a second restore, as the space now has a person's tag
-    expect(await refusal(restored.restore(read))).toEqual([
+    // refuse to restore again, as the space now has a person's tag
+    expect(await refusal(restored.requireEmpty())).toEqual([
         "PRECONDITION_FAILED",
         "RESTORE_BLOCKED",
         `cannot restore space '${ids.space}': it has rows in '${tag.table[TABLE].sqlName}'`,
@@ -232,5 +234,56 @@ test("export a space and restore it into another", async () => {
             "destack__sync__scope.packageId",
         ],
         reports: [],
+    });
+});
+
+test("export a space through its backup and import the file", async () => {
+    // store a file and take a backup as the owner
+    const source = await openSpace();
+    await source.bucket.put("notes/a.txt", "first");
+    const from = source.fixture
+        .as(source.fixture.owner.subject)
+        .stepUp()
+        .client(installationPackage);
+    const taken = await from.backup.create({ spaceId: ids.space, title: "Before the trip" });
+    await source.fixture.simulation.idle();
+
+    // write its file
+    await from.backup.export({ spaceId: ids.space, id: taken.id });
+    await source.fixture.simulation.idle();
+    const exported = nth(await source.fixture.database.select().from(object.backup.table), 0);
+    const { parts } = present(exported.file, "the backup's file");
+    const { blobs } = await source.fixture.space;
+    const bytes = await Promise.all(parts.map((part) => blobs.bytes(part)));
+
+    // send the file to another space and restore it there
+    const target = await openSpace(OTHER_SPACE);
+    const owner = target.fixture.as(target.fixture.owner.subject).stepUp();
+    const to = owner.client(installationPackage);
+    const { url, fetch } = owner.endpoint(installationPackage);
+    const files = new ObjectFileClient({
+        url: schema.string().parse(url),
+        fetch,
+        environment: target.fixture.environment,
+    });
+    const file = await files.upload(new Blob(bytes), {
+        name: "home.destack",
+        type: "application/gzip",
+    }).done;
+    const imported = await to.backup.create({ spaceId: OTHER_SPACE, file });
+    await target.fixture.simulation.idle();
+    await to.backup.restore({ spaceId: OTHER_SPACE, id: imported.id });
+    await target.fixture.simulation.idle();
+
+    // read the file there, and how both backups ended
+    const restored = nth(await target.fixture.database.select().from(object.backup.table), 0);
+    expect({
+        file: await (await target.bucket.get("notes/a.txt"))?.text(),
+        exported: [exported.title, exported.status, exported.failure],
+        restored: [restored.status, restored.failure],
+    }).toEqual({
+        file: "first",
+        exported: ["Before the trip", "ready", null],
+        restored: ["restored", null],
     });
 });

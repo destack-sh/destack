@@ -1,3 +1,4 @@
+import { backupServer } from "./backup.ts";
 import objectPackage from "@destack/object/package";
 import { Entitlement } from "@destack/finance/object";
 import {
@@ -388,6 +389,7 @@ export class SpaceStore {
         };
 
         return {
+            backup: backupServer(space),
             snapshot: snapshotServer(transfers),
             installation: installationServer(this.#installationOptions(providers, binder)),
             installationRevision: installationRevisionServer,

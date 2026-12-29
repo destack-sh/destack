@@ -33,15 +33,15 @@ export interface IdentifierTarget {
     readonly declared: ReadonlyMap<string, string>;
 }
 
-/** Key a row by its table and the declaration that manages it, absent for a row without one. */
+/** Key a row by its table and its declaration, absent for one that a person or object made. */
 export function declarationKey(
     table: string,
     row: Row,
     installationId?: string,
 ): string | undefined {
-    const { managerInstallationId, managerPackageId, managerName } = row;
+    const { managerInstallationId, managerPackageId, managerName, managerObject } = row;
 
-    return typeof managerInstallationId === "string"
+    return typeof managerInstallationId === "string" && (managerObject ?? null) === null
         ? canonicalize([
               table,
               installationId ?? managerInstallationId,
