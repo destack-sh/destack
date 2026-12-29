@@ -626,6 +626,14 @@ export class Replica {
         };
     }
 
+    /** Report whether another replica has the same tables. */
+    hasTablesOf(other: Replica): boolean {
+        return (
+            this.tables.length === other.tables.length &&
+            this.tables.every((table, index) => table === other.tables[index])
+        );
+    }
+
     /** Read the subscription of the replica's last completed run, if any. */
     async subscribed(database: DatabaseConnection): Promise<SubscriptionRecord | undefined> {
         return (await this.#record(database))?.subscription;
@@ -1209,6 +1217,17 @@ export class Replica {
         );
         let isSynced = false;
         const { clock } = database.state;
+
+        // build the replica over the current subscription and types
+        const build = (): Replica => {
+            const { reshape, subscription } = options;
+
+            return reshape === undefined || subscription === undefined
+                ? this
+                : reshape(subscription);
+        };
+
+        // wait longer after each lapse, refusal and loss in a row
         const lapses = new Backoff(LAPSE_RETRY, clock, options.network, (failures) =>
             RetryPolicy.draw(`${this.name} ${this.scope} ${failures}`),
         );
@@ -1235,10 +1254,7 @@ export class Replica {
 
                 // take the subscription once, so the stream opens and records the same parameters
                 const { subscription } = options;
-                const active =
-                    options.reshape !== undefined && subscription !== undefined
-                        ? options.reshape(subscription)
-                        : this;
+                const active = build();
                 const { telemetry } = database.state.environment;
                 const from = await Telemetry.detach(telemetry, (links) =>
                     active.#scope(database).span(
@@ -1272,12 +1288,7 @@ export class Replica {
                     }
                 }
                 const latest = options.subscription;
-                const openedActive =
-                    latest === subscription
-                        ? active
-                        : options.reshape !== undefined && latest !== undefined
-                          ? options.reshape(latest)
-                          : this;
+                const openedActive = build();
                 const pages = source(resumed, streaming, latest);
                 const opened =
                     latest === undefined ? options : { ...options, subscription: latest };
@@ -1354,8 +1365,12 @@ export class Replica {
                 }
                 isReceived ||= isSilenced;
 
+                // resume at once on tables that changed before any page
+                if (end.kind === "ended" && !isReceived && !openedActive.hasTablesOf(build())) {
+                    continue;
+                }
                 // back off a refused follower, warning once
-                if (end.kind === "refused") {
+                else if (end.kind === "refused") {
                     refusals.fail();
                     if (refusals.failures === 1) {
                         this.#scope(database).log.warn("destack.replica.refused", {
