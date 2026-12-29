@@ -82,6 +82,8 @@ export interface MenuActionListProperties {
     readonly actions?: readonly Action[] | undefined;
     /** Tell which actions to list, every one by default. */
     readonly filter?: (action: Action) => boolean;
+    /** What stands between the search and the actions. */
+    readonly children?: JSX.Element;
 }
 
 /** Render a search and the actions on what the menu opened on, by group, or why there are none. */
@@ -153,7 +155,7 @@ export function MenuActionList(properties: MenuActionListProperties): JSX.Elemen
                     />
                 )}
             >
-                <MenuEntryList source={source} />
+                <MenuEntryList source={source}>{properties.children}</MenuEntryList>
             </AsyncBoundary>
         </Show>
     );
@@ -171,6 +173,8 @@ export function MenuEntryList(properties: {
     readonly source: MenuSource;
     /** The entries to list whole, the source's by default. */
     readonly entries?: readonly MenuEntry[];
+    /** What stands between the search and the entries. */
+    readonly children?: JSX.Element;
 }): JSX.Element {
     // read the menu around the list, and its entries' source once
     const state = useMenu();
@@ -235,6 +239,9 @@ export function MenuEntryList(properties: {
                 />
                 <MenuSeparator />
             </Show>
+
+            {/* What stands above the actions */}
+            {properties.children}
 
             {/* Actions by group */}
             {grouped(false)}
@@ -415,7 +422,10 @@ export function mainActions(
     const removals = bulk
         .filter(({ entry, action }) => entry.isRemoval && action.call?.target !== undefined)
         .map(({ action }) => action)
-        .toSorted((one, other) => Number(isDeletion(one)) - Number(isDeletion(other)));
+        .toSorted(
+            (one, other) =>
+                Number(one.call?.isDeletion ?? false) - Number(other.call?.isDeletion ?? false),
+        );
 
     // leave room for one other choice
     const main = [...keyed, ...setters].slice(0, BAR_ACTIONS - 1);
@@ -435,11 +445,6 @@ function setsOnly({ call }: Action, fields: ReadonlySet<string | undefined>): bo
 /** Report whether an entry has a key combination. */
 function hasKeys({ shortcut }: MenuEntry): boolean {
     return shortcut !== null;
-}
-
-/** Report whether an action deletes objects. */
-function isDeletion({ call }: Action): boolean {
-    return call?.object.method(call.method).kind === "delete";
 }
 
 /** Report whether an action renames an object. */
@@ -490,11 +495,12 @@ export function ActionMenuButton(
                     <Icon icon="ellipsis" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    <ActionMenuHidden />
                     <MenuActionList
                         actions={properties.actions}
                         filter={(action) => !isRename(action)}
-                    />
+                    >
+                        <ActionMenuHidden />
+                    </MenuActionList>
                 </DropdownMenuContent>
             </DropdownMenu>
         </Autocomplete>
