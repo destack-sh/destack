@@ -44,6 +44,11 @@
             "locations": ["src/checkout/new.ts"],
             "translation": "„{$name}“ wird erstellt"
         },
+        "1ayhzcs4geyei": {
+            "source": "{$code} is your code for Destack",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "{$code} ist dein Code für Destack"
+        },
         "1bc0vtx9rzdb6": {
             "source": [
                 ".input {$count :number}",
@@ -79,6 +84,12 @@
             "locations": ["src/catalog/undo.ts"],
             "translation": "„{$name}“ bleibt, wie es ist"
         },
+        "1g1t6sjelbt97": {
+            "source": "Passkey added",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Passkey hinzugefügt"
+        },
         "1g4ii2hctacvy": {
             "source": "You cannot {$permission} “{$target}”",
             "locations": ["src/terminal/explanation.ts"],
@@ -94,6 +105,11 @@
             "source": "You can {$permission} “{$target}”",
             "locations": ["src/terminal/explanation.ts"],
             "translation": "Du kannst „{$target}“ {$permission}"
+        },
+        "1h6zik1opl06s": {
+            "source": "Not you? Ignore this email.",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Das warst nicht du? Dann ignoriere diese E‑Mail."
         },
         "1hrfyuaxjci4g": {
             "source": "“{$file}” is incomplete or damaged",
@@ -175,6 +191,17 @@
             "locations": ["src/catalog/restore.ts"],
             "translation": "Die Wiederherstellung von {$space} läuft weiter"
         },
+        "1x2nukw61920m": {
+            "source": "Recovery code used",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Wiederherstellungscode benutzt"
+        },
+        "20bihy8rdfvrm": {
+            "source": "The code works for 5 minutes.",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Der Code gilt 5 Minuten."
+        },
         "22sa7cdgpywup": {
             "source": "Could not export {$space}",
             "locations": ["src/catalog/export.ts"],
@@ -201,6 +228,12 @@
             "locations": ["src/terminal/explanation.ts"],
             "translation": "Durch eine Regel der App"
         },
+        "2bvzpnuyvnzvo": {
+            "source": "Not you?",
+            "context": "label",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Das warst nicht du?"
+        },
         "2djzozz7af6m8": {
             "source": "Confirm in your browser that it is you",
             "locations": ["src/terminal/explanation.ts"],
@@ -210,6 +243,12 @@
             "source": "Restored in part",
             "locations": ["src/catalog/restore.ts"],
             "translation": "Teilweise wiederhergestellt"
+        },
+        "2dq5mczr90fd1": {
+            "source": "Authenticator app removed",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Authenticator-App entfernt"
         },
         "2fdp4sehlhjmi": {
             "source": "copying",
@@ -305,6 +344,12 @@
             "locations": ["src/catalog/import.ts"],
             "translation": "Code aus der Datei"
         },
+        "2yuuybgb3iqid": {
+            "source": "Passkey removed",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Passkey entfernt"
+        },
         "30omupuw8q1w3": {
             "source": "new address",
             "context": "label",
@@ -373,6 +418,17 @@
             "source": "Destack stopped before the command ended. Check what changed.",
             "locations": ["src/error/error.ts"],
             "translation": "Destack wurde beendet, bevor der Befehl fertig war. Prüfe, was sich geändert hat."
+        },
+        "3iobbo4chauu8": {
+            "source": "Sign in on this device",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Auf diesem Gerät anmelden"
+        },
+        "3jgmgrgw76qaz": {
+            "source": "Authenticator app added",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Authenticator-App hinzugefügt"
         },
         "3kzx1j6ulggvw": {
             "source": "{$space} not imported: {$reason}",
@@ -569,6 +625,12 @@
             "locations": ["src/checkout/new.ts"],
             "translation": "„{$name}“ kann kein Name sein"
         },
+        "mnmhjxwj7dco": {
+            "source": "New recovery codes",
+            "context": "title",
+            "locations": ["src/email/security.tsx"],
+            "translation": "Neue Wiederherstellungscodes"
+        },
         "o7brpbt4o476": {
             "source": "on",
             "context": "label",
@@ -641,6 +703,12 @@
             "source": "As its {$role}",
             "locations": ["src/terminal/explanation.ts"],
             "translation": "Als {$role}"
+        },
+        "xfws54cv1ib7": {
+            "source": "Sign in to Destack",
+            "context": "title",
+            "locations": ["src/email/sign-in.tsx"],
+            "translation": "Bei Destack anmelden"
         },
         "xuogocl9obde": {
             "source": "Creating {$space}",

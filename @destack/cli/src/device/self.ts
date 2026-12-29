@@ -59,12 +59,58 @@ export const selfCommand: CommandBody = {
                     description: "Downloaded release",
                     example: "~/Downloads/destack",
                 },
+                directory: {
+                    type: "string",
+                    description: "System installation directory",
+                    example: "/opt/destack",
+                },
             },
             async run({ options }, context) {
-                await Setup.install(
-                    context.environment,
-                    CommandOption.string(options["source"], "source"),
+                // install into a system directory when --directory is set, else per-user setup
+                const source = CommandOption.string(options["source"], "source");
+                const directory = CommandOption.string(options["directory"], "directory");
+                if (directory !== undefined) {
+                    const { runInstall } = await import("../server/deploy.ts");
+                    await runInstall(context.environment, [
+                        ...(source === undefined ? [] : ["--source", source]),
+                        "--directory",
+                        directory,
+                    ]);
+
+                    return;
+                }
+                await Setup.install(context.environment, source);
+            },
+        },
+        deploy: {
+            description: "Deploy a signed release to a Linux service",
+            arguments: [{ name: "role" }],
+            options: {
+                config: {
+                    type: "string",
+                    description: "Configuration file path to install",
+                    example: "/tmp/machine.json",
+                },
+                "origin-pull-ca": {
+                    type: "string",
+                    description: "Cloudflare Authenticated Origin Pull CA file path",
+                    example: "/tmp/ca.pem",
+                },
+            },
+            async run({ arguments: positionals, options }, context) {
+                // delegate system service deployment to runDeploy
+                const { runDeploy } = await import("../server/deploy.ts");
+                const role = positionals[0];
+                const configuration = CommandOption.string(options["config"], "config");
+                const originPullCa = CommandOption.string(
+                    options["origin-pull-ca"],
+                    "origin-pull-ca",
                 );
+                await runDeploy(context.environment, [
+                    ...(role === undefined ? [] : [role]),
+                    ...(configuration === undefined ? [] : ["--config", configuration]),
+                    ...(originPullCa === undefined ? [] : ["--origin-pull-ca", originPullCa]),
+                ]);
             },
         },
         update: {

@@ -4,6 +4,7 @@ import type { PackageJson } from "@destack/package";
 import { PackageName } from "@destack/package";
 import { Claim, PackageDirectory } from "@destack/object";
 import { account } from "@destack/account/object";
+import type { UniverseOrigin } from "@destack/account/address";
 import { repository } from "@destack/registry/object";
 import { GitAuthor } from "@destack/git";
 import type { Commit, Identifier } from "@destack/schema";
@@ -94,7 +95,7 @@ export class LocalCheckout {
         // read the package, and the repository of the universe's remote while the universe has it, else the package's or the fork's
         const packageJson = await readPackageJson(canonical, await context.engine());
         const session = await context.session();
-        const universe = new URL(session.universe);
+        const universe = await session.credential.issuer.universe();
         const personal = await session.personal(session.credential.userId);
         const author = GitAuthor.of(personal);
         const { handle } = personal;
@@ -121,7 +122,7 @@ export class LocalCheckout {
                 visibility: packageJson.publishConfig?.access === "public" ? "public" : "private",
                 hosting: "platform",
             }));
-        const remote = new URL(`/${name}.git`, universe).href;
+        const remote = new URL(`/${name}.git`, universe.origin).href;
         const opened =
             registered.remote === remote ? registered : await register({ kind: "connect", remote });
         const below = relative(opened.directory, canonical);
@@ -157,13 +158,14 @@ export class LocalCheckout {
     }
 
     /** Read the repository a universe's remote points at, as `@handle/name`, absent elsewhere. */
-    static #repository(remote: string | null, universe: URL): string | undefined {
-        // take a repository below the universe's origin
+    static #repository(remote: string | null, universe: UniverseOrigin): string | undefined {
+        // take a repository below the universe's origin or its home pages origin
         const origin = remote === null ? null : URL.parse(remote);
+        const isUniverse =
+            origin !== null &&
+            (origin.origin === universe.origin || origin.origin === universe.pages);
 
-        return origin?.origin === universe.origin
-            ? REPOSITORY_PATH.exec(origin.pathname)?.[1]
-            : undefined;
+        return isUniverse ? REPOSITORY_PATH.exec(origin.pathname)?.[1] : undefined;
     }
 
     /** Report whether the universe hosts a repository: its account holds the handle and has it. */
