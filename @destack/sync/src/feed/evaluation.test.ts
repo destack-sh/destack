@@ -484,3 +484,99 @@ test("wake streams at expiry", async () => {
     // wake the second stream at the expiry the first one no longer waits for
     expect(woken).toEqual(["first 1500", "second 2000"]);
 });
+
+test("yield between pages in collect and reshape while commits arrive", async () => {
+    // store four notes with pageSize 2 so collect and reshape span multiple pages
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const ids = ["n1", "n2", "n3", "n4"];
+    await database.transaction(async (transaction) => {
+        await transaction.insert(note).values(
+            ids.map((id) => ({
+                ...first,
+                id,
+                title: `Title ${id}`,
+            })),
+        );
+    });
+
+    // intercept scheduler yields to commit an insert, an update, and a delete between two pages
+    let yields = 0;
+    let isCommitted = false;
+    const feed = new Feed(database, [note], { pageSize: 2 });
+    const baseYield = feed.scheduler.yield.bind(feed.scheduler);
+    const evaluation = new Evaluation(
+        feed,
+        { initial: { table: note, scopes: ["inbox"], where: { id: "n1" } } },
+        EVERYONE,
+    );
+    const start = await database.log.position();
+    const hydrated = await evaluation.hydrate(start);
+    while ((await hydrated.next()).done !== true) {
+        // hydrate initial query
+    }
+
+    // reshape to all notes, triggering the concurrent insert, update, and delete mid-reshape
+    Object.assign(feed.scheduler, {
+        yield: async () => {
+            yields += 1;
+            if (!isCommitted) {
+                isCommitted = true;
+                await database.transaction(async (transaction) => {
+                    await transaction
+                        .insert(note)
+                        .values({ ...first, id: "n5", title: "Title n5" });
+                    await transaction
+                        .update(note)
+                        .set({ title: "Updated n1" })
+                        .where(eq(note.id, "n1"));
+                    await transaction.delete(note).where(eq(note.id, "n2"));
+                });
+            }
+            await baseYield();
+        },
+    });
+    const reshaped = await evaluation.reshape({
+        all: { table: note, scopes: ["inbox"] },
+    });
+    const live = new Map<string, string>();
+    live.set("n1", "Title n1");
+    const apply = (changes: readonly RowChange[]) => {
+        for (const change of changes) {
+            const id = typeof change.row["id"] === "string" ? change.row["id"] : "";
+            const title = typeof change.row["title"] === "string" ? change.row["title"] : "";
+            if (change.operation === "delete") {
+                live.delete(id);
+            } else {
+                live.set(id, title);
+            }
+        }
+    };
+    apply(reshaped.changes);
+
+    // advance past the concurrent commit and verify insert, update, and delete all arrive
+    const afterCommit = await database.log.position();
+    const advanced = await evaluation.advance(start, true, new AbortController().signal);
+    for await (const page of advanced) {
+        apply(page.changes);
+    }
+
+    // also verify collect yields between pages
+    const yieldsBeforeCollect = yields;
+    await evaluation.collect(afterCommit);
+
+    expect({
+        yieldedInReshape: yieldsBeforeCollect > 0,
+        yieldedInCollect: yields > yieldsBeforeCollect,
+        rows: [...live.entries()].toSorted(([left], [right]) => left.localeCompare(right)),
+    }).toEqual({
+        yieldedInReshape: true,
+        yieldedInCollect: true,
+        rows: [
+            ["n1", "Updated n1"],
+            ["n3", "Title n3"],
+            ["n4", "Title n4"],
+            ["n5", "Title n5"],
+        ],
+    });
+});

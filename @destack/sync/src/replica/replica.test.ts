@@ -3536,3 +3536,92 @@ test("leave out rows of a later kind until an upgrade", async () => {
         gaps: 0,
     });
 });
+
+test("drop all replicas while preserving owned rows", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const local = await openReplica({ simulation });
+
+    // write one owned local note and replicate two followed notes from two scopes
+    await local.transaction(async (transaction) => {
+        await transaction.insert(note).values({
+            id: "owned",
+            scope: TEST_SCOPE,
+            title: "local",
+            views: 0n,
+            labels: [],
+            editedAt: START,
+        });
+    });
+    const inbox = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const other = new Replica({ name: "notes", scope: "other", tables: [note] });
+    const epoch = "01996ab0-0000-7000-8000-000000000001";
+    await replicate(inbox, local, [
+        {
+            reset: true,
+            complete: true,
+            changes: [noteInsert("followed-1")],
+            position: { log: LOG, epoch, sequence: 1 },
+        },
+    ]);
+    await replicate(other, local, [
+        {
+            reset: true,
+            complete: true,
+            changes: [noteInsert("followed-2")],
+            position: { log: "01996ab0-0000-7000-8000-0000000000bb", epoch, sequence: 2 },
+        },
+    ]);
+
+    // drop every replica and verify only the owned row remains
+    await Replica.dropAll(local);
+    const notes = await local.select({ id: note.id }).from(note).orderBy(asc(note.id));
+    const positions = await local.select().from(replicaPosition);
+    const keys = await local.select().from(replicaKey);
+
+    expect({
+        notes: notes.map((row) => row.id),
+        positions: positions.length,
+        keys: keys.length,
+    }).toEqual({
+        notes: ["owned"],
+        positions: 0,
+        keys: 0,
+    });
+});
+
+test("refuse to drop replicas with an undeclared table", async () => {
+    // follow a note and an empty table in a file
+    const simulation = testSimulation({ seed: 1, start: START });
+    const storage = await TestDatabase.create([...TABLES, view], {
+        environment: simulation.environment("local"),
+        isMigrated: true,
+        isReplica: true,
+    });
+    onTestFinished(() => storage.close());
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note, view] });
+    await replicate(notes, storage.database, [
+        {
+            reset: true,
+            complete: true,
+            changes: [noteInsert("followed")],
+            position: { log: LOG, epoch: "01996ab0-0000-7000-8000-000000000001", sequence: 1 },
+        },
+    ]);
+
+    // refuse from a connection that no longer declares it, with every row and key still there
+    const local = await storage.connect(TABLES);
+    const refused = await refusal(Replica.dropAll(local));
+    expect({
+        refused,
+        notes: (await local.select({ id: note.id }).from(note)).map((row) => row.id),
+        keys: (await local.select().from(replicaKey)).length,
+    }).toEqual({
+        refused: [
+            "INTERNAL_SERVER_ERROR",
+            "DATABASE_BROKEN",
+            `cannot drop replica 'notes' of 'inbox': table '${view[TABLE].sqlName}' is undeclared`,
+        ],
+        notes: ["followed"],
+        keys: 1,
+    });
+});
