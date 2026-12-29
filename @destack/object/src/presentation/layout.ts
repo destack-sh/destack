@@ -67,6 +67,7 @@ export const Period = Object.assign(schema.enum(PERIODS), {
     title(
         by: (typeof PERIODS)[number],
         value: ChoiceValue,
+        { now, timeZone }: Moment,
         localization: Localization,
     ): string {
         // write a word near today
@@ -75,8 +76,14 @@ export const Period = Object.assign(schema.enum(PERIODS), {
             return localization.render(near);
         }
 
-        // write the period
+        // write yesterday, today and tomorrow as words
         const day = PlainDate.parse(value);
+        const today = TimeZone.date(timeZone, now);
+        if (by === "day" && Math.abs(PlainDate.daysUntil(today, day)) <= 1) {
+            return localization.capitalize(localization.relativeDay(day, today));
+        }
+
+        // write the period
         if (by === "week") {
             return localization.plainDateRange(
                 day,

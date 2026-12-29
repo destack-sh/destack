@@ -149,7 +149,7 @@ export const Choice = {
         else if (by !== "value") {
             return {
                 value: group.value,
-                title: Period.title(by, group.value, localization),
+                title: Period.title(by, group.value, context.moment, localization),
             };
         }
         // a referenced object, as its type presents it
