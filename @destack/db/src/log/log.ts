@@ -858,7 +858,7 @@ export class Log {
 
         // find the transaction's marker, refusing a database without a log
         const transaction = await active.identity?.id();
-        if (dialect === "sqlite" && state.logging !== "logged") {
+        if (dialect === "sqlite" && state.logging === "unlogged") {
             throw new TypeError("cannot read written changes of an unlogged database");
         }
         if (active.identity === undefined) {
