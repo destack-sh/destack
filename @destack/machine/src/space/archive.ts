@@ -333,7 +333,7 @@ export class Archive {
     }
 
     /** Store a file's snapshot, answering its digest once the whole file is read. */
-    async read(file: ReadableStream<Uint8Array>): Promise<Digest> {
+    async read(file: AsyncIterable<Uint8Array>): Promise<Digest> {
         // read the header
         const bytes = Pipe.through(file, this.#environment.compression.decompress("gzip"));
         const entries = Tarball.read(refusing(bytes))[Symbol.asyncIterator]();

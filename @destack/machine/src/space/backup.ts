@@ -1,11 +1,17 @@
-import { AccessContext, Caller } from "@destack/access";
-import { type Backup, backup } from "@destack/installation/object";
-import { InstallationError } from "@destack/installation/error";
+import { type AccessContext, principal } from "@destack/access";
+import * as accountObject from "@destack/account/object";
+import { now } from "@destack/db";
 import { Failure } from "@destack/error";
-import { ObjectFile, type ObjectServer, PART_BYTES } from "@destack/object";
+import { InstallationError } from "@destack/installation/error";
+import { type Backup, backup, Installation, installation } from "@destack/installation/object";
+import {
+    ObjectFile,
+    type ObjectReconciliation,
+    type ObjectServer,
+    ReleaseSource,
+} from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import type { Digest } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { Archive } from "./archive.ts";
 import { SpaceManifest } from "./manifest.ts";
 import type { Space } from "./space.ts";
@@ -13,44 +19,77 @@ import type { Space } from "./space.ts";
 /** The media type of a space's file, a gzip stream (RFC 6713). */
 const FILE_TYPE = "application/gzip";
 
+/** How long the file of an export stays: a day, as an upload's parts do. */
+const FILE_MILLISECONDS = 24 * 60 * 60_000;
+
 /** What a controller writes into a backup's row. */
-type BackupChange = Partial<Pick<Backup, "file" | "snapshot" | "blobs" | "status" | "failure">>;
+type BackupChange = Partial<
+    Pick<
+        Backup,
+        "file" | "fileExpiresAt" | "snapshot" | "blobs" | "installations" | "status" | "failure"
+    >
+>;
 
 /** Serve a space's backups: take or read each, write its file, and restore it. */
 export function backupServer(space: Space): ObjectServer<typeof backup> {
-    // run a step of some backups, recording what it changes or why it fails
-    const step =
-        (run: (row: Backup, store: ObjectStore) => Promise<BackupChange>) =>
-        async ({ rows, store }: { rows: readonly Backup[]; store: ObjectStore }) => {
-            for (const row of rows) {
-                const change = await run(row, store).catch((error: unknown) => ({
-                    status: "failed" as const,
-                    failure: Failure.of(error),
-                }));
-                await store.mutate(
-                    AccessContext.of(Caller.of(space.principal), store.environment.clock.now()),
-                    {
-                        id: RequestId.create(store.environment),
-                        calls: [backup.call("update", { ...backup.target(row), ...change })],
-                    },
-                    { component: backup.name },
-                );
-            }
-
-            return undefined;
-        };
-
     return {
         methods: {
+            create: async (call, next) => {
+                // require a person, and take one backup at a time, as each copies the whole space
+                requirePerson(call.caller, call.id);
+                const pending = await call
+                    .read(backup.table)
+                    .findFirst({ where: { scope: space.id, status: "pending" } });
+                if (pending !== undefined) {
+                    throw InstallationError.of(
+                        "RESTORE_BLOCKED",
+                        `cannot take backup '${call.id}': backup '${pending.id}' is 'pending'`,
+                    );
+                }
+
+                return await next(call);
+            },
             export: async (call) => {
-                requireSnapshot(call.target);
+                requirePerson(call.caller, call.target.id);
+                requireIdle(call.target);
 
                 return await call.update({ status: "exporting", failure: null });
             },
             restore: async (call) => {
-                requireSnapshot(call.target);
+                // require a person, and a backup that no step works on
+                requirePerson(call.caller, call.target.id);
+                requireIdle(call.target);
 
-                return await call.update({ status: "checking", failure: null });
+                // add the apps that the space lacks as the person
+                const rows = await call
+                    .read(installation.table)
+                    .findMany({ where: { scope: space.id, deletedAt: { isNull: true } } });
+                const known = new Set(rows.map((row) => row.packageId));
+                const lacking = call.target.installations.filter(
+                    (each) => each.kind === "manual" && !known.has(each.packageId),
+                );
+                await call.mutate(
+                    call.caller,
+                    lacking.map(({ name, packageId, source }) => {
+                        // refuse code that only the other space has
+                        const release = ReleaseSource.safeParse(source);
+                        if (!release.success) {
+                            throw InstallationError.of(
+                                "RELEASE_UNAVAILABLE",
+                                `app '${name}' is unavailable: it has no release`,
+                            );
+                        }
+
+                        return installation.call("create", {
+                            ...installation.in(space.id),
+                            name,
+                            packageId,
+                            source: release.data,
+                        });
+                    }),
+                );
+
+                return await call.update({ status: "installing", failure: null });
             },
         },
         controllers: [
@@ -63,19 +102,78 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                     const snapshot =
                         file === null
                             ? await space.snapshot()
-                            : await new Archive(blobs, environment).read(bytesOf(file, store));
+                            : await new Archive(blobs, environment).read(
+                                  ObjectFile.read(file, blobs),
+                              );
+                    const { installations } = await SpaceManifest.read(blobs, snapshot);
                     const listed = SpaceManifest.blobs(blobs, snapshot, environment);
 
-                    return { status: "ready", snapshot, blobs: await Array.fromAsync(listed) };
+                    return {
+                        status: "ready",
+                        snapshot,
+                        installations,
+                        blobs: await Array.fromAsync(listed),
+                        file: null,
+                    };
                 }),
             },
             {
                 name: "export",
                 when: { status: "exporting" },
-                reconcile: step(async (row, store) => ({
-                    status: "ready",
-                    file: await writeFile(row, store),
-                })),
+                reconcile: step(async (row, store) => {
+                    // write the file for a day
+                    const { blobs, environment } = store;
+                    const archive = new Archive(blobs, environment);
+                    const body = await archive.write(requireSnapshot(row), row.createdAt);
+                    const name = `${await nameOf(space, store)}-${dayOf(row.createdAt)}.destack`;
+                    const file = await ObjectFile.write(body, { name, type: FILE_TYPE }, store);
+
+                    return {
+                        status: "ready",
+                        file,
+                        fileExpiresAt: environment.clock.now() + FILE_MILLISECONDS,
+                    };
+                }),
+            },
+            {
+                name: "clear",
+                when: { fileExpiresAt: { lte: now } },
+                reconcile: step(async () => ({ file: null, fileExpiresAt: null })),
+            },
+            {
+                name: "install",
+                when: { status: "installing" },
+                by: ["scope"],
+                reads: [
+                    {
+                        table: installation.table,
+                        fields: ["currentId", "conditions"],
+                        on: { scope: "scope" },
+                        isObserving: true,
+                    },
+                ],
+                reconcile: step(async ({ installations }, store) => {
+                    // wait until each app serves, refusing one that failed for good
+                    const rows = await store.database
+                        .snapshot()
+                        .read(installation.table)
+                        .findMany({ where: { scope: space.id, deletedAt: { isNull: true } } });
+                    const wanted = new Set(installations.map((each) => each.packageId));
+                    const waiting = rows.filter(
+                        (row) => wanted.has(row.packageId) && !Installation.isServed(row),
+                    );
+                    const failed = waiting.find(
+                        (row) => installation.cause(row)?.progress === "failed",
+                    );
+                    if (failed !== undefined) {
+                        throw InstallationError.of(
+                            "INSTALLATION_BLOCKED",
+                            `cannot restore app '${failed.name}': ${installation.cause(failed)?.condition?.message ?? ""}`,
+                        );
+                    }
+
+                    return waiting.length > 0 ? "waiting" : { status: "checking" };
+                }),
             },
             {
                 name: "check",
@@ -101,6 +199,46 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
     };
 }
 
+/** Run a step of each backup, recording what it changes or why it refuses for good. */
+function step(run: (row: Backup, store: ObjectStore) => Promise<BackupChange | "waiting">) {
+    return async ({ rows, store, mutate }: ObjectReconciliation<typeof backup>) => {
+        for (const row of rows) {
+            // leave any other failure to the controller, which runs the step again
+            const change = await run(row, store).catch((error: unknown) => {
+                if (!Failure.isRefusal(error)) {
+                    throw error;
+                }
+
+                return { status: "failed" as const, failure: Failure.of(error) };
+            });
+            if (change !== "waiting") {
+                await mutate([backup.call("update", { ...backup.target(row), ...change })]);
+            }
+        }
+    };
+}
+
+/** Refuse a program acting for itself, whose key passes as a fresh sign-in, but the space. */
+function requirePerson({ subject }: AccessContext, id: string): void {
+    if (subject?.type !== principal.user.name && subject?.type !== principal.space.name) {
+        throw InstallationError.of(
+            "PERMISSION_DENIED",
+            `backup '${id}' is forbidden: programs cannot take, export or restore one`,
+        );
+    }
+}
+
+/** Refuse a backup without a snapshot, or in the middle of a step. */
+function requireIdle(row: Pick<Backup, "id" | "snapshot" | "status">): void {
+    requireSnapshot(row);
+    if (!["ready", "restored", "failed"].includes(row.status)) {
+        throw InstallationError.of(
+            "RESTORE_BLOCKED",
+            `cannot change backup '${row.id}': it is '${row.status}'`,
+        );
+    }
+}
+
 /** Read a backup's snapshot, refusing a backup without one. */
 function requireSnapshot({ id, snapshot }: Pick<Backup, "id" | "snapshot">): Digest {
     if (snapshot === null) {
@@ -110,70 +248,17 @@ function requireSnapshot({ id, snapshot }: Pick<Backup, "id" | "snapshot">): Dig
     return snapshot;
 }
 
-/** Read a file's bytes, its parts in order. */
-function bytesOf({ parts }: ObjectFile, { blobs }: ObjectStore): ReadableStream<Uint8Array> {
-    const entries = blobs.batch(parts)[Symbol.asyncIterator]();
-    let body: AsyncIterator<Uint8Array> | undefined;
+/** Read the space's name, its identifier before the universe sent its row. */
+async function nameOf(space: Space, store: ObjectStore): Promise<string> {
+    const row = await store.database
+        .snapshot()
+        .read(accountObject.space.table)
+        .findFirst({ where: { id: space.id } });
 
-    return new ReadableStream({
-        async pull(controller) {
-            // pass on the next chunk of a part, then open the next part
-            for (;;) {
-                const chunk = await body?.next();
-                if (chunk?.done === false) {
-                    controller.enqueue(chunk.value);
-
-                    return;
-                }
-                const entry = await entries.next();
-                if (entry.done === true) {
-                    controller.close();
-
-                    return;
-                }
-                body = entry.value.body[Symbol.asyncIterator]();
-            }
-        },
-        async cancel() {
-            await entries.return?.();
-        },
-    });
+    return row?.name ?? space.id;
 }
 
-/** Write a backup's snapshot into a signed file of the store. */
-async function writeFile(row: Backup, store: ObjectStore): Promise<ObjectFile> {
-    // store the stream in parts, with one in memory
-    const { blobs, environment } = store;
-    const archive = new Archive(blobs, environment);
-    const parts: Digest[] = [];
-    const part = new Uint8Array(PART_BYTES);
-    let filled = 0;
-    let size = 0;
-    const flush = async () => {
-        parts.push(await blobs.write(new Blob([part.subarray(0, filled)]).stream()));
-        size += filled;
-        filled = 0;
-    };
-    for await (const chunk of await archive.write(requireSnapshot(row), row.createdAt)) {
-        for (let start = 0; start < chunk.length;) {
-            const taken = chunk.subarray(start, start + PART_BYTES - filled);
-            part.set(taken, filled);
-            filled += taken.length;
-            start += taken.length;
-            if (filled === PART_BYTES) {
-                await flush();
-            }
-        }
-    }
-    if (filled > 0) {
-        await flush();
-    }
-
-    // sign it as the store signs the files it takes
-    const name = `${row.id}.destack`;
-
-    return ObjectFile.sign(
-        { parts, size, name, type: FILE_TYPE, image: null },
-        await store.fileKey(),
-    );
+/** Write a moment's day in UTC, such as 2026-12-29. */
+function dayOf(time: number): string {
+    return new Date(time).toISOString().slice(0, "2026-12-29".length);
 }

@@ -1771,7 +1771,13 @@ export class Space {
             .snapshot()
             .read(installation.table)
             .findMany({ where: { scope: this.id }, orderBy: { name: "asc" } });
-        const installations = installed.map(({ id, name, packageId }) => ({ id, name, packageId }));
+        const installations = installed.map(({ id, name, packageId, source, kind }) => ({
+            id,
+            name,
+            packageId,
+            source,
+            kind,
+        }));
 
         return SpaceManifest.write(this.blobs, {
             space: this.id,
