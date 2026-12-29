@@ -3,7 +3,7 @@ import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { render, wait } from "@destack/view/test";
-import { ActivityCommentBody, ActivityComposer } from "./index.ts";
+import { ActivityCommentBody, ActivityComposer, ActivityEntry } from "./index.ts";
 
 test("send a comment's words once, then clear them", async () => {
     // press Enter on the blank field, then after typing words
@@ -95,4 +95,16 @@ test("render a comment body's marks", () => {
         words: text?.textContent,
         bold: text?.querySelector("strong")?.textContent,
     }).toEqual({ words: "Check the venue", bold: "venue" });
+});
+
+test("order a change before a comment of the same time", () => {
+    // sort a comment, a change of its time, and an earlier comment
+    const entries = ActivityEntry.order([
+        { kind: "thread", key: "comment", time: 2 },
+        { kind: "session", key: "change", time: 2 },
+        { kind: "thread", key: "first", time: 1 },
+    ]);
+
+    // expect the change between the comments
+    expect(entries.map(({ key }) => key)).toEqual(["first", "change", "comment"]);
 });
