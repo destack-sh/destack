@@ -184,19 +184,16 @@ const styles = style.create({
         flexBasis: 0,
     },
     hoverLabel: {
-        paddingInline: space[1],
-        borderRadius: radius[1],
-        backgroundColor: color.foreground,
-        color: color.inverse,
+        color: color.foreground,
         fontWeight: weight.medium,
     },
+    // run behind the events
     hoverLine: {
         position: "absolute",
         insetInline: 0,
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
         borderBlockStartColor: color.mutedForeground,
-        zIndex: 2,
         pointerEvents: "none",
     },
     hour: {
