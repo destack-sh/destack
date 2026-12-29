@@ -792,12 +792,15 @@ test("give a home's whole content to another space", async () => {
     await fill(fixture);
     await fixture.simulation.idle();
 
-    // import its file into another space
+    // import its file into another space of the same person
     const bytes = await exportOf(source);
-    const target = await openSpace(OTHER_SPACE, JOURNAL_OPTIONS);
-    for (const build of builds) {
-        await target.fixture.publish(build);
-    }
+    const target = await openSpace(OTHER_SPACE, {
+        ...JOURNAL_OPTIONS,
+        world: fixture,
+        owner: fixture.owner,
+        account: ids.account,
+        name: "copy",
+    });
     await target.fixture.simulation.sleep(60 * 60_000);
     const id = await importTo(target.fixture, bytes);
     await backupsOf(target.fixture).restore({ spaceId: OTHER_SPACE, id });
@@ -827,7 +830,7 @@ test("give a home's whole content to another space", async () => {
         differences: [
             // the relationships that the installations declare, the events and the vault are the space's own
             "destack__access__relationship: 3 lost, 3 new, changed ''",
-            "destack__event__segment: 0 lost, 1 new, changed ''",
+            "destack__event__segment: 1 lost, 1 new, changed ''",
             // the space replays the calls of a branch
             "destack__object__branch: 0 lost, 0 new, changed 'built, revision, updatedAt, updatedById, updatedByType'",
             "destack__object__branch_change: 2 lost, 2 new, changed ''",
@@ -837,9 +840,8 @@ test("give a home's whole content to another space", async () => {
             "destack__vault__version: 1 lost, 0 new, changed ''",
         ],
         empty: [
-            // events, which stay in their space
+            // the keys of people in events, which stay in their space
             "destack__event__person_key",
-            "destack__event__segment",
             // the platform's schedule, which only a compile service has
             "destack__installation__compile_trigger",
             // drafts, which belong to a person's scope
