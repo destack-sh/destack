@@ -22,7 +22,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import * as packageRuntime from "@destack/package/runtime";
-import { and, eq, isNotNull, TABLE, type TableState } from "@destack/db";
+import { and, eq, inArray, isNotNull, TABLE, type TableState } from "@destack/db";
 import { Failure } from "@destack/error";
 import { SpaceStore } from "./store.ts";
 import { SpaceNetwork } from "./network.ts";
@@ -65,6 +65,7 @@ import {
     Caller,
     CONTAINED,
     Grant,
+    accessTables,
     principal,
 } from "@destack/access";
 import { Exchange, type ExchangeSubject } from "@destack/access/token";
@@ -84,6 +85,7 @@ import {
     type DatabaseConnection,
     DatabaseHandle,
     databaseProvider,
+    SnapshotManifest,
     type Reconciliation,
     type Snapshot,
 } from "@destack/db/database";
@@ -147,7 +149,14 @@ import {
     schema,
     Version,
 } from "@destack/schema";
-import { REQUEST_LIFETIME_MILLISECONDS, Scope, Subject, type Subscription } from "@destack/sync";
+import {
+    ObjectReference,
+    ObjectTypeReference,
+    REQUEST_LIFETIME_MILLISECONDS,
+    Scope,
+    Subject,
+    type Subscription,
+} from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { InstallationError } from "@destack/installation/error";
 import { GitAuthor } from "@destack/git";
@@ -171,7 +180,8 @@ import { ReleaseTypes, SpaceDatabase, SpaceDatabaseHost } from "./database.ts";
 import { Traffic } from "../gateway/traffic.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
-import { ProviderIndex } from "../resource/resource.ts";
+import { appliedDigests, ProviderIndex } from "../resource/resource.ts";
+import { SpaceManifest } from "./manifest.ts";
 import { SpaceTransfer } from "../transfer/transfer.ts";
 import { stopInstances } from "../installation/deployment.ts";
 import { InstallationController } from "../installation/controller.ts";
@@ -259,6 +269,20 @@ interface InstallationRun {
               readonly reason: Extract<InstallationRefusal["reason"], "LoadFailed" | "StartFailed">;
               readonly error: unknown;
           };
+}
+
+/** A resource of a space with content beside the space's database. */
+interface SpaceResource {
+    /** The resource. */
+    readonly reference: ObjectReference;
+    /** Its name in the space. */
+    readonly name: string;
+    /** The resource as its provider reads it. */
+    readonly record: ResourceRecord;
+    /** Its applied states. */
+    readonly states: readonly unknown[];
+    /** How its provider copies its content. */
+    readonly snapshotter: NonNullable<SpaceProvider["snapshot"]>;
 }
 
 /** One start of a space's workload: its role, the store and gateway it serves, and its buckets. */
@@ -1624,6 +1648,142 @@ export class Space {
         return row === undefined
             ? served !== undefined && installed === undefined
             : row.deletedAt !== null;
+    }
+
+    /** List the space's resources with content beside its database, by type and name. */
+    async #contents(): Promise<SpaceResource[]> {
+        // read the resources of each type whose content a provider copies
+        const providers = new ProviderIndex(
+            this.machine.id,
+            new SpaceStore(this, this.#current()).providers(),
+            [],
+        );
+        const snapshot = this.database.snapshot();
+        const resources: SpaceResource[] = [];
+        for (const object of providers.objects()) {
+            const rows = await snapshot
+                .read(object.table)
+                .findMany({ where: { scope: this.id }, orderBy: { name: "asc" } });
+            for (const row of rows) {
+                // skip the space's own database and a resource without content
+                const provider = providers.of(object).find((each) => each.code === row.provider);
+                if (row.provider === SPACE_PROVIDER || provider?.snapshot === undefined) {
+                    continue;
+                }
+
+                // read its applied states
+                const { kind, snapshot: snapshotter } = provider;
+                const applied = appliedDigests(
+                    row,
+                    await ResourceState.read(snapshot, object, row),
+                );
+                const states = await Promise.all(
+                    applied.map((digest) => this.blobs.readJson(digest, kind.provisioned.state)),
+                );
+                resources.push({
+                    reference: object.reference(this.id, row.id),
+                    name: row.name,
+                    record: ResourceRecord.of(kind, row),
+                    states,
+                    snapshotter,
+                });
+            }
+        }
+
+        return resources;
+    }
+
+    /** Copy the space into its blobs: its database at one moment, then each resource at its own. */
+    async snapshot(): Promise<Digest> {
+        // copy the rows of the space and the scopes below it
+        const scopes = await Scope.subtree(this.database.snapshot(), this.id);
+        const database = await DatabaseHandle.snapshot(
+            { database: this.database, tables: await DatabaseHandle.applied(this.database) },
+            this.blobs,
+            {
+                where: (table) => {
+                    const { scope } = table[TABLE].columns;
+
+                    // refuse a table whose rows no space has
+                    if (scope === undefined) {
+                        const name = table[TABLE].sqlName;
+                        throw new TypeError(`cannot snapshot table '${name}': it has no scope`);
+                    }
+
+                    return inArray(scope, scopes);
+                },
+            },
+        );
+
+        // copy the content of its resources
+        const resources: SpaceManifest["resources"] = [];
+        for (const { reference, name, record, states, snapshotter } of await this.#contents()) {
+            const snapshot = await snapshotter.snapshot(record, states, this.blobs);
+            resources.push({ resource: reference, name, snapshot });
+        }
+
+        return SpaceManifest.write(this.blobs, { space: this.id, database, resources });
+    }
+
+    /** Restore a snapshot into the empty space: its resources, then its database at once. */
+    async restore(digest: Digest): Promise<void> {
+        // refuse a space with something a person made
+        const tables = await DatabaseHandle.applied(this.database);
+        const access = new Set(accessTables.map((table) => table[TABLE].sqlName));
+        const written = DatabaseHandle.copied(tables).filter(
+            (table) =>
+                table[TABLE].columns["createdByType"] !== undefined &&
+                !access.has(table[TABLE].sqlName),
+        );
+        for (const table of written) {
+            // look for a row by a person
+            const made = await this.database
+                .snapshot()
+                .read(table)
+                .findFirst({
+                    where: { createdByType: principal.user.name },
+                });
+            if (made !== undefined) {
+                throw InstallationError.of(
+                    "RESTORE_BLOCKED",
+                    `cannot restore space '${this.id}': it has rows in '${table[TABLE].sqlName}'`,
+                );
+            }
+        }
+
+        // find the resource here for each of the snapshot
+        const manifest = await SpaceManifest.read(this.blobs, digest);
+        const known = await this.#contents();
+        const resources = manifest.resources.map(({ resource, name, snapshot }) => {
+            // match it by its type and name
+            const type = ObjectTypeReference.key(resource);
+            const found = known.find(
+                (each) => each.name === name && ObjectTypeReference.key(each.reference) === type,
+            );
+            if (found === undefined) {
+                throw InstallationError.of(
+                    "RESTORE_BLOCKED",
+                    `cannot restore ${resource.type} '${name}': the space has none`,
+                );
+            }
+
+            return { ...found, snapshot };
+        });
+
+        // restore their content before the rows that refer to it
+        for (const { snapshotter, record, states, snapshot } of resources) {
+            await snapshotter.restore(record, states, snapshot, this.blobs);
+        }
+
+        // place the pages of its rows, as the transaction takes the connection that places them
+        const pages = SnapshotManifest.pages(
+            await SnapshotManifest.read(this.blobs, manifest.database),
+        );
+        await DatabaseHandle.restore(
+            { database: this.database, tables },
+            manifest.database,
+            await this.blobs.reader([manifest.database, ...pages]),
+        );
     }
 
     /** Destroy a leaving space here: its resources, events, blobs, builds, keys and volume. */

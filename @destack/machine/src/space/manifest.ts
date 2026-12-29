@@ -21,6 +21,8 @@ const manifestSchema = schema.object({
         schema.object({
             /** The resource, such as a bucket or a further database. */
             resource: ObjectReference,
+            /** Its name, unique among the space's resources of its type. */
+            name: schema.string().min(1),
             /** The digest of its provider's snapshot. */
             snapshot: Digest,
         }),

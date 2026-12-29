@@ -319,11 +319,17 @@ async function openResources() {
     const resources = [
         {
             resource: database.reference(SPACE, database.generateId(environment)),
+            name: "further",
             snapshot: further,
         },
-        { resource: bucket.reference(SPACE, bucket.generateId(environment)), snapshot: files },
+        {
+            resource: bucket.reference(SPACE, bucket.generateId(environment)),
+            name: "files",
+            snapshot: files,
+        },
         {
             resource: gitStorage.reference(SPACE, gitStorage.generateId(environment)),
+            name: "repositories",
             snapshot: repositories,
         },
     ];
