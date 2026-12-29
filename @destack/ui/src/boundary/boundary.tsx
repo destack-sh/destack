@@ -1,5 +1,13 @@
 import { t } from "@destack/locale";
-import { Boundary, type Component, type JSX, Loading, merge, useLocale } from "@destack/view";
+import {
+    Boundary,
+    type Component,
+    isDecoration,
+    type JSX,
+    Loading,
+    merge,
+    useLocale,
+} from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
@@ -38,7 +46,7 @@ const styles = style.create({
 
 /** The properties of a part that loads and fails by itself. */
 export interface AsyncBoundaryProperties {
-    /** What shows while the children load, two lines by default, null for nothing. */
+    /** What shows while the children load, two lines by default, null for a decoration. */
     readonly fallback?: JSX.Element;
     /** The value whose change loads the children anew. */
     readonly on?: unknown;
@@ -64,12 +72,20 @@ export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element 
         properties,
     );
 
-    return (
+    // end the loading with a failure too
+    const content = () => (
+        <Boundary ungranted={shown.ungranted} fallback={shown.failure}>
+            {properties.children}
+        </Boundary>
+    );
+
+    return isDecoration(properties) ? (
+        <Loading on={properties.on} fallback={null}>
+            {content()}
+        </Loading>
+    ) : (
         <Loading on={properties.on} fallback={shown.fallback}>
-            {/* A failure ends the loading */}
-            <Boundary ungranted={shown.ungranted} fallback={shown.failure}>
-                {properties.children}
-            </Boundary>
+            {content()}
         </Loading>
     );
 }

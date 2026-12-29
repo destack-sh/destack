@@ -149,7 +149,12 @@ export function Page(properties: PageElementProperties<HTMLDivElement>): JSX.Ele
     return renderElement("div", "page", properties, styles.page);
 }
 
-/** Render a page's document as a centred, scrolling column of page or form width. */
+/**
+ * Render a page's document as a centred, scrolling column of page or form width.
+ *
+ * Its boundaries show from top to bottom, each once those above it have loaded.
+ * A boundary with a null fallback is a decoration, which stands outside that order.
+ */
 export const PageMain = defineComponent({
     name: "pageMain",
     properties: PAGE_MAIN_PROPERTIES,
@@ -180,6 +185,7 @@ export const PageMain = defineComponent({
                         {/* Text editors: one group per page */}
                         <TextEditorGroup>
                             {/* Parts, each shown once those above it are */}
+                            {/* NOTE #Suspicious: an empty first part held the whole route */}
                             <Reveal collapsed>
                                 {renderElement(
                                     "div",
