@@ -218,7 +218,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
 
     /** Whether it takes what it runs on out of view. */
     get isRemoval(): boolean {
-        return this.isDestructive || (this.call?.isRemoval ?? false);
+        return this.isDestructive || (this.call?.target !== undefined && this.call.isRemoval);
     }
 
     /** The word for the action on its object, as a command line writes it. */
