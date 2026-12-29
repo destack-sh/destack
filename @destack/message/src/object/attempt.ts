@@ -13,6 +13,7 @@ export const messageAttempt = defineObject(
         identity: "message-attempt",
         plural: "attempts",
         title: t`${plural(argument("count"), { one: "attempt", other: "attempts" })}`,
+        snapshot: "none",
         fields: {
             /** What the provider made of the try. */
             outcome: field.json(Outcome),
