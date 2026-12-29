@@ -11,6 +11,7 @@ export * from "./deployment.ts";
 export * from "./instance.ts";
 export * from "./transfer.ts";
 export * from "./snapshot.ts";
+export * from "./backup.ts";
 export * from "./route.ts";
 export * from "./bucket.ts";
 export * from "./mail.ts";

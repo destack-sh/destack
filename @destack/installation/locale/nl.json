@@ -13,6 +13,11 @@
             "locations": ["src/object/deployment.ts", "src/object/revision.ts"],
             "translation": "installatie"
         },
+        "17z3uazwb3f3u": {
+            "source": "Restore {$objects}?",
+            "locations": ["src/object/backup.ts"],
+            "translation": "{$objects} herstellen?"
+        },
         "18cv2c7hy52dq": {
             "source": [
                 ".input {$count :number}",
@@ -53,6 +58,11 @@
             "source": "Starting the app it belongs to.",
             "locations": ["src/object/installation.ts"],
             "translation": "De app waar het bij hoort wordt gestart."
+        },
+        "1csqvbs1252g3": {
+            "source": "Could not export {$objects}",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Kan {$objects} niet exporteren"
         },
         "1dgls4tadfdcd": {
             "source": "Could not remove {$objects}",
@@ -134,6 +144,11 @@
             "context": "action",
             "locations": ["src/object/installation.ts"],
             "translation": "Toevoegen"
+        },
+        "1ro49ygt15d9d": {
+            "source": "Could not restore {$objects}",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Kan {$objects} niet herstellen"
         },
         "1sbls12tj6exu": {
             "source": [
@@ -486,6 +501,18 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Een eigenaar van de ruimte moet de app goedkeuren."
         },
+        "3uxt1gje96nvf": {
+            "source": "Export",
+            "context": "action",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Exporteren"
+        },
+        "5eu527w7lqs9": {
+            "source": "Restore",
+            "context": "action",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Herstellen"
+        },
         "7if66wxqcr2q": {
             "source": [
                 ".input {$count :number}",
@@ -587,6 +614,21 @@
             "locations": ["src/object/revision.ts"],
             "translation": ".input {$count :number} .match $count one {{installatierevisie}} * {{installatierevisies}}"
         },
+        "kb8c0lpb45wl": {
+            "source": "Restore of {$objects} started",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Herstel van {$objects} gestart"
+        },
+        "lkb3ofkcg7l6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{backup}}",
+                "* {{backups}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": ".input {$count :number} .match $count one {{back-up}} * {{back-ups}}"
+        },
         "mgil7cf1fbgb": {
             "source": "The app has no release yet.",
             "locations": ["src/error/error.ts"],
@@ -655,6 +697,11 @@
             ],
             "locations": ["src/object/socket.ts"],
             "translation": ".input {$count :number} .match $count one {{socket}} * {{sockets}}"
+        },
+        "xht9oqsjq1n7": {
+            "source": "Export of {$objects} started",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Export van {$objects} gestart"
         },
         "z3hbertax6mf": {
             "source": "The app cannot run. Open Apps to check it.",

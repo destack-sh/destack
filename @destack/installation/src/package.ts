@@ -4,6 +4,7 @@ import { BUILD_STORE_TABLES } from "@destack/build/table";
 import { defineMount, definePackage } from "@destack/object";
 import { catalog, declaration, module, symbol } from "./object/graph.ts";
 import {
+    backup,
     build,
     compile,
     deployment,
@@ -44,6 +45,7 @@ export default definePackage({
         transfer,
         snapshot,
         restore,
+        backup,
         build,
         ...compile.objects,
         route,
