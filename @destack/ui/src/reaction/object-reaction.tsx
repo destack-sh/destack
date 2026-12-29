@@ -250,10 +250,10 @@ export function ObjectReactionButton(properties: {
     const isReacting = useReactPermission(() => properties.reference);
 
     // hide the first one until the reactions are known
-    const own = createDeferred(() => reactions()?.of(properties.reference.id), {
+    const count = createDeferred(() => reactions()?.of(properties.reference.id).length, {
         loadingValue: undefined,
     });
-    const isShown = () => isReacting() && (properties.isFirst !== true || own()?.length === 0);
+    const isShown = () => isReacting() && (properties.isFirst !== true || count() === 0);
     const [isOpen, setOpen] = createSignal(false);
 
     return (
