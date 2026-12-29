@@ -11,7 +11,7 @@ import {
 } from "../sql/index.ts";
 import { Cache, type Clock, type Environment } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
-import { Digest, schema, Version } from "@destack/schema";
+import { canonicalize, Digest, schema, Version } from "@destack/schema";
 import {
     type Counter,
     type DomainAttributes,
@@ -725,10 +725,7 @@ export class DatabaseConnection<
     async declareApplied(tables: readonly Table[]): Promise<void> {
         // skip re-reading applied tables when this connection already migrated and declared them
         const { namespace } = this.state;
-        if (
-            this.state.isAppliedRead &&
-            tables.every((table) => this.state.declared.has(table[TABLE].sqlName))
-        ) {
+        if (this.state.isAppliedRead && tables.every((table) => this.state.isDeclared(table))) {
             return;
         }
 
@@ -1160,7 +1157,7 @@ export class DatabaseConnectionState {
     #replicated: ReadonlySet<string>;
     /** The tables each operation on each declared table changes, itself first, through cascades. */
     #cascades: ReadonlyMap<WriteOperation, ReadonlyMap<string, readonly string[]>> = new Map();
-    /** The SQL names of the declared tables whose deletes fire dependent triggers. */
+    /** The SQL names of the tables whose deletes can fire dependent triggers. */
     #dependent: ReadonlySet<string> = new Set();
     /** The commits this connection's readers wait for. */
     readonly commits: CommitWatch;
@@ -1302,7 +1299,7 @@ export class DatabaseConnectionState {
         return this.#cascades;
     }
 
-    /** The SQL names of the declared tables whose deletes fire dependent triggers. */
+    /** The SQL names of the tables whose deletes can fire dependent triggers. */
     get dependent(): ReadonlySet<string> {
         return this.#dependent;
     }
@@ -1342,13 +1339,13 @@ export class DatabaseConnectionState {
         this.#isAppliedRead = true;
     }
 
-    /** Declare more tables the database stores, such as those an installation migrated. */
+    /** Declare tables the database stores, replacing earlier declarations of the same tables. */
     declare(tables: readonly Table[]): void {
-        // add the new tables, at once nothing for the declared list itself
+        // take the tables of another declaration, at once nothing for the declared list itself
         if (tables === this.#list) {
             return;
         }
-        const added = tables.filter((table) => !this.#tables.has(table[TABLE].sqlName));
+        const added = tables.filter((table) => !this.isDeclared(table));
         if (added.length === 0) {
             return;
         }
@@ -1358,9 +1355,13 @@ export class DatabaseConnectionState {
         this.#derive();
         this.triggerLog?.add(triggerLogs(added));
 
-        // add the new tables without change triggers to the unlogged ones
-        for (const table of added.filter((each) => each[TABLE].retention === "none")) {
-            this.unlogged.add(table[TABLE].sqlName);
+        // list the tables without change triggers as unlogged
+        for (const table of added) {
+            if (table[TABLE].retention === "none") {
+                this.unlogged.add(table[TABLE].sqlName);
+            } else {
+                this.unlogged.delete(table[TABLE].sqlName);
+            }
         }
 
         // watch the declared tables, the database announcing the logged ones but append-only ones
@@ -1371,6 +1372,21 @@ export class DatabaseConnectionState {
             [...this.declared.keys()],
             this.#isAnnouncing ? announced.map((table) => table[TABLE].sqlName) : [],
         );
+    }
+
+    /** Check whether a table is declared, by code or by an equal state for a described one. */
+    isDeclared(table: Table): boolean {
+        // compare the known table
+        const { sqlName, state } = table[TABLE];
+        const known = this.#tables.get(sqlName);
+        if (known === undefined || known === table || state === undefined) {
+            return known === table;
+        }
+
+        // compare the states of two described ones
+        const { state: earlier } = known[TABLE];
+
+        return earlier === undefined || canonicalize(earlier) === canonicalize(state);
     }
 
     /** Forget dropped tables by SQL name, with their cascades, triggers, searches and watches. */
@@ -1399,7 +1415,11 @@ export class DatabaseConnectionState {
         this.#cascades = listCascades(declared, this.#dialect);
         this.#dependent = new Set(
             declared
-                .filter((table) => Table.dependents(table, declared).length > 0)
+                .filter(
+                    (table) =>
+                        table[TABLE].state !== undefined ||
+                        Table.dependents(table, declared).length > 0,
+                )
                 .map((table) => table[TABLE].sqlName),
         );
         this.#fullText = new Map(

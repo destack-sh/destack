@@ -102,6 +102,7 @@ export class Table<
         options: {
             readonly tree?: TreeColumns;
             readonly source?: Table;
+            readonly state?: TableState;
         } = {},
     ) {
         this[TABLE] = new TableDefinition<Name, Columns, Constraints>(
@@ -260,6 +261,7 @@ export class Table<
                               FullTextIndex.jsonOf(state),
                           ),
             },
+            { state },
         );
     }
 
@@ -474,6 +476,8 @@ export class TableDefinition<
     #resolvedGlobalIndexes: readonly GlobalIndex[] | undefined;
     /** The source table of a query alias. */
     readonly source: Table | undefined;
+    /** The applied state that describes the table, absent for one that code declares. */
+    readonly state: TableState | undefined;
     /** The table this defines. */
     readonly #table: Table;
     /** Evaluate the declared constraints once every table exists, cleared once read. */
@@ -528,6 +532,7 @@ export class TableDefinition<
         options: {
             readonly tree?: TreeColumns;
             readonly source?: Table;
+            readonly state?: TableState;
         },
     ) {
         // store the identity, columns and declaration
@@ -554,6 +559,7 @@ export class TableDefinition<
         this.predefined = declaration.predefined.map((row) => this.row(row));
         this.#globalIndexes = declaration.globalIndexes;
         this.source = options.source;
+        this.state = options.state;
         this.#table = table;
         this.#declared = declaration.constraints;
         this.#treeColumns = options.tree;
