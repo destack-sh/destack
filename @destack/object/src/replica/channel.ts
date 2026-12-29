@@ -338,6 +338,16 @@ const REPEATED: ReadonlySet<Send["verb"]> = new Set([
     "chain",
 ]);
 
+/** The verbs a node answers until the party abandons them. */
+export const FOLLOWS: ReadonlySet<Send["verb"]> = new Set([
+    "stream",
+    "rows",
+    "results",
+    "hits",
+    "check",
+    "history",
+]);
+
 /** The decoder of the parties' OTLP/JSON exports, which travel as text. */
 const DECODER = new TextDecoder();
 
@@ -1385,7 +1395,7 @@ export class ObjectChannel implements ObjectRemote {
 
                     return answered.promise;
                 },
-                { signal },
+                { signal, isLasting: FOLLOWS.has(send.verb) },
             );
         } finally {
             this.#open.delete(id);

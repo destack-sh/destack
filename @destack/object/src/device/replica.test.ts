@@ -7,7 +7,7 @@ import { OTLP_STORAGE_BYTES, otlpExport } from "./telemetry.ts";
 import { Recording } from "@destack/test/scenario";
 import { field } from "../field/index.ts";
 import { defineObject, ObjectType } from "../object/index.ts";
-import { type Clock, Environment, TaskGroup } from "@destack/environment";
+import { type Clock, Environment, SPAN_LASTING_ATTRIBUTE, TaskGroup } from "@destack/environment";
 import {
     testSimulation,
     testIdentity,
@@ -461,6 +461,30 @@ test("send only changed rows", async () => {
         added: added?.name,
         work: await work.read(),
     }).toEqual({ sent: [2], isKept: true, added: "Travel", work: [] });
+});
+
+test("mark a follow's spans as lasting", async () => {
+    // follow the notebooks, create one, then stop following
+    const { party, query, simulation } = await openParty();
+    const listed = query.notebook.findMany().subscribe();
+    await listed.ready;
+    const before = simulation.telemetry.spans.length;
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
+    await listed.close();
+    const ended = () =>
+        simulation.telemetry.spans
+            .slice(before)
+            .filter(({ name }) => name === "rows" || name === "mutate")
+            .map(({ name, attributes }) => [name, attributes[SPAN_LASTING_ATTRIBUTE] ?? false]);
+    await simulation.until(() => ended().length === 4);
+
+    // expect the follow lasting and the change not, at the party and at the node
+    expect(ended()).toEqual([
+        ["mutate", false],
+        ["mutate", false],
+        ["rows", true],
+        ["rows", true],
+    ]);
 });
 
 test("show a write in a follow opened alongside it", async () => {

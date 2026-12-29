@@ -16,6 +16,7 @@ import {
     type Advance,
     CHANNEL_SYSTEM,
     type ChannelFrame,
+    FOLLOWS,
     items,
     ITEMS_ATTRIBUTE,
     NODE,
@@ -159,6 +160,7 @@ export class ObjectChannelServer {
                 try {
                     await this.#trace([frame.send.verb], () => this.#answer(frame, party, signal), {
                         labels,
+                        isLasting: FOLLOWS.has(frame.send.verb),
                     });
                 } finally {
                     this.#running.delete(key);

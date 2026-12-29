@@ -4,6 +4,16 @@ import { type Attributes, TelemetryScope } from "@destack/telemetry";
 /** The span total counting the statements run inside a span, as the database adds them. */
 const STATEMENTS = "db.client.operation.count";
 
+/** How a call is traced. */
+interface TracedCall {
+    /** The labels of its span. */
+    readonly labels?: Attributes;
+    /** The caller's abort, which ends its span as cancelled. */
+    readonly signal?: AbortSignal | undefined;
+    /** Whether it lasts until its caller aborts it. */
+    readonly isLasting?: boolean;
+}
+
 /** Trace one end's RPC calls over a system: a span and a duration each, a stream's until closed. */
 export function traceCalls(
     kind: "client" | "server",
@@ -12,7 +22,7 @@ export function traceCalls(
 ): <Result>(
     path: readonly string[],
     next: () => Promise<Result>,
-    call?: { readonly labels?: Attributes; readonly signal?: AbortSignal | undefined },
+    call?: TracedCall,
 ) => Promise<Result> {
     // declare the statements per call, by method, as the procedure tree bounds the methods
     const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -24,7 +34,7 @@ export function traceCalls(
     return <Result>(
         path: readonly string[],
         next: () => Promise<Result>,
-        call: { readonly labels?: Attributes; readonly signal?: AbortSignal | undefined } = {},
+        call: TracedCall = {},
     ): Promise<Result> => {
         // run the call in a span named by its method, its labels on the span alone
         const method = path.join("/");
@@ -48,6 +58,7 @@ export function traceCalls(
                 kind,
                 duration,
                 isDetached: true,
+                isLasting: call.isLasting === true,
                 ...(call.signal === undefined ? {} : { signal: call.signal }),
             },
         );
