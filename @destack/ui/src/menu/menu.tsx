@@ -96,8 +96,8 @@ const DRAG_DISTANCE = 4;
 /** The time a pointer is held before letting it go chooses an item, in milliseconds. */
 const DRAG_TIME = 200;
 
-/** The time after a release in which the platform may dismiss the menu, in milliseconds. */
-const KEEP_TIME = 100;
+/** The events that end a press of a mouse's first button, of another one, and of a finger. */
+const PRESS_ENDS = ["click", "auxclick", "touchend"] as const;
 
 /** The properties people change in a menu's controls and inspector. */
 const MENU_CONTENT_PROPERTIES = {
@@ -352,10 +352,6 @@ export class MenuRelease {
     #stop: () => void;
     /** Whether the next click is the one the press that opened the menu leaves behind. */
     #isClickSwallowed: boolean;
-    /** Whether the menu outlasts the platform's dismissal. */
-    #isKeeping: boolean;
-    /** The time the menu outlasts it. */
-    readonly #timer: Timeout;
 
     /** Create a release of a menu, waiting for no pointer. */
     constructor(menu: MenuState) {
@@ -363,8 +359,6 @@ export class MenuRelease {
         this.#menu = menu;
         this.#stop = () => undefined;
         this.#isClickSwallowed = false;
-        this.#isKeeping = false;
-        this.#timer = new Timeout();
         onCleanup(() => this.#stop());
     }
 
@@ -390,8 +384,6 @@ export class MenuRelease {
         const isSwallowed = this.#isClickSwallowed && event.detail !== 0;
         this.#isClickSwallowed = false;
         if (isSwallowed) {
-            this.#menu.keep();
-
             return;
         }
 
@@ -409,9 +401,10 @@ export class MenuRelease {
         // follow one pointer at a time
         this.#stop();
         const document = event.view?.document;
+        const listening = new AbortController();
+        const options = { capture: true, signal: listening.signal };
         const up = (released: PointerEvent) => {
             // leave a click in place, which moves and takes little, alone
-            this.#stop();
             const distance = Math.hypot(
                 released.clientX - event.clientX,
                 released.clientY - event.clientY,
@@ -419,8 +412,6 @@ export class MenuRelease {
             const isClick =
                 distance < DRAG_DISTANCE || released.timeStamp - event.timeStamp < DRAG_TIME;
             if (isClick || !(released.target instanceof Element)) {
-                this.#keep();
-
                 return;
             }
 
@@ -428,26 +419,28 @@ export class MenuRelease {
             const item = released.target.closest<HTMLElement>("[data-menu-item]");
             const isWithin = released.target.closest("[role=menu], [aria-haspopup=menu]") !== null;
             if (item !== null) {
+                this.#stop();
                 item.click();
-            } else if (isWithin) {
-                this.#keep();
-            } else {
+            } else if (!isWithin) {
+                this.#stop();
                 this.#menu.close(true, new OpenChange("outside-press", released));
             }
         };
-        document?.addEventListener("pointerup", up, true);
-        this.#stop = () => document?.removeEventListener("pointerup", up, true);
-    }
+        document?.addEventListener("pointerup", up, { ...options, once: true });
 
-    /** Report whether the menu outlasts the platform's dismissal. */
-    isKeeping(): boolean {
-        return this.#isKeeping;
-    }
+        // show the menu again as the press ends, which the platform dismisses before
+        const end = () => {
+            this.#stop();
+            this.#menu.keep();
+        };
+        for (const type of PRESS_ENDS) {
+            document?.addEventListener(type, end, options);
+        }
 
-    /** Let the menu outlast the platform's dismissal for a moment. */
-    #keep(): void {
-        this.#isKeeping = true;
-        this.#timer.set(() => (this.#isKeeping = false), KEEP_TIME);
+        // leave the menu to the next press, or to a gesture that takes the pointer
+        document?.addEventListener("pointerdown", () => this.#stop(), options);
+        document?.addEventListener("pointercancel", () => this.#stop(), options);
+        this.#stop = () => listening.abort();
     }
 }
 
@@ -859,14 +852,11 @@ export class MenuState<Payload = unknown> {
         }
         const trigger = untrack(this.state.trigger)?.element;
         const change = this.#dismissal.change(content, trigger);
-        const isKeeping = this.release.isKeeping();
-        if (!isKeeping) {
-            this.close(false, change);
-            flush();
-        }
+        this.close(false, change);
+        flush();
 
         // show it again where it stays open
-        if (isKeeping || change.isCancelable) {
+        if (change.isCancelable) {
             this.keep();
         }
     }
