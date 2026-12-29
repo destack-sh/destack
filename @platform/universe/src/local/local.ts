@@ -1014,7 +1014,7 @@ export class LocalUniverse {
     ): Promise<void> {
         // wait until the deadline
         const deadline = this.environment.clock.timeout(SERVE_MILLISECONDS);
-        await this.awaitStart(matches, deadline).catch((error: unknown) => {
+        const start = await this.awaitStart(matches, deadline).catch((error: unknown) => {
             if (!deadline.aborted) {
                 throw error;
             }
@@ -1024,29 +1024,30 @@ export class LocalUniverse {
                 { cause: error },
             );
         });
+
+        // print when it began serving
+        this.print("served", `started at ${new Date(start.startedAt).toISOString()}`);
     }
 
     /** Wait until a universe serves a matching start or the signal aborts, refusing a failure. */
     async awaitStart(
         matches: (start: Extract<Start, { readonly manifest: string }>) => boolean,
         signal: AbortSignal,
-    ): Promise<void> {
+    ): Promise<Extract<Start, { readonly manifest: string }>> {
         // read the start on a short interval until it matches
         const { environment } = this;
-        while (!signal.aborted) {
+        for (;;) {
+            signal.throwIfAborted();
             const start = await this.startMaybe();
             if (start !== undefined && "message" in start) {
                 throw new Error(
                     `cannot wait for local universe '${this.name}': ${start.message}, its terminal says why`,
                 );
             } else if (start !== undefined && matches(start)) {
-                this.print("served", `started at ${new Date(start.startedAt).toISOString()}`);
-
-                return;
+                return start;
             }
             await environment.clock.sleep(LOOPBACK_POLL_MILLISECONDS, signal);
         }
-        signal.throwIfAborted();
     }
 
     /** Take the universe's supervision until disposed, refusing while another process has it. */

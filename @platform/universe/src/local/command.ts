@@ -58,7 +58,13 @@ async function superviseLocal(
     });
 
     // loop spawning fresh Bun workers until interrupted
-    while (!stopping.aborted) {
+    for (;;) {
+        // remove the last start, then stop on an interrupt
+        await local.clearStart();
+        if (stopping.aborted) {
+            return;
+        }
+
         // spawn a fresh Bun child importing the latest workspace engine source
         restarting = new AbortController();
         const workerFlags = isRestored ? ["--restored", ...flags] : flags;
@@ -74,16 +80,28 @@ async function superviseLocal(
             { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
         );
         activeChild = child;
+
+        // wait until it serves, then until it exits
+        const exiting = new AbortController();
+        const isServed = await Promise.race([
+            local.awaitStart(() => true, exiting.signal).then(() => true),
+            child.exited.then(() => false),
+        ]);
         const code = await child.exited;
+        exiting.abort();
         activeChild = undefined;
 
         // serve the last publish from here on, unless the worker ended before it published
-        isRestored ||= code === 0 && !restarting.signal.aborted;
+        isRestored ||= (code === 0 || isServed) && !restarting.signal.aborted;
 
-        // stay up after a failed worker until the next restart
+        // restart a worker that had served
         const resumed = AbortSignal.any([stopping, restarting.signal]);
-        if (code !== 0 && !resumed.aborted) {
-            const message = `its worker exited with code '${String(code)}'`;
+        const message = `its worker exited with code '${String(code)}'`;
+        if (code !== 0 && !resumed.aborted && isServed) {
+            local.print("failed", `${message}: starting it again`);
+        }
+        // stay up after another failed worker until the next restart
+        else if (code !== 0 && !resumed.aborted) {
             await using _start = await local.recordStart({ message });
             local.print("failed", `${message}: fix it, then run 'local restart'`);
             await waitAborted(resumed);

@@ -118,6 +118,45 @@ test("stay up after a failed worker until a restart", async () => {
     ]);
 });
 
+test("start a worker again after it served", async () => {
+    // kill a worker that served, which leaves its start
+    const { environment, process, simulation, supervising, universe, until, workers } =
+        await supervise();
+    const serve = async () => await universe.recordStart({ manifest: "first", startedAt: 1 });
+    await serve();
+    await simulation.sleep(1000);
+    workers[0]?.exit(137);
+    await until(2);
+
+    // fail one that served, which removes its start
+    const second = await serve();
+    await simulation.sleep(1000);
+    await second[Symbol.asyncDispose]();
+    workers[1]?.exit(1);
+    await until(3);
+
+    // restart one that served, which leaves its start
+    await serve();
+    process.raise("SIGUSR1");
+    await until(4);
+
+    // stay up after one that ends before it serves
+    workers[3]?.exit(1);
+    const failure = join(universe.directory, "start.json");
+    await simulation.until(() => environment.files.exists(failure), 60_000);
+    const recorded = await environment.files.readTextFile(failure);
+    process.raise("SIGINT");
+    await simulation.wait(supervising);
+
+    // serve the last publish from the second worker on
+    const flags = ["--universe", "scratch"];
+    const restored = ["--restored", ...flags];
+    expect([workers.map((worker) => worker.flags), JSON.parse(recorded)]).toEqual([
+        [flags, restored, restored, restored],
+        { message: "its worker exited with code '1'" },
+    ]);
+});
+
 test("fail the desktop app with its own universe, past an earlier failure", async () => {
     // fail the first worker after an earlier supervisor left its failure
     const left = JSON.stringify({ message: "its worker exited with code '1'" });
