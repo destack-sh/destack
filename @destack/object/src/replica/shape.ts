@@ -199,7 +199,8 @@ export const Shape = {
                 const name = Shape.replicaName(publication, shape.subject);
                 const replicas = new ReplicaSet(database);
                 const recorded = await replicas.subscription(name, shape.scope);
-                if (recorded === undefined || !(await replicas.isSynced(name, shape.scope))) {
+                const origin = await replicas.origin(name, shape.scope);
+                if (recorded === undefined || origin === undefined) {
                     return false;
                 }
 
@@ -230,6 +231,50 @@ export const Shape = {
         );
 
         return synced.every((isSynced) => isSynced);
+    },
+
+    /** Wait until the replicas follow a shape's queries, failing once one fails for good. */
+    async waitSynced(
+        database: DatabaseConnection,
+        shape: Shape,
+        types: readonly ObjectType[],
+        signal: AbortSignal,
+    ): Promise<void> {
+        // end the wait on a lasting failure, waiting out a passing one, which a retry ends
+        const replicas = new ReplicaSet(database);
+        const failed = new AbortController();
+        const publications = new Set(
+            shape.queries.map((query) => Shape.typeOf(query, types).publication),
+        );
+        const { scope } = shape;
+        const unwatch = [...publications].map((publication) => {
+            // find the publication's replica
+            const name = Shape.replicaName(publication, shape.subject);
+
+            // fail the wait once the mark says so
+            const fail = () => {
+                const failure = replicas.failure(name, scope);
+                if (failure !== undefined && !Failure.isTransient(failure)) {
+                    failed.abort(Failure.error(failure));
+                }
+            };
+
+            // read the mark now and at each change, which no commit announces
+            const stop = replicas.watchMarked({ name, scope }, fail);
+            fail();
+
+            return stop;
+        });
+
+        // check at each commit
+        try {
+            await database.log.waitUntil(
+                () => Shape.isSynced(database, shape, types),
+                AbortSignal.any([signal, failed.signal]),
+            );
+        } finally {
+            unwatch.forEach((stop) => stop());
+        }
     },
 };
 

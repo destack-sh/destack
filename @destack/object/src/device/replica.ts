@@ -3729,10 +3729,7 @@ export class DeviceReplica<
         // read a query of the device's own rows at once, or wait until its replica follows it
         const replicated = named.then(async () => {
             if (isFollowed && !(await created)) {
-                await this.$database.log.waitUntil(
-                    () => Shape.isSynced(this.$database, shape, this.$objects.value),
-                    signal,
-                );
+                await Shape.waitSynced(this.$database, shape, this.$objects.value, signal);
             }
         });
         const lookups = new Map<Lookup, LookupSubscription>();

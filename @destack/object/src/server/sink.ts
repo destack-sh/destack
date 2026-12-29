@@ -70,7 +70,7 @@ export class ObjectSink {
         | undefined;
     /** Digests of unchanged replica requests, keyed by replica key and canonical payload. */
     readonly #digests = new Map<string, { readonly canonical: string; readonly digest: Digest }>();
-    /** The replicas whose sources refused their follow, by key, until a query asks again. */
+    /** The replicas whose follow failed for good or by a fault, by key, until a later query. */
     readonly #refused = new Map<string, { readonly name: string; readonly scope: string }>();
 
     /** Follow the replicas a store's subscriber asks for into its database. */
@@ -732,8 +732,8 @@ export class ObjectSink {
                         });
                     }
 
-                    // note a refusal, which the loop does not retry
-                    if (Failure.isRefusal(error)) {
+                    // note a lasting failure, which a later query retries at once
+                    if (!Failure.isTransient(Failure.of(error))) {
                         this.#refused.set(key, request.subscription);
                     }
 
@@ -924,6 +924,12 @@ export class ObjectSink {
             // refuse the store's waits on a failure
             if (error !== until.reason) {
                 this.store.refuse(error);
+            }
+
+            // mark a lasting one, as the stream does not fail with a moved request
+            const failure = Failure.of(error);
+            if (error !== until.reason && !Failure.isTransient(failure)) {
+                new sync.ReplicaSet(this.store.database).fail(replica, failure);
             }
 
             // wait out the connection's refusal
