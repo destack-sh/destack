@@ -65,31 +65,24 @@ export type SnapshotPage = schema.Infer<typeof pageSchema>;
 
 /** A page of a table's encoded rows. */
 export const SnapshotPage = Object.assign(pageSchema, {
-    /** Read a table's rows in key order, in pages that end where a row's hash breaks. */
-    async *list(
+    /** Read a table's rows in key order, in pages. */
+    list(
         database: DatabaseConnection,
         table: Table,
         options: { readonly where?: SQLWrapper | undefined; readonly rewrite?: RowRewrite } = {},
     ): AsyncGenerator<PageContent> {
-        // seek in key order and gather rows into the current page
-        const { where, rewrite } = options;
-        const order = Order.complete([], table);
-        let page: { readonly rows: Row[]; readonly texts: string[] } = { rows: [], texts: [] };
-        let last: Row | undefined;
-        do {
-            // read the next rows in key order
-            const after = last === undefined ? undefined : Order.after(order, table, last);
-            const rows: Row[] = await database
-                .select()
-                .from(table)
-                .where(where === undefined ? after : and(where, after))
-                .orderBy(...Order.render(order, table))
-                .limit(READ_ROWS);
-            last = rows.length === READ_ROWS ? rows.at(-1) : undefined;
+        return SnapshotPage.split(table, rowsOf(database, table, options));
+    },
 
-            // end a page after a row that hashes to a break or at its most rows
-            for (const read of rows) {
-                const row = rewrite === undefined ? read : await rewrite(table, read);
+    /** Split a table's rows in key order into pages that end where a row's hash breaks. */
+    async *split(
+        table: Table,
+        batches: AsyncIterable<readonly Row[]>,
+    ): AsyncGenerator<PageContent> {
+        // end a page after a row that hashes to a break or at its most rows
+        let page: { readonly rows: Row[]; readonly texts: string[] } = { rows: [], texts: [] };
+        for await (const rows of batches) {
+            for (const row of rows) {
                 const text = canonicalize(table[TABLE].encode(row));
                 page.rows.push(row);
                 page.texts.push(text);
@@ -98,7 +91,7 @@ export const SnapshotPage = Object.assign(pageSchema, {
                     page = { rows: [], texts: [] };
                 }
             }
-        } while (last !== undefined);
+        }
 
         // end the last page
         if (page.rows.length > 0) {
@@ -132,6 +125,17 @@ export const SnapshotPage = Object.assign(pageSchema, {
         table: Table,
         environment: PageEnvironment,
     ): Promise<Row[]> {
+        const rows = await SnapshotPage.encoded(store, page, environment);
+
+        return rows.map((row) => Table.decode(table, row));
+    },
+
+    /** Read a page's encoded rows from a store. */
+    async encoded(
+        store: Pick<ContentStore, "read">,
+        page: SnapshotPage,
+        environment: PageEnvironment,
+    ): Promise<JsonObject[]> {
         // decompress the blob
         const compressed = new Blob(await Array.fromAsync(store.read(page.blob), copied));
         const rows = Pipe.through(
@@ -140,9 +144,7 @@ export const SnapshotPage = Object.assign(pageSchema, {
         );
         const text = await new Response(rows).text();
 
-        return EncodedRows.parse(JSON.parse(text)).map((row: JsonObject) =>
-            Table.decode(table, row),
-        );
+        return EncodedRows.parse(JSON.parse(text));
     },
 });
 
@@ -201,6 +203,36 @@ export const SnapshotManifest = Object.assign(manifestSchema, {
         }
     },
 });
+
+/** Read a table's rows in key order, in batches, each row rewritten if given. */
+async function* rowsOf(
+    database: DatabaseConnection,
+    table: Table,
+    options: { readonly where?: SQLWrapper | undefined; readonly rewrite?: RowRewrite },
+): AsyncGenerator<Row[]> {
+    // seek in key order
+    const { where, rewrite } = options;
+    const order = Order.complete([], table);
+    let last: Row | undefined;
+    do {
+        // read the rows past the last row
+        const after = last === undefined ? undefined : Order.after(order, table, last);
+        const rows: Row[] = await database
+            .select()
+            .from(table)
+            .where(where === undefined ? after : and(where, after))
+            .orderBy(...Order.render(order, table))
+            .limit(READ_ROWS);
+        last = rows.length === READ_ROWS ? rows.at(-1) : undefined;
+
+        // rewrite them in order
+        const rewritten: Row[] = [];
+        for (const row of rows) {
+            rewritten.push(rewrite === undefined ? row : await rewrite(table, row));
+        }
+        yield rewritten;
+    } while (last !== undefined);
+}
 
 /** List the blobs of a snapshot's pages. */
 function blobsOf(manifest: SnapshotManifest): Digest[] {
