@@ -1519,13 +1519,16 @@ export class DeviceReplica<
 
     /** Close the client and fail unsettled mutations. */
     async $close(): Promise<void> {
-        // stop the scope's queries, closing the outbox when the client owns the store
+        // stop the scope's queries and declarations, closing the outbox when the client owns the store
         this.#closing.abort(new DOMException("the client closed", "AbortError"));
         (this.#base ?? this).#clients.delete(this);
         this.#stopListening();
         await Promise.all([
             this.#queries.close(),
-            ...(this.#base === undefined ? [this.#outbox.close(), this.#connections.close()] : []),
+            this.#declaration,
+            ...(this.#base === undefined
+                ? [this.#migration, this.#outbox.close(), this.#connections.close()]
+                : []),
             ...[...this.#subscriptions].map((subscribed) => subscribed.done),
             ...this.#unfollows,
             this.#callerWrite,

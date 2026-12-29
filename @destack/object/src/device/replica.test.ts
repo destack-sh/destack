@@ -2603,6 +2603,20 @@ test("declare a type after a declaration that failed", async () => {
     ]);
 });
 
+test("end a declaration before closing", async () => {
+    // close the notes' space while it asks for notebooks
+    const { client } = await openAlice();
+    const notes = await client.$at(spaceId);
+    const outcomes: string[] = [];
+    void notes.$declare([notebook.typeReference]).then(
+        () => outcomes.push("declared"),
+        (error: unknown) => outcomes.push(String(error)),
+    );
+    await notes.$close();
+
+    expect(outcomes).toEqual(["AbortError: the client closed"]);
+});
+
 test("write nothing for a declared type", async () => {
     // declare notebooks, then again while watching the writes
     const { client } = await openAlice();
