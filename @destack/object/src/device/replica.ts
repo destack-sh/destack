@@ -1133,6 +1133,7 @@ export class DeviceReplica<
         name: string,
         input: JsonObject,
         options: MutationOptions = this.#identify(),
+        version = called.version(name),
     ): Submission<unknown> {
         // take the client's own copy of the type, which has its handler
         const object = this.#declared(called);
@@ -1144,7 +1145,7 @@ export class DeviceReplica<
 
         // send an ephemeral call at once, and write a local one at once in the client's database
         if (object.storage === "ephemeral" || object.storage === "local") {
-            const done = this.#recordCall(object, name, input).then((call) =>
+            const done = this.#recordCall(object, name, input, version).then((call) =>
                 object.storage === "ephemeral" || this.#isLocalFollowed
                     ? this.#send(call, this.#readScope(object), options.actor)
                     : this.#write(object, name, call),
@@ -1153,13 +1154,13 @@ export class DeviceReplica<
             return new Submission(done, done);
         }
 
-        // predict the call at its type's release, on the main line for a branch's methods
-        const release = { type: object.typeReference, release: object.package.version };
+        // predict the call once the client has its release, on the main line for a branch's methods
+        const release = { type: object.typeReference, release: version.release };
 
         return this.#awaitReleases([release], () => {
             // queue the prediction, answering once the home settles it
             const queued = this.#queue(
-                (context) => context.call(object, name, input),
+                (context) => context.call(object, name, input, version),
                 this.#isBranchType(object),
                 options,
             );
@@ -1253,7 +1254,12 @@ export class DeviceReplica<
 
                 // predict each call under the mutation's request
                 let position = 0;
-                const invoke = async (called: ObjectType, name: string, input: JsonObject) => {
+                const invoke = async (
+                    called: ObjectType,
+                    name: string,
+                    input: JsonObject,
+                    version = called.version(name),
+                ) => {
                     // take the client's own copy of the type, which has its handler
                     const object = this.#declared(called);
 
@@ -1275,14 +1281,16 @@ export class DeviceReplica<
                         name,
                         input,
                     );
-                    const entry = await this.#recordCall(object, name, input, scope);
+                    const entry = await this.#recordCall(object, name, input, version, scope);
                     this.#requireOneHome(calls, entry);
                     calls.push(entry);
+
+                    // predict it on its input converted to the client's edition
                     const stepped = await this.$step(
                         database,
                         object,
                         name,
-                        entry.input,
+                        object.upgrade(name, entry),
                         { id, position },
                         false,
                         target,
@@ -1302,9 +1310,13 @@ export class DeviceReplica<
                     call: invoke,
                 });
 
-                // remember for undo, composing into the latest mutation when every call is predicted
-                const isPredicted = calls.every((call) => this.$method(call).method.isPredicted);
-                const composable = isPredicted ? latest?.id : undefined;
+                // remember for undo, composing predicted calls into the latest mutation of their release
+                const isComposable = calls.every(
+                    (call, index) =>
+                        this.$method(call).method.isPredicted &&
+                        call.release === latest?.calls[index]?.release,
+                );
+                const composable = isComposable ? latest?.id : undefined;
                 const composed = this.$undoStack.remember(id, steps, composable, actor);
 
                 // queue the calls, or replace the latest mutation's with the composed ones
@@ -1319,6 +1331,7 @@ export class DeviceReplica<
                 const replaced = latest.calls.map((call, index) => ({
                     ...call,
                     input: nth(composed, index).input,
+                    edition: this.$method(call).object.inputEdition(call.method),
                 }));
 
                 return {
@@ -1344,7 +1357,8 @@ export class DeviceReplica<
                 async (mutation) => {
                     for (const entry of calls) {
                         const { object, name } = this.$method(entry);
-                        await mutation.call(object, name, entry.input);
+                        const { input, release, edition } = entry;
+                        await mutation.call(object, name, input, { release, edition });
                     }
                 },
                 false,
@@ -1886,7 +1900,13 @@ export class DeviceReplica<
     }
 
     /** Call an object type's method that reads by name at its home, refusing a local object's. */
-    $ask(object: ObjectType, name: string, input: JsonObject, actor?: Subject): Promise<unknown> {
+    $ask(
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        actor?: Subject,
+        version = object.version(name),
+    ): Promise<unknown> {
         // refuse a local object, which only its queries read
         if (object.storage === "local") {
             throw new TypeError(
@@ -1894,7 +1914,7 @@ export class DeviceReplica<
             );
         }
 
-        return this.#recordCall(object, name, input).then((call) =>
+        return this.#recordCall(object, name, input, version).then((call) =>
             this.#remote.call(this.$scope, call, this.#signer(actor)),
         );
     }
@@ -3768,7 +3788,7 @@ export class DeviceReplica<
         return this.$database.transaction(
             async (transaction) =>
                 (
-                    await this.#predictCall(transaction, object, name, call.input, {
+                    await this.#predictCall(transaction, object, name, object.upgrade(name, call), {
                         id: RequestId.create(this.$environment),
                         position: 0,
                     })
@@ -3839,6 +3859,7 @@ export class DeviceReplica<
         object: ObjectType,
         name: string,
         input: JsonObject,
+        version: Pick<sync.Call, "release" | "edition">,
         scope = this.#readScope(object),
     ): Promise<sync.Call> {
         // identify a creation and each item of a bulk creation, as the server does
@@ -3863,7 +3884,7 @@ export class DeviceReplica<
         // place the scope in the route field
         const scoped = object.scoped(name, scope);
 
-        return object.call(name, { ...input, ...generated, ...scoped });
+        return { ...object.call(name, { ...input, ...generated, ...scoped }), ...version };
     }
 
     /** Read a call's scope and loaded target. */

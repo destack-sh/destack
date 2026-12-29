@@ -4905,6 +4905,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             : { kind: "query", call };
     }
 
+    /** Read the version a method's calls are made against. */
+    version(name: string): Pick<Call, "release" | "edition"> {
+        return { release: this.package.version, edition: this.inputEdition(name) };
+    }
+
     /** Convert a recorded call's input to the method's edition, dropping undeclared fields. */
     upgrade(name: string, call: Call): JsonObject {
         // refuse a call of a later edition
@@ -5659,8 +5664,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             method: name,
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a method's typed input is JSON
             input: input as JsonObject,
-            release: object.package.version,
-            edition: object.inputEdition(name),
+            ...object.version(name),
         };
     }
 

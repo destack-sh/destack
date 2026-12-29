@@ -1,3 +1,4 @@
+import { Expression } from "@destack/db";
 import { PackageVersion } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
@@ -104,6 +105,35 @@ export const notedLane = defineObject(
             source: field.json(schema.object({ kind: schema.enum(["file", "web"]) })),
             note: field.string().optional(),
         },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+    { package: LANES_NEXT },
+);
+
+/** The first release's lanes with a title. */
+export const titledLane = defineObject(
+    {
+        name: "lane",
+        plural: "lanes",
+        title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+    { package: LANES },
+);
+
+/** The later release's lanes, whose title became a name. */
+export const labelledLane = defineObject(
+    {
+        name: "lane",
+        plural: "lanes",
+        title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
+        scope: space,
+        convert: { 2: { name: Expression.column("title") } },
+        fields: { name: field.string() },
         traits: [shareable({})],
     },
     (method) => ({ create: method.create(), update: method.update() }),

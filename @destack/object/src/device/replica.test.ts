@@ -121,8 +121,10 @@ import {
     closingPackage,
     LANES,
     LANES_NEXT,
+    labelledLane,
     notedLane,
     sourcedLane,
+    titledLane,
     renamingLane,
     renamingPackage,
 } from "../test/lane.ts";
@@ -3505,6 +3507,103 @@ test("write a text once while a hidden tab gives the device away", async () => {
         led: ["first", "second"],
         text: "Ship it on Friday",
         sheets: 1,
+    });
+});
+
+/** List lanes' names in order. */
+function laneNames(lanes: readonly { readonly name: string }[]): string[] {
+    return lanes.map((lane) => lane.name).toSorted();
+}
+
+test("convert the calls of an earlier page", async () => {
+    // serve lanes whose title became a name
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const caller = principal.user.reference("universe", users.alice);
+    const lanes = definePackage(
+        { ...testIdentity, objects: [labelledLane] },
+        { package: LANES_NEXT },
+    );
+    const objects = await TestObjectStore.open({
+        packages: [lanes],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+
+    // define the device's worker with the later release
+    const browsers = new BrowserSimulation(simulation);
+    const types = { lane: labelledLane };
+    const database = await deviceDatabase(types, browsers.environment("later"));
+    const remote = (home: string) => objects.as(users.alice).connect(lanes, { scope: home });
+    const open = async () => {
+        const environment = browsers.environment("later");
+        await DeviceReplica.migrate(database, users.alice, types);
+
+        return await BrowserDevice.open({
+            database,
+            channel: broadcastChannel("destack:lanes", environment),
+            objects: types,
+            scope: spaceId,
+            caller,
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            remote: remote(spaceId),
+            publisher: remote,
+            deliver: async () => {},
+            environment,
+        });
+    };
+    simulation.workers.define(DEVICE_WORKER, (scope) => {
+        scope.addEventListener(
+            "message",
+            (event) => void BrowserDevice.start(scope, open, event.data),
+            { once: true },
+        );
+    });
+
+    // open a page of each release on the device
+    const openPage = async <Lane extends ObjectType>(page: string, lane: Lane) => {
+        const environment = browsers.environment(page);
+        const worker = DeviceElection.worker(
+            DEVICE_WORKER,
+            "lanes",
+            Promise.resolve({}),
+            environment,
+        );
+        const opened = ChannelReplica.open({
+            actor: undefined,
+            environment,
+            name: "lanes",
+            objects: { lane },
+            scope: spaceId,
+            caller,
+            election: openElection(worker, environment),
+        });
+        onTestFinished(() => opened.$close());
+        await opened.$ready;
+
+        return opened;
+    };
+    const later = await openPage("later", labelledLane);
+    const earlier = await openPage("earlier", titledLane);
+
+    // write from both pages, the earlier one by single calls and in one mutation
+    const { id } = await later.lane.create({ spaceId, name: "Later" });
+    await earlier.lane.create({ spaceId, title: "Earlier" });
+    await earlier.lane.update({ spaceId, id, title: "Renamed" });
+    await earlier.$mutation(async (context) => {
+        await context.collection(titledLane).create({ title: "Together" });
+    });
+
+    // expect the names on the device and at the home
+    const home = objects.as(users.alice).client(lanes).lane;
+    expect({
+        device: laneNames(await later.lane.findMany()),
+        home: laneNames(await home.findMany({ scope: spaceId })),
+    }).toEqual({
+        device: ["Earlier", "Renamed", "Together"],
+        home: ["Earlier", "Renamed", "Together"],
     });
 });
 

@@ -58,6 +58,8 @@ const CALL = {
     object: schema.string(),
     method: schema.string(),
     input: schema.jsonObject(),
+    release: sync.Call.shape.release,
+    edition: sync.Call.shape.edition,
 };
 
 /** How far a party's mutation came: new to every node, sent to one before, or predicted there. */
@@ -365,7 +367,7 @@ export const DeclareAnswer = schema.object({
 export type DeclareAnswer = schema.Infer<typeof DeclareAnswer>;
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 26, oldest: 26 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 27, oldest: 27 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -775,6 +777,7 @@ export class ObjectChannel implements ObjectRemote {
             object: object.name,
             method,
             input: object.generateIds(method, input, this.#environment),
+            ...object.version(method),
         } as const;
         let advanced: Advance | undefined;
         const answered = this.#send(send, {
@@ -816,6 +819,7 @@ export class ObjectChannel implements ObjectRemote {
             object: object.name,
             method,
             input,
+            ...object.version(method),
         });
     }
 
@@ -924,7 +928,12 @@ export class ObjectChannel implements ObjectRemote {
         };
 
         // invoke each call at the node, then commit, or cancel once the run fails
-        const invoke = async (object: ObjectType, method: string, input: JsonObject) => {
+        const invoke = async (
+            object: ObjectType,
+            method: string,
+            input: JsonObject,
+            version = object.version(method),
+        ) => {
             // keep the call for the next node once predicted
             const call: SendOf<"invoke"> = {
                 verb: "invoke",
@@ -933,6 +942,7 @@ export class ObjectChannel implements ObjectRemote {
                 object: object.name,
                 method,
                 input: object.generateIds(method, input, this.#environment),
+                ...version,
             };
             const value = await enter(call);
             calls.push(call);

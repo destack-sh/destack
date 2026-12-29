@@ -4347,8 +4347,7 @@ export class ObjectStore {
             type: object.typeReference,
             method: name,
             input,
-            release: object.package.version,
-            edition: object.inputEdition(name),
+            ...object.version(name),
         };
         const home = (await this.remoteOf(call))?.remote;
         if (home === undefined) {

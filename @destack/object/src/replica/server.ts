@@ -300,10 +300,13 @@ export class ObjectChannelServer {
 
                 // send the prediction at its position, unless the node stops before it
                 signal.throwIfAborted();
-                const submission = replica.$call(object, send.method, send.input, {
-                    id: send.mutation,
-                    actor: send.actor,
-                });
+                const submission = replica.$call(
+                    object,
+                    send.method,
+                    send.input,
+                    { id: send.mutation, actor: send.actor },
+                    { release: send.release, edition: send.edition },
+                );
                 await this.#predict(async () => {
                     const value = await this.#scope.span(
                         "destack.channel.predict",
@@ -332,7 +335,10 @@ export class ObjectChannelServer {
             else if (send.verb === "ask") {
                 const replica = await this.#replica(send);
                 const object = ObjectChannelServer.#object(replica, send.package, send.object);
-                const value = await replica.$ask(object, send.method, send.input, send.actor);
+                const value = await replica.$ask(object, send.method, send.input, send.actor, {
+                    release: send.release,
+                    edition: send.edition,
+                });
                 channel.notify({
                     kind: "answer",
                     to,
@@ -379,7 +385,10 @@ export class ObjectChannelServer {
                     `mutation '${send.mutation}'`,
                 );
                 const object = ObjectChannelServer.#object(open.replica, send.package, send.object);
-                const value = await open.mutation.call(object, send.method, send.input);
+                const value = await open.mutation.call(object, send.method, send.input, {
+                    release: send.release,
+                    edition: send.edition,
+                });
                 channel.notify({
                     kind: "answer",
                     to,

@@ -1,4 +1,5 @@
 import type { JsonObject } from "@destack/schema";
+import type { Call } from "@destack/sync";
 import type { MethodInput, MethodOutput, MutationName } from "../method/procedure.ts";
 import type { ObjectType } from "../object/object.ts";
 
@@ -38,6 +39,15 @@ export type Writer<Object extends ObjectType> = {
 export interface MutationContext {
     /** Read one object type's writing methods as verbs within the mutation. */
     readonly collection: <Object extends ObjectType>(object: Object) => Writer<Object>;
-    /** Call an object type's writing method by name in the mutation, returning its prediction. */
-    readonly call: (object: ObjectType, name: string, input: JsonObject) => Promise<unknown>;
+    /**
+     * Call an object type's writing method by name in the mutation, returning its prediction.
+     *
+     * The input has the type's own version by default.
+     */
+    readonly call: (
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        version?: Pick<Call, "release" | "edition">,
+    ) => Promise<unknown>;
 }
