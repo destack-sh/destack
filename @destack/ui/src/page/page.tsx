@@ -185,7 +185,7 @@ export const PageMain = defineComponent({
                         {/* Text editors: one group per page */}
                         <TextEditorGroup>
                             {/* Parts, each shown once those above it are */}
-                            {/* NOTE #Suspicious: an empty first part held the whole route */}
+                            {/* NOTE #Suspicious: unknown why an empty first part also holds what is outside the Reveal */}
                             <Reveal collapsed>
                                 {renderElement(
                                     "div",
