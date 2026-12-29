@@ -1941,7 +1941,11 @@ export class Space {
                     scopes.has(schema.string().parse(row["scope"])) &&
                     !isResource(table) &&
                     !this.#isPlaced(table, row, isSame),
-                ...(after === undefined ? {} : { after }),
+                after: async (transaction) => {
+                    // let every reader list the rows instead of reading each as a change
+                    await transaction.log.truncate();
+                    await after?.(transaction);
+                },
             },
         );
     }

@@ -3,7 +3,7 @@ import * as object from "@destack/installation/object";
 import { AccessContext, accessRelationship, accessRole, Caller, principal } from "@destack/access";
 import { BucketManifest } from "@destack/bucket/provider";
 import { PackageId } from "@destack/package";
-import { eq, ne, Table, TABLE } from "@destack/db";
+import { eq, ne, sql, Table, TABLE } from "@destack/db";
 import { Account } from "@destack/account/object";
 import { GitStorage, RepositorySnapshot, StorageSnapshot } from "@destack/git/host";
 import { ObjectFile, tag } from "@destack/object";
@@ -882,6 +882,9 @@ test("give a home's whole content to another space", async () => {
             .from(tag.table)
             .orderBy(tag.table.name),
         found: await foundOf(target.fixture, "Urgent"),
+        logged: await target.fixture.database.all(
+            sql`SELECT key FROM __destack_log WHERE kind = 'change' AND "table" = ${tag.table[TABLE].sqlName}`,
+        ),
         contents: after.contents,
         reports: [...fixture.takeRefusals(), ...target.fixture.takeRefusals()],
     }).toEqual({
@@ -909,6 +912,8 @@ test("give a home's whole content to another space", async () => {
             "destack__object__text_chunk_run_entry",
         ],
         found: [urgent],
+        // readers list the restored rows, as the log has none
+        logged: [],
         makers: [
             { name: "Later", person: person.id },
             { name: "Travel", person: person.id },

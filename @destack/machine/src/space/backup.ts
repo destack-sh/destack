@@ -243,10 +243,11 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
             {
                 name: "restore",
                 when: { status: "restoring" },
-                reconcile: step(async (row, { database }) => {
+                reconcile: step(async (row, store) => {
                     // write the snapshot, and its entry together with the rows
-                    const entry = await entryOf(database.snapshot(), row);
+                    const entry = await entryOf(store.database.snapshot(), row);
                     await space.restore(requireSnapshot(row), async (transaction) => {
+                        // end the restore and its entry
                         const { table } = backup;
                         await transaction
                             .update(table)
@@ -256,6 +257,9 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                             .update(table)
                             .set({ status: "restored", failure: null })
                             .where(eq(table.id, row.id));
+
+                        // skip the jobs of changes, as a restored revision notifies nobody
+                        await store.skip(transaction);
                     });
 
                     return {};
