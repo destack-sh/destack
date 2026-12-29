@@ -415,12 +415,13 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             .read(endpoint.table)
             .findFirst({ where: { parent: { id: machineId } } });
         if (published === undefined || !Endpoint.isAnswering(published, now)) {
+            // write the identifier of a machine whose row did not arrive yet
             const named = await this.snapshot
                 .read(machine.table)
                 .findFirst({ where: { id: machineId } });
             throw AccountError.of(
                 "MACHINE_UNAVAILABLE",
-                `machine '${present(named, `machine ${machineId}`).name}' is unavailable: it is off or offline`,
+                `machine '${named?.name ?? machineId}' is unavailable: it is off or offline`,
             );
         }
 
