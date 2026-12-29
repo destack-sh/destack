@@ -125,6 +125,7 @@
         "./boundary": "./src/boundary/index.ts",
         "./relative-time": "./src/relative-time/index.ts",
         "./resizable": "./src/resizable/index.ts",
+        "./revision": "./src/revision/index.ts",
         "./scroll-area": "./src/scroll-area/index.ts",
         "./search-field": "./src/search-field/index.ts",
         "./section": "./src/section/index.ts",

@@ -322,13 +322,21 @@ function useReference(
 }
 
 /** Render who a row's object is from, in a column before its title. */
-export function ObjectListItemByline(properties: ObjectListItemValueProperties): JSX.Element {
+export function ObjectListItemByline(
+    properties: ObjectListItemValueProperties & {
+        /** The styles, such as a narrower column. */
+        readonly xstyle?: style.Styles;
+    },
+): JSX.Element {
     // title an object alone, as its avatar stands before it
     const reference = useReference(properties);
 
     return (
-        <span data-slot="object-list-item-byline" {...style.attrs(styles.byline)}>
-            <Show when={reference()} fallback={<PresentValue {...properties} />}>
+        <span
+            data-slot="object-list-item-byline"
+            {...style.attrs(styles.byline, properties.xstyle)}
+        >
+            <Show when={reference()} fallback={<ObjectListItemText {...properties} />}>
                 {(found) => <ObjectTitle reference={found()} />}
             </Show>
         </span>
@@ -385,13 +393,11 @@ export function ObjectListItemUnread(): JSX.Element {
     );
 }
 
-/** Render a row's subtitle after its title. */
-export function ObjectListItemSubtitle(properties: ObjectListItemValueProperties): JSX.Element {
-    return (
-        <span data-slot="object-list-item-subtitle" {...style.attrs(styles.subtitle)}>
-            <PresentValue {...properties} />
-        </span>
-    );
+/** Render a row's subtitle after its title: its children, such as a value or a change. */
+export function ObjectListItemSubtitle(
+    properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
+): JSX.Element {
+    return renderElement("span", "object-list-item-subtitle", properties, styles.subtitle);
 }
 
 /** Render the value a list is ordered by, in a column at the row's end. */
@@ -405,7 +411,7 @@ export function ObjectListItemLast(properties: ObjectListItemValueProperties): J
             data-slot="object-list-item-last"
             {...style.attrs(styles.last, isTime() && styles.time)}
         >
-            <PresentValue {...properties} />
+            <ObjectListItemText {...properties} />
         </span>
     );
 }
@@ -483,7 +489,7 @@ function ObjectListColumnRoom(properties: {
 }
 
 /** Render an object's value with its times as timestamps, nothing while absent. */
-function PresentValue(properties: ObjectListItemValueProperties): JSX.Element {
+export function ObjectListItemText(properties: ObjectListItemValueProperties): JSX.Element {
     return (
         <Show when={isPresent(properties)}>
             <ObjectFieldValue {...properties} time="timestamp" />

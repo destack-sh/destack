@@ -40,8 +40,23 @@ import { Icon } from "../icon/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectPropertyLabel, ObjectPropertyRow } from "../object-properties/index.ts";
 
-/** The most lines of quoted words an item shows. */
+/** The most lines an item shows of quoted words, or of a value. */
 const QUOTE_LINES = 2;
+
+/** The width of a history's list under which a change leaves out its value before. */
+const NARROW = "@container object-list (28rem < width <= 48rem)";
+
+/** The width of a history's list whose rows write both values of a change. */
+const WIDE = "@container object-list (width > 48rem)";
+
+/** The width of a history's list which writes a change after the title of its object. */
+const ROW = "@container object-list (width > 28rem)";
+
+/** The width of a long value on a history's row, 22 characters 7 pixels wide. */
+const VALUE = "10rem";
+
+/** The width of a share's subject on a history's row, an avatar and 10 characters 7 pixels wide. */
+const SUBJECT = "6rem";
 
 /** The styles of an activity and its parts. */
 const styles = style.create({
@@ -97,8 +112,11 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.foreground },
         },
     },
-    // mark a value among the words
+    // mark a value among the words, a long one ending in an ellipsis
     value: {
+        flexShrink: 0,
+        minWidth: 0,
+        maxWidth: { default: "100%", [ROW]: SUBJECT },
         color: color.foreground,
         fontWeight: weight.medium,
     },
@@ -116,9 +134,9 @@ const styles = style.create({
     // a field's value before, then the one after
     values: {
         display: "flex",
-        flexWrap: "wrap",
+        flexWrap: { default: "wrap", [ROW]: "nowrap" },
         alignItems: "center",
-        gap: space[2],
+        columnGap: space[2],
         minWidth: 0,
         color: color.mutedForeground,
     },
@@ -128,6 +146,33 @@ const styles = style.create({
     },
     before: {
         textDecorationLine: "none",
+    },
+    // end a long value after two lines, on a row after one
+    shown: {
+        display: { default: "-webkit-box", [ROW]: "block" },
+        WebkitBoxOrient: "vertical",
+        WebkitLineClamp: QUOTE_LINES,
+        minWidth: 0,
+        maxWidth: { default: "100%", [ROW]: VALUE },
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+    },
+    // leave out the value before from a short row, and its arrow
+    followed: {
+        display: { default: "-webkit-box", [NARROW]: "none", [WIDE]: "block" },
+    },
+    arrow: {
+        display: { default: null, [NARROW]: "none" },
+        flexShrink: 0,
+        height: "1lh",
+    },
+    // write a value beside the words or the arrow before it
+    start: {
+        display: "flex",
+        alignItems: "center",
+        columnGap: space[2],
+        minWidth: 0,
+        maxWidth: "100%",
     },
     after: {
         textDecorationLine: "none",
@@ -544,16 +589,30 @@ export function ActivityFieldList(properties: {
     );
 }
 
-/** Render a changed field: its label, then its value before and after. */
-function ActivityField(properties: {
+/** The properties of a field a session changed. */
+export interface ActivityFieldProperties {
     /** The object's type. */
     readonly object: ObjectType;
     /** The change. */
     readonly line: FieldLine;
     /** The fields of the type's properties. */
     readonly properties: Readonly<Record<string, Field>>;
-}): JSX.Element {
-    // read the field's label and type
+}
+
+/** Render a changed field: its label, then its value before and after. */
+function ActivityField(properties: ActivityFieldProperties): JSX.Element {
+    return (
+        <ObjectPropertyRow>
+            <ObjectPropertyLabel>
+                <ActivityFieldLabel {...properties} />
+            </ObjectPropertyLabel>
+            <ActivityFieldValue {...properties} />
+        </ObjectPropertyRow>
+    );
+}
+
+/** Render the label of a changed field. */
+export function ActivityFieldLabel(properties: ActivityFieldProperties): JSX.Element {
     const locale = useLocale();
     const label = () => {
         const { object, line, properties: fields } = properties;
@@ -561,6 +620,21 @@ function ActivityField(properties: {
 
         return locale().capitalize(locale().render(present(own, `the label of '${line.field}'`)));
     };
+
+    return <>{label()}</>;
+}
+
+/** Render the value of a changed field before and after, behind any words that start its line. */
+export function ActivityFieldValue(
+    properties: ActivityFieldProperties & {
+        /** The words, such as the field's label. */
+        readonly children?: JSX.Element;
+        /** The styles of each value, such as those of one line. */
+        readonly xstyle?: style.Styles;
+    },
+): JSX.Element {
+    // read the field's type
+    const locale = useLocale();
     const type = () => properties.object.valueType(properties.line.field, properties.properties);
 
     // read the values, those a list gained and lost, none for members
@@ -595,39 +669,77 @@ function ActivityField(properties: {
     );
 
     return (
-        <ObjectPropertyRow>
-            <ObjectPropertyLabel>{label()}</ObjectPropertyLabel>
-            <span data-slot="activity-field" {...style.attrs(styles.values)}>
-                <Show when={values()} fallback={locale().render(t.context("option")`Edited`)}>
-                    {(shown) => (
-                        <>
-                            {/* Before */}
-                            <Show when={shown().before}>
+        <span data-slot="activity-field" {...style.attrs(styles.values)}>
+            <Show
+                when={values()}
+                fallback={
+                    <span {...style.attrs(styles.start)}>
+                        {properties.children}
+                        <span>{locale().render(t.context("option")`Edited`)}</span>
+                    </span>
+                }
+            >
+                {(shown) => (
+                    <>
+                        {/* The words and the first value on one line */}
+                        <span {...style.attrs(styles.start)}>
+                            {properties.children}
+                            <Show
+                                when={shown().before}
+                                fallback={
+                                    <Show when={shown().after}>
+                                        {(value) => (
+                                            <ins
+                                                {...style.attrs(
+                                                    styles.after,
+                                                    styles.shown,
+                                                    properties.xstyle,
+                                                )}
+                                            >
+                                                {draw(value().value)}
+                                            </ins>
+                                        )}
+                                    </Show>
+                                }
+                            >
                                 {(value) => (
                                     <del
                                         {...style.attrs(
                                             isFollowed() ? styles.before : styles.removed,
+                                            styles.shown,
+                                            properties.xstyle,
+                                            isFollowed() && styles.followed,
                                         )}
                                     >
                                         {draw(value().value)}
                                     </del>
                                 )}
                             </Show>
-                            <Show when={isFollowed()}>
-                                <Icon icon="arrow-right" />
-                            </Show>
+                        </span>
 
-                            {/* After */}
-                            <Show when={shown().after}>
-                                {(value) => (
-                                    <ins {...style.attrs(styles.after)}>{draw(value().value)}</ins>
-                                )}
-                            </Show>
-                        </>
-                    )}
-                </Show>
-            </span>
-        </ObjectPropertyRow>
+                        {/* The value after another, behind an arrow where it follows one */}
+                        <Show when={shown().before === undefined ? undefined : shown().after}>
+                            {(value) => (
+                                <span {...style.attrs(styles.start)}>
+                                    <Show when={isFollowed()}>
+                                        <Icon icon="arrow-right" xstyle={styles.arrow} />
+                                    </Show>
+                                    <ins
+                                        {...style.attrs(
+                                            styles.after,
+                                            styles.shown,
+                                            properties.xstyle,
+                                        )}
+                                    >
+                                        {draw(value().value)}
+                                    </ins>
+                                </span>
+                            )}
+                        </Show>
+                    </>
+                )}
+            </Show>
+        </span>
     );
 }
 

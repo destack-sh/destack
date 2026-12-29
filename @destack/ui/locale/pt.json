@@ -124,11 +124,13 @@
             "locations": [
                 "src/frame/frame.browser.scenario.tsx",
                 "src/frame/pane.browser.scenario.tsx",
+                "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
-                "src/panel/sortable.browser.scenario.tsx"
+                "src/panel/sortable.browser.scenario.tsx",
+                "src/revision/revision.browser.scenario.tsx"
             ],
             "translation": "Notas"
         },
@@ -1301,6 +1303,12 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Código"
         },
+        "1iqcgzyu41nu9": {
+            "source": "This version no longer exists",
+            "context": "title",
+            "locations": ["src/history/history.tsx"],
+            "translation": "Esta versão já não existe"
+        },
         "1ir6pg23244fl": {
             "source": [
                 ".input {$count :number}",
@@ -1523,6 +1531,12 @@
             "context": "label",
             "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Termina"
+        },
+        "1m2a25hycwx46": {
+            "source": "Unarchived",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Desarquivado"
         },
         "1m437ah8nqj8e": {
             "source": "Destack cannot read one item.",
@@ -2057,6 +2071,12 @@
             "locations": ["src/player/player.tsx"],
             "translation": "Desativado"
         },
+        "1snp8785ecrdf": {
+            "source": "Type",
+            "context": "title",
+            "locations": ["src/facet/facet.tsx"],
+            "translation": "Tipo"
+        },
         "1sq9pznlgmss5": {
             "source": "Hide",
             "context": "action",
@@ -2164,7 +2184,7 @@
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
                 "src/facet/facet.scenario.tsx",
-                "src/history/history.scenario.tsx",
+                "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
@@ -2172,7 +2192,8 @@
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
-                "src/object-table/object-table.scenario.tsx"
+                "src/object-table/object-table.scenario.tsx",
+                "src/revision/revision.browser.scenario.tsx"
             ],
             "translation": [
                 ".input {$count :number}",
@@ -2478,8 +2499,10 @@
             "context": "label",
             "locations": [
                 "src/activity/activity.browser.scenario.tsx",
+                "src/history/history.browser.scenario.tsx",
                 "src/object-header/object-header.scenario.tsx",
-                "src/object-header/text.browser.scenario.tsx"
+                "src/object-header/text.browser.scenario.tsx",
+                "src/revision/revision.browser.scenario.tsx"
             ],
             "translation": "resumo"
         },
@@ -2941,6 +2964,12 @@
             "source": "Whether the popover takes a form's width or fits its content.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Se o popover usa a largura de um formulário ou se ajusta ao conteúdo."
+        },
+        "25o8riibzdewa": {
+            "source": "Edited",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Editado"
         },
         "25q6jgv50f9cp": {
             "source": "precision",
@@ -3964,6 +3993,12 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Negrito"
         },
+        "2hpd03dks0ulk": {
+            "source": "Restored an earlier version",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Versão anterior restaurada"
+        },
         "2hwfcgw30eg6c": {
             "source": "autohide",
             "context": "label",
@@ -3988,7 +4023,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
-                "src/history/history.scenario.tsx",
+                "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
                 "src/inspector/panel.browser.scenario.tsx",
@@ -4007,7 +4042,8 @@
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
                 "src/object-verification/object-verification.scenario.tsx",
-                "src/panel/end.browser.scenario.tsx"
+                "src/panel/end.browser.scenario.tsx",
+                "src/revision/revision.browser.scenario.tsx"
             ],
             "translation": "título"
         },
@@ -4952,6 +4988,12 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Fundo"
         },
+        "2up0ftdfl2lk": {
+            "source": "Stopped sharing with {$subject}",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Compartilhamento com {$subject} encerrado"
+        },
         "2us8gxnbubhc": {
             "source": "Nudge",
             "context": "action",
@@ -4968,6 +5010,12 @@
             "source": "How wide the dialog grows.",
             "locations": ["src/command/command.tsx"],
             "translation": "A largura que o diálogo atinge."
+        },
+        "2ux2hhr5qibkn": {
+            "source": "Undo",
+            "context": "action",
+            "locations": ["src/revision/action.ts"],
+            "translation": "Desfazer"
         },
         "2uzruub8xt41j": {
             "source": "Open",
@@ -5321,6 +5369,12 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "verde"
         },
+        "2zuwoi7zxhavh": {
+            "source": "Restored from trash",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Restaurado do lixo"
+        },
         "306ullyqnbpld": {
             "source": "Clear availability",
             "context": "action",
@@ -5437,6 +5491,11 @@
             "context": "label",
             "locations": ["src/value-field/transform.tsx"],
             "translation": "Escala da altura"
+        },
+        "31j1gv4z3cp9y": {
+            "source": "Not undone: {$fields}",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Não desfeito: {$fields}"
         },
         "31yrpjy3jyz7f": {
             "source": "From",
@@ -5597,7 +5656,10 @@
         "345tqe6jad157": {
             "source": "Note",
             "context": "title",
-            "locations": ["src/action/action-menu.scenario.tsx"],
+            "locations": [
+                "src/action/action-menu.scenario.tsx",
+                "src/history/history.browser.scenario.tsx"
+            ],
             "translation": "Nota"
         },
         "348218554v05n": {
@@ -5610,6 +5672,12 @@
             "source": "Whether the item stands bare, outlined or on a muted fill.",
             "locations": ["src/item/item.tsx"],
             "translation": "Se o item fica sem moldura, contornado ou num preenchimento atenuado."
+        },
+        "34ikkrp0c9m0b": {
+            "source": "{$subject} from {$before} to {$after}",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "{$subject} de {$before} para {$after}"
         },
         "34l19jm9wy458": {
             "source": "Top center",
@@ -6065,6 +6133,12 @@
             "context": "title",
             "locations": ["src/pagination/pagination.tsx"],
             "translation": "Mais páginas"
+        },
+        "3ab7otd5z0fsl": {
+            "source": "History",
+            "context": "title",
+            "locations": ["src/revision/action.ts", "src/revision/revision.browser.scenario.tsx"],
+            "translation": "Histórico"
         },
         "3akpbdixtevq8": {
             "source": "Whether the field shows its frame.",
@@ -6590,6 +6664,12 @@
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "Criar mais"
         },
+        "3h9dpq1vantd0": {
+            "source": "Left as {$role}",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Saiu como {$role}"
+        },
         "3hpq1e733gvyy": {
             "source": "Wider than a form, such as for a list of people and their access.",
             "locations": ["src/popover/popover.tsx"],
@@ -6971,6 +7051,12 @@
             "context": "action",
             "locations": ["src/object-header/object-header.tsx"],
             "translation": "Adicionar ícone"
+        },
+        "3kytuqbv1oupd": {
+            "source": "Created",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Criado"
         },
         "3lahkxjdh6rgs": {
             "source": "Tree",
@@ -7457,6 +7543,21 @@
             "source": "Sending {$p0}",
             "locations": ["src/file-item/file-item.tsx"],
             "translation": "Enviando {$p0}"
+        },
+        "3rxyfgfp4qb1a": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{folder}}",
+                "* {{folders}}"
+            ],
+            "locations": ["src/revision/revision.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{pasta}}",
+                "* {{pastas}}"
+            ]
         },
         "3s8781i0oep7u": {
             "source": "No dates",
@@ -8398,6 +8499,12 @@
             "locations": ["src/reaction/reaction.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} pessoa}} * {{{$p0} pessoas}}"
         },
+        "bse8jzp8wyf1": {
+            "source": "Moved to trash",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Movido para o lixo"
+        },
         "buj5ahftatg4": {
             "source": "Opacity",
             "context": "label",
@@ -9116,6 +9223,12 @@
             "locations": ["src/text-editor/text-editor.tsx"],
             "translation": "Equação"
         },
+        "ldrdrqu5fjws": {
+            "source": "Joined as {$role}",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Entrou como {$role}"
+        },
         "lf0ovw6bad4m": {
             "source": "year optional",
             "context": "label",
@@ -9258,6 +9371,12 @@
             "context": "label",
             "locations": ["src/popover/popover.tsx"],
             "translation": "popover"
+        },
+        "nkyyvis5ztbt": {
+            "source": "Archived",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Arquivado"
         },
         "nr82ycnnk64c": {
             "source": "videos",
@@ -9408,6 +9527,12 @@
             "context": "label",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Entrada"
+        },
+        "owudqvjwricg": {
+            "source": "Types",
+            "context": "title",
+            "locations": ["src/revision/revision.browser.scenario.tsx"],
+            "translation": "Tipos"
         },
         "p1jwa90f4b1p": {
             "source": "Verified until {$date}",
@@ -10096,6 +10221,12 @@
             "context": "option",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Em curso"
+        },
+        "xmnjouqastzo": {
+            "source": "Shared with {$subject} as {$role}",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Compartilhado com {$subject} como {$role}"
         },
         "xng0093w5ho2": {
             "source": "Axis",

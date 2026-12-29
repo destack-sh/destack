@@ -24,6 +24,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "connection",
     "favicon",
     "frame",
+    "history",
     "object-activity",
     "object-card",
     "object-children",
@@ -41,6 +42,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-share",
     "object-type",
     "object-upload",
+    "revision",
 ]);
 
 /** The component directories the package exports with examples, outside its styles. */

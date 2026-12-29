@@ -1,6 +1,7 @@
 import {
     type Action,
     Choice,
+    Layout,
     type ObjectAppearance,
     type ObjectDisplay,
     ObjectGroup,
@@ -126,6 +127,7 @@ import {
     ObjectListItemEnd,
     ObjectListItemLast,
     ObjectListItemSubtitle,
+    ObjectListItemText,
     ObjectListItemIcon,
     type ObjectListItemProperties,
     ObjectListItemTitle,
@@ -360,7 +362,11 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
         object,
         layout: () => query.layout(),
         groups: () => query.groups(),
-        count: (group) => query.totals().groupCount(group),
+        // leave the days of a layout without a count, as its totals measure none
+        count: (group) =>
+            Layout.period(query.layout()) === undefined
+                ? query.totals().groupCount(group)
+                : undefined,
         onLayoutChange: (layout) => void query.catalog.arrange(layout),
         ...(properties.onActiveChange === undefined
             ? {}
@@ -731,7 +737,13 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                 {properties.children}
 
                 {/* Subtitle */}
-                <Show when={line()}>{(name) => <ObjectListItemSubtitle {...value(name())} />}</Show>
+                <Show when={line()}>
+                    {(name) => (
+                        <ObjectListItemSubtitle>
+                            <ObjectListItemText {...value(name())} />
+                        </ObjectListItemSubtitle>
+                    )}
+                </Show>
 
                 {/* The layout's other values, the one it orders by at the end */}
                 <For each={values()}>{(name) => <ObjectListItemValue {...value(name)} />}</For>
