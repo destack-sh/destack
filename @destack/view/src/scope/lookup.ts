@@ -6,6 +6,7 @@ import {
     type ObjectType,
     ScopePath,
 } from "@destack/object";
+import { principal } from "@destack/access";
 import { Observable, Subscription } from "@destack/object/client";
 import { canonicalize, present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
@@ -37,6 +38,20 @@ export interface LookupObject {
     /** The object's row. */
     readonly row: ObjectRow;
 }
+/** Refers to an object a view shows. */
+export const LookupObject = {
+    /** Reference an object. */
+    reference({ type, row }: LookupObject): ObjectReference {
+        return type.reference(row.scope, row.id);
+    },
+
+    /** Report whether an object is a person: a user or a contact. */
+    isPerson(object: LookupObject): boolean {
+        const reference = LookupObject.reference(object);
+
+        return principal.user.is(reference) || principal.contact.is(reference);
+    },
+};
 
 /** The objects a mounted view shows, read live in one query per type and scope. */
 export class ObjectLookup {

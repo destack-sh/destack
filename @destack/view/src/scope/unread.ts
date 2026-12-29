@@ -7,7 +7,7 @@ import { ViewState } from "../declare/state.ts";
 import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { usePageVisibility } from "../primitives/page-visibility.ts";
 import { createEffect } from "../solid/effect.ts";
-import { type LookupObject, useLookup, useObjects } from "./lookup.ts";
+import { LookupObject, useLookup, useObjects } from "./lookup.ts";
 import { useActionContext } from "./query.ts";
 import { openTypes } from "./replica.ts";
 
@@ -29,7 +29,7 @@ export function markRead(objects: Accessor<readonly ObjectReference[]>): void {
         shown,
         (object) => {
             // decide once the person sees the page and the object is as its home has it
-            const reference = untrack(() => referenceOf(object()));
+            const reference = untrack(() => LookupObject.reference(object()));
             const seen = () => {
                 const isSeen = isVisible() && lookup.isComplete(reference);
 
@@ -57,14 +57,9 @@ export function markRead(objects: Accessor<readonly ObjectReference[]>): void {
                 }
             });
         },
-        { keyed: (object) => ObjectReference.key(referenceOf(object)) },
+        { keyed: (object) => ObjectReference.key(LookupObject.reference(object)) },
     );
     createEffect(opened, () => undefined);
-}
-
-/** Reference an object a route opens. */
-function referenceOf({ type, row }: LookupObject): ObjectReference {
-    return type.reference(row.scope, row.id);
 }
 
 /** Mark an unread object as read, where the person may. */
