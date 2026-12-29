@@ -23,6 +23,7 @@ import { type JsonObject, JsonValue, present } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { Call, type Mutation } from "../call/index.ts";
+import { Subject } from "../call/subject.ts";
 import type { Page } from "../query/page.ts";
 import { mutation, checkout, MUTATION_STATES, type Refusal } from "./table.ts";
 
@@ -80,6 +81,14 @@ type Layer =
           /** The branch's identifier. */
           readonly branch: string;
       };
+
+/** Who queued a mutation. */
+interface MutationSender {
+    /** The party queueing it. */
+    readonly origin: string;
+    /** The installation acting for the party, null for the outbox's own. */
+    readonly actor: Subject | null;
+}
 
 /** The rebase reasons every client meets by design. */
 const ROUTINE_REBASES: ReadonlySet<RebaseReason> = new Set(["snapshot", "stage", "checkout"]);
@@ -219,15 +228,18 @@ export class Prediction {
         options: {
             /** Whether the mutation goes on the main line even while a branch is checked out. */
             readonly isMainLine?: boolean;
+            /** The installation acting for the party, absent for the outbox's own. */
+            readonly actor?: Subject | undefined;
         } = {},
     ): Promise<{ readonly id: string; readonly result: Result }> {
         // predict it, then log it as a new mutation or composed into the latest
+        const sender = { origin, actor: options.actor ?? null };
         const added = await database.transaction(
             async (transaction) => {
                 // place the layer on top of the main line with no branch shown, reading only the top
                 const checkedOut = await this.checkedOut(transaction);
                 if (checkedOut === undefined) {
-                    return await this.#addOnTop(transaction, id, origin, predict);
+                    return await this.#addOnTop(transaction, id, sender, predict);
                 }
 
                 // place it on top, or after the main line's below a checked-out branch
@@ -238,10 +250,10 @@ export class Prediction {
                         ? stack.findIndex((entry) => entry.kind === "branch")
                         : stack.length;
 
-                // offer the top mutation to compose into while it is unsent, the origin's and on the line
+                // offer the top mutation to compose into while it is unsent, the sender's and on the line
                 const latest =
                     index === stack.length
-                        ? await this.#composable(transaction, stack.at(-1), origin, branch)
+                        ? await this.#composable(transaction, stack.at(-1), sender, branch)
                         : undefined;
 
                 // revert the branch and branch mutations above a main-line insert, then predict
@@ -272,7 +284,7 @@ export class Prediction {
                 // queue it as a new mutation with its diff, then re-apply any reverted branch layers on top
                 await this.#append(transaction, {
                     id,
-                    origin,
+                    ...sender,
                     calls: recorded.calls,
                     branch,
                     changes: this.#encode(recorded.changes),
@@ -311,7 +323,7 @@ export class Prediction {
     async #addOnTop<Result>(
         transaction: DatabaseConnection,
         id: string,
-        origin: string,
+        sender: MutationSender,
         predict: (
             transaction: DatabaseConnection,
             latest: Mutation | undefined,
@@ -325,6 +337,7 @@ export class Prediction {
                 calls: mutation.calls,
                 branch: mutation.branch,
                 origin: mutation.origin,
+                actor: mutation.actor,
                 state: mutation.state,
             })
             .from(mutation)
@@ -335,7 +348,7 @@ export class Prediction {
             top.state === "queued" &&
             !this.#sent.has(top.id) &&
             !this.#executed.has(top.id) &&
-            top.origin === origin &&
+            Prediction.#isSender(top, sender) &&
             top.branch === null;
         const latest = isComposable ? { id: top.id, calls: top.calls, branch: null } : undefined;
 
@@ -362,7 +375,7 @@ export class Prediction {
         // queue it as a new mutation with its predicted diff in one insert
         await this.#append(transaction, {
             id,
-            origin,
+            ...sender,
             calls: recorded.calls,
             branch: undefined,
             position: (top?.position ?? 0) + 1,
@@ -1098,11 +1111,18 @@ export class Prediction {
         }
     }
 
+    /** Report whether a mutation comes from a party and the installation acting for it. */
+    static #isSender(queued: MutationSender, { origin, actor }: MutationSender): boolean {
+        return (
+            queued.origin === origin && Subject.same(queued.actor ?? undefined, actor ?? undefined)
+        );
+    }
+
     /** Read the top layer's mutation when a prediction may compose into it, else absent. */
     async #composable(
         transaction: DatabaseConnection,
         top: Layer | undefined,
-        origin: string,
+        sender: MutationSender,
         branch: string | undefined,
     ): Promise<Mutation | undefined> {
         // take only a mutation layer
@@ -1110,9 +1130,14 @@ export class Prediction {
             return undefined;
         }
 
-        // take it while queued, the origin's and on the same line
+        // take it while queued, the sender's and on the same line
         const [row] = await transaction
-            .select({ origin: mutation.origin, state: mutation.state, branch: mutation.branch })
+            .select({
+                origin: mutation.origin,
+                actor: mutation.actor,
+                state: mutation.state,
+                branch: mutation.branch,
+            })
             .from(mutation)
             .where(eq(mutation.id, top.mutation.id));
         const isComposable =
@@ -1120,7 +1145,7 @@ export class Prediction {
             row.state === "queued" &&
             !this.#sent.has(top.mutation.id) &&
             !this.#executed.has(top.mutation.id) &&
-            row.origin === origin &&
+            Prediction.#isSender(row, sender) &&
             row.branch === (branch ?? null);
 
         return isComposable ? top.mutation : undefined;
@@ -1361,11 +1386,9 @@ export class Prediction {
     /** Append a mutation after every other. */
     async #append(
         transaction: DatabaseConnection,
-        entry: {
+        entry: MutationSender & {
             /** The request identifier. */
             readonly id: string;
-            /** The party queueing it. */
-            readonly origin: string;
             /** The calls. */
             readonly calls: readonly Call[];
             /** The branch the calls are pushed to, absent on the main line. */
@@ -1385,6 +1408,7 @@ export class Prediction {
         await transaction.insert(mutation).values({
             id: entry.id,
             origin: entry.origin,
+            actor: entry.actor,
             position,
             calls: [...entry.calls],
             branch: entry.branch ?? null,
@@ -1422,6 +1446,7 @@ export class Prediction {
     ): Promise<
         (Mutation & {
             readonly origin: string;
+            readonly actor?: Subject;
             readonly branch?: string;
         })[]
     > {
@@ -1462,6 +1487,7 @@ export class Prediction {
         readonly queued: number;
         readonly pending: (Mutation & {
             readonly origin: string;
+            readonly actor?: Subject;
             readonly branch?: string;
             readonly tables?: readonly string[];
         })[];
@@ -1472,6 +1498,7 @@ export class Prediction {
             .select({
                 id: mutation.id,
                 origin: mutation.origin,
+                actor: mutation.actor,
                 calls: mutation.calls,
                 branch: mutation.branch,
                 tables: mutation.tables,
@@ -1488,6 +1515,7 @@ export class Prediction {
                 id: row.id,
                 origin: row.origin,
                 calls: row.calls,
+                ...(row.actor === null ? {} : { actor: row.actor }),
                 ...(row.branch === null ? {} : { branch: row.branch }),
                 ...(row.tables === null ? {} : { tables: Prediction.#parseTables(row.tables) }),
             })),
@@ -1504,6 +1532,7 @@ export class Prediction {
     ): Promise<
         (Mutation & {
             readonly origin: string;
+            readonly actor?: Subject;
             readonly branch?: string;
             readonly tables?: readonly string[];
         })[]
@@ -1549,7 +1578,12 @@ export class Prediction {
     /** Read the mutations their homes refused, in order. */
     async refused(database: DatabaseConnection): Promise<Refusal[]> {
         const rows = await database
-            .select({ id: mutation.id, calls: mutation.calls, error: mutation.error })
+            .select({
+                id: mutation.id,
+                calls: mutation.calls,
+                actor: mutation.actor,
+                error: mutation.error,
+            })
             .from(mutation)
             .where(eq(mutation.state, "rejected"))
             .orderBy(mutation.position);
@@ -1557,6 +1591,7 @@ export class Prediction {
         return rows.map((row) => ({
             id: row.id,
             calls: row.calls,
+            ...(row.actor === null ? {} : { actor: row.actor }),
             error: present(row.error, "a rejected mutation's failure"),
         }));
     }
@@ -1600,6 +1635,7 @@ export class Prediction {
     ): Promise<
         (Mutation & {
             readonly origin: string;
+            readonly actor?: Subject;
             readonly branch?: string;
             readonly tables?: readonly string[];
         })[]

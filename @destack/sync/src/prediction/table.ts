@@ -2,6 +2,7 @@ import { defineTable, integer, json, text, textEnum } from "@destack/db";
 import { schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { Call } from "../call/index.ts";
+import { Subject } from "../call/subject.ts";
 
 /** The states a mutation passes through in the outbox. */
 export const MUTATION_STATES = ["queued", "rejected"] as const;
@@ -12,6 +13,8 @@ export const Refusal = schema.object({
     id: schema.uuidv7(),
     /** The calls the home refused. */
     calls: schema.array(Call),
+    /** The installation that acted for the person, absent for the outbox's own. */
+    actor: Subject.exactOptional(),
     /** The failure the home recorded. */
     error: Failure,
 });
@@ -24,6 +27,8 @@ export const mutation = defineTable("mutation", {
     id: text("id").primaryKey().validate(schema.uuidv7()),
     /** The party that queued the mutation, such as a browser tab. */
     origin: text("origin").notNull(),
+    /** The installation acting for the party, absent for the outbox's own. */
+    actor: json("actor", Subject),
     /** The mutation's place in the outbox. */
     position: integer("position").notNull().unique(),
     /** The calls. */
