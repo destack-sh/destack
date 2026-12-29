@@ -98,8 +98,13 @@ export const Subject = Object.assign(shape, {
         });
     },
 
-    /** Compare two subjects completely. */
-    same(left: Subject, right: Subject): boolean {
+    /** Compare two subjects completely, two absent ones as the same. */
+    same(left: Subject | undefined, right: Subject | undefined): boolean {
+        // compare an absent one by its absence
+        if (left === undefined || right === undefined) {
+            return left === right;
+        }
+
         return (
             left.id === right.id &&
             left.type === right.type &&
