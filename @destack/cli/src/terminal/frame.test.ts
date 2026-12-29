@@ -1057,7 +1057,7 @@ test("draw a list by the days its dates fall on", () => {
         "     Tomorrow 1",
         "     Water          tomorrow      chore-2",
         "",
-        "     December 2026 1",
+        "     December 1",
         "     Paint          Thu, Dec 24   chore-3",
         "",
         "     No value 1",
