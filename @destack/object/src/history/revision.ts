@@ -40,6 +40,11 @@ const revisionFields = {
 /** The revisions of an object's relationships. */
 const SHARING = { kind: { in: ["grant", "revoke"] } } as const;
 
+/** The revisions of a scope's activity: all but those of apps that act by themselves. */
+export const ACTIVITY = {
+    caller: { type: { ne: principal.installation.name } },
+} as const;
+
 /** The table of revisions, nested under the objects whose changes they record. */
 export type RevisionTable = ObjectTable<
     "revision",
@@ -59,6 +64,7 @@ export const revision = defineObject({
             kind: "index",
             on: ["parent", "caller", "endedAt"],
         },
+        activity: { kind: "index", on: ["scope", "endedAt"], where: ACTIVITY },
     },
     access: {
         attributes: { kind: "string" },
@@ -76,8 +82,3 @@ export const revision = defineObject({
 
 /** One writer's session of changes to an object. */
 export type Revision = RecordImage<RevisionTable>;
-
-/** The revisions of a scope's activity: all but those of apps that act by themselves. */
-export const ACTIVITY = {
-    caller: { type: { ne: principal.installation.name } },
-} as const;

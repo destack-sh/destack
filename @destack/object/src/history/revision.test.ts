@@ -13,7 +13,7 @@ import { TaskGroup } from "@destack/environment";
 import { definePackage } from "../declare/package.ts";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "../client/index.ts";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { anyone, principal, relation, through, union, Role } from "@destack/access";
 import { asc, defineDatabase, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -665,6 +665,48 @@ test("list the activity of people and agents, without an app that acts by itself
         ["agent", "user"],
         ["installation", "agent", "user"],
     ]);
+});
+
+/** Whether a prototype reads rows as a database session does. */
+function isSession(
+    prototype: object | null,
+): prototype is Pick<TestDatabase["database"]["driver"]["session"], "values"> {
+    return prototype !== null && "values" in prototype;
+}
+
+/** Explain the statement of a read of revisions, with the values it binds. */
+async function explain(
+    { database }: TestDatabase,
+    read: () => Promise<unknown>,
+): Promise<unknown[]> {
+    // record the statement
+    const { session } = database.driver;
+    const prototype = Reflect.getPrototypeOf(session);
+    if (!isSession(prototype)) {
+        throw new TypeError("a database session reads no rows");
+    }
+    const values = vi.spyOn(prototype, "values");
+    const { calls } = values.mock;
+    await read().finally(() => values.mockRestore());
+    const [text, parameters] = present(
+        calls.find(([each]) => each.includes('FROM "destack__object__revision"')),
+        "the statement of the read",
+    );
+
+    // list the steps of its plan
+    const steps = await session.all(`EXPLAIN QUERY PLAN ${text}`, parameters);
+
+    return steps.map((step) => step["detail"]);
+}
+
+test("read the activity through its index", async () => {
+    const { call, storage } = await servePages();
+    const [step] = await explain(storage, () =>
+        call(revision, "list", { where: ACTIVITY, orderBy: { endedAt: "desc" }, limit: 20 }),
+    );
+    expect(step).toBe(
+        "SEARCH destack__object__revision USING INDEX destack__object__revision_activity (scope=?)",
+    );
 });
 
 test("refuse to except a field that the object does not have", () => {
