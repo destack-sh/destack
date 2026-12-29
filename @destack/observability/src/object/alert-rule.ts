@@ -202,7 +202,7 @@ export const alertRule = defineObject(
             permissions: ["read", "write", "manage"],
         },
         traits: [
-            tracked({ by: "read" }),
+            tracked({ by: "read", except: ["evaluateAt"] }),
             controlled({
                 conditions: {
                     [EVALUATED_CONDITION]: {
