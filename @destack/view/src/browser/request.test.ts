@@ -1,12 +1,13 @@
 import { principal } from "@destack/access";
 import { t } from "@destack/locale";
-import { PackageVersion } from "@destack/package";
+import { PackageVersion, SessionToken } from "@destack/package";
 import { schema } from "@destack/schema";
 import { account } from "@destack/account/object";
 import { discovery } from "@destack/object/client";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
+import { testSimulation } from "@destack/test/world";
 import { defineView } from "../declare/view.ts";
-import { DeviceRole } from "./request.ts";
+import { DeviceRequest, DeviceRole } from "./request.ts";
 
 /** The notes package whose view the device serves. */
 const notes = PackageVersion.parse({
@@ -20,6 +21,50 @@ const view = defineView(
     { name: "notes", title: t`Notes`, component: () => Promise.reject(new Error("unloaded")) },
     { package: notes },
 );
+
+test("exchange the page's session for a mounted app's", async () => {
+    // answer the first exchange, and refuse the next
+    await using simulation = testSimulation();
+    const requests: unknown[] = [];
+    const denial = {
+        code: "FORBIDDEN",
+        reason: "VIEW_GRANT_DENIED",
+        domain: "@destack/machine",
+        message: "view of 'mail' is forbidden: its person has not granted it",
+    };
+    simulation.network.server("machine").http({
+        hostname: "ada.destack.space",
+        port: 443,
+        fetch: async (request) => {
+            const { pathname } = new URL(request.url);
+            const form = Object.fromEntries(new URLSearchParams(await request.text()));
+            requests.push([pathname, request.headers.get("authorization"), form]);
+
+            return requests.length === 1
+                ? Response.json(SessionToken.of("session-of-mail", 60))
+                : Response.json(denial, { status: 403 });
+        },
+    });
+
+    // exchange twice as the page
+    const page = { root: "https://ada.destack.space", session: "session-of-home" };
+    const exchange = () =>
+        DeviceRequest.exchange(page, "installation-1", simulation.environment("page"));
+    const session = await exchange();
+    const refused = await refusal(exchange());
+
+    // expect the app's session, then the refusal alone
+    const form = {
+        grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+        audience: "installation-1",
+    };
+    const sent = ["/.destack/token", "Bearer session-of-home", form];
+    expect({ session, refused, requests }).toEqual({
+        session: "session-of-mail",
+        refused: ["FORBIDDEN", "VIEW_GRANT_DENIED", denial.message],
+        requests: [sent, sent],
+    });
+});
 
 test("store the person's profile and the types every scope opens", () => {
     // list the stored types without a device, then on the person's device

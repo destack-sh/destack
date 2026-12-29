@@ -107,6 +107,7 @@ export function serveDevice(
                 // follow and write each scope over a connection at its own path
                 const connection = ObjectConnection.at(request.root, request.caller.id, {
                     authorize,
+                    signing: DeviceRequest.signing(request, traced),
                     environment: traced,
                 });
 

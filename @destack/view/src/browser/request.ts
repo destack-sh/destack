@@ -1,5 +1,10 @@
 import { layout, ObjectType, property, relationship } from "@destack/object";
-import { Digest, schema } from "@destack/schema";
+import type { Caller } from "@destack/access";
+import { TokenCache } from "@destack/access/token";
+import type { Clock, Network } from "@destack/environment";
+import { Failure } from "@destack/error";
+import { OriginPath, SessionToken } from "@destack/package";
+import { Digest, present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { account, space, user } from "@destack/account/object";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -91,6 +96,58 @@ export const DeviceRequest = Object.assign(
             headers.set("authorization", `Bearer ${session}`);
 
             return new Request(request, { headers });
+        },
+
+        /** Exchange the root's session for a mounted installation's (RFC 8693). */
+        async exchange(
+            { root, session }: { readonly root: string; readonly session: string | null },
+            installation: string,
+            environment: { readonly network: Pick<Network, "fetch"> },
+        ): Promise<string> {
+            // request the installation's session as the page
+            const form = new URLSearchParams({
+                grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+                audience: installation,
+            });
+            const request = new Request(`${root}${OriginPath.token}`, {
+                method: "POST",
+                body: form,
+            });
+            const authorized = DeviceRequest.authorize(request, session);
+            const response = await environment.network.fetch(authorized);
+
+            // fail with the origin's refusal
+            if (!response.ok) {
+                throw Failure.error(await Failure.read(response));
+            }
+
+            return SessionToken.parse(await response.json()).access_token;
+        },
+
+        /** Sign calls as the mounted installation that acts, in its session. */
+        signing(
+            root: { readonly root: string; readonly session: string | null },
+            environment: {
+                readonly network: Pick<Network, "fetch">;
+                readonly clock: Pick<Clock, "now">;
+            },
+        ): (signer: Pick<Caller, "actors">) => (call: Request) => Promise<Request> {
+            const sessions = new TokenCache();
+
+            return (signer) => {
+                const actor = present(signer.actors.at(-1), "the installation acting");
+
+                return async (call) => {
+                    // reuse the installation's session until shortly before it ends
+                    const session = await sessions.token(
+                        Subject.key(actor),
+                        environment.clock.now(),
+                        () => DeviceRequest.exchange(root, actor.id, environment),
+                    );
+
+                    return DeviceRequest.authorize(call, session);
+                };
+            };
         },
     },
 );

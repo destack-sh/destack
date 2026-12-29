@@ -15,7 +15,7 @@ import { testWorld } from "../test/browser.ts";
 import { changed, render } from "../test/dom.ts";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
-import { OriginPath } from "@destack/package";
+import { OriginPath, SessionToken } from "@destack/package";
 
 /** The longest a test waits for a render, far above the few microtasks an exchange takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -169,7 +169,7 @@ test("link a mounted view's styles with CORS, for the page to read their rules",
         context: { ...CONTEXT, view: "board" },
     };
     showBoard({
-        answers: [Response.json({ access_token: "session", head })],
+        answers: [Response.json({ ...SessionToken.of("session", 60), head })],
         attach: async (script) => void attached.push(script),
     });
     await expect.poll(() => document.head.querySelectorAll("link").length).toBe(3);
@@ -213,7 +213,7 @@ test("map the unmapped imports of a view", async () => {
         context: { ...CONTEXT, view: "board" },
     };
     showBoard({
-        answers: [Response.json({ access_token: "session", head })],
+        answers: [Response.json({ ...SessionToken.of("session", 60), head })],
         attach: async () => {},
     });
     await expect.poll(() => document.head.querySelectorAll("link").length).toBe(4);
@@ -257,7 +257,7 @@ test("load a mounted view again after its server lost a file, without an import"
         preloads: [`${origin}/chunk.js`],
         context: { ...CONTEXT, view: "board" },
     };
-    const answer = () => Response.json({ access_token: "session", head });
+    const answer = () => Response.json({ ...SessionToken.of("session", 60), head });
     const { frame } = showBoard({
         answers: [answer(), answer()],
         attach: async (script) => void attached.push(script),
@@ -289,7 +289,7 @@ test("keep an app that shows while its update waits for a lost server", async ()
         const context = { ...CONTEXT, view: "board", link: Digest.parse(link.repeat(64)) };
         const head = { script: `${origin}/${script}`, stylesheets: [], preloads: [], context };
 
-        return Response.json({ access_token: "session", head });
+        return Response.json({ ...SessionToken.of("session", 60), head });
     };
     const lost = Response.json(Failure.http("SERVICE_UNAVAILABLE", "the server is down"), {
         status: 503,
@@ -361,7 +361,7 @@ test("frame a fresh view at a newer build of a mounted origin", async () => {
         const context = { ...CONTEXT, view: "board", build: digest, link: digest };
         const head = { script: `${origin}/${script}`, stylesheets: [], preloads: [], context };
 
-        return Response.json({ access_token: "session", head });
+        return Response.json({ ...SessionToken.of("session", 60), head });
     };
     const [showSecond, setShowSecond] = createSignal(false);
     const answers = [answer("board-1.js", "a"), answer("board-2.js", "b")];
@@ -477,9 +477,9 @@ test("leave a mounted view in place at a revision the page cannot mount", async 
     };
     const { container, calls, frame, revise } = showBoard({
         answers: [
-            Response.json({ access_token: "session", head }),
-            Response.json({ access_token: "session", head }),
-            Response.json({ access_token: "session", mount_blocked: true }),
+            Response.json({ ...SessionToken.of("session", 60), head }),
+            Response.json({ ...SessionToken.of("session", 60), head }),
+            Response.json({ ...SessionToken.of("session", 60), mount_blocked: true }),
         ],
         attach: async (_script, _options, signal) => void attached.push(signal),
     });

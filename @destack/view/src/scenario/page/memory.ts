@@ -1400,6 +1400,7 @@ export class MemorySpace {
             return await lifetime.open(async () => {
                 // open the tab's replica, and connect to the home to describe it
                 const client = ChannelReplica.open({
+                    actor: undefined,
                     name: this.channel,
                     objects: ObjectType.keyed(objects),
                     scope,
