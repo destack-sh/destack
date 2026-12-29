@@ -481,8 +481,17 @@ export class SearchProjector {
             );
         }
 
-        // write their documents
-        const { upserts, deleted } = await this.#materialize([...targets.values()], false);
+        // write the documents of all but the last batch, as a page ends with its transaction
+        const objects = [...targets.values()];
+        while (objects.length > BATCH_LIMIT) {
+            const batch = await this.#materialize(objects.splice(0, BATCH_LIMIT), false);
+            await this.#database.transaction((transaction) =>
+                SearchProjector.#write(transaction, batch.upserts, batch.deleted),
+            );
+        }
+
+        // write the last ones with the checkpoint
+        const { upserts, deleted } = await this.#materialize(objects, false);
         if (upserts.length > 0 || deleted.length > 0) {
             await this.#database.transaction(async (transaction) => {
                 await SearchProjector.#write(transaction, upserts, deleted);
