@@ -59,6 +59,12 @@
             "locations": ["src/object/user.ts"],
             "translation": "Lister les invitations"
         },
+        "18i3tkrv7hbam": {
+            "source": "Members",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Membres"
+        },
         "18koodcflp2go": {
             "source": "Starting the space.",
             "locations": ["src/object/space.ts"],

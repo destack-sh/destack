@@ -25,6 +25,14 @@ export const spaceGroup = defineSettingGroup({
     fields: [],
 });
 
+/** Who has a role on the space. */
+export const membersGroup = defineSettingGroup({
+    name: "members",
+    title: t.context("title")`Members`,
+    page: "space",
+    members: true,
+});
+
 /** The roles of a space. */
 export const rolesGroup = defineSettingGroup({
     name: "roles",
