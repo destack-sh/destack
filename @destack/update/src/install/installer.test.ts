@@ -176,13 +176,97 @@ test("refuse invalid Mac activations", async () => {
     }
 });
 
+test("roll back to the previous release and refuse incompatible formats", async () => {
+    // stage and activate two sequential Linux releases
+    const world = testSimulation().environment("test");
+    const directory = await world.files.makeTemporaryDirectory("destack-rollback-");
+    try {
+        const installer = new Installer(join(directory, "installation"), world);
+        const install = async (
+            version: string,
+            body: string,
+            formats?: Readonly<
+                Record<string, { readonly current: number; readonly oldest: number }>
+            >,
+        ) => {
+            const source = join(directory, `source-${version}`);
+            await world.files.mkdir(join(source, "bin"), { recursive: true });
+            await world.files.writeTextFile(join(source, "bin", "destack"), body);
+            const release = new Release(version, "aarch64-unknown-linux-gnu");
+            const download = await downloaded(release, source, world, formats);
+            const staged = await installer.stage(download, async () => {});
+            await installer.activate(staged);
+
+            return staged;
+        };
+        const baseFormats = { database: { current: 3, oldest: 3 } };
+        const first = await install("2026.12.1", "v1", baseFormats);
+
+        // refuse rollback when no previous release is recorded
+        const none = await refusal(installer.rollback());
+        const second = await install("2026.12.2", "v2", baseFormats);
+
+        // simulate a crash after current.json was written before activate.json was removed
+        await world.files.writeTextFile(
+            join(installer.directory, "activate.json"),
+            JSON.stringify({
+                version: second.release.version,
+                target: second.release.target,
+                sha256: second.sha256,
+            }),
+        );
+        await installer.recover();
+        const preservedPrevious = await installer.previous();
+
+        // roll back cleanly when formats match, then refuse a second rollback
+        const restored = await installer.rollback();
+        const after = await installer.current();
+        const repeated = await refusal(installer.rollback());
+
+        // refuse rollback when the current release has no recorded formats
+        await install("2026.12.3", "v3");
+        const missingFormats = await refusal(installer.rollback());
+
+        expect({
+            none,
+            preservedPrevious,
+            restored,
+            after,
+            repeated,
+            missingFormats,
+        }).toEqual({
+            none: [
+                "PRECONDITION_FAILED",
+                "RELEASE_BLOCKED",
+                "cannot roll back: no previous release is recorded",
+            ],
+            preservedPrevious: first,
+            restored: first,
+            after: first,
+            repeated: [
+                "PRECONDITION_FAILED",
+                "RELEASE_BLOCKED",
+                "cannot roll back: no previous release is recorded",
+            ],
+            missingFormats: [
+                "PRECONDITION_FAILED",
+                "RELEASE_BLOCKED",
+                "cannot roll back to '2026.12.1': current release '2026.12.3' has no recorded formats",
+            ],
+        });
+    } finally {
+        await world.files.remove(directory, { recursive: true });
+    }
+});
+
 /** Describe a directory's files as a release's download, named by its manifest's digest. */
 async function downloaded(
     release: Release,
     directory: string,
     environment: Environment<"files">,
+    formats?: Readonly<Record<string, { readonly current: number; readonly oldest: number }>>,
 ): Promise<Download> {
-    const manifest = await Manifest.read(directory, environment);
+    const manifest = await Manifest.read(directory, environment, formats);
     const sha256 = await Digest.of(manifest.encode(), environment.crypto);
 
     return { release, manifest, blobs: new URL("http://127.0.0.1/blobs/"), directory, sha256 };
