@@ -75,8 +75,8 @@ const styles = style.create({
 /** The sources that a space follows. */
 const FOLLOWING = { where: { endedAt: { isNull: true } } } as const;
 
-/** The path of the apps that a space can add, in its Home. */
-const APPS_PATH = "/apps";
+/** The path of the packages that a space can add, in its Home. */
+const PACKAGES_PATH = "/packages";
 
 /** A provider with the accounts of the person. */
 type LentProvider = ProviderDescription & {
@@ -776,7 +776,7 @@ function ConnectionProviders(): JSX.Element {
                             size="sm"
                             onClick={() =>
                                 home().show(
-                                    { installation: HOME_INSTALLATION, path: APPS_PATH },
+                                    { installation: HOME_INSTALLATION, path: PACKAGES_PATH },
                                     "here",
                                 )
                             }
