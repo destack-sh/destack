@@ -22,6 +22,7 @@ import {
 import { TestAccess } from "@destack/access/test";
 import { eq, type Change, type LogPosition, Table, TABLE, asc, defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
+import { Failure } from "@destack/error";
 import { schema, nth, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
 import { type Page, Scope, type Subject, ReplicaSet } from "@destack/sync";
 import { defineObject, field, tablesOf, nested, propagated, call, relationship } from "../index.ts";
@@ -462,9 +463,86 @@ test("list a type the store serves after the follow starts", async () => {
 
     // expect a refusal, then the notes
     expect([unserved, audience.refusal(note.table)]).toEqual([
-        "object type of table 'note' not found",
+        "feed is unavailable: object type of table 'note' not found",
         undefined,
     ]);
+});
+
+test("refuse the rows of a type served anew", async () => {
+    // serve the folders
+    const world = testSimulation().environment("test");
+    const define = () =>
+        defineObject({
+            name: "folder",
+            plural: "folders",
+            title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+            scope: space,
+            fields: { name: field.string() },
+            access: { permissions: { read: through("scope", "read"), write: none() } },
+        });
+    const folder = define();
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { space, folder }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await new TestAccess(database, world).replicateScope(
+        space.reference(Scope.universe.id, spaceId),
+        space.policy,
+    );
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: principal.space.reference(Scope.universe.id, spaceId),
+        servers: serversOf([space, folder]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: folder.package },
+    });
+
+    // read as ada, by her access and by containment, then serve the folders anew
+    const reader = AccessContext.of(Caller.of(ada), world.clock.now());
+    const followers = [
+        await Follower.of(store, spaceId, reader),
+        await Follower.of(store, spaceId, reader, { isContained: true }),
+    ];
+    const position = await database.log.position();
+    const conceal = async (table: Table) =>
+        await Promise.all(
+            followers.map(
+                async (follower) =>
+                    await follower
+                        .conceals(table, [], position)
+                        .catch((error: unknown) => Failure.of(error)),
+            ),
+        );
+    const before = await conceal(folder.table);
+    const anew = define();
+    store.apply(serversOf([space, anew]), []);
+    const refused = await conceal(folder.table);
+
+    // expect both to refuse the replaced table with a failure a follow resumes after
+    expect({
+        before,
+        refused: refused.map((each) =>
+            "message" in each
+                ? { message: each.message, isTransient: Failure.isTransient(each) }
+                : each,
+        ),
+        after: await conceal(anew.table),
+    }).toEqual({
+        before: [[], []],
+        refused: [1, 2].map(() => ({
+            message: "feed is unavailable: object type of table 'folder' not found",
+            isTransient: true,
+        })),
+        after: [[], []],
+    });
 });
 
 test("redecide on followed relationships", async () => {

@@ -455,12 +455,14 @@ export class Follower implements Audience {
         rows: readonly Row[],
         position: LogPosition,
     ): Promise<readonly (readonly string[])[]> {
-        // conceal nothing of the rows left to their query, or of another table's rows a follower has by containment
-        const listing = this.#isContained ? this.#store.index.get(table) : this.#listing(table);
-        if (listing === "query" || listing === "none" || listing === undefined) {
+        // conceal nothing of access rows without a type, or of rows left to their query
+        const isAccess = table === accessGrant || decisionTables.includes(table);
+        const isTyped = !isAccess || this.#store.index.get(table) !== undefined;
+        const listing = this.#isContained && isTyped ? "contained" : this.#listing(table);
+        if (listing === "query" || listing === "none") {
             return rows.map(() => []);
         }
-        const object = "object" in listing ? listing.object : listing;
+        const object = listing === "contained" ? this.#typeOf(table) : listing.object;
 
         // conceal unreadable fields
         const concealed = await this.#authorization.concealed(
@@ -1070,13 +1072,9 @@ export class Follower implements Audience {
             return "query";
         }
 
-        // refuse a table no served type stores
-        const object = this.#store.index.get(table);
-        if (object === undefined) {
-            throw new TypeError(`object type of table '${table[TABLE].name}' not found`);
-        }
         // answer no rows of a type without a listing
-        else if (object.listing === undefined) {
+        const object = this.#typeOf(table);
+        if (object.listing === undefined) {
             return "none";
         }
 
@@ -1090,6 +1088,19 @@ export class Follower implements Audience {
                 : object.permission(object.guard.read);
 
         return { object, permission: listing, required };
+    }
+
+    /** Read the object type of a table, refusing a table without one. */
+    #typeOf(table: Table): ObjectType {
+        const object = this.#store.index.get(table);
+        if (object === undefined) {
+            throw SyncError.of(
+                "FEED_UNAVAILABLE",
+                `feed is unavailable: object type of table '${table[TABLE].name}' not found`,
+            );
+        }
+
+        return object;
     }
 
     /** Read the database as of the position that decides, else as of the page's. */
