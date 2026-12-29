@@ -335,7 +335,7 @@ const sidebar = defineView({
     objects: [card, layout, property],
     routes: [
         defineRoute("/", { title: t`Start`, component: async () => ({ default: () => null }) }),
-        defineRoutes(card, { list: async () => ({ default: Cards }), layouts: "sidebar" }).list,
+        defineRoutes(card, { list: async () => ({ default: Cards }) }).list,
     ],
     component: async () => ({ default: () => <Outlet view={sidebar} /> }),
 });

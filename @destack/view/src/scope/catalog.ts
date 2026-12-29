@@ -231,6 +231,11 @@ export class LayoutCatalog {
         );
     }
 
+    /** Report whether a person picks between several layouts, each then a place of its own. */
+    get hasChoice(): boolean {
+        return this.#arranged().length > 1;
+    }
+
     /** Find the layout an address shows: the one it picks, else the first. */
     shown(picked: string | undefined): Layout {
         const layouts = this.#arranged();

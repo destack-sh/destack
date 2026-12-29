@@ -450,18 +450,19 @@ function followShell<State extends schema.Object>(
             : Place.currents(actions.places(null)).at(0),
     );
 
-    // find the layout the address shows, where the sidebar lists the route's layouts
+    // find the layout the address shows, where the route lists a type with several
     const catalog = createMemo(() => {
-        const { collection, layouts } = route();
+        const { collection } = route();
 
-        return layouts === "sidebar" && collection !== null
-            ? new LayoutCatalog(collection)
-            : undefined;
+        return collection === null ? undefined : new LayoutCatalog(collection);
     });
     const place = () => {
         const { layout, phase } = location().query;
+        const layouts = catalog();
 
-        return phase === undefined ? catalog()?.shown(layout) : undefined;
+        return phase === undefined && layouts?.hasChoice === true
+            ? layouts.shown(layout)
+            : undefined;
     };
 
     // tell the shown title and icon once each changes
