@@ -1,4 +1,4 @@
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { create, line, open } from "../test/catalog.ts";
 import { boardHome } from "../test/home.ts";
@@ -79,4 +79,61 @@ test("undo a revision", async () => {
         retitled: [0, "“Plans” is back as it was\n", ""],
         titles: "Plans\n",
     });
+});
+
+test("read and revert a card at a version", async () => {
+    // create a card and retitle it
+    const terminal = await open(boardHome);
+    const id = await create(terminal, "Plans");
+    await line(terminal, ["card", id, "edit", "--title", "Ideas"]);
+    const listed = await line(terminal, ["object:revisions", "--json"]);
+    const [created, edited] = schema
+        .array(schema.looseObject({ id: schema.string() }))
+        .parse(JSON.parse(listed.output))
+        .toSorted((left, right) => (left.id < right.id ? -1 : 1));
+    const first = present(created, "the creation").id;
+    const second = present(edited, "the edit").id;
+
+    // move the card to the trash
+    await line(terminal, ["card", id, "delete"]);
+
+    // read the card as each change left it
+    const run = async (...words: string[]) => {
+        const { code, output, error } = await line(terminal, words);
+
+        return [code, output, error];
+    };
+    const title = async (at: string) => {
+        const { output } = await line(terminal, ["card", id, "--at", at, "--json"]);
+
+        return schema.looseObject({ title: schema.string() }).parse(JSON.parse(output)).title;
+    };
+    expect([await title(first), await title(second)]).toEqual(["Plans", "Ideas"]);
+
+    // list the cards as the first change left them
+    expect(await run("cards", "--at", first, "--fields", "title")).toEqual([0, "Plans\n", ""]);
+
+    // refuse a word that is no version, and a version to follow or to write
+    expect([
+        await run("card", id, "--at", "yesterday"),
+        await run("card", id, "--at", first, "--watch"),
+        await run("card", id, "edit", "--at", first, "--title", "Notes"),
+    ]).toEqual([
+        [
+            2,
+            "",
+            "error  option '--at' 'yesterday' is invalid: must be the identifier of a revision or a checkpoint\n",
+        ],
+        [2, "", "error  option '--watch' is invalid: a version does not change\n"],
+        [2, "", `error  command 'destack card ${id} edit' is invalid: does not support '--at'\n`],
+    ]);
+
+    // restore the card as it was before the edit
+    await line(terminal, ["card", id, "restore"]);
+    expect(await run("card", id, "revert", "--at", first)).toEqual([
+        0,
+        `Restore: done ${id}\n`,
+        "",
+    ]);
+    expect(await run("cards", "--fields", "title")).toEqual([0, "Plans\n", ""]);
 });

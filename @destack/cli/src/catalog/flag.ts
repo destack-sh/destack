@@ -63,6 +63,15 @@ export const LIST_OPTIONS = {
     },
 } as const;
 
+/** The option giving the version that objects are read at. */
+export const VERSION_OPTION = {
+    at: {
+        type: "string",
+        description: "Revision or checkpoint",
+        example: "checkpoint-…",
+    },
+} as const;
+
 /** The option a searchable noun's list reads beside its filter. */
 export const SEARCH_OPTION = {
     search: {

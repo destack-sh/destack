@@ -67,6 +67,7 @@ import {
     PROPERTY_OPTION,
     REVISION_OPTION,
     SEARCH_OPTION,
+    VERSION_OPTION,
 } from "./flag.ts";
 import type { Discovery, DiscoveryEntry } from "./discovery.ts";
 import { ObjectWatch } from "./status.ts";
@@ -87,6 +88,7 @@ import {
     Address,
     Method,
     ObjectAppearance,
+    VersionId,
 } from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
 import { ExplanationList } from "../terminal/explanation.ts";
@@ -561,12 +563,14 @@ export class DiscoveryType {
         }
     }
 
-    /** Get an object's row through the type's get method at a store. */
+    /** Get an object's row through the type's get method at a store, now or at a version. */
     async get(
         remote: ObjectConnection,
         id: string,
+        at?: VersionId,
     ): Promise<{ readonly remote: ObjectConnection; readonly row: JsonObject }> {
-        const row = await remote.run(this.type, this.method("get"), { id });
+        const moment = at === undefined ? {} : { at };
+        const row = await remote.run(this.type, this.method("get"), { id, ...moment });
 
         return { remote, row: schema.jsonObject().parse(row) };
     }
@@ -693,6 +697,36 @@ function listPhase(given: string | undefined): QueryPhase | undefined {
     return phase.data;
 }
 
+/** Read the version `--at` gives, refusing one to follow. */
+function versionOf(options: CommandCall["options"]): VersionId | undefined {
+    // skip a read of now
+    const given = CommandOption.string(options["at"], "at");
+    if (given === undefined) {
+        return undefined;
+    }
+
+    // refuse what is no version, and following one
+    const version = VersionId.safeParse(given);
+    if (!version.success) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `option '--at' '${given}' is invalid: must be the identifier of a revision or a checkpoint`,
+        );
+    } else if (options["watch"] === true) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            "option '--watch' is invalid: a version does not change",
+        );
+    }
+
+    return version.data;
+}
+
+/** Read the flags that filter a list, `--at` being the version it is read at. */
+function listFlags(noun: DiscoveryType): FlagSet {
+    return FlagSet.filter(noun.type, noun.relations).without(Object.keys(VERSION_OPTION));
+}
+
 /** Build the command that lists a noun's rows, once or live. */
 function listCommand(noun: DiscoveryType): CommandBody {
     return {
@@ -703,9 +737,10 @@ function listCommand(noun: DiscoveryType): CommandBody {
             const searched = noun.type.declared.searchable === undefined ? {} : SEARCH_OPTION;
 
             return {
-                ...CommandFlagSet.options(FlagSet.filter(noun.type, noun.relations)),
+                ...CommandFlagSet.options(listFlags(noun)),
                 ...(noun.type.has(customizable) ? PROPERTY_OPTION : {}),
                 ...LIST_OPTIONS,
+                ...VERSION_OPTION,
                 ...searched,
             };
         },
@@ -714,8 +749,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
             const { isJson: json, options } = call;
             const remote = await noun.client(context);
             const acting = await noun.context(context, remote);
-            const filter = FlagSet.filter(noun.type, noun.relations);
-            const flags = await flagSetOf(noun, filter, remote, context);
+            const flags = await flagSetOf(noun, listFlags(noun), remote, context);
             const list = new ListOptions(noun.type, noun.relations, call, flags);
 
             // build the query from the filter words, the flags, --where and --search
@@ -723,6 +757,8 @@ function listCommand(noun: DiscoveryType): CommandBody {
             const orderBy = await list.order();
             const limit = CommandOption.count(options["limit"], "limit");
             const phase = listPhase(CommandOption.string(options["phase"], "phase"));
+            const at = versionOf(options);
+            const past = at === undefined ? {} : { at };
             const query = {
                 ...(phase === undefined ? {} : QueryPhase.only(phase)),
                 ...(where === undefined ? {} : { where: Condition.schema.parse(where) }),
@@ -777,14 +813,14 @@ function listCommand(noun: DiscoveryType): CommandBody {
                 phase !== undefined ||
                 where !== undefined ||
                 (shaped.query.where !== undefined &&
-                    (await remote.list(noun.type, { limit: 1 })).length > 0);
+                    (await remote.list(noun.type, { limit: 1, ...past })).length > 0);
             const draw = async (rows: readonly JsonObject[]) => {
                 if (json) {
                     return JSON.stringify(rows);
                 }
 
                 // tell a person why a list is empty
-                const frame = await Frame.of(context, noun, rows, acting, named);
+                const frame = await Frame.of(context, noun, rows, acting, named, at);
                 const isEmpty = rows.length === 0 && context.terminal.isTerminal;
 
                 // leave out how to add one where the noun has a command of its own
@@ -871,7 +907,9 @@ function listCommand(noun: DiscoveryType): CommandBody {
             }
             // print the rows once, nothing for a program when there are none
             else {
-                const drawn = await draw(await remote.list(noun.type, shaped.query));
+                const drawn = await draw(
+                    await remote.list(noun.type, { ...shaped.query, ...past }),
+                );
                 if (drawn !== "") {
                     await terminal.print(drawn);
                 }
@@ -1614,14 +1652,15 @@ function getCommand(noun: DiscoveryType, id: string): Command {
     return {
         description: `Show the ${plain({ ...noun.type.source.title, values: { count: 1 } })}`,
         isJson: true,
-        options: { watch: LIST_OPTIONS.watch },
+        options: { watch: LIST_OPTIONS.watch, ...VERSION_OPTION },
         async run({ options, isJson: json }, context) {
             // find the object, showing it as fields or JSON
             const found = await noun.find(id, context);
             const { remote } = found;
             const acting = await noun.context(context, remote);
+            const at = versionOf(options);
             const show = async (row: JsonObject) =>
-                json ? JSON.stringify(row) : await Frame.record(context, noun, row, acting);
+                json ? JSON.stringify(row) : await Frame.record(context, noun, row, acting, at);
 
             // follow the object as it changes until interrupted
             if (options["watch"] === true) {
@@ -1634,9 +1673,13 @@ function getCommand(noun: DiscoveryType, id: string): Command {
                 }
                 interrupted.require();
             }
-            // print the object once
+            // print the object once, now or at a version
             else {
-                await context.terminal.print(await show(found.row));
+                const { id: identifier } = schema
+                    .looseObject({ id: schema.string() })
+                    .parse(found.row);
+                const { row } = at === undefined ? found : await noun.get(remote, identifier, at);
+                await context.terminal.print(await show(row));
             }
         },
     };

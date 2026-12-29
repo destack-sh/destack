@@ -17,6 +17,7 @@ import {
     ObjectFormat,
     TextSpan,
     RelationGraph,
+    type VersionId,
 } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
 import { Condition, Row } from "@destack/db";
@@ -205,6 +206,7 @@ export class Frame {
         rows: readonly JsonObject[],
         acting: ActionContext,
         columns: readonly string[] = [],
+        at?: VersionId,
     ): Promise<Frame> {
         // read the properties the rows have values of or the columns show
         const { terminal } = context;
@@ -216,7 +218,7 @@ export class Frame {
         );
         const attached =
             terminal.isTerminal || isAttached
-                ? await (await Frame.#format(context, noun)).attached(noun.type, rows)
+                ? await (await Frame.#format(context, noun)).attached(noun.type, rows, at)
                 : [];
         const references = await References.read(context, [
             ...References.rows(noun.type, rows, noun.relations),
@@ -234,16 +236,17 @@ export class Frame {
         noun: DiscoveryType,
         row: JsonObject,
         acting: ActionContext,
+        at?: VersionId,
     ): Promise<string> {
         // write the words a program reads, one field a line
         const { terminal } = context;
         const { type } = noun;
         if (!terminal.isTerminal) {
-            return await Frame.#written(context, noun, row);
+            return await Frame.#written(context, noun, row, at);
         }
 
         // draw it with the objects it refers to
-        const frame = await Frame.of(context, noun, [row], acting);
+        const frame = await Frame.of(context, noun, [row], acting, [], at);
 
         return frame.record(row, type);
     }
@@ -269,12 +272,13 @@ export class Frame {
         context: CommandContext,
         noun: DiscoveryType,
         row: JsonObject,
+        at?: VersionId,
     ): Promise<string> {
         // write the object's properties and texts
         const { type } = noun;
         const texts = ObjectFormat.texts(type);
         const format = await Frame.#format(context, noun);
-        const [written = {}] = await format.format(type, [row], [...type.properties, ...texts]);
+        const [written = {}] = await format.format(type, [row], [...type.properties, ...texts], at);
 
         // write each value on its line, the properties people added too, then each text
         const { properties, ...values } = written;
