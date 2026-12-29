@@ -6,6 +6,7 @@ import {
     createEffect,
     createSignal,
     flush,
+    type JSX,
     untrack,
     useContext,
 } from "@destack/view";
@@ -44,6 +45,10 @@ export interface OverflowEntryOptions {
     readonly priority?: () => number | undefined;
     /** Read what the menu calls it, none for the words of its element. */
     readonly label?: () => string | undefined;
+    /** Render its icon in the menu, a copy of its element's by default. */
+    readonly icon?: () => JSX.Element;
+    /** Render the items of its own menu, none for an entry a press runs. */
+    readonly menu?: () => JSX.Element;
 }
 
 /** Something that shows or hides in an overflow. */
@@ -65,6 +70,11 @@ export class OverflowEntry {
     /** Read its element, none before it mounts. */
     element(): HTMLElement | undefined {
         return this.#options.element();
+    }
+
+    /** Render the items of its own menu, none for an entry a press runs. */
+    get menu(): (() => JSX.Element) | undefined {
+        return this.#options.menu;
     }
 
     /** Read the order in which it hides, the lowest first. */
@@ -99,8 +109,14 @@ export class OverflowEntry {
         );
     }
 
-    /** Copy the icon it starts with, null for none. */
-    icon(): Node | null {
+    /** Render its icon, a copy of the one its element starts with by default, null for none. */
+    icon(): JSX.Element {
+        // take the owner's icon
+        if (this.#options.icon !== undefined) {
+            return this.#options.icon();
+        }
+
+        // copy the element's
         const icon = (this.target() ?? this.element())?.querySelector("[data-slot=icon]");
 
         return icon?.cloneNode(true) ?? null;

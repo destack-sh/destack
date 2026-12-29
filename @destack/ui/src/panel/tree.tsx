@@ -33,7 +33,6 @@ import { FrameBadge, useShell } from "@destack/view/frame";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
-import { CollapsibleContent } from "../collapsible/index.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
 import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
@@ -57,7 +56,6 @@ import {
 import { PanelMenuEnd } from "./end.tsx";
 import { PanelGroupCollapsible } from "./group.tsx";
 import { usePanelMenuListing, usePanelMenuObjects } from "./listing.tsx";
-import { PanelGroupTrigger } from "./panel.tsx";
 
 /** The identifiers of the rows open in a tree, as local storage stores them. */
 const Expanded = schema.array(schema.string());
@@ -151,7 +149,6 @@ function Outline(
 ): JSX.Element {
     // follow the objects inside it
     const { type, field } = untrack(() => properties);
-    const locale = useLocale();
     const client = useClient({ objects: type });
     const found = useQuery(() =>
         client.objects.findMany({ where: { [field]: { id: properties.object.id } } }),
@@ -170,19 +167,16 @@ function Outline(
 
     return (
         <Show when={rows().length > 0}>
-            <PanelGroupCollapsible name={type.name}>
-                <PanelGroupTrigger>{locale().render(properties.title)}</PanelGroupTrigger>
-                <CollapsibleContent>
-                    <ObjectTree
-                        type={type}
-                        rows={rows()}
-                        order={properties.order}
-                        toggle="always"
-                        creation={undefined}
-                        current={selected()}
-                        onPick={(row) => selection.select([type.reference(row.scope, row.id)])}
-                    />
-                </CollapsibleContent>
+            <PanelGroupCollapsible name={type.name} title={properties.title}>
+                <ObjectTree
+                    type={type}
+                    rows={rows()}
+                    order={properties.order}
+                    toggle="always"
+                    creation={undefined}
+                    current={selected()}
+                    onPick={(row) => selection.select([type.reference(row.scope, row.id)])}
+                />
             </PanelGroupCollapsible>
         </Show>
     );

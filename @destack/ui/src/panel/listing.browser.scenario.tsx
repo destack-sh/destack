@@ -5,7 +5,8 @@ import { viewInteraction } from "@destack/view/scenario";
 import { FrameContext } from "../frame/context.ts";
 import { ObjectLayoutTitle } from "../object-layout/phase.tsx";
 import { term } from "../test/term.ts";
-import { wiki } from "../test/wiki.ts";
+import { ActionDialog, ActionMenu } from "../action/index.ts";
+import { article, note, wiki } from "../test/wiki.ts";
 import { PanelNavigation } from "./navigation.tsx";
 
 /** The terms' route, whose layouts are in the sidebar. */
@@ -18,16 +19,16 @@ const termRoutes = defineRoutes(term, {
 const dictionary = defineView({
     name: "dictionary",
     title: wiki.title,
-    objects: wiki.objects,
+    objects: [term, note, article, ...wiki.objects.filter((type) => type.package !== term.package)],
     routes: [termRoutes.list],
     component: async () => ({ default: () => <Outlet view={dictionary} /> }),
 });
 
 /** The sidebar's rows. */
-const ROWS = { css: "[data-slot=panel-menu-item] a" } as const;
+const ROWS = { css: "[data-slot=panel-menu-sub-item] a" } as const;
 
 /** The row of the place shown. */
-const CURRENT = { css: "[data-slot=panel-menu-item] [aria-current=page]" } as const;
+const CURRENT = { css: "[data-slot=panel-menu-sub-item] [aria-current=page]" } as const;
 
 /** List a type's layouts in the sidebar, the first shown. */
 export const panelMenuListingLayouts = defineScenario({
@@ -74,6 +75,99 @@ export const panelMenuListingUnlisted = defineScenario({
     ],
 });
 
+/** The button creating what the view opens at. */
+const PLUS = { css: "[data-slot=panel-bar] [data-slot=action-button]" } as const;
+
+/** The items of an open menu. */
+const ITEMS = { role: "menuitem" } as const;
+
+/** Create the first type the view lists on a click. */
+export const panelCreateClick = defineScenario({
+    of: dictionary,
+    interaction: viewInteraction,
+    name: "createClick",
+    from: panelMenuListingLayouts,
+    parameters: {},
+    when: [
+        {
+            click: PLUS,
+            then: [
+                { count: { role: "dialog", name: "New term" }, is: 1 },
+                { count: ITEMS, is: 0 },
+            ],
+        },
+    ],
+});
+
+/** List all a person creates on a long press, whose release creates nothing. */
+export const panelCreateLongPress = defineScenario({
+    of: dictionary,
+    interaction: viewInteraction,
+    name: "createLongPress",
+    from: panelMenuListingLayouts,
+    parameters: {},
+    when: [
+        { pointerMove: PLUS },
+        { pointerDown: {} },
+        { wait: 500, then: [{ names: ITEMS, is: ["New term", "New note", "New article"] }] },
+        {
+            pointerUp: {},
+            then: [
+                { names: ITEMS, is: ["New term", "New note", "New article"] },
+                { count: { role: "dialog" }, is: 0 },
+            ],
+        },
+        {
+            click: { role: "menuitem", name: "New note" },
+            then: [{ count: { role: "dialog", name: "New note" }, is: 1 }],
+        },
+    ],
+});
+
+/** List all a person creates under a finger that stays. */
+export const panelCreateTouch = defineScenario({
+    of: dictionary,
+    interaction: viewInteraction,
+    name: "createTouch",
+    from: panelMenuListingLayouts,
+    globals: { pointer: "touch" },
+    parameters: {},
+    when: [
+        { pointerMove: PLUS },
+        { pointerDown: {} },
+        { wait: 500 },
+        {
+            pointerUp: {},
+            then: [
+                { names: ITEMS, is: ["New term", "New note", "New article"] },
+                { count: { role: "dialog" }, is: 0 },
+            ],
+        },
+    ],
+});
+
+/** List all a person creates on a right click, and by the menu key. */
+export const panelCreateMenu = defineScenario({
+    of: dictionary,
+    interaction: viewInteraction,
+    name: "createMenu",
+    from: panelMenuListingLayouts,
+    parameters: {},
+    when: [
+        {
+            click: PLUS,
+            button: "secondary",
+            then: [{ names: ITEMS, is: ["New term", "New note", "New article"] }],
+        },
+        { press: "Escape", then: [{ count: ITEMS, is: 0 }] },
+        { focus: PLUS },
+        {
+            press: "Shift+F10",
+            then: [{ names: ITEMS, is: ["New term", "New note", "New article"] }],
+        },
+    ],
+});
+
 /** Render the terms' sidebar beside the title of the layout shown. */
 function Terms(): JSX.Element {
     // follow the terms by the layout the address picks
@@ -89,6 +183,8 @@ function Terms(): JSX.Element {
             <h2>
                 <ObjectLayoutTitle query={query} />
             </h2>
+            <ActionMenu />
+            <ActionDialog />
         </FrameContext>
     );
 }

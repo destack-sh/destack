@@ -31,8 +31,10 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { CollapsibleIndicator, CollapsibleTrigger } from "../collapsible/index.ts";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
+import { Button } from "../button/index.ts";
+import { Checkbox } from "../checkbox/index.ts";
+import { DisclosureCaret, indicator } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -48,7 +50,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
-import { entryMarker, subEntryMarker } from "./marker.stylex.ts";
+import { checkMarker, entryMarker, subEntryMarker } from "./marker.stylex.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The 32-bit FNV-1a offset basis, which starts each skeleton row's hash. */
@@ -97,7 +99,6 @@ const styles = style.create({
         display: "flex",
         flex: 1,
         flexDirection: "column",
-        gap: space[2],
         minHeight: 0,
         overflow: "auto",
     },
@@ -130,9 +131,13 @@ const styles = style.create({
         gap: space.rowGap,
         height: size.row,
         paddingInline: space.rowInset,
-        color: color.mutedForeground,
-        fontWeight: weight.medium,
+        color: color.foreground,
+        fontWeight: weight.semibold,
         whiteSpace: "nowrap",
+    },
+    // stand before the action at a heading's end
+    fold: {
+        insetInlineEnd: `calc(${space.rowInset} - (${size[1]} - ${icon.base}) / 2 + ${size[1]})`,
     },
     groupAction: { position: "absolute", top: space[3], right: space[3] },
     menu: {
@@ -149,7 +154,12 @@ const styles = style.create({
         width: "100%",
         height: size.row,
         overflow: "hidden",
-        paddingInline: space.rowInset,
+        paddingInlineStart: {
+            default: space.rowInset,
+            [style.when.siblingBefore(":is(*)", checkMarker)]:
+                `calc(${space.rowInset} + ${icon.base} + ${space.rowGap})`,
+        },
+        paddingInlineEnd: space.rowInset,
         borderRadius: radius[3],
         textAlign: "start",
         whiteSpace: "nowrap",
@@ -173,8 +183,21 @@ const styles = style.create({
     },
     // start a sub-entry's icon inside its nest
     menuSubButton: {
-        paddingInlineStart: `calc(${space.rowInset} + ${nest.inset})`,
+        paddingInlineStart: {
+            default: `calc(${space.rowInset} + ${nest.inset})`,
+            [style.when.siblingBefore(":is(*)", checkMarker)]:
+                `calc(${space.rowInset} + ${icon.base} + ${space.rowGap})`,
+        },
     },
+    // set a checkbox where an entry's icon sits, above its button
+    menuCheck: {
+        position: "absolute",
+        zIndex: 1,
+        insetBlockStart: `calc((${size.row} - ${icon.base}) / 2)`,
+        insetInlineStart: space.rowInset,
+    },
+    menuCheckHue: (solid: string) => ({ borderColor: solid }),
+    menuCheckFill: (solid: string, label: string) => ({ backgroundColor: solid, color: label }),
     // keep the room of an entry until it is known whether the person may run it
     menuUnknown: { visibility: "hidden" },
     menuHidden: { display: "none" },
@@ -347,30 +370,9 @@ export function PanelGroupLabel(
     const group = useContext(PanelGroupContext);
     group?.labels.add(group.label);
 
-    return renderElement("div", "panel-group-label", properties, [text.xs, styles.groupLabel], {
+    return renderElement("div", "panel-group-label", properties, [text.sm, styles.groupLabel], {
         id: group?.label,
     });
-}
-
-/** Render a group's label that collapses the rest of the group, its caret at its end. */
-export function PanelGroupTrigger(
-    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLElement>>,
-): JSX.Element {
-    // label the group around it, as a plain label does
-    const group = useContext(PanelGroupContext);
-    group?.labels.add(group.label);
-    const rest = omit(properties, "children", "xstyle");
-
-    return (
-        <CollapsibleTrigger
-            {...rest}
-            id={group?.label}
-            xstyle={[text.xs, styles.groupLabel, properties.xstyle]}
-        >
-            {properties.children}
-            <CollapsibleIndicator />
-        </CollapsibleTrigger>
-    );
 }
 
 /** Render an action's button in the corner of a group, such as one that adds an entry. */
@@ -507,6 +509,43 @@ export function PanelMenuAction<Inputs extends ActionInputs>(
     );
 }
 
+/** Render the heading of a listing: the link to it, then its buttons. */
+export function PanelMenuHeading(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement("div", "panel-menu-heading", properties, [
+        subEntryMarker,
+        styles.menuItem,
+    ]);
+}
+
+/** Render the caret that folds what stands below a heading, before the action at its end. */
+export function PanelMenuFold(properties: {
+    /** The title of the heading. */
+    readonly label: string;
+    /** Whether what stands below is open. */
+    readonly isOpen: boolean;
+    /** Fold it or open it. */
+    readonly onOpenChange: (isOpen: boolean) => void;
+}): JSX.Element {
+    return (
+        <Button
+            isIconOnly
+            variant="ghost"
+            size="sm"
+            data-slot="panel-menu-fold"
+            aria-label={properties.label}
+            aria-expanded={properties.isOpen ? "true" : "false"}
+            onClick={() => properties.onOpenChange(!properties.isOpen)}
+            xstyle={[styles.menuAction, styles.fold, properties.isOpen && styles.quiet]}
+        >
+            <span {...style.attrs(indicator.base, properties.isOpen && indicator.open)}>
+                <DisclosureCaret />
+            </span>
+        </Button>
+    );
+}
+
 /** The properties of an entry that runs an action. */
 export interface PanelMenuActionButtonProperties<Inputs extends ActionInputs = ActionInputs> {
     /** The action. */
@@ -639,6 +678,34 @@ export function PanelMenuSubAction<Inputs extends ActionInputs>(
         <PanelMenuAction
             {...button}
             xstyle={[properties.isShown === true ? null : styles.quiet, properties.xstyle]}
+        />
+    );
+}
+
+/** Render a checkbox in place of an entry's icon, before its button, in the entry's color. */
+export function PanelMenuCheck(properties: {
+    /** What it shows, as the entry's title. */
+    readonly "aria-label": string;
+    /** The entry's color, the accent by default. */
+    readonly color?: Hue | undefined;
+    /** Whether the entry's things show. */
+    readonly checked: boolean;
+    /** Show or hide the entry's things. */
+    readonly onCheckedChange: (checked: boolean) => void;
+}): JSX.Element {
+    const colors = () => swatches[properties.color ?? "accent"];
+
+    return (
+        <Checkbox
+            aria-label={properties["aria-label"]}
+            checked={properties.checked}
+            onCheckedChange={(checked) => properties.onCheckedChange(checked)}
+            xstyle={[
+                checkMarker,
+                styles.menuCheck,
+                styles.menuCheckHue(colors().solid),
+                properties.checked && styles.menuCheckFill(colors().solid, colors().label),
+            ]}
         />
     );
 }

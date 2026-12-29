@@ -86,7 +86,7 @@ export function takePointer(element: Element, pressed: Element, event: PointerEv
 /** Open the context menu at a point, which Safari skips on touch. */
 export function requestMenu(
     target: Element,
-    point: { readonly clientX: number; readonly clientY: number },
+    point: { readonly clientX: number; readonly clientY: number; readonly buttons: number },
 ): void {
     target.dispatchEvent(
         new PointerEvent("contextmenu", {
@@ -96,7 +96,7 @@ export function requestMenu(
             view: target.ownerDocument.defaultView,
             clientX: point.clientX,
             clientY: point.clientY,
-            buttons: 1,
+            buttons: point.buttons,
             pointerType: "touch",
         }),
     );

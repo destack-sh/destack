@@ -11,16 +11,14 @@ import {
     Show,
     untrack,
     useLocationState,
-    useLocale,
     useLocation,
     useTextBlocks,
 } from "@destack/view";
-import { CollapsibleContent } from "../collapsible/index.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { TextHeading } from "../text/outline.ts";
 import { PanelGroupCollapsible } from "./group.tsx";
-import { PanelGroupTrigger, PanelMenu, PanelMenuButton, PanelMenuItem } from "./panel.tsx";
+import { PanelMenu, PanelMenuButton, PanelMenuItem } from "./panel.tsx";
 
 /** The styles of a page's headings. */
 const styles = style.create({
@@ -65,7 +63,6 @@ function HeadingList(
     },
 ): JSX.Element {
     // follow the headings with text, and the smallest indent among them
-    const locale = useLocale();
     const { type, field, object } = untrack(() => ({
         type: properties.type,
         field: properties.field,
@@ -100,26 +97,21 @@ function HeadingList(
 
     return (
         <Show when={headings().length > 0}>
-            <PanelGroupCollapsible name="headings">
-                <PanelGroupTrigger>
-                    {locale().render(t.context("title")`On this page`)}
-                </PanelGroupTrigger>
-                <CollapsibleContent>
-                    <PanelMenu>
-                        <For each={headings()} keyed={({ block }) => block.key}>
-                            {(heading) => (
-                                <PanelMenuItem xstyle={styles.heading(heading().level - top())}>
-                                    <PanelMenuButton
-                                        active={current[heading().block.key] === true}
-                                        onClick={() => show(heading().block.key)}
-                                    >
-                                        <span>{TextSpan.plain(heading().block.spans)}</span>
-                                    </PanelMenuButton>
-                                </PanelMenuItem>
-                            )}
-                        </For>
-                    </PanelMenu>
-                </CollapsibleContent>
+            <PanelGroupCollapsible name="headings" title={t.context("title")`On this page`}>
+                <PanelMenu>
+                    <For each={headings()} keyed={({ block }) => block.key}>
+                        {(heading) => (
+                            <PanelMenuItem xstyle={styles.heading(heading().level - top())}>
+                                <PanelMenuButton
+                                    active={current[heading().block.key] === true}
+                                    onClick={() => show(heading().block.key)}
+                                >
+                                    <span>{TextSpan.plain(heading().block.spans)}</span>
+                                </PanelMenuButton>
+                            </PanelMenuItem>
+                        )}
+                    </For>
+                </PanelMenu>
             </PanelGroupCollapsible>
         </Show>
     );

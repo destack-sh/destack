@@ -21,6 +21,9 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuMedia,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -297,7 +300,7 @@ export function OverflowMenuContent(properties: OverflowMenuContentProperties): 
     );
 }
 
-/** Render the menu item of an entry, which presses it. */
+/** Render the menu item of an entry, which presses it or lists its own menu. */
 export function OverflowMenuItem(properties: {
     /** The entry. */
     readonly entry: OverflowEntry;
@@ -327,6 +330,17 @@ export function OverflowMenuItem(properties: {
         ));
     const isChecked = (): boolean | undefined => read(() => entry.isChecked());
     const isDisabled = (): boolean => read(() => entry.isDisabled());
+
+    // list a menu's own items under it
+    const { menu: items } = entry;
+    if (items !== undefined) {
+        return (
+            <DropdownMenuSub>
+                <DropdownMenuSubTrigger>{content()}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>{items()}</DropdownMenuSubContent>
+            </DropdownMenuSub>
+        );
+    }
 
     // check what toggles
     return (

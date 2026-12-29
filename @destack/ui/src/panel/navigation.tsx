@@ -1,13 +1,30 @@
 import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
-import { type JSX, For, palette, Show, useActions, useLocale } from "@destack/view";
+import {
+    type JSX,
+    For,
+    palette,
+    Show,
+    useActions,
+    useLink,
+    useLocale,
+    useLocation,
+} from "@destack/view";
 import type { View } from "@destack/view/declare";
-import type { ObjectType } from "@destack/object";
+import type { ObjectType, QueryPhase } from "@destack/object";
 import { present } from "@destack/schema";
+import * as style from "@destack/style";
+import { icon, radius, size, space } from "@destack/theme/tokens.stylex";
+import { surface } from "@destack/theme/surface";
+import { bar } from "../shell/bands.stylex.ts";
+import { ActionButton, MenuAction } from "../action/index.ts";
+import { ContextMenu, ContextMenuContent, ContextMenuControl } from "../context-menu/index.ts";
 import { useFrame } from "../frame/context.ts";
+import { Icon } from "../icon/index.ts";
+import { LAYOUT_PHASES } from "../object-layout/phase.tsx";
 import { contentOr } from "../render/index.ts";
 import { PanelFavorites } from "./favorite.tsx";
-import { PanelMenuListing, PanelMenuPhase } from "./listing.tsx";
+import { PanelMenuListing } from "./listing.tsx";
 import { PanelMenuSortable } from "./sortable.tsx";
 import {
     PanelContent,
@@ -16,8 +33,35 @@ import {
     PanelGroupContent,
     PanelMenu,
     PanelMenuActionButton,
+    PanelMenuButton,
     PanelMenuItem,
 } from "./panel.tsx";
+
+/** The styles of a view's start panel. */
+const styles = style.create({
+    // stand on the line of the page's header
+    bar: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
+        padding: space[1],
+        paddingInline: space[2],
+    },
+    search: {
+        flexGrow: 1,
+        minWidth: 0,
+        borderRadius: radius[3],
+    },
+    // stand as high as the search, the plus over those of the headings
+    create: {
+        width: `calc(${icon.base} + 2 * ${space.rowInset})`,
+        height: size.row,
+    },
+    // start on the line of the inspector's first heading
+    content: {
+        paddingBlockStart: `calc(${space[3]} - (${bar.height} - ${size.row}) / 2)`,
+    },
+});
 
 /** The phases a sidebar links to, from the top. */
 const PHASES = ["template", "archived", "trashed"] as const;
@@ -27,23 +71,22 @@ export function PanelNavigation(properties: {
     /** What the app arranges, by default its favorites and a listing for each listed type. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    // create the first type the view lists, which it opens at
     const types = listedTypes(useFrame());
-    const creation = types.find((type) => type.creation() !== undefined);
 
     return (
         <>
-            <PanelContent>
-                {/* Search, a new object, then the view's actions */}
-                <PanelGroup>
-                    <PanelGroupContent>
-                        <PanelMenu>
-                            <PanelMenuSearch />
-                            {creation === undefined ? null : <PanelMenuCreate type={creation} />}
-                            <PanelMenuActions />
-                        </PanelMenu>
-                    </PanelGroupContent>
-                </PanelGroup>
+            {/* Search and a new object */}
+            <div data-slot="panel-bar" {...style.attrs(styles.bar)}>
+                <div {...style.attrs(surface.track, styles.search)}>
+                    <PanelMenu>
+                        <PanelMenuSearch />
+                    </PanelMenu>
+                </div>
+                <PanelCreate />
+            </div>
+            <PanelContent xstyle={styles.content}>
+                {/* The view's actions */}
+                <PanelMenuActions />
 
                 {/* What the app arranges, else the favorites and each type with its layouts */}
                 {contentOr(properties, () => (
@@ -89,10 +132,40 @@ export function PanelPhases(): JSX.Element {
         <Show when={phases.length > 0}>
             <PanelFooter>
                 <PanelMenu>
-                    <For each={phases}>{(phase) => <PanelMenuPhase phase={phase} />}</For>
+                    <For each={phases}>{(phase) => <PanelPhase phase={phase} />}</For>
                 </PanelMenu>
             </PanelFooter>
         </Show>
+    );
+}
+
+/** Render the row linking to the view's objects in a lifecycle phase, such as its trash. */
+function PanelPhase(properties: {
+    /** The phase it lists. */
+    readonly phase: QueryPhase;
+}): JSX.Element {
+    // read the view's phase route
+    const { phase } = properties;
+    const view = useFrame();
+    const route = present(view.phases(), `the phase route of view '${view.name}'`);
+    const look = LAYOUT_PHASES[phase];
+    const locale = useLocale();
+    const link = useLink(view);
+    const [location] = useLocation(view);
+
+    // mark it while the view shows the phase
+    const isActive = () => location().route === route && location().query.phase === phase;
+
+    return (
+        <PanelMenuItem>
+            <PanelMenuButton
+                active={isActive()}
+                {...link({ route, parameters: {}, query: { layout: undefined, phase } })}
+            >
+                <Icon icon={look.icon} />
+                {locale().render(look.title)}
+            </PanelMenuButton>
+        </PanelMenuItem>
     );
 }
 
@@ -109,21 +182,39 @@ export function PanelMenuSearch(): JSX.Element {
     );
 }
 
-/** Render the entry creating an object of a type. */
-export function PanelMenuCreate(properties: {
-    /** The type it creates. */
-    readonly type: ObjectType;
-}): JSX.Element {
-    // run the type's creation
-    const creation = present(
-        properties.type.creation(),
-        `the creation of '${properties.type.name}'`,
-    );
+/** Render the button creating what the view opens at, its menu listing all a person creates. */
+export function PanelCreate(): JSX.Element {
+    // list the app's types that stand on their own, those the view lists first
+    const view = useFrame();
+    const own = view.objects.filter((type) => type.package.id === view.package.id);
+    const types = new Set([...listedTypes(view), ...own]);
+    const creations = [...types].flatMap((type) => {
+        const action = type.creation();
+
+        return action?.isStandalone() === true ? [{ action, icon: type.declared.icon }] : [];
+    });
 
     return (
-        <PanelMenuItem>
-            <PanelMenuActionButton action={creation} />
-        </PanelMenuItem>
+        <Show when={creations[0]} keyed>
+            {(first) => (
+                <ContextMenu>
+                    <ContextMenuControl>
+                        <ActionButton
+                            action={first.action}
+                            icon="plus"
+                            isIconOnly
+                            size="sm"
+                            xstyle={styles.create}
+                        />
+                    </ContextMenuControl>
+                    <ContextMenuContent align="end">
+                        <For each={creations}>
+                            {(each) => <MenuAction action={each.action} icon={each.icon} />}
+                        </For>
+                    </ContextMenuContent>
+                </ContextMenu>
+            )}
+        </Show>
     );
 }
 
@@ -151,13 +242,19 @@ export function PanelMenuActions(): JSX.Element {
             );
 
     return (
-        <For each={actions()}>
-            {(action) => (
-                <PanelMenuItem>
-                    <PanelMenuActionButton action={action} />
-                </PanelMenuItem>
-            )}
-        </For>
+        <Show when={actions().length > 0}>
+            <PanelGroup>
+                <PanelMenu>
+                    <For each={actions()}>
+                        {(action) => (
+                            <PanelMenuItem>
+                                <PanelMenuActionButton action={action} />
+                            </PanelMenuItem>
+                        )}
+                    </For>
+                </PanelMenu>
+            </PanelGroup>
+        </Show>
     );
 }
 

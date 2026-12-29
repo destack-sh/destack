@@ -1,36 +1,52 @@
 import { DeclarationReference } from "@destack/package/declare";
-import { type JSX, useSetting } from "@destack/view";
+import type { Message } from "@destack/locale";
+import { type Accessor, type JSX, Show, useLocale, useSetting } from "@destack/view";
 import { sidebars } from "@destack/view/setting";
-import { Collapsible } from "../collapsible/index.ts";
 import { useFrame } from "../frame/context.ts";
-import { PanelGroup } from "./panel.tsx";
+import { PanelGroup, PanelGroupLabel, PanelMenuFold, PanelMenuHeading } from "./panel.tsx";
 import { DECLARED } from "./sortable.tsx";
 
-/** Render a group of a view's sidebar that the person collapses, kept in their sidebar. */
-export function PanelGroupCollapsible(properties: {
-    /** The name the person's sidebar stores the group under. */
-    readonly name: string;
-    /** The group's trigger, then its content. */
-    readonly children?: JSX.Element;
-}): JSX.Element {
-    // follow whether the person collapses the group
+/** Follow whether a person folds a group of a view's sidebar, and store it folded or open. */
+export function useFold(
+    name: Accessor<string>,
+): readonly [isOpen: Accessor<boolean>, open: (isOpen: boolean) => void] {
+    // follow the person's sidebar
     const [all, store] = useSetting(sidebars);
     const key = DeclarationReference.key(DeclarationReference.of(useFrame()));
     const sidebar = () => all()[key] ?? DECLARED;
-    const isOpen = () => !sidebar().collapsed.includes(properties.name);
+    const isOpen = () => !sidebar().collapsed.includes(name());
 
-    // store the group collapsed or open
+    // store it folded or open
     const open = (isOpened: boolean): void => {
-        const others = sidebar().collapsed.filter((name) => name !== properties.name);
-        const collapsed = isOpened ? others : [...others, properties.name];
+        const others = sidebar().collapsed.filter((each) => each !== name());
+        const collapsed = isOpened ? others : [...others, name()];
         void store({ ...all(), [key]: { ...sidebar(), collapsed } });
     };
 
+    return [isOpen, open];
+}
+
+/** Render a group of a view's sidebar that the person folds. */
+export function PanelGroupCollapsible(properties: {
+    /** The name the person's sidebar stores the group under. */
+    readonly name: string;
+    /** The heading. */
+    readonly title: Message;
+    /** What stands below the heading while it is open. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // follow whether the person folds it
+    const locale = useLocale();
+    const [isOpen, open] = useFold(() => properties.name);
+    const title = () => locale().render(properties.title);
+
     return (
         <PanelGroup>
-            <Collapsible open={isOpen()} onOpenChange={open}>
-                {properties.children}
-            </Collapsible>
+            <PanelMenuHeading>
+                <PanelGroupLabel>{title()}</PanelGroupLabel>
+                <PanelMenuFold label={title()} isOpen={isOpen()} onOpenChange={open} />
+            </PanelMenuHeading>
+            <Show when={isOpen()}>{properties.children}</Show>
         </PanelGroup>
     );
 }

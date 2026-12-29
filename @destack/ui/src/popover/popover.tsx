@@ -200,6 +200,8 @@ export interface PopoverContentAttributes extends Omit<
     readonly anchor?: Anchor | undefined;
     /** The gap from the trigger in pixels, 4 by default. */
     readonly sideOffset?: number;
+    /** When the content is on the page, while it is open by default. */
+    readonly mounted?: "open" | "always";
     /** The StyleX styles applied after the popover's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -291,6 +293,7 @@ export const PopoverContent = defineComponent({
             "onToggle",
             "width",
             "popover",
+            "mounted",
             "children",
         );
 
@@ -322,7 +325,7 @@ export const PopoverContent = defineComponent({
             setServed(false);
         });
         const children = (): JSX.Element => (
-            <Show when={isServed() || popover.state.isPresent()}>
+            <Show when={properties.mounted === "always" || isServed() || popover.state.isPresent()}>
                 <Show when={sheet.isShown()}>
                     <OverlaySheetHeader
                         sheet={sheet}

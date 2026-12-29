@@ -1,5 +1,7 @@
-import { ObjectRow, type ObjectType, Place, type QueryPhase } from "@destack/object";
+import { ObjectRow, type ObjectType, Place } from "@destack/object";
 import { present } from "@destack/schema";
+import * as style from "@destack/style";
+import { color, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     Boundary,
@@ -28,13 +30,12 @@ import { ObjectRowIcon } from "../avatar/index.ts";
 import { PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
 import { useFrame } from "../frame/context.ts";
 import { Icon } from "../icon/index.ts";
-import { LAYOUT_PHASES } from "../object-layout/phase.tsx";
+import { useFold } from "./group.tsx";
 import {
-    PanelMenu,
     PanelMenuAction,
     PanelMenuButton,
-    PanelMenuItem,
-    PanelMenuNest,
+    PanelMenuFold,
+    PanelMenuHeading,
     PanelMenuSkeleton,
     PanelMenuSub,
     PanelMenuSubButton,
@@ -43,6 +44,15 @@ import {
 import { PanelMenuEnd } from "./end.tsx";
 import { contentOr } from "../render/index.ts";
 import { LineText } from "../line-text/index.ts";
+
+/** The styles of a listing. */
+const styles = style.create({
+    // read as the headings of the inspector
+    heading: {
+        color: color.foreground,
+        fontWeight: weight.semibold,
+    },
+});
 
 /** The type of a listing's row. */
 export interface PanelMenuListingState {
@@ -62,25 +72,16 @@ export function usePanelMenuListing(): PanelMenuListingState {
     return present(useContext(PanelMenuListingContext), "the listing around");
 }
 
-/** Render a type's entry: its row with what nests below, or its layouts in the sidebar. */
+/** Render a type's listing: its heading, then what stands below. */
 export function PanelMenuListing(properties: {
     /** The type the row lists. */
     readonly type: ObjectType;
-    /** What nests below the row, such as its objects, by default the layouts the space saved. */
+    /** What stands below the heading, such as its objects, by default its layouts. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    // read the listing
+    // title the heading, and follow whether the person folds the listing
     const { type } = properties;
-    const route = present(useFrame().listing(type), `the listing of '${type.name}'`);
-
-    // refuse content below a row that its layouts replace
-    if (route.layouts === "sidebar" && "children" in properties) {
-        throw new TypeError(
-            `the layouts of '${type.name}' are in the sidebar, so nothing nests below`,
-        );
-    }
-
-    // title the row
+    const [isOpen, open] = useFold(() => type.name);
     const locale = useLocale();
     const title = () => locale().capitalize(locale().render(type.declared.title, { count: 2 }));
 
@@ -93,7 +94,7 @@ export function PanelMenuListing(properties: {
     const badge = () => {
         // take the type's objects by their identifiers
         const badges = shell?.badges() ?? {};
-        const below = new Set(owned().ids());
+        const below = new Set(isOpen() ? owned().ids() : []);
         const ids = Object.keys(badges).filter((id) => type.identifies(id) && !below.has(id));
 
         return FrameBadge.join(ids.map((id) => badges[id]));
@@ -104,33 +105,19 @@ export function PanelMenuListing(properties: {
             {/* Fail and load apart from the other listings */}
             <Boundary ungranted="ask" fallback={BoundaryFailure}>
                 <PanelMenuSortableItem name={type.name} title={title()}>
-                    <Show
-                        when={route.layouts === "sidebar"}
-                        fallback={
-                            <>
-                                {/* Row before what nests below */}
-                                <PanelMenuSortableHeader>
-                                    <PanelMenuListingRow />
-                                </PanelMenuSortableHeader>
-                                <PanelMenuNest>
-                                    <AsyncBoundary
-                                        delay={LOADING_DELAY}
-                                        fallback={<PanelMenuSkeleton />}
-                                    >
-                                        {contentOr(properties, () => (
-                                            <PanelMenuLayouts />
-                                        ))}
-                                    </AsyncBoundary>
-                                </PanelMenuNest>
-                            </>
-                        }
-                    >
-                        {/* Layouts in the row's place */}
-                        <PanelMenuSortableHeader>
-                            <AsyncBoundary delay={LOADING_DELAY} fallback={<PanelMenuSkeleton />}>
-                                <PanelMenuLayoutRows />
-                            </AsyncBoundary>
-                        </PanelMenuSortableHeader>
+                    <PanelMenuSortableHeader>
+                        <PanelMenuListingHeading
+                            title={title()}
+                            isOpen={isOpen()}
+                            onOpenChange={open}
+                        />
+                    </PanelMenuSortableHeader>
+                    <Show when={isOpen()}>
+                        <AsyncBoundary delay={LOADING_DELAY} fallback={<PanelMenuSkeleton />}>
+                            {contentOr(properties, () => (
+                                <PanelMenuLayouts />
+                            ))}
+                        </AsyncBoundary>
                     </Show>
                 </PanelMenuSortableItem>
             </Boundary>
@@ -138,143 +125,64 @@ export function PanelMenuListing(properties: {
     );
 }
 
-/** Render the listing's row, linked to its route, with a button creating an object. */
-function PanelMenuListingRow(): JSX.Element {
-    // read the listing, active on every route listing the type
+/** Render the listing's heading: the link to it, its caret, and the button creating an object. */
+function PanelMenuListingHeading(properties: {
+    /** The title. */
+    readonly title: string;
+    /** Whether what stands below is open. */
+    readonly isOpen: boolean;
+    /** Fold what stands below, or open it. */
+    readonly onOpenChange: (isOpen: boolean) => void;
+}): JSX.Element {
+    // read the listing's route
     const { type, badge } = usePanelMenuListing();
     const view = useFrame();
     const route = present(view.listing(type), `the listing of '${type.name}'`);
-    const glyph = present(type.declared.icon, `the icon of '${type.name}'`);
     const creation = type.creation();
-    const locale = useLocale();
     const link = useLink(view);
     const [location] = useLocation(view);
 
-    // mark the row on its live route, unless a layout the space saved shows there
+    // mark it on its live route, unless a row below shows the layout there
     const declared = new Set(type.layouts.map((each) => each.name));
     const isActive = () => {
         const { layout, phase } = location().query;
+        const isBelow = route.layouts === "sidebar" && properties.isOpen;
 
         return (
             location().route === route &&
             phase === undefined &&
+            !isBelow &&
             (layout === undefined || declared.has(layout))
         );
     };
 
     return (
-        <>
+        <PanelMenuHeading>
             <PanelMenuButton
                 active={isActive()}
                 data-drag-face
+                xstyle={styles.heading}
                 {...link({
                     route,
                     parameters: {},
                     query: { layout: undefined, phase: undefined },
                 })}
             >
-                <Icon icon={glyph} />
-                {locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
+                {properties.title}
                 {/* Badge of the objects without a row, once those with one load */}
                 <Loading delay={LOADING_DELAY} fallback={null}>
-                    <PanelMenuEnd
-                        presences={[]}
-                        badge={badge()}
-                        isBesideAction={creation !== undefined}
-                    />
+                    <PanelMenuEnd presences={[]} badge={badge()} isBesideAction />
                 </Loading>
             </PanelMenuButton>
+            <PanelMenuFold
+                label={properties.title}
+                isOpen={properties.isOpen}
+                onOpenChange={properties.onOpenChange}
+            />
             <Show when={creation}>
                 {(action) => <PanelMenuAction action={action()} icon="plus" />}
             </Show>
-        </>
-    );
-}
-
-/** Render a row for each of the listing's layouts, the first with the button creating an object. */
-function PanelMenuLayoutRows(): JSX.Element {
-    // read the listing's route and the layout it shows
-    const { type, badge } = usePanelMenuListing();
-    const view = useFrame();
-    const route = present(view.listing(type), `the listing of '${type.name}'`);
-    const catalog = new LayoutCatalog(type);
-    const creation = type.creation();
-    const locale = useLocale();
-    const link = useLink(view);
-    const [location] = useLocation(view);
-
-    // mark the layout the address shows
-    const isFirst = (name: string) => catalog.shown(undefined).name === name;
-    const isActive = (name: string) => {
-        const { layout, phase } = location().query;
-
-        return (
-            location().route === route && phase === undefined && catalog.shown(layout).name === name
-        );
-    };
-
-    return (
-        <PanelMenu>
-            <For each={catalog.layouts()}>
-                {(each) => (
-                    <PanelMenuItem>
-                        <PanelMenuButton
-                            active={isActive(each.name)}
-                            data-drag-face
-                            {...link({
-                                route,
-                                parameters: {},
-                                query: {
-                                    layout: isFirst(each.name) ? undefined : each.name,
-                                    phase: undefined,
-                                },
-                            })}
-                        >
-                            <Icon icon={each.icon ?? "layers"} />
-                            {locale().render(each.title)}
-                            <Show when={isFirst(each.name)}>
-                                <PanelMenuEnd
-                                    presences={[]}
-                                    badge={badge()}
-                                    isBesideAction={creation !== undefined}
-                                />
-                            </Show>
-                        </PanelMenuButton>
-                        <Show when={isFirst(each.name) ? creation : undefined}>
-                            {(action) => <PanelMenuAction action={action()} icon="plus" />}
-                        </Show>
-                    </PanelMenuItem>
-                )}
-            </For>
-        </PanelMenu>
-    );
-}
-
-/** Render a row linking to the view's objects in a lifecycle phase, such as its trash. */
-export function PanelMenuPhase(properties: {
-    /** The phase the row lists. */
-    readonly phase: QueryPhase;
-}): JSX.Element {
-    // read the view's phase route, active while it shows the phase
-    const { phase } = properties;
-    const view = useFrame();
-    const route = present(view.phases(), `the phase route of view '${view.name}'`);
-    const { title, icon } = LAYOUT_PHASES[phase];
-    const locale = useLocale();
-    const link = useLink(view);
-    const [location] = useLocation(view);
-    const isActive = () => location().route === route && location().query.phase === phase;
-
-    return (
-        <PanelMenuItem>
-            <PanelMenuButton
-                active={isActive()}
-                {...link({ route, parameters: {}, query: { layout: undefined, phase } })}
-            >
-                <Icon icon={icon} />
-                {locale().render(title)}
-            </PanelMenuButton>
-        </PanelMenuItem>
+        </PanelMenuHeading>
     );
 }
 
@@ -296,6 +204,8 @@ export function usePanelMenuObjects(): Accessor<readonly ObjectRow[]> {
 
 /** Render the objects of the listing's type below its row, each linked to its own route. */
 export function PanelMenuObjects(properties: {
+    /** Render the checkbox in place of an object's icon, its icon by default. */
+    readonly check?: (row: Accessor<ObjectRow>) => JSX.Element;
     /** Render the action at the end of an object's row, none by default. */
     readonly children?: (row: Accessor<ObjectRow>) => JSX.Element;
 }): JSX.Element {
@@ -320,6 +230,7 @@ export function PanelMenuObjects(properties: {
                     <PanelMenuSubItem
                         ref={place(() => Place.current(type.reference(row().scope, row().id)))}
                     >
+                        {properties.check?.(row)}
                         <PanelMenuSubButton
                             active={isActive(row())}
                             {...link({
@@ -327,7 +238,9 @@ export function PanelMenuObjects(properties: {
                                 parameters: { [name]: type.reference(row().scope, row().id) },
                             })}
                         >
-                            <ObjectRowIcon object={type} row={row()} />
+                            <Show when={properties.check === undefined}>
+                                <ObjectRowIcon object={type} row={row()} />
+                            </Show>
                             <LineText text={appearance(row()).title} />
                             <PanelMenuEnd
                                 presences={presences().get(row().id) ?? []}
@@ -343,7 +256,7 @@ export function PanelMenuObjects(properties: {
     );
 }
 
-/** Render the layouts the space saved of the listing's type below its row. */
+/** Render the layouts of the listing's type, without those its page shows. */
 export function PanelMenuLayouts(): JSX.Element {
     // read the listing's route and the layout it shows
     const { type } = usePanelMenuListing();
@@ -354,20 +267,35 @@ export function PanelMenuLayouts(): JSX.Element {
     const link = useLink(view);
     const [location] = useLocation(view);
 
-    // list the saved layouts, leaving out those replacing a declared one
+    // leave out the declared ones where the page shows them
+    const isAll = route.layouts === "sidebar";
     const declared = new Set(type.layouts.map((each) => each.name));
-    const saved = () => catalog.layouts().filter((each) => !declared.has(each.name));
-    const isActive = (name: string) =>
-        location().route === route && location().query.layout === name;
+    const layouts = () => catalog.layouts().filter((each) => isAll || !declared.has(each.name));
+
+    // mark the layout the address shows, the first without one
+    const isFirst = (name: string) => catalog.shown(undefined).name === name;
+    const isActive = (name: string) => {
+        const { layout, phase } = location().query;
+        const shown = isAll ? catalog.shown(layout).name : layout;
+
+        return location().route === route && phase === undefined && shown === name;
+    };
 
     return (
         <PanelMenuSub>
-            <For each={saved()} keyed={(each) => each.name}>
+            <For each={layouts()} keyed={(each) => each.name}>
                 {(each) => (
                     <PanelMenuSubItem>
                         <PanelMenuSubButton
                             active={isActive(each().name)}
-                            {...link({ route, parameters: {}, query: { layout: each().name } })}
+                            {...link({
+                                route,
+                                parameters: {},
+                                query: {
+                                    layout: isFirst(each().name) ? undefined : each().name,
+                                    phase: undefined,
+                                },
+                            })}
                         >
                             <Icon icon={each().icon ?? "layers"} />
                             {locale().render(each().title)}

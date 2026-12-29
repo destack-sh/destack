@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     type JSX,
@@ -34,6 +35,10 @@ export const DECLARED: Sidebar = { order: [], hidden: [], collapsed: [] };
 
 /** The styles of a sortable menu's parts. */
 const styles = style.create({
+    // stand apart, each with its heading
+    entries: {
+        gap: space[4],
+    },
     // leave the header's row in the item's layout
     header: {
         display: "contents",
@@ -187,7 +192,9 @@ export function PanelMenuSortable(properties: {
                     <SortableContainer
                         id={key}
                         label={locale().render(t.context("title")`Sidebar`)}
-                        render={(attributes) => <PanelMenu {...attributes} />}
+                        render={(attributes) => (
+                            <PanelMenu {...attributes} xstyle={styles.entries} />
+                        )}
                     >
                         <PanelMenuEntries>{properties.children}</PanelMenuEntries>
                     </SortableContainer>

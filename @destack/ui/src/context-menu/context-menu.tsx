@@ -48,6 +48,12 @@ const styles = style.create({
         // leave a long press to the menu on iOS
         WebkitTouchCallout: "none",
     },
+    // take the control's size, which the menu stands below
+    control: {
+        display: "flex",
+        flexShrink: 0,
+        WebkitTouchCallout: "none",
+    },
 });
 
 /** Hold the open state of a menu that a right click or the context menu key opens. */
@@ -121,10 +127,56 @@ export function ContextMenuTrigger<Payload = unknown>(
     );
 }
 
-/** Render the menu at the point it opened at, the actions on what it is on by default. */
-export function ContextMenuContent(
-    properties: Omit<MenuContentProperties, "side" | "align">,
-): JSX.Element {
+/** Render the area of one control, whose long press or context menu opens the menu below it. */
+export function ContextMenuControl(properties: {
+    /** The control. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // open below the control, focusing the first item
+    const menu = useMenu();
+    const open = (event: Event, area: HTMLElement) => {
+        const element = focusableAround(event.target, area);
+        menu.open("first", new OpenChange("trigger-press", event, { element, payload: undefined }));
+    };
+
+    // open under a finger or a mouse that stays, and choose the item it slides to
+    const press = new LongPress(
+        {
+            onLongPress: ({ pressed, target }) => {
+                open(pressed, target);
+                menu.release.await(pressed);
+            },
+        },
+        useEnvironment().clock,
+    );
+
+    return renderElement(
+        "div",
+        "context-menu-control",
+        properties,
+        styles.control,
+        mergeProperties(press.attributes(), {
+            "data-context-menu": "",
+            ref: (target: HTMLDivElement) => menu.setTrigger(target),
+            onContextMenu: (event: MouseEvent & { readonly currentTarget: HTMLElement }) => {
+                // leave the menu a long press opened
+                event.preventDefault();
+                if (menu.isOpen()) {
+                    return;
+                }
+
+                // open below, waiting for a pointer still down
+                open(event, event.currentTarget);
+                if (event.buttons !== 0) {
+                    menu.release.await(event);
+                }
+            },
+        }),
+    );
+}
+
+/** Render the menu where it opened, the actions on what it is on by default. */
+export function ContextMenuContent(properties: Omit<MenuContentProperties, "side">): JSX.Element {
     return (
         <MenuContent data-slot="context-menu-content" {...properties}>
             {contentOr(properties, () => (
