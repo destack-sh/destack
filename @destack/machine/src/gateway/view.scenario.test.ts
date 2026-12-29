@@ -646,11 +646,11 @@ test("serve a view's modules and assets", async () => {
 
     // read them again at the address with their digest
     const digest = header(combined, "etag").replaceAll(/"|-gzip/gu, "");
-    together.searchParams.append("digest", digest);
+    together.searchParams.append("v", digest);
     const addressed = await page.fetch(new Request(together.href));
     await addressed.body?.cancel();
     expect([combined, addressed].map((each) => header(each, "cache-control"))).toEqual([
-        "no-cache",
+        "max-age=0, stale-if-error=31536000",
         "public, max-age=31536000, immutable",
     ]);
 

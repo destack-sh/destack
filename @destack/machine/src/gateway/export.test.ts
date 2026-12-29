@@ -128,7 +128,7 @@ test("export a static view", async () => {
                 "  Cache-Control: public, max-age=31536000, immutable",
                 "/.destack/chunk/destack.package.*.js",
                 "  ! Cache-Control",
-                "  Cache-Control: no-cache",
+                "  Cache-Control: max-age=0, stale-if-error=31536000",
                 "/*.css",
                 "  Content-Type: text/css",
                 "/*.html",

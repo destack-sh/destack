@@ -249,6 +249,32 @@ test("serve a released site's scripts and assets from its bundle", async () => {
     ).toEqual([]);
 });
 
+test("let a service worker answer its mount", async () => {
+    // serve the site below a path
+    const { served, hostname, installationId, visit } = await openSite([]);
+    await createRoute(served, {
+        hostname,
+        path: "/docs",
+        match: "prefix",
+        installationId,
+        rules: [{ entry: { kind: "origin" } }],
+    });
+    const [, page] = await visit("/docs");
+    const script = present(/src="([^"]+)"/u.exec(page)?.[1], "the page's script");
+
+    // read its script as a page does, and as a browser does for a service worker
+    const allowed = async (headers: Record<string, string>) => {
+        const url = new URL(script, `https://${hostname}/docs`);
+        const response = await served.computer.computer.fetch(new Request(url.href, { headers }));
+
+        return [response.status, response.headers.get("service-worker-allowed")];
+    };
+    expect([await allowed({}), await allowed({ "service-worker": "script" })]).toEqual([
+        [200, null],
+        [200, "/docs/"],
+    ]);
+});
+
 test("serve a site on a hostname", async () => {
     // serve the site and route the whole hostname to its origin
     const { served, hostname, installationId, visit } = await openSite([]);

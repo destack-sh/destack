@@ -3,7 +3,7 @@ import { dirname, extname, join } from "node:path";
 import type { LocalBuildStore } from "@destack/build";
 import { BuildBundle } from "@destack/build/bundle";
 import { type Environment, FileSystemError } from "@destack/environment";
-import { MediaType, type PackageFile } from "@destack/package/file";
+import { FileResponse, MediaType, type PackageFile } from "@destack/package/file";
 import { type BuildReader, BuildManifest, ViewDescription } from "@destack/package/manifest";
 import { OriginPath, Sandbox } from "@destack/package";
 import { type Digest, present } from "@destack/schema";
@@ -13,10 +13,10 @@ import { PageHead } from "@destack/view/declare";
 import { Catalog } from "@destack/locale";
 
 /** The headers of the bundles' chunks and assets, immutable under their names. */
-const IMMUTABLE_HEADERS = "  Cache-Control: public, max-age=31536000, immutable";
+const IMMUTABLE_HEADERS = `  Cache-Control: ${FileResponse.cacheControl("immutable", "public")}`;
 
 /** The headers of the package module, its name kept across releases. */
-const PACKAGE_MODULE_HEADERS = "  ! Cache-Control\n  Cache-Control: no-cache";
+const PACKAGE_MODULE_HEADERS = `  ! Cache-Control\n  Cache-Control: ${FileResponse.cacheControl("revalidate")}`;
 
 /** The files whose text refers to other files of the site: pages and stylesheets. */
 const REFERRING = new Set([".html", ".css"]);

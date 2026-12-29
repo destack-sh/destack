@@ -67,3 +67,9 @@ test("answer a bundle's chunks and no other request", async () => {
         opened: 3,
     });
 });
+
+test("address the service worker", () => {
+    const module = BuildBundle.hostModule("@destack/view/service");
+
+    expect(OriginPath.service).toBe(`${OriginPath.chunk}/${module}`);
+});

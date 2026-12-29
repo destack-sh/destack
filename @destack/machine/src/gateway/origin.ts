@@ -2,7 +2,7 @@ import { Failure } from "@destack/error";
 import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { OriginPath, PackageId, PackageModule, Sandbox, SessionToken } from "@destack/package";
-import type { PackageFile } from "@destack/package/file";
+import { FileResponse, type PackageFile, VERSION_PARAMETER } from "@destack/package/file";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import {
     InstallationOrigin,
@@ -102,8 +102,11 @@ const KEEPALIVE_FRAME = ":\n\n";
 /** How often a reload stream sends its comment: half the machine's idle timeout of 31 s. */
 const KEEPALIVE_MILLISECONDS = 15_000;
 
-/** The cache policy of a file whose content follows the machine's platform, checked by its ETag. */
-const REVALIDATE = "no-cache";
+/** The caching of a file with its content in its name. */
+const IMMUTABLE = FileResponse.cacheControl("immutable", "public");
+
+/** The caching of a file whose name is the same across releases. */
+const REVALIDATE = FileResponse.cacheControl("revalidate");
 
 /** The browser data a revoked session clears (W3C Clear-Site-Data). */
 const CLEAR_SITE_DATA = '"cache", "storage"';
@@ -118,7 +121,7 @@ const SIGN_IN_SECONDS = 10 * 60;
 const ORIGIN_SCOPES = ["openid", "profile"];
 
 import { LINK_COOKIE, OriginSigner } from "./signer.ts";
-import { type BundleFile, BundleFiles, IMMUTABLE } from "./file.ts";
+import { type BundleFile, BundleFiles } from "./file.ts";
 import { OriginView } from "./view.ts";
 export { LINK_COOKIE };
 
@@ -294,7 +297,14 @@ export class Origin {
             }
 
             // serve a file of the build, else the document of the path's view
-            return await this.#view(request, url, page);
+            const answered = await this.#view(request, url, page);
+
+            // let a service worker answer every page of the mount (Service Workers 7.2)
+            if (request.headers.get("service-worker") === "script") {
+                answered.headers.set("service-worker-allowed", `${page.mount.base}/`);
+            }
+
+            return answered;
         } catch (error) {
             // refuse, clearing a session cookie the space did not sign
             const refused = this.#gateway.refuse(given, error);
@@ -2193,7 +2203,7 @@ export class Origin {
             const file = await moduleReader.file(PackageModule.path);
 
             return this.#views.files.answer(request, file, () => moduleReader.load(file.path), {
-                "cache-control": "no-cache",
+                "cache-control": REVALIDATE,
                 "permissions-policy": policy,
             });
         }
@@ -2296,7 +2306,7 @@ export class Origin {
         }
 
         // serve the build's own catalog
-        const headers = { "cache-control": "no-cache", "permissions-policy": policy };
+        const headers = { "cache-control": REVALIDATE, "permissions-policy": policy };
         const own = Catalog.at(pathname.slice(1));
         const file =
             own !== undefined && own.dependency === undefined
@@ -2331,7 +2341,7 @@ export class Origin {
         else if (pathname === OriginPath.catalog) {
             const { searchParams } = url;
             const together = await this.#catalogsAt(page, searchParams.getAll("path"));
-            const isCurrent = searchParams.get("digest") === together.file.digest;
+            const isCurrent = searchParams.get(VERSION_PARAMETER) === together.file.digest;
 
             // keep the ones the address gives by their digest for good
             return this.#views.files.answer(request, together.file, together.load, {

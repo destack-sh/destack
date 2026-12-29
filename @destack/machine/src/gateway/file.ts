@@ -1,12 +1,9 @@
 import { BuildBundle } from "@destack/build/bundle";
 import { type Environment, Pipe } from "@destack/environment";
 import { OriginPath } from "@destack/package";
-import { MediaType, PackageFile } from "@destack/package/file";
+import { FileResponse, MediaType, PackageFile } from "@destack/package/file";
 import { type Digest, present } from "@destack/schema";
 import { Memo } from "./memo.ts";
-
-/** The cache policy of a file named by its content: a year, never revalidated (RFC 8246). */
-export const IMMUTABLE = "public, max-age=31536000, immutable";
 
 /** The media types a file is sent gzip-compressed in: text, scripts, JSON, SVG and WebAssembly. */
 const COMPRESSIBLE =
@@ -83,7 +80,7 @@ export class BundleFiles {
         this.#chunks.set(key, file);
 
         return await this.answer(request, file, load, {
-            "cache-control": IMMUTABLE,
+            "cache-control": FileResponse.cacheControl("immutable", "public"),
             "access-control-allow-origin": "*",
         });
     }
@@ -127,7 +124,7 @@ export class BundleFiles {
             ...(isCompressed ? { "content-encoding": "gzip" } : {}),
             etag,
         };
-        if (status === 200 && request.headers.get("if-none-match") === etag) {
+        if (status === 200 && FileResponse.isKnown(request, etag)) {
             return new Response(null, { status: 304, headers: described });
         }
 
@@ -159,7 +156,18 @@ export class BundleFiles {
 
             return new Response(compressed, options);
         }
-        // otherwise return uncompressed bytes
+        // return the bytes a request reads
+        else if (status === 200) {
+            const bytes = new Blob([body]);
+
+            return FileResponse.of(
+                request,
+                new Headers(described),
+                bytes.size,
+                ({ offset, length }) => bytes.slice(offset, offset + length),
+            );
+        }
+        // return the whole page of another status
         else {
             return new Response(body, {
                 status,
