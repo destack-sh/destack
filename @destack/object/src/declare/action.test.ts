@@ -1354,7 +1354,7 @@ test("rename one object by its title", () => {
     ]);
 });
 
-test("offer no setter for a hidden field", () => {
+test("skip the setter of a hidden field", () => {
     // declare a guest with a hidden field
     const guest = defineObject(
         {
@@ -1378,7 +1378,7 @@ test("offer no setter for a hidden field", () => {
     expect(guest.setters().map((action) => action.name)).toEqual(["guest.setName"]);
 });
 
-test("offer no setter for the last value of a relation", () => {
+test("skip the setter of a relation's last value", () => {
     // declare the sender of the newest letter
     const conversation = defineObject(
         {
@@ -1596,10 +1596,10 @@ test("offer input setters", () => {
         ],
         ["issue.setStatus", "issue.setProject", "issue.setAssignee"],
     ]);
-    expect(() => draft.setter("title")).toThrow("object 'draft' has no setter for 'title'");
+    expect(() => draft.setter("title")).toThrow("field 'title' of 'draft' is read-only");
 });
 
-test("offer no setter that a menu cannot ask for", () => {
+test("skip setters without a menu input", () => {
     // keep the setter of the hours, which a page's own input runs
     const shop = defineObject(
         {

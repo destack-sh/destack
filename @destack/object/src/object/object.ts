@@ -3889,7 +3889,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // refuse an input no update takes
         const action = this.derived.setters().get(input);
         if (action === undefined) {
-            throw new TypeError(`object '${this.name}' has no setter for '${input}'`);
+            throw new TypeError(`field '${input}' of '${this.name}' is read-only`);
         }
 
         return action;
