@@ -810,7 +810,7 @@ export interface ObjectDefinition<
     readonly storage?: Exclude<ObjectStorage, "events"> | EventStorage;
     /** Keep every change in the log, so a read at a past time sees the objects as they were. */
     readonly retention?: "history";
-    /** Which snapshots of the database have the objects, all by default. */
+    /** Which snapshots have the objects: "space" for events by default, else "rows". */
     readonly snapshot?: SnapshotContent;
     /** The fields each release computes from stored rows and earlier inputs, by release. */
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
