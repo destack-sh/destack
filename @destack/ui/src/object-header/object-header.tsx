@@ -97,7 +97,7 @@ const styles = style.create({
         insetBlockEnd: "100%",
         insetInlineStart: 0,
         marginInlineStart: `calc(-1 * ${space[2]})`,
-        marginBlockEnd: space[1],
+        marginBlockEnd: `calc(-1 * ${space[1]})`,
     },
     // set the icon bare on the page, as a document's, its glyph in the title's column
     icon: {
@@ -116,6 +116,8 @@ const styles = style.create({
     // show the reaction button on hover too
     react: {
         display: "flex",
+        // set its glyph at the title's edge when alone
+        marginInlineStart: { default: null, ":first-child": space[1] },
         opacity: {
             default: 0,
             ":focus-within": 1,
