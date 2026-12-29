@@ -432,6 +432,50 @@ test("resolve per installation and machine", async () => {
     ]);
 });
 
+test("resolve the narrowest value first", () => {
+    // declare a setting that takes every override, with a value at each level
+    const levels = defineSetting(
+        {
+            name: "levels",
+            group: editorGroup,
+            title: t`Levels`,
+            schema: schema.string(),
+            default: "default",
+            scope: "user",
+            overrides: ["package", "space", "installation"],
+        },
+        { package: notes },
+    );
+    const consumer = PackageId.parse("package-019f5530-8000-7000-8000-000000000020");
+    const chosen = SettingSelection.parse({ ...selection, package: consumer });
+    const place = (value: string, placed: Partial<SettingValue>): SettingValue => ({
+        ...personal,
+        ...named(levels),
+        ...placed,
+        value,
+    });
+    const values = [
+        place("space requires", { scope: space, mode: "require" }),
+        place("installation", { installation }),
+        place("space", { space }),
+        place("package", { package: consumer }),
+        place("everywhere", {}),
+        place("space recommends for the installation", {
+            scope: space,
+            mode: "recommend",
+            installation,
+        }),
+        place("space recommends", { scope: space, mode: "recommend" }),
+        place("account recommends", { scope: account, mode: "recommend" }),
+    ];
+
+    // remove the narrowest value each time, down to the default
+    const resolved = [...values, undefined].map(
+        (_, index) => levels.resolve(chosen, values.slice(index), chain).value,
+    );
+    expect(resolved).toEqual([...values.map(({ value }) => value), "default"]);
+});
+
 test("refuse disallowed writes", async () => {
     // refuse overrides the setting does not declare, and set values outside its scope
     const plain = defineSetting(

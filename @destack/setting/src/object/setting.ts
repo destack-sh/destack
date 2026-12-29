@@ -1,4 +1,3 @@
-import { waitAborted } from "@destack/environment";
 import { SettingError } from "../error/index.ts";
 import { DeclarationReference } from "@destack/package/declare";
 import { LogPosition, type SelectRecord } from "@destack/db";
@@ -6,7 +5,7 @@ import type { Snapshot } from "@destack/db/database";
 import { deviceSetting, type DeviceSettingValue } from "./device-setting.ts";
 import { Scope } from "@destack/sync";
 import { Setting } from "../setting/setting.ts";
-import { SettingSelection } from "../setting/placement.ts";
+import { SettingPlacement, SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
 import { EVERY_SCOPE, defineObject, field, declarable, propagated } from "@destack/object";
 import {
@@ -200,63 +199,64 @@ export const SettingValue = {
               });
     },
 
-    /** Read settings' values along a scope's chain and on a device, once or live. */
+    /** Read a package's setting values at a place, once or live. */
     values(
         node: ObjectReplica,
-        settings: readonly DeclarationReference[],
-        at: {
-            /** The scope whose chain places values. */
-            readonly scope: string;
+        packageId: PackageId,
+        at: SettingPlacement & {
             /** The device whose own values come first, absent for none. */
             readonly device?: Identifier<"device">;
         },
     ): ObjectQuery<SettingChain> {
-        // read the settings' values in every scope
-        const named = settings.map((reference) => ({
-            packageId: reference.packageId,
-            name: reference.name,
-        }));
-        const placing = { scope: EVERY_SCOPE, where: { OR: named } } as const;
-
-        // ask for the values of the scope and the device
-        const { scope, device } = at;
+        // match the package's values without an override, and those of the place's own
+        const { scope, device, space, installation } = at;
+        const where = {
+            packageId,
+            AND: [
+                { package: matchOverride(at.package) },
+                { space: matchOverride(space) },
+                { installation: matchOverride(installation) },
+            ],
+        };
         const places = device === undefined ? [scope] : [scope, device];
-        const asked = { ...placing, where: { ...placing.where, scope: { in: places } } };
+        const placing = { scope: EVERY_SCOPE, where: { ...where, scope: { in: places } } };
 
-        return ObjectQuery.of(setting, asked, node.$source.connection, () => {
-            // follow the settings' values, and the device's own
-            const values = node.$collection(setting).findMany(placing).subscribe();
-            const devices =
-                device === undefined
-                    ? undefined
-                    : node
-                          .$collection(deviceSetting)
-                          .findMany({ where: { scope: device, OR: named } })
-                          .subscribe();
-            const followed = devices === undefined ? [values] : [values, devices];
-
-            // read the chain as it stands with the values it places and the device's own
-            const read = async (): Promise<SettingChain> => {
-                // read the chain, then the values it places and the device's own
+        return ObjectQuery.of(setting, placing, node.$source.connection, () =>
+            Subscription.defer(async () => {
+                // read the chain once the caller's access rows arrive
+                await node.$ready;
                 const chain = [...(await node.$chain(scope))];
-                const placed = (await values.read()).filter((value) => chain.includes(value.scope));
-                const own = devices === undefined ? [] : [...(await devices.read())];
 
-                return { chain, values: placed, device: own };
-            };
+                // follow the values the chain places, and the device's own
+                const values = node
+                    .$collection(setting)
+                    .findMany({ scope: EVERY_SCOPE, where: { ...where, scope: { in: chain } } })
+                    .subscribe();
+                const devices =
+                    device === undefined
+                        ? undefined
+                        : node
+                              .$collection(deviceSetting)
+                              .findMany({ where: { scope: device, packageId } })
+                              .subscribe();
+                const followed = devices === undefined ? [values] : [values, devices];
+                const read = async (): Promise<SettingChain> => ({
+                    chain,
+                    values: [...(await values.read())],
+                    device: devices === undefined ? [] : [...(await devices.read())],
+                });
 
-            return Subscription.from({
-                ready: Promise.all([...followed.map((live) => live.ready), node.$ready]).then(
-                    () => {},
-                ),
-                read,
-                latest: () => undefined,
-                watch: (signal) => watchChain(followed, node.$ready, read, signal),
-                close: async () => {
-                    await Promise.all(followed.map((live) => live.close()));
-                },
-            });
-        });
+                return Subscription.from({
+                    ready: Promise.all(followed.map((live) => live.ready)).then(() => {}),
+                    read,
+                    latest: () => undefined,
+                    watch: (signal) => watchChain(followed, read, signal),
+                    close: async () => {
+                        await Promise.all(followed.map((live) => live.close()));
+                    },
+                });
+            }),
+        );
     },
 
     /** Read a setting's value for a selection, the device's value first, once or live. */
@@ -266,27 +266,35 @@ export const SettingValue = {
         selection: SettingSelection,
         at: { readonly scope: string; readonly device?: Identifier<"device"> },
     ): ObjectQuery<SettingResolution<schema.Infer<Value>>> {
-        const values = SettingValue.values(node, [declared.reference], at);
+        // read the values at the selection's place
+        const { name, packageId } = declared.reference;
+        const place = { ...SettingPlacement.of({ ...selection, scope: at.scope }), ...at };
 
-        return values.map(({ chain, values: placed, device }) =>
-            declared.resolve(selection, placed, chain, device),
+        // resolve those of the setting
+        return SettingValue.values(node, packageId, place).map(({ chain, values, device }) =>
+            declared.resolve(
+                selection,
+                values.filter((value) => value.name === name),
+                chain,
+                device.filter((value) => value.name === name),
+            ),
         );
     },
 };
 
-/** Yield a chain's values at each change once the caller's access rows arrive. */
+/** Match the values without an override, and those of the given one. */
+function matchOverride<Id extends string>(
+    id: Id | undefined,
+): { OR: ({ isNull: true } | { eq: Id })[] } {
+    return { OR: [{ isNull: true }, ...(id === undefined ? [] : [{ eq: id }])] };
+}
+
+/** Yield a chain's values at each change. */
 async function* watchChain(
     followed: readonly Subscription<readonly unknown[]>[],
-    ready: Promise<void>,
     read: () => Promise<SettingChain>,
     signal: AbortSignal,
 ): AsyncGenerator<QuerySnapshot<SettingChain>> {
-    // wait for the caller's access rows, or the end of the watch
-    await Promise.race([ready, waitAborted(signal)]);
-    if (signal.aborted) {
-        return;
-    }
-
     // read again at each change of any query, offline too
     // TODO #Incomplete: follow a chain that changes later, such as a scope moving, once replicas signal access changes
     const changes = Observable.latest<
