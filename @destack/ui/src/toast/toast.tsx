@@ -350,10 +350,10 @@ const positions = style.create({
     "top-right": { top: space[4], right: space[4] },
     "bottom-left": { bottom: space[4], left: space[4] },
     "bottom-center": { bottom: space[4], left: "50%", transform: "translateX(-50%)" },
-    // stand in the shell's content, above its toolbar and beside its end region
+    // stand at the window's corner, above a toolbar
     "bottom-right": {
         bottom: `calc(${anchor.bottom} + ${space[4]})`,
-        right: `calc(${anchor.end} + ${space[4]})`,
+        right: space[4],
     },
 });
 
