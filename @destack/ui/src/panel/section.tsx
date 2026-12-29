@@ -3,7 +3,7 @@ import { type Message, t } from "@destack/locale";
 import type { Action } from "@destack/object";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, size, space, weight, width } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, weight, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -62,6 +62,13 @@ const styles = style.create({
     add: {
         display: { default: "none", ":has([popover] button:not([hidden]))": "flex" },
     },
+    // center the icon below a card's icons, and start the text with their values
+    rowBelowIcons: {
+        marginInlineStart: `calc((${size[3]} - ${icon.base}) / 2 - ${space[2]})`,
+    },
+    buttonBelowIcons: {
+        columnGap: `calc((${size[3]} - ${icon.base}) / 2 + ${space[3]})`,
+    },
     quiet: {
         color: color.mutedForeground,
         fontWeight: weight.regular,
@@ -91,14 +98,14 @@ interface PanelList {
     readonly items: CollectionBuilder<() => JSX.Element>;
     /** What ends the list, each drawn there. */
     readonly last: CollectionBuilder<() => JSX.Element>;
-    /** Whether it stands in a popover, which shows only what has a value. */
+    /** Whether it is in a popover, which shows only what has a value, labelled by icons. */
     readonly isBrief: boolean;
 }
 
 /** The panel with a list around a section, none where each section has its heading. */
 const PanelListContext = createContext<PanelList | null>(null);
 
-/** Report whether the panel around shows only what has a value, as in a popover. */
+/** Report whether the panel around is in a popover: only what has a value, labelled by icons. */
 export function useIsBrief(): boolean {
     return useContext(PanelListContext)?.isBrief === true;
 }
@@ -306,6 +313,7 @@ function PanelAddList(properties: {
     readonly children: JSX.Element;
 }): JSX.Element {
     // close once a button has run or what it opened closes
+    const isBrief = useIsBrief();
     const locale = useLocale();
     const [isOpen, setOpen] = createSignal(false);
     const closeAfter = (event: Event): void => {
@@ -328,11 +336,19 @@ function PanelAddList(properties: {
     };
 
     return (
-        <div data-slot="panel-add" {...style.attrs(text.sm, styles.row, styles.add)}>
+        <div
+            data-slot="panel-add"
+            {...style.attrs(text.sm, styles.row, styles.add, isBrief && styles.rowBelowIcons)}
+        >
             <Popover open={isOpen()} onOpenChange={setOpen}>
                 <PopoverTrigger
                     render={(attributes) => (
-                        <Button {...attributes} variant="ghost" size="sm" xstyle={styles.quiet} />
+                        <Button
+                            {...attributes}
+                            variant="ghost"
+                            size="sm"
+                            xstyle={[styles.quiet, isBrief && styles.buttonBelowIcons]}
+                        />
                     )}
                 >
                     <Icon icon="plus" />
@@ -382,12 +398,10 @@ export function PanelSectionList(properties: {
             {properties.children}
 
             {/* What a person can add */}
-            <PanelOutside>
-                <PanelAddList>
-                    <For each={items.items()}>{(content) => content()}</For>
-                    <For each={last.items()}>{(content) => content()}</For>
-                </PanelAddList>
-            </PanelOutside>
+            <PanelAddList>
+                <For each={items.items()}>{(content) => content()}</For>
+                <For each={last.items()}>{(content) => content()}</For>
+            </PanelAddList>
         </PanelListContext>
     );
 }

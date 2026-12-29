@@ -1,3 +1,4 @@
+import type { IconName } from "@destack/icon";
 import { argument, type Message, type NumberFormat, t } from "@destack/locale";
 import {
     customizable,
@@ -80,6 +81,7 @@ import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { PanelAdd, panelAdd, PanelAddEnd, PanelSectionList, useIsBrief } from "../panel/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { VisuallyHidden } from "../visually-hidden/index.ts";
 import { sheet } from "../field/sheet.stylex.ts";
 import { MenuChoiceCreate } from "../menu/index.ts";
 import {
@@ -207,6 +209,15 @@ const styles = style.create({
         minWidth: 0,
         minHeight: size.row,
         color: color.mutedForeground,
+    },
+    // center the icon under a card's avatar
+    labelIcon: {
+        justifyItems: "center",
+    },
+    // line the values up with the title beside a card's avatar
+    valuesBesideIcons: {
+        gridTemplateColumns: `${size[3]} minmax(0, 1fr)`,
+        columnGap: space[3],
     },
     // set a format's sample at the end of its item, quieter than its title
     sample: {
@@ -405,7 +416,12 @@ export function ObjectPropertiesTitle(
 export function ObjectPropertiesValues(
     properties: ObjectPropertiesElementProperties<HTMLDivElement>,
 ): JSX.Element {
-    return renderElement("div", "object-properties-values", properties, styles.values);
+    const isBrief = useIsBrief();
+
+    return renderElement("div", "object-properties-values", properties, [
+        styles.values,
+        isBrief && styles.valuesBesideIcons,
+    ]);
 }
 
 /** The properties of an object's property. */
@@ -537,7 +553,7 @@ function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element 
     return (
         <Switch
             fallback={
-                <PropertyRow label={label()}>
+                <PropertyRow icon={properties.object.fieldIcon(properties.name)} label={label()}>
                     <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
                         {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
                     </Show>
@@ -552,7 +568,10 @@ function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element 
             {/* A value read as words, which opens its input */}
             <Match when={phrase()}>
                 {(given) => (
-                    <PropertyRow label={label()}>
+                    <PropertyRow
+                        icon={properties.object.fieldIcon(properties.name)}
+                        label={label()}
+                    >
                         <ObjectPropertyPhrase {...properties} input={given()} />
                     </PropertyRow>
                 )}
@@ -627,7 +646,10 @@ function ObjectPropertyList(
         <>
             {/* Items */}
             <Show when={!isEmpty() || isShown()}>
-                <PropertyRow label={properties.label}>
+                <PropertyRow
+                    icon={properties.object.fieldIcon(properties.name)}
+                    label={properties.label}
+                >
                     <Show
                         when={items()}
                         fallback={
@@ -1850,6 +1872,8 @@ function ObjectPropertyOption(properties: {
 function PropertyRow(properties: {
     /** Take the row's element. */
     readonly reference?: (element: HTMLElement) => void;
+    /** The icon that stands for the label in a card. */
+    readonly icon?: IconName | undefined;
     /** The label. */
     readonly label: JSX.Element;
     /** The value. */
@@ -1857,7 +1881,7 @@ function PropertyRow(properties: {
 }): JSX.Element {
     return (
         <ObjectPropertyRow reference={properties.reference}>
-            <ObjectPropertyLabel>{properties.label}</ObjectPropertyLabel>
+            <ObjectPropertyLabel icon={properties.icon}>{properties.label}</ObjectPropertyLabel>
             {properties.children}
         </ObjectPropertyRow>
     );
@@ -1929,8 +1953,27 @@ export function ObjectPropertyItemActions(properties: {
 }
 
 /** Render the label of a line of a group of properties. */
-export function ObjectPropertyLabel(properties: { readonly children: JSX.Element }): JSX.Element {
-    return <span {...style.attrs(styles.label)}>{properties.children}</span>;
+export function ObjectPropertyLabel(properties: {
+    /** The icon that stands for the label in a card. */
+    readonly icon?: IconName | undefined;
+    /** The label. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const isBrief = useIsBrief();
+
+    return (
+        <Show
+            when={isBrief ? properties.icon : undefined}
+            fallback={<span {...style.attrs(styles.label)}>{properties.children}</span>}
+        >
+            {(shown) => (
+                <span {...style.attrs(styles.label, styles.labelIcon)}>
+                    <Icon icon={shown()} />
+                    <VisuallyHidden>{properties.children}</VisuallyHidden>
+                </span>
+            )}
+        </Show>
+    );
 }
 
 /** Render a field's label, such as "Status". */
