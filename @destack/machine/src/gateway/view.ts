@@ -144,15 +144,16 @@ export class OriginView {
 
     /** Refuse a call with its error, and a page load with a page that tells of the failure. */
     static refuse(request: Request, error: unknown, telemetry: Telemetry): Response {
-        // answer a call with its error
-        const refusal = CallError.response(error, telemetry);
+        // answer a call with its error, by who ended it
+        const ended = CallError.end(error, request.signal);
+        const refusal = CallError.response(ended, telemetry);
         const navigation = ViewState.navigation(request);
         if (navigation === undefined) {
             return refusal;
         }
 
         // allow the page's host to frame it
-        const failure = Failure.of(error);
+        const failure = Failure.of(ended);
         const url = new URL(request.url);
         const host = OriginView.#host(url);
         const headers = new Headers(refusal.headers);

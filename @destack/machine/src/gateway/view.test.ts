@@ -1,4 +1,6 @@
+import { testSimulation } from "@destack/object/test";
 import { expect, test } from "@destack/test";
+import { CallError } from "@destack/object";
 import { OriginView } from "./view.ts";
 
 /** The universe's origin. */
@@ -26,5 +28,26 @@ test("let a page's own space frame it, and nobody the universe's pages", () => {
         "'none'",
         "'none'",
         "'none'",
+    ]);
+});
+
+test("refuse a request by who ended it", async () => {
+    // refuse a stream the server aborts, and one its caller left
+    await using simulation = testSimulation();
+    const { telemetry } = simulation.environment("test");
+    const stopped = new DOMException("the connection closed", "AbortError");
+    const open = new Request("https://notes--home--ada.destack.space/.destack/reload");
+    const left = new Request(open, { signal: AbortSignal.abort() });
+    const refusals = [open, left].map((request) => OriginView.refuse(request, stopped, telemetry));
+    const answers = refusals.map(async (refusal) => {
+        const body = CallError.fromJson(await refusal.json());
+
+        return [refusal.status, body?.code, body?.message];
+    });
+
+    // answer the first as unavailable, so its page opens the stream again
+    expect(await Promise.all(answers)).toEqual([
+        [503, "SERVICE_UNAVAILABLE", "the server stopped the call"],
+        [499, "CLIENT_CLOSED_REQUEST", "the caller closed the call"],
     ]);
 });

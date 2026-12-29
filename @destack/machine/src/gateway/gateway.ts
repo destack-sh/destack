@@ -310,15 +310,8 @@ export class Gateway {
                 (await this.#space.call(installationPackage.id, forwarded, voucher))
             );
         } catch (error) {
-            // answer a request its caller aborted as closed by the client, and refuse any other, with why the space cannot start
-            const failure = request.signal.aborted
-                ? CallError.http("CLIENT_CLOSED_REQUEST", {
-                      message: "the caller closed the request",
-                      cause: error,
-                  })
-                : (this.#space.refusal ?? error);
-
-            return this.refuse(request, failure);
+            // refuse the request, with why the space cannot start
+            return this.refuse(request, this.#space.refusal ?? error);
         }
     }
 
@@ -378,7 +371,7 @@ export class Gateway {
     /** Refuse a request with a failure's call error, a page load through its origin's page. */
     refuse(request: Request, error: unknown): Response {
         // record the failure on the active span, then refuse the request with it
-        const failure = Failure.of(error);
+        const failure = Failure.of(CallError.end(error, request.signal));
         this.#space.machine.scope.span.current()?.setAttributes(Failure.attributes(failure));
         const { telemetry } = this.#space.machine.environment;
         const refusal = OriginView.refuse(request, error, telemetry);
