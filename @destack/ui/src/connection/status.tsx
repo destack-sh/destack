@@ -1,5 +1,6 @@
 import type { SourceType } from "@destack/bridge/declare";
 import { source } from "@destack/bridge/object";
+import { Failure } from "@destack/error";
 import { Place } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -19,6 +20,7 @@ import {
     useSync,
 } from "@destack/view";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
+import { makeTaskLoop } from "@destack/view/primitives/timer";
 import { Icon } from "../icon/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import {
@@ -72,9 +74,13 @@ export function ConnectionStatus(properties: {
     const isVisible = usePageVisibility();
     const { sync } = useSync();
     const isOnline = createMemo(() => sync().connection.status === "online");
-    const poll = () => {
-        for (const { id } of untrack(sources)) {
-            client.source.poll({ id }).then(undefined, reportError);
+    const poll = async (ids: readonly string[]) => {
+        // wait for every answer, leaving a passing failure to the next round
+        const polled = await Promise.allSettled(ids.map((id) => client.source.poll({ id })));
+        for (const answer of polled) {
+            if (answer.status === "rejected" && !Failure.isTransient(Failure.of(answer.reason))) {
+                reportError(answer.reason);
+            }
         }
     };
     createEffect(
@@ -84,15 +90,10 @@ export function ConnectionStatus(properties: {
                       .map(({ id }) => id)
                       .join()
                 : "",
-        (ids) => {
-            if (ids === "") {
-                return undefined;
-            }
-            poll();
-            const timer = clock.setInterval(poll, POLL_MILLISECONDS);
-
-            return () => clock.clearInterval(timer);
-        },
+        (ids) =>
+            ids === ""
+                ? undefined
+                : makeTaskLoop(() => poll(ids.split(",")), POLL_MILLISECONDS, clock),
     );
 
     // group the sources by what they wait for
