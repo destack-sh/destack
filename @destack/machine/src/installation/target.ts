@@ -551,10 +551,15 @@ export class InstallationTarget {
             return undefined;
         }
 
+        // leave a removed installation whose package the distribution no longer ships
+        const { cache, distribution } = this.space.machine;
+        const isShipped = distribution.release(packageId) !== undefined;
+        if (this.isDistribution && installed.deletedAt !== null && !isShipped) {
+            return undefined;
+        }
+
         // leave a distribution's release already on the machine
-        const shipped = this.isDistribution
-            ? this.space.machine.cache.require(packageId)
-            : undefined;
+        const shipped = this.isDistribution ? cache.require(packageId) : undefined;
         if (shipped !== undefined && (await this.space.isLoadable(shipped.image))) {
             return undefined;
         }
