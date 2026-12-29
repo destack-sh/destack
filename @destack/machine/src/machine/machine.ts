@@ -348,6 +348,7 @@ export class Machine implements AsyncDisposable {
                     : new PostgresDatabaseHost(options.databases, environment);
             lifetime.use(databases);
             const gitDirectory = join(data, "git");
+            await GitStorage.clean(gitDirectory, environment);
             const providers = [
                 databaseProvider(databases, stackObject.database),
                 gitProvider(gitDirectory, gitStorage, environment),

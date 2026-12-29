@@ -3,9 +3,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testSimulation } from "@destack/object/test";
 import { testHost } from "@destack/test/host";
-import { nth, schema } from "@destack/schema";
-import { GitLease, GitStorage } from "../host/index.ts";
-import { GitAdvertisement, GitReference } from "./index.ts";
+import {
+    type ContentStore,
+    MemoryContentStore,
+    ResourceId,
+    ResourceRecord,
+} from "@destack/resource";
+import { type Digest, nth, present, schema } from "@destack/schema";
+import { GitLease, gitProvider, GitStorage, RepositorySnapshot } from "../host/index.ts";
+import { GitAdvertisement, GitReference, GitStorageKind } from "./index.ts";
 import { advertise, git, History, temporary, Worktree } from "../test/index.ts";
 
 /** The host the local repositories live on, a world's node over the host's files and git. */
@@ -230,3 +236,265 @@ test("read checkout machines", () => {
         GitReference.machine("refs/tags/v1"),
     ]).toEqual(["machine-1", undefined, undefined, undefined, undefined]);
 });
+
+/** Read a repository's references and every object they reach, once git found it whole. */
+async function contentOf(storage: GitStorage, id: string) {
+    // check every object
+    const path = join(storage.directory, `${id}.git`);
+    await git(path, "fsck", "--full", "--strict", "--no-dangling");
+
+    return {
+        head: await git(path, "symbolic-ref", "HEAD"),
+        references: await git(path, "for-each-ref", "--format=%(refname) %(objectname)"),
+        objects: (await git(path, "rev-list", "--objects", "--all")).split("\n").toSorted(),
+    };
+}
+
+/** Store a repository with packed history, a loose commit, a branch and an annotated tag. */
+async function openRepository(directory?: string) {
+    // push two commits and pack them
+    const storage = new GitStorage(directory ?? (await temporary("destack-storage-")), host);
+    const id = "repository-site";
+    const remote = await storage.create(id);
+    const path = join(storage.directory, `${id}.git`);
+    const worktree = await Worktree.open();
+    await worktree.commit("README.md", "# Site\n");
+    await worktree.tag("v1");
+    await worktree.push(remote, "main", "main:refs/heads/draft", "v1");
+    await git(path, "repack", "-a", "-d", "--quiet");
+
+    // push a commit that stays loose
+    await worktree.commit("page.md", "# Page\n");
+    await worktree.push(remote, "main");
+    const store = new MemoryContentStore(host.crypto);
+
+    return { storage, id, remote, path, worktree, store };
+}
+
+test("snapshot and restore a repository", async () => {
+    // restore a snapshot as a new repository, and take the same one again
+    const { storage, id, remote, worktree, store } = await openRepository();
+    const before = await contentOf(storage, id);
+    const digest = await storage.snapshot(id, store);
+    const target = new GitStorage(await temporary("destack-storage-"), host);
+    await target.restore(id, digest, store);
+    expect([await contentOf(target, id), await storage.snapshot(id, store)]).toEqual([
+        before,
+        digest,
+    ]);
+
+    // drop the index of a restored pack, as an interrupted write leaves it
+    const packs = join(target.directory, `${id}.git`, "objects", "pack");
+    const index = (await host.files.readDirectory(packs)).find(({ name }) => name.endsWith(".idx"));
+    await host.files.remove(join(packs, present(index, "a pack's index").name), { force: true });
+    await target.restore(id, digest, store);
+    const files = (await host.files.readDirectory(packs)).map(({ name }) => name);
+    expect([await contentOf(target, id), files.filter((name) => name.endsWith(".keep"))]).toEqual([
+        before,
+        [],
+    ]);
+
+    // move, delete and add branches, one below the name of a deleted one
+    await worktree.commit("README.md", "# Changed\n");
+    await worktree.push(remote, "main", ":refs/heads/draft", ":refs/tags/v1");
+    await worktree.push(remote, "main:refs/heads/draft/two", "main:refs/heads/other");
+    await storage.restore(id, digest, store);
+    expect([
+        await contentOf(storage, id),
+        await host.files.readDirectory(storage.directory),
+    ]).toEqual([before, [{ name: `${id}.git`, kind: "directory" }]]);
+});
+
+test("snapshot and restore an empty repository", async () => {
+    const storage = new GitStorage(await temporary("destack-storage-"), host);
+    const store = new MemoryContentStore(host.crypto);
+    await storage.create("repository-empty");
+    await storage.restore("copy", await storage.snapshot("repository-empty", store), store);
+
+    expect([await storage.list(), await storage.references("copy")]).toEqual([
+        ["copy", "repository-empty"],
+        { defaultReference: null, references: [] },
+    ]);
+});
+
+test("snapshot a repository while pushes and repacks change it", async () => {
+    // push commits and repack while snapshots run
+    const { storage, id, remote, path, worktree, store } = await openRepository();
+    const push = async () => {
+        for (let index = 0; index < 6; index++) {
+            await worktree.commit("page.md", `# Page ${index}\n`);
+            await worktree.push(remote, "main", `main:refs/heads/branch-${index}`);
+            await git(path, "repack", "-a", "-d", "--quiet");
+        }
+    };
+    const pushed = push();
+    const digests: Digest[] = [];
+    for (let index = 0; index < 4; index++) {
+        digests.push(await storage.snapshot(id, store));
+    }
+    await pushed;
+
+    // find each of them whole
+    const target = new GitStorage(await temporary("destack-storage-"), host);
+    for (const [index, digest] of digests.entries()) {
+        await target.restore(`copy-${index}`, digest, store);
+        const { references } = await RepositorySnapshot.read(store, digest);
+        const listed = Object.entries(references).map(([name, object]) => `${name} ${object}`);
+        expect((await contentOf(target, `copy-${index}`)).references).toBe(listed.join("\n"));
+    }
+});
+
+test("leave the references of a repository whose restore stops", async () => {
+    // snapshot a repository, and store another one under its name
+    const { storage, id, store } = await openRepository();
+    const before = await contentOf(storage, id);
+    const digest = await storage.snapshot(id, store);
+    const target = new GitStorage(await temporary("destack-storage-"), host);
+    const other = await Worktree.open();
+    await other.commit("other.md", "# Other\n");
+    await other.push(await target.create(id), "main");
+    const earlier = await contentOf(target, id);
+
+    // stop within the last pack
+    const stopping: Pick<ContentStore, "read" | "batch"> = {
+        read: (blob) => store.read(blob),
+        async *batch(blobs) {
+            for await (const entry of store.batch(blobs)) {
+                const isLast = entry.digest === blobs.at(-1);
+                yield isLast ? { ...entry, body: broken(entry.body) } : entry;
+            }
+        },
+    };
+    const failure = await target.restore(id, digest, stopping).catch((error: unknown) => error);
+    const stopped = await contentOf(target, id);
+    await target.restore(id, digest, store);
+
+    expect([failure, stopped, await contentOf(target, id)]).toEqual([
+        new Error("source stopped"),
+        earlier,
+        before,
+    ]);
+});
+
+test("restore a pack that a repack removes meanwhile", async () => {
+    // restore a repository, then drop its references and one of its packs
+    const { storage, id, store } = await openRepository();
+    const before = await contentOf(storage, id);
+    const digest = await storage.snapshot(id, store);
+    const target = new GitStorage(await temporary("destack-storage-"), host);
+    await target.restore(id, digest, store);
+    const path = join(target.directory, `${id}.git`);
+    for (const reference of (await git(path, "for-each-ref", "--format=%(refname)")).split("\n")) {
+        await git(path, "update-ref", "-d", reference);
+    }
+    const directory = join(path, "objects", "pack");
+    const names = (await host.files.readDirectory(directory)).map(({ name }) => name).toSorted();
+    const remove = async (pack: string) => {
+        for (const name of names.filter((each) => each.startsWith(pack))) {
+            await host.files.remove(join(directory, name), { force: true });
+        }
+    };
+    const [first, second] = names
+        .filter((name) => name.endsWith(".pack"))
+        .map((name) => name.slice(0, -".pack".length));
+    await remove(present(first, "the first pack"));
+
+    // remove the other one once the restore reads the first
+    const read: number[] = [];
+    await target.restore(id, digest, {
+        read: (blob) => store.read(blob),
+        async *batch(blobs) {
+            read.push(blobs.length);
+            if (read.length === 1) {
+                await remove(present(second, "the second pack"));
+            }
+            yield* store.batch(blobs);
+        },
+    });
+    expect([read, await contentOf(target, id)]).toEqual([[1, 2], before]);
+});
+
+test("leave a repository deleted during a push deleted", async () => {
+    // push while the repository is deleted, whichever of them ends first
+    const { storage, id, remote, worktree } = await openRepository();
+    await worktree.commit("page.md", "# Late\n");
+    await Promise.all([worktree.push(remote, "main").catch(() => undefined), storage.delete(id)]);
+
+    expect([await storage.list(), await host.files.readDirectory(storage.directory)]).toEqual([
+        [],
+        [],
+    ]);
+});
+
+test("remove what a stopped process left", async () => {
+    // leave a directory of each verb and a marked pack beside a repository
+    const root = await temporary("destack-storages-");
+    await host.files.mkdir(join(root, "storage"));
+    const { storage, id, path } = await openRepository(join(root, "storage"));
+    const before = await contentOf(storage, id);
+    for (const name of [".create-a", ".delete-b", ".snapshot-c"]) {
+        await host.files.mkdir(join(storage.directory, name));
+        await host.files.writeTextFile(join(storage.directory, name, "file"), "");
+    }
+    await host.files.writeTextFile(join(path, "objects", "pack", "pack-a.keep"), "");
+    await GitStorage.clean(root, host);
+
+    const packs = await host.files.readDirectory(join(path, "objects", "pack"));
+    expect({
+        content: await contentOf(storage, id),
+        directories: await host.files.readDirectory(storage.directory),
+        marks: packs.filter(({ name }) => name.endsWith(".keep")),
+    }).toEqual({
+        content: before,
+        directories: [{ name: `${id}.git`, kind: "directory" }],
+        marks: [],
+    });
+});
+
+test("copy and restore the repositories of a storage", async () => {
+    // store two repositories
+    const root = await temporary("destack-storages-");
+    const record = ResourceRecord.of(GitStorageKind, {
+        id: ResourceId.parse("git-01a2bc6d-78a5-7000-8000-000000000000"),
+        scope: "space",
+        spec: {},
+        reference: null,
+    });
+    await host.files.mkdir(join(root, record.id));
+    const { storage, id, path, store } = await openRepository(join(root, record.id));
+    const before = await contentOf(storage, id);
+    await storage.create("repository-other");
+    await host.files.rename(path, join(storage.directory, "repository-a.git"));
+
+    // delete the later one while a snapshot copies the first
+    const provider = gitProvider(root, {}, host);
+    const deleting: ContentStore = {
+        read: (blob) => store.read(blob),
+        batch: (blobs) => store.batch(blobs),
+        fetch: (blobs, source) => store.fetch(blobs, source),
+        missing: (blobs) => store.missing(blobs),
+        write: async (body) => {
+            await storage.delete("repository-other");
+
+            return store.write(body);
+        },
+    };
+    const digest = await provider.snapshot.snapshot(record, [], deleting);
+
+    // restore the storage over a repository the snapshot lacks
+    await storage.create("repository-new");
+    await storage.delete("repository-a");
+    await provider.snapshot.restore(record, [], digest, store);
+    expect([await storage.list(), await contentOf(storage, "repository-a")]).toEqual([
+        ["repository-a"],
+        before,
+    ]);
+});
+
+/** Read the first bytes of a body, then fail. */
+async function* broken(body: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+    for await (const chunk of body) {
+        yield chunk.slice(0, 20);
+        throw new Error("source stopped");
+    }
+}

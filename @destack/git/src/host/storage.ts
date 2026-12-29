@@ -2,11 +2,12 @@ import { TelemetryScope } from "@destack/telemetry";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { basename, dirname, join } from "node:path";
 import { type Environment, FileSystemError, Pipe } from "@destack/environment";
-import type { Connector, Lease, LeaseMode } from "@destack/resource";
-import { found, Uuid, zip } from "@destack/schema";
+import type { Connector, ContentStore, Lease, LeaseMode } from "@destack/resource";
+import { type Digest, found, nth, Uuid, zip } from "@destack/schema";
 import { type GitListing, GitReference } from "../storage/index.ts";
 import { Git } from "./git.ts";
 import { GitError } from "../error/index.ts";
+import { RepositorySnapshot } from "./snapshot.ts";
 
 /** The provider and connector code of local Git storage. */
 export const LOCAL_PROVIDER = "local";
@@ -19,6 +20,27 @@ const STAGING_PREFIX = ".create-";
 
 /** The prefix of the directories deleted repositories move to before their removal. */
 const DELETION_PREFIX = ".delete-";
+
+/** The prefix of the directories with the packs of a snapshot until they are stored. */
+const SNAPSHOT_PREFIX = ".snapshot-";
+
+/** The prefixes of the directories a verb works in. */
+const PREFIXES = [STAGING_PREFIX, DELETION_PREFIX, SNAPSHOT_PREFIX] as const;
+
+/** The extension of a bare repository's directory. */
+const EXTENSION = ".git";
+
+/** The extension of a pack. */
+const PACK_EXTENSION = ".pack";
+
+/** The extension of a pack's index. */
+const INDEX_EXTENSION = ".idx";
+
+/** The extension of the mark of a pack that git neither repacks nor removes. */
+const KEEP_EXTENSION = ".keep";
+
+/** The directory of a repository's packs. */
+const PACKS = join("objects", "pack");
 
 /** The blank line ending the headers a CGI program writes before its body (RFC 3875 6.2). */
 const CGI_HEADERS_END = new TextEncoder().encode("\r\n\r\n");
@@ -80,6 +102,36 @@ export class GitStorage {
                     [Symbol.asyncDispose]: async () => {},
                 }),
         };
+    }
+
+    /** Remove what a stopped process left in the storages below a host directory. */
+    static async clean(
+        directory: string,
+        environment: Pick<GitEnvironment, "files">,
+    ): Promise<void> {
+        // walk the storages, none before the first
+        const { files } = environment;
+        const storages = (await files.exists(directory))
+            ? await files.readDirectory(directory)
+            : [];
+        for (const storage of storages.filter((entry) => entry.kind === "directory")) {
+            for (const { name } of await files.readDirectory(join(directory, storage.name))) {
+                // remove a directory that a verb had not finished with
+                const path = join(directory, storage.name, name);
+                if (PREFIXES.some((prefix) => name.startsWith(prefix))) {
+                    await files.remove(path, { recursive: true, force: true });
+                }
+                // remove the marks of a repository's packs
+                else if (name.endsWith(EXTENSION)) {
+                    const packs = await files.readDirectory(join(path, PACKS));
+                    for (const pack of packs.filter((entry) =>
+                        entry.name.endsWith(KEEP_EXTENSION),
+                    )) {
+                        await files.remove(join(path, PACKS, pack.name), { force: true });
+                    }
+                }
+            }
+        }
     }
 
     /** Run a storage verb in its span, recording its duration by the provider. */
@@ -153,6 +205,282 @@ export class GitStorage {
             // remove it where nothing else opens it
             await files.remove(trash, { recursive: true, force: true });
         });
+    }
+
+    /** List the names of the stored repositories. */
+    async list(): Promise<string[]> {
+        const entries = await this.environment.files.readDirectory(this.directory);
+
+        return entries
+            .filter((entry) => entry.kind === "directory" && entry.name.endsWith(EXTENSION))
+            .map((entry) => entry.name.slice(0, -EXTENSION.length))
+            .filter((name) => NAME.test(name))
+            .toSorted();
+    }
+
+    /** Copy a repository at one moment into a store, while pushes go on. */
+    snapshot(id: string, store: Pick<ContentStore, "write">): Promise<Digest> {
+        return this.#span("destack.git.snapshot", async () => {
+            // read the references first, whose objects git stores before them
+            const path = this.#path(id);
+            const { files, random } = this.environment;
+            const references = await this.#objects(path);
+            const head = await Git.run(path, ["symbolic-ref", "HEAD"], this.environment);
+
+            // link their packs into a directory of its own, where no repack removes them
+            const staging = join(this.directory, `${SNAPSHOT_PREFIX}${Uuid.v4(random)}`);
+            await files.mkdir(staging);
+            try {
+                while (!(await this.#link(path, Object.values(references), staging))) {
+                    await files.remove(staging, { recursive: true, force: true });
+                    await files.mkdir(staging);
+                }
+
+                // store the packs
+                const packs: RepositorySnapshot["packs"] = [];
+                const linked = await files.readDirectory(staging);
+                const names = linked.map((entry) => entry.name).toSorted();
+                for (const each of names.filter((name) => name.endsWith(PACK_EXTENSION))) {
+                    const name = each.slice(0, -PACK_EXTENSION.length);
+                    const file = await files.open(join(staging, each), { read: true });
+                    try {
+                        packs.push({ name, blob: await store.write(file.readable()) });
+                    } finally {
+                        await file.close();
+                    }
+                }
+
+                return await RepositorySnapshot.write(store, {
+                    head: head.trim(),
+                    references,
+                    packs,
+                });
+            } finally {
+                await files.remove(staging, { recursive: true, force: true });
+            }
+        });
+    }
+
+    /** Return a repository to a snapshot, its objects before its references. */
+    restore(
+        id: string,
+        digest: Digest,
+        store: Pick<ContentStore, "read" | "batch">,
+    ): Promise<void> {
+        return this.#span("destack.git.restore", async () => {
+            // create a missing repository
+            const path = this.#path(id);
+            await this.create(id);
+
+            // mark the packs it has, so that git retains them until a reference reaches their objects
+            const { files } = this.environment;
+            const snapshot = await RepositorySnapshot.read(store, digest);
+            const marks = snapshot.packs.map(({ name }) =>
+                join(path, PACKS, `${name}${KEEP_EXTENSION}`),
+            );
+            try {
+                const present = new Set(await this.#packs(join(path, PACKS)));
+                const missing = snapshot.packs.filter(({ name }) => !present.has(name));
+                for (const [index, { name }] of snapshot.packs.entries()) {
+                    if (present.has(name)) {
+                        await files.writeTextFile(nth(marks, index), "");
+                    }
+                }
+
+                // add the others marked, and all of them again where a repack removed one meanwhile
+                await this.#add(path, missing, store);
+                try {
+                    await this.#check(path, snapshot);
+                } catch (error) {
+                    if (!GitError.is(error, "COMMAND_BROKEN")) {
+                        throw error;
+                    }
+                    await this.#add(path, snapshot.packs, store);
+                    await this.#check(path, snapshot);
+                }
+
+                // change the references once every object is there
+                await this.#point(path, snapshot);
+            } finally {
+                for (const mark of marks) {
+                    await files.remove(mark, { force: true });
+                }
+            }
+        });
+    }
+
+    /** Add packs from a store to a repository. */
+    async #add(
+        path: string,
+        packs: RepositorySnapshot["packs"],
+        store: Pick<ContentStore, "batch">,
+    ): Promise<void> {
+        for await (const { body } of store.batch(packs.map(({ blob }) => blob))) {
+            await this.#index(path, body);
+        }
+    }
+
+    /** Check that a repository has every object a snapshot's references reach. */
+    async #check(path: string, { references }: RepositorySnapshot): Promise<void> {
+        // walk from the references alone, as the repository's own may be damaged
+        const objects = Object.values(references);
+        if (objects.length > 0) {
+            await Git.run(path, ["rev-list", "--objects", "--quiet", "--stdin"], this.environment, {
+                input: objects.map((object) => `${object}\n`).join(""),
+            });
+        }
+    }
+
+    /** Point a repository's references and HEAD at a snapshot's, deleting the others. */
+    async #point(path: string, { head, references }: RepositorySnapshot): Promise<void> {
+        // delete the references that take the place of a restored one's directory, or lie below it
+        const stored = Object.keys(await this.#objects(path));
+        const gone = stored.filter((name) => references[name] === undefined);
+        const directories = new Set(Object.keys(references).flatMap(directoriesOf));
+        const blocking = gone.filter(
+            (name) =>
+                directories.has(name) ||
+                directoriesOf(name).some((directory) => references[directory] !== undefined),
+        );
+        await this.#update(
+            path,
+            blocking.map((name) => `delete ${name}`),
+        );
+
+        // change the others in one transaction
+        await this.#update(path, [
+            ...gone.filter((name) => !blocking.includes(name)).map((name) => `delete ${name}`),
+            ...Object.entries(references).map(([name, object]) => `update ${name} ${object}`),
+        ]);
+        await Git.run(path, ["symbolic-ref", "HEAD", head], this.environment);
+    }
+
+    /** Read the object of each reference by its full name. */
+    async #objects(path: string): Promise<Record<string, string>> {
+        const listed = await Git.run(
+            path,
+            ["for-each-ref", "--format=%(objectname) %(refname)"],
+            this.environment,
+        );
+        const lines = listed.split("\n").filter((line) => line !== "");
+
+        return Object.fromEntries(
+            lines.map((line) => {
+                const separator = line.indexOf(" ");
+
+                return [line.slice(separator + 1), line.slice(0, separator)];
+            }),
+        );
+    }
+
+    /** List the names of the packs in a directory with an index, which git writes last. */
+    async #packs(directory: string): Promise<string[]> {
+        const entries = await this.environment.files.readDirectory(directory);
+        const names = new Set(entries.map(({ name }) => name));
+
+        return [...names]
+            .filter((name) => name.startsWith("pack-") && name.endsWith(PACK_EXTENSION))
+            .map((name) => name.slice(0, -PACK_EXTENSION.length))
+            .filter((name) => names.has(`${name}${INDEX_EXTENSION}`))
+            .toSorted();
+    }
+
+    /** Link a repository's packs into a directory, answering whether no repack removed one. */
+    async #link(path: string, objects: readonly string[], directory: string): Promise<boolean> {
+        // pack the loose objects that the given ones reach, alike each time
+        const { files } = this.environment;
+        const before = await this.#packs(join(path, PACKS));
+        if (objects.length > 0) {
+            await Git.run(
+                path,
+                [
+                    "pack-objects",
+                    "--quiet",
+                    "--revs",
+                    "--unpacked",
+                    "--incremental",
+                    "--non-empty",
+                    "--threads=1",
+                    join(directory, "pack"),
+                ],
+                this.environment,
+                { input: objects.map((object) => `${object}\n`).join("") },
+            );
+        }
+
+        // link the packs, which a repack may have replaced since
+        const after = await this.#packs(join(path, PACKS));
+        try {
+            for (const name of new Set([...before, ...after])) {
+                const file = `${name}${PACK_EXTENSION}`;
+                if (!(await files.exists(join(directory, file)))) {
+                    await files.link(join(path, PACKS, file), join(directory, file));
+                }
+            }
+
+            return true;
+        } catch (error) {
+            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
+                return false;
+            }
+            throw error;
+        }
+    }
+
+    /** Add a pack to a repository marked, which git checks and indexes as it arrives. */
+    async #index(path: string, body: AsyncIterable<Uint8Array>): Promise<void> {
+        // stream the pack in
+        const child = this.environment.process.spawn(
+            ["git", "-C", path, "index-pack", "--stdin", "--keep"],
+            {
+                variables: Git.variables(this.environment, []),
+                stdin: "pipe",
+                stdout: "pipe",
+                stderr: "pipe",
+            },
+        );
+        const ended = Promise.all([
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+            child.exited,
+        ]);
+
+        // stop git once the source fails, whose failure says more than git's
+        const failures: unknown[] = [];
+        const source = async function* () {
+            try {
+                yield* body;
+            } catch (error) {
+                failures.push(error);
+                throw error;
+            }
+        };
+        try {
+            await Pipe.to(source(), child.stdin);
+        } catch (error) {
+            child.kill();
+            await ended;
+            if (failures.includes(error)) {
+                throw error;
+            }
+        }
+
+        // fail with git's message
+        const [, message, code] = await ended;
+        if (code !== 0) {
+            throw GitError.of(
+                "COMMAND_BROKEN",
+                `git 'index-pack' exited with status '${code}': '${message.trim()}'`,
+            );
+        }
+    }
+
+    /** Change references in one transaction. */
+    async #update(path: string, changes: readonly string[]): Promise<void> {
+        if (changes.length > 0) {
+            const input = changes.map((change) => `${change}\n`).join("");
+            await Git.run(path, ["update-ref", "--stdin"], this.environment, { input });
+        }
     }
 
     /** List the branches, tags and checkouts with HEAD. */
@@ -349,7 +677,7 @@ export class GitStorage {
             );
         }
 
-        return join(this.directory, `${name}.git`);
+        return join(this.directory, `${name}${EXTENSION}`);
     }
 
     /** Resolve the commit of a reference. */
@@ -392,4 +720,11 @@ export class GitStorage {
 
         return { name, object, type, tagged, taggedType };
     }
+}
+
+/** List the directories above a reference's name, as git stores loose references. */
+function directoriesOf(name: string): string[] {
+    const segments = name.split("/");
+
+    return segments.slice(1).map((_, index) => segments.slice(0, index + 1).join("/"));
 }
