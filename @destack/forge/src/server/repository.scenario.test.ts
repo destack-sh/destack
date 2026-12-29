@@ -64,6 +64,41 @@ test("serve repositories to git", async () => {
     ]);
 });
 
+test("read the address of a repository", async () => {
+    // read a name before a repository has it, so that the forge follows a free name
+    const forge = await TestForge.open();
+    const { repository: repositories } = forge.client(forge.owner);
+    const advertised = `${forgePackage.mounts.git.path}/@example/site.git/info/refs?service=git-upload-pack`;
+    const { status } = await forge.fetch(advertised, {}, forge.owner);
+
+    // create the repository, and copy its row to another identifier as an import does
+    const spaceId = forge.space;
+    const created = await repositories.create({
+        spaceId,
+        account: account.reference(Scope.universe.id, account.identifier(ACCOUNT_ID)),
+        name: "site",
+        hosting: "platform",
+    });
+    const { database } = forge.home;
+    const { table } = repository;
+    const row = nth(await database.select().from(table).where(eq(table.id, created.id)), 0);
+    const copy = Identifier.create("repository", forge.environment);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(table).values({ ...row, id: copy });
+    });
+
+    // expect the address at the one with the name, and at its new name once renamed
+    const address = (id: string) => repositories.address({ spaceId, id });
+    const first = [await address(created.id), await address(copy)];
+    await repositories.update({ spaceId, id: created.id, name: "pages" });
+    const { origin } = forge.home.universe;
+    expect({ status, first, renamed: await address(created.id) }).toEqual({
+        status: 404,
+        first: [`${origin}/@example/site.git`, null],
+        renamed: `${origin}/@example/pages.git`,
+    });
+});
+
 test("manage a repository", async () => {
     // open the forge and a tenant account
     const forge = await TestForge.open();

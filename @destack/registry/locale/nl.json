@@ -166,6 +166,12 @@
             "locations": ["src/object/repository.ts"],
             "translation": "standaardbranch"
         },
+        "78zfblzbh6nf": {
+            "source": "Address",
+            "context": "action",
+            "locations": ["src/object/repository.ts"],
+            "translation": "Adres"
+        },
         "8x61b1mihc1o": {
             "source": "Refresh",
             "context": "action",

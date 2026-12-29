@@ -298,6 +298,13 @@ export const repository = defineObject(
             }),
             prepared: OriginColumns,
         }),
+        /** Read the repository's Git address, null while another one has its name. */
+        address: method.query({
+            title: t.context("action")`Address`,
+            isHidden: true,
+            permission: "read",
+            output: schema.url().nullable(),
+        }),
         /** Lease short-lived, direct access to read the repository, as a fetch takes it. */
         pull: method.query({
             title: t.context("action")`Pull`,

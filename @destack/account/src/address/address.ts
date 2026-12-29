@@ -261,6 +261,11 @@ export class UniverseOrigin {
         return UniverseOrigin.issuer(this.origin);
     }
 
+    /** Build the URL at which Git reads and writes a repository. */
+    static repository(origin: string, handle: string, name: string): string {
+        return new URL(`/@${handle}/${name}.git`, origin).href;
+    }
+
     /** Build the path of one of the universe's pages, such as `/sign-in`. */
     static page(page: keyof typeof UNIVERSE_PAGES): string {
         return `/${UNIVERSE_PAGES[page]}`;
