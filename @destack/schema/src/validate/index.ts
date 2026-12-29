@@ -48,6 +48,7 @@ export {
     ZodDiscriminatedUnion as DiscriminatedUnion,
     ZodObject as Object,
     ZodType as Schema,
+    ZodUnion as Union,
 } from "zod";
 export {
     array,
