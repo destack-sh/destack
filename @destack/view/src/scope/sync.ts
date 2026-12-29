@@ -76,7 +76,11 @@ export function useSync(): SyncState {
             const failing =
                 all.map((each) => each.push.failing).find((each) => each !== null) ?? null;
 
+            // merge the failures of each scope
+            const pulls = all.flatMap((each) => Object.entries(each.pull.failing));
+
             return {
+                pull: { failing: Object.fromEntries(pulls) },
                 connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
                 push: { waiting, refusals: [...refusals.values()], failing },
             };

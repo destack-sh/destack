@@ -17,7 +17,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 58, oldest: 58 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 59, oldest: 59 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";

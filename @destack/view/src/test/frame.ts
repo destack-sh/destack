@@ -1,4 +1,5 @@
 import { principal } from "@destack/access";
+import type { ObjectReplica } from "@destack/object/client";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { ViewMount, type ViewHost } from "../page/context.ts";
@@ -19,8 +20,11 @@ export function framedMount(panel: string | null): ViewMount {
     });
 }
 
-/** Take the mount of a test page, hosted by a page or by none. */
-export function testMount(host: ViewHost | null): ViewMount {
+/** Build the mount of a test page with some replicas by scope. */
+export function testMount(
+    host: ViewHost | null,
+    clients: ReadonlyMap<string, ObjectReplica> = new Map(),
+): ViewMount {
     return ViewMount.of({
         context: ViewContext.parse({
             installation: { id: "installation-01996ab0-0000-7000-8000-00000000f009", name: "home" },
@@ -41,7 +45,7 @@ export function testMount(host: ViewHost | null): ViewMount {
                 "user-01996ab0-0000-7000-8000-000000000001",
             ),
         }),
-        clients: () => new Map(),
+        clients: () => clients,
         signal: new AbortController().signal,
         open: unreached,
         host,

@@ -312,6 +312,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("status.show", item);
     app.channel.notify("sync.set", {
         connection: OFFLINE,
+        pull: { failing: {} },
         push: { waiting: { [OUTBOX]: 1 }, refusals: [], failing: null },
     });
     app.channel.notify("size.set", { height: 480 });
@@ -322,6 +323,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", {
         connection: ObjectConnectionState.online,
+        pull: { failing: {} },
         push: { waiting: {}, refusals: [], failing: null },
     });
     await frame.dismiss(REFUSED);
@@ -348,6 +350,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             items: [item],
             sync: {
                 connection: OFFLINE,
+                pull: { failing: {} },
                 push: { waiting: { [OUTBOX]: 1 }, refusals: [], failing: null },
             },
             size: 480,
@@ -1188,6 +1191,7 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     const panelApp = connect(panel.element.contentWindow, APP_ORIGIN, panel.closing.signal);
     const told = {
         connection: OFFLINE,
+        pull: { failing: {} },
         push: { waiting: { [OUTBOX]: 1 }, refusals: [refused], failing: null },
     };
     app.channel.notify("sync.set", told);
