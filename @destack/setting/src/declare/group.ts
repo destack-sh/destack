@@ -7,7 +7,7 @@ import {
     type SettingGroupOptions,
 } from "../setting/group.ts";
 
-/** Declare a group settings views show, of settings, a type's objects or its fields. */
+/** Declare a group settings views show, of settings, objects, fields or members. */
 export function defineSettingGroup<const Of extends ObjectType>(
     options: SettingGroupOptions<Of>,
     module?: ModuleMetadata,
@@ -33,8 +33,12 @@ export function defineSettingGroup<const Of extends ObjectType>(
 
 /** Describe what a group shows beside its settings, by its types' references. */
 function contentOf(options: SettingGroupOptions): SettingGroupContent | undefined {
+    // list who has a role on the space
+    if ("members" in options) {
+        return { kind: "members" };
+    }
     // show settings alone
-    if (options.of === undefined) {
+    else if (options.of === undefined) {
         return undefined;
     }
     // list a type's objects

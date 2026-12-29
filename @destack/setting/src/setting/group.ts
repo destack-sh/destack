@@ -4,7 +4,7 @@ import { DeclarationName, defineKind, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 
-/** What a group shows beside its settings: a type's objects, or fields of what it is about. */
+/** What a group shows beside its settings: objects, fields, or the space's members. */
 export const SettingGroupContent = schema.discriminatedUnion("kind", [
     schema.object({
         /** Objects living in what the group is about, such as an account's agents. */
@@ -22,8 +22,12 @@ export const SettingGroupContent = schema.discriminatedUnion("kind", [
         /** The fields' names, in order. */
         fields: schema.array(schema.string().min(1)),
     }),
+    schema.object({
+        /** Who has a role on the space. */
+        kind: schema.literal("members"),
+    }),
 ]);
-/** What a group shows beside its settings: a type's objects, or fields of what it is about. */
+/** What a group shows beside its settings: objects, fields, or the space's members. */
 export type SettingGroupContent = schema.Infer<typeof SettingGroupContent>;
 
 /** A page of the settings with groups of the engine. */
@@ -56,7 +60,7 @@ export const SettingGroupDefinition = schema.object({
 /** A group of settings as declared. */
 export type SettingGroupDefinition = schema.Infer<typeof SettingGroupDefinition>;
 
-/** A group as authored: settings alone, objects of a type, or fields of what it is about. */
+/** A group as authored: settings alone, objects, fields, or the space's members. */
 export type SettingGroupOptions<Of extends ObjectType = ObjectType> = Omit<
     SettingGroupDefinition,
     "content"
@@ -77,6 +81,12 @@ export type SettingGroupOptions<Of extends ObjectType = ObjectType> = Omit<
               readonly of: Of;
               /** The names of the fields it shows, in order. */
               readonly fields: readonly (keyof Of["fields"] & string)[];
+          }
+        | {
+              /** Nothing else, as members are those of the space. */
+              readonly of?: never;
+              /** Who has a role on the space. */
+              readonly members: true;
           }
     );
 

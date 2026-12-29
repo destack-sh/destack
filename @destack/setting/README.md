@@ -144,8 +144,8 @@ export const editor = defineSettingGroup({
 });
 ```
 
-A group can also list the objects of a type, or show `fields` of one object.
-`of` picks whose they are: a person's, a space's or an account's.
+A group can also list the objects of a type, show `fields` of one object, or list the `members` of the space.
+`of` picks whose objects or fields they are: a person's, a space's or an account's.
 
 ```ts
 import { type ObjectType, role } from "@destack/object";
