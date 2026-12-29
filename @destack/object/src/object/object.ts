@@ -21,6 +21,7 @@ import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ValueType } from "../presentation/value.ts";
 import { ObjectDisplay } from "../display/display.ts";
 import { ObjectLifecycle, type ObjectPhase, PHASE_REASONS } from "./lifecycle.ts";
+import { Preset, type PresetDefinition } from "./preset.ts";
 import {
     type ObjectCompleted,
     Initial,
@@ -59,7 +60,9 @@ import {
 import {
     Expression,
     Condition,
+    type InsertRecord,
     type JsonCondition,
+    type JsonOf,
     eq,
     inArray,
     DatabaseError,
@@ -788,6 +791,8 @@ export interface ObjectDefinition<
     readonly methods?: Methods;
     /** The fields each object has, for objects declared by fields. */
     readonly fields?: Readonly<Record<string, Field>>;
+    /** The named values people set several fields to at once, such as the sizes of a frame. */
+    readonly presets?: Readonly<Record<string, PresetDefinition>>;
     /** The attachments the objects take. */
     readonly attachments?: readonly Attachment[];
     /** The hosts the objects attach to, by trait or type. */
@@ -931,6 +936,8 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly addressSchema: () => schema.Schema<string>;
     /** The tables of the objects' rows: their own and their text's, or the event log's. */
     readonly tables: () => readonly Table[];
+    /** The presets, by name. */
+    readonly presets: () => ReadonlyMap<string, Preset>;
     /** The update setting each input people set one value of, by input. */
     readonly setterMethods: () => ReadonlyMap<string, string>;
     /** The action setting each input people set one value of, by the input. */
@@ -2750,9 +2757,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
                 return isText ? [{ ...line, message }] : [{ ...line, message, before, after }];
             }
-            const kind = isBlank(before)
+            const kind = JsonValue.isEmpty(before)
                 ? ("set" as const)
-                : isBlank(after)
+                : JsonValue.isEmpty(after)
                   ? ("cleared" as const)
                   : ("changed" as const);
             // take the field's own line, else the shared one
@@ -2772,7 +2779,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             // read the mark's change and the verb it stands for
             const value = fieldRevision(upgraded.fields, mark);
             const [set, clear] = present(RECORDED_MARKS[mark], `the verbs of mark '${mark}'`);
-            const verb = value === undefined ? undefined : isBlank(value.after) ? clear : set;
+            const verb =
+                value === undefined ? undefined : JsonValue.isEmpty(value.after) ? clear : set;
             const messages = verb === undefined ? undefined : KIND_MESSAGES[verb];
 
             return messages === undefined
@@ -2910,8 +2918,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
               : ValueType.any;
     }
 
-    /** Read a row's value by a field's name or path, null as absent, an object as its reference. */
+    /**
+     * Read a row's value by a field's name or path, null as absent, an object as its reference.
+     *
+     * A preset's name reads the choice the row matches.
+     */
     value(row: JsonObject, name: string): JsonValue | undefined {
+        // read a preset's choice
+        const preset = this.presets.get(name);
+        if (preset !== undefined) {
+            return preset.choice(row);
+        }
+
         // read the value at the path
         const value = name
             .split(".")
@@ -2930,6 +2948,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         return value ?? undefined;
+    }
+
+    /** The presets people set several fields by, by name. */
+    get presets(): ReadonlyMap<string, Preset> {
+        return this.derived.presets();
     }
 
     /** Find a field by name: a declared one, else a property's, as `properties.priority`. */
@@ -3640,8 +3663,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             // take each setter a menu offers
             const kind = this.setterInput(input, rows)?.type.kind;
             const field = this.fields[input];
-            const hasIcon =
-                kind !== "choice" || field?.icon !== undefined || field?.machine !== undefined;
+            const icon = this.presets.get(input)?.definition.icon ?? field?.icon;
+            const hasIcon = kind !== "choice" || icon !== undefined || field?.machine !== undefined;
             const isPicked = kind !== undefined && PICKED_KINDS.has(kind) && hasIcon;
             const isRename = kind !== undefined && action === this.rename && rows.length <= 1;
             const isOffered = !named.has(action.name) && (isPicked || isRename);
@@ -4057,9 +4080,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         input: string,
         rows: readonly Readonly<Record<string, unknown>>[] = [],
     ): boolean {
+        // set a preset on the rows it fits
+        const preset = this.presets.get(input);
+        const fields = preset?.fields ?? [input];
+
         return (
             this.derived.setters().has(input) &&
-            rows.every((row) => this.isChangeable(row, { field: input }))
+            rows.every(
+                (row) =>
+                    (preset === undefined || preset.fits(JsonValue.object(row))) &&
+                    fields.every((field) => this.isChangeable(row, { field })),
+            )
         );
     }
 
@@ -4198,6 +4229,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
         }
 
+        // take each preset at the first update taking its fields
+        for (const [name, { fields }] of this.presets) {
+            const method = updates.find((update) =>
+                fields.every((field) => this.hasInput(update, field)),
+            );
+            if (method === undefined || name in this.fields) {
+                throw new TypeError(
+                    `preset '${name}' of '${this.name}' is invalid: it needs an update taking its fields, and a name no field has`,
+                );
+            }
+            setters.set(name, method);
+        }
+
         return setters;
     }
 
@@ -4213,11 +4257,27 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Build the action setting an input through the update taking it. */
     #setter(this: ObjectType, input: string, method: string): Action {
+        // name and title a preset by itself
+        const preset = this.presets.get(input);
+        const change = t.context("action")`Change ${argument("field")}`;
+        if (preset !== undefined) {
+            const { label: field, icon } = preset.definition;
+
+            return new Action(
+                this.package,
+                {
+                    name: Action.nameOf(this, `set${Casing.pascal(input)}`),
+                    title: { ...change, values: { field } },
+                    icon,
+                },
+                ActionCall.preset(this, method, preset),
+            );
+        }
+
         // name it by the field, and title it by the field's label in the reader's language
         const field = present(this.#fieldOf(input), `the field of input '${input}'`);
         const name = Action.nameOf(this, `set${Casing.pascal(field.relation ?? input)}`);
         const label = present(field.label, `the label of field '${input}'`);
-        const change = t.context("action")`Change ${argument("field")}`;
         const title =
             input === this.#titleInput
                 ? t.context("action")`Rename`
@@ -6328,6 +6388,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             access: once(() => ObjectPolicy.policy(type, withMethods(), type.package)),
             declaration: given.declaration ?? once(() => ObjectType.#declarationOf(withMethods())),
             scopes: once(() => ObjectType.#scopeTypes(type.declared.scope)),
+            presets: once(
+                () =>
+                    new Map(
+                        Object.entries(type.declared.presets ?? {}).map(([name, preset]) => [
+                            name,
+                            new Preset(name, preset),
+                        ]),
+                    ),
+            ),
             setterMethods: once(() => type.#setters()),
             setters: once(
                 () =>
@@ -7353,11 +7422,22 @@ type Checked<Definition extends ObjectDefinition> = ObjectTraits<
     readonly moving?: readonly DefinedPermissions<Definition>[];
     /** Checks, indexes, unique constraints and foreign keys over the columns, by name. */
     readonly constraints?: DefinedConstraints<Definition>;
+    /** The named values people set several fields to at once, each of its field's type. */
+    readonly presets?: Readonly<Record<string, PresetDefinition<PresetValues<Definition>>>>;
     /** Where the objects live: a kind, or the event log with its settings, never the bare log. */
     readonly storage?: Exclude<ObjectStorage, "events"> | EventStorage;
 } & {
     /** Keys no definition takes, refused. */
     readonly [Key in Exclude<keyof Definition, Exclude<keyof ObjectDefinition, "methods">>]: never;
+};
+
+/** The values a preset's choice gives a definition's fields. */
+type PresetValues<Definition extends ObjectDefinition> = {
+    readonly [Name in keyof Definition["fields"]]?: Name extends keyof InsertRecord<
+        DefinedTable<Definition>
+    >
+        ? JsonOf<InsertRecord<DefinedTable<Definition>>[Name]>
+        : never;
 };
 
 /** The constraints a definition declares, with its columns and those of the referenced types. */
@@ -7675,6 +7755,7 @@ type ObjectOptionKeys =
     | "scope"
     | "owner"
     | "fields"
+    | "presets"
     | "attachments"
     | "constraints"
     | "indexes"
@@ -8021,11 +8102,6 @@ function refuseVariable(variable: string): never {
         "DECLARATION_INVALID",
         `variable '${variable}' is invalid: a method's condition reads only its target`,
     );
-}
-
-/** Report whether a field's value holds nothing: none, an empty string or an empty list. */
-function isBlank(value: JsonValue): boolean {
-    return value === null || value === "" || (Array.isArray(value) && value.length === 0);
 }
 
 /** List the properties a revision changed as queries name them, as `properties.pK3x9aQ2`. */

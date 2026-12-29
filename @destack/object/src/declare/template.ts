@@ -13,7 +13,12 @@ const FIELD_SEPARATOR = ".";
 const REFERENCE_FIELDS: ReadonlySet<string> = new Set(["packageId", "type", "scope", "id"]);
 
 /** A variable in a template's JSON form. */
-const PLACEHOLDER = schema.object({ placeholder: schema.string() });
+const PLACEHOLDER = schema.object({
+    /** The variable's name. */
+    placeholder: schema.string(),
+    /** The value for each choice the variable has, absent to take the variable as it is. */
+    choices: schema.record(schema.string(), schema.json()).exactOptional(),
+});
 
 /** What an action reads where it runs: who it is for, where and when. */
 export interface ActionContext {
@@ -204,7 +209,7 @@ export class Template {
     /** Read the name of the input a field's path takes as it is, absent for another value. */
     inputAt(path: string): string | undefined {
         const value = Template.#paths(this.value).find(([each]) => each === path)?.[1];
-        const variable = PLACEHOLDER.safeParse(value).data?.placeholder;
+        const variable = Template.#taken(value);
 
         return variable === undefined || Template.isReserved(variable) ? undefined : variable;
     }
@@ -212,11 +217,18 @@ export class Template {
     /** Read the path of the field taking an input or its object's identifier, absent for none. */
     fieldOf(input: string): string | undefined {
         return Template.#paths(this.value).find(([path, value]) => {
-            const variable = PLACEHOLDER.safeParse(value).data?.placeholder;
+            const variable = Template.#taken(value);
             const isTop = !path.includes(FIELD_SEPARATOR);
 
             return variable === input || (isTop && variable === `${input}${FIELD_SEPARATOR}id`);
         })?.[0];
+    }
+
+    /** Read the variable a value takes as it is, absent for another value. */
+    static #taken(value: JsonValue | undefined): string | undefined {
+        const variable = PLACEHOLDER.safeParse(value).data;
+
+        return variable?.choices === undefined ? variable?.placeholder : undefined;
     }
 
     /** Bind each field, leaving out those no value gives. */
@@ -280,10 +292,17 @@ export class Template {
 
     /** Bind a value, absent where a variable's input has none. */
     static #bound(value: JsonValue, context: TemplateContext): JsonValue | undefined {
-        // read a variable, and bind each entry of a list or an object
-        const name = PLACEHOLDER.safeParse(value).data?.placeholder;
-        if (name !== undefined) {
-            return Template.#read(name, context);
+        // read a variable, or what its choice gives, and bind each entry of a list or an object
+        const variable = PLACEHOLDER.safeParse(value).data;
+        if (variable?.choices !== undefined) {
+            const given = Template.#read(variable.placeholder, context);
+            const choice = given === undefined ? undefined : schema.string().parse(given);
+
+            return choice === undefined
+                ? undefined
+                : present(variable.choices[choice], `the choice '${choice}'`);
+        } else if (variable !== undefined) {
+            return Template.#read(variable.placeholder, context);
         } else if (Array.isArray(value)) {
             return value.flatMap((each: JsonValue) => {
                 const bound = Template.#bound(each, context);

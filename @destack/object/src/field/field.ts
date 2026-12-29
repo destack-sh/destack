@@ -6,6 +6,7 @@ import {
     type ActionType,
     type ActionWithin,
     type InputPresence,
+    NAMED_TEXT,
 } from "../declare/input.ts";
 import { ValueType } from "../presentation/value.ts";
 import { NumberInput } from "../declare/number.ts";
@@ -178,15 +179,6 @@ const IDENTIFIER = /^[a-z][a-zA-Z0-9]*$/u;
 
 /** The field types whose values are plain text. */
 const PLAIN_TEXT: ReadonlySet<FieldType> = new Set(["string", "bigint", "fractionalIndex"]);
-
-/** The kinds of text people read by name, by the id of the string's schema. */
-const NAMED_TEXT: Readonly<Record<string, "language" | "zone" | "url" | "email" | "phone">> = {
-    "locale.tag": "language",
-    "schema.timeZone": "zone",
-    "schema.url": "url",
-    "schema.email": "email",
-    "schema.phone": "phone",
-};
 
 /** A field's own activity lines by change, each taking `before` and `after` where it has them. */
 export type FieldRevisionMessages = Readonly<

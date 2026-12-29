@@ -10,7 +10,7 @@ import {
     Timing,
 } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { Cover, defineObject, field, Icon, ObjectFile } from "../index.ts";
+import { ActionInput, Cover, defineObject, field, Icon, ObjectFile } from "../index.ts";
 import { space } from "../test/space.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { PLAIN_TEXT } from "../sequence/schema.ts";
@@ -227,12 +227,16 @@ test("write every structure as plain text", () => {
         write("data", { tags: ["a", "b"], isDone: true, count: 1000, note: null }),
     ]).toEqual([
         "1,200, 3.5",
-        "top: 8, side: 16",
+        "Top: 8, Side: 16",
         "title: 240, owner: 120",
         "forever",
-        "days: 30",
+        "Days: 30",
         "tags: (a, b), isDone: yes, count: 1,000",
     ]);
+
+    // write a structure's values alone on one line
+    const margin = ActionInput.structure(sheet.valueType("margin", {}));
+    expect(margin && ValueType.line(margin, { top: 8, side: 16 }, SOURCE)).toBe("8, 16");
 
     // read only scalars, glyphs and files as one short text
     expect(

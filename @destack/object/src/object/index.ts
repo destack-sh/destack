@@ -35,6 +35,7 @@ export {
 } from "./object.ts";
 export { ObjectConstraint } from "./constraint.ts";
 export { ObjectLifecycle, ObjectPhase } from "./lifecycle.ts";
+export { Preset, type PresetChoice, type PresetDefinition } from "./preset.ts";
 export {
     OBJECT_KIND,
     ObjectTypePool,

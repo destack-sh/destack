@@ -36,6 +36,9 @@ import {
     ObjectInput,
 } from "./variable.ts";
 
+/** The kinds of input a person picks from a list, however short. */
+const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice", "person"]);
+
 /** The kinds of value an input takes. */
 const VALUE_KINDS = [
     "text",
@@ -96,6 +99,16 @@ const PRESENCES: Readonly<Partial<Record<string, InputPresence>>> = {
 /** The named schema of a subject, from the `sync.subject` id of `Subject`. */
 const SUBJECT_SCHEMA = "sync.subject";
 
+/** The kinds of text people read by name, by the id of the string's schema. */
+export const NAMED_TEXT: Readonly<Record<string, "language" | "zone" | "url" | "email" | "phone">> =
+    {
+        "locale.tag": "language",
+        "schema.timeZone": "zone",
+        "schema.url": "url",
+        "schema.email": "email",
+        "schema.phone": "phone",
+    };
+
 /** The kinds of value people give for a schema, by its type. */
 const SCHEMA_KINDS: Readonly<Partial<Record<string, "text" | "boolean">>> = {
     string: "text",
@@ -112,13 +125,13 @@ const SCHEMA = schema.looseObject({
     }),
 });
 
-/** A property of a method's input as JSON Schema: its type, its choices and its title. */
+/** A property of a method's input as JSON Schema: its type, its choices and its label. */
 const PROPERTY = schema.looseObject({
     type: schema.union([schema.string(), schema.array(schema.string())]).exactOptional(),
     anyOf: schema.array(schema.jsonObject()).exactOptional(),
     enum: schema.array(schema.union([schema.string(), schema.number()])).exactOptional(),
     default: schema.json().exactOptional(),
-    title: schema.string().min(1).exactOptional(),
+    label: Message.exactOptional(),
 });
 
 /** An object's JSON Schema: its properties, the ones it requires, and the union it is one of. */
@@ -219,6 +232,11 @@ export class ActionInput {
         this.isNullable = definition.isNullable ?? false;
     }
 
+    /** Whether a person picks its value from a list. */
+    get isPicked(): boolean {
+        return PICKED_KINDS.has(this.type.kind);
+    }
+
     /** Copy the input with a default. */
     withDefault(value: JsonValue): ActionInput {
         return this.#with({ default: value });
@@ -300,9 +318,9 @@ export class ActionInput {
 
     /** Read what people call the input: its label, else its name. */
     title(localization: Localization): string {
-        return this.label === undefined
-            ? this.name
-            : localization.capitalize(localization.render(this.label));
+        return localization.capitalize(
+            this.label === undefined ? this.name : localization.render(this.label),
+        );
     }
 
     /** Read a non-object value the input takes as a choice, titled in a locale. */
@@ -914,7 +932,7 @@ export class ActionInput {
     /** Read an input a JSON Schema takes. */
     static ofSchema(name: string, value: JsonValue, presence: InputPresence): ActionInput {
         // unwrap a schema that also allows null
-        const { type, anyOf, enum: choices, default: given, title } = PROPERTY.parse(value);
+        const { type, anyOf, enum: choices, default: given, label } = PROPERTY.parse(value);
         const rest = Object.fromEntries(
             Object.entries(JsonValue.object(value)).filter(([key]) => key !== "anyOf"),
         );
@@ -931,7 +949,7 @@ export class ActionInput {
         if (constants.length > 0 && constants.length === alternatives.length) {
             return new ActionInput({
                 name,
-                label: title,
+                label,
                 presence,
                 type: {
                     kind: "choice",
@@ -969,8 +987,7 @@ export class ActionInput {
                         typeof type === "string" ? SCHEMA_KINDS[type] : undefined,
                     );
 
-        // label it by the schema's title
-        return new ActionInput({ name, label: title, presence, type: taken, default: given });
+        return new ActionInput({ name, label, presence, type: taken, default: given });
     }
 }
 
@@ -1096,8 +1113,15 @@ function membersOf(object: JsonObject, around: JsonObject): ActionInput[] {
 /** Read what a schema takes: its plain kind, or JSON of it where it is named or of no kind. */
 function plainOr(description: JsonObject, plain: "text" | "boolean" | undefined): ActionType {
     // take a subject as a person
-    if (SchemaReference.root(description) === SUBJECT_SCHEMA) {
+    const root = SchemaReference.root(description);
+    if (root === SUBJECT_SCHEMA) {
         return { kind: "person" };
+    }
+
+    // take a text people read by name, such as a web address
+    const named = root === null ? undefined : NAMED_TEXT[root];
+    if (named !== undefined) {
+        return { kind: named };
     }
 
     // take an identifier by its prefix

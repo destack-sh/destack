@@ -2275,7 +2275,7 @@ test("title structures in words", () => {
         "Wed, Dec 23, 8:29 – 8:59 PM",
         "Wed, Dec 23 – Thu, Dec 24",
         "At a time",
-        "city: Zurich, floor: 2",
+        "City: Zurich, Floor: 2",
         "one, two",
         "yes",
     ]);

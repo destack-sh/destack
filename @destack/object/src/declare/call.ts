@@ -4,6 +4,7 @@ import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import type { Field } from "../field/index.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
+import type { Preset } from "../object/preset.ts";
 import type { ConditionOf } from "../query/index.ts";
 import {
     type ActionInputs,
@@ -314,6 +315,44 @@ export class ActionCall {
         });
     }
 
+    /** Build the call setting the fields of a preset on the selected objects it fits. */
+    static preset(object: ObjectType, method: string, preset: Preset): ActionCall {
+        // take the selected objects with the preset's kinds, and the choice
+        const { name, definition, choices, template, kinds } = preset;
+        const target = new ActionInput({
+            name: TARGET_FIELD,
+            label: object.title,
+            presence: "required",
+            type: {
+                kind: "object",
+                types: [object.typeReference],
+                source: "selected",
+                where: Object.keys(kinds).length === 0 ? undefined : kinds,
+                within: undefined,
+                isSeveral: false,
+                typesByChoice: undefined,
+                under: undefined,
+                initial: undefined,
+                permission: undefined,
+            },
+        });
+        const choice = new ActionInput({
+            name,
+            label: definition.label,
+            icon: definition.icon,
+            presence: "required",
+            type: { kind: "choice", choices, machine: undefined },
+        });
+
+        return new ActionCall(method, {
+            object,
+            method,
+            read: () => ({ inputs: [target, choice], template }),
+            target: TARGET_FIELD,
+            parent: undefined,
+        });
+    }
+
     /** Build the call setting one property of the selected objects through an update. */
     static property(object: ObjectType, method: string, key: string, field: Field): ActionCall {
         // take the selected objects and the property's value, written under the object's properties
@@ -400,7 +439,8 @@ export class ActionCall {
     /** Read an object's value for an input: null while empty, absent where it sets no field. */
     current(input: ActionInput, row: JsonObject, type: ObjectType): JsonValue | undefined {
         // find the field the input sets
-        const path = this.template.fieldOf(input.name);
+        const isPreset = this.object.presets.has(input.name);
+        const path = isPreset ? input.name : this.template.fieldOf(input.name);
         const rollup = type.fields[input.name]?.valueRollup;
         if (path === undefined) {
             return undefined;

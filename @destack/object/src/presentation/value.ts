@@ -41,16 +41,21 @@ const YES = t.context("option")`yes`;
 /** A false value as plain text. */
 const NO = t.context("option")`no`;
 
+/** The named schemas whose values read as words, such as every week on Monday. */
+const PHRASE_SCHEMAS = [
+    "schema.timing",
+    "schema.repeat",
+    "schema.hours",
+    "schema.partialDate",
+] as const;
+
 /** The named schemas whose values read as one short text: a glyph, an icon, a file, a cover. */
 const SCALAR_SCHEMAS = new Set([
     "object.glyph",
     "object.icon",
     "object.file",
     "object.cover",
-    "schema.timing",
-    "schema.repeat",
-    "schema.hours",
-    "schema.partialDate",
+    ...PHRASE_SCHEMAS,
 ]);
 
 /** How often a calendar timing repeats, by its frequency. */
@@ -264,6 +269,13 @@ export const ValueType = {
         );
     },
 
+    /** Report whether JSON reads as words, such as a date without its year or when it repeats. */
+    isPhrase(type: ValueType): boolean {
+        const root = type.kind === "json" ? SchemaReference.root(type.schema) : null;
+
+        return PHRASE_SCHEMAS.some((each) => each === root);
+    },
+
     /** Report whether a value has members, unlike a scalar, a linked object or a person. */
     isStructure(type: ValueType): boolean {
         return !ValueType.isScalar(type) && type.kind !== "object" && type.kind !== "person";
@@ -420,6 +432,22 @@ export const ValueType = {
         });
 
         return { kind, members: given };
+    },
+
+    /** Write a structure on one line: its kind, then its members' values without their titles. */
+    line(
+        type: Extract<ValueType, { readonly kind: "struct" | "variant" }>,
+        value: JsonObject,
+        localization: Localization,
+    ): string {
+        // read the kind and the members given
+        const { kind, members } = ValueType.structure(type, value);
+        const title = kind === undefined ? [] : [Choice.of(kind, localization).title];
+        const values = members
+            .filter(({ input }) => !input.isHidden)
+            .map(({ input, value: each }) => plainInner(input.type, each, localization));
+
+        return [...title, ...values].filter((each) => each !== "").join(", ");
     },
 
     /** Read the stage of a state, none for a plain choice. */
