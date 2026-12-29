@@ -3380,6 +3380,7 @@
             "context": "title",
             "locations": [
                 "src/inspector/panel.browser.scenario.tsx",
+                "src/inspector/section.browser.scenario.tsx",
                 "src/object-header/text.browser.scenario.tsx"
             ],
             "translation": "Inspector"
@@ -3647,7 +3648,10 @@
         "2ej08yqnfx24l": {
             "source": "Trips",
             "context": "title",
-            "locations": ["src/object-header/text.browser.scenario.tsx"],
+            "locations": [
+                "src/inspector/section.browser.scenario.tsx",
+                "src/object-header/text.browser.scenario.tsx"
+            ],
             "translation": "Reizen"
         },
         "2eld37waqf0ll": {
@@ -3949,6 +3953,7 @@
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
                 "src/inspector/panel.browser.scenario.tsx",
+                "src/inspector/section.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
@@ -8918,6 +8923,16 @@
             "locations": ["src/object-list/object-list.tsx"],
             "translation": "{$group} selecteren"
         },
+        "iyjiebdsa18g": {
+            "source": [".input {$count :number}", ".match $count", "one {{trip}}", "* {{trips}}"],
+            "locations": ["src/inspector/section.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{reis}}",
+                "* {{reizen}}"
+            ]
+        },
         "iynu2wyaysp7": {
             "source": "Case",
             "context": "label",
@@ -10138,6 +10153,12 @@
             "context": "label",
             "locations": ["src/connection/details.tsx"],
             "translation": "Gepauzeerd"
+        },
+        "zcj3xehugkx0": {
+            "source": "New trip",
+            "context": "action",
+            "locations": ["src/inspector/section.browser.scenario.tsx"],
+            "translation": "Nieuwe reis"
         },
         "zfxec2oyh366": {
             "source": "Ascending",
