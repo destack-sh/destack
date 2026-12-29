@@ -314,7 +314,7 @@ export class ObjectConnection implements ObjectRemote {
     ): Promise<ApplyResult> {
         // apply through the signer's connection
         if (signer !== undefined) {
-            return this.#signed(signer).apply(subscription, pages);
+            return this.#signing(signer).apply(subscription, pages);
         }
 
         // apply at the store serving the target, else at the target's home
@@ -331,7 +331,7 @@ export class ObjectConnection implements ObjectRemote {
         // push signed mutations as their signer
         const { signer, ...unsigned } = push;
         if (signer !== undefined) {
-            return this.#signed(signer).push(home, unsigned, signal);
+            return this.#signing(signer).push(home, unsigned, signal);
         }
 
         // write the mutations with their writer and origin
@@ -379,7 +379,7 @@ export class ObjectConnection implements ObjectRemote {
     async call(scope: string, call: sync.Call, signer?: Signer): Promise<JsonValue> {
         return signer === undefined
             ? this.#call((store) => store.call({ scope, call }))
-            : this.#signed(signer).#call((store) => store.call({ scope, call }));
+            : this.#signing(signer).#call((store) => store.call({ scope, call }));
     }
 
     /** Search a scope at its home. */
@@ -401,7 +401,7 @@ export class ObjectConnection implements ObjectRemote {
     ): Promise<void> {
         // send as the signer on its own connection
         if (signer !== undefined) {
-            await this.#signed(signer).#call((store) => store.broadcast({ scope, object, event }));
+            await this.#signing(signer).#call((store) => store.broadcast({ scope, object, event }));
 
             return;
         }
@@ -657,7 +657,7 @@ export class ObjectConnection implements ObjectRemote {
     }
 
     /** Call as a signer over the same socket. */
-    #signed(signer: Signer): ObjectConnection {
+    #signing(signer: Signer): ObjectConnection {
         // reuse the signer's connection by its key
         const signing = present(this.#options.signing, "the connection's signers");
         const key = Signer.key(signer);

@@ -4199,15 +4199,15 @@ function byText(left: unknown, right: unknown): number {
 /** Record who signs each push and call through a remote, sending them as its own caller. */
 function recordSigners(remote: ObjectRemote): {
     readonly remote: ObjectRemote;
-    readonly signed: (readonly [string, readonly string[]])[];
+    readonly signers: (readonly [string, readonly string[]])[];
 } {
     // note a call beside the installations acting in it
-    const signed: (readonly [string, readonly string[]])[] = [];
+    const signers: (readonly [string, readonly string[]])[] = [];
     const record = (verb: string, signer: Signer | undefined) =>
-        signed.push([verb, (signer?.actors ?? []).map((actor) => actor.id)]);
+        signers.push([verb, (signer?.actors ?? []).map((actor) => actor.id)]);
 
     return {
-        signed,
+        signers,
         remote: {
             ...holdRemote(remote, Promise.resolve(), new Set()),
             push: (home, { signer, ...push }, signal) => {
@@ -4235,7 +4235,7 @@ test("send a mounted app's calls as the app", async () => {
     const environment = new BrowserSimulation(simulation).environment("browser");
     const objects = { notebook, note };
     const caller = principal.user.reference("universe", users.alice);
-    const { remote, signed } = recordSigners(connection(users.alice).at(spaceId));
+    const { remote, signers } = recordSigners(connection(users.alice).at(spaceId));
     const worker = deviceWorker({
         database: await deviceDatabase(objects, environment),
         objects,
@@ -4269,7 +4269,7 @@ test("send a mounted app's calls as the app", async () => {
 
     // expect the app in its own calls and their undo alone
     const verbs = ["notebook.create", "notebook.create", "notebook.list"];
-    expect(signed).toEqual([
+    expect(signers).toEqual([
         ...verbs.map((verb) => [verb, []]),
         ...verbs.map((verb) => [verb, [MOUNTED.id]]),
         ["notebook.undo", [MOUNTED.id]],
@@ -4290,7 +4290,7 @@ test("send an app's queued change as the app after a restart", async () => {
     const objects = { notebook, note };
     const database = await device.storage.connect(DeviceReplica.tables(objects));
     await DeviceReplica.migrate(database, spaceId, objects);
-    const { remote, signed } = recordSigners(connection(users.alice).at(spaceId));
+    const { remote, signers } = recordSigners(connection(users.alice).at(spaceId));
     const restarted = await DeviceReplica.open({
         environment,
         database,
@@ -4301,14 +4301,14 @@ test("send an app's queued change as the app after a restart", async () => {
     });
     const stopping = new AbortController();
     const pushing = restarted.$push(stopping.signal).catch(() => undefined);
-    await expect.poll(() => signed.length).toBe(2);
+    await expect.poll(() => signers.length).toBe(2);
     stopping.abort();
     await pushing;
     await restarted.$close();
     await database.close();
 
     // expect each change from who made it, in order
-    expect(signed).toEqual([
+    expect(signers).toEqual([
         ["notebook.create", []],
         ["notebook.create", [MOUNTED.id]],
     ]);

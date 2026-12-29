@@ -144,10 +144,10 @@ export class TestCaller {
         // sign a request without a credential
         const signer = this.#signer(audience);
         const fetch = async (request: Request) => {
-            const isSigned = request.headers.has("authorization");
-            const signed = isSigned ? request : await this.#scope.sign(request, signer);
+            const hasCredential = request.headers.has("authorization");
+            const sent = hasCredential ? request : await this.#scope.sign(request, signer);
 
-            return this.#scope.simulation.wait(this.#scope.server(handle).fetch(signed));
+            return this.#scope.simulation.wait(this.#scope.server(handle).fetch(sent));
         };
 
         // open each socket at the host of that moment
