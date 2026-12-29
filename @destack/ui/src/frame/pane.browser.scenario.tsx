@@ -1,4 +1,5 @@
 import { SessionToken } from "@destack/package";
+import { OUTAGE_RETRY } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
@@ -241,8 +242,11 @@ export const paneRestart = defineScenario({
                 { text: { css: "[data-slot=inspector]" }, is: "" },
             ],
         },
+        // fail three more times, at most five seconds apart
+        { wait: OUTAGE_RETRY.maximumInterval },
+        { wait: OUTAGE_RETRY.maximumInterval },
         {
-            wait: 10_000,
+            wait: OUTAGE_RETRY.maximumInterval,
             then: [
                 { count: { text: "Not available right now" }, is: 1 },
                 { text: { css: "[data-slot=inspector]" }, is: "" },
