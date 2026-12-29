@@ -50,6 +50,7 @@ import {
     useLimit,
     useQuery,
 } from "./query.ts";
+import { ABSENT } from "../primitives/utils.ts";
 import { useSetting } from "./scope.ts";
 import type { LocationList } from "../location/location.ts";
 import { useOutlet } from "../location/outlet.tsx";
@@ -112,6 +113,8 @@ export class LayoutCatalog {
     readonly #rows: Accessor<readonly PropertyRow[]>;
     /** The space's saved layouts of the type. */
     readonly #saved: Accessor<readonly LayoutRow[]>;
+    /** Wait until every saved layout is read. */
+    readonly #whole: Accessor<true>;
     /** Save the space's layouts and properties. */
     readonly #client: ObjectClient<{
         readonly layout: typeof layout;
@@ -126,7 +129,11 @@ export class LayoutCatalog {
         this.#random = useEnvironment().random;
         const client = useClient({ layout, property });
         this.#client = client;
-        this.#saved = useQuery(() => client.layout.findMany({ where: { of: type.typeReference } }));
+        const saved = useQuery(() => client.layout.findMany({ where: { of: type.typeReference } }));
+        this.#saved = saved;
+        this.#whole = createMemo(() => (saved.status() === "pending" ? ABSENT : true), {
+            lazy: true,
+        });
 
         // follow the space's properties of the type, archived ones too, and keep the active ones apart
         const properties = useQuery(() =>
@@ -237,8 +244,14 @@ export class LayoutCatalog {
 
     /** Find the layout an address shows: the one it picks, else the first. */
     shown(picked: string | undefined): Layout {
+        // find the picked one
         const layouts = this.#arranged();
         const found = layouts.find((each) => each.name === picked);
+
+        // wait for one the device lacks
+        if (found === undefined && picked !== undefined) {
+            this.#whole();
+        }
 
         return present(found ?? layouts[0], `a layout of '${this.type.name}'`);
     }

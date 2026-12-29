@@ -607,9 +607,22 @@ export class Frame {
         const owner = present(this.#owner, "the owner of a frame");
         const dispose = runWithOwner(owner, () =>
             createRoot((stop) => {
+                // read how it appears, and whether its home answered
                 const appearance = useObjectAppearance(() => object);
-                createEffect(appearance, {
-                    effect: (shown) => {
+                const answer = () => ({
+                    shown: appearance(),
+                    isComplete: appearance.isComplete(),
+                });
+
+                // set each change on the channel
+                createEffect(answer, {
+                    effect: ({ shown, isComplete }) => {
+                        // wait for an object its home may still bring
+                        if (shown === undefined && !isComplete) {
+                            return;
+                        }
+
+                        // send how it appears, null for one missing
                         this.#channel.promise
                             .then((channel) =>
                                 channel.notify("appearance.set", {

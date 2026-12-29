@@ -38,7 +38,7 @@ import { canonicalize, Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore } from "@destack/setting/test";
 import { arrangements } from "../setting/arrangement.ts";
-import { Scope } from "@destack/sync";
+import { Scope, SyncError } from "@destack/sync";
 import type { JSX } from "@solidjs/web";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineRoute, defineRoutes, defineView } from "../declare/view.ts";
@@ -398,6 +398,48 @@ test("title a place as the sidebar does, the first where the address picks none"
     }
 
     expect(titles).toEqual([["Open"], ["Done"], ["Open"], ["Cards"]]);
+});
+
+/** Show the name of the first layout, then of a picked one. */
+function Picked(): JSX.Element {
+    const catalog = new LayoutCatalog(card);
+
+    return (
+        <For each={[undefined, "late"]}>
+            {(name) => (
+                <Loading fallback="loading">
+                    <output>{catalog.shown(name).name}</output>
+                </Loading>
+            )}
+        </For>
+    );
+}
+
+test("wait for a picked layout", async () => {
+    // pick a layout the device lacks while its home does not answer
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const space = await openClient(
+        testWorld().simulation.environment("view"),
+        { card, layout, property },
+        SPACE_ID,
+        { ...ObjectRemote.unanswered(), connection },
+    );
+    await space.layout.create({
+        of: card.typeReference,
+        name: "done",
+        title: t`Done`,
+        layout: { display: { kind: "list" } },
+    }).predicted;
+    const element = await renderSpace(() => <Picked />, space);
+    await expect.poll(() => element.textContent).toBe("openloading");
+
+    // show the first once the home is offline
+    const outage = SyncError.of(
+        "CONNECTION_UNAVAILABLE",
+        "connection 'space' is unavailable: the network is down",
+    );
+    connection.set(ObjectConnectionState.offline(outage));
+    await expect.poll(() => element.textContent).toBe("openopen");
 });
 
 /** List titles. */

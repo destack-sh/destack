@@ -27,12 +27,13 @@ import {
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
-import { type ObjectReference, Scope } from "@destack/sync";
+import { type ObjectReference, Scope, SyncError } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { MountRoot, renderView } from "../page/mount.ts";
 import { Errored, For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createEffect, createSignal, onSettled } from "../solid/reactive.ts";
+import { createRoot } from "solid-js";
 import {
     type SettingState,
     useClient,
@@ -42,6 +43,7 @@ import {
     useSetting,
     useSync,
 } from "./index.ts";
+import { ObjectLookup } from "./lookup.ts";
 import { QueryState } from "./query.ts";
 import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -817,7 +819,7 @@ test("stop a follow between values", async () => {
     expect([first.length, errors]).toEqual([1, []]);
 });
 
-test("hold an empty value until it is complete", async () => {
+test("show an incomplete empty list", async () => {
     // follow a query that sees no rows yet, then the rows, then none once complete
     const values = [[], ["Apples"], []];
     const { promise: shown, resolve: show } = Promise.withResolvers<void>();
@@ -858,9 +860,9 @@ test("hold an empty value until it is complete", async () => {
     await yieldToEventLoop();
     const whole = read();
 
-    // expect no value before the rows, then the rows, then the complete empty value
+    // expect the pending empty list, then the rows, then the complete empty list
     expect({ before, rows, whole, errors }).toEqual({
-        before: { value: undefined, status: "pending" },
+        before: { value: [], status: "pending" },
         rows: { value: ["Apples"], status: "pending" },
         whole: { value: [], status: "complete" },
         errors: [],
@@ -909,11 +911,12 @@ test("reuse each row when another comes before it", async () => {
     expect(after.map((row) => before.indexOf(row))).toEqual([-1, 0, 1]);
 });
 
-test("fail a follow that never gets whole only while it shows nothing", async () => {
+test("show rows beside a failure", async () => {
     // follow a query without rows and one with rows, neither whole
     const refused = Promise.withResolvers<void>();
     const failures: unknown[] = [];
     const shown: (readonly string[])[] = [];
+    const states: QueryState<readonly string[]>[] = [];
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
     for (const value of [[], ["Apples"]]) {
@@ -933,6 +936,7 @@ test("fail a follow that never gets whole only while it shows nothing", async ()
             next: (rows) => void shown.push(rows),
             error: (error) => void failures.push([value, error]),
         });
+        states.push(state);
     }
 
     // refuse both
@@ -941,7 +945,15 @@ test("fail a follow that never gets whole only while it shows nothing", async ()
     refused.reject(failure);
     await yieldToEventLoop();
 
-    expect({ shown, failures }).toEqual({ shown: [["Apples"]], failures: [[[], failure]] });
+    // expect both to show their rows and to have failed
+    expect({ shown, failures, readiness: states.map((state) => state.readiness()) }).toEqual({
+        shown: [[], ["Apples"]],
+        failures: [],
+        readiness: [
+            { status: "failed", failure },
+            { status: "failed", failure },
+        ],
+    });
 });
 
 test("end a query quietly once its scope stops opening", async () => {
@@ -1896,3 +1908,51 @@ test("show and set a device's own setting", async () => {
 function cardOf(id: string): ObjectReference {
     return { ...card.typeReference, scope: SPACE_ID, id };
 }
+
+test("answer an object from the device", async () => {
+    // keep a card on a device whose home does not answer
+    const environment = testWorld().simulation.environment("view");
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const client = await openClient(environment, { ...ObjectRemote.unanswered(), connection });
+    const known = await client.card.create({ title: "Apples" }).predicted;
+    const mount = ViewMount.of({
+        context: CONTEXT,
+        clients: () => new Map([[SPACE_ID, client]]),
+        signal: new AbortController().signal,
+        open: async (scope) => noSpace(scope),
+    });
+
+    // follow it and one the device lacks
+    const missing = "card-01996ab0-0000-7000-8000-00000000f0ff";
+    const read = createRoot((dispose) => {
+        onTestFinished(dispose);
+        const lookup = new ObjectLookup(mount);
+        const follows = [known.id, missing].map((id) =>
+            lookup.follow(card.reference(SPACE_ID, id)),
+        );
+
+        return () =>
+            follows.map(({ answer }) => {
+                const { object, ...states } = answer();
+
+                return { id: object?.row.id, ...states };
+            });
+    });
+    const online = { isComplete: false, isOffline: false };
+    await expect.poll(read).toEqual([
+        { id: known.id, ...online, isSettled: true },
+        { id: undefined, ...online, isSettled: false },
+    ]);
+
+    // settle the missing one once its home is offline
+    const outage = SyncError.of(
+        "CONNECTION_UNAVAILABLE",
+        "connection 'space' is unavailable: the network is down",
+    );
+    connection.set(ObjectConnectionState.offline(outage));
+    const offline = { isComplete: true, isOffline: true, isSettled: true };
+    await expect.poll(read).toEqual([
+        { id: known.id, ...offline },
+        { id: undefined, ...offline },
+    ]);
+});

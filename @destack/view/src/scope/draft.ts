@@ -27,7 +27,7 @@ export function useDraft(key: Accessor<string>): DraftState {
     const installation = () => view().installation.id;
     const client = useClient({ draft }, { scope: () => view().user.id });
     const found = useQuery(() =>
-        client.draft.findMany({ where: { installation: installation(), key: key() }, limit: 1 }),
+        client.draft.findFirst({ where: { installation: installation(), key: key() } }),
     );
 
     // hold the latest edits until the pause, then keep or drop them
@@ -49,7 +49,7 @@ export function useDraft(key: Accessor<string>): DraftState {
         setPending(undefined);
 
         // keep edits under the key, or drop the draft without any
-        const row = next.edits === undefined ? found()[0] : undefined;
+        const row = next.edits === undefined ? found() : undefined;
         if (next.edits !== undefined) {
             const value = schema.json().parse(next.edits);
             client.draft.set({ installation: installation(), key: key(), value });
@@ -63,7 +63,7 @@ export function useDraft(key: Accessor<string>): DraftState {
         kept: () => {
             const held = pending();
 
-            return held === undefined ? found()[0]?.value : held.edits;
+            return held === undefined ? found()?.value : held.edits;
         },
         keep: (edits) => {
             // hold the edits, asking the person before the page leaves until they are written

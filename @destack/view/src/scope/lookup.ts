@@ -103,19 +103,27 @@ export class ObjectLookup {
         return address.href;
     }
 
-    /** Follow an object by reference until the scope ends: pending, then undefined when missing. */
-    follow(reference: ObjectReference): Accessor<LookupObject | undefined> {
+    /** Follow an object by reference until the scope ends. */
+    follow(reference: ObjectReference): LookupSubscription {
         // follow the object with the others of its type and scope
         const group = this.#group(reference);
         group.follow(reference.id);
         onCleanup(() => group.unfollow(reference.id));
 
-        return () => group.find(reference.id);
+        return {
+            answer: () => group.answer(reference.id),
+            settled: async (signal) => await group.settled(reference.id, signal),
+        };
     }
 
     /** Report whether a followed object is as its home has it, or its home is offline. */
     isComplete(reference: ObjectReference): boolean {
-        return this.#group(reference).isComplete(reference.id);
+        return this.#group(reference).answer(reference.id).isComplete;
+    }
+
+    /** Report whether a followed object is settled only because its home is offline. */
+    isOffline(reference: ObjectReference): boolean {
+        return this.#group(reference).answer(reference.id).isOffline;
     }
 
     /** Read an object by reference once, failing when it is missing. */
@@ -221,7 +229,13 @@ export function useLookup(): ObjectLookup {
     return lookup;
 }
 
-/** Follow an object by its reference, read in one query with the view's others of its type. */
+/** What a view reads of objects, and whether each is there or missing at its home. */
+export type ObjectAccessor<Value> = Accessor<Value> & {
+    /** Whether each object is there, missing at its home, or its home is offline. */
+    readonly isComplete: Accessor<boolean>;
+};
+
+/** Follow an object by its reference, pending until it is there or missing at its home. */
 export function useObject(
     reference: Accessor<ObjectReference | undefined>,
 ): Accessor<LookupObject | undefined> {
@@ -234,29 +248,38 @@ export function useObject(
     const read = createMemo(() => {
         const current = target();
 
-        return current === undefined ? () => undefined : useLookup().follow(current);
+        return current === undefined ? undefined : useLookup().follow(current);
     });
 
-    // read the object
-    return createMemo(() => read()());
+    // read the object, waiting for its home while the device lacks it
+    return createMemo(() => {
+        // stop waiting once the answer changes
+        const followed = read();
+        const answer = followed?.answer();
+        const stop = new AbortController();
+        onCleanup(() => stop.abort());
+
+        return answer?.isSettled === false ? followed?.settled(stop.signal) : answer?.object;
+    });
 }
 
-/** Follow objects by their references, those that exist in order, read with the view's others. */
+/** Follow the objects of references that exist, in order, read with the view's others. */
 export function useObjects(
     references: Accessor<readonly ObjectReference[]>,
-): Accessor<readonly LookupObject[]> {
-    // read the view's lookup
-    const lookup = useLookup();
-
+): ObjectAccessor<readonly LookupObject[]> {
     // track the references
     const targets = createMemo(references, {
         equals: (one, other) =>
             one.length === other.length &&
             one.every((each, index) => ObjectReference.isSame(each, other[index])),
     });
-    const reads = createMemo(() => targets().map((reference) => lookup.follow(reference)));
 
-    return () => reads().flatMap((read) => read() ?? []);
+    // follow each in the view's lookup
+    const reads = createMemo(() => targets().map((reference) => useLookup().follow(reference)));
+
+    return Object.assign(() => reads().flatMap(({ answer }) => answer().object ?? []), {
+        isComplete: () => reads().every(({ answer }) => answer().isSettled),
+    });
 }
 
 /** The objects of one type in one scope a view shows, in one query per task they join in. */
@@ -327,30 +350,33 @@ class LookupGroup {
         }
     }
 
-    /** Find a followed object as its type presents it, undefined when missing to the reader. */
-    find(id: string): LookupObject | undefined {
-        return this.#answer(id).object;
+    /** Wait until a followed object is there or missing at its home. */
+    async settled(id: string, signal: AbortSignal): Promise<LookupObject | undefined> {
+        // wait for the first settled answer
+        const query = present(this.#queries.get(id), `the query of object '${id}'`);
+        for await (const { object, isSettled } of answers(query.states, id, signal)) {
+            if (isSettled) {
+                return object;
+            }
+        }
+
+        return undefined;
     }
 
-    /** Report whether the read of a followed object is complete. */
-    isComplete(id: string): boolean {
-        return this.#answer(id).isComplete;
-    }
-
-    /** Read what a followed object's query has for it, pending until it is there or missing. */
-    #answer(id: string): LookupAnswer {
+    /** Read what a followed object's query has for it, pending until its first read. */
+    answer(id: string): LookupAnswer {
         // read it through its one read, starting that for the first reader
         let entry = this.#reads.get(id);
         if (entry === undefined) {
             const query = present(this.#queries.get(id), `the query of object '${id}'`);
             entry = runWithOwner(this.#owner, () =>
                 createRoot((dispose) => {
-                    // wait for this object alone, present or settled as missing
+                    // wait for the first read
                     const read = createMemo(() => {
                         const stop = new AbortController();
                         onCleanup(() => stop.abort());
 
-                        return settled(query.states, id, stop.signal);
+                        return answers(query.states, id, stop.signal);
                     });
 
                     return { read, dispose };
@@ -426,6 +452,8 @@ interface LookupRead {
     readonly objects: ReadonlyMap<string, LookupObject>;
     /** Whether the replica has the whole query or is offline, so absent ids are settled. */
     readonly isComplete: boolean;
+    /** Whether the replica is offline without the whole query. */
+    readonly isOffline: boolean;
 }
 
 /** How far a query is: before its first read, with its latest, or failed. */
@@ -454,10 +482,22 @@ interface LookupAnswer {
     readonly object: LookupObject | undefined;
     /** Whether the read is complete. */
     readonly isComplete: boolean;
+    /** Whether the read is complete only because its home is offline. */
+    readonly isOffline: boolean;
+    /** Whether the object is or was there, or the read is complete without it. */
+    readonly isSettled: boolean;
 }
 
-/** Yield each change of a query's object after its first answer. */
-async function* settled(
+/** One object a view follows. */
+interface LookupSubscription {
+    /** Read what the device has of it, pending until the first read. */
+    readonly answer: Accessor<LookupAnswer>;
+    /** Wait until it is there or missing at its home. */
+    readonly settled: (signal: AbortSignal) => Promise<LookupObject | undefined>;
+}
+
+/** Yield what each read of a query has for one object, once for equal answers. */
+async function* answers(
     states: Observable<LookupState>,
     id: string,
     signal: AbortSignal,
@@ -469,16 +509,19 @@ async function* settled(
             throw state.error;
         }
 
-        // yield each settled answer
-        const answer =
-            state.kind === "read"
-                ? { object: state.objects.get(id), isComplete: state.isComplete }
-                : undefined;
-        const isSettled = answer?.object !== undefined || answer?.isComplete === true;
-        const isSame = answer?.object === last?.object && answer?.isComplete === last?.isComplete;
-        if (answer !== undefined && isSettled && !isSame) {
-            last = answer;
-            yield answer;
+        // yield each answer that differs from the last
+        else if (state.kind === "read") {
+            const object = state.objects.get(id);
+            const { isComplete, isOffline } = state;
+            const isSettled = object !== undefined || isComplete || last?.isSettled === true;
+            const isSame =
+                object === last?.object &&
+                isComplete === last?.isComplete &&
+                isOffline === last.isOffline;
+            if (last === undefined || !isSame) {
+                last = { object, isComplete, isOffline, isSettled };
+                yield last;
+            }
         }
     }
 }
@@ -511,7 +554,7 @@ async function* follow(
 
     // find nothing without ids
     if (ids.length === 0) {
-        yield { objects: new Map(), isComplete: true };
+        yield { objects: new Map(), isComplete: true, isOffline: false };
     }
     // follow the objects live by id, in any phase
     else {
@@ -546,7 +589,7 @@ async function* follow(
                 if (step === "offline") {
                     isOffline = true;
                     if (last !== undefined && !last.isComplete) {
-                        last = { objects: last.objects, isComplete: true };
+                        last = { objects: last.objects, isComplete: true, isOffline: true };
                         yield last;
                     }
                 }
@@ -562,6 +605,7 @@ async function* follow(
                     last = {
                         objects: new Map(objects.map((object) => [object.row.id, object])),
                         isComplete: isComplete || isOffline,
+                        isOffline: isOffline && !isComplete,
                     };
                     yield last;
                 }

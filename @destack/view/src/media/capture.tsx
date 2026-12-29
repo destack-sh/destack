@@ -79,7 +79,7 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
     };
     const stored = useQuery(() => client.preview.findMany({ where: { parent: parent() } }));
 
-    // date the object's last change, its contents' included, by its newest revision
+    // date the object's last change by its newest revision, once the stored preview is read
     const revisions = useQuery(() =>
         client.revision.findMany({
             where: { parent: parent() },
@@ -87,7 +87,7 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
             limit: 1,
         }),
     );
-    const changedAt = () => revisions()[0]?.endedAt;
+    const changedAt = () => (stored.status() === "pending" ? undefined : revisions()[0]?.endedAt);
 
     // lay out the picture once edits pause, when the person may write the object
     const [isDue, setDue] = createSignal(false, { ownedWrite: true });
