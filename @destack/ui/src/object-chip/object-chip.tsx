@@ -6,7 +6,7 @@ import { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
-import { color, icon, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import {
     type Accessor,
@@ -123,6 +123,8 @@ const styles = style.create({
     untitled: {
         color: color.mutedForeground,
     },
+    // fit a label and an email address on one line
+    hover: { maxWidth: `min(${width.popover}, calc(100vw - 2 * ${space[1]}))` },
     preview: {
         display: "grid",
         gap: space[1],
@@ -148,7 +150,7 @@ const styles = style.create({
     // set the card's labels in one column and its values beside them, under a line
     card: {
         display: "grid",
-        gridTemplateColumns: "auto 1fr",
+        gridTemplateColumns: "auto minmax(0, 1fr)",
         alignItems: "baseline",
         columnGap: space[3],
         rowGap: space[1],
@@ -164,6 +166,8 @@ const styles = style.create({
         color: color.mutedForeground,
     },
     value: {
+        // cut a value too long for its line
+        display: "flex",
         margin: 0,
         minWidth: 0,
     },
@@ -330,7 +334,7 @@ export function ObjectChipPreview(): JSX.Element {
 
     return (
         <Show when={chip.isRead}>
-            <HoverCardContent>
+            <HoverCardContent xstyle={styles.hover}>
                 <ObjectPreview reference={chip.reference} />
             </HoverCardContent>
         </Show>
