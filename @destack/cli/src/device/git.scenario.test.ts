@@ -1,7 +1,9 @@
 import { join } from "node:path";
+import { Worktree } from "@destack/git/test";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { open } from "../test/catalog.ts";
 import { TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
@@ -38,4 +40,30 @@ test("register the git credential helper", async () => {
             "",
         ].join("\n"),
     });
+});
+
+test("clone a repository from a space other than home", async () => {
+    // create a repository in a second space of the owner's
+    const terminal = await open();
+    const { universe, owner, simulation } = terminal.computer.world;
+    await terminal.space("work");
+    const words = ["--space", terminal.address("work"), "repository", "new", "plans"];
+    const options = ["--account", owner.account, "--hosting", "platform", "--json"];
+    const created = await terminal.run([...words, ...options]);
+
+    // reach the universe over the host's network as the owner
+    const bridge = simulation.network.bridge("lab");
+    onTestFinished(() => bridge.stop(true));
+    const { hostname } = new URL(universe.origin);
+    const { token } = await owner.token();
+    const { host } = new URL(`http://${hostname}.localhost:${bridge.url.port}`);
+    const remote = `http://x-access-token:${token}@${host}/@${owner.handle}/plans.git`;
+
+    // push a commit to its address, then clone it
+    const worktree = await Worktree.open();
+    const commit = await worktree.commit("README.md", "# Plans\n");
+    await worktree.push(remote, "main");
+    const cloned = await Worktree.clone(remote);
+
+    expect([created.code, created.error, await cloned.head()]).toEqual([0, "", commit]);
 });
