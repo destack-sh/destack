@@ -28,9 +28,6 @@ import {
     runWithOwner,
 } from "../solid/reactive.ts";
 
-/** The query parameter of a file's address with its version, which the store ignores. */
-const VERSION_PARAMETER = "v";
-
 /** An object a view shows by reference, as its type presents it. */
 export interface LookupObject {
     /** The object's type. */
@@ -110,12 +107,8 @@ export class ObjectLookup {
         const host = this.mount.host;
         const base =
             host?.kind === "mount" ? new URL(path, host.origin).href : this.mount.origin(path).url;
-        const address = new URL(ObjectFile.address(base, reference, field));
 
-        // mark the version by its signature, so a replaced file loads anew
-        address.searchParams.set(VERSION_PARAMETER, file.signature);
-
-        return address.href;
+        return ObjectFile.address(base, reference, field, file);
     }
 
     /** Follow an object by reference until the scope ends. */

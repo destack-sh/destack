@@ -6,6 +6,7 @@
     "runtimes": ["browser", "bun"],
     "entrypoints": [
         "src/build/prerender/program.ts",
+        "src/service/worker.ts",
         "src/test/browser.ts",
         "src/test/inject.ts",
         "src/test/preload.ts"
@@ -20,6 +21,10 @@
             "internal": true
         },
         "./device/browser": {
+            "runtimes": ["browser"],
+            "internal": true
+        },
+        "./service": {
             "runtimes": ["browser"],
             "internal": true
         },

@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { SpaceAddress } from "@destack/account/address";
 import { DeclarationName, OriginPath } from "@destack/package";
-import type { PackageFile } from "@destack/package/file";
+import { type PackageFile, VERSION_PARAMETER } from "@destack/package/file";
 import { InstallationName } from "@destack/object";
 import { Catalog, LocaleTag } from "@destack/locale";
 import { Digest, type DigestCrypto, schema, TimeZone } from "@destack/schema";
@@ -117,9 +117,11 @@ export const CatalogSet = Object.assign(catalogSet, {
         );
     },
 
-    /** Address catalogs below a page's base, for good with their digest. */
+    /** Address catalogs below a page's base, unchanging with their digest. */
     url(base: string, { digest, paths }: Partial<CatalogSet> & Pick<CatalogSet, "paths">): string {
-        const query = new URLSearchParams(digest === undefined ? {} : { digest });
+        const query = new URLSearchParams(
+            digest === undefined ? {} : { [VERSION_PARAMETER]: digest },
+        );
         for (const path of paths) {
             query.append("path", path);
         }

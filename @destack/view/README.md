@@ -9,11 +9,12 @@ You declare a view with its routes and state, and the view changes as its object
 
 1. **Views**: declare a view with `defineView`, and the object types it opens.
 2. **Live data**: read objects with `useQuery`, and see every change at once.
-3. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
-4. **Actions**: run actions with `handle`, on the objects a part of a page shows.
-5. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
-6. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
-7. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
+3. **Files**: load photos, code, fonts and texts from the device after the first time.
+4. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
+5. **Actions**: run actions with `handle`, on the objects a part of a page shows.
+6. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
+7. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
+8. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
 For example, this is how you declare a notes view that lists notes live.
 
@@ -168,6 +169,18 @@ A view reads its live data with hooks.
 | `useTextField`              | a collaborative text field, a `TextBuffer` per opening |
 | `useSetting`                | a setting of the person or the space, and its setter   |
 | `useObjectStoreDescription` | the packages and types the machine serves              |
+
+### Files
+
+The device stores the files its pages load, and a service worker reads them for every page of the origin.
+
+| Event                            | What the device does                                               |
+| -------------------------------- | ------------------------------------------------------------------ |
+| A page uploads a file            | store it by its version                                            |
+| A page loads an `immutable` file | read it, else request it once and store it                         |
+| A page loads a `revalidate` file | request it, else read it as stored while the server is unreachable |
+| The files pass 1 GiB             | remove the ones unused the longest                                 |
+| The person signs out             | remove every file                                                  |
 
 ### Forms
 

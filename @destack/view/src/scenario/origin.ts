@@ -20,7 +20,7 @@ import {
     SessionToken,
 } from "@destack/package";
 import type { Resolver } from "@destack/package/resolver";
-import { MediaType, type PackageFile } from "@destack/package/file";
+import { FileResponse, MediaType, type PackageFile } from "@destack/package/file";
 import {
     BuildImage,
     BuildManifest,
@@ -51,9 +51,6 @@ const SNAPSHOT_PATH = `${OriginPath.scenario}/snapshot/`;
 
 /** The session a scenario page answers token exchanges with. */
 const SCENARIO_SESSION = "scenario";
-
-/** The caching of a module with its build in its address: a year, never revalidated. */
-const IMMUTABLE = "public, max-age=31536000, immutable";
 
 /** The space a test scenario page's context names, opened by no page. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
@@ -762,7 +759,10 @@ export class ScenarioServer {
 
         // answer it by its type
         const type = MediaType.of(path);
-        const headers = { "content-type": type, "cache-control": IMMUTABLE };
+        const headers = {
+            "content-type": type,
+            "cache-control": FileResponse.cacheControl("immutable", "public"),
+        };
 
         return new Response(await loading, { headers });
     }

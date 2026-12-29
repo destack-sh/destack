@@ -713,6 +713,7 @@
                 "@destack/ui/src/chart/generate.ts",
                 "@destack/update/src/test/command.ts",
                 "@destack/view/src/build/prerender/program.ts",
+                "@destack/view/src/service/worker.ts",
                 "@destack/view/src/test/browser.ts",
                 "@destack/view/src/test/inject.ts",
                 "@destack/view/src/test/preload.ts",

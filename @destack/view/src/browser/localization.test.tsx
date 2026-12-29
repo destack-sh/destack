@@ -129,7 +129,7 @@ test("retry a failing catalog", async () => {
     await vi.waitFor(() => expect(renders.at(-1)).toBe("Close (fr), Close (fr), Close (fr)"));
     expect({ asked, renders: [...renders], reported: reported.mock.calls }).toEqual({
         asked: [
-            `https://example.test/.destack/catalog?digest=${DIGEST}&path=locale%2Ffr.json&path=locale%2F${APP}%2Ffr.json`,
+            `https://example.test/.destack/catalog?v=${DIGEST}&path=locale%2Ffr.json&path=locale%2F${APP}%2Ffr.json`,
             "https://mail.test/.destack/catalog?path=locale%2Ffr.json",
         ],
         renders: ["Close (fr), Close (fr), Close", "Close (fr), Close (fr), Close (fr)"],

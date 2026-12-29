@@ -10,6 +10,7 @@ import {
     type ObjectType,
     ScopePath,
 } from "@destack/object";
+import { DeviceCache } from "@destack/object/device/cache";
 import { Failure } from "@destack/error";
 import { mapValues, present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
@@ -415,7 +416,8 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
                 scopeOf(mount.context, object, options),
                 object.package.id,
             );
-            const files = new ObjectFileClient({ ...mount.origin(path), environment });
+            const cache = new DeviceCache(environment);
+            const files = new ObjectFileClient({ ...mount.origin(path), environment, cache });
 
             return files.upload(body, input);
         },

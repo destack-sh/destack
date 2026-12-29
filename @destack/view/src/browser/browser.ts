@@ -552,6 +552,13 @@ export async function mount(
             const update = new PageUpdate(environment);
             const record = ViewState.recorder(instruments, () => untrack(update.isOutdated));
             const catalogs = new CatalogCache(environment);
+
+            // answer files through the device's cache
+            environment.serviceWorker
+                .register(`${context.base}${OriginPath.service}`, `${context.base}/`)
+                .catch(record);
+
+            // open the view's scopes
             let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(
                 module,

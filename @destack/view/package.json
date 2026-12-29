@@ -20,6 +20,7 @@
         "./browser": "./src/browser/index.ts",
         "./browser/device": "./src/browser/device.ts",
         "./browser/request": "./src/browser/request.ts",
+        "./service": "./src/service/worker.ts",
         "./device/browser": "./src/device/browser.ts",
         "./baseline": "./src/browser/baseline.ts",
         "./solid": "./src/solid/index.ts",
