@@ -1,6 +1,6 @@
 import { PermissionReference } from "@destack/access";
 import { Failure } from "@destack/error";
-import { refuseInput } from "@destack/object";
+import { refuseInput, VersionId } from "@destack/object";
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import {
     JSON_RPC_ERRORS,
@@ -104,6 +104,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
                     description:
                         'Optional filter by the fields and tags rows show, written as "status:todo tags:engine due:<@today" or as JSON, such as {"status": "todo", "due": {"lt": "@today"}}. A list matches any of its values.',
                 },
+                at: {
+                    type: "string",
+                    description:
+                        "Identifier of a revision or a checkpoint, to read the objects as they were.",
+                },
                 order: { description: "Optional sort order." },
                 limit: { type: "integer", minimum: 1, maximum: 200 },
                 fields: FIELDS_INPUT,
@@ -125,6 +130,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
                     description: "Object name, optionally qualified as <package>:<object>.",
                 },
                 id: { type: "string", description: "Object identifier or key." },
+                at: {
+                    type: "string",
+                    description:
+                        "Identifier of a revision or a checkpoint of the object, to read it as it was.",
+                },
                 fields: FIELDS_INPUT,
                 space: { type: "string", description: "Space address or identifier (optional)." },
             },
@@ -251,6 +261,7 @@ const FindInput = schema.object({
     object: schema.string().min(1),
     space: schema.string().min(1).exactOptional(),
     where: schema.union([schema.string(), schema.jsonObject()]).exactOptional(),
+    at: VersionId.exactOptional(),
     order: schema.json().exactOptional(),
     limit: schema.number().int().min(1).max(200).exactOptional(),
     fields: schema.array(schema.string().min(1)).exactOptional(),
@@ -260,6 +271,7 @@ const FindInput = schema.object({
 const GetInput = schema.object({
     object: schema.string().min(1),
     id: schema.string().min(1),
+    at: VersionId.exactOptional(),
     fields: schema.array(schema.string().min(1)).exactOptional(),
     space: schema.string().min(1).exactOptional(),
 });

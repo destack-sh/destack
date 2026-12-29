@@ -16,6 +16,7 @@ import {
     property,
     Property,
     Undo,
+    type VersionId,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import {
@@ -122,6 +123,8 @@ export interface McpFindInput {
     readonly space?: string;
     /** Optional filter, written as a person types it or as JSON. */
     readonly where?: string | JsonObject;
+    /** The checkpoint the objects are read at. */
+    readonly at?: VersionId;
     /** Optional sort specification. */
     readonly order?: JsonValue;
     /** Optional maximum number of rows to return. */
@@ -136,6 +139,8 @@ export interface McpGetInput {
     readonly object: string;
     /** The object identifier or human-readable key. */
     readonly id: string;
+    /** The revision or checkpoint the object is read at. */
+    readonly at?: VersionId;
     /** Fields to add to the properties and texts it shows. */
     readonly fields?: readonly string[];
     /** Optional space identifier or address. */
@@ -412,11 +417,12 @@ export class SpaceMcpBackend implements McpBackend {
         const where = await this.#where(type, input.where ?? {});
         const { items, cursor } = await this.#page(type, {
             ...(where === undefined ? {} : { where }),
+            ...(input.at === undefined ? {} : { at: input.at }),
             ...(input.order === undefined ? {} : { order: input.order }),
             ...(input.limit === undefined ? {} : { limit: input.limit }),
         });
 
-        return { items: await this.#format.format(type, items, names), cursor };
+        return { items: await this.#format.format(type, items, names, input.at), cursor };
     }
 
     /** Read one object by identifier, with its texts as Markdown. */
@@ -427,7 +433,7 @@ export class SpaceMcpBackend implements McpBackend {
         const fields = this.#fields(type, input.fields);
         const { id } = await this.#locate(type, input.id);
 
-        return await this.#write(type, await this.#row(type, id), fields);
+        return await this.#write(type, await this.#row(type, id, input.at), fields, input.at);
     }
 
     /** Invoke a read-only object method. */
@@ -533,8 +539,9 @@ export class SpaceMcpBackend implements McpBackend {
     }
 
     /** Read one object's stored row. */
-    async #row(type: ObjectType, id: string): Promise<JsonObject> {
-        const call = type.call("get", { ...type.in(this.#spaceId), id });
+    async #row(type: ObjectType, id: string, at?: VersionId): Promise<JsonObject> {
+        const moment = at === undefined ? {} : { at };
+        const call = type.call("get", { ...type.in(this.#spaceId), id, ...moment });
 
         return schema
             .jsonObject()
@@ -575,9 +582,10 @@ export class SpaceMcpBackend implements McpBackend {
         type: ObjectType,
         row: JsonObject,
         fields: readonly string[] = [],
+        at?: VersionId,
     ): Promise<JsonObject> {
         const names = [...type.properties, ...ObjectFormat.texts(type), ...fields];
-        const [written] = await this.#format.format(type, [row], names);
+        const [written] = await this.#format.format(type, [row], names, at);
 
         return present(written, `a written ${type.name}`);
     }

@@ -613,6 +613,63 @@ test("list revisions and undo one", async () => {
     }).toEqual({ kinds: ["create", "update"], others: [], titles: ["Ship"] });
 });
 
+test("read and revert a card at a version", async () => {
+    // create a card and retitle it
+    const { server } = await openMcp();
+    const Written = schema.looseObject({
+        results: schema.array(schema.looseObject({ id: schema.string() })),
+    });
+    const created = Written.parse(
+        await callTool(server, "call", {
+            calls: [{ object: "card", method: "create", input: { title: "Ship", body: "Soon" } }],
+        }),
+    );
+    const id = created.results[0]?.id ?? "";
+    await callTool(server, "call", {
+        object: "card",
+        method: "update",
+        id,
+        input: { title: "Launch", body: "Later" },
+    });
+    const found = await callTool(server, "find", { object: "revision" });
+    const { items } = schema
+        .looseObject({
+            items: schema.array(
+                schema.looseObject({
+                    id: schema.string(),
+                    kind: schema.string(),
+                }),
+            ),
+        })
+        .parse(found);
+    const first = items.find(({ kind }) => kind === "create");
+    const at = first?.id ?? "";
+
+    // read the card as its creation left it, alone and in a list
+    const read = async (version: JsonObject) =>
+        await callTool(server, "get", { object: "card", id, ...version });
+    const list = await callTool(server, "find", { object: "card", at });
+    expect([await read({ at }), list, await read({})]).toEqual([
+        { id, title: "Ship", priority: "No priority", body: "Soon" },
+        { items: [{ id, title: "Ship", priority: "No priority" }], cursor: null },
+        { id, title: "Launch", priority: "No priority", body: "Later" },
+    ]);
+
+    // revert the card to the version
+    await callTool(server, "call", {
+        object: "card",
+        method: "revert",
+        id,
+        input: { at },
+    });
+    expect(await read({})).toEqual({
+        id,
+        title: "Ship",
+        priority: "No priority",
+        body: "Soon",
+    });
+});
+
 test("write and find tags and custom properties by name, and undo a change", async () => {
     // add a tag and a property to cards, then a card with both
     const { server } = await openMcp();
