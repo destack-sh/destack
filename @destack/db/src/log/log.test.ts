@@ -474,12 +474,22 @@ onSqlite("truncate the tables a transaction wrote", async () => {
     const notes = await database.log.read({ tables: [note], after });
     const { sequence } = await database.log.position();
 
-    // read the other table's change and the third note alone, each at a sequence of its own
+    // write a fourth note in the next transaction
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values({ ...first, id: "d" })
+            .execute(),
+    );
+    const later = await database.log.read({ tables: [note], after: sequence });
+
+    // read the other table's change and the later notes alone, each at a sequence of its own
     expect({
         refused,
         readings: readings.changes.map((change) => change.key),
         notes: notes.changes.map((change) => [change.key, change.sequence - after]),
         commit: sequence - after,
+        later: later.changes.map((change) => [change.key, change.sequence - after]),
     }).toEqual({
         refused: [
             "NOT_FOUND",
@@ -489,6 +499,7 @@ onSqlite("truncate the tables a transaction wrote", async () => {
         readings: [{ id: "r" }],
         notes: [[{ id: "c" }, 1]],
         commit: 2,
+        later: [[{ id: "d" }, 4]],
     });
 });
 
