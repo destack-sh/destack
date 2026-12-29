@@ -4,8 +4,14 @@ import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
 import { type DeviceClient } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
-import { notice, type Notice, Inbox, notification } from "@destack/notification/client";
-import { type receipt, TITLE_LINE } from "@destack/object";
+import {
+    notice,
+    type Notice,
+    NotificationContent,
+    Inbox,
+    notification,
+} from "@destack/notification/client";
+import type { receipt } from "@destack/object";
 import { banners } from "@destack/notification/setting";
 import { deviceSetting } from "@destack/setting/object";
 import { type Identifier, present } from "@destack/schema";
@@ -45,7 +51,7 @@ export class Banner {
     /** The notice the banner tells of. */
     readonly notice: Pick<
         Notice,
-        "id" | "scope" | "packageId" | "title" | "body" | "actions" | "interruption"
+        "id" | "scope" | "packageId" | "change" | "title" | "body" | "actions" | "interruption"
     >;
 
     /** Take a message as its banner. */
@@ -133,14 +139,14 @@ export class Banner {
             if (shown.has(banner.id) || banner.isDelivered) {
                 return [];
             }
-            const { title, body } = banner.notice;
+            const { title, body } = NotificationContent.of(banner.notice).banner();
 
             return [
                 {
                     action: "banner.show",
                     id: banner.id,
-                    title: TITLE_LINE.plain(title),
-                    body: TITLE_LINE.plain(body),
+                    title,
+                    body,
                     interruption: banner.notice.interruption,
                     actions: capabilities.isActionable
                         ? Banner.#actions(banner.notice.actions)
