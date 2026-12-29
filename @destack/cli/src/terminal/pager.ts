@@ -90,6 +90,7 @@ export type PagerMode =
 const CONNECTIONS = {
     connecting: { tone: "warning", word: "connecting" },
     online: { tone: "done", word: "live" },
+    failing: { tone: "warning", word: "not up to date" },
     offline: { tone: "danger", word: "offline" },
 } as const;
 
