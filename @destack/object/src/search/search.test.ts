@@ -721,9 +721,9 @@ test("search a page of more text objects than one condition's terms", async () =
         origin: { package: page.package },
     });
 
-    // create more pages in one change than a condition with four terms each allows
+    // create as many pages in one change as a request may, with one term each and those of the type
     const alice = userContext(users.alice, spaceId, { environment: world }).access();
-    const titles = Array.from({ length: 260 }, (_, index) => `Page ${String(index)}`);
+    const titles = Array.from({ length: 999 }, (_, index) => `Page ${String(index)}`);
     await store.mutate(alice, {
         id: RequestId.create(world),
         calls: [
