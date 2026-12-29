@@ -233,7 +233,7 @@ export const source = bridges.source.implement({
                         ...appearanceOf(bridge),
                         packageId: bridge.packageId,
                         borrower: installation.reference(call.scope, bridge.id),
-                        app: installation.reference(call.scope, bridge.id),
+                        follower: installation.reference(call.scope, bridge.id),
                         publisher: "example",
                         ...(bridge.name === PUBLIC_BRIDGE
                             ? {

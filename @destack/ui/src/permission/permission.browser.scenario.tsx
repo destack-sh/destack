@@ -44,7 +44,7 @@ function Permissions(): JSX.Element {
 
     return (
         <PermissionList
-            apps={[
+            groups={[
                 {
                     packageId: article.typeReference.packageId,
                     title: "Wiki",

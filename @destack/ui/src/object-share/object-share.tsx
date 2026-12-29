@@ -190,9 +190,6 @@ const PERMISSION_ROLES = [
 /** The lines shown while the people load, as few people have access to most objects. */
 const WAITING_LINES = 3;
 
-/** The principal type of an app. */
-const APP_TYPE = "installation";
-
 /** A role a subject has on the object. */
 const Share = schema.object({
     /** The relationship. */
@@ -633,7 +630,11 @@ export function ObjectAccess(properties: {
                     </h3>
                     <div {...style.attrs(styles.rows)}>
                         <ItemGroup>
-                            <For each={access().filter((each) => !isAppSubject(each.subject))}>
+                            <For
+                                each={access().filter(
+                                    (each) => !principal.installation.is(each.subject),
+                                )}
+                            >
                                 {(each) => (
                                     <ObjectShareSubject
                                         subject={each.subject}
@@ -643,7 +644,11 @@ export function ObjectAccess(properties: {
                                     />
                                 )}
                             </For>
-                            <For each={people().filter((each) => !isAppSubject(each.subject))}>
+                            <For
+                                each={people().filter(
+                                    (each) => !principal.installation.is(each.subject),
+                                )}
+                            >
                                 {(each) => (
                                     <ObjectShareSubject
                                         subject={each.subject}
@@ -1114,11 +1119,6 @@ function RoleMenu(properties: {
 /** Read the key of a principal a choice offers. */
 function choiceKey(choice: Choice): string {
     return Subject.key(Subject.parse(choice.value));
-}
-
-/** Report whether a subject is an app. */
-function isAppSubject(subject: Subject): boolean {
-    return subject.type === APP_TYPE;
 }
 
 /** Rank a role in the list of people: owner, then the scopes' own roles, then the share roles. */

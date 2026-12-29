@@ -253,7 +253,7 @@ function ConnectionUses(): JSX.Element {
                         <ConnectionSpaceUses
                             scope={row().id}
                             address={addressOf(row())}
-                            apps={loans()
+                            ids={loans()
                                 .filter((each) => each.installation.scope === row().id)
                                 .map((each) => each.installation.id)}
                         />
@@ -270,27 +270,27 @@ function ConnectionSpaceUses(properties: {
     readonly scope: string;
     /** The address of the space. */
     readonly address: string;
-    /** The installations of the apps. */
-    readonly apps: readonly string[];
+    /** The identifiers of the installations. */
+    readonly ids: readonly string[];
 }): JSX.Element {
-    // read the titles of the apps
+    // read the titles of the installations
     const locale = useLocale();
     const client = useClient({ installation }, { scope: () => properties.scope });
     const installations = useQuery(() =>
         client.installation.findMany({
-            where: { id: { in: properties.apps.map((id) => installation.identifier(id)) } },
+            where: { id: { in: properties.ids.map((id) => installation.identifier(id)) } },
         }),
     );
     const appearance = useAppearance(installation);
-    const apps = () => installations().map((each) => appearance(each).title);
+    const titles = () => installations().map((each) => appearance(each).title);
 
     // say which apps of the space use the account
     const uses = () => {
         // list the apps
         const { address } = properties;
-        if (apps().length > 0) {
+        if (titles().length > 0) {
             return locale().render(t`${argument("apps")} in ${argument("space")}`, {
-                apps: locale().list(apps()),
+                apps: locale().list(titles()),
                 space: address,
             });
         }

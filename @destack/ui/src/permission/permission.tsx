@@ -33,7 +33,7 @@ import {
     ItemTitle,
 } from "../item/index.ts";
 import { Switch } from "../switch/index.ts";
-import { AppAccess } from "./access.ts";
+import { TypeAccess } from "./access.ts";
 
 /** The icon of each level, that of the predefined role giving it. */
 const LEVEL_ICONS: Readonly<Record<AccessLevel | "none" | "custom", IconName>> = {
@@ -91,48 +91,48 @@ const styles = style.create({
     quiet: { color: color.mutedForeground },
 });
 
-/** An app whose permissions a list shows. */
-export interface PermissionApp {
-    /** The app's package, null for types that share theirs with others the list leaves out. */
+/** Object types whose permissions a list shows together, such as those of a package. */
+export interface PermissionGroup {
+    /** The package of the types, null where other types of it are left out. */
     readonly packageId: RolePermission["packageId"];
-    /** The app's title. */
+    /** The title. */
     readonly title: string;
-    /** The app's icon. */
+    /** The icon. */
     readonly icon: IconName;
-    /** The app's object types. */
+    /** The object types. */
     readonly types: readonly ObjectType[];
 }
 
 /** The properties of a permission list. */
 export interface PermissionListProperties {
-    /** The apps, in order. */
-    readonly apps: readonly PermissionApp[];
+    /** The groups, in order. */
+    readonly groups: readonly PermissionGroup[];
     /** The permissions given. */
     readonly value: readonly RolePermission[];
     /** Give other permissions, absent for a list no one changes. */
     readonly onValueChange?: (value: readonly RolePermission[]) => void;
 }
 
-/** Render the rows of an item group: a level for each app, opening to its types. */
+/** Render the rows of an item group: a level for each group, opening to its types. */
 export function PermissionList(properties: PermissionListProperties): JSX.Element {
     const locale = useLocale();
 
     return (
         <>
-            <For each={properties.apps} keyed={(app) => app.packageId ?? app.title}>
-                {(app) => {
+            <For each={properties.groups} keyed={(group) => group.packageId ?? group.title}>
+                {(group) => {
                     const access = () =>
-                        new AppAccess(app().types, app().packageId, properties.value);
+                        new TypeAccess(group().types, group().packageId, properties.value);
 
                     return (
                         <PermissionRow
-                            title={app().title}
-                            icon={app().icon}
+                            title={group().title}
+                            icon={group().icon}
                             access={access()}
                             onValueChange={properties.onValueChange}
                         >
                             <For
-                                each={app().types}
+                                each={group().types}
                                 keyed={(type) => ObjectTypeReference.key(type.typeReference)}
                             >
                                 {(type) => (
@@ -164,12 +164,12 @@ export function PermissionList(properties: PermissionListProperties): JSX.Elemen
     );
 }
 
-/** Render the level a role gives everywhere, custom where the apps differ. */
+/** Render the level a role gives everywhere, custom where the groups differ. */
 export function PermissionLevel(
-    properties: Pick<PermissionListProperties, "apps" | "value">,
+    properties: Pick<PermissionListProperties, "groups" | "value">,
 ): JSX.Element {
-    const types = () => properties.apps.flatMap((app) => app.types);
-    const level = () => new AppAccess(types(), null, properties.value).level();
+    const types = () => properties.groups.flatMap((group) => group.types);
+    const level = () => new TypeAccess(types(), null, properties.value).level();
 
     return <LevelText level={level()} />;
 }
@@ -230,15 +230,15 @@ function ActionText(properties: { readonly access: AccessPresentation }): JSX.El
     );
 }
 
-/** Render the level of an app or a type, opening to the rows inside it. */
+/** Render the level of a group or a type, opening to the rows inside it. */
 function PermissionRow(properties: {
-    /** What the app or the type is called. */
+    /** What the group or the type is called. */
     readonly title: string;
     /** Its icon. */
     readonly icon: IconName;
-    /** What the role gives on the app. */
-    readonly access: AppAccess;
-    /** The type, absent for the app. */
+    /** What the role gives on the group. */
+    readonly access: TypeAccess;
+    /** The type, absent for the group. */
     readonly type?: ObjectType;
     /** Give other permissions. */
     readonly onValueChange: PermissionListProperties["onValueChange"];
@@ -294,13 +294,13 @@ function LevelText(properties: { readonly level: AccessLevel | "none" | "custom"
     );
 }
 
-/** Render the level of an app or a type, as a menu where it can change. */
+/** Render the level of a group or a type, as a menu where it can change. */
 function LevelMenu(properties: {
-    /** What the app or the type is called. */
+    /** What the group or the type is called. */
     readonly title: string;
-    /** What the role gives on the app. */
-    readonly access: AppAccess;
-    /** The type, absent for the app. */
+    /** What the role gives on the group. */
+    readonly access: TypeAccess;
+    /** The type, absent for the group. */
     readonly type?: ObjectType | undefined;
     /** Give other permissions, absent where they are fixed. */
     readonly onValueChange?: PermissionListProperties["onValueChange"];
@@ -367,8 +367,8 @@ function LevelMenu(properties: {
 
 /** Render one permission of a type as a switch, fixed where another includes it. */
 function PermissionSwitch(properties: {
-    /** What the role gives on the app. */
-    readonly access: AppAccess;
+    /** What the role gives on the group. */
+    readonly access: TypeAccess;
     /** The type. */
     readonly type: ObjectType;
     /** The permission. */

@@ -2,13 +2,14 @@ import { principal, type RolePermission } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { term } from "../test/term.ts";
 import { article } from "../test/wiki.ts";
-import { AppAccess } from "./access.ts";
+import { TypeAccess } from "./access.ts";
 
 /** The wiki's package. */
 const { packageId } = article.typeReference;
 
 /** Read what permissions give on the wiki. */
-const read = (value: readonly RolePermission[]) => new AppAccess([article, term], packageId, value);
+const read = (value: readonly RolePermission[]) =>
+    new TypeAccess([article, term], packageId, value);
 
 test("give an app each of its levels", () => {
     // read back each level given, on the app and on its types
@@ -81,12 +82,12 @@ test("raise one type and keep what the app has", () => {
 
 test("give types of a shared package nothing beside them", () => {
     // give a level on one type of a package, leaving the package's others
-    const access = new AppAccess([article], null, []);
+    const access = new TypeAccess([article], null, []);
     const given = access.withLevel("manager");
     expect(given).toEqual([{ ...article.typeReference, name: "*" }]);
-    expect(new AppAccess([term], null, given).level()).toBe("none");
+    expect(new TypeAccess([term], null, given).level()).toBe("none");
 
     // take it again, leaving a permission on another type
     const other: RolePermission = { ...term.typeReference, name: "read" };
-    expect(new AppAccess([article], null, [...given, other]).withLevel("none")).toEqual([other]);
+    expect(new TypeAccess([article], null, [...given, other]).withLevel("none")).toEqual([other]);
 });

@@ -2,7 +2,7 @@ import { type RolePermission, WILDCARD } from "@destack/access";
 import { AccessLevel, type ObjectType } from "@destack/object";
 
 /** What a role gives on some types: on all of them, on each, and by permission. */
-export class AppAccess {
+export class TypeAccess {
     /** The object types. */
     readonly types: readonly ObjectType[];
     /** The package a level on all types covers whole, null where it covers these types alone. */
@@ -61,7 +61,7 @@ export class AppAccess {
         const names = level === "none" ? [] : AccessLevel.permissions[level];
 
         return type === undefined
-            ? this.#withApp(names)
+            ? this.#withAll(names)
             : this.#withType(type, onType(type, names));
     }
 
@@ -113,7 +113,7 @@ export class AppAccess {
     }
 
     /** Give every type some permissions, in place of what each has. */
-    #withApp(names: readonly string[]): readonly RolePermission[] {
+    #withAll(names: readonly string[]): readonly RolePermission[] {
         // give them on the whole package, also on the types it adds later, else on each type
         const { packageId } = this;
         const own =
@@ -141,7 +141,7 @@ export class AppAccess {
         const others = this.value.filter((each) => !this.#covers(each));
 
         // give all types the level each of them has
-        const next = new AppAccess(this.types, this.packageId, [...others, ...kept, ...written]);
+        const next = new TypeAccess(this.types, this.packageId, [...others, ...kept, ...written]);
         const level = next.level();
 
         return level === "custom" ? next.value : next.withLevel(level);

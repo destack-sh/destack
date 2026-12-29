@@ -3,10 +3,10 @@ import { defineScenario } from "@destack/scenario";
 import { ItemGroup } from "../item/index.ts";
 import { term } from "../test/term.ts";
 import { article } from "../test/wiki.ts";
-import { type PermissionApp, PermissionLevel, PermissionList } from "./permission.tsx";
+import { type PermissionGroup, PermissionLevel, PermissionList } from "./permission.tsx";
 
 /** The wiki with its two types. */
-const APPS: readonly PermissionApp[] = [
+const GROUPS: readonly PermissionGroup[] = [
     {
         packageId: article.typeReference.packageId,
         title: "Wiki",
@@ -22,13 +22,13 @@ const EDITOR: readonly RolePermission[] = ["read", "comment", "write"].map((name
     name,
 }));
 
-/** The access of an editor, by app. */
+/** The access of an editor, by group. */
 export const permissionEditor = defineScenario({
     of: PermissionList,
     name: "editor",
     render: () => (
         <ItemGroup variant="inset">
-            <PermissionList apps={APPS} value={EDITOR} onValueChange={() => {}} />
+            <PermissionList groups={GROUPS} value={EDITOR} onValueChange={() => {}} />
         </ItemGroup>
     ),
 });
@@ -37,5 +37,5 @@ export const permissionEditor = defineScenario({
 export const permissionLevel = defineScenario({
     of: PermissionLevel,
     name: "level",
-    render: () => <PermissionLevel apps={APPS} value={EDITOR} />,
+    render: () => <PermissionLevel groups={GROUPS} value={EDITOR} />,
 });

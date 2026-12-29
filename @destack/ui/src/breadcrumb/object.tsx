@@ -14,7 +14,7 @@ import {
     useLocale,
     useObject,
 } from "@destack/view";
-import { useApp } from "@destack/view/frame";
+import { useInstallation } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -151,7 +151,7 @@ function ObjectTrailParents<State extends schema.Object>(
                     when={parent()}
                     fallback={
                         <>
-                            <ObjectTrailApp view={properties.view} />
+                            <ObjectTrailInstallation view={properties.view} />
                             <BreadcrumbItem>
                                 <BreadcrumbEllipsis />
                             </BreadcrumbItem>
@@ -172,16 +172,16 @@ function ObjectTrailParents<State extends schema.Object>(
     );
 }
 
-/** Render a link to the app's start, as the person sees the app, nothing while unknown. */
-function ObjectTrailApp<State extends schema.Object>(properties: {
+/** Render a link to the installation's start, as the person sees it, nothing while unknown. */
+function ObjectTrailInstallation<State extends schema.Object>(properties: {
     /** The view whose start the step links to. */
     readonly view: View<State>;
 }): JSX.Element {
-    const app = useApp();
+    const installation = useInstallation();
     const link = useLink(properties.view);
 
     return (
-        <Show when={app()}>
+        <Show when={installation()}>
             {(shown) => {
                 // show the app's icon and title, linked to its start where it has one
                 const label = (
@@ -212,7 +212,7 @@ function ObjectTrailApp<State extends schema.Object>(properties: {
     );
 }
 
-/** Render a link to the route listing a type's objects, unless the app's step links there. */
+/** Render a link to the listing of a type's objects, unless the installation's step links there. */
 function ObjectTrailListing<State extends schema.Object>(properties: {
     /** The view whose routes the trail links to. */
     readonly view: View<State>;
@@ -222,11 +222,11 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
     // link the listing, leaving out the view's start where the app's step links there already
     const locale = useLocale();
     const link = useLink(properties.view);
-    const app = useApp();
+    const installation = useInstallation();
     const listing = () => {
         const route = properties.view.listing(properties.type);
 
-        return app() !== null && route === properties.view.start() ? undefined : route;
+        return installation() !== null && route === properties.view.start() ? undefined : route;
     };
 
     return (

@@ -99,23 +99,23 @@ class KeybindingRow {
     readonly input: JsonObject;
     /** The declared keybinding, or undefined. */
     readonly binding: Keybinding | undefined;
-    /** The title of the app whose action it is, undefined for one that works in every app. */
-    readonly app: Message | undefined;
+    /** The title of the package whose action it is, undefined for one that works everywhere. */
+    readonly packageTitle: Message | undefined;
 
-    /** Take a row's key, action, input values, declared keybinding and app. */
+    /** Take a row's key, action, input values, declared keybinding and package title. */
     constructor(
         key: KeybindingKey,
         action: ActionDescription,
         input: JsonObject,
         binding: Keybinding | undefined,
-        app: Message | undefined,
+        packageTitle: Message | undefined,
     ) {
-        // set its key, action, input values, binding and app
+        // set its key, action, input values, binding and package title
         this.key = key;
         this.action = action;
         this.input = input;
         this.binding = binding;
-        this.app = app;
+        this.packageTitle = packageTitle;
     }
 
     /** List a row per declared keybinding, and one per action without keybindings. */
@@ -123,25 +123,33 @@ class KeybindingRow {
         // read the actions and title of each build
         const declared = await Promise.all(
             served.packages.map(async (each) => {
-                // tell an app by its views
+                // title a package with a view
                 const declaration = await served.package(each);
-                const isApp = declaration !== undefined && declaration.views.length > 0;
+                const hasView = declaration !== undefined && declaration.views.length > 0;
                 const actions = await served.declarations(each, ACTION_KIND);
 
                 return actions.map(({ description: action }) => ({
                     action,
-                    app: isApp ? declaration.title : undefined,
+                    packageTitle: hasView ? declaration.title : undefined,
                 }));
             }),
         );
 
-        return declared.flat().flatMap(({ action, app }): KeybindingRow[] => {
+        return declared.flat().flatMap(({ action, packageTitle }): KeybindingRow[] => {
             // key each binding by the action and its input values
             const reference = DeclarationReference.key(DeclarationReference.of(action));
             const bindings = action.keybindings ?? [];
 
             return bindings.length === 0
-                ? [new KeybindingRow(Keybinding.key(reference, {}), action, {}, undefined, app)]
+                ? [
+                      new KeybindingRow(
+                          Keybinding.key(reference, {}),
+                          action,
+                          {},
+                          undefined,
+                          packageTitle,
+                      ),
+                  ]
                 : bindings.map(
                       (binding) =>
                           new KeybindingRow(
@@ -149,7 +157,7 @@ class KeybindingRow {
                               action,
                               binding.input,
                               binding,
-                              app,
+                              packageTitle,
                           ),
                   );
         });
@@ -157,10 +165,10 @@ class KeybindingRow {
 
     /** Report whether both actions can run at one place. */
     meets(other: KeybindingRow): boolean {
-        // tell apart two apps, and the objects of two types
-        const isOtherApp =
-            this.app !== undefined &&
-            other.app !== undefined &&
+        // tell apart two packages, and the objects of two types
+        const isOtherPackage =
+            this.packageTitle !== undefined &&
+            other.packageTitle !== undefined &&
             this.action.package.id !== other.action.package.id;
         const [target, otherTarget] = [this.action.call, other.action.call];
         const isOtherType =
@@ -168,7 +176,7 @@ class KeybindingRow {
             otherTarget?.target !== undefined &&
             ObjectTypeReference.key(target) !== ObjectTypeReference.key(otherTarget);
 
-        return !isOtherApp && !isOtherType;
+        return !isOtherPackage && !isOtherType;
     }
 
     /** List the texts a search finds the row by. */
@@ -216,7 +224,7 @@ class KeybindingView {
     readonly row: KeybindingRow;
     /** The action's sentence with the row's input values. */
     readonly title: string;
-    /** Where it works: the app, else the action's category, or Other. */
+    /** Where it works: the package, else the action's category, or Other. */
     readonly place: string;
     /** The keys that run it: the person's, or the first declared, or null. */
     readonly keys: string | null;
@@ -269,7 +277,9 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
             return new KeybindingView(
                 row,
                 row.title(locale()),
-                locale().render(row.app ?? row.action.category ?? t.context("title")`Other`),
+                locale().render(
+                    row.packageTitle ?? row.action.category ?? t.context("title")`Other`,
+                ),
                 own === undefined ? (defaults[0] ?? null) : own,
                 own !== undefined,
             );
