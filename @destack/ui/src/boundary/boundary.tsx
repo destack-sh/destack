@@ -1,9 +1,40 @@
+import { t } from "@destack/locale";
 import { Boundary, type Component, type JSX, Loading, merge, useLocale } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
+import * as style from "@destack/style";
+import { color, size, space } from "@destack/theme/tokens.stylex";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+
+/** The width from which a failure shows its title, about three words. */
+const WIDE_QUERY = "@container (min-width: 10rem)";
+
+/** The styles of a boundary's failure. */
+const styles = style.create({
+    // fill the width, and shrink to the mark
+    place: {
+        display: "block",
+        containerType: "inline-size",
+        minInlineSize: size[1],
+    },
+    mark: {
+        maxInlineSize: "100%",
+        width: { default: size[1], [WIDE_QUERY]: "fit-content" },
+        gap: { default: 0, [WIDE_QUERY]: space[2] },
+        color: color.mutedForeground,
+        // draw a mark without a retry as text
+        opacity: 1,
+    },
+    title: {
+        display: { default: "none", [WIDE_QUERY]: "block" },
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        fontWeight: "normal",
+    },
+});
 
 /** The properties of a part that loads and fails by itself. */
 export interface AsyncBoundaryProperties {
@@ -44,37 +75,49 @@ export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element 
     );
 }
 
-/** Render a boundary's failure as a mark that retries its children. */
+/** Render a boundary's failure as a mark, which retries its children on a click. */
 export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element {
     // read the failure's text
     const locale = useLocale();
-    const described = () => ViewState.describe(ViewState.of(properties.failure));
-    const title = () => locale().render(described().title);
+    const state = () => ViewState.of(properties.failure);
+    const title = () => locale().render(ViewState.describe(state()).title);
+    const description = () => {
+        const isRecovering = properties.retry === null;
+
+        return locale().render(
+            ViewState.description(state(), isRecovering) ?? t.context("action")`Try again`,
+        );
+    };
 
     return (
-        <Tooltip>
-            {/* Mark */}
-            <TooltipTrigger
-                render={(attributes) => (
-                    <Button
-                        {...attributes}
-                        role="alert"
-                        isIconOnly
-                        variant="ghost"
-                        size="sm"
-                        aria-label={title()}
-                        data-slot="boundary-failure"
-                        onClick={() => properties.retry()}
-                    >
-                        <Icon icon="triangle-exclamation-point" />
-                    </Button>
-                )}
-            />
+        <span {...style.attrs(styles.place)}>
+            <Tooltip>
+                {/* Mark and title */}
+                <TooltipTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...attributes}
+                            role="alert"
+                            isIconOnly
+                            variant="ghost"
+                            size="sm"
+                            aria-label={title()}
+                            data-slot="boundary-failure"
+                            xstyle={styles.mark}
+                            aria-disabled={properties.retry === null ? "true" : undefined}
+                            onClick={() => properties.retry?.()}
+                        >
+                            <Icon icon="triangle-exclamation-point" />
+                            <span {...style.attrs(styles.title)}>{title()}</span>
+                        </Button>
+                    )}
+                />
 
-            {/* Description */}
-            <TooltipContent>
-                {title()}. {locale().render(described().description ?? described().title)}
-            </TooltipContent>
-        </Tooltip>
+                {/* Description */}
+                <TooltipContent>
+                    {title()}. {description()}
+                </TooltipContent>
+            </Tooltip>
+        </span>
     );
 }

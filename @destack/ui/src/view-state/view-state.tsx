@@ -136,8 +136,11 @@ function Errored(
     const environment = useEnvironment();
     const actions = useActions();
     const shown = () => ViewState.of(properties.failure);
-    const isRetried = () =>
+    const isPassing = () =>
         shown() === "failed" || (shown() !== "starting" && Failure.isTransient(properties.failure));
+    const isRetried = () =>
+        isPassing() &&
+        (properties.retry !== null || RELOADED_REASONS.has(properties.failure.reason));
     const isPage = () => properties.room !== "part";
     const isSignedOut = () =>
         shown() === "unauthorized" && properties.failure.reason !== "SESSION_UNAUTHENTICATED";
@@ -153,7 +156,9 @@ function Errored(
         const declared = actions.describe(properties.failure, []);
 
         // describe it by its own words, else by its state
-        const own = described().description;
+        const own = isSignedOut()
+            ? SIGN_IN.description
+            : ViewState.description(shown(), properties.retry === null);
 
         return declared.description !== null
             ? locale().render(declared.description, declared.arguments)
@@ -165,7 +170,7 @@ function Errored(
     // retry a passing failure once the wait it asks for passes
     const wait = properties.failure.retryAfter;
     if (!isServer && Failure.isTransient(properties.failure) && wait !== undefined) {
-        const handle = environment.clock.setTimeout(() => properties.retry(), wait);
+        const handle = environment.clock.setTimeout(() => properties.retry?.(), wait);
         onCleanup(() => environment.clock.clearTimeout(handle));
     }
 
@@ -202,7 +207,7 @@ function Errored(
         if (RELOADED_REASONS.has(properties.failure.reason)) {
             navigation.reload();
         } else {
-            properties.retry();
+            properties.retry?.();
         }
     };
 

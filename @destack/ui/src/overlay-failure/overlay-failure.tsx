@@ -3,7 +3,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { type JSX, useLocale } from "@destack/view";
+import { type JSX, Show, useLocale } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -45,9 +45,13 @@ export function OverlayFailure(properties: ViewErroredProperties): JSX.Element {
             <span {...style.attrs(styles.title)}>{locale().render(description().title)}</span>
 
             {/* Retry */}
-            <Button variant="ghost" size="sm" onClick={() => properties.retry()}>
-                {locale().render(t.context("action")`Try again`)}
-            </Button>
+            <Show when={properties.retry}>
+                {(retry) => (
+                    <Button variant="ghost" size="sm" onClick={() => retry()()}>
+                        {locale().render(t.context("action")`Try again`)}
+                    </Button>
+                )}
+            </Show>
         </div>
     );
 }

@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { expect, test } from "@destack/test";
-import { Boundary, createMemo, Errored, flush, type JSX } from "@destack/view";
+import { Boundary, createMemo, createSignal, Errored, flush, type JSX } from "@destack/view";
 import { render } from "@destack/view/test";
 import { AsyncBoundary, BoundaryFailure } from "./index.ts";
 import { OverlayFailure } from "../overlay-failure/index.ts";
@@ -39,7 +39,7 @@ test("show a failure in place, and pass on the view's failures", () => {
         container.querySelector("[data-slot=boundary-failure]")?.getAttribute("aria-label"),
         container.textContent,
         signedOut.querySelector("[data-slot=view-failure]")?.textContent,
-    ]).toEqual(["No access", "drawn", "UNAUTHORIZED"]);
+    ]).toEqual(["No access", "No accessdrawn", "UNAUTHORIZED"]);
 });
 
 /** Render the view's failure by its code. */
@@ -115,8 +115,8 @@ test("load and fail in place, with what is around it as it was", async () => {
     // expect the failure's mark all along, and the text once it is there
     const marks = container.querySelectorAll("[data-slot=boundary-failure]").length;
     expect({ before, after: read(container), marks }).toEqual({
-        before: ["Around ", true],
-        after: ["Around arrived", false],
+        before: ["Around No access", true],
+        after: ["Around arrivedNo access", false],
         marks: 1,
     });
 });
@@ -147,4 +147,49 @@ test("draw the children again on a press of the failure's mark", () => {
     flush();
 
     expect({ failures, text: container.textContent }).toEqual({ failures: 2, text: "drawn" });
+});
+
+test("recover without a retry", () => {
+    // render a value beside other text
+    const [failure, fail] = createSignal<Failure | undefined>(undefined);
+    let draws = 0;
+    const Rows = (): JSX.Element => {
+        draws += 1;
+        const rows = createMemo(() => {
+            const failed = failure();
+            if (failed !== undefined) {
+                throw Failure.error(failed);
+            }
+
+            return "rows";
+        });
+
+        return <p>{rows()}</p>;
+    };
+    const { container } = render(() => (
+        <>
+            <span>sidebar </span>
+            <AsyncBoundary>
+                <Rows />
+            </AsyncBoundary>
+        </>
+    ));
+    const shown = () => [
+        container.textContent,
+        container.querySelector("[data-slot=boundary-failure]")?.getAttribute("aria-label"),
+    ];
+
+    // fail it, then answer again without a retry
+    const before = shown();
+    fail(Failure.http("SERVICE_UNAVAILABLE", "cannot reach the space"));
+    flush();
+    const during = shown();
+    fail(undefined);
+    flush();
+    expect({ before, during, after: shown(), draws }).toEqual({
+        before: ["sidebar rows", undefined],
+        during: ["sidebar Not available right now", "Not available right now"],
+        after: ["sidebar rows", undefined],
+        draws: 1,
+    });
 });
