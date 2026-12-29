@@ -239,6 +239,7 @@ function declareRun(
             title: t`${plural(argument("count"), { one: "run", other: "runs" })}`,
             identity: "run",
             scope: space,
+            snapshot: "none",
             fields: {
                 /** The run's input, as the workflow's input schema reads it. */
                 input: field.json(schema.json()),
@@ -401,6 +402,7 @@ function declareStep(name: string, run: RunType, module: ModuleMetadata | undefi
             title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
             identity: "step",
             scope: space,
+            snapshot: "none",
             fields: {
                 /** The step's name, unique within its run. */
                 name: field.string().immutable(),

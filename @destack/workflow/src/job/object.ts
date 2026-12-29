@@ -12,6 +12,7 @@ export const job = defineObject(
         name: "job",
         plural: "jobs",
         title: t`${plural(argument("count"), { one: "job", other: "jobs" })}`,
+        snapshot: "none",
         scope: space,
         fields: {
             /** The runner machine executing the job. */
