@@ -169,18 +169,6 @@ export class DeviceCatalog {
         return declared;
     }
 
-    /** List the declared types of some types' packages, without the exported ones. */
-    siblings(types: readonly sync.ObjectTypeReference[]): ObjectType[] {
-        const packages = new Set(types.map(({ packageId }) => packageId));
-
-        return [...this.pool.objects]
-            .filter(
-                ([key, { typeReference }]) =>
-                    packages.has(typeReference.packageId) && !this.#exported.objects.has(key),
-            )
-            .map(([, type]) => type);
-    }
-
     /** List some types with those all their rollups read. */
     withRollups(types: readonly ObjectType[]): ObjectType[] {
         return this.#graph.withRollups(types);
@@ -188,7 +176,7 @@ export class DeviceCatalog {
 
     /** List some types with their packages' types and those all their rollups read. */
     #withSiblings(types: readonly ObjectType[]): ObjectType[] {
-        const siblings = this.siblings(types.map((type) => type.typeReference));
+        const siblings = this.pool.siblings(types.map((type) => type.typeReference));
 
         return this.withRollups([...new Set([...types, ...siblings])]);
     }

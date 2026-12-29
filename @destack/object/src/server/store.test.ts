@@ -67,13 +67,20 @@ import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { pagesPackage, page, pageDatabase } from "../../tests/fixture/page.ts";
-import { closingPackage, renamingPackage } from "../test/lane.ts";
+import {
+    closingLane,
+    closingPackage,
+    LANES_NEXT,
+    renamingLane,
+    renamingPackage,
+} from "../test/lane.ts";
 import { BuildLayer } from "@destack/package/manifest";
 import { ResourceContext } from "@destack/resource/context";
 import { ObjectCollection } from "@destack/object/client";
 import type { ServerContext } from "@destack/object/workload";
 import { TestRemote } from "../test/publisher.ts";
 import type { ObjectRemote, Signer } from "../replica/remote.ts";
+import type { ObjectTypeRequest } from "../replica/replica.ts";
 import { type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { testBuiltin, testLocal } from "../test/server.ts";
@@ -1537,6 +1544,60 @@ test("take a transition input a later release adds", async () => {
     expect({ status: closed.status, title: closed.title }).toEqual({
         status: "closed",
         title: "Done",
+    });
+});
+
+test("describe a later release to a reader of the first", async () => {
+    // serve lanes of the first release, and read which types a reader knows
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000404");
+    await using objects = await TestObjectStore.open({
+        packages: [closingPackage],
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { store } = objects;
+    const lane = closingLane.typeReference;
+    const known = store.types({ types: [lane] }).map((each) => ObjectDescription.key(each));
+
+    // apply a later release with another type
+    const buoy = defineObject(
+        {
+            name: "buoy",
+            plural: "buoys",
+            title: t`${plural(argument("count"), { one: "buoy", other: "buoys" })}`,
+            scope: space,
+            fields: { name: field.string(schema.string().min(1)) },
+            traits: [shareable({})],
+        },
+        (method) => ({ create: method.create() }),
+        { package: LANES_NEXT },
+    );
+    const buoyPackage = definePackage(
+        { ...testIdentity, objects: [renamingLane, buoy] },
+        { package: LANES_NEXT },
+    );
+    objects.apply([testLocal(defineServer(buoyPackage, {}))]);
+    const read = (request: ObjectTypeRequest) =>
+        store
+            .types(request)
+            .map((each) => `${each.name} ${each.package.version}`)
+            .toSorted();
+
+    // expect the added type once requested, and the changed one from a reader that knows none
+    expect({
+        known: read({ types: [lane], known }),
+        added: read({ types: [buoy.typeReference], known }),
+        upgrade: read({ types: [lane] }),
+    }).toEqual({
+        known: [],
+        added: [`buoy ${LANES_NEXT.version}`],
+        upgrade: [
+            `buoy ${LANES_NEXT.version}`,
+            `lane ${LANES_NEXT.version}`,
+            `space ${space.package.version}`,
+        ],
     });
 });
 

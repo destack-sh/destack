@@ -360,27 +360,28 @@ export class ChannelReplica<
 
         // declare them at the device, then add them to the tab as it describes them
         const known = [...this.#pool.objects.keys()];
-        const { types: related, descriptions } = await this.#remote.declare(
-            this.$scope,
-            lacking,
-            known,
-        );
-        this.#add([...lacking, ...related], descriptions);
+        const descriptions = await this.#remote.declare(this.$scope, lacking, known);
+        this.#add(lacking, descriptions);
     }
 
-    /** Add the types the tab lacks, each once, as described. */
+    /** Add types, their descriptions and their packages' known types. */
     #add(types: readonly ObjectTypeReference[], descriptions: readonly ObjectDescription[]): void {
+        // declare the descriptions the pool lacks
+        const pool = this.#pool;
+        pool.declare(descriptions.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
+
         // take the types the tab lacks
+        const added = [
+            ...types,
+            ...descriptions.map((each) => ObjectDescription.reference(each)),
+            ...pool.siblings(types).map((each) => each.typeReference),
+        ];
         const lacking = this.#lacking([
-            ...new Map(types.map((each) => [ObjectTypeReference.key(each), each])).values(),
+            ...new Map(added.map((each) => [ObjectTypeReference.key(each), each])).values(),
         ]);
         if (lacking.length === 0) {
             return;
         }
-
-        // declare the descriptions the pool lacks, then read the lacking types
-        const pool = this.#pool;
-        pool.declare(descriptions.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
         const declared = lacking.map((reference) => {
             const key = ObjectTypeReference.key(reference);
 

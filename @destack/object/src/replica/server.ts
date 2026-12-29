@@ -25,7 +25,6 @@ import {
     type RowChange,
     type Send,
     type SendOf,
-    type DeclareAnswer,
 } from "./channel.ts";
 import type { ObjectRemote, ObjectSync } from "./remote.ts";
 import type { ObjectQueryInput } from "./replica.ts";
@@ -228,31 +227,29 @@ export class ObjectChannelServer {
                 }
                 channel.notify({ kind: "answer", to, id, value: null });
             }
-            // declare more types in the scope's replica, describing those the party lacks
+            // declare more types in the scope's replica, describing what the party lacks of them
             else if (send.verb === "declare") {
                 const replica = await this.#replicas(send.scope);
                 await replica.$declare(send.types);
-                const known = new Set(send.known);
                 const value = await this.#scope.span(
                     "destack.object.describe",
-                    { "destack.scope.id": send.scope },
-                    (span): DeclareAnswer => {
-                        // describe each type the party lacks, which encodes its methods' schemas
-                        const related = replica.$store.related(send.types);
-                        const lacking = related.filter(
-                            (type) => !known.has(sync.ObjectTypeReference.key(type.typeReference)),
-                        );
+                    {
+                        "destack.scope.id": send.scope,
+                        "destack.object.types": send.types.map((type) =>
+                            sync.ObjectTypeReference.key(type),
+                        ),
+                    },
+                    (span): JsonValue => {
+                        // describe them with their references, noting which
+                        const { types, known } = send;
+                        const descriptions = replica.$store.types({ types, known });
                         span.setAttributes({
-                            "destack.object.related": related.length,
-                            "destack.object.described": lacking.length,
+                            "destack.object.described": descriptions.map((each) =>
+                                ObjectDescription.key(each),
+                            ),
                         });
 
-                        return {
-                            types: related.map((type) =>
-                                sync.ObjectTypeReference.of(type.typeReference),
-                            ),
-                            descriptions: lacking.map((type) => ObjectDescription.of(type)),
-                        };
+                        return descriptions;
                     },
                 );
                 channel.notify({ kind: "answer", to, id, value });

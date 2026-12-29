@@ -1593,26 +1593,26 @@ test("describe the declared types a party lacks", async () => {
             environment,
         );
         onTestFinished(() => party.close());
-        const answer = await party.declare(spaceId, [notebook.typeReference], known);
+        const described = await party.declare(spaceId, [notebook.typeReference], known);
 
-        return {
-            types: answer.types.map((type) => ObjectTypeReference.key(type)),
-            described: answer.descriptions.map((each) => ObjectDescription.key(each)),
-        };
+        return described.map((each) => each.name).toSorted();
     };
-    const first = await declare([]);
-    const { types } = first;
-    expect(first).toEqual({ types, described: types });
 
-    // describe nothing to a party that knows them all, and one it lacks with those that refers to
-    const noteKey = ObjectTypeReference.key(note.typeReference);
-    const spaceKey = ObjectTypeReference.key(space.typeReference);
-    const others = types.filter((key) => key !== noteKey && key !== spaceKey);
-    expect([await declare(types), await declare(others)]).toEqual([
-        { types, described: [] },
-        { types, described: types.filter((key) => key === noteKey || key === spaceKey) },
-    ]);
-    expect([types.includes(noteKey), types.includes(spaceKey)]).toEqual([true, true]);
+    // describe the package and its references, up to what the party knows, and nothing for a known type
+    const [notebookKey, noteKey, spaceKey] = [notebook, note, space].map((each) =>
+        ObjectTypeReference.key(each.typeReference),
+    );
+    expect({
+        none: await declare([]),
+        reference: await declare([present(spaceKey, "the space's key")]),
+        sibling: await declare([present(noteKey, "the note's key")]),
+        requested: await declare([present(notebookKey, "the notebook's key")]),
+    }).toEqual({
+        none: ["edit", "note", "notebook", "space"],
+        reference: ["edit", "note", "notebook"],
+        sibling: ["edit", "notebook", "space"],
+        requested: [],
+    });
 });
 
 test("keep changes through a device restart, each once", async () => {

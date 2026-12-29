@@ -1928,62 +1928,59 @@ export class ObjectStore {
         );
     }
 
-    /** Describe types with their packages' types and references, else all served, but the known. */
-    types({ types, known = [] }: ObjectTypeRequest = {}): ObjectDescription[] {
-        const keys = new Set(known);
-
-        return this.related(types)
-            .filter((type) => !keys.has(ObjectTypeReference.key(type.typeReference)))
-            .map((type) => ObjectDescription.of(type));
-    }
-
-    /** List types, their packages' types and their references, else all served. */
-    related(types?: readonly ObjectTypeReference[]): ObjectType[] {
-        // index the known types and every type they refer to, the served ones with their attachments
+    /** Describe the types a reader lacks, with their packages' types and references. */
+    types({ types, known: keys = [] }: ObjectTypeRequest = {}): ObjectDescription[] {
+        // index the store's types and every type they refer to, the served ones with their attachments
         const declared = this.known.filter((declaration) => declaration instanceof ObjectType);
         const served = this.#catalog.declared;
-        const known = new Map(
+        const byKey = new Map(
             [...declared, ...ObjectType.dependencies(declared), ...served].map((type) => [
                 ObjectTypeReference.key(type.typeReference),
                 type,
             ]),
         );
-        const loaded = ObjectTypePool.of([]);
 
-        // add each asked type's package siblings
-        const asked = types ?? this.#catalog.declared.map((type) => type.typeReference);
-        const packages = new Set(asked.map((reference) => reference.packageId));
-        const askedKeys = new Set(asked.map((reference) => ObjectTypeReference.key(reference)));
+        // select the types the reader lacks, with their package siblings
+        const loaded = ObjectTypePool.of([]);
+        const known = new Set([...keys, ...loaded.objects.keys()]);
+        const lacking = (types ?? this.#catalog.declared.map((type) => type.typeReference)).filter(
+            (reference) => !known.has(ObjectTypeReference.key(reference)),
+        );
+        const packages = new Set(lacking.map((reference) => reference.packageId));
+        const lackingKeys = new Set(lacking.map((reference) => ObjectTypeReference.key(reference)));
         const siblings = declared
             .map((type) => type.typeReference)
             .filter(
                 (reference) =>
                     packages.has(reference.packageId) &&
-                    !askedKeys.has(ObjectTypeReference.key(reference)),
+                    !lackingKeys.has(ObjectTypeReference.key(reference)),
             );
 
-        // list each, then its references and the attachments its traits take
-        const pending = [...siblings, ...asked];
-        const related = new Map<string, ObjectType>();
-        let reference = pending.pop();
-        while (reference !== undefined) {
+        // describe each, then its references and the attachments its traits take
+        const pending = [...siblings, ...lacking];
+        const described = new Map<string, ObjectDescription>();
+        for (let reference = pending.pop(); reference !== undefined; reference = pending.pop()) {
+            // stop at a known type
             const key = ObjectTypeReference.key(reference);
-            const type = known.get(key);
+            if (known.has(key) || described.has(key)) {
+                continue;
+            }
+            const type = byKey.get(key);
             if (type === undefined) {
                 throw ObjectError.of(
                     "TYPE_NOT_FOUND",
                     `object type ${reference.type} of '${reference.packageId}' not found`,
                 );
-            } else if (!related.has(key) && !loaded.objects.has(key)) {
-                related.set(key, type);
-                const attached = type.attachments.map(({ object }) => object.typeReference);
-                const references = loaded.references(ObjectDescription.definition(type));
-                pending.push(...references, ...attached);
             }
-            reference = pending.pop();
+
+            // describe another, then go on to what it refers to
+            const description = ObjectDescription.of(type);
+            described.set(key, description);
+            const attached = type.attachments.map(({ object }) => object.typeReference);
+            pending.push(...loaded.references(description.definition), ...attached);
         }
 
-        return [...related.values()];
+        return [...described.values()];
     }
 
     /** The replica of the principal's access rows in a scope, which a predicting store follows. */

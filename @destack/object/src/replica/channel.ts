@@ -356,16 +356,6 @@ const DECODER = new TextDecoder();
 /** The address of the node's frames every party takes: whether it serves. */
 const PARTIES = "parties";
 
-/** The types a node declares for a party. */
-export const DeclareAnswer = schema.object({
-    /** The declared types, with their packages' types and their references. */
-    types: schema.array(sync.ObjectTypeReference),
-    /** The descriptions of those the party lacks. */
-    descriptions: schema.array(ObjectDescription),
-});
-/** The types a node declares for a party. */
-export type DeclareAnswer = schema.Infer<typeof DeclareAnswer>;
-
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
 export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 27, oldest: 27 });
 
@@ -437,7 +427,7 @@ export class ObjectChannel implements ObjectRemote {
     /** Aborts with the error once a later build serves the channel. */
     readonly end = this.#refusal.signal;
     /** What each scope's node answered about the types it declared, by scope and type. */
-    readonly #declared = new Map<string, Promise<DeclareAnswer>>();
+    readonly #declared = new Map<string, Promise<ObjectDescription[]>>();
     /** The scopes' parent chains, by scope and target. */
     readonly #chains = new Map<string, Promise<readonly string[]>>();
     /** The scopes whose replica is ready, cleared when the node stops. */
@@ -550,7 +540,7 @@ export class ObjectChannel implements ObjectRemote {
         scope: string,
         types: readonly sync.ObjectTypeReference[],
         known: readonly string[],
-    ): Promise<DeclareAnswer> {
+    ): Promise<ObjectDescription[]> {
         // ask for the types not asked for yet, and again after a failure
         const keyed = new Map(
             types.map((type) => [`${scope}\0${sync.ObjectTypeReference.key(type)}`, type]),
@@ -563,7 +553,7 @@ export class ObjectChannel implements ObjectRemote {
                 types: lacking.map(([, type]) => type),
                 known: [...known],
             })
-                .then((answer) => DeclareAnswer.parse(answer))
+                .then((answer) => schema.array(ObjectDescription).parse(answer))
                 .catch((error: unknown) => {
                     for (const [key] of lacking) {
                         this.#declared.delete(key);
@@ -579,10 +569,7 @@ export class ObjectChannel implements ObjectRemote {
         const pending = new Set([...keyed.keys()].flatMap((key) => this.#declared.get(key) ?? []));
         const answers = await Promise.all(pending);
 
-        return {
-            types: answers.flatMap((answer) => answer.types),
-            descriptions: answers.flatMap((answer) => answer.descriptions),
-        };
+        return answers.flat();
     }
 
     /** Search a scope on the node's server. */

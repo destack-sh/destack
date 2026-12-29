@@ -824,7 +824,7 @@ export class DeviceReplica<
         const keys = new Set([
             ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
             ...described.map((each) => ObjectDescription.key(each)),
-            ...this.#catalog
+            ...pool
                 .siblings(lacking)
                 .map((type) => sync.ObjectTypeReference.key(type.typeReference)),
         ]);
