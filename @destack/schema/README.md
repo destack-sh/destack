@@ -188,10 +188,10 @@ export const read = StoredNote.parse({ format: "example.notes.note/1", text: "eg
 
 A format is written in one of two forms, and each transport uses one.
 
-| Form  | Shape                               | Where it travels                                           |
-| ----- | ----------------------------------- | ---------------------------------------------------------- |
-| tag   | `<scope>.<package>.<name>/<number>` | a field of a stored value or of a protocol's first message |
-| token | `<scope>.<package>.<name>.<number>` | an HTTP token, such as a WebSocket subprotocol             |
+| Form     | Shape                               | Where it travels                                           |
+| -------- | ----------------------------------- | ---------------------------------------------------------- |
+| tag      | `<scope>.<package>.<name>/<number>` | a field of a stored value or of a protocol's first message |
+| protocol | `<scope>.<package>.<name>.<number>` | a WebSocket subprotocol                                    |
 
 A format writes the current number, and reads any number in the range.
 
@@ -199,12 +199,14 @@ A format writes the current number, and reads any number in the range.
 export class Format {
     /** The tag this code writes, such as `destack.build.bundle/7`. */
     get tag(): FormatTag;
-    /** The token this code offers where a slash cannot travel, such as `destack.object.store.1`. */
-    get token(): FormatToken;
+    /** The subprotocol of the current number, such as `destack.object.store.1`. */
+    get protocol(): FormatProtocol;
+    /** The subprotocols of each number in the range, newest first. */
+    get protocols(): readonly FormatProtocol[];
     /** The schema of a field with a tag in the range, which refuses any other value. */
     field(): z.ZodType<FormatTag>;
-    /** Select the newest offered token in the range, refusing an offer without one. */
-    select(offered: readonly string[]): FormatToken;
+    /** Select the newest offered protocol in the range, refusing an offer without one. */
+    select(offered: readonly string[]): FormatProtocol;
     /** Digest a description of the shape this format covers, beside its tag and oldest number. */
     async describe(shape: unknown, crypto: DigestCrypto): Promise<FormatDescription>;
 }
@@ -212,12 +214,12 @@ export class Format {
 
 A field and a selection refuse every other value with one message, which states the range.
 
-| What it is given                      | Refusal                                                                                                       |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| a number out of the range             | `format 'example.notes.note/3' is not supported: this reads 'example.notes.note/1' to 'example.notes.note/2'` |
-| another format's tag, or another text | `format 'destack.view.frame/2' is invalid: this reads 'example.notes.note/1' to 'example.notes.note/2'`       |
-| nothing                               | `format 'example.notes.note' is required: this reads 'example.notes.note/1' to 'example.notes.note/2'`        |
-| an offer of tokens out of the range   | `format 'example.notes.note.3' is not supported: this reads 'example.notes.note.1' to 'example.notes.note.2'` |
+| What it is given                       | Refusal                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| a number out of the range              | `format 'example.notes.note/3' is not supported: this reads 'example.notes.note/1' to 'example.notes.note/2'` |
+| another format's tag, or another text  | `format 'destack.view.frame/2' is invalid: this reads 'example.notes.note/1' to 'example.notes.note/2'`       |
+| nothing                                | `format 'example.notes.note' is required: this reads 'example.notes.note/1' to 'example.notes.note/2'`        |
+| an offer of protocols out of the range | `format 'example.notes.note.3' is not supported: this reads 'example.notes.note.1' to 'example.notes.note.2'` |
 
 Each number covers one shape, and the owner's test compares `format.describe(shape)` with the digest it expects.
 

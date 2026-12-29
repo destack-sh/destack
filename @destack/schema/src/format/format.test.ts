@@ -15,11 +15,11 @@ const DOMAINS = ["@destack/build", "@acme/full-text", "@a/b2"];
 /** The names the generated formats draw from: plain, dashed and ending in a number. */
 const NAMES = ["manifest", "frame", "full-text", "layer2", "a"];
 
-test("write, describe and select each number of a format's range", () => {
+test("write, offer and select each number of a format's range", () => {
     // declare formats over drawn names and ranges
     const random = seeded(GENERATOR_SEED);
     const mismatched = Array.from({ length: GENERATED_FORMATS }, () => {
-        // read each number of the range from its tag in a field, and select it from its token
+        // read each number of the range from its tag in a field, and select it from its protocol
         const domain = DOMAINS[Math.floor(random() * DOMAINS.length)] ?? "@destack/build";
         const name = NAMES[Math.floor(random() * NAMES.length)] ?? "manifest";
         const oldest = Math.floor(random() * 40);
@@ -36,17 +36,23 @@ test("write, describe and select each number of a format's range", () => {
         const refused = [
             format.field().safeParse(`${stem}/${current + 1}`).success,
             format.field().safeParse(`${stem}/${oldest - 1}`).success,
-            format.field().safeParse(format.token).success,
+            format.field().safeParse(format.protocol).success,
             refusal(() => format.select([`${stem}.${current + 1}`])).length === 0,
             refusal(() => format.select([format.tag])).length === 0,
         ];
 
         // list a format that reads or refuses otherwise
-        const found = { read, refused, own: [format.tag, format.token] };
+        const found = {
+            read,
+            refused,
+            own: [format.tag, format.protocol],
+            offered: format.protocols,
+        };
         const expected = {
             read: numbers.map((number) => [`${stem}/${number}`, `${stem}.${number}`]),
             refused: refused.map(() => false),
             own: [`${stem}/${current}`, `${stem}.${current}`],
+            offered: numbers.toReversed().map((number) => `${stem}.${number}`),
         };
 
         return JSON.stringify(found) === JSON.stringify(expected) ? [] : [{ found, expected }];
@@ -80,13 +86,13 @@ test("compare a tag with the range", () => {
 });
 
 test("refuse a value of another format, out of range, malformed or missing", () => {
-    // read tags and tokens as a manifest format reading 8 to 10
+    // read tags and protocols as a manifest format reading 8 to 10
     const format = new Format("@destack/package", "manifest", { current: 10, oldest: 8 });
     const artifact = z.strictObject({ format: format.field() });
     const refused = (value: unknown) =>
         artifact.safeParse({ format: value }).error?.issues.map((issue) => issue.message);
     const tags = "this reads 'destack.package.manifest/8' to 'destack.package.manifest/10'";
-    const tokens = "this reads 'destack.package.manifest.8' to 'destack.package.manifest.10'";
+    const protocols = "this reads 'destack.package.manifest.8' to 'destack.package.manifest.10'";
 
     // expect each refusal's whole text, and the field's path in an artifact
     expect({
@@ -95,7 +101,7 @@ test("refuse a value of another format, out of range, malformed or missing", () 
         newer: refused("destack.package.manifest/11"),
         malformed: refused("manifest 10"),
         padded: refused("destack.package.manifest/010"),
-        token: refused("destack.package.manifest.10"),
+        protocol: refused("destack.package.manifest.10"),
         missing: refused(undefined),
         selected: format.select([
             "destack.refusal",
@@ -121,13 +127,13 @@ test("refuse a value of another format, out of range, malformed or missing", () 
         newer: [`format 'destack.package.manifest/11' is not supported: ${tags}`],
         malformed: [`format 'manifest 10' is invalid: ${tags}`],
         padded: [`format 'destack.package.manifest/010' is invalid: ${tags}`],
-        token: [`format 'destack.package.manifest.10' is invalid: ${tags}`],
+        protocol: [`format 'destack.package.manifest.10' is invalid: ${tags}`],
         missing: [`format 'destack.package.manifest' is required: ${tags}`],
         selected: "destack.package.manifest.9",
         unselected: [
-            `format 'destack.package.manifest.7, destack.package.manifest.11' is not supported: ${tokens}`,
+            `format 'destack.package.manifest.7, destack.package.manifest.11' is not supported: ${protocols}`,
         ],
-        unoffered: [`format 'destack.package.manifest' is required: ${tokens}`],
+        unoffered: [`format 'destack.package.manifest' is required: ${protocols}`],
         field: [
             {
                 code: "invalid_value",

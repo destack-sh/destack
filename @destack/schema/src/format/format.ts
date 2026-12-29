@@ -7,14 +7,14 @@ const PACKAGE = /^@([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*)$/u;
 /** A format's name within its package, such as `bundle`. */
 const NAME = /^[a-z][a-z0-9-]*$/u;
 
-/** A number as a tag or a token writes it, without leading zeros. */
+/** A number in a tag or a protocol, without leading zeros. */
 const NUMBER = /^(?:0|[1-9]\d*)$/u;
 
 /** A format's tag as written: `<scope>.<package>.<name>/<number>`. */
 export type FormatTag = `${string}.${string}.${string}/${number}`;
 
-/** A format's token as an HTTP token writes it: `<scope>.<package>.<name>.<number>`. */
-export type FormatToken = `${string}.${string}.${string}.${number}`;
+/** A format as a WebSocket subprotocol: `<scope>.<package>.<name>.<number>`. */
+export type FormatProtocol = `${string}.${string}.${string}.${number}`;
 
 /** A format's shape as its test compares it: the tag, the oldest number and the digest. */
 export interface FormatDescription {
@@ -36,7 +36,7 @@ export class Format {
     readonly current: number;
     /** The oldest number this code reads. */
     readonly oldest: number;
-    /** The tag and the token before their number, such as `destack.build.bundle`. */
+    /** The tag and the protocol before their number, such as `destack.build.bundle`. */
     readonly stem: `${string}.${string}.${string}`;
 
     /** Declare a package's format with its current number and the oldest it reads. */
@@ -66,9 +66,16 @@ export class Format {
         return this.#tag(this.current);
     }
 
-    /** The token this code offers where a slash cannot travel, such as `destack.object.store.1`. */
-    get token(): FormatToken {
-        return this.#token(this.current);
+    /** The subprotocol of the current number, such as `destack.object.store.1`. */
+    get protocol(): FormatProtocol {
+        return this.#protocol(this.current);
+    }
+
+    /** The subprotocols of each number in the range, newest first. */
+    get protocols(): readonly FormatProtocol[] {
+        return Array.from({ length: this.current - this.oldest + 1 }, (_, index) =>
+            this.#protocol(this.current - index),
+        );
     }
 
     /** The schema of a field with a tag in the range, which refuses any other value. */
@@ -104,19 +111,19 @@ export class Format {
         return { format: this.tag, oldest: this.oldest, digest: await Digest.json(shape, crypto) };
     }
 
-    /** Select the newest offered token in the range, refusing an offer without one. */
-    select(offered: readonly string[]): FormatToken {
-        // read the numbers of this format's tokens, as an offer lists credentials beside them
-        const own = offered.filter((token) => this.#number(".", token) !== undefined);
-        const numbers = own.map((token) => this.#number(".", token) ?? this.oldest - 1);
+    /** Select the newest offered protocol in the range, refusing an offer without one. */
+    select(offered: readonly string[]): FormatProtocol {
+        // read the numbers of this format's protocols, as an offer lists credentials beside them
+        const own = offered.filter((protocol) => this.#number(".", protocol) !== undefined);
+        const numbers = own.map((protocol) => this.#number(".", protocol) ?? this.oldest - 1);
         const read = numbers.filter((number) => number >= this.oldest && number <= this.current);
 
-        // refuse an offer with no token in the range
+        // refuse an offer with no protocol in the range
         if (read.length === 0) {
             throw new TypeError(this.#refusal(".", own.length === 0 ? undefined : own.join(", ")));
         }
 
-        return this.#token(Math.max(...read));
+        return this.#protocol(Math.max(...read));
     }
 
     /** Write the tag of a number. */
@@ -124,12 +131,12 @@ export class Format {
         return `${this.stem}/${number}`;
     }
 
-    /** Write the token of a number. */
-    #token(number: number): FormatToken {
+    /** Write the protocol of a number. */
+    #protocol(number: number): FormatProtocol {
         return `${this.stem}.${number}`;
     }
 
-    /** Read the number of this format's tag or token, absent for any other value. */
+    /** Read the number of this format's tag or protocol, absent for any other value. */
     #number(separator: "/" | ".", value: string): number | undefined {
         const prefix = `${this.stem}${separator}`;
         const rest = value.slice(prefix.length);
