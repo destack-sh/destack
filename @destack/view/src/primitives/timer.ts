@@ -155,6 +155,26 @@ export function createTimer(callback: () => void, delay: TimeoutSource, kind: Ti
     );
 }
 
+/** Run a task again and again, each run a delay after the last one settled, until stopped. */
+export function makeTaskLoop(task: () => Promise<void>, delay: number, clock: Clock): () => void {
+    // run it at once, reporting a failure without ending the loop
+    const stopping = new AbortController();
+    const { signal } = stopping;
+    const run = async () => {
+        while (!signal.aborted) {
+            await task().catch(reportError);
+            await clock.sleep(delay, signal);
+        }
+    };
+    run().catch((error: unknown) => {
+        if (!signal.aborted) {
+            reportError(error);
+        }
+    });
+
+    return () => stopping.abort();
+}
+
 /** Run a callback again and again, reading a reactive delay only between runs. */
 export function createTimeoutLoop(handler: () => void, timeout: TimeoutSource): void {
     // run nothing on the server, and a fixed delay until cleanup
