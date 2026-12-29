@@ -4,12 +4,7 @@ import * as accountObject from "@destack/account/object";
 import { OriginPath, PackageId, PackageModule, Sandbox, SessionToken } from "@destack/package";
 import { FileResponse, type PackageFile, VERSION_PARAMETER } from "@destack/package/file";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
-import {
-    InstallationOrigin,
-    SpaceAddress,
-    SpaceOrigin,
-    UniverseOrigin,
-} from "@destack/account/address";
+import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import { ConsentDenial, type ConsentRequest, OAuthError } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, Pkce, TokenCache } from "@destack/access/token";
@@ -1002,6 +997,7 @@ export class Origin {
             base,
             root: `${base}${ViewDescription.root(name, shown)}`,
             universe: this.#space.universe.origin,
+            pages: this.#space.universe.pages,
             catalogs,
             locale: language.locale,
             timeZone: language.timeZone,
@@ -1206,9 +1202,9 @@ export class Origin {
             return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
         }
 
-        // return to the universe's sign-out
+        // return to Home's sign-out page
         const { universe } = this.#space;
-        const next = new URL(UniverseOrigin.page("signOut"), universe.origin).href;
+        const next = universe.page("signOut").href;
         const headers: [string, string][] = [["cache-control", "no-store"]];
 
         // leave the data of a person who is still signed in, whom another site may have sent here
@@ -2586,6 +2582,7 @@ export class Origin {
             base,
             root: isShell ? base : `${base}${ViewDescription.root(name, shown)}`,
             universe: this.#space.universe.origin,
+            pages: this.#space.universe.pages,
             catalogs,
             locale: language.locale,
             timeZone: language.timeZone,
@@ -2677,7 +2674,7 @@ export class Origin {
         // let the page's own origin frame it, and another installation of its space that it names as its host
         document.headers.set(
             "content-security-policy",
-            `frame-ancestors ${OriginView.ancestors(url, this.#space.universe.origin)}`,
+            `frame-ancestors ${OriginView.ancestors(url, this.#space.universe.pages)}`,
         );
 
         return request.method === "HEAD" ? new Response(null, document) : document;

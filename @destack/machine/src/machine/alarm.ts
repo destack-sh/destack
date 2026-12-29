@@ -1,4 +1,4 @@
-import { asc, defineTable, eq, integer, notInArray, text } from "@destack/db";
+import { defineTable, eq, integer, text } from "@destack/db";
 import type { Alarm, DatabaseConnection } from "@destack/db/database";
 import { type Environment, RetryPolicy, waitAborted } from "@destack/environment";
 import { type Identifier, schema } from "@destack/schema";
@@ -40,6 +40,10 @@ export class MachineAlarm implements AsyncDisposable {
     readonly #failures = new Map<Identifier<"space">, number>();
     /** Earliest retry timestamp per space after a failed wake, kept in memory only. */
     readonly #retryAt = new Map<Identifier<"space">, number>();
+    /** Earliest due timestamp per space, loaded once on start and kept in memory. */
+    readonly #due = new Map<Identifier<"space">, number>();
+    /** Whether `#due` has been loaded from the machine's database for the current run. */
+    #isLoaded = false;
     /** Consecutive database read failures in the scheduler loop. */
     #databaseFailures = 0;
     /** The current run, absent while stopped. */
@@ -54,6 +58,11 @@ export class MachineAlarm implements AsyncDisposable {
     /** Create a machine alarm scheduler backed by the machine's database. */
     constructor(options: MachineAlarmOptions) {
         this.#options = options;
+    }
+
+    /** Return the next scheduled wake-up timestamp for a space, absent when none is recorded. */
+    nextDue(spaceId: Identifier<"space">): number | undefined {
+        return this.#due.get(spaceId);
     }
 
     /** Return an Alarm handle bound to one space. */
@@ -93,6 +102,7 @@ export class MachineAlarm implements AsyncDisposable {
             this.#woken.clear();
             this.#retryAt.clear();
             this.#failures.clear();
+            this.#isLoaded = false;
             this.#databaseFailures = 0;
         });
 
@@ -105,6 +115,7 @@ export class MachineAlarm implements AsyncDisposable {
         this.#woken.delete(spaceId);
         this.#failures.delete(spaceId);
         this.#retryAt.delete(spaceId);
+        this.#due.set(spaceId, dueAt);
         await this.#options.database.transaction(async (transaction) => {
             await transaction
                 .insert(MachineAlarm.table)
@@ -123,6 +134,7 @@ export class MachineAlarm implements AsyncDisposable {
         this.#woken.delete(spaceId);
         this.#failures.delete(spaceId);
         this.#retryAt.delete(spaceId);
+        this.#due.delete(spaceId);
         await this.#options.database.transaction(async (transaction) => {
             await transaction
                 .delete(MachineAlarm.table)
@@ -195,29 +207,32 @@ export class MachineAlarm implements AsyncDisposable {
         }
     }
 
-    /** Query pending alarm rows excluding waking and woken spaces, returning the earliest. */
+    /** Pick the earliest pending space from memory, loading `machine_alarm` once per run. */
     async #nextDue(): Promise<
         { readonly spaceId: Identifier<"space">; readonly at: number } | undefined
     > {
-        // filter out spaces already waking or already woken for their current row
-        const excluded = [...this.#waking, ...this.#woken];
-        const query = this.#options.database
-            .select({
-                spaceId: MachineAlarm.table.spaceId,
-                dueAt: MachineAlarm.table.dueAt,
-            })
-            .from(MachineAlarm.table);
-        const rows = await (
-            excluded.length > 0
-                ? query.where(notInArray(MachineAlarm.table.spaceId, excluded))
-                : query
-        ).orderBy(asc(MachineAlarm.table.dueAt));
+        // load all persisted alarms once per run
+        if (!this.#isLoaded) {
+            const rows = await this.#options.database
+                .select({
+                    spaceId: MachineAlarm.table.spaceId,
+                    dueAt: MachineAlarm.table.dueAt,
+                })
+                .from(MachineAlarm.table);
+            this.#due.clear();
+            for (const row of rows) {
+                this.#due.set(schema.identifier("space").parse(row.spaceId), row.dueAt);
+            }
+            this.#isLoaded = true;
+        }
 
-        // pick the earliest effective wake time, accounting for in-memory retry backoff
+        // pick the earliest effective wake time from memory, skipping waking and woken spaces
         let earliest: { readonly spaceId: Identifier<"space">; readonly at: number } | undefined;
-        for (const row of rows) {
-            const spaceId = schema.identifier("space").parse(row.spaceId);
-            const at = Math.max(row.dueAt, this.#retryAt.get(spaceId) ?? 0);
+        for (const [spaceId, dueAt] of this.#due) {
+            if (this.#waking.has(spaceId) || this.#woken.has(spaceId)) {
+                continue;
+            }
+            const at = Math.max(dueAt, this.#retryAt.get(spaceId) ?? 0);
             if (earliest === undefined || at < earliest.at) {
                 earliest = { spaceId, at };
             }
@@ -240,8 +255,11 @@ export class MachineAlarm implements AsyncDisposable {
             } else {
                 await waitAborted(controller.signal);
             }
-        } catch {
-            // abort from wakeLoop or stop wakes the loop cleanly
+        } catch (error) {
+            // only abort from wakeLoop or stop wakes the loop quietly; rethrow unexpected errors
+            if (!controller.signal.aborted && !signal.aborted) {
+                throw error;
+            }
         } finally {
             if (this.#waiting === controller) {
                 this.#waiting = undefined;

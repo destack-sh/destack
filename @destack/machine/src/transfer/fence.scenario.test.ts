@@ -265,7 +265,7 @@ test("cancel a fenced transfer", async () => {
         again: await refusal(cancel(owner)),
     }).toEqual({
         refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `transfer '${created.id}' not found`],
-        placement: { machine: fixture.machine.id, epoch: 2, target: null },
+        placement: { machine: fixture.machine.id, epoch: 3, target: null },
         outcome: [true, "cancelled"],
         spaces: [{ id: ids.space }],
         again: [
@@ -328,7 +328,7 @@ test("move again after a cancel", async () => {
     const cancelled = await runMove(
         source,
         target,
-        (placed) => placed?.machine === source.machine.id && placed.epoch === 2,
+        (placed) => placed?.machine === source.machine.id && placed.epoch === 3,
     );
     await cancelling;
 
@@ -375,10 +375,10 @@ test("move again after a cancel", async () => {
         cancelled: [],
         abandoned: [],
         moved: [],
-        placement: { space: ids.space, scope: ids.account, machine: targetId, epoch: 3 },
+        placement: { space: ids.space, scope: ids.account, machine: targetId, epoch: 4 },
         transfers: [
             { sourceEpoch: 1, outcome: "cancelled" },
-            { sourceEpoch: 2, outcome: "succeeded" },
+            { sourceEpoch: 3, outcome: "succeeded" },
         ],
         installation: ids.notes,
     });

@@ -85,6 +85,95 @@ WantedBy=default.target
     });
 });
 
+test("describe system systemd units for machine and universe", async () => {
+    // render system units for machine and universe processes
+    const { commands } = await autostart("linux");
+    const machine = new SystemdService("destack-machine", "/var/lib/destack", commands, {
+        scope: "system",
+        process: "machine",
+        environment: {
+            DESTACK_CONFIG_FILE: "/etc/destack/machine.json",
+        },
+    });
+    const universe = new SystemdService("destack-universe", "/var/lib/destack", commands, {
+        scope: "system",
+        process: "universe",
+        environment: {
+            DESTACK_CONFIG_FILE: "/etc/destack/universe.json",
+        },
+    });
+
+    expect({
+        paths: [machine.path, universe.path],
+        machine: machine.describe("/opt/destack/current/bin/destack"),
+        universe: universe.describe("/opt/destack/current/bin/destack"),
+    }).toEqual({
+        paths: [
+            "/etc/systemd/system/destack-machine.service",
+            "/etc/systemd/system/destack-universe.service",
+        ],
+        machine: `[Unit]
+Description=Destack machine
+After=network-online.target local-fs.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/destack
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=destack
+Group=destack
+WorkingDirectory=/var/lib/destack
+ExecStart=:"/opt/destack/current/bin/destack" "--process=machine"
+Environment="DESTACK_DIRECTORY=/var/lib/destack"
+Environment="DESTACK_CONFIG_FILE=/etc/destack/machine.json"
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65536
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/destack
+Delegate=memory cpu pids
+DelegateSubgroup=server
+
+[Install]
+WantedBy=multi-user.target
+`,
+        universe: `[Unit]
+Description=Destack universe
+After=network-online.target local-fs.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/destack
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=destack
+Group=destack
+WorkingDirectory=/var/lib/destack
+ExecStart=:"/opt/destack/current/bin/destack" "--process=universe"
+Environment="DESTACK_DIRECTORY=/var/lib/destack"
+Environment="DESTACK_CONFIG_FILE=/etc/destack/universe.json"
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65536
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/destack
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
+`,
+    });
+});
+
 test.skipIf(testHost().host.os !== "darwin")(
     "start a launchd job again right after its stop",
     async () => {

@@ -7,7 +7,7 @@ import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { DependencyName } from "@destack/package";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
-import { Sandbox, type SandboxOptions } from "@destack/sandbox";
+import { Sandbox, type SandboxLimits, type SandboxOptions } from "@destack/sandbox";
 import { type Digest, type Identifier, JsonValue, present, schema } from "@destack/schema";
 import type { Deriver } from "@destack/identity";
 import {
@@ -155,6 +155,10 @@ export class ProcessRuntime implements Runtime {
     readonly #environment: Environment<"files" | "process" | "host">;
     /** How the runners are isolated. */
     readonly #isolation: Isolation;
+    /** Whether to restrict sandboxed workload egress to public addresses only. */
+    readonly #isPublicOnly: boolean;
+    /** Optional cgroups v2 resource limits applied to Linux sandboxes. */
+    readonly #sandboxLimits: SandboxLimits | undefined;
 
     /** The runtime's spans and durations. */
     readonly #scope: TelemetryScope;
@@ -189,6 +193,10 @@ export class ProcessRuntime implements Runtime {
         readonly environment: Environment<"files" | "process" | "host">;
         /** How the runners are isolated. */
         readonly isolation: Isolation;
+        /** Whether to restrict sandboxed workload egress to public addresses only. */
+        readonly isPublicOnly: boolean;
+        /** Optional cgroups v2 resource limits applied to Linux sandboxes. */
+        readonly sandboxLimits?: SandboxLimits;
         /** Shared immutable module cache reused across runtimes when given. */
         readonly modules?: Map<string, Promise<unknown>>;
     }) {
@@ -204,6 +212,8 @@ export class ProcessRuntime implements Runtime {
         this.#identity = options.identity;
         this.#environment = options.environment;
         this.#isolation = options.isolation;
+        this.#isPublicOnly = options.isPublicOnly;
+        this.#sandboxLimits = options.sandboxLimits;
         this.#scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.#registry = new InstanceRegistry(BUN_RUNTIME, options.environment.telemetry);
         this.#modules = options.modules ?? new Map<string, Promise<unknown>>();
@@ -454,6 +464,7 @@ export class ProcessRuntime implements Runtime {
                 network: [],
                 sockets: [],
                 listening: "denied",
+                isPublicOnly: true,
             },
             this.#environment,
         );
@@ -646,6 +657,8 @@ export class ProcessRuntime implements Runtime {
             egress: this.#egress(spec.scope),
             environment: process.variables,
             which: (command) => process.which(command),
+            isPublicOnly: this.#isPublicOnly,
+            ...(this.#sandboxLimits === undefined ? {} : { sandboxLimits: this.#sandboxLimits }),
         }).options(spec);
         const sandbox = await this.#run(options, start, spec, signal);
 

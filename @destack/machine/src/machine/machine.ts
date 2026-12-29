@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Bucket } from "@destack/bucket";
 import type { BuildStore } from "@destack/build/store";
 import { SqliteDatabaseHost, connectBunSqlite } from "@destack/db/sqlite/host";
 import { PostgresDatabaseHost } from "@destack/db/postgres";
@@ -33,7 +34,7 @@ import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
 import { Identity, Key, placement } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import { eq, Table, type SelectRecord } from "@destack/db";
+import { defineTable, eq, integer, Table, text, type SelectRecord } from "@destack/db";
 import {
     type DatabaseCluster,
     type DatabaseConnection,
@@ -50,11 +51,14 @@ import {
     Deadline,
     HostAddress,
     Once,
+    Forwarded,
+    Semaphore,
     abortable,
     type Telemetry,
     WebSocketUpgrade,
 } from "@destack/environment";
 import type { Keyring } from "@destack/identity";
+import { SpaceArchiveStore } from "../space/archive/index.ts";
 import {
     CallError,
     ClaimLookup,
@@ -95,7 +99,12 @@ import {
     TokenVerifier,
 } from "@destack/access/token";
 import { ReplicaSet, Scope, type Publisher, type Subject } from "@destack/sync";
-import { type EphemeralHost, SocketHost, type SocketDelivery } from "@destack/object/workload";
+import {
+    type EphemeralHost,
+    serveProcess,
+    SocketHost,
+    type SocketDelivery,
+} from "@destack/object/workload";
 import { ProcessRelay, Tunnel } from "@destack/relay/server";
 import { SocketBridge } from "../gateway/bridge.ts";
 import {
@@ -114,7 +123,7 @@ import { TransferHandoff } from "../transfer/handoff.ts";
 import type { MachineEnrollment } from "./enrollment.ts";
 import { MachineAlarm } from "./alarm.ts";
 import { BuildCache } from "./builds.ts";
-import { type ActivationPolicy, DEFAULT_IDLE_MILLISECONDS, SpaceHost } from "../space/host.ts";
+import { type ActivationPolicy, DEFAULT_IDLE_MILLISECONDS, SpacePool } from "../space/pool.ts";
 import { SpaceLookup, Space, SpaceDatabase, SocketRegistry, SpaceRequest } from "../space/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
@@ -185,6 +194,10 @@ export type MachineOptions = Pick<
     readonly destack: Version;
     /** How this machine activates spaces: on-demand (scale-to-zero) or eager (always-on). */
     readonly activation?: ActivationPolicy;
+    /** Optional regional bucket storing space databases, blobs, buckets and Git data. */
+    readonly bucket?: Bucket;
+    /** Whether workload network egress is restricted to public addresses only. */
+    readonly isPublicOnly: boolean;
     /** The relay a personal machine tunnels through while enrolled, absent for none. */
     readonly tunnel?: {
         /** The relay's tunnel URL, its account region's relay's when absent. */
@@ -202,7 +215,7 @@ export type MachineOpenOptions = Omit<
     "schema" | "databases" | "providers" | "connectors" | "socketRegistry" | "environment"
 > & {
     /** The host environment: clock, crypto, files, process, host and server. */
-    readonly environment: Environment<"files" | "process" | "host" | "server">;
+    readonly environment: Environment<"files" | "process" | "host" | "server" | "workers">;
     /** Where the spaces' databases live: SQLite files below `data`, or a Postgres cluster URL. */
     readonly databases: "files" | URL;
     /** The transport the spaces' mail goes out through. */
@@ -210,6 +223,22 @@ export type MachineOpenOptions = Omit<
     /** Migrated SQLite templates by migration stamp, reused across open hosts when given. */
     readonly templates?: Map<string, Promise<Uint8Array>>;
 };
+
+/** Options for serving a headless machine over HTTP until shutdown. */
+export interface MachineRunOptions extends MachineOpenOptions {
+    /** The interface to listen on, `127.0.0.1` by default. */
+    readonly hostname?: string;
+    /** The port to listen on, or `0` for an ephemeral one. */
+    readonly port: number;
+    /** The seconds a request may idle, the runtime's default when absent. */
+    readonly idleTimeout?: number;
+    /** External abort signal requesting shutdown alongside SIGINT and SIGTERM. */
+    readonly signal?: AbortSignal;
+    /** Optional follow loop driven while the machine runs. */
+    readonly follow?: (machine: Machine, signal: AbortSignal) => Promise<void>;
+    /** Publish the listening URL once the server accepts requests. */
+    readonly ready?: (address: URL) => Promise<void> | void;
+}
 
 /** The enrollment of a self-hosted machine, as the approving person submits it. */
 type SelfEnrollment = Extract<Enrollment, { readonly kind: "self" }>;
@@ -226,10 +255,28 @@ export class Machine implements AsyncDisposable {
     /** The universe's tables a machine replicates: the ones of the types it follows. */
     static readonly replicated: readonly Table[] = Machine.follows.map((type) => type.table);
 
+    /** Spaces open on this machine, cleared on clean close so crash recovery re-opens them. */
+    static readonly openTable = defineTable("machine_open", {
+        /** The open space. */
+        spaceId: text("space_id").primaryKey(),
+    });
+
+    /** Local space followers and their last delivered sequence for closed-follower waking. */
+    static readonly followerTable = defineTable("machine_follower", {
+        /** The source space being followed. */
+        sourceSpaceId: text("source_space_id").primaryKey(),
+        /** The local follower space. */
+        followerSpaceId: text("follower_space_id").primaryKey(),
+        /** The subscription name. */
+        name: text("name").primaryKey(),
+        /** The last source log sequence delivered to this follower. */
+        deliveredSequence: integer("delivered_sequence").notNull(),
+    });
+
     /** The machine. */
     readonly id: Identifier<"machine">;
     /** The clock, files and network the machine runs with. */
-    readonly environment: Environment<"files" | "server">;
+    readonly environment: Environment<"files" | "server" | "workers">;
     /** The verifier of the universe's and the spaces' tokens, by the directory replica's keys. */
     readonly verifier: TokenVerifier;
     /** The machine package's spans and durations, which its spaces, gateway and runtimes share. */
@@ -250,6 +297,8 @@ export class Machine implements AsyncDisposable {
     readonly databases: DatabaseCluster;
     /** The directory below which each space's blobs, buckets, Git repositories and trees live. */
     readonly data: string;
+    /** Optional regional bucket storing space databases, blobs, buckets and Git data. */
+    readonly bucket?: Bucket;
     /** The machine-wide providers of the spaces' resources: databases, Git and mail. */
     readonly providers: readonly (SpaceProvider | StoreProvider)[];
     /** The machine-wide connectors of the spaces' Git storages and mail. */
@@ -262,8 +311,8 @@ export class Machine implements AsyncDisposable {
     readonly builds: BuildStore;
     /** The machine's build, release, image, type and bundle cache. */
     readonly cache: BuildCache;
-    /** The host managing active space partitions on this machine. */
-    readonly partitions: SpaceHost<Space>;
+    /** The pool managing active spaces on this machine. */
+    readonly pool: SpacePool<Space>;
     /** The roles the machine serves: hosting spaces, running placed steps, or both. */
     readonly roles: readonly accountObject.MachineRole[];
     /** Whether the machine hosts spaces. */
@@ -278,6 +327,8 @@ export class Machine implements AsyncDisposable {
     readonly isEnforcingEntitlements: boolean;
     /** Whether the machine serves requests for its spaces' accounts' own hostnames. */
     readonly isServingHostnames: boolean;
+    /** Whether workload network egress is restricted to public addresses only. */
+    readonly isPublicOnly: boolean;
     /** The runtime running the spaces' instances. */
     readonly runtime: Runtime;
     /** The open WebSockets of the machine's spaces, instances and bridges. */
@@ -335,6 +386,32 @@ export class Machine implements AsyncDisposable {
     readonly health: Health;
     /** The requests the machine's installations serve, the bytes they move and their CPU time. */
     readonly traffic = new Traffic();
+    /** Machine-wide concurrency semaphore bounding simultaneous base archive compressions. */
+    readonly archiveSemaphore = new Semaphore(2);
+    /** Milliseconds since epoch of the last confirmed contact with the universe directory. */
+    #lastUniverseContactAt = 0;
+
+    /** Milliseconds since epoch of the last confirmed contact with the universe directory. */
+    get lastUniverseContactAt(): number {
+        return this.#lastUniverseContactAt;
+    }
+
+    /** Compute the age in seconds of the oldest unarchived dirty space, or 0 when all are clean. */
+    async oldestArchiveAgeSeconds(): Promise<number> {
+        // scan all active spaces in the pool for the earliest unarchived dirty timestamp
+        let oldest: number | undefined;
+        for (const space of await this.pool.list()) {
+            const dirtyAt = space.oldestArchiveDirtyAt();
+            if (dirtyAt !== undefined && (oldest === undefined || dirtyAt < oldest)) {
+                oldest = dirtyAt;
+            }
+        }
+        if (oldest === undefined) {
+            return 0;
+        }
+
+        return Math.max(0, (this.environment.clock.now() - oldest) / 1000);
+    }
 
     /** Open a machine with its space databases, Git, mail, sockets and persistent space alarms. */
     static async open(options: MachineOpenOptions): Promise<Machine> {
@@ -344,7 +421,12 @@ export class Machine implements AsyncDisposable {
             // open the spaces' databases as SQLite files or Postgres schemas, with Git and mail providers
             const databases: DatabaseCluster =
                 options.databases === "files"
-                    ? new SqliteDatabaseHost(pathToFileURL(`${data}/`), environment, templates)
+                    ? new SqliteDatabaseHost(
+                          pathToFileURL(`${data}/`),
+                          environment,
+                          templates,
+                          options.bucket === undefined ? "automatic" : "manual",
+                      )
                     : new PostgresDatabaseHost(options.databases, environment);
             lifetime.use(databases);
             const gitDirectory = join(data, "git");
@@ -353,7 +435,10 @@ export class Machine implements AsyncDisposable {
                 gitProvider(gitDirectory, gitStorage, environment),
                 mailProvider(mail.code, stackObject.mail),
             ];
-            const connectors = [GitStorage.connector(gitDirectory, environment), mail];
+            const connectors = [
+                GitStorage.connector(gitDirectory, environment, options.bucket),
+                mail,
+            ];
             const spaceSchema = SpaceDatabase.declare();
 
             // store the spaces' live sockets and ephemeral objects in memory
@@ -394,6 +479,52 @@ export class Machine implements AsyncDisposable {
         await this.#lifetime.disposeAsync();
     }
 
+    /** Open a machine and serve it over HTTP until shutdown, draining all spaces on SIGTERM. */
+    static async run(options: MachineRunOptions): Promise<void> {
+        // open the machine on-demand by default so boot opens zero spaces
+        await using stack = new AsyncDisposableStack();
+        const machine = stack.use(
+            await Machine.open({
+                ...options,
+                activation: options.activation ?? {
+                    kind: "on-demand",
+                    idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
+                },
+            }),
+        );
+        const followingSignal = new AbortController();
+        const following = options.follow?.(machine, followingSignal.signal);
+
+        // serve HTTP until shutdown, draining every space on close
+        await serveProcess({
+            endpoints: [
+                {
+                    hostname: options.hostname ?? "127.0.0.1",
+                    port: options.port,
+                    fetch: (request) => machine.serve(request),
+                    sockets: machine.sockets,
+                    ...(options.idleTimeout === undefined
+                        ? {}
+                        : { idleTimeout: options.idleTimeout }),
+                },
+            ],
+            environment: options.environment,
+            ...(options.signal === undefined ? {} : { signal: options.signal }),
+            ready: async ([address]) => {
+                if (address !== undefined) {
+                    await options.ready?.(address);
+                }
+            },
+            close: async () => {
+                // stop follow, drain every open space in parallel, and dispose owned stores
+                followingSignal.abort();
+                await machine.drain();
+                await following?.catch(() => {});
+                await stack.disposeAsync();
+            },
+        });
+    }
+
     /** Create the cache of the object types images declare, which machines of one process share. */
     static typeCache(
         telemetry: Pick<Telemetry, "meters" | "finalizers">,
@@ -427,6 +558,9 @@ export class Machine implements AsyncDisposable {
         this.schema = options.schema;
         this.databases = options.databases;
         this.data = options.data;
+        if (options.bucket !== undefined) {
+            this.bucket = options.bucket;
+        }
         this.providers = options.providers;
         this.connectors = options.connectors;
         this.socketRegistry = options.socketRegistry;
@@ -434,6 +568,7 @@ export class Machine implements AsyncDisposable {
         this.roles = options.roles;
         this.isEnforcingEntitlements = options.isEnforcingEntitlements;
         this.isServingHostnames = options.isServingHostnames;
+        this.isPublicOnly = options.isPublicOnly;
 
         // set the runtime and what the machine serves with it
         this.runtime = options.runtime;
@@ -447,7 +582,7 @@ export class Machine implements AsyncDisposable {
             database: options.database,
             environment: options.environment,
             wake: async (spaceId) => {
-                await this.partitions.activate(spaceId);
+                await this.pool.activate(spaceId);
             },
             capture: (error) => this.#capture(error),
         });
@@ -482,15 +617,20 @@ export class Machine implements AsyncDisposable {
             session: () => this.session(),
             fetch: (packageId, binding) => this.fetch(packageId, binding),
         });
-        this.partitions = new SpaceHost({
+        this.pool = new SpacePool({
             machineId: this.id,
             health: this.health,
             list: () => this.listSpaces(),
-            policy: options.activation ?? {
-                kind: "on-demand",
-                idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
-            },
+            policy:
+                options.activation ??
+                (options.bucket === undefined
+                    ? { kind: "on-demand" }
+                    : {
+                          kind: "on-demand",
+                          idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
+                      }),
             open: (space) => Space.open(this, space),
+            recover: () => this.openSpaces(),
             prune: (stored) => this.cache.prune(stored),
             unplaced: (spaces) =>
                 this.scope.log.warn("destack.space.unplaced", { "destack.space.ids": [...spaces] }),
@@ -504,6 +644,100 @@ export class Machine implements AsyncDisposable {
         const scopes = await this.databases.scopes(SPACE_PREFIX);
 
         return scopes.map((scope) => schema.identifier("space").parse(scope));
+    }
+
+    /** Record a space as open so an unclean exit re-opens it on startup. */
+    async recordOpen(spaceId: Identifier<"space">): Promise<void> {
+        await this.database.transaction(async (transaction) => {
+            await transaction
+                .insert(Machine.openTable)
+                .values({ spaceId })
+                .onConflictDoNothing({ target: Machine.openTable.spaceId });
+        });
+    }
+
+    /** Clear a space's open record after a clean close or deletion. */
+    async recordClosed(spaceId: Identifier<"space">): Promise<void> {
+        await this.database.transaction(async (transaction) => {
+            await transaction
+                .delete(Machine.openTable)
+                .where(eq(Machine.openTable.spaceId, spaceId));
+        });
+    }
+
+    /** List spaces that were open when the previous process ended uncleanly. */
+    async openSpaces(): Promise<readonly Identifier<"space">[]> {
+        const rows = await this.database
+            .select({ spaceId: Machine.openTable.spaceId })
+            .from(Machine.openTable);
+
+        return rows.map((row) => schema.identifier("space").parse(row.spaceId));
+    }
+
+    /** Record the latest sequence a local follower space received from a local source space. */
+    async recordFollowerDelivery(
+        sourceSpaceId: Identifier<"space">,
+        followerSpaceId: Identifier<"space">,
+        name: string,
+        deliveredSequence: number,
+    ): Promise<void> {
+        await this.database.transaction(async (transaction) => {
+            await transaction
+                .insert(Machine.followerTable)
+                .values({
+                    sourceSpaceId,
+                    followerSpaceId,
+                    name,
+                    deliveredSequence,
+                })
+                .onConflictDoUpdate({
+                    target: [
+                        Machine.followerTable.sourceSpaceId,
+                        Machine.followerTable.followerSpaceId,
+                        Machine.followerTable.name,
+                    ],
+                    set: { deliveredSequence },
+                });
+        });
+    }
+
+    /** Report whether any local follower of a space lags behind a sequence. */
+    async hasBehindFollowers(
+        sourceSpaceId: Identifier<"space">,
+        sequence: number,
+    ): Promise<boolean> {
+        return (await this.#behindFollowers(sourceSpaceId, sequence)).size > 0;
+    }
+
+    /** Wake closed local followers behind a sequence. */
+    async wakeBehindFollowers(sourceSpaceId: Identifier<"space">, sequence: number): Promise<void> {
+        // activate closed behind followers on this machine without blocking the caller
+        const behind = await this.#behindFollowers(sourceSpaceId, sequence);
+        for (const followerId of behind) {
+            if (this.pool.get(followerId) === undefined && this.health.status === "up") {
+                this.pool.activate(followerId).catch((error: unknown) => this.#capture(error));
+            }
+        }
+    }
+
+    /** Find local followers of a space whose delivered sequence lags behind `sequence`. */
+    async #behindFollowers(
+        sourceSpaceId: Identifier<"space">,
+        sequence: number,
+    ): Promise<Set<Identifier<"space">>> {
+        // collect local followers that lag behind the source sequence
+        const rows = await this.database
+            .select()
+            .from(Machine.followerTable)
+            .where(eq(Machine.followerTable.sourceSpaceId, sourceSpaceId));
+        const behind = new Set<Identifier<"space">>();
+        for (const row of rows) {
+            if (row.deliveredSequence < sequence) {
+                behind.add(schema.identifier("space").parse(row.followerSpaceId));
+            }
+        }
+
+        return behind;
     }
 
     /** Delete a closed space's alarm, own database and blobs. */
@@ -808,6 +1042,7 @@ export class Machine implements AsyncDisposable {
         await this.#session(enrollment)
             .client(accountPackage)
             .machine.report({ accountId: enrollment.accountId, id: this.id, ...report });
+        this.#lastUniverseContactAt = this.clock.now();
     }
 
     /** Read this machine's record in its account. */
@@ -945,8 +1180,13 @@ export class Machine implements AsyncDisposable {
         return { kind: "home", parent: enrollment.accountId };
     }
 
-    /** Stream a followed scope's replicas: the universe's, this machine's own, or a space's. */
-    publisher(scope: string): Publisher {
+    /**
+     * Stream a followed scope's replicas: the universe's, this machine's own, or a space's.
+     *
+     * When `isWaking` is false, a local space with no stored database stays closed until a request
+     * or move activates it.
+     */
+    publisher(scope: string, options?: { readonly isWaking?: boolean }): Publisher {
         // follow the universe and this machine's own chain at the account package, once enrolled
         if (scope === Scope.universe.id || scope === this.id) {
             const accounts = () => this.#accounts();
@@ -980,15 +1220,25 @@ export class Machine implements AsyncDisposable {
                 tables: [accountObject.placement.table],
             });
         const isServing = () => this.health.status === "up";
-        const { health, partitions } = this;
+        const { health, pool } = this;
         const isOwn = (machine: Identifier<"machine">) => this.isLocal({ machine, space: spaceId });
         const connectStack = () => this.connection(installationPackage, spaceId);
+        const recordDelivery = (
+            followerSpaceId: Identifier<"space">,
+            name: string,
+            sequence: number,
+        ) =>
+            this.recordFollowerDelivery(spaceId, followerSpaceId, name, sequence).catch(
+                (error: unknown) => this.#capture(error),
+            );
+        const isWaking = options?.isWaking ?? true;
+        const isStored = () => this.databases.exists(this.databases.reference(spaceId, spaceId));
         const waitActiveOrMoved = async (from: string, signal: AbortSignal) => {
             // wait until the asleep local space activates or moves away, cancelling the other wait
             const group = new AbortController();
             const linked = AbortSignal.any([signal, group.signal]);
             try {
-                await Promise.race([partitions.waitActive(spaceId, linked), moved(from, linked)]);
+                await Promise.race([pool.waitActive(spaceId, linked), moved(from, linked)]);
             } finally {
                 group.abort();
             }
@@ -996,21 +1246,30 @@ export class Machine implements AsyncDisposable {
 
         return {
             wait: async (subscription, signal) => {
-                // wake the space for an initial snapshot or an explicit wait position
-                if (subscription.after === undefined || subscription.waiting !== undefined) {
+                // wake the space for an explicit wait position, or for an initial snapshot when waking
+                if (subscription.waiting !== undefined) {
+                    return;
+                }
+                if (subscription.after === undefined && isWaking) {
                     return;
                 }
 
-                // leave an asleep local on-demand space asleep until a request or move activates it
+                // leave an asleep local space asleep until a request or move activates it
                 while (!signal.aborted) {
                     await health.waitUp(signal);
                     const row = await readPlacement();
                     if (
-                        partitions.policy.kind !== "on-demand" ||
                         row === undefined ||
                         !isOwn(row.machine.id) ||
-                        partitions.get(spaceId) !== undefined
+                        pool.get(spaceId) !== undefined
                     ) {
+                        return;
+                    }
+                    if (subscription.after === undefined) {
+                        if (await isStored()) {
+                            return;
+                        }
+                    } else if (pool.policy.kind !== "on-demand") {
                         return;
                     }
                     await waitActiveOrMoved(JSON.stringify(row), signal);
@@ -1027,10 +1286,24 @@ export class Machine implements AsyncDisposable {
                     const stack = await connectStack();
 
                     // stream its rows, waiting out a move or a stop of this machine's serving
+                    const followerSpace = schema.identifier("space").safeParse(subscription.target);
                     try {
                         for await (const page of stack.stream(subscription, signal)) {
                             isStreamed = true;
                             yield page;
+                            if (
+                                followerSpace.success &&
+                                row !== undefined &&
+                                isOwn(row.machine.id) &&
+                                "position" in page &&
+                                page.position !== undefined
+                            ) {
+                                await recordDelivery(
+                                    followerSpace.data,
+                                    subscription.name,
+                                    page.position.sequence,
+                                );
+                            }
                         }
                     } catch (error) {
                         // fail on anything but a move or a stop of this machine's serving
@@ -1126,9 +1399,21 @@ export class Machine implements AsyncDisposable {
 
     // spaces
 
+    /** Read a space's live placement directly from the universe, refusing if unreachable. */
+    async livePlacement(spaceId: Identifier<"space">) {
+        // look up the placement's account scope from the local directory, then read live from universe
+        const [local] = await accountObject.Placement.find(this.directory.snapshot, [spaceId]);
+        if (local === undefined) {
+            return undefined;
+        }
+        const accounts = (await this.session()).client(accountPackage);
+
+        return await accounts.placement.get({ scope: local.scope, id: local.space });
+    }
+
     /** List the spaces it started, the closing ones too. */
     spaces(): Promise<Space[]> {
-        return this.partitions.list();
+        return this.pool.list();
     }
 
     /** Report whether a request targets the machine's own host. */
@@ -1156,7 +1441,7 @@ export class Machine implements AsyncDisposable {
 
         // read each started space, none while it starts or after it failed
         const settled = await Promise.all(
-            this.partitions
+            this.pool
                 .entries()
                 .map(async ([id, starting]): Promise<[Identifier<"space">, Space | undefined]> => [
                     id,
@@ -1182,12 +1467,12 @@ export class Machine implements AsyncDisposable {
 
     /** Start a space once while serving, trying again after a failed start. */
     space(space: Identifier<"space">): Promise<Space> {
-        return this.partitions.activate(space);
+        return this.pool.activate(space);
     }
 
     /** Open a space once while serving, answering before it serves. */
     open(space: Identifier<"space">): Promise<Space> {
-        return this.partitions.open(space);
+        return this.pool.open(space);
     }
 
     /** Locate a space by its identifier or address where its machine answers. */
@@ -1362,9 +1647,17 @@ export class Machine implements AsyncDisposable {
             return refused;
         }
 
-        // find the space of the name, refusing one not placed yet
+        // redirect shared universe paths arriving at Home's origin
+        const universe = await this.universe();
+        const restored = Forwarded.restore(request);
+        const redirected = universe.redirect(restored);
+        if (redirected !== undefined) {
+            return redirected;
+        }
+
+        // find the space of the name
         const claims = ClaimLookup.of(this.directory.snapshot.read(claimTable));
-        const { domains } = await this.universe();
+        const { domains } = universe;
         const routed = await SpaceRequest.host(request, {
             domain: domains.space,
             ...SpaceLookup.of(this.directory, this.id, this.clock),
@@ -1486,9 +1779,11 @@ export class Machine implements AsyncDisposable {
         this.health.set("starting", "it opens its own partition");
         const partition = await this.#partition?.();
 
-        // announce what this machine runs whether it serves or pauses
+        // announce what this machine runs whether it serves or pauses, sweep idle spaces, and purge expired copies
         let tunnel: AsyncDisposable | undefined;
         const announced = this.#announceServing(signal);
+        const sweeping = this.#sweepIdle(signal);
+        const purging = this.#purgeDeletedLoop(signal);
         try {
             // follow the replicas of this machine's status and the placements here until stopped
             const tables = [accountObject.machine.table, placement.table];
@@ -1533,7 +1828,7 @@ export class Machine implements AsyncDisposable {
         // stop the spaces however serving ended, then the machine's partition
         finally {
             try {
-                await this.#stopServing(tunnel, announced);
+                await this.#stopServing(tunnel, announced, sweeping, purging);
             } finally {
                 await partition?.[Symbol.asyncDispose]();
             }
@@ -1667,12 +1962,13 @@ export class Machine implements AsyncDisposable {
     /** Sync the machine's spaces to the directory. */
     async #sync(rows: readonly SelectRecord<typeof placement.table>[]): Promise<void> {
         // transition to up on first sync, start alarms, then reconcile hosted partitions
+        this.#lastUniverseContactAt = this.clock.now();
         const isFirstUp = this.health.status !== "up";
         if (isFirstUp) {
             this.health.set("up", "its account enables it");
             this.alarm.start();
         }
-        await this.partitions.sync(rows, isFirstUp);
+        await this.pool.sync(rows, isFirstUp);
         this.#isSynced = true;
     }
 
@@ -1691,6 +1987,8 @@ export class Machine implements AsyncDisposable {
     async #stopServing(
         tunnel: AsyncDisposable | undefined,
         announced: Promise<void>,
+        sweeping: Promise<void>,
+        purging: Promise<void>,
     ): Promise<void> {
         // drain the machine, then close the tunnel its spaces answered through
         try {
@@ -1698,6 +1996,8 @@ export class Machine implements AsyncDisposable {
         } finally {
             await tunnel?.[Symbol.asyncDispose]();
             await announced;
+            await sweeping;
+            await purging;
             this.health.set("stopped", "it stopped serving");
         }
     }
@@ -1718,7 +2018,107 @@ export class Machine implements AsyncDisposable {
     /** Stop the alarm scheduler and close every active space. */
     async #closeSpaces(): Promise<void> {
         await this.alarm.stop();
-        await this.partitions.closeAll();
+        await this.pool.closeAll();
+    }
+
+    /** Periodically evict idle on-demand spaces until serving stops. */
+    async #sweepIdle(signal: AbortSignal): Promise<void> {
+        // skip sweeping under eager policy or when no idle window is configured
+        const { policy } = this.pool;
+        if (policy.kind !== "on-demand" || policy.idleMilliseconds === undefined) {
+            return;
+        }
+        const interval = Math.max(1_000, Math.floor(policy.idleMilliseconds / 2));
+        while (!signal.aborted) {
+            // wait one sweep interval, then evict idle spaces while up
+            try {
+                await this.clock.sleep(interval, signal);
+            } catch {
+                return;
+            }
+            if (signal.aborted || this.health.status !== "up") {
+                continue;
+            }
+            await this.pool.sweepIdle().catch((error: unknown) => this.#capture(error));
+        }
+    }
+
+    /** Purge expired spaces from the regional bucket on startup, then daily. */
+    async #purgeDeletedLoop(signal: AbortSignal): Promise<void> {
+        // skip when no regional bucket is attached
+        const { bucket } = this;
+        if (bucket === undefined) {
+            return;
+        }
+        const day = 24 * 3_600_000;
+        while (!signal.aborted) {
+            try {
+                await this.health.waitUp(signal);
+                await this.synced(signal);
+            } catch {
+                return;
+            }
+            if (signal.aborted) {
+                return;
+            }
+            await this.#purgeDeleted(bucket).catch((error: unknown) => this.#capture(error));
+            try {
+                await this.clock.sleep(day, signal);
+            } catch {
+                return;
+            }
+        }
+    }
+
+    /** Scan regional copy indexes and purge expired deleted or moved spaces. */
+    async #purgeDeleted(bucket: Bucket): Promise<void> {
+        // require a managed machine's region in the directory replica before checking placements
+        const ownRow = await this.directory.snapshot
+            .read(accountObject.machine.table)
+            .findFirst({ where: { id: this.id } });
+        if (ownRow?.kind === "managed" && ownRow.region?.id === undefined) {
+            throw MachineError.of(
+                "ARCHIVE_BROKEN",
+                `cannot purge regional bucket: region of machine '${this.id}' is missing in directory`,
+            );
+        }
+        const ownRegion = ownRow?.region?.id;
+
+        // purge deleted and moved space copies past retention
+        await SpaceArchiveStore.purge(bucket, this.environment, (spaceId) =>
+            this.#isPlacedInRegion(spaceId, ownRegion),
+        );
+    }
+
+    /** Report whether a space is placed on or moving to this machine or its region. */
+    async #isPlacedInRegion(
+        spaceId: Identifier<"space">,
+        regionId: string | undefined,
+    ): Promise<boolean> {
+        // read the space's placement and check both its current machine and any move target
+        const placed = await this.directory.snapshot
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: spaceId } } });
+        if (placed === undefined) {
+            return false;
+        }
+        const machineIds = [
+            placed.machine.id,
+            ...(placed.target === null ? [] : [placed.target.id]),
+        ];
+        if (regionId === undefined) {
+            return machineIds.includes(this.id);
+        }
+        for (const machineId of machineIds) {
+            const row = await this.directory.snapshot
+                .read(accountObject.machine.table)
+                .findFirst({ where: { id: machineId } });
+            if (row?.region?.id === regionId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Announce what this machine runs once it serves, reporting a failed announcement. */

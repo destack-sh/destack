@@ -9,6 +9,7 @@ import { present, schema } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 import { DOCUMENT } from "../gateway/test/origin.ts";
+import { DEFAULT_IDLE_MILLISECONDS } from "../space/pool.ts";
 import { ids, TestSpace } from "../test/index.ts";
 import { TestWorld } from "../test/world.ts";
 
@@ -143,7 +144,7 @@ test("follow a space another object of the machine serves without waiting for it
     const { machine } = computer;
     await computer.ready(space);
     await world.simulation.idle();
-    await machine.partitions.evict(space);
+    await machine.pool.evict(space);
     const position = { log: "work", epoch: "first", sequence: 1 };
     const resumed = {
         name: "stack",
@@ -183,18 +184,18 @@ test("wake a due space after restart and after drain then resume without a calle
     // start the machine again without calling the space: the alarm wakes it once up
     await fixture.start({});
     await fixture.simulation.idle();
-    const isAwakeAfterRestart = fixture.machine.partitions.get(ids.space) !== undefined;
+    const isAwakeAfterRestart = fixture.machine.pool.get(ids.space) !== undefined;
 
     // drain the machine, schedule another alarm due while drained, then resume without calling the space
     await fixture.machine.drain();
     const afterDrain = fixture.machine.clock.now() + 5_000;
     await fixture.machine.alarm.alarm(ids.space).setAlarm(afterDrain);
     await fixture.simulation.jump(afterDrain + 1_000);
-    const isAsleepWhileDrained = fixture.machine.partitions.get(ids.space) === undefined;
+    const isAsleepWhileDrained = fixture.machine.pool.get(ids.space) === undefined;
 
     await fixture.machine.resume();
     await fixture.simulation.idle();
-    const isAwakeAfterResume = fixture.machine.partitions.get(ids.space) !== undefined;
+    const isAwakeAfterResume = fixture.machine.pool.get(ids.space) !== undefined;
 
     expect({ isAwakeAfterRestart, isAsleepWhileDrained, isAwakeAfterResume }).toEqual({
         isAwakeAfterRestart: true,
@@ -203,25 +204,27 @@ test("wake a due space after restart and after drain then resume without a calle
     });
 });
 
-test("wake an evicted space when its alarm comes due", async () => {
-    // open a real on-demand machine and schedule an alarm
+test("evict an idle space automatically and wake it again when its alarm comes due", async () => {
+    // open a real on-demand machine and schedule an alarm well past the idle window
     const fixture = await TestSpace.open();
-    const dueAt = fixture.machine.clock.now() + 60_000;
+    const start = fixture.machine.clock.now();
+    const dueAt = start + DEFAULT_IDLE_MILLISECONDS * 3;
     await fixture.machine.alarm.alarm(ids.space).setAlarm(dueAt);
-    const isAwakeInitially = fixture.machine.partitions.get(ids.space) !== undefined;
+    const isAwakeInitially = fixture.machine.pool.get(ids.space) !== undefined;
 
-    // evict the space
-    await fixture.simulation.wait(fixture.machine.partitions.evict(ids.space));
-    const isEvicted = fixture.machine.partitions.get(ids.space) === undefined;
+    // jump past the idle window without touching the space: the idle sweep evicts it
+    await fixture.simulation.jump(start + DEFAULT_IDLE_MILLISECONDS * 2);
+    await fixture.simulation.idle();
+    const isEvictedWhenIdle = fixture.machine.pool.get(ids.space) === undefined;
 
     // jump past the alarm's due time without a caller: MachineAlarm wakes the space again
     await fixture.simulation.jump(dueAt + 1_000);
     await fixture.simulation.idle();
-    const isAwakeAfterAlarm = fixture.machine.partitions.get(ids.space) !== undefined;
+    const isAwakeAfterAlarm = fixture.machine.pool.get(ids.space) !== undefined;
 
-    expect({ isAwakeInitially, isEvicted, isAwakeAfterAlarm }).toEqual({
+    expect({ isAwakeInitially, isEvictedWhenIdle, isAwakeAfterAlarm }).toEqual({
         isAwakeInitially: true,
-        isEvicted: true,
+        isEvictedWhenIdle: true,
         isAwakeAfterAlarm: true,
     });
 });

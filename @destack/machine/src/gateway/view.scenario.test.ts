@@ -213,6 +213,7 @@ test("launch a view", async () => {
             base: "",
             root: "",
             universe: computer.world.universe.origin,
+            pages: computer.world.universe.universe.origin.pages,
             catalogs: [],
             locale: "en-GB",
             timeZone: "Europe/London",

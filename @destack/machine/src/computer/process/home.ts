@@ -47,8 +47,9 @@ export class MachineHome {
 
     /** Place a repository's checkout at its remote's host and path, as `~/Destack/<host>/@a/b`. */
     checkout(remote: string): string {
-        // read the remote against the universe, then drop the scheme, the port and the `.git` suffix
-        const url = new URL(remote, this.universe);
+        // read relative remotes against the profile's pages host, then drop scheme, port and `.git`
+        const base = this.universe === this.profile.universe ? this.profile.pages : this.universe;
+        const url = new URL(remote, base);
         const path = url.pathname.replace(/\.git$/u, "");
 
         return join(this.#user, CHECKOUTS, url.hostname, path);
