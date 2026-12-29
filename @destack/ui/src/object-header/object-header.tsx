@@ -429,7 +429,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 )}
 
                 {/* Reactions */}
-                <ObjectReactions reference={reference()} />
+                <AsyncBoundary fallback={null}>
+                    <ObjectReactions reference={reference()} />
+                </AsyncBoundary>
             </PageHeader>
         </ObjectReactionProvider>
     );

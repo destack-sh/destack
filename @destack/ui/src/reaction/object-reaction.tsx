@@ -5,6 +5,7 @@ import { ObjectReference } from "@destack/sync";
 import { space } from "@destack/theme/tokens.stylex";
 import {
     createContext,
+    createDeferred,
     createMemo,
     createSignal,
     For,
@@ -247,9 +248,12 @@ export function ObjectReactionButton(properties: {
     const locale = useLocale();
     const reactions = useObjectReactions(() => properties.reference);
     const isReacting = useReactPermission(() => properties.reference);
-    const isShown = () =>
-        isReacting() &&
-        (properties.isFirst !== true || reactions()?.of(properties.reference.id).length === 0);
+
+    // hide the first one until the reactions are known
+    const count = createDeferred(() => reactions()?.of(properties.reference.id).length, {
+        loadingValue: undefined,
+    });
+    const isShown = () => isReacting() && (properties.isFirst !== true || count() === 0);
     const [isOpen, setOpen] = createSignal(false);
 
     return (

@@ -25,7 +25,6 @@ import {
     onCleanup,
     For,
     type JSX,
-    LOADING_DELAY,
     useAction,
     type LookupObject,
     ObjectLookupContext,
@@ -344,7 +343,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     );
 }
 
-/** Render a section of one object, which loads and fails by itself, new for each object. */
+/** Render a section of one object, which may stay empty and loads by itself, new for each. */
 function InspectorSection(properties: {
     /** The object, none where the section does not show. */
     readonly object: LookupObject | undefined;
@@ -356,7 +355,7 @@ function InspectorSection(properties: {
     return (
         <For each={objects()} keyed={(object) => object.row.id}>
             {(object) => (
-                <AsyncBoundary delay={LOADING_DELAY}>{properties.children(object)}</AsyncBoundary>
+                <AsyncBoundary fallback={null}>{properties.children(object)}</AsyncBoundary>
             )}
         </For>
     );

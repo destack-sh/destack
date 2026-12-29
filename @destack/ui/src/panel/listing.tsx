@@ -12,7 +12,6 @@ import {
     type JSX,
     LayoutCatalog,
     Loading,
-    LOADING_DELAY,
     place,
     Show,
     useAppearance,
@@ -117,7 +116,7 @@ export function PanelMenuListing(properties: {
                         />
                     </PanelMenuSortableHeader>
                     <Show when={isOpen()}>
-                        <AsyncBoundary delay={LOADING_DELAY} fallback={<PanelMenuSkeleton />}>
+                        <AsyncBoundary fallback={<PanelMenuSkeleton />}>
                             <PanelMenuLayouts />
                             {properties.children}
                         </AsyncBoundary>
@@ -163,7 +162,7 @@ function PanelMenuListingHeading(properties: {
             >
                 {properties.title}
                 {/* Badge of the objects without a row, once those with one load */}
-                <Loading delay={LOADING_DELAY} fallback={null}>
+                <Loading fallback={null}>
                     <PanelMenuEnd presences={[]} badge={badge()} isBesideAction />
                 </Loading>
             </PanelMenuButton>

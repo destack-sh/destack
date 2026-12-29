@@ -16,7 +16,6 @@ import {
     createSignal,
     createUniqueId,
     type JSX,
-    LOADING_DELAY,
     merge,
     omit,
     onSettled,
@@ -756,7 +755,7 @@ function bounded(
 ): PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>> {
     return merge(properties, {
         get children() {
-            return <AsyncBoundary delay={LOADING_DELAY}>{properties.children}</AsyncBoundary>;
+            return <AsyncBoundary>{properties.children}</AsyncBoundary>;
         },
     });
 }

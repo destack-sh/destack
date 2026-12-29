@@ -6,7 +6,6 @@ import { ObjectReference, Subject } from "@destack/sync";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type JSX,
-    LOADING_DELAY,
     Boundary,
     Loading,
     ObjectLookupContext,
@@ -95,7 +94,6 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
                     )}
                 >
                     <Loading
-                        delay={LOADING_DELAY}
                         fallback={
                             <Avatar
                                 aria-hidden="true"
@@ -207,7 +205,7 @@ export function ObjectTitle(properties: ObjectTitleProperties): JSX.Element {
                 </span>
             )}
         >
-            <Loading delay={LOADING_DELAY} fallback={null}>
+            <Loading fallback={null}>
                 <Titled reference={properties.reference} name={properties.name} />
             </Loading>
         </Boundary>

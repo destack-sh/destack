@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
-import { BoundaryFailure } from "../boundary/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import {
     type Layout,
     type ObjectType,
@@ -13,7 +13,6 @@ import { isSameList, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import {
-    Boundary,
     type Accessor,
     createContext,
     createDeferred,
@@ -196,14 +195,14 @@ export function InspectorListSections(): JSX.Element {
             <InspectorListQuickFilters />
             <InspectorListFacets />
             <Show when={object.attaches(tagging)}>
-                <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                <AsyncBoundary fallback={null}>
                     <ListTags />
-                </Boundary>
+                </AsyncBoundary>
             </Show>
             <Show when={object.attaches(revision)}>
-                <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                <AsyncBoundary fallback={null}>
                     <ListActivity />
-                </Boundary>
+                </AsyncBoundary>
             </Show>
         </Inspector>
     );
@@ -259,11 +258,11 @@ export function InspectorListQuickFilters(): JSX.Element {
         <ItemGroup xstyle={styles.quick}>
             <For each={object.quickFilters()}>
                 {(quick) => (
-                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                    <AsyncBoundary fallback={null}>
                         <InspectorListQuickFilter where={quick.where}>
                             <FacetQuickLabel filter={quick} />
                         </InspectorListQuickFilter>
-                    </Boundary>
+                    </AsyncBoundary>
                 )}
             </For>
         </ItemGroup>
@@ -345,9 +344,9 @@ export function InspectorListFacets(): JSX.Element {
     return (
         <For each={counted()}>
             {(name) => (
-                <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                <AsyncBoundary fallback={null}>
                     <InspectorListFacet name={name} />
-                </Boundary>
+                </AsyncBoundary>
             )}
         </For>
     );

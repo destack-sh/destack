@@ -40,8 +40,6 @@ const styles = style.create({
 export interface AsyncBoundaryProperties {
     /** What shows while the children load, two lines by default, null for nothing. */
     readonly fallback?: JSX.Element;
-    /** How long what is around waits for the children too, in milliseconds, none by default. */
-    readonly delay?: number;
     /** The value whose change loads the children anew. */
     readonly on?: unknown;
     /** What draws a failure of the children, a mark that retries by default. */
@@ -68,7 +66,7 @@ export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element 
 
     return (
         <Boundary ungranted={shown.ungranted} fallback={shown.failure}>
-            <Loading on={properties.on} delay={properties.delay} fallback={shown.fallback}>
+            <Loading on={properties.on} fallback={shown.fallback}>
                 {properties.children}
             </Loading>
         </Boundary>
