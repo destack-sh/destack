@@ -445,17 +445,20 @@ test("collect snapshot blobs", async () => {
     const revisions = await database
         .select({ declarations: object.installationRevision.table.declarations })
         .from(object.installationRevision.table);
+    const backups = await database.select().from(object.backup.table);
+    const backedUp = await blobs.placements(backups.flatMap((backup) => backup.blobs));
     const kept = [
         ...states.map((each) => each.state),
         ...revisions.map((revision) => revision.declarations),
+        ...backedUp.map((placed) => placed.pack),
     ];
     expect({
         leased: leased.toSorted(),
         expired: (await Array.fromAsync(blobs.storage.packs())).toSorted(),
         snapshots: await database.select().from(object.snapshot.table),
     }).toEqual({
-        leased: [taken, ...kept, ...flushed].toSorted(),
-        expired: [...kept, ...(await segmentPacks())].toSorted(),
+        leased: [...new Set([taken, ...kept, ...flushed])].toSorted(),
+        expired: [...new Set([...kept, ...(await segmentPacks())])].toSorted(),
         snapshots: [],
     });
 });

@@ -32,7 +32,7 @@ import { type ChangeCount, ResourceId } from "@destack/resource";
 import { Digest, type DigestCrypto, type JsonObject, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { SpaceExport } from "./export.ts";
-import { presentable, SpaceSnapshot } from "./snapshot.ts";
+import { cascadingBlobs, presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
 /** The characters of an identifier after its type: a hyphen and a UUID. */
@@ -407,8 +407,15 @@ export class SpaceDifference {
 
         // leave out what a restore gives nobody back, and move what it deletes to the trash
         const { caller } = restore;
+        const missing = await this.#missing(compared);
         const moved = await compared
-            .map((table, each) => (this.#isWithheld(table, each) ? undefined : each))
+            .map((table, each) => {
+                const isMissing =
+                    each.kind === "added" &&
+                    cascadingBlobs(table, each.row).some((digest) => missing.has(digest));
+
+                return isMissing || this.#isWithheld(table, each) ? undefined : each;
+            })
             .trash((table, row) => {
                 const isPresent = row["deletedAt"] === null;
                 const trashed = isPresent ? { ...row, ...deletionOf(table, restore) } : row;
@@ -743,6 +750,23 @@ export class SpaceDifference {
         return base["deletedAt"] === null && deletedAt !== null
             ? { kind: "trashed", row: { ...base, deletedAt }, base }
             : each;
+    }
+
+    /** List the blobs that the space lacks, of those that added rows are deleted with. */
+    async #missing(difference: DatabaseDifference): Promise<ReadonlySet<Digest>> {
+        const digests = new Set<Digest>();
+        for (const table of difference.tables.values()) {
+            const isCascading = table[TABLE].entries.some(
+                ([, { definition }]) => definition.blob?.onDelete === "cascade",
+            );
+            for await (const { kind, row } of isCascading ? difference.rows(table) : []) {
+                if (kind === "added") {
+                    cascadingBlobs(table, row).forEach((digest) => digests.add(digest));
+                }
+            }
+        }
+
+        return new Set(await this.#space.blobs.missing([...digests]));
     }
 
     /** Report whether a restore leaves a row out, whatever its table's rule is. */

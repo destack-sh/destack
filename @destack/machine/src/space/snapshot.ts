@@ -2,7 +2,7 @@ import { type AccessContext, accessRelationship, TableMapping } from "@destack/a
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import { InstallationError } from "@destack/installation/error";
 import { SpaceSelection, type TypeCount } from "@destack/installation/object";
-import { inArray, type OpenCondition, type Row, type Table, TABLE } from "@destack/db";
+import { Condition, inArray, type OpenCondition, type Row, type Table, TABLE } from "@destack/db";
 import {
     DatabaseSelection,
     type DatabaseSelectionOptions,
@@ -112,16 +112,14 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
         // copy the rows of the space and the scopes below it, and list the blobs they reference
         const { store, blobs } = recording(space.blobs);
         const scopes = await Scope.subtree(database.snapshot(), space.id);
-        const referenced = new Set<Digest>();
+        const retained = new RetainedBlobs();
         const tables = await DatabaseHandle.applied(database);
         const rows = await DatabaseHandle.snapshot({ database, tables }, store, {
             // copy every row of a table without scopes, such as the files of builds
             where: ({ [TABLE]: { columns } }) =>
                 columns["scope"] === undefined ? undefined : inArray(columns["scope"], scopes),
             rewrite: async (table, row) => {
-                for (const [property, column] of table[TABLE].entries) {
-                    column.digests(row[property]).forEach((digest) => referenced.add(digest));
-                }
+                retained.add(table, row);
 
                 return row;
             },
@@ -151,6 +149,7 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
         });
 
         // list the blobs, without those that a row references after they are gone
+        const referenced = new Set(retained.list());
         const missing = new Set(await space.blobs.missing([...referenced]));
 
         return { digest, blobs: [...blobs.union(referenced.difference(missing))] };
@@ -183,22 +182,20 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
         const cut = { ...written, tables: Object.fromEntries(known) };
 
         // list the blobs of the rows
-        const referenced = new Set<Digest>();
+        const retained = new RetainedBlobs();
         for (const table of tables) {
-            const columns = table[TABLE].entries.filter(([, { definition }]) => definition.blob);
+            const hasBlobs = table[TABLE].entries.some(([, { definition }]) => definition.blob);
             const { environment } = database.state;
-            const read =
-                columns.length === 0
-                    ? []
-                    : DatabaseSnapshot.rows(space.blobs, cut, table, environment);
+            const read = hasBlobs
+                ? DatabaseSnapshot.rows(space.blobs, cut, table, environment)
+                : [];
             for await (const page of read) {
-                for (const [property, column] of columns) {
-                    page.flatMap((row) => column.digests(row[property])).forEach((each) => {
-                        referenced.add(each);
-                    });
-                }
+                page.forEach((row) => {
+                    retained.add(table, row);
+                });
             }
         }
+        const referenced = new Set(retained.list());
         const missing = new Set(await space.blobs.missing([...referenced]));
 
         // list the pages, and the content of the resources of a whole space
@@ -402,5 +399,64 @@ function typesOf(tables: readonly Table[]): SpaceSnapshot["types"] {
                       ],
                   ],
         ),
+    );
+}
+
+/** The blobs that rows retain, without those of rows that are deleted with an unused blob. */
+class RetainedBlobs {
+    /** The blobs that rows retain for themselves. */
+    readonly #used = new Set<Digest>();
+    /** The blobs that rows retain while the blob they are deleted with is used, by that blob. */
+    readonly #dependent = new Map<Digest, Digest[]>();
+
+    /** Add the blobs of a row. */
+    add(table: Table, row: Row): void {
+        // read the blobs of each column whose condition holds
+        const retained = table[TABLE].entries.flatMap(([property, column]) => {
+            // skip a column that retains none
+            const { blob } = column.definition;
+            if (blob === undefined || blob.onDelete === "cascade") {
+                return [];
+            }
+
+            // decide its condition
+            const isRetained =
+                blob.while === undefined ||
+                Condition.matches(blob.while, table, table[TABLE].encode(row), (name) => {
+                    throw new TypeError(
+                        `column '${property}' is invalid: has placeholder '${name}'`,
+                    );
+                });
+
+            return isRetained ? column.digests(row[property]) : [];
+        });
+
+        // retain them for the row, or for the blob that it is deleted with
+        const [owner] = cascadingBlobs(table, row);
+        if (owner === undefined) {
+            retained.forEach((digest) => this.#used.add(digest));
+        } else if (retained.length > 0) {
+            const others = this.#dependent.get(owner) ?? [];
+            others.push(...retained);
+            this.#dependent.set(owner, others);
+        }
+    }
+
+    /** List them, from the used ones to those that they need. */
+    list(): Digest[] {
+        // visit each blob once, as a set goes on with what is added to it
+        const listed = new Set(this.#used);
+        for (const digest of listed) {
+            this.#dependent.get(digest)?.forEach((each) => listed.add(each));
+        }
+
+        return [...listed];
+    }
+}
+
+/** List the blobs that a row is deleted with. */
+export function cascadingBlobs(table: Table, row: Row): Digest[] {
+    return table[TABLE].entries.flatMap(([property, column]) =>
+        column.definition.blob?.onDelete === "cascade" ? column.digests(row[property]) : [],
     );
 }
