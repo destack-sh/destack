@@ -1204,14 +1204,26 @@ export class ObjectStore {
 
     /** Wait for these installations to start before refusing their packages' types for good. */
     setPending(installations: ReadonlyMap<Identifier<"installation">, PackageId>): void {
-        // log a change of the pending installations
+        // log a change of the pending installations, and retire the types of those gone
         const ids = new Set(installations.keys());
-        if (new Set(this.#pending.keys()).symmetricDifference(ids).size > 0) {
+        const isChanged = new Set(this.#pending.keys()).symmetricDifference(ids).size > 0;
+        this.#pending = installations;
+        if (isChanged) {
             this.instruments.log.info("destack.object.store.pending", {
                 "destack.object.store.pending": [...ids],
             });
+            this.#search?.declare(this.#catalog.objects);
         }
-        this.#pending = installations;
+    }
+
+    /** The installations that do not serve, with their packages: pending, waiting or refused. */
+    get #missing(): ReadonlyMap<Identifier<"installation">, PackageId> {
+        const exclusions = [...this.waiting, ...this.refused];
+
+        return new Map([
+            ...this.#pending,
+            ...exclusions.map((each) => [each.installation, each.packageId] as const),
+        ]);
     }
 
     /** Read a type of the store, refusing it as starting while its package is pending. */
@@ -1232,13 +1244,8 @@ export class ObjectStore {
 
     /** Refuse a type the store lacks while an installation of its package does not serve. */
     requireServer(reference: ObjectTypeReference): void {
-        // list the package's installations that start, and those the catalog leaves out
-        const exclusions = [...this.waiting, ...this.refused];
-        const missing = new Map([
-            ...this.#pending,
-            ...exclusions.map((each) => [each.installation, each.packageId] as const),
-        ]);
-        const installations = [...missing]
+        // list the package's installations that do not serve
+        const installations = [...this.#missing]
             .filter(([, packageId]) => packageId === reference.packageId)
             .map(([installation]) => installation);
 
@@ -5124,6 +5131,7 @@ export class ObjectStore {
             this.database,
             this.objects,
             this.environment.clock,
+            (packageId) => [...this.#missing.values()].includes(packageId),
             (caller, scope) => this.authorize(Transaction.reading(this.database), scope, caller),
         );
 

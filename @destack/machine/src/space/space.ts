@@ -2389,6 +2389,10 @@ export class Space {
             // hand a changed set to the store once no build is left to replace
             refused = Space.#replaceable(served, outcomes);
             if (refused.length === 0) {
+                // wait for the live installations that do not start
+                store.setPending(Space.#pending(rows, Space.#started(outcomes)));
+
+                // serve the others
                 const started = this.#serving(served);
                 if (applied === undefined || applied.symmetricDifference(started).size > 0) {
                     await scope.span("destack.space.serve.apply", {}, async () => {
@@ -2428,9 +2432,6 @@ export class Space {
         }
         const isStarted = [...outcomes.values()].every((each) => Space.#hasStarted(each));
         start.refused = isStarted ? { keys, refusals } : undefined;
-
-        // wait for the live installations it leaves out
-        store.setPending(Space.#pending(rows, Space.#started(outcomes)));
 
         // follow the distribution's image of each installation following the distribution, rolling out a changed one
         const followed = await scope.span("destack.space.serve.follow", {}, () =>

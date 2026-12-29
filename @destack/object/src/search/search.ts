@@ -11,6 +11,7 @@ import {
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
+import type { PackageId } from "@destack/package";
 import { JsonValue, zip } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Hit, type SearchFacets, SearchOptions, type SearchResult } from "../client/search.ts";
@@ -82,6 +83,7 @@ export class SearchIndex {
         database: DatabaseConnection,
         objects: readonly ObjectType[],
         clock: Pick<Clock, "now">,
+        isMissing: (packageId: PackageId) => boolean,
         authorize: (
             caller: AccessContext,
             scope: string,
@@ -91,7 +93,7 @@ export class SearchIndex {
         // bind the database, clock, projector, and indexed object map
         this.#database = database;
         this.#clock = clock;
-        this.projector = new SearchProjector(database, objects, clock);
+        this.projector = new SearchProjector(database, objects, isMissing);
         this.#authorize = authorize;
         this.#index(objects);
     }
