@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import { BoundaryFailure } from "../boundary/index.ts";
 import {
@@ -453,15 +454,18 @@ function ListTags(): JSX.Element {
     return <InspectorListTags tags={tags()} />;
 }
 
-/** Read the last revisions of the list's objects. */
+/** Read the last revisions of the list's objects, without those of installations. */
 function ListActivity(): JSX.Element {
-    // find the objects changed last, the same while their order stays
+    // skip what installations change by themselves
     const state = useInspectorList();
     const client = useClient({ object: state.object, revision });
+    const where = { caller: { type: { ne: principal.installation.name } } } as const;
+
+    // find the objects changed last, the same while their order stays
     const changed = useQuery(() =>
         client.object.findMany({
             layout: state.layout(),
-            ...state.where(state.list().filter),
+            ...state.where(state.list().filter, { [revision.plural]: where }),
             orderBy: { updatedAt: "desc" },
             limit: FEW_CHANGED,
         }),
@@ -473,7 +477,7 @@ function ListActivity(): JSX.Element {
     // read their revisions
     const revisions = useQuery(() =>
         client.revision.findMany({
-            where: { parent: { id: { in: [...ids()] } } },
+            where: { ...where, parent: { id: { in: [...ids()] } } },
             orderBy: { endedAt: "desc" },
             limit: FEW_REVISIONS,
         }),
