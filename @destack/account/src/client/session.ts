@@ -1,4 +1,9 @@
-import type { Environment } from "@destack/environment";
+import {
+    Deadline,
+    type Environment,
+    HttpTransport,
+    REQUEST_TIMEOUT_MILLISECONDS,
+} from "@destack/environment";
 import {
     EVERY_SCOPE,
     Address,
@@ -246,15 +251,31 @@ export class Session<Principal extends Credential = Credential> {
         const response = await routed(copy());
         const refusal = response.ok ? undefined : await Failure.read(response.clone());
         const asker = Session.#binding(host).partition ?? "universe";
-        const resolved =
-            refusal === undefined ? undefined : await this.answer(refusal, consent, asker);
-        if (resolved === undefined) {
+        if (refusal === undefined) {
             return response;
-        } else if (resolved.stepUp !== undefined) {
-            return resolved.session.send(copy(), packageId, host, {}, resolved.stepUp);
         }
 
-        return await routed(copy());
+        // wait for the person without a deadline
+        const { clock, telemetry } = this.environment;
+        const context = Deadline.clear(telemetry.context.active());
+        const resolved = await telemetry.context.with(context, () =>
+            this.answer(refusal, consent, asker),
+        );
+        if (resolved === undefined) {
+            return response;
+        }
+
+        // send it again with the whole time of a request, as the space can close meanwhile
+        const { session, stepUp: answered } = resolved;
+        const deadline = Deadline.after(REQUEST_TIMEOUT_MILLISECONDS, clock);
+        const again = () =>
+            answered === undefined
+                ? routed(copy())
+                : session.send(copy(), packageId, host, {}, answered);
+
+        return await telemetry.context.with(Deadline.set(context, deadline), () =>
+            HttpTransport.wait(again, clock, deadline.at, request.signal),
+        );
     }
 
     /** Resolve a refusal the person answers: step up, or grant what the asker may ask. */
