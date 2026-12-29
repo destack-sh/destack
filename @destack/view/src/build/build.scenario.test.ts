@@ -330,6 +330,7 @@ test("bundle an app's image", async () => {
             }),
     );
     expect(sheets.map((sheet) => sheet === destackTheme.stylesheet(DEFAULT_DISPLAY))).toEqual([
+        false,
         true,
         false,
         false,
