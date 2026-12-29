@@ -12,7 +12,7 @@ import {
 } from "@destack/db";
 import { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { Digest, type DigestCrypto, Format, Identifier, schema } from "@destack/schema";
+import { Digest, type DigestCrypto, Format, Identifier, present, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { relationsOf, type Policy } from "../declare/policy.ts";
 import { PermissionReference } from "../declare/permission.ts";
@@ -231,6 +231,8 @@ export class AccessSchema {
 
     /** The subject types other types contribute to each open relation, by type and relation. */
     readonly #contributions: Map<string, SubjectType[]>;
+    /** The keys of the types each type's policy depends on, by type key. */
+    readonly #dependencies: ReadonlyMap<string, readonly string[]>;
     /** The terms other types add to each permission, by type and permission. */
     readonly #terms: Map<string, AccessExpression[]>;
 
@@ -284,6 +286,9 @@ export class AccessSchema {
         for (const type of types) {
             this.#registerContributions(type);
         }
+        this.#dependencies = new Map(
+            types.map((type) => [AccessSchema.#policyKey(type), this.#dependenciesOf(type)]),
+        );
         const visiting = new Set<string>();
         const validated = new Set<string>();
         for (const type of types) {
@@ -350,59 +355,39 @@ export class AccessSchema {
 
     /** List the mapped tables whose rows policies may read when deciding access to some tables. */
     dependencyTables(tables: Iterable<Table>): readonly Table[] {
-        // seed from the policies mapped to the queried tables and field-set tables
+        // seed from the types mapped to the queried tables and field-set tables
         const seeds = new Set<Table>([...tables, ...this.decidingTables]);
-        const visited = new Set<Policy>();
-        const pending: Policy[] = [];
-        for (const mapping of this.tableMappings.values()) {
-            if (seeds.has(mapping.table) && !visited.has(mapping.policy)) {
-                visited.add(mapping.policy);
-                pending.push(mapping.policy);
-            }
+        const mapped = [...this.tableMappings].filter(([, { table }]) => seeds.has(table));
+        const types = new Set(mapped.map(([type]) => type));
+
+        // follow the types they depend on, which the set visits as they join
+        for (const type of types) {
+            const dependencies = present(this.#dependencies.get(type), `the policy of '${type}'`);
+            dependencies.forEach((dependency) => types.add(dependency));
         }
 
-        // follow policy references and open-relation contributions to closure
-        const result = new Set<Table>();
-        for (let policy = pending.shift(); policy !== undefined; policy = pending.shift()) {
-            const mapped = this.tableMappings.get(AccessSchema.#policyKey(policy));
-            if (mapped !== undefined) {
-                result.add(mapped.table);
-            }
+        // read each type's mapped table
+        return [
+            ...new Set([...types].flatMap((type) => this.tableMappings.get(type)?.table ?? [])),
+        ];
+    }
 
-            // enqueue the policies the relations and sets refer to
-            const subjects = Object.values(policy.definition.relations).flatMap(
-                (relation) => relation.subjects,
-            );
-            const typed = subjects.flatMap((subject) => {
-                const found = this.#policies.get(ObjectTypeReference.key(subject));
+    /** List the keys of the types a policy depends on: what its relations and sets refer to. */
+    #dependenciesOf(policy: Policy): readonly string[] {
+        // find the subjects of its relations and the types contributing to them
+        const { packageId, name: type, relations } = policy.definition;
+        const subjects = Object.entries(relations).flatMap(([name, relation]) => [
+            ...relation.subjects,
+            ...(this.#contributions.get(PermissionReference.key({ packageId, type, name })) ?? []),
+        ]);
 
-                return found === undefined ? [] : [found];
-            });
-            for (const referenced of [...policy.references, ...typed]) {
-                if (!visited.has(referenced)) {
-                    visited.add(referenced);
-                    pending.push(referenced);
-                }
-            }
+        // leave out the subjects without a policy here, such as another database's types
+        const related = subjects
+            .map((subject) => ObjectTypeReference.key(subject))
+            .filter((key) => this.#policies.has(key));
+        const references = policy.references.map((each) => AccessSchema.#policyKey(each));
 
-            // enqueue policies contributing to open relations on this policy
-            for (const relation of Object.keys(policy.definition.relations)) {
-                const key = PermissionReference.key({
-                    packageId: policy.definition.packageId,
-                    type: policy.definition.name,
-                    name: relation,
-                });
-                for (const contributor of this.#contributions.get(key) ?? []) {
-                    const target = this.#policies.get(ObjectTypeReference.key(contributor));
-                    if (target !== undefined && !visited.has(target)) {
-                        visited.add(target);
-                        pending.push(target);
-                    }
-                }
-            }
-        }
-
-        return [...result];
+        return [...new Set([...references, ...related])];
     }
 
     /** Add a contributing type to each open relation it references. */
