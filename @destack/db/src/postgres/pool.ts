@@ -59,6 +59,8 @@ export class PostgresPool {
     readonly #idle: postgres.Sql[];
     /** The number of reservations and works that use the pool. */
     #users = 0;
+    /** Whether the pool ended, after which it opens no connection. */
+    #isEnded = false;
     /** The connections reserved since the pool last closed them. */
     readonly #used = new Set<postgres.Sql>();
     /** Open a connection to the server, which connects at its first statement. */
@@ -196,8 +198,13 @@ export class PostgresPool {
         sql.end({ timeout: 0 }).catch(reportError);
     }
 
-    /** Open a connection in place of one, closing that one without a wait. */
+    /** Open a connection in place of one, closing that one, unless the pool ended. */
     #replace(sql: postgres.Sql): postgres.Sql {
+        // return the closed connection of an ended pool
+        if (this.#isEnded) {
+            return sql;
+        }
+
         // end the replaced one unless it closed
         if (this.#connections.delete(sql)) {
             sql.end({ timeout: 0 }).catch(reportError);
@@ -411,8 +418,26 @@ export class PostgresPool {
         return () => this.#closings.delete(closing);
     }
 
-    /** Close the pool's connections after their queries. */
+    /** Listen on a channel until unlistened, refusing once the pool ended. */
+    async listen(
+        name: string,
+        receive: (payload: string) => void,
+        listening: () => void,
+    ): Promise<postgres.ListenMeta> {
+        // refuse an ended pool, as the driver would open a connection
+        if (this.#isEnded) {
+            throw DatabaseError.of(
+                "CONNECTION_UNAVAILABLE",
+                `channel '${name}' is unavailable: the pool ended`,
+            );
+        }
+
+        return await this.listener.listen(name, receive, listening);
+    }
+
+    /** Close the pool's connections after their queries, opening none from now on. */
     async end(): Promise<void> {
+        this.#isEnded = true;
         await this.#scope.span(
             "destack.pool.end",
             { "db.client.connection.pool.name": this.#pool },

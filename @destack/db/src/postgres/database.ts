@@ -284,7 +284,7 @@ function listenToChannel(
     const subscription = name.then(async (resolved) => {
         // listen, then receive tokens as a party of the channel
         const subscribed = await environment.scheduler.waitUntil(
-            pool.listener.listen(
+            pool.listen(
                 resolved,
                 reassembler(resolved, party, deliver, settle, environment.clock),
                 () => {

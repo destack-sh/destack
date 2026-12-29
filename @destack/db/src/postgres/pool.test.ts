@@ -4,7 +4,7 @@ import { testHost } from "@destack/test/host";
 import { TestDatabase } from "../test/database.ts";
 import { environmentOn } from "../test/environment.ts";
 import { PostgresSession, type Session } from "../database/session.ts";
-import { isDisconnected } from "../error/error.ts";
+import { errorCode, isDisconnected } from "../error/error.ts";
 import { PostgresPool } from "./pool.ts";
 import { schema, Uuid } from "@destack/schema";
 import type { Socket, SocketListener } from "@destack/environment";
@@ -47,6 +47,50 @@ onPostgresql(
         ]);
     },
 );
+
+onPostgresql("open no connection once ended", async () => {
+    // run a statement on a pool whose connections the server lists by name
+    const name = `ended-${Uuid.v4(testHost().random)}`;
+    const pool = new PostgresPool(TestDatabase.address(), testHost(), {
+        connections: 1,
+        settings: { application_name: name },
+    });
+    const environment = environmentOn(new SimulatedClock(START));
+    const using = pool.use();
+    const read = () => pool.run(environment, (sql) => sql<{ one: number }[]>`SELECT 1 AS one`);
+    const before = [...(await read())];
+
+    // end it, then run another statement as its last use ends
+    await pool.end();
+    const refused = await read().then(
+        () => "answered",
+        (error: unknown) => errorCode(error),
+    );
+    const listened = await refusal(
+        pool.listen(
+            "ended",
+            () => undefined,
+            () => undefined,
+        ),
+    );
+    using[Symbol.dispose]();
+
+    // refuse the statement, with no connection left at the server
+    const open = await openPool().run(
+        environment,
+        (sql) => sql`SELECT pid FROM pg_stat_activity WHERE application_name = ${name}`,
+    );
+    expect({ before, refused, listened, open: open.length }).toEqual({
+        before: [{ one: 1 }],
+        refused: "CONNECTION_ENDED",
+        listened: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            "channel 'ended' is unavailable: the pool ended",
+        ],
+        open: 0,
+    });
+});
 
 onPostgresql(
     "keep a world's time while it waits behind another world's connection, reserving it once released",
