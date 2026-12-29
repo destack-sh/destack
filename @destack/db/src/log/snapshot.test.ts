@@ -1,6 +1,7 @@
 import { eq, inArray, sql } from "../sql/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { TEST_SCOPE, TestDatabase } from "../test/database.ts";
+import { DatabaseError } from "../error/error.ts";
 import { defineTable, TABLE, type Select } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
 import { bigint, binary, boolean, integer, json, numeric, real, text } from "../table/column.ts";
@@ -54,6 +55,16 @@ const revision = defineTable(
     },
     { log: { retention: "history" } },
 );
+
+/** The columns of a titled row. */
+const titled = {
+    /** The row's key. */
+    id: text("id").primaryKey(),
+    /** The folder the row lives in. */
+    scope: text("scope").notNull(),
+    /** The title. */
+    title: text("title").notNull(),
+};
 
 /** Named positions, whose rows compaction keeps for the history tables. */
 const bookmark = defineTable("snapshot_bookmark", {
@@ -349,6 +360,85 @@ test("read earlier positions", async () => {
             [firstOf("inbox"), firstOf("archive"), []],
         ]);
     }
+});
+
+test("refuse history from before its start", async () => {
+    // store a title without a log, and one in a windowed log
+    const environment = testSimulation().environment("test");
+    const plain = defineTable("snapshot_plain", titled);
+    const windowed = defineTable("snapshot_windowed", titled, { log: {} });
+    const storage = await TestDatabase.create([bookmark, plain, windowed], {
+        environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const tables = [plain, windowed];
+
+    // write both titles, and mark the position after each write
+    const write = async (title: string) => {
+        await database.transaction(async (transaction) => {
+            for (const table of tables) {
+                await transaction
+                    .insert(table)
+                    .values({ id: "a", scope: "inbox", title })
+                    .onConflictDoUpdate({ target: table.id, set: { title } });
+            }
+        });
+        const at = await database.log.position();
+        await database.transaction((transaction) =>
+            transaction.insert(bookmark).values({ id: title, at }).execute(),
+        );
+
+        return at;
+    };
+    const compact = () => {
+        const now = environment.clock.now();
+
+        return database.log.compact(now + 1, now);
+    };
+
+    // compact the first change, then log the history from the third on
+    const first = await write("First");
+    const second = await write("Second");
+    await compact();
+    const third = await write("Third");
+    const history = [plain, windowed].map((table) =>
+        defineTable(table[TABLE].name, titled, { log: { retention: "history" } }),
+    );
+    await database.migrate([bookmark, ...history], { scope: TEST_SCOPE });
+    const fourth = await write("Fourth");
+    await write("Fifth");
+
+    // read each marked position before and after the next compaction
+    const read = () =>
+        Promise.all(
+            [first, second, third, fourth].map((position) =>
+                Promise.all(
+                    history.map(async (table) => {
+                        const rows = database.log.at(position).read(table).findMany({});
+
+                        return await rows.then(
+                            (found) => found.map((row) => row["title"]),
+                            (error: unknown) =>
+                                DatabaseError.is(error, "CHANGES_NOT_FOUND") && "refused",
+                        );
+                    }),
+                ),
+            ),
+        );
+    const before = await read();
+    await compact();
+    const refused = ["refused", "refused"];
+    expect({ before, after: await read() }).toEqual({
+        before: [
+            refused,
+            ["refused", ["Second"]],
+            [["Third"], ["Third"]],
+            [["Fourth"], ["Fourth"]],
+        ],
+        after: [refused, refused, [["Third"], ["Third"]], [["Fourth"], ["Fourth"]]],
+    });
 });
 
 test("read history at marks past compaction", async () => {

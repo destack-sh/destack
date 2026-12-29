@@ -8,6 +8,7 @@ import {
     LOG_EPOCH,
     LOG_REPLICA,
     LOG_START,
+    HISTORY_START,
     type LogDialect,
 } from "../log/schema.ts";
 
@@ -22,7 +23,7 @@ const TRIGGER_SUFFIXES = ["insert", "update", "move", "delete"] as const;
 
 /** The SQLite log: its tables and a table's change triggers. */
 export const sqliteLog: LogDialect = {
-    triggerCacheKey: 8,
+    triggerCacheKey: 9,
     create: (namespace) => createSQLiteLog(namespace),
     install: (table, description, namespace) =>
         sqliteLogTriggers(table, description, (name) => quote(relation(name, namespace))),
@@ -173,7 +174,7 @@ export class SqliteTriggerLog {
 
 /** Drop durable SQLite log tables when a database switches to session-scoped logging. */
 export function dropDurableLog(namespace?: string): readonly string[] {
-    return [LOG, LOG_START, LOG_CHECKPOINT, LOG_REPLICA].map(
+    return [LOG, LOG_START, HISTORY_START, LOG_CHECKPOINT, LOG_REPLICA].map(
         (table) => `DROP TABLE IF EXISTS ${quote(relation(table, namespace))}`,
     );
 }
@@ -209,10 +210,12 @@ function createSQLiteLog(namespace?: string, isSession = false): readonly string
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_table`)} ON ${log}("table", sequence, changed_at, retention) WHERE kind = 'change'`,
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_history`)} ON ${log}("table", key, sequence) WHERE kind = 'change' AND retention = 'history'`,
         `CREATE UNIQUE INDEX IF NOT EXISTS ${name(`${LOG}_request`)} ON ${log} (caller, request) WHERE request IS NOT NULL`,
-        `CREATE ${table} IF NOT EXISTS ${name(LOG_START)} (
+        ...[LOG_START, HISTORY_START].map(
+            (start) => `CREATE ${table} IF NOT EXISTS ${name(start)} (
             "table" TEXT PRIMARY KEY,
             sequence INTEGER NOT NULL
         )`,
+        ),
         ...createEpoch(namespace, isSession),
     ];
 }

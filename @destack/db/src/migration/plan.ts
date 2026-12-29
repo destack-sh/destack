@@ -1,7 +1,7 @@
 import type { Dialect } from "../dialect/dialect.ts";
 import type { TableDescription } from "../table/description.ts";
 import { createLog, logTriggers } from "../log/trigger.ts";
-import { LOG, type LogDurability } from "../log/schema.ts";
+import { LOG, type LogDurability, startHistory } from "../log/schema.ts";
 import { dropDurableLog } from "../sqlite/log.ts";
 import { multikeyIndexTriggers, rebuildMultikeyIndex } from "../multikey/trigger.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
@@ -949,6 +949,20 @@ function reinstallTriggers(
         ),
     );
 
+    // start the history of each table that kept none under its name
+    const histories = declared.flatMap((state) => {
+        // skip a new table, and one whose log had its history before
+        const previous = appliedBy.get(state.table.name);
+        const isStored = previous !== undefined || state.moved?.table !== undefined;
+        const isStarted = previous?.log?.retention === "history";
+        if (log === "session" || state.log?.retention !== "history" || !isStored || isStarted) {
+            return [];
+        }
+
+        // start the log too of a table without one
+        return startHistory(state.log, previous?.log !== undefined, namespace);
+    });
+
     return {
         before: [
             ...applied
@@ -962,6 +976,7 @@ function reinstallTriggers(
         ],
         after: [
             ...createLog(dialect, namespace, log),
+            ...histories,
             createState(namespace),
             createStamp(namespace),
             ...declared.filter((state) => !kept.has(state.table.name)).flatMap(install),

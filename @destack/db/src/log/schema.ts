@@ -20,6 +20,9 @@ export const LOG = "__destack_log";
 /** The SQL name of each table's log start: how far its windowed changes are compacted. */
 export const LOG_START = "__destack_log_start";
 
+/** The SQL name of each table's history start: the sequence from which its history is complete. */
+export const HISTORY_START = "__destack_history_start";
+
 /** The SQL name of the readers' checkpoints: position, tables, retention and job wakes. */
 export const LOG_CHECKPOINT = "__destack_log_checkpoint";
 
@@ -39,6 +42,7 @@ export const TRANSACTION_SETTING = "destack.transaction";
 export const LOG_TABLES: readonly string[] = [
     LOG,
     LOG_START,
+    HISTORY_START,
     LOG_CHECKPOINT,
     LOG_EPOCH,
     LOG_REPLICA,
@@ -161,6 +165,27 @@ export function insertEpoch(epoch: string, scope: string, namespace?: string): s
     return `INSERT INTO ${table} (slot, log, epoch, format, scope)
         VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${literal(DATABASE_FORMAT.tag)}, ${literal(scope)})
         ON CONFLICT (slot) DO NOTHING`;
+}
+
+/** Start the history of a table that has rows at the log's head, where its triggers change. */
+export function startHistory(
+    log: ChangeDescription,
+    isLogged: boolean,
+    namespace?: string,
+): string[] {
+    // start an unlogged table's log there too, as it lacks every earlier change
+    const name = (table: string) => quote(relation(table, namespace));
+    const starts = isLogged ? [HISTORY_START] : [LOG_START, HISTORY_START];
+
+    return starts.map(
+        (start) => `INSERT INTO ${name(start)} ("table", sequence)
+            SELECT ${literal(log.table)}, COALESCE(max(head.sequence), 0) FROM (
+                SELECT max(sequence) AS sequence FROM ${name(LOG)} WHERE kind = 'commit'
+                UNION ALL SELECT max(sequence) FROM ${name(LOG_START)}
+            ) AS head
+            WHERE TRUE
+            ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence`,
+    );
 }
 
 /** The log of one dialect: its tables, which DATABASE_FORMAT covers, and its change triggers. */

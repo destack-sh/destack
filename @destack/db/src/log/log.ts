@@ -12,6 +12,7 @@ import {
     LOG_EPOCH,
     LOG_CHECKPOINT,
     LOG_START,
+    HISTORY_START,
     LOG_REPLICA,
     LOG,
     LOG_WINDOW_MILLISECONDS,
@@ -1316,11 +1317,20 @@ export class Log {
         );
     }
 
-    /** Check whether a rewind reads history tables alone from a position a row has. */
+    /** Check whether a rewind reads complete history tables alone from a position a row has. */
     async #isMarked(tables: readonly Table[], rewound: number | undefined): Promise<boolean> {
         // require history tables alone
         const isHistory = tables.every((table) => table[TABLE].retention === "history");
         if (rewound === undefined || !isHistory) {
+            return false;
+        }
+
+        // require a history that starts by the position
+        const names = tables.map((table) => sql`${table[TABLE].sqlName}`);
+        const [later] = await this.database.all(
+            sql`SELECT 1 AS later FROM ${sql.relation(HISTORY_START)} WHERE "table" IN (${sql.join(names, sql`, `)}) AND sequence > ${rewound} LIMIT 1`,
+        );
+        if (later !== undefined) {
             return false;
         }
 

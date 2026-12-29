@@ -6,6 +6,7 @@ import {
     LOG_CHANNEL,
     LOG_EPOCH,
     LOG_START,
+    HISTORY_START,
     type LogDialect,
     COMMIT_LOCK,
     TRANSACTION_SETTING,
@@ -19,7 +20,7 @@ const NOTIFICATION_BYTES = 7_800;
 
 /** The PostgreSQL log: its tables, functions and triggers. */
 export const postgresLog: LogDialect = {
-    triggerCacheKey: 8,
+    triggerCacheKey: 9,
     create: () => createPostgresLog(),
     install: (table, description) => postgresLogTriggers(table, description),
     remove: (table) => [
@@ -69,10 +70,12 @@ function createLogTables(): string[] {
         `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_history`)} ON ${quote(LOG)}("table", key, sequence) WHERE kind = 'change' AND retention = 'history'`,
         `CREATE UNIQUE INDEX IF NOT EXISTS ${quote(`${LOG}_request`)} ON ${quote(LOG)} (caller, request) WHERE request IS NOT NULL`,
         `CREATE SEQUENCE IF NOT EXISTS ${quote(`${LOG}_sequence`)}`,
-        `CREATE TABLE IF NOT EXISTS ${quote(LOG_START)} (
+        ...[LOG_START, HISTORY_START].map(
+            (start) => `CREATE TABLE IF NOT EXISTS ${quote(start)} (
             "table" TEXT PRIMARY KEY,
             sequence BIGINT NOT NULL
         )`,
+        ),
     ];
 }
 
