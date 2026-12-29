@@ -322,7 +322,7 @@ export const sourceExpired = defineScenario({
             click: OPEN,
             then: [
                 { count: { text: "old@example.org", within: DIALOG }, is: 1 },
-                { count: { role: "alert", within: DIALOG }, is: 1 },
+                { count: { text: "Google needs a new sign-in.", within: DIALOG }, is: 1 },
                 { count: { role: "button", name: "Sign in", within: DIALOG }, is: 1 },
             ],
         },
@@ -397,7 +397,7 @@ export const sourceInvalid = defineScenario({
             then: [
                 {
                     count: {
-                        text: "odd@example.org sent something Destack cannot read.",
+                        text: "Google sent something Destack cannot read.",
                         within: DIALOG,
                     },
                     is: 1,

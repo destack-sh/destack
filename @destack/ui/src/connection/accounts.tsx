@@ -541,7 +541,7 @@ function ConnectionDialogAccount(properties: {
     const problemText = () => {
         // read its text
         const found = problem();
-        const subject = found === "Unreachable" ? properties.appearance.title : properties.title;
+        const subject = found === "Missing" ? properties.title : properties.appearance.title;
 
         return found === undefined
             ? undefined
