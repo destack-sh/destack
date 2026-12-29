@@ -482,8 +482,8 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         };
     }
 
-    /** The host with the sockets its servers accept. */
-    get host(): SocketHost {
+    /** Read the host with the sockets its servers accept. */
+    host(): SocketHost {
         return this.#sockets.host;
     }
 
