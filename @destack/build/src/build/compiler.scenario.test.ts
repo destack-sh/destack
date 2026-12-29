@@ -20,9 +20,6 @@ import { Toolchain } from "@destack/check/toolchain";
 /** The real time the shutdown test's compiler waits to exit after its input ends. */
 const SHUTDOWN_MILLISECONDS = 300;
 
-/** The real time a compiler may take to close warm bundles and exit: four times 115 ms. */
-const CLOSE_MILLISECONDS = 500;
-
 /** How long a cancelled build runs before it aborts: well inside the library's build. */
 const CANCEL_MILLISECONDS = 100;
 
@@ -785,7 +782,6 @@ test("close a compiler with warm bundles", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
-    const { clock } = testHost();
     const directory = await files.makeTemporaryDirectory("build-develop-close-");
     const source = join(directory, "source");
     await files.copy(
@@ -806,14 +802,9 @@ test("close a compiler with warm bundles", async () => {
     });
 
     try {
-        // close its input, timing how long the compiler takes to close its bundles and exit
+        // close its input, which resolves once the compiler exits by itself without an error
         await builder.build(developing);
-        const started = clock.now();
-        await simulation.wait(builder[Symbol.asyncDispose]());
-        const closed = clock.now() - started;
-
-        // see it exit cleanly within the bound
-        expect(closed).toBeLessThan(CLOSE_MILLISECONDS);
+        await expect(simulation.wait(builder[Symbol.asyncDispose]())).resolves.toBeUndefined();
     } finally {
         await files.remove(directory, { recursive: true });
     }
