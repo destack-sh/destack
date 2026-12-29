@@ -1,6 +1,6 @@
 import { Digest, present, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { TEST_SCOPE, TestDatabase } from "../test/database.ts";
 import { MemoryContentStore } from "@destack/resource";
 import {
     DatabaseError,
@@ -139,6 +139,25 @@ test("leave out the rows of a table without snapshots", async () => {
         attachments: [row],
         leases: [{ id: "a" }],
     });
+});
+
+test("refuse rows that reference a table without snapshots", async () => {
+    // reference a lease from a table with snapshots
+    const environment = testSimulation().environment("test");
+    const referencing = defineTable("attachment_note", {
+        id: text("id").primaryKey(),
+        lease: text("lease").references(() => attachmentLease.id),
+    });
+    const storage = await TestDatabase.create([attachmentLease], { environment });
+    onTestFinished(() => storage.close());
+
+    // refuse it when the database applies both
+    const tables = [attachmentLease, referencing];
+    expect(await refusal(storage.database.migrate(tables, { scope: TEST_SCOPE }))).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "MIGRATION_BROKEN",
+        `table '${referencing[TABLE].sqlName}' is invalid: references '${attachmentLease[TABLE].sqlName}', which snapshots leave out`,
+    ]);
 });
 
 test("restore changed pages only", async () => {

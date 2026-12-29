@@ -78,6 +78,15 @@ export const DatabaseHandle = {
         };
     },
 
+    /** List the tables a database applied, apart from replicas of another database's. */
+    async applied(database: DatabaseConnection): Promise<Table[]> {
+        const applied = await DatabaseRestore.applied(database);
+
+        return [...applied.values()].flatMap(({ state }) =>
+            state.isReplicated === true ? [] : [Table.describe(state)],
+        );
+    },
+
     /** List the tables whose rows a snapshot has. */
     copied(tables: readonly Table[]): Table[] {
         return tables.filter((table) => table[TABLE].snapshot === "rows");

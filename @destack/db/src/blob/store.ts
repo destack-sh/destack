@@ -237,6 +237,21 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         return this.slice(digest, 0, Number.POSITIVE_INFINITY);
     }
 
+    /** Place some blobs once, to read them while a transaction has the database. */
+    async reader(digests: readonly Digest[]): Promise<Pick<ContentStore, "read">> {
+        const placements = new Map(
+            (await this.placements(digests)).map((placement) => [placement.digest, placement]),
+        );
+
+        return {
+            read: (digest) => {
+                const placement = present(placements.get(digest), `blob ${digest}`);
+
+                return this.slicePlaced(placement, 0, placement.size);
+            },
+        };
+    }
+
     /** Read a range of a blob's bytes from its pack. */
     async *slice(digest: Digest, offset: number, length: number): AsyncIterable<Uint8Array> {
         const placement = present((await this.placements([digest]))[0], `blob ${digest}`);

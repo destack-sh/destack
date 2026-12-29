@@ -281,6 +281,28 @@ export function declareState(
         );
     }
 
+    // refuse rows in a snapshot that reference rows no snapshot has
+    const omitted = new Set(
+        stored
+            .filter((table) => table[TABLE].snapshot === "none")
+            .map((table) => table[TABLE].sqlName),
+    );
+    const [dangling] = (omitted.size === 0 ? [] : stored)
+        .filter((table) => table[TABLE].snapshot === "rows")
+        .flatMap((table) =>
+            describe(table).constraints.flatMap((constraint) =>
+                constraint.kind === "foreignKey" && omitted.has(constraint.table)
+                    ? [{ table: table[TABLE].sqlName, references: constraint.table }]
+                    : [],
+            ),
+        );
+    if (dangling !== undefined) {
+        throw DatabaseError.of(
+            "MIGRATION_BROKEN",
+            `table '${dangling.table}' is invalid: references '${dangling.references}', which snapshots leave out`,
+        );
+    }
+
     // add foreign keys to tables this database has and leave other references logical
     const isReplica = options.isReplica === true;
     const declared = expandMultikeyIndexes(stored);
