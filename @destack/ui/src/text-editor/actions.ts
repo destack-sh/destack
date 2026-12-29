@@ -211,7 +211,7 @@ export const removeBlock = defineAction({
     category: t.context("title")`Blocks`,
     input: { items: items.exactOptional() },
     focus: "any",
-    isDestructive: true,
+    isRemoval: true,
 });
 
 /** Move the selected lines up or down. */
@@ -327,7 +327,7 @@ export const removeRows = defineAction({
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
-    isDestructive: true,
+    isRemoval: true,
 });
 
 /** Remove the selected columns. */
@@ -338,7 +338,7 @@ export const removeColumns = defineAction({
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
-    isDestructive: true,
+    isRemoval: true,
 });
 
 /** Toggle the table's header row. */

@@ -252,7 +252,7 @@ export const removeItems = defineAction({
     icon: "trash",
     category: t.context("title")`Edit`,
     keybinding: METHOD_KEYBINDINGS.delete,
-    isDestructive: true,
+    isRemoval: true,
     input: { items },
 });
 
