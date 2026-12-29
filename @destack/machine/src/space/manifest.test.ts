@@ -117,6 +117,12 @@ test("list the tables whose rows stay in their space", () => {
     expect([...new Set(staying.map((table) => table[TABLE].sqlName))].toSorted()).toEqual([
         "destack__event__person_key",
         "destack__event__segment",
+        "destack__object__call",
+        "destack__observability__action",
+        "destack__observability__exception",
+        "destack__observability__log",
+        "destack__observability__session",
+        "destack__observability__visit",
         "destack__vault__version",
     ]);
 
