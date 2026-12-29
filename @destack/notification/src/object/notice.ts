@@ -74,6 +74,7 @@ export const notice = defineObject(
         name: "notice",
         plural: "notices",
         title: t`${plural(argument("count"), { one: "notice", other: "notices" })}`,
+        restore: "none",
         scope: space,
         fields: {
             /** The person it is for. */

@@ -19,6 +19,7 @@ export const shapeFollower = defineTable(
         expiresAt: integer("expires_at"),
     },
     {
+        restore: "none",
         constraints: (row) => [index("shape_follower_expiry").on(row.expiresAt)],
         log: {},
     },

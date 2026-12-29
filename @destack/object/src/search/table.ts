@@ -40,6 +40,7 @@ export const searchDocumentTable = defineTable(
         deletedAt: integer("deleted_at"),
     },
     {
+        restore: "none",
         log: { retention: "window" },
         fullText: ["title", "key", "subtitle", "body"],
         constraints: (columns) => [

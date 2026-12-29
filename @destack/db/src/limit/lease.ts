@@ -10,20 +10,24 @@ export const LEASE_MILLISECONDS = 15_000;
 const REUSE_REMAINING = 2 / 3;
 
 /** The holders of leased keys: one row per slot, each until it lapses, fencing a lapsed holder. */
-export const lease = defineTable("destack_lease", {
-    /** What is leased, such as a controller's name. */
-    name: text("name").primaryKey(),
-    /** Whose lease it is within the name, such as a controller's key. */
-    key: text("key").primaryKey(),
-    /** The slot, from zero to the key's slots minus one. */
-    slot: integer("slot").primaryKey(),
-    /** The holder of the slot, such as an instance or a run. */
-    holder: text("holder").notNull(),
-    /** The count of takeovers of the slot, which fences a lapsed holder's writes. */
-    epoch: integer("epoch").notNull(),
-    /** The lapse time, in UTC epoch milliseconds. */
-    expiresAt: integer("expires_at").notNull(),
-});
+export const lease = defineTable(
+    "destack_lease",
+    {
+        /** What is leased, such as a controller's name. */
+        name: text("name").primaryKey(),
+        /** Whose lease it is within the name, such as a controller's key. */
+        key: text("key").primaryKey(),
+        /** The slot, from zero to the key's slots minus one. */
+        slot: integer("slot").primaryKey(),
+        /** The holder of the slot, such as an instance or a run. */
+        holder: text("holder").notNull(),
+        /** The count of takeovers of the slot, which fences a lapsed holder's writes. */
+        epoch: integer("epoch").notNull(),
+        /** The lapse time, in UTC epoch milliseconds. */
+        expiresAt: integer("expires_at").notNull(),
+    },
+    { restore: "none" },
+);
 
 /** A holder's request for one slot of a leased key. */
 export interface LeaseRequest {

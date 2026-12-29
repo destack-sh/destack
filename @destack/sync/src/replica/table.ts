@@ -42,6 +42,7 @@ export const replica = defineTable(
         tables: json("tables", schema.array(schema.string())).notNull(),
     },
     {
+        restore: "none",
         log: {},
     },
 );
@@ -60,6 +61,7 @@ export const replicaScope = defineTable(
         living: text("living").primaryKey(),
     },
     {
+        restore: "none",
         log: {},
         constraints: (row) => [index("replica_scope_living").on(row.living, row.table)],
     },
@@ -99,6 +101,7 @@ export const replicaPosition = defineTable(
         originSequence: integer("origin_sequence"),
     },
     {
+        restore: "none",
         log: {},
     },
 );
@@ -133,22 +136,27 @@ export const replicaSubscription = defineTable(
         direction: textEnum("direction", REPLICA_DIRECTIONS).notNull().default("pull"),
     },
     {
+        restore: "none",
         log: {},
         composites: { subject: Subject.composite("subject") },
     },
 );
 
 /** The staged pages of a replica's latest unfinished run. */
-export const replicaPage = defineTable("replica_page", {
-    /** The replica's name. */
-    name: text("name").primaryKey(),
-    /** The replica's scope. */
-    scope: text("scope").primaryKey(),
-    /** The page's place in the run, from zero. */
-    index: integer("index").primaryKey(),
-    /** The page as the source sent it. */
-    page: json("page", Page).notNull(),
-});
+export const replicaPage = defineTable(
+    "replica_page",
+    {
+        /** The replica's name. */
+        name: text("name").primaryKey(),
+        /** The replica's scope. */
+        scope: text("scope").primaryKey(),
+        /** The page's place in the run, from zero. */
+        index: integer("index").primaryKey(),
+        /** The page as the source sent it. */
+        page: json("page", Page).notNull(),
+    },
+    { restore: "none" },
+);
 
 /** The aggregate groups a replica stores. */
 export const replicaResult = defineTable(
@@ -176,6 +184,7 @@ export const replicaResult = defineTable(
         ),
     },
     {
+        restore: "none",
         log: {},
     },
 );
@@ -196,22 +205,27 @@ export const replicaKey = defineTable(
         concealed: json("concealed", schema.array(schema.string())).notNull(),
     },
     {
+        restore: "none",
         log: {},
         constraints: (row) => [index("replica_key_table").on(row.table, row.key)],
     },
 );
 
 /** The rows that a replica leaves out, as a later release wrote them in a shape this one lacks. */
-export const replicaGap = defineTable("replica_gap", {
-    /** The replica's name. */
-    name: text("name").primaryKey(),
-    /** The replica's scope. */
-    scope: text("scope").primaryKey(),
-    /** The row's table, by SQL name. */
-    table: text("table").primaryKey(),
-    /** The row's key. */
-    key: text("key").primaryKey(),
-});
+export const replicaGap = defineTable(
+    "replica_gap",
+    {
+        /** The replica's name. */
+        name: text("name").primaryKey(),
+        /** The replica's scope. */
+        scope: text("scope").primaryKey(),
+        /** The row's table, by SQL name. */
+        table: text("table").primaryKey(),
+        /** The row's key. */
+        key: text("key").primaryKey(),
+    },
+    { restore: "none" },
+);
 
 /** The tables of a replica's record, whose commits decide whether it is current. */
 export const replicaRecordTables: readonly Table[] = [

@@ -2895,7 +2895,7 @@ test("refuse a database in a newer format before reading its replicas", async ()
     // write a newer format and a state table without its replica flag
     await database.executeScript(
         [
-            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/4'`,
+            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/5'`,
             `ALTER TABLE ${placed(STATE, database.state)} DROP COLUMN is_replicated`,
         ].join(";\n"),
         new Set(),
@@ -2906,9 +2906,40 @@ test("refuse a database in a newer format before reading its replicas", async ()
         [
             "INTERNAL_SERVER_ERROR",
             "MIGRATION_BROKEN",
-            "database is not supported: format 'destack.db.database/4' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/3': create the database again",
+            "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/4': create the database again",
         ],
     );
+});
+
+test("write the present format into a database of an earlier one", async () => {
+    // migrate a table, and write the format before
+    const database = await open([folderOne]);
+    await database.migrate([folderOne], { scope: TEST_SCOPE });
+    await database.executeScript(
+        `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/3'`,
+        new Set(),
+    );
+    const read = async () => ({
+        formats: await database.execute(
+            sql`SELECT format FROM ${sql.relation(LOG_EPOCH)}`,
+            schema.object({ format: schema.string() }),
+        ),
+        rules: (await readState(database)).map(({ state: { restore } }) => restore),
+    });
+    const before = await read();
+
+    // migrate it to another rule for a restore
+    const changed = defineTable(
+        "folder",
+        { id: text("id").primaryKey(), extra: text("extra") },
+        { restore: "missing" },
+        CURRENT_RELEASE,
+    );
+    await database.migrate([changed], { scope: TEST_SCOPE });
+    expect([before, await read()]).toEqual([
+        { formats: [{ format: "destack.db.database/3" }], rules: [undefined] },
+        { formats: [{ format: "destack.db.database/4" }], rules: ["missing"] },
+    ]);
 });
 
 /** The version of an engine after this one. */

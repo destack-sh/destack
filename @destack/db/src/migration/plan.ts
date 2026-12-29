@@ -910,7 +910,10 @@ function reinstallTriggers(
     const appliedBy = new Map(applied.map((state) => [state.table.name, state]));
     const isCurrent = (state: TableState) =>
         appliedBy.get(state.table.name)?.logTriggerKey === state.logTriggerKey;
-    if (isCreated && !isLegacyLog && steps.length === 0 && declared.every(isCurrent)) {
+    const isSnapshotCurrent = (state: TableState) =>
+        appliedBy.get(state.table.name)?.restore === state.restore;
+    const isUnchanged = declared.every((state) => isCurrent(state) && isSnapshotCurrent(state));
+    if (isCreated && !isLegacyLog && steps.length === 0 && isUnchanged) {
         return { before: [], after: [] };
     }
 

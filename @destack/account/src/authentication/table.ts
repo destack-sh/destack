@@ -18,6 +18,7 @@ export const verification = defineTable(
         updatedAt: integer("updated_at").notNull(),
     },
     {
+        restore: "none",
         constraints: (challenge) => [
             index("verification_identifier").on(challenge.identifier),
             index("verification_expiry").on(challenge.expiresAt),
@@ -40,6 +41,7 @@ export const rateLimit = defineTable(
         lastRequest: integer("last_request").notNull(),
     },
     {
+        restore: "none",
         constraints: (limit) => [index("rate_limit_last_request").on(limit.lastRequest)],
     },
 );

@@ -158,13 +158,13 @@ export function createEpoch(namespace?: string, isSession = false): readonly str
     ];
 }
 
-/** Start the log once at a first epoch, in its owner's scope. */
+/** Start the log once at a first epoch in its owner's scope, and write the present format. */
 export function insertEpoch(epoch: string, scope: string, namespace?: string): string {
     const table = quote(relation(LOG_EPOCH, namespace));
 
     return `INSERT INTO ${table} (slot, log, epoch, format, scope)
         VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${literal(DATABASE_FORMAT.tag)}, ${literal(scope)})
-        ON CONFLICT (slot) DO NOTHING`;
+        ON CONFLICT (slot) DO UPDATE SET format = excluded.format`;
 }
 
 /** Start the history of a table that has rows at the log's head, where its triggers change. */

@@ -15,6 +15,7 @@ export const record = defineObject(
         plural: "records",
         title: t`${plural(argument("count"), { one: "record", other: "records" })}`,
         icon: "globe",
+        restore: "owned",
         scope: space,
         fields: {
             /** The source. */

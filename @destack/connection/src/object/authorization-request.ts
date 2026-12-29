@@ -24,6 +24,7 @@ export const authorizationRequest = defineObject(
         name: "authorization-request",
         plural: "authorizationRequests",
         title: t`${plural(argument("count"), { one: "authorization request", other: "authorization requests" })}`,
+        restore: "none",
         fields: {
             /** How the person authorizes: on an authorization, installation or device page. */
             kind: field.enum(AUTHORIZATION_KINDS),

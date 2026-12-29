@@ -48,6 +48,8 @@ export const TableState = schema.object({
     log: ChangeDescription.exactOptional(),
     /** The key of the change triggers the table has, absent for an unlogged table. */
     logTriggerKey: schema.number().exactOptional(),
+    /** Which rows a restore writes, absent for all. */
+    restore: schema.enum(["missing", "owned", "history", "none"]).exactOptional(),
     /** The table's multikey indexes. */
     multikeyIndexes: schema.array(MultikeyIndexDescription).exactOptional(),
     // TODO #Cleanup: drop once every database applied a state without aggregates
@@ -196,6 +198,7 @@ export function coversState(applied: TableState, declared: TableState): boolean 
     if (
         Version.compare(applied.package.version, declared.package.version) < 0 ||
         logOf(applied) !== logOf(declared) ||
+        applied.restore !== declared.restore ||
         !JsonValue.equals(applied.multikeyIndexes ?? [], declared.multikeyIndexes ?? []) ||
         !JsonValue.equals(applied.aggregates ?? [], declared.aggregates ?? []) ||
         !JsonValue.equals(applied.dependents ?? [], declared.dependents ?? [])
@@ -338,6 +341,7 @@ export function declareState(
             properties: describeProperties(table, kept),
             ...(isReplicated ? { isReplicated: true as const } : {}),
             ...(log === undefined ? {} : { log, logTriggerKey: logTriggerKey(dialect) }),
+            ...(definition.restore === "all" ? {} : { restore: definition.restore }),
             ...(multikeyIndexes.length === 0 ? {} : { multikeyIndexes }),
             ...(dependents.length === 0 ? {} : { dependents }),
             ...(definition.fullText === undefined

@@ -54,6 +54,7 @@ export {
 } from "./controller.ts";
 export { ObjectPolicy } from "./access.ts";
 export * from "./cursor.ts";
+export { formerKey } from "./former.ts";
 export { device } from "./device.ts";
 export { type CamelCase, Casing } from "./name.ts";
 export * from "../scenario/interaction.ts";

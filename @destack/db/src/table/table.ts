@@ -129,6 +129,7 @@ export class Table<
             constraints: () => [],
             composites: {},
             retention: "none",
+            restore: "all",
             expiry: undefined,
             isAppendOnly: false,
             window: undefined,
@@ -182,8 +183,12 @@ export class Table<
         return closed;
     }
 
-    /** Build the table a state describes, such as another host's. */
-    static describe(state: TableState): Table {
+    /**
+     * Build the table a state describes, such as another host's.
+     *
+     * A state lacks which columns reference blobs, which the declared table has.
+     */
+    static describe(state: TableState, declared?: Table): Table {
         // read the logged columns, and each column's property in code
         const description = state.table;
         const { properties } = state;
@@ -202,12 +207,20 @@ export class Table<
         // build each column by kind
         const columns = Object.fromEntries(
             description.columns.map((column) => {
+                // read the column's property in code
+                const property = present(
+                    properties[column.name],
+                    `the property of '${column.name}'`,
+                );
+                const blob = declared?.[TABLE].columns[property]?.definition.blob;
+
                 // leave an unlogged column's encrypted text opaque
                 const isUnlogged = state.log !== undefined && !logged.has(column.name);
                 const definition = {
                     ...COLUMNS[isUnlogged ? "text" : column.kind](column.name).definition,
                     nullable: column.nullable,
                     ...(keyed.has(column.name) ? { primaryKey: true } : {}),
+                    ...(blob === undefined ? {} : { blob }),
                     ...(isUnlogged ? { classification: "sensitive" as const } : {}),
                     ...(column.default === undefined ? {} : { default: sql.raw(column.default) }),
                     ...(column.generated === undefined
@@ -219,12 +232,6 @@ export class Table<
                               },
                           }),
                 };
-
-                // read the column's property in code
-                const property = present(
-                    properties[column.name],
-                    `the property of '${column.name}'`,
-                );
 
                 return [property, new Column(description.name, property, definition)];
             }),
@@ -238,6 +245,7 @@ export class Table<
                 constraints: () => [],
                 composites: {},
                 retention: state.log?.retention ?? "none",
+                restore: state.restore ?? "all",
                 expiry: undefined,
                 isAppendOnly: state.log?.appendOnly === true,
                 window: undefined,
@@ -446,6 +454,8 @@ export class TableDefinition<
     readonly columns: Columns;
     /** How long the log retains the table's changes. */
     readonly retention: ChangeRetention;
+    /** Which rows a restore writes. */
+    readonly restore: TableRestore;
     /** The column whose time deletes a row once passed, absent for rows kept until deleted. */
     readonly expiry: string | undefined;
     /** Whether rows are only ever inserted, deletes going unlogged. */
@@ -543,6 +553,7 @@ export class TableDefinition<
         this.sqlName = identity.sqlName;
         this.columns = columns;
         this.retention = declaration.retention;
+        this.restore = declaration.restore;
         this.expiry = declaration.expiry;
         this.isAppendOnly = declaration.isAppendOnly;
         this.window = declaration.window;
@@ -576,6 +587,7 @@ export class TableDefinition<
             declaration: {
                 constraints: () => this.#readDeclared(),
                 retention: this.retention,
+                restore: this.restore,
                 expiry: this.expiry,
                 isAppendOnly: this.isAppendOnly,
                 window: this.window,
@@ -1343,6 +1355,8 @@ interface TableDeclaration {
     readonly constraints: () => readonly TableConstraint[];
     /** How long the log retains the table's changes. */
     readonly retention: ChangeRetention;
+    /** Which rows a restore writes. */
+    readonly restore: TableRestore;
     /** The column whose time deletes a row once passed, absent for rows kept until deleted. */
     readonly expiry: string | undefined;
     /** Whether rows are only ever inserted, deletes going unlogged. */
@@ -1415,6 +1429,17 @@ export interface Parent {
     readonly onDelete: "cascade" | "restrict";
 }
 
+/**
+ * Which rows of a table a backup copies, a restore writes and an import reads from a file.
+ *
+ * "all": copied; a restore adds, changes and deletes them; an import reads them.
+ * "missing": copied; a restore adds missing ones, those of an object with it; an import reads them.
+ * "owned": copied; a restore adds and deletes them with the row that owns them; no file has them.
+ * "history": copied; a restore adds them where all history is missing; an import moves them.
+ * "none": neither copied, restored nor imported.
+ */
+export type TableRestore = "all" | "missing" | "owned" | "history" | "none";
+
 /** Where a table's rows live. */
 export type TableStorage = "table" | "log";
 
@@ -1440,6 +1465,8 @@ export interface TableOptions<
     readonly constraints?: (columns: Columns) => Constraints;
     /** Log committed changes under the scope column, or the database's scope without one. */
     readonly log?: LogOptions;
+    /** Which rows a restore writes, all by default. */
+    readonly restore?: TableRestore;
     /** The time column past which a row is deleted, like a MongoDB TTL index. */
     readonly expiry?: keyof Columns & string;
     /** The properties of a single-parent tree per scope. */
@@ -1708,6 +1735,7 @@ export function defineTable<
         {
             constraints: deferredConstraints(options.constraints, columns),
             retention: options.log === undefined ? "none" : (options.log.retention ?? "window"),
+            restore: options.restore ?? "all",
             expiry: options.expiry,
             isAppendOnly: options.log?.appendOnly === true,
             window: options.log?.window,
@@ -1774,6 +1802,7 @@ export function alias<Definition extends Table, Name extends string>(
             constraints: () => [],
             composites: source[TABLE].composites,
             retention: source[TABLE].retention,
+            restore: source[TABLE].restore,
             expiry: source[TABLE].expiry,
             isAppendOnly: source[TABLE].isAppendOnly,
             window: source[TABLE].window,
@@ -1811,6 +1840,7 @@ function ciphertextOf(table: Table): Table {
             constraints: () => [],
             composites: declared.composites,
             retention: declared.retention,
+            restore: declared.restore,
             expiry: declared.expiry,
             isAppendOnly: declared.isAppendOnly,
             window: declared.window,

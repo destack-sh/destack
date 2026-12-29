@@ -96,6 +96,7 @@ export const claimReservation = defineTable(
         expiresAt: integer("expires_at").notNull(),
     },
     {
+        restore: "none",
         constraints: (columns) => [index("claim_reservation_expiry").on(columns.expiresAt)],
         convert: { 2: { objectScope: Expression.column("owner") } },
     },

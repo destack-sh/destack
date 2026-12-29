@@ -12,6 +12,7 @@ export const issuePerson = defineObject(
         name: "issue-person",
         plural: "issuePeople",
         title: t`${plural(argument("count"), { one: "issue person", other: "issue people" })}`,
+        restore: "none",
         scope: space,
         fields: {
             /** The person, as the exception named them. */

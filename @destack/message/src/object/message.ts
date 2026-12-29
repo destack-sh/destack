@@ -136,6 +136,7 @@ export const message = defineObject(
         name: "message",
         plural: "messages",
         title: t`${plural(argument("count"), { one: "message", other: "messages" })}`,
+        restore: "none",
         fields: {
             /** Where it goes. */
             to: field.json(Destination),

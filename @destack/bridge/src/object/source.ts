@@ -194,6 +194,7 @@ export const source = defineObject(
         plural: "sources",
         title: t`${plural(argument("count"), { one: "source", other: "sources" })}`,
         icon: "globe",
+        restore: "owned",
         scope: space,
         fields: {
             /** The app's source declaration. */

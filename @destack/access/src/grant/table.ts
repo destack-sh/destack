@@ -57,6 +57,7 @@ export const accessGrant = defineTable(
         delegation: textEnum("delegation", DELEGATIONS).notNull().default("self"),
     },
     {
+        restore: "none",
         log: { retention: "history" },
         // read each reference as one value over its columns
         composites: {

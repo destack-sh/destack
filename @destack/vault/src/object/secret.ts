@@ -173,6 +173,7 @@ export const secretVersion = defineObject(
     {
         name: "version",
         identity: "secret-version",
+        restore: "owned",
         plural: "versions",
         title: t`${plural(argument("count"), { one: "version", other: "versions" })}`,
         scope: [space, account, organization],

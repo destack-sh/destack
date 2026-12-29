@@ -12,6 +12,7 @@ export const summary = defineObject(
         name: "summary",
         plural: "summaries",
         title: t`${plural(argument("count"), { one: "summary", other: "summaries" })}`,
+        restore: "none",
         scope: space,
         fields: {
             /** When it goes out. */

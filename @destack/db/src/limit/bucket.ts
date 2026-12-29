@@ -4,14 +4,18 @@ import { and, eq, sql } from "../sql/index.ts";
 import { defineTable, real, text } from "../table/index.ts";
 
 /** The token buckets of rate limits, one row per limit and key, each one GCRA arrival time. */
-export const bucket = defineTable("destack_bucket", {
-    /** The limit, such as a method's or a workflow's. */
-    name: text("name").primaryKey(),
-    /** Whose tokens they are within the limit, such as a space or a subject. */
-    key: text("key").primaryKey(),
-    /** The theoretical arrival time of the next token, in UTC epoch milliseconds. */
-    tat: real("tat").notNull(),
-});
+export const bucket = defineTable(
+    "destack_bucket",
+    {
+        /** The limit, such as a method's or a workflow's. */
+        name: text("name").primaryKey(),
+        /** Whose tokens they are within the limit, such as a space or a subject. */
+        key: text("key").primaryKey(),
+        /** The theoretical arrival time of the next token, in UTC epoch milliseconds. */
+        tat: real("tat").notNull(),
+    },
+    { restore: "none" },
+);
 
 /** A request for tokens of a limit's key. */
 export interface BucketRequest {

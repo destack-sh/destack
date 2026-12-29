@@ -14,6 +14,7 @@ export const notification = defineObject(
         name: "notification",
         plural: "notifications",
         title: t`${plural(argument("count"), { one: "notification", other: "notifications" })}`,
+        restore: "none",
         scope: space,
         key: "notice",
         fields: {

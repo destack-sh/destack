@@ -26,6 +26,7 @@ export const formerKey = defineTable(
     {
         constraints: (columns) => [index("former_key_object").on(columns.objectId)],
         log: {},
+        restore: "missing",
     },
 );
 

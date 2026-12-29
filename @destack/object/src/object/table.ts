@@ -49,6 +49,7 @@ import {
     type ControlledDefinition,
 } from "../trait/controlled.ts";
 import { ObjectConstraint } from "./constraint.ts";
+import { FormerKey, formerKey } from "./former.ts";
 import { claimReservation } from "../claim/reservation.ts";
 import { type SnakeCase, Casing } from "./name.ts";
 import { StateMachine } from "../field/field.ts";
@@ -376,8 +377,20 @@ export const ObjectTable = {
                               ),
                           ]),
                 ],
-                // add the traits' dependents and parents
-                dependents: added.flatMap((traitTable) => traitTable.dependents ?? []),
+                // add the dependents of the traits and the former keys, and the parents
+                dependents: [
+                    ...added.flatMap((traitTable) => traitTable.dependents ?? []),
+                    ...(FormerKey.isKept(self())
+                        ? [
+                              {
+                                  from: () => formerKey,
+                                  key: "objectId",
+                                  where: { packageId, type: name },
+                                  onDelete: "cascade" as const,
+                              },
+                          ]
+                        : []),
+                ],
                 parents: added.flatMap((traitTable) => traitTable.parents ?? []),
                 ...(tags === undefined ? {} : { tags }),
                 // rename the columns of renamed fields in place and convert stored rows
@@ -387,6 +400,7 @@ export const ObjectTable = {
                     : { convert: ObjectTable.conversions(definition, builders) }),
                 // record history for tracked objects, append events, and index a tree
                 log: ObjectTable.readLog(definition, self(), object.storage),
+                restore: definition.restore ?? (object.storage === "events" ? "history" : "all"),
                 ...(tree === undefined ? {} : { tree }),
                 ...(fullText.length === 0 ? {} : { fullText }),
                 ...(definition.predefined === undefined

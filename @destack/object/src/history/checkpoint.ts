@@ -13,6 +13,7 @@ export const checkpoint = defineObject(
         name: "checkpoint",
         plural: "checkpoints",
         title: t`${plural(argument("count"), { one: "checkpoint", other: "checkpoints" })}`,
+        restore: "missing",
         fields: {
             /** The log position the checkpoint marks. */
             position: field.position(),

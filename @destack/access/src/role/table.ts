@@ -12,6 +12,7 @@ import {
 import { PERMISSION_MODES } from "../declare/permission.ts";
 import { schema } from "@destack/schema";
 import { nameCheck } from "../declare/expression.ts";
+import { role } from "../declare/principal.ts";
 import { Manager } from "../manager/manager.ts";
 
 /** A role's icon: one of an icon set by its name, or an emoji of at most 15 UTF-16 units. */
@@ -135,24 +136,25 @@ export const accessRole = defineTable(
     },
     {
         log: { retention: "history" },
-        constraints: (role) => [
-            ...Manager.constraints("role", role),
-            unique("role_scope_name").on(role.scope, role.name),
+        tags: role.tags,
+        constraints: (columns) => [
+            ...Manager.constraints("role", columns),
+            unique("role_scope_name").on(columns.scope, columns.name),
         ],
         predefined: [...PREDEFINED_ROLES],
     },
 );
 
 /** The wildcard permissions of the predefined share roles, identical in every database. */
-const SHARE_ROLE_PERMISSIONS = SHARE_ROLES.flatMap((role, position) =>
-    SHARE_VERBS[role.name].map((name, offset) => ({
+const SHARE_ROLE_PERMISSIONS = SHARE_ROLES.flatMap((share, position) =>
+    SHARE_VERBS[share.name].map((name, offset) => ({
         id: schema
             .identifier("role-permission")
             .parse(
                 `role-permission-00000000-0000-7000-8000-${String(position * 16 + offset + 1).padStart(12, "0")}`,
             ),
-        roleId: role.id,
-        scope: role.scope,
+        roleId: share.id,
+        scope: share.scope,
         packageId: null,
         type: null,
         name,

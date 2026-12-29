@@ -44,7 +44,10 @@ export const settlement = defineTable(
         /** When a settler may take it: a grace after its reservation or its latest claim. */
         settleAt: integer("settle_at").notNull(),
     },
-    { log: {} },
+    {
+        restore: "none",
+        log: {},
+    },
 );
 
 /** The context of a call whose prepared work settles, built alike in process and in recovery. */

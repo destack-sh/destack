@@ -14,6 +14,7 @@ import {
 import { accessRole } from "../role/table.ts";
 import { Manager } from "../manager/manager.ts";
 import { nameCheck } from "../declare/expression.ts";
+import { relationship } from "../declare/principal.ts";
 
 /** Relate an object to a subject through a declared relation or a bound role. */
 export const accessRelationship = defineTable(
@@ -77,48 +78,50 @@ export const accessRelationship = defineTable(
     },
     {
         log: { retention: "history" },
+        restore: "missing",
+        tags: relationship.tags,
         // read each reference as one value over its columns
         composites: {
             createdBy: ObjectReference.composite("createdBy"),
             object: ObjectReference.composite("object"),
             subject: Subject.composite("subject"),
         },
-        constraints: (relationship) => [
-            index("relationship_expiry").on(relationship.expiresAt),
-            index("relationship_object_key").on(relationship.objectKey),
-            index("relationship_subject_set_key").on(relationship.subjectSetKey),
-            ...Manager.constraints("relationship", relationship),
+        constraints: (columns) => [
+            index("relationship_expiry").on(columns.expiresAt),
+            index("relationship_object_key").on(columns.objectKey),
+            index("relationship_subject_set_key").on(columns.subjectSetKey),
+            ...Manager.constraints("relationship", columns),
             uniqueIndex("relationship_tuple")
                 .on(
-                    relationship.objectPackageId,
-                    relationship.objectType,
-                    relationship.objectScope,
-                    relationship.objectId,
-                    relationship.relation,
-                    relationship.roleId,
-                    relationship.subjectPackageId,
-                    relationship.subjectType,
-                    relationship.subjectScope,
-                    relationship.subjectId,
-                    relationship.subjectRelation,
-                    relationship.linkDigest,
+                    columns.objectPackageId,
+                    columns.objectType,
+                    columns.objectScope,
+                    columns.objectId,
+                    columns.relation,
+                    columns.roleId,
+                    columns.subjectPackageId,
+                    columns.subjectType,
+                    columns.subjectScope,
+                    columns.subjectId,
+                    columns.subjectRelation,
+                    columns.linkDigest,
                 )
                 .nullsNotDistinct(),
             index("relationship_subject").on(
-                relationship.subjectPackageId,
-                relationship.subjectType,
-                relationship.subjectScope,
-                relationship.subjectId,
-                relationship.subjectRelation,
+                columns.subjectPackageId,
+                columns.subjectType,
+                columns.subjectScope,
+                columns.subjectId,
+                columns.subjectRelation,
             ),
             index("relationship_scope_subject").on(
-                relationship.objectScope,
-                relationship.subjectPackageId,
-                relationship.subjectType,
-                relationship.subjectScope,
-                relationship.subjectId,
+                columns.objectScope,
+                columns.subjectPackageId,
+                columns.subjectType,
+                columns.subjectScope,
+                columns.subjectId,
             ),
-            index("relationship_role").on(relationship.roleId),
+            index("relationship_role").on(columns.roleId),
             check("relationship_label", {
                 OR: [
                     { relation: { isNull: true }, roleId: { isNotNull: true } },

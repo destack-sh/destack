@@ -11,7 +11,10 @@ export const nonce = defineTable(
         /** When the proof expires and its digest may leave, in UTC epoch milliseconds. */
         expiresAt: integer("expires_at").notNull(),
     },
-    { constraints: (used) => [index("nonce_expiry").on(used.expiresAt)] },
+    {
+        restore: "none",
+        constraints: (used) => [index("nonce_expiry").on(used.expiresAt)],
+    },
 );
 
 /** A single-use proof's digest, spent once until it expires. */

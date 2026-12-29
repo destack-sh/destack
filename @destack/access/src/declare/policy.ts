@@ -2,11 +2,11 @@ import { PackageId, type PackageVersion } from "@destack/package";
 import {
     type ObjectReference,
     AccessName,
-    type ObjectTypeReference,
+    ObjectTypeReference,
     Scope,
     type Subject,
 } from "@destack/sync";
-import { Condition, type Predicate } from "@destack/db";
+import { Condition, type Predicate, type TableTags } from "@destack/db";
 import {
     type AccessExpression,
     type AttributeType,
@@ -125,6 +125,16 @@ export class Policy<
     /** The package-qualified type of the objects. */
     get typeReference(): ObjectTypeReference {
         return { packageId: this.definition.packageId, type: this.definition.name };
+    }
+
+    /** The tags of the table with the objects. */
+    get tags(): TableTags {
+        const { packageId, type } = this.typeReference;
+
+        return {
+            names: [ObjectTypeReference.key(this.typeReference)],
+            where: { parentPackageId: packageId, parentType: type },
+        };
     }
 
     /** Identify an object of this type in the scope containing it. */

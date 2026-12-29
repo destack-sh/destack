@@ -72,30 +72,34 @@ export const SubscriptionRecord = subscriptionSchema.omit({
 export type SubscriptionRecord = schema.Infer<typeof SubscriptionRecord>;
 
 /** The subscriptions a source's followers request. */
-export const subscriptionTable = defineTable("subscription", {
-    /** The replica's name. */
-    name: text("name").primaryKey(),
-    /** The replicated scope. */
-    scope: text("scope").primaryKey(),
-    /** The scope the replica is for. */
-    target: text("target").primaryKey(),
-    /** The publication's parameters the follower requests. */
-    parameters: json("parameters", schema.jsonObject()).notNull(),
-    /** The follower's log when it chose the parameters. */
-    revisionLog: text("revision_log").notNull(),
-    /** The follower's log epoch when it chose the parameters. */
-    revisionEpoch: text("revision_epoch").notNull(),
-    /** The follower's log sequence when it chose the parameters. */
-    revisionSequence: integer("revision_sequence").notNull(),
-    /** The key of the principal requesting the subscription. */
-    caller: text("caller").primaryKey(),
-    /** The source's log the follower last waited for, absent before any wait. */
-    waitingLog: text("waiting_log"),
-    /** The source's log epoch the follower last waited for. */
-    waitingEpoch: text("waiting_epoch"),
-    /** The source's log sequence the follower last waited for. */
-    waitingSequence: integer("waiting_sequence"),
-});
+export const subscriptionTable = defineTable(
+    "subscription",
+    {
+        /** The replica's name. */
+        name: text("name").primaryKey(),
+        /** The replicated scope. */
+        scope: text("scope").primaryKey(),
+        /** The scope the replica is for. */
+        target: text("target").primaryKey(),
+        /** The publication's parameters the follower requests. */
+        parameters: json("parameters", schema.jsonObject()).notNull(),
+        /** The follower's log when it chose the parameters. */
+        revisionLog: text("revision_log").notNull(),
+        /** The follower's log epoch when it chose the parameters. */
+        revisionEpoch: text("revision_epoch").notNull(),
+        /** The follower's log sequence when it chose the parameters. */
+        revisionSequence: integer("revision_sequence").notNull(),
+        /** The key of the principal requesting the subscription. */
+        caller: text("caller").primaryKey(),
+        /** The source's log the follower last waited for, absent before any wait. */
+        waitingLog: text("waiting_log"),
+        /** The source's log epoch the follower last waited for. */
+        waitingEpoch: text("waiting_epoch"),
+        /** The source's log sequence the follower last waited for. */
+        waitingSequence: integer("waiting_sequence"),
+    },
+    { restore: "none" },
+);
 
 /** A follower's request as its source records it. */
 export type SubscriptionRequest = Select<typeof subscriptionTable>;

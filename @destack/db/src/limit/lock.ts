@@ -3,14 +3,18 @@ import { and, eq, inArray, sql } from "../sql/index.ts";
 import { defineTable, text } from "../table/index.ts";
 
 /** The holders of named locks, after Chubby's locks. */
-export const lock = defineTable("destack_lock", {
-    /** What is locked, such as a controller. */
-    name: text("name").primaryKey(),
-    /** The instance of the holder, whose liveness keeps the lock. */
-    instance: text("instance").notNull(),
-    /** The holder within its instance, such as a control loop. */
-    holder: text("holder").notNull(),
-});
+export const lock = defineTable(
+    "destack_lock",
+    {
+        /** What is locked, such as a controller. */
+        name: text("name").primaryKey(),
+        /** The instance of the holder, whose liveness keeps the lock. */
+        instance: text("instance").notNull(),
+        /** The holder within its instance, such as a control loop. */
+        holder: text("holder").notNull(),
+    },
+    { restore: "none" },
+);
 
 /** A holder of named locks over one database, such as a control loop, taking them in batches. */
 export class LockHolder {
