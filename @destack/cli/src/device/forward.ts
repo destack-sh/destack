@@ -49,6 +49,8 @@ const FORWARDED_VARIABLES = new Set([
     "LANG",
     "LC_ALL",
     "LC_CTYPE",
+    "BROWSER",
+    "PATH",
 ]);
 
 /** A running machine's loopback endpoint fields needed to forward one CLI invocation. */
@@ -103,6 +105,8 @@ export const DaemonClient = {
             words,
             workingDirectory,
             variables: pickVariables(variables),
+            locale: environment.locale,
+            timeZone: environment.timeZone,
             stdin: { isTerminal: stdin.isTerminal },
             stdout: geometryOf(stdout),
             stderr: geometryOf(stderr),
@@ -392,7 +396,7 @@ async function readEndpoint(
 
 /** Pick caller environment variables relevant to CLI execution inside the daemon. */
 function pickVariables(variables: Readonly<Record<string, string>>): Record<string, string> {
-    // keep Destack variables and terminal locale/color settings
+    // pick Destack's variables and the caller's settings
     const picked: Record<string, string> = {};
     for (const [key, value] of Object.entries(variables)) {
         if (key.startsWith("DESTACK_") || FORWARDED_VARIABLES.has(key)) {

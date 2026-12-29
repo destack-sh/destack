@@ -7,6 +7,7 @@ import {
     Process,
     Telemetry,
 } from "@destack/environment";
+import { WorkingFileSystem } from "@destack/environment/bun";
 import { Failure } from "@destack/error";
 import type { ComputerDevice } from "@destack/machine/device";
 import { schema } from "@destack/schema";
@@ -27,6 +28,8 @@ const DaemonRequest = schema.object({
     words: schema.array(schema.string()),
     workingDirectory: schema.string(),
     variables: schema.record(schema.string(), schema.string()),
+    locale: schema.string(),
+    timeZone: schema.string(),
     stdin: schema.object({ isTerminal: schema.boolean() }),
     stdout: StreamGeometry,
     stderr: StreamGeometry,
@@ -90,13 +93,13 @@ export class DaemonServer implements Disposable {
             // drop the output of a caller that left, which the request's signal interrupts
             await writer.write(frame).catch(() => undefined);
         };
-        const process = this.#process(command.data, lines, send, request.signal);
+        const environment = this.#caller(command.data, lines, send, request.signal);
 
-        // run it past the deadline of the request, which ends with the answer below
+        // run it past the deadline that the machine set for the request
         const { words } = command.data;
         const cache = this.#cache;
-        const running = Telemetry.detach(this.#environment.telemetry, () =>
-            this.#run(words, process, device, cache),
+        const running = Telemetry.detach(device.environment.telemetry, () =>
+            this.#run(words, environment, device, cache),
         );
         void running.then(async (exit) => {
             await send({ exit });
@@ -106,22 +109,21 @@ export class DaemonServer implements Disposable {
         return new Response(readable, { headers: { "content-type": NDJSON_TYPE } });
     }
 
-    /** Run a command's words at its caller's process, answering its exit status. */
+    /** Run a command's words in its caller's environment, answering its exit status. */
     async #run(
         words: readonly string[],
-        process: Process,
+        environment: CommandEnvironment,
         device: ComputerDevice,
         cache: CommandCache,
     ): Promise<number> {
         // run it, which reports its failures at the caller's terminal
-        const environment = { ...this.#environment, process };
         const open = async () => device;
         let exit: number;
         try {
             exit = await CommandLine.run(words, open, this.#home, environment, cache);
         } catch (error) {
             // report one that fails before it has a terminal
-            await process.stderr.write(`error  ${Failure.of(error).message}\n`);
+            await environment.process.stderr.write(`error  ${Failure.of(error).message}\n`);
             exit = 1;
         }
 
@@ -131,6 +133,28 @@ export class DaemonServer implements Disposable {
         }
 
         return exit;
+    }
+
+    /** Stand in for the caller's environment: its process, files, browser, locale and time zone. */
+    #caller(
+        command: DaemonRequest,
+        lines: AsyncIterator<unknown, undefined>,
+        send: (frame: DaemonFrame) => Promise<void>,
+        signal: AbortSignal,
+    ): CommandEnvironment {
+        // stand in for its process, on the machine's files and opener
+        const { workingDirectory, locale, timeZone } = command;
+        const { files, opener } = this.#environment;
+        const process = this.#process(command, lines, send, signal);
+
+        return {
+            ...this.#environment,
+            process,
+            files: new WorkingFileSystem(files, workingDirectory),
+            opener: opener.from(process),
+            locale,
+            timeZone,
+        };
     }
 
     /** Stand in for the caller's process: its terminal, its input and its interrupt. */

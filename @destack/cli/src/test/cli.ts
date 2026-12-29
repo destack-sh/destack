@@ -18,7 +18,7 @@ import { CommandLine } from "../command/line.ts";
 import { CommandContext } from "../command/context.ts";
 
 /** The node this computer's command lines and their device run as. */
-const TERMINAL_NODE = "terminal";
+export const TERMINAL_NODE = "terminal";
 
 /** The process identifier of a terminal's command lines. */
 const TERMINAL_PROCESS = 1;

@@ -105,7 +105,10 @@ test("forward commands through the local daemon and stream stdout, stderr and ex
     ]);
     expect(receivedBody).toMatchObject({
         words: ["tasks", "--limit", "5", "--json"],
+        workingDirectory: base.process.workingDirectory,
         variables: { DESTACK_DIRECTORY: directory, NO_COLOR: "1" },
+        locale: base.locale,
+        timeZone: base.timeZone,
     });
 });
 
