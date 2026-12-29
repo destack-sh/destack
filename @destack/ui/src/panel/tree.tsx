@@ -32,7 +32,7 @@ import { FrameBadge, useShell } from "@destack/view/frame";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
-import { INDENT } from "../disclosure/index.ts";
+import { INDENT, indentAt } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
 import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
 import { useFrame } from "../frame/context.ts";
@@ -72,7 +72,7 @@ const styles = style.create({
     drop: (top: number, depth: number) => ({
         position: "absolute",
         top: `${String(top)}px`,
-        insetInlineStart: `calc(${space.rowInset} + ${nest.inset} + ${String(depth)} * ${INDENT})`,
+        insetInlineStart: `calc(${space.rowInset} + ${nest.inset} + ${indentAt(depth)})`,
         insetInlineEnd: 0,
         height: stroke.ring,
         marginBlockStart: `calc(${stroke.ring} / -2)`,

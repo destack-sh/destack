@@ -5,10 +5,18 @@ import { nest } from "./nest.stylex.ts";
 /** The indent of a nested row per level of depth, which the theme scales. */
 export const INDENT = space[4];
 
+/** The deepest level that indents further: six of 16 pixels leave a sidebar's title over half. */
+const DEEPEST = 6;
+
+/** Write the indent of a depth, the same for every level below the deepest. */
+export function indentAt(depth: number, step: string = INDENT): string {
+    return `calc(${String(Math.min(depth, DEEPEST))} * ${step})`;
+}
+
 /** The styles of nested rows: their indent by depth, and the lines of the rows they are under. */
 export const indent = style.create({
     by: (gutter: string, depth: number) => ({
-        paddingInlineStart: `calc(${gutter} + ${nest.inset} + ${String(depth)} * ${INDENT})`,
+        paddingInlineStart: `calc(${gutter} + ${nest.inset} + ${indentAt(depth)})`,
     }),
     // draw a line below each parent's indicator
     guide: {
@@ -24,6 +32,6 @@ export const indent = style.create({
     },
     guideAt: (gutter: string, depth: number) => ({
         insetInlineStart: `calc(${gutter} + ${nest.inset} + ${INDENT} / 2)`,
-        width: `calc(${String(depth)} * ${INDENT})`,
+        width: indentAt(depth),
     }),
 });

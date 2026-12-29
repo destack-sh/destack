@@ -1,5 +1,5 @@
 import { defineScenario } from "@destack/scenario";
-import { createSignal } from "@destack/view";
+import { createSignal, type JSX, Show } from "@destack/view";
 import { Tree, TreeItem, TreeItemLabel, TreeItemGroup } from "./tree.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
@@ -49,6 +49,34 @@ export const treeLongTitle = defineScenario({
         </div>
     ),
 });
+
+/** A narrow tree of nine levels, whose titles stay readable at every level. */
+export const treeDeep = defineScenario({
+    of: Tree,
+    name: "deep",
+    layout: "padded",
+    render: () => (
+        <div style={{ width: "240px" }}>
+            <Tree aria-label="Handbook">
+                <DeepItem level={1} />
+            </Tree>
+        </div>
+    ),
+});
+
+/** Render an item with the next level open under it, nine levels in all. */
+function DeepItem(properties: { readonly level: number }): JSX.Element {
+    return (
+        <TreeItem value={`level-${String(properties.level)}`} defaultExpanded>
+            <TreeItemLabel>Chapter {properties.level} of the handbook</TreeItemLabel>
+            <Show when={properties.level < 9}>
+                <TreeItemGroup>
+                    <DeepItem level={properties.level + 1} />
+                </TreeItemGroup>
+            </Show>
+        </TreeItem>
+    );
+}
 
 /** Notebooks as a tree with trips collapsed and work expanded. */
 export const treeExpanded = defineScenario({

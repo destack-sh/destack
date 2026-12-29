@@ -36,6 +36,7 @@ import { cellMarker } from "./marker.stylex.ts";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Hover, type InteractionEvent, Press } from "../interaction/index.ts";
 import { placeItems } from "../action/place.ts";
+import { indentAt } from "../disclosure/index.ts";
 import { Loader } from "../loader/index.ts";
 import {
     clearSelection,
@@ -755,7 +756,7 @@ export class GridListState<Item> {
 
         return edge === undefined
             ? undefined
-            : { top: edge - this.#margin(), inset: `calc(${String(gap.depth)} * ${tree.indent})` };
+            : { top: edge - this.#margin(), inset: indentAt(gap.depth, tree.indent) };
     }
 
     /** Read the gap of a tree nearest an offset into the scrolled rows: before the row below it. */

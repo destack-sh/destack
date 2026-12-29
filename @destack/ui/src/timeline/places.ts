@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { INDENT } from "../disclosure/indent.ts";
+import { indentAt } from "../disclosure/indent.ts";
 
 /** The places of a timeline's parts. */
 export const places = style.create({
@@ -44,7 +44,7 @@ export const places = style.create({
         height: `${String(pixels)}px`,
     }),
     inset: (gutter: string, depth: number): Readonly<Record<string, string>> => ({
-        insetInlineStart: `calc(${gutter} + ${String(depth)} * ${INDENT})`,
+        insetInlineStart: `calc(${gutter} + ${indentAt(depth)})`,
     }),
     trace: (
         left: number,
