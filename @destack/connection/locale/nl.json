@@ -23,6 +23,12 @@
             "locations": ["src/package.ts"],
             "translation": "De diensten die je koppelt gebruiken voor je apps"
         },
+        "1fe2jvfmtagu8": {
+            "source": "secret access key",
+            "context": "label",
+            "locations": ["src/credential/credential.ts"],
+            "translation": "geheime toegangssleutel"
+        },
         "1fy11cjiau1hu": {
             "source": [
                 ".input {$count :number}",
@@ -53,6 +59,12 @@
             "locations": ["src/object/connection.ts"],
             "translation": "Wacht op de aanmelding."
         },
+        "1xnh4wsiqi44d": {
+            "source": "private key",
+            "context": "label",
+            "locations": ["src/credential/credential.ts"],
+            "translation": "privésleutel"
+        },
         "1xtu0pasq4lsa": {
             "source": "person",
             "context": "label",
@@ -63,6 +75,12 @@
             "source": "Disconnect {$objects}?",
             "locations": ["src/object/connection.ts"],
             "translation": "{$objects} loskoppelen?"
+        },
+        "1z8fu2cbw49wm": {
+            "source": "certificate",
+            "context": "label",
+            "locations": ["src/credential/credential.ts"],
+            "translation": "certificaat"
         },
         "21h17bjg90g5u": {
             "source": "The sign-in was refused.",
@@ -107,6 +125,12 @@
             "locations": ["src/object/integration.ts"],
             "translation": "Token intrekken"
         },
+        "2oy8fyg3032ec": {
+            "source": "name",
+            "context": "label",
+            "locations": ["src/object/connection.ts"],
+            "translation": "naam"
+        },
         "2y15qtpwem37s": {
             "source": "Issue",
             "context": "action",
@@ -133,6 +157,12 @@
             "source": "You can only connect your own accounts, to apps in your spaces.",
             "locations": ["src/error/error.ts"],
             "translation": "Je kunt alleen je eigen accounts koppelen, aan apps in je ruimtes."
+        },
+        "37snv1l44g9i8": {
+            "source": "session token",
+            "context": "label",
+            "locations": ["src/credential/credential.ts"],
+            "translation": "sessietoken"
         },
         "3b8o7j57qyhhp": {
             "source": "Could not connect {$objects}",
@@ -174,6 +204,12 @@
             "locations": ["src/object/connection.ts"],
             "translation": "Aanmelden"
         },
+        "5s0e7d3fmv2": {
+            "source": "key",
+            "context": "label",
+            "locations": ["src/credential/credential.ts", "src/object/connection.ts"],
+            "translation": "sleutel"
+        },
         "5wfs9crkyvnv": {
             "source": "Request token",
             "context": "action",
@@ -214,6 +250,12 @@
             "source": "The service did not allow the connection. Connect the account again.",
             "locations": ["src/error/error.ts"],
             "translation": "De dienst heeft de koppeling niet toegestaan. Koppel het account opnieuw."
+        },
+        "jwga585a072n": {
+            "source": "access key ID",
+            "context": "label",
+            "locations": ["src/credential/credential.ts"],
+            "translation": "toegangssleutel-ID"
         },
         "kzfdtdzqe26a": {
             "source": "Rotate",

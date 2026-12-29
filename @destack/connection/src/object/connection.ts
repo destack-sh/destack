@@ -110,13 +110,20 @@ export const ConnectionInput = schema.object({
     /** The API and the way to authenticate. */
     spec: ConnectionSpec,
     /** The name of a key's account, such as Stripe. */
-    title: schema.string().min(1).exactOptional(),
+    title: schema
+        .string()
+        .min(1)
+        .meta({ label: t.context("label")`name` })
+        .exactOptional(),
     /** The integration to sign in through, absent for a key or a registered client. */
     provider: ConnectionProvider.exactOptional(),
     /** The URI the authorization server redirects the person back to. */
     redirectUri: RedirectUri.exactOptional(),
     /** The key or certificate, absent for an authorization. */
-    material: schema.sensitive(Material).exactOptional(),
+    material: schema
+        .sensitive(Material)
+        .meta({ label: t.context("label")`key` })
+        .exactOptional(),
 });
 /** The account to connect. */
 export type ConnectionInput = schema.Infer<typeof ConnectionInput>;
@@ -276,7 +283,7 @@ export const connection = defineObject(
             permission: "manage",
             input: schema.object({
                 /** The material the connection's kind sends, such as a new API key. */
-                material: schema.sensitive(Material),
+                material: schema.sensitive(Material).meta({ label: t.context("label")`key` }),
             }),
             isPredicted: false,
         }),

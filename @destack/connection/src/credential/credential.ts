@@ -1,3 +1,4 @@
+import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 
 /** Who a token was issued for, as the authorization server knows them (OIDC Core 2). */
@@ -34,37 +35,62 @@ export const Material = schema.discriminatedUnion("kind", [
         /** An API key sent in a header. */
         kind: schema.literal("key"),
         /** The key. */
-        key: schema.string().min(1),
+        key: schema
+            .string()
+            .min(1)
+            .meta({ label: t.context("label")`key` }),
     }),
     schema.object({
         /** A key signing HTTP messages (RFC 9421). */
         kind: schema.literal("signature"),
         /** The HMAC secret in base64url, or the Ed25519 private key as a JWK's JSON. */
-        key: schema.string().min(1),
+        key: schema
+            .string()
+            .min(1)
+            .meta({ label: t.context("label")`key` }),
     }),
     schema.object({
         /** AWS credentials signing with Signature Version 4. */
         kind: schema.literal("sigv4"),
         /** The access key id. */
-        accessKeyId: schema.string().min(1),
+        accessKeyId: schema
+            .string()
+            .min(1)
+            .meta({ label: t.context("label")`access key ID` }),
         /** The secret access key. */
-        secretAccessKey: schema.string().min(1),
+        secretAccessKey: schema
+            .string()
+            .min(1)
+            .meta({ label: t.context("label")`secret access key` }),
         /** The session token of temporary credentials. */
-        sessionToken: schema.string().min(1).exactOptional(),
+        sessionToken: schema
+            .string()
+            .min(1)
+            .meta({ label: t.context("label")`session token` })
+            .exactOptional(),
     }),
     schema.object({
         /** A private key signing JWT assertions (RFC 7523). */
         kind: schema.literal("jwt"),
         /** The private key as a JWK's JSON. */
-        privateKey: schema.string().min(1),
+        privateKey: schema
+            .string()
+            .min(1)
+            .meta({ label: t.context("label")`private key` }),
     }),
     schema.object({
         /** A TLS client certificate (RFC 8705). */
         kind: schema.literal("mtls"),
         /** The certificate chain in PEM. */
-        certificate: schema.string().min(1),
+        certificate: schema
+            .string()
+            .min(1)
+            .meta({ label: t.context("label")`certificate` }),
         /** The private key in PEM. */
-        privateKey: schema.string().min(1),
+        privateKey: schema
+            .string()
+            .min(1)
+            .meta({ label: t.context("label")`private key` }),
     }),
 ]);
 /** The long-lived material a connection's owner supplies. */
