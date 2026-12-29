@@ -77,6 +77,9 @@ const notebook = defineView({
 /** The note as a version left it. */
 const PREVIEW = { css: "[data-slot=history-preview]" };
 
+/** The banner above an old version. */
+const BANNER = { css: "dialog [data-slot=banner]" };
+
 /** Open the first note at its current version. */
 export const historyVersionPage = defineScenario({
     of: notebook,
@@ -105,11 +108,66 @@ export const historyVersion = defineScenario({
             call: "note.update",
             as: "owner",
             input: { id: "$note", summary: "Three days" },
+            then: [
+                { count: { role: "option" }, is: 2 },
+                { count: BANNER, is: 0 },
+            ],
+        },
+        {
+            click: { role: "option", nth: 1 },
+            then: [
+                { count: { role: "option", selected: true }, is: 1 },
+                { count: BANNER, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Go back to the versions on a phone, and open an old one below its banner. */
+export const historyVersionPhone = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "versionPhone",
+    from: historyVersionPage,
+    globals: { device: "phone" },
+    parameters: {},
+    when: [
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite", summary: "Two days" },
+            bind: "note",
+        },
+        { wait: 3_600_000 },
+        { call: "note.update", as: "owner", input: { id: "$note", summary: "Three days" } },
+        {
+            click: { role: "button", name: "Back" },
             then: [{ count: { role: "option" }, is: 2 }],
         },
         {
             click: { role: "option", nth: 1 },
-            then: [{ count: { role: "option", selected: true }, is: 1 }],
+            then: [
+                { count: BANNER, is: 1 },
+                { count: { role: "button", name: "Restore this version" }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Restore an old version from its banner, then open the history at the object as it stands. */
+export const historyRestore = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "restore",
+    from: historyVersion,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "Restore this version" },
+            then: [
+                { count: { role: "dialog" }, is: 0 },
+                { count: BANNER, is: 0 },
+            ],
         },
     ],
 });

@@ -4629,6 +4629,12 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "Prend le focus, et se ferme avec Échap ou un clic à l’extérieur."
         },
+        "2po22hmiz1qk8": {
+            "source": "Old version",
+            "context": "title",
+            "locations": ["src/history/history.tsx"],
+            "translation": "Ancienne version"
+        },
         "2pp0veec20yyl": {
             "source": "Open {$title}",
             "context": "action",

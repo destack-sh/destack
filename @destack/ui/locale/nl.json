@@ -4629,6 +4629,12 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "Neemt de focus, en sluit met Escape of een klik erbuiten."
         },
+        "2po22hmiz1qk8": {
+            "source": "Old version",
+            "context": "title",
+            "locations": ["src/history/history.tsx"],
+            "translation": "Oude versie"
+        },
         "2pp0veec20yyl": {
             "source": "Open {$title}",
             "context": "action",

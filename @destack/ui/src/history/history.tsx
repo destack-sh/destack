@@ -46,6 +46,7 @@ import { Loader } from "../loader/index.ts";
 import { touch } from "../position/index.ts";
 import { margin } from "../shell/bands.stylex.ts";
 import { SkeletonText } from "../skeleton/index.ts";
+import { Banner, BannerAction, BannerDescription, BannerTitle } from "../banner/index.ts";
 import { Button } from "../button/index.ts";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { Dialog, DialogContent, DialogTitle } from "../dialog/index.ts";
@@ -69,7 +70,7 @@ const styles = style.create({
     content: {
         display: { default: "none", ":is([open])": "grid" },
         gridTemplateColumns: `minmax(0, 1fr) ${width.sidebar}`,
-        gridTemplateRows: "minmax(0, 1fr)",
+        gridTemplateRows: "auto minmax(0, 1fr)",
         gap: 0,
         width: `min(100% - 2 * ${space[8]}, ${width.page} + ${width.sidebar} + 2 * ${space[9]})`,
         height: `calc(100dvh - 2 * ${space[8]})`,
@@ -88,9 +89,9 @@ const styles = style.create({
         borderWidth: 0,
         borderRadius: 0,
     },
-    // add rows for the bar and the footer
+    // add a row for the bar
     barred: {
-        gridTemplateRows: "auto minmax(0, 1fr) auto",
+        gridTemplateRows: "auto auto minmax(0, 1fr)",
     },
     // start below the status bar
     bar: {
@@ -113,23 +114,29 @@ const styles = style.create({
     heading: {
         paddingInlineStart: space[2],
     },
-    // end above the home indicator
-    foot: {
-        display: "grid",
-        paddingBlockStart: space[3],
-        paddingBlockEnd: `calc(env(safe-area-inset-bottom) + ${space[3]})`,
-        paddingInline: space[4],
+    // stand above the preview
+    banner: {
+        gridColumn: "1",
+        gridRow: "-3 / -2",
     },
     hidden: {
         display: "none",
     },
     preview: {
+        gridColumn: "1",
+        gridRow: "-2 / -1",
         overflowY: "auto",
         overscrollBehavior: "contain",
         paddingBlock: margin.block,
         paddingInline: margin.touch,
     },
+    // end above the home indicator
+    lifted: {
+        paddingBlockEnd: `calc(env(safe-area-inset-bottom) + ${margin.block})`,
+    },
     sidebar: {
+        gridColumn: "-2 / -1",
+        gridRow: "1 / -1",
         display: "flex",
         flexDirection: "column",
         minHeight: 0,
@@ -169,15 +176,6 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
     },
-    footer: {
-        display: "flex",
-        justifyContent: "flex-end",
-        gap: space[2],
-        padding: space[4],
-        borderBlockStartWidth: stroke.border,
-        borderBlockStartStyle: "solid",
-        borderBlockStartColor: color.border,
-    },
 });
 
 /** A point in an object's history a person can read and restore. */
@@ -214,19 +212,13 @@ export const HistoryVersion = {
     },
 
     /** Write a version's name, or its time. */
-    title(version: HistoryVersion, locale: Localization, dateStyle?: "medium"): string {
+    title(version: HistoryVersion, locale: Localization): string {
         // use the version's name
         if (version.at === undefined) {
             return locale.render(t.context("title")`Current version`);
         }
 
-        return (
-            version.title ??
-            locale.date(version.time, {
-                timeStyle: "short",
-                ...(dateStyle === undefined ? {} : { dateStyle }),
-            })
-        );
+        return version.title ?? locale.date(version.time, { timeStyle: "short" });
     },
 
     /** List the versions newest first: each session's end, and each named checkpoint. */
@@ -459,12 +451,16 @@ export function HistoryPreview<const Type extends ObjectType>(
             <Show when={history.isPreviewing()}>
                 <HistoryBar />
             </Show>
+            <Show when={!history.isCompact() || history.isPreviewing()}>
+                <HistoryBanner />
+            </Show>
             {renderElement(
                 "div",
                 "history-preview",
                 omit(properties, "object", "children"),
                 () => [
                     styles.preview,
+                    history.isPreviewing() && styles.lifted,
                     history.isCompact() && !history.isPreviewing() && styles.hidden,
                 ],
                 {
@@ -488,11 +484,6 @@ export function HistoryPreview<const Type extends ObjectType>(
                     },
                 },
             )}
-            <Show when={history.isPreviewing()}>
-                <div data-slot="history-foot" {...style.attrs(styles.foot)}>
-                    <HistoryRestore />
-                </div>
-            </Show>
         </>
     );
 }
@@ -561,15 +552,70 @@ function HistoryBar(): JSX.Element {
                 <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
             </Button>
             <span {...style.attrs(styles.name)}>
-                <Show when={history.version()}>
-                    {(version) => <>{HistoryVersion.title(version(), locale(), "medium")}</>}
-                </Show>
+                {locale().render(history.object.history().title)}
             </span>
         </div>
     );
 }
 
-/** Render the column beside the preview, with the title, the versions and the restore. */
+/** Render the banner of an old version, with the button that restores it. */
+function HistoryBanner(): JSX.Element {
+    // restore the selected version through the object's revert
+    const history = useHistory();
+    const actions = useActions();
+    const locale = useLocale();
+    const action = history.object.reverter();
+    const restore = async (element: HTMLElement, at: LogPosition) => {
+        // restore, then show the object as it stands
+        await actions.run(action, element, { at });
+        history.open(false);
+    };
+
+    // tell the time of an old version, nothing at the current one
+    const old = () => {
+        const version = history.version();
+        const at = version?.at;
+
+        return version === undefined || at === undefined ? undefined : { at, version };
+    };
+
+    // write its day and time in the words of the list
+    const environment = useEnvironment();
+    const time = (version: HistoryVersion) => {
+        const { timeZone } = locale();
+        const day = Period.title(
+            "day",
+            TimeZone.date(timeZone, version.time),
+            { now: environment.clock.now(), timeZone },
+            locale(),
+        );
+
+        return `${day}, ${HistoryVersion.title(version, locale())}`;
+    };
+
+    return (
+        <Show when={old()}>
+            {(shown) => (
+                <Banner xstyle={styles.banner}>
+                    <Icon icon="history" />
+                    <BannerTitle>{locale().render(t.context("title")`Old version`)}</BannerTitle>
+                    <BannerDescription>{time(shown().version)}</BannerDescription>
+                    <BannerAction>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={(event) => void restore(event.currentTarget, shown().at)}
+                        >
+                            {locale().render(action.title)}
+                        </Button>
+                    </BannerAction>
+                </Banner>
+            )}
+        </Show>
+    );
+}
+
+/** Render the column beside the preview, with the title and the versions. */
 export function HistorySidebar(properties: HistoryElementProperties<HTMLElement>): JSX.Element {
     const history = useHistory();
 
@@ -717,41 +763,5 @@ export function HistoryItem(properties: {
                 )}
             </Show>
         </ListBoxItem>
-    );
-}
-
-/** Render the sidebar's buttons, hidden in a compact window. */
-export function HistoryFooter(properties: HistoryElementProperties): JSX.Element {
-    const history = useHistory();
-
-    return renderElement("div", "history-footer", properties, () => [
-        styles.footer,
-        history.isCompact() && styles.hidden,
-    ]);
-}
-
-/** Render the button that restores the selected version and closes, disabled at the current one. */
-export function HistoryRestore(): JSX.Element {
-    // restore the selected version through the object's revert
-    const history = useHistory();
-    const actions = useActions();
-    const locale = useLocale();
-    const action = history.object.reverter();
-    const restore = async (event: MouseEvent & { readonly currentTarget: HTMLButtonElement }) => {
-        // restore, then show the object as it stands
-        const at = history.version()?.at;
-        if (at !== undefined) {
-            await actions.run(action, event.currentTarget, { at });
-            history.open(false);
-        }
-    };
-
-    return (
-        <Button
-            disabled={history.version()?.at === undefined}
-            onClick={(event) => void restore(event)}
-        >
-            {locale().render(action.title)}
-        </Button>
     );
 }
