@@ -1,10 +1,11 @@
+import { present } from "@destack/schema";
 import { type DiagnosticSubject, OBSERVE } from "solid-js";
 import { attribution, type ChangeRecord } from "solid-js/attribution";
 
 /** The characters of a node's code a report shows, enough to find it in the source. */
 export const SOURCE_LENGTH = 400;
 
-/** The components around a node a diagnostic shows, the nearest ones, enough to find its part. */
+/** The components or slots around a node a report shows, the nearest ones. */
 export const PLACE_DEPTH = 4;
 
 /** The latest runs a recording tells apart, many times the runs of one flush. */
@@ -26,21 +27,25 @@ export class ScopeProfiler {
     /** The ends of the attribution hold and its subscriptions. */
     readonly #ends: (() => void)[];
 
-    /** Record every scope's re-runs and abandoned flights until disposed. */
+    /** Record every scope's re-runs and abandoned flights until disposed, where Solid observes. */
     constructor() {
+        // refuse a build whose Solid records nothing
+        const { records } = present(OBSERVE, "the records of a build that observes Solid");
+
         // record what each write wrote, its timing varying by machine
         const hold = attribution.enable({
             values: "full",
             log: false,
             hotTime: false,
             waterfalls: false,
-            holds: false,
+            // record each held change without judging its time
+            holds: { infoMs: Number.POSITIVE_INFINITY, warnMs: Number.POSITIVE_INFINITY },
             longHolds: false,
             wastedRecompute: false,
         });
 
         // record each scope's runs, causes and read changes
-        const reruns = OBSERVE?.records.subscribe("rerun", (event, node) => {
+        const reruns = records.subscribe("rerun", (event, node) => {
             // find the node's scope, else start one
             const scope: ScopeProfile = this.#nodes.get(node) ?? {
                 name: event.nodeName,
@@ -69,7 +74,7 @@ export class ScopeProfiler {
         });
 
         // record the real time of each abandoned flight
-        const flights = OBSERVE?.records.subscribe("flight", (event, node) => {
+        const flights = records.subscribe("flight", (event, node) => {
             if (event.outcome === "abandoned") {
                 let times = this.#abandons.get(node);
                 if (times === undefined) {
@@ -81,7 +86,7 @@ export class ScopeProfiler {
         });
 
         // end the hold and the subscriptions on disposal
-        this.#ends = [hold, reruns, flights].filter((end) => end !== undefined);
+        this.#ends = [hold, reruns, flights];
     }
 
     /** End the attribution hold and the subscriptions. */
@@ -112,9 +117,7 @@ export class ScopeProfiler {
                 const readers = [...new Set(linked(scope.node, "_subs", "_sub", "_nextSub"))];
                 const reads = linked(scope.node, "_deps", "_dep", "_nextDep");
                 const churn = [...scope.churn].map(([read, count]) => `${read} ${String(count)}×`);
-                const place = (OBSERVE?.ownerPath(scope.node) ?? [])
-                    .filter((name) => name.startsWith("<"))
-                    .slice(-PLACE_DEPTH);
+                const place = nearest(OBSERVE?.ownerPath(scope.node));
                 const phrases = [
                     `${String(runs)} runs of ${scope.name}`,
                     ...(place.length === 0 ? [] : [`in ${place.join(" › ")}`]),
@@ -165,6 +168,11 @@ interface ScopeProfile {
     causes: readonly ChangeRecord[];
     /** The number of runs that started (+) or stopped (-) each read. */
     readonly churn: Map<string, number>;
+}
+
+/** Read the nearest components of a node's owner path. */
+export function nearest(path: readonly string[] = []): string[] {
+    return path.filter((name) => name.startsWith("<")).slice(-PLACE_DEPTH);
 }
 
 /** Read the paths from a change down to the writes that started it, the change first. */

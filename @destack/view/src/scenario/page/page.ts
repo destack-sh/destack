@@ -21,9 +21,10 @@ import { OriginPath, type PackageId } from "@destack/package";
 import { BuildImage, BuildFileCache, BuildManifest, BuildReader } from "@destack/package/manifest";
 import { CONTEXT_ELEMENT, ViewContext } from "../../declare/context.ts";
 import type { JSX } from "@solidjs/web";
-import { createSignal, flush } from "solid-js";
+import { createSignal, flush, OBSERVE } from "solid-js";
 import { type ActionStep, Globals, Step } from "../index.ts";
 import { DeviceScreen } from "../device.ts";
+import { nearest } from "./profiler.ts";
 import { viewInteraction } from "../interaction.ts";
 import { palette } from "../../declare/action.ts";
 import { KeyboardDriver } from "./keyboard.ts";
@@ -590,6 +591,23 @@ export class ScenarioPage {
             },
             { capture: true },
         );
+
+        // log each change the page showed late, with the reads that answered meanwhile
+        let landed: string[] = [];
+        OBSERVE?.records.subscribe("flight", ({ outcome, ownerPath, nodeName }) => {
+            if (outcome === "landed") {
+                landed.push([...nearest(ownerPath), nodeName].join(" › "));
+            }
+        });
+        OBSERVE?.records.subscribe("hold", (event) => {
+            log.info("destack.test.hold", {
+                "destack.hold.duration": Math.round(event.holdMs),
+                "destack.hold.changes": event.heldWrites.map(({ name }) => name),
+                "destack.hold.blockers": event.blockers,
+                "destack.hold.reads": landed,
+            });
+            landed = [];
+        });
 
         // read the page's context, fetching catalogs lazily for the locale each scenario uses
         const context = readContext();
