@@ -60,6 +60,7 @@ import {
     SpaceMount,
 } from "@destack/object";
 import {
+    type AccessContext,
     accessGrant,
     type Authentication,
     Caller,
@@ -165,6 +166,7 @@ import { BuildBundle } from "@destack/build/bundle";
 import { type BuildPull, BuildOrigin, BuildStore } from "@destack/build/store";
 import { join } from "node:path";
 import { LocalBlobStorage, LocalBucketHost } from "@destack/bucket/file";
+import { bucketProvider } from "@destack/bucket/provider";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { GraphIndex } from "./graph.ts";
 import { ReleaseTypes, SpaceDatabase, SpaceDatabaseHost } from "./database.ts";
@@ -172,6 +174,8 @@ import { Traffic } from "../gateway/traffic.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
 import { ProviderIndex } from "../resource/resource.ts";
+import { SpaceRestore } from "./restore.ts";
+import { backupCursor } from "./schedule.ts";
 import { SpaceTransfer } from "../transfer/transfer.ts";
 import { stopInstances } from "../installation/deployment.ts";
 import { InstallationController } from "../installation/controller.ts";
@@ -259,6 +263,20 @@ interface InstallationRun {
               readonly reason: Extract<InstallationRefusal["reason"], "LoadFailed" | "StartFailed">;
               readonly error: unknown;
           };
+}
+
+/** A resource of a space with content beside the space's database. */
+export interface SpaceResource {
+    /** The resource. */
+    readonly reference: sync.ObjectReference;
+    /** Its name in the space. */
+    readonly name: string;
+    /** The resource as its provider reads it. */
+    readonly record: ResourceRecord;
+    /** Its applied states. */
+    readonly states: readonly unknown[];
+    /** How its provider copies its content. */
+    readonly snapshotter: NonNullable<SpaceProvider["snapshot"]>;
 }
 
 /** One start of a space's workload: its role, the store and gateway it serves, and its buckets. */
@@ -393,6 +411,8 @@ export class Space {
     #start: SpaceStart | undefined;
     /** Why the start keeps the tables of installations whose new release cannot change them. */
     #refused: ReadonlyMap<Identifier<"installation">, unknown> = new Map();
+    /** The person whose restore is under way, null for none. */
+    restorer: Subject | null = null;
     /** Each installed server the current start read, by the server. */
     #reads = new Map<PackageSource, ServerRead>();
     /** The current start's own servers, with the installed servers they read. */
@@ -605,6 +625,13 @@ export class Space {
                 const role = await this.role();
                 this.#refused = role === "primary" ? await this.#migrate() : new Map();
 
+                // restore a backup before anything reads the installations or their resources
+                if (role === "primary") {
+                    await SpaceRestore.resume(this, buckets, async () => {
+                        this.#refused = await this.#migrate();
+                    });
+                }
+
                 // start serving a primary's applied installations, following the forge's references on a building machine
                 const { installed, unavailable, rows, failed } =
                     role === "primary"
@@ -619,6 +646,7 @@ export class Space {
                 const rates =
                     role === "primary" ? await machine.rates() : new Map<string, string>();
                 const isMetered = rates.size > 0;
+                const tables = await DatabaseHandle.applied(this.database);
                 const start: SpaceStart = {
                     role,
                     context,
@@ -648,15 +676,24 @@ export class Space {
                               ]
                             : []),
                     ],
-                    cursors: isMetered
-                        ? [
-                              // append each account's uses of a page an hour at a time, kept while a billing call may retry
-                              stackObject.reading.cursor("metering", (page) => this.append(page), {
-                                  hold: { milliseconds: REQUEST_LIFETIME_MILLISECONDS },
-                                  batch: { hours: 1 },
-                              }),
-                          ]
-                        : [],
+                    cursors: [
+                        ...(role === "primary"
+                            ? [(store: ObjectStore) => backupCursor(this, store, tables)]
+                            : []),
+                        // append each account's uses of a page an hour at a time, kept while a billing call may retry
+                        ...(isMetered
+                            ? [
+                                  stackObject.reading.cursor(
+                                      "metering",
+                                      (page) => this.append(page),
+                                      {
+                                          hold: { milliseconds: REQUEST_LIFETIME_MILLISECONDS },
+                                          batch: { hours: 1 },
+                                      },
+                                  ),
+                              ]
+                            : []),
+                    ],
                     installed,
                     refused: undefined,
                     rows,
@@ -871,6 +908,32 @@ export class Space {
         );
     }
 
+    /** Refuse callers during a restore, except its person's reads and the space's own programs. */
+    refuse(
+        caller: Pick<AccessContext, "actors" | "subject"> | undefined,
+        mode: "read" | "write",
+    ): Error | undefined {
+        // answer everyone without a restore, and the programs that act for nobody during one
+        const { restorer } = this;
+        const { actors = [], subject } = caller ?? {};
+        const isProgram =
+            subject !== undefined &&
+            (principal.space.is(subject) ||
+                principal.machine.is(subject) ||
+                (principal.installation.is(subject) && subject.scope === this.id));
+        const isOwn = isProgram && actors.length === 0;
+        const isReader = mode === "read" && subject?.id === restorer?.id;
+        if (restorer === null || isOwn || isReader) {
+            return undefined;
+        }
+
+        return MachineError.of(
+            "SPACE_UNAVAILABLE",
+            `space '${this.id}' is unavailable: being restored`,
+            { retryAfter: SPACE_RETRY_MILLISECONDS },
+        );
+    }
+
     /** Read the current start's store, once it serves. */
     store(): Promise<ObjectStore> {
         return this.#current().store.promise;
@@ -992,6 +1055,60 @@ export class Space {
         );
 
         return this.#buckets;
+    }
+
+    /** List the space's resources with content beside its database, by type and name. */
+    async resources(
+        buckets: CatalogueBucketHost = this.#current().buckets,
+    ): Promise<SpaceResource[]> {
+        // read the resources of each type whose content a provider copies
+        const providers = this.resourceProviders(buckets);
+        const snapshot = this.database.snapshot();
+        const resources: SpaceResource[] = [];
+        for (const object of providers.objects()) {
+            // pass over email addresses, which have no content of their own
+            if (object.same(stackObject.mail)) {
+                continue;
+            }
+            const rows = await snapshot
+                .read(object.table)
+                .findMany({ where: { scope: this.id }, orderBy: { name: "asc" } });
+            for (const row of rows) {
+                // pass over the space's own database, and a resource without content yet
+                if (row.provider === SPACE_PROVIDER || row.reference === null) {
+                    continue;
+                }
+
+                // read its applied states
+                const { kind, snapshot: snapshotter } = providers.snapshotting(
+                    object,
+                    row.provider,
+                );
+                const applied = ResourceState.applied(
+                    await ResourceState.read(snapshot, object, row),
+                );
+                const states = await Promise.all(
+                    applied.map((digest) => this.blobs.readJson(digest, kind.provisioned.state)),
+                );
+                resources.push({
+                    reference: object.reference(this.id, row.id),
+                    name: row.name,
+                    record: ResourceRecord.of(kind, row),
+                    states,
+                    snapshotter,
+                });
+            }
+        }
+
+        return resources;
+    }
+
+    /** Index the providers of the space's resources over its buckets. */
+    resourceProviders(buckets: CatalogueBucketHost = this.#current().buckets): ProviderIndex {
+        return new ProviderIndex(this.machine.id, [
+            bucketProvider(buckets, bucket),
+            ...this.providers.filter((each): each is SpaceProvider => !("connect" in each)),
+        ]);
     }
 
     /** Open the graphs of the space's builds once, each attached to its build. */

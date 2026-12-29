@@ -593,6 +593,12 @@ export class Gateway {
         else if (isS3) {
             const { start } = await this.#space.ready();
 
+            // refuse everyone during a restore, as a signed address names no person
+            const refused = this.#space.refuse(undefined, "write");
+            if (refused !== undefined) {
+                throw refused;
+            }
+
             return await start.s3.fetch(Forwarded.restore(request));
         }
         // serve a call or a webhook to an installation
@@ -798,18 +804,23 @@ export class Gateway {
         // verify another space's installation by its space's token
         const { request } = installed;
         const peer = PeerCall.of(request);
-        if (peer !== undefined) {
-            return peer.receive(this.#space, installed);
-        }
+        const received = await peer?.receive(this.#space, installed);
 
         // take a caller vouched for the called package, else verify the request
-        const handed = await voucher?.(request);
+        const handed = received === undefined ? await voucher?.(request) : undefined;
         const authentication =
-            handed?.credential.audience === audience
+            received?.authentication ??
+            (handed?.credential.audience === audience
                 ? handed
-                : await this.#space.machine.authenticate(request, audience, this.#space.id);
+                : await this.#space.machine.authenticate(request, audience, this.#space.id));
 
-        return { installation: served, authentication };
+        // refuse a stranger, and anyone else but its person, while the space is restored
+        const refused = this.#space.refuse(authentication?.caller, "read");
+        if (refused !== undefined) {
+            throw refused;
+        }
+
+        return received ?? { installation: served, authentication };
     }
 
     /** Serve a call at its path below an installation, the mount of the package it calls first. */

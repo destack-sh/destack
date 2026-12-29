@@ -1,0 +1,733 @@
+import type { CatalogueBucketHost } from "@destack/bucket/provider";
+import { and, eq, isNotNull, Key, Table, TABLE } from "@destack/db";
+import {
+    batchesOf,
+    type DatabaseConnection,
+    DatabaseHandle,
+    DatabaseSnapshot,
+} from "@destack/db/database";
+import { Failure } from "@destack/error";
+import { eventSegment, personalKey } from "@destack/event";
+import { DatabasePersonalKeyring } from "@destack/event/store";
+import {
+    type Backup,
+    backup,
+    type BackupRestore,
+    BACKUP_INCOMPLETE,
+    type Installation,
+    installation,
+    type BackupOmission,
+    READY_CONDITION,
+} from "@destack/installation/object";
+import { InstallationError } from "@destack/installation/error";
+import {
+    Condition,
+    type Decision,
+    Numbered,
+    ObjectController,
+    type ObjectType,
+    ResourceState,
+    SYNCED,
+} from "@destack/object";
+import { type ObjectStore, TrackedHistory } from "@destack/object/server";
+import { ResourceRecord } from "@destack/resource";
+import { type Digest, Duration, Identifier, present, Retention } from "@destack/schema";
+import type { Subject } from "@destack/sync";
+import { AccessField, SpaceDifference, type SpaceResourceDifference } from "./difference.ts";
+import { presentable, SpaceSnapshot } from "./snapshot.ts";
+import type { Space } from "./space.ts";
+
+/** How long a restore waits for a store, a network or an app, as people wait too: 5 minutes. */
+const WAIT_MILLISECONDS = 5 * 60_000;
+
+/** The most rows written at once: 1024 keys of about 60 B are 60 kB. */
+const BATCH_ROWS = 1024;
+
+/** The decision on a finished backup, and on one whose restore finished. */
+export const READY: Decision = { status: "true", reason: SYNCED, message: "" };
+
+/** A restore of a backup over its space, which goes on after a stop at the step it was at. */
+export class SpaceRestore {
+    /** The space. */
+    readonly #space: Space;
+    /** The backup. */
+    readonly #backup: Backup;
+
+    /** Restore a backup over its space. */
+    constructor(space: Space, backupRow: Backup) {
+        this.#space = space;
+        this.#backup = backupRow;
+    }
+
+    /** Read the person whose restore is under way, null for none. */
+    static async restorer(
+        { id }: Pick<Space, "id">,
+        database: DatabaseConnection,
+    ): Promise<Subject | null> {
+        const { table } = backup;
+        const rows = await database
+            .select({ restore: table.restore })
+            .from(table)
+            .where(and(eq(table.scope, id), isNotNull(table.restore)));
+
+        return rows[0]?.restore?.caller ?? null;
+    }
+
+    /** Go on with the restore of a space that opens, before anything reads its rows. */
+    static async resume(
+        space: Space,
+        buckets: CatalogueBucketHost,
+        migrate: () => Promise<void>,
+    ): Promise<void> {
+        // answer the person alone until it finishes
+        space.restorer = await SpaceRestore.restorer(space, space.database);
+        const rows = await space.database
+            .snapshot()
+            .read(backup.table)
+            .findMany({ where: { scope: space.id } });
+        for (const row of rows) {
+            // record its changes in the open space
+            if (row.restore !== null && row.restore.step !== "record") {
+                await new SpaceRestore(space, row).#resume(row.restore, buckets, migrate);
+            }
+        }
+    }
+
+    /** Compare the space with the backup, starting from a snapshot of the space. */
+    async difference(
+        base: Digest,
+        {
+            caller,
+            requestedAt,
+            selection,
+        }: Pick<BackupRestore, "caller" | "requestedAt" | "selection">,
+    ): Promise<SpaceDifference> {
+        const { id, snapshot, undoesSnapshot } = this.#backup;
+
+        return await SpaceDifference.of(this.#space, {
+            base,
+            wanted: present(snapshot, `the snapshot of '${id}'`),
+            selection,
+            restore: { undone: undoesSnapshot, caller, time: requestedAt },
+        });
+    }
+
+    /** Write the rows of the backup, then the content of its resources. */
+    async write(
+        restore: BackupRestore,
+        buckets: CatalogueBucketHost,
+        migrate: () => Promise<void>,
+    ): Promise<void> {
+        // copy the space as it is, unless a stopped run has
+        const { database } = this.#space;
+        const isCopied = restore.step !== "copy";
+        const copy = isCopied
+            ? { digest: snapshotOf(await this.#copy(restore)), blobs: [] }
+            : await SpaceSnapshot.create(this.#space, { buckets });
+        const difference = await this.difference(copy.digest, restore);
+        const resources = difference.resources();
+
+        // write the installations with the row of the copy
+        let pending = isCopied ? restore.pending : resources.map(({ id }) => id);
+        if (!isCopied) {
+            const installed = await this.#installed(difference);
+            await database.transaction(
+                async (transaction) => {
+                    await this.#insertCopy(transaction, copy, restore);
+                    await this.#advance(transaction, { ...restore, step: "write", pending });
+                    await installed.write(transaction);
+                },
+                { constraints: "deferred" },
+            );
+        }
+
+        // write the objects, then each resource
+        await this.#writeObjects(difference, migrate);
+        for (const resource of resources.filter(({ id }) => pending.includes(id))) {
+            await this.#writeResource(resource, buckets);
+            pending = pending.filter((id) => id !== resource.id);
+            const next: BackupRestore = { ...restore, step: "write", pending };
+            await database.transaction((transaction) => this.#advance(transaction, next));
+        }
+        await database.transaction((transaction) =>
+            this.#advance(transaction, { ...restore, step: "record", failedAt: null, pending: [] }),
+        );
+    }
+
+    /** Record what the restore changed and finish it, once the apps that came back are deployed. */
+    async record(store: ObjectStore): Promise<void | "waiting"> {
+        try {
+            // wait for the apps, and go on without one that does not deploy in time
+            const { database } = this.#space;
+            const { waitsUntil } = this.#backup;
+            const restore = present(this.#backup.restore, `the restore of '${this.#backup.id}'`);
+            const now = database.state.environment.clock.now();
+            const isOver = waitsUntil !== null && waitsUntil <= now;
+            if (!isOver && (await this.#isDeploying(store))) {
+                if (waitsUntil === null) {
+                    await this.#update({ waitsUntil: now + WAIT_MILLISECONDS });
+                }
+
+                return "waiting";
+            }
+
+            // replace the people of another space before anyone else reads the objects
+            const copy = await this.#describe(await this.#copy(restore), store);
+            const difference = await this.difference(snapshotOf(copy), restore);
+            const omitted = [...this.#backup.omitted];
+            if (difference.isMoved) {
+                await this.#replacePeople(difference, store.objects, restore.caller);
+                omitted.push(
+                    ...(await this.#omitInstallations(difference, store.objects, restore)),
+                    ...(await this.#moveEvents(difference)),
+                );
+            }
+
+            // record the changes in the history of each object
+            await this.#recordHistory(store, difference, restore);
+            await this.#finish({ decision: READY, omitted, isCopyExpiring: true });
+        } catch (error) {
+            await this.#fail(error);
+            this.reopen();
+        }
+
+        return undefined;
+    }
+
+    /** Write the copy before a failed restore, so the space is as it was. */
+    async undo(
+        restore: BackupRestore,
+        buckets: CatalogueBucketHost,
+        migrate: () => Promise<void>,
+    ): Promise<void> {
+        // compare the space with the copy
+        const { digest } = await SpaceSnapshot.create(this.#space, { buckets });
+        const difference = await SpaceDifference.of(this.#space, {
+            base: digest,
+            wanted: snapshotOf(await this.#copy(restore)),
+            selection: null,
+            restore: { undone: null, caller: null, time: restore.requestedAt },
+        });
+
+        // write the installations, the objects and the resources
+        const installed = await this.#installed(difference);
+        await this.#space.database.transaction((transaction) => installed.write(transaction), {
+            constraints: "deferred",
+        });
+        await this.#writeObjects(difference, migrate);
+        for (const resource of difference.resources()) {
+            await this.#writeResource(resource, buckets);
+        }
+    }
+
+    /** Open the space again without waiting, as its closing waits for its controllers. */
+    reopen(): void {
+        const { id, machine } = this.#space;
+        machine.partitions.reopen(id).catch((error: unknown) => {
+            machine.scope.captureException(error, { isEscaped: true });
+        });
+    }
+
+    /** Write the backup, or undo what a failed restore wrote. */
+    async #resume(
+        restore: BackupRestore,
+        buckets: CatalogueBucketHost,
+        migrate: () => Promise<void>,
+    ): Promise<void> {
+        // write it, and undo it after an error that stays
+        let failed: BackupRestore | undefined = restore;
+        if (restore.step !== "undo") {
+            try {
+                await this.write(restore, buckets, migrate);
+
+                return;
+            } catch (error) {
+                failed = await this.#fail(error);
+            }
+        }
+        if (failed === undefined) {
+            return;
+        }
+
+        // open the space incomplete when that fails too
+        try {
+            await this.undo(failed, buckets, migrate);
+            await this.#finish({ isCopyExpiring: true });
+        } catch (error) {
+            await this.#requireLasting(error);
+            await this.#retainCopy(Failure.of(error));
+        }
+    }
+
+    /** Finish a restore that neither ended nor was undone, and retain the copy before it. */
+    async #retainCopy({ message }: Failure): Promise<void> {
+        // read the copy before the restore
+        const { restore } = await this.#read();
+        const { number } = await this.#copy(restore);
+
+        // state how to undo the restore later
+        const decision: Decision = {
+            status: "false",
+            reason: BACKUP_INCOMPLETE,
+            message: `cannot undo the restore: ${message}: run 'destack backup ${number} restore'`,
+        };
+        await this.#finish({ decision, isCopyExpiring: false });
+    }
+
+    /** Throw an error again that may pass within the time that a restore waits. */
+    async #requireLasting(error: unknown): Promise<void> {
+        // record when the step first failed
+        const { database, machine } = this.#space;
+        const now = database.state.environment.clock.now();
+        const { restore } = await this.#read();
+        const failedAt = restore.failedAt ?? now;
+        if (restore.failedAt === null) {
+            await this.#update({ restore: { ...restore, failedAt } });
+        }
+
+        // wait for one that may pass, and report another one
+        if (Failure.isTransient(Failure.of(error)) && now - failedAt < WAIT_MILLISECONDS) {
+            throw error;
+        }
+        machine.scope.captureException(error);
+    }
+
+    /** Finish a restore that failed before it wrote anything, or return it to undo. */
+    async #fail(error: unknown): Promise<BackupRestore | undefined> {
+        // read the step it stopped at, once the error stays
+        await this.#requireLasting(error);
+        const { restore } = await this.#read();
+        const { decision } = ObjectController.failed(Failure.of(error));
+        const decided = present(decision, "the decision");
+        if (restore.step === "copy") {
+            await this.#finish({ decision: decided, isCopyExpiring: true });
+
+            return undefined;
+        }
+
+        // undo another one
+        const undo: BackupRestore = { ...restore, step: "undo", failedAt: null, pending: [] };
+        await this.#update({
+            restore: undo,
+            waitsUntil: null,
+            conditions: await this.#decide(decided),
+        });
+
+        return undo;
+    }
+
+    /** Finish the restore and answer everyone again, with a decision unless a failure has one. */
+    async #finish({
+        decision,
+        omitted,
+        isCopyExpiring,
+    }: {
+        /** The decision. */
+        readonly decision?: Decision;
+        /** What the file lacked, absent for no change. */
+        readonly omitted?: BackupOmission[];
+        /** Whether the copy before the restore expires from now on. */
+        readonly isCopyExpiring: boolean;
+    }): Promise<void> {
+        const conditions = decision === undefined ? undefined : await this.#decide(decision);
+        try {
+            const { database } = this.#space;
+            const { table } = backup;
+            const now = database.state.environment.clock.now();
+            const { id, restore } = this.#backup;
+            const { requestId } = present(restore, `the restore of '${id}'`);
+            await database.transaction(async (transaction) => {
+                await transaction
+                    .update(table)
+                    .set({
+                        restore: null,
+                        waitsUntil: null,
+                        ...(omitted === undefined ? {} : { omitted }),
+                        ...(conditions === undefined ? {} : { conditions }),
+                    })
+                    .where(eq(table.id, id));
+                if (isCopyExpiring) {
+                    await transaction
+                        .update(table)
+                        .set({ expiresAt: now + Duration.milliseconds(Retention.month) })
+                        .where(and(eq(table.undoesId, id), eq(table.requestId, requestId)));
+                }
+            });
+        } catch (error) {
+            // go on after a commit whose answer was lost
+            if ((await SpaceRestore.restorer(this.#space, this.#space.database)) !== null) {
+                throw error;
+            }
+        }
+        this.#space.restorer = null;
+    }
+
+    /** Write a decision into the present conditions of the backup. */
+    async #decide(decision: Decision): Promise<Backup["conditions"]> {
+        // decide the condition
+        const { row } = await this.#read();
+        const { conditions, generation } = row;
+        const now = this.#space.database.state.environment.clock.now();
+        const condition = Condition.of(conditions[READY_CONDITION], decision, generation, now);
+
+        return { ...conditions, [READY_CONDITION]: condition };
+    }
+
+    /** Read the backup and its restore as they are. */
+    async #read(): Promise<{ readonly row: Backup; readonly restore: BackupRestore }> {
+        // read the row
+        const { id } = this.#backup;
+        const found = await this.#space.database
+            .snapshot()
+            .read(backup.table)
+            .findFirst({ where: { id } });
+        const row = present(found, `the backup '${id}'`);
+
+        return { row, restore: present(row.restore, `the restore of '${id}'`) };
+    }
+
+    /** Update the backup. */
+    async #update(
+        values: Partial<Pick<Backup, "restore" | "waitsUntil" | "conditions">>,
+    ): Promise<void> {
+        const { table } = backup;
+        await this.#space.database.transaction(async (transaction) => {
+            await transaction.update(table).set(values).where(eq(table.id, this.#backup.id));
+        });
+    }
+
+    /** Write the step of the restore with the rows it wrote. */
+    async #advance(transaction: DatabaseConnection, restore: BackupRestore): Promise<void> {
+        const { table } = backup;
+        await transaction.update(table).set({ restore }).where(eq(table.id, this.#backup.id));
+    }
+
+    /** Read the copy of the space made for a restore, as each restore of the backup has one. */
+    async #copy({ requestId }: Pick<BackupRestore, "requestId">): Promise<Backup> {
+        const { id, scope } = this.#backup;
+        const copy = await this.#space.database
+            .snapshot()
+            .read(backup.table)
+            .findFirst({ where: { scope, undoes: { id }, requestId } });
+
+        return present(copy, `the copy before '${id}'`);
+    }
+
+    /** Insert the copy of the space as a backup that undoes this restore. */
+    async #insertCopy(
+        transaction: DatabaseConnection,
+        { digest, blobs }: { readonly digest: Digest; readonly blobs: readonly Digest[] },
+        { requestId, requestedAt: time }: BackupRestore,
+    ): Promise<void> {
+        // number the copy
+        const { table } = backup;
+        const { id, scope, snapshot: undoesSnapshot, blobs: others } = this.#backup;
+        const numbered = await Numbered.insert(backup, { scope }, transaction);
+        const copy = {
+            ...numbered,
+            id: Identifier.create("backup", this.#space.database.state.environment),
+            scope,
+            createdAt: time,
+            updatedAt: time,
+            reason: "restore",
+            copiedAt: time,
+            snapshot: digest,
+            undoesSnapshot,
+            blobs: [...new Set([...blobs, ...others])],
+            undoes: { id },
+            requestId,
+            conditions: { [READY_CONDITION]: Condition.of(undefined, READY, 1, time) },
+        };
+        await transaction.insert(table).values(Table.completeRow(table, Table.values(table, copy)));
+    }
+
+    /** Count what the copy has, once the types that people see are known. */
+    async #describe(copy: Backup, store: ObjectStore): Promise<Backup> {
+        // leave one that a stopped run counted
+        if (copy.contents !== null) {
+            return copy;
+        }
+
+        // count its objects and its bytes
+        const { blobs, database } = this.#space;
+        const counts = await SpaceSnapshot.contents(this.#space, snapshotOf(copy));
+        const contents = presentable(counts, store.objects, this.#space);
+        const size = await blobs.size(copy.blobs);
+        const { table } = backup;
+        await database.transaction(async (transaction) => {
+            await transaction.update(table).set({ contents, size }).where(eq(table.id, copy.id));
+        });
+
+        return { ...copy, contents, size };
+    }
+
+    /** Compare the installations and resources. */
+    async #installed(difference: SpaceDifference) {
+        const tables = await DatabaseHandle.applied(this.#space.database);
+
+        return await difference.database(tables.filter(SpaceDifference.isInstalled));
+    }
+
+    /** Write the objects once the tables of their apps are there. */
+    async #writeObjects(difference: SpaceDifference, migrate: () => Promise<void>): Promise<void> {
+        // compare the tables that the apps have now
+        await migrate();
+        const { database } = this.#space;
+        const tables = await DatabaseHandle.applied(database);
+        const objects = await difference.database(
+            tables.filter((table) => !SpaceDifference.isInstalled(table)),
+        );
+        await database.transaction((transaction) => objects.write(transaction), {
+            constraints: "deferred",
+        });
+    }
+
+    /** Provision a resource from its row, and write its content. */
+    async #writeResource(
+        { id, snapshot, base }: SpaceResourceDifference,
+        buckets: CatalogueBucketHost,
+    ): Promise<void> {
+        // find its row and a provider here
+        const { blobs, database, machine } = this.#space;
+        const providers = this.#space.resourceProviders(buckets);
+        const { object, row } = present(
+            await providers.find(database.snapshot(), this.#space.id, id),
+            `the resource '${id}'`,
+        );
+        const provider = providers.restoring(object, row);
+        const { kind, code, provision, reconcile, snapshot: snapshotter } = provider;
+        const applied = ResourceState.applied(
+            await ResourceState.read(database.snapshot(), object, row),
+        );
+        const states = await Promise.all(
+            applied.map((digest) => blobs.readJson(digest, kind.provisioned.state)),
+        );
+
+        // provision it, which leaves a present one as it is
+        const { reference, location } = await provision.provision(ResourceRecord.of(kind, row));
+        const record = ResourceRecord.of(kind, { ...row, reference });
+        if (reconcile !== undefined) {
+            await reconcile.apply(record, states, await reconcile.plan(record, states));
+        }
+        const { table } = object;
+        await database.transaction(async (transaction) => {
+            await transaction
+                .update(table)
+                .set({
+                    provider: code,
+                    reference,
+                    location: location ?? null,
+                    machineId: machine.id,
+                })
+                .where(eq(table.id, row.id));
+        });
+
+        // write its content
+        const { copiedAt, createdAt } = this.#backup;
+        await snapshotter.restore(record, states, snapshot, blobs, {
+            base,
+            mode: "add",
+            copiedAt: copiedAt ?? createdAt,
+        });
+    }
+
+    /** Report whether an app deploys whose types the space does not serve yet. */
+    async #isDeploying({ objects }: ObjectStore): Promise<boolean> {
+        const served = packagesOf(objects);
+
+        return (await this.#installations()).some(
+            (row) =>
+                row.deletedAt === null &&
+                row.waits === null &&
+                !served.has(row.packageId) &&
+                installation.progress(row) === "waiting",
+        );
+    }
+
+    /** Read the installations of the space. */
+    async #installations(): Promise<Installation[]> {
+        const { database, id } = this.#space;
+
+        return await database
+            .snapshot()
+            .read(installation.table)
+            .findMany({ where: { scope: id } });
+    }
+
+    /** Replace each principal in a field with access that has none in the space. */
+    async #replacePeople(
+        difference: SpaceDifference,
+        objects: readonly ObjectType[],
+        caller: Subject,
+    ): Promise<void> {
+        const { database } = this.#space;
+        const members = new Set([...(await difference.members()), caller.id]);
+        for (const object of objects) {
+            const { table } = object;
+            const fields = AccessField.of(object);
+            const changes = fields.length === 0 ? [] : difference.rows(table);
+            for await (const batch of batchesOf(changes, BATCH_ROWS)) {
+                await database.transaction(async (transaction) => {
+                    for (const { row } of batch.filter(({ kind }) => kind !== "deleted")) {
+                        const others = fields.filter((field) => {
+                            const id = field.principal(row);
+
+                            return id !== undefined && !members.has(id);
+                        });
+                        const values = others.map((field) => field.replace(table, caller));
+                        if (values.length > 0) {
+                            await transaction
+                                .update(table)
+                                .set(
+                                    Object.fromEntries(
+                                        values.flatMap((each) => Object.entries(each)),
+                                    ),
+                                )
+                                .where(Key.match(table, row));
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /** Remove the apps of a file that have no release here, with their rows. */
+    async #omitInstallations(
+        difference: SpaceDifference,
+        objects: readonly ObjectType[],
+        { requestedAt }: BackupRestore,
+    ): Promise<BackupOmission[]> {
+        // find those whose types the space does not serve
+        const { database } = this.#space;
+        const served = packagesOf(objects);
+        const listed = new Set((await difference.installations()).map(({ id }) => id));
+        const unserved = (await this.#installations()).filter(
+            ({ id, packageId }) => listed.has(id) && !served.has(packageId),
+        );
+        if (unserved.length === 0) {
+            return [];
+        }
+
+        // fail with one that has a release, as its code may load later
+        const omissions = await difference.omissions();
+        const waiting = unserved.find(({ packageId }) => !omissions.has(packageId));
+        if (waiting !== undefined) {
+            throw InstallationError.of(
+                "BACKUP_BLOCKED",
+                `cannot import the backup: app '${waiting.name}' did not load`,
+            );
+        }
+
+        // delete the rows that came with each, and remove it as a person does
+        const tables = await DatabaseHandle.applied(database);
+        for (const { id, packageId } of unserved) {
+            for (const table of tables.filter((each) => each[TABLE].package?.id === packageId)) {
+                for await (const batch of batchesOf(difference.rows(table), BATCH_ROWS)) {
+                    const keys = batch.flatMap(({ kind, row }) =>
+                        kind === "added" ? [Key.of(table, row)] : [],
+                    );
+                    await database.transaction((transaction) => transaction.remove(table, keys), {
+                        constraints: "deferred",
+                    });
+                }
+            }
+            const { table } = installation;
+            await database.transaction(async (transaction) => {
+                await transaction
+                    .update(table)
+                    .set({ deletedAt: requestedAt })
+                    .where(eq(table.id, id));
+            });
+        }
+
+        return [...omissions.values()];
+    }
+
+    /** Move the history of a file into the space, and count the events of kinds it lacks. */
+    async #moveEvents(difference: SpaceDifference): Promise<BackupOmission[]> {
+        // read the keys of the people in it, by the identifiers they have there
+        const { blobs, database, events, machine } = this.#space;
+        const { environment } = database.state;
+        const { wanted } = difference;
+        const keyring = new DatabasePersonalKeyring(database, machine.keyring, environment);
+        const people = new Map(
+            (await Array.fromAsync(DatabaseSnapshot.rows(blobs, wanted, personalKey, environment)))
+                .flat()
+                .map((row) => Table.completeRow(personalKey, row))
+                .map((row) => [`${row.subject} ${row.id}`, row]),
+        );
+        const replace = (text: string) => difference.replace(text);
+        const keyOf = async (subject: string, id: string) => {
+            const key = people.get(`${subject} ${id}`);
+
+            return key === undefined ? undefined : await keyring.open(key);
+        };
+
+        // move the segments, the latest first, as they may have an event several times
+        const kinds = new Map(events.kinds.map((kind) => [kind.key, kind]));
+        const pages = DatabaseSnapshot.rows(blobs, wanted, eventSegment, environment);
+        const segments = (await Array.fromAsync(pages))
+            .flat()
+            .map((row) => Table.completeRow(eventSegment, row));
+        const absent = new Map<string, number>();
+        for (const segment of segments.toSorted((one, other) => other.flushedAt - one.flushedAt)) {
+            const kind = kinds.get(segment.kind);
+            if (kind === undefined) {
+                absent.set(segment.kind, (absent.get(segment.kind) ?? 0) + segment.rows);
+            } else {
+                await events.move(kind, await events.segment(kind, segment), replace, keyOf);
+            }
+        }
+
+        // move the events that no segment has yet
+        const applied = new Map(
+            (await DatabaseHandle.applied(database)).map((table) => [table[TABLE].sqlName, table]),
+        );
+        for (const kind of kinds.values()) {
+            const table = applied.get(kind.table[TABLE].sqlName);
+            if (table !== undefined) {
+                for await (const page of DatabaseSnapshot.rows(blobs, wanted, table, environment)) {
+                    const moved = page.map((row) => kind.event(row));
+                    await events.move(kind, moved, replace, keyOf);
+                }
+            }
+        }
+
+        return [...absent].map(([kind, count]) => ({
+            kind: "event",
+            id: kind,
+            title: kind,
+            count,
+        }));
+    }
+
+    /** Record the changed objects, without those whose history came with them. */
+    async #recordHistory(
+        store: ObjectStore,
+        difference: SpaceDifference,
+        { requestId, caller, requestedAt }: BackupRestore,
+    ): Promise<void> {
+        const written = await difference.database(
+            await DatabaseHandle.applied(this.#space.database),
+        );
+        const recorded = written.map((_table, each) =>
+            each.kind === "added" && difference.isHistoryAbsent ? undefined : each,
+        );
+        await TrackedHistory.recordDifference(store, recorded, {
+            requestId,
+            caller,
+            time: requestedAt,
+            from: difference.position,
+        });
+    }
+}
+
+/** Read the digest of a backup's snapshot. */
+function snapshotOf({ id, snapshot }: Backup): Digest {
+    return present(snapshot, `the snapshot of '${id}'`);
+}
+
+/** List the packages of some types. */
+function packagesOf(objects: readonly ObjectType[]): ReadonlySet<string> {
+    return new Set(objects.map(({ typeReference }) => typeReference.packageId));
+}

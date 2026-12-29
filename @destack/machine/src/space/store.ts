@@ -53,6 +53,7 @@ import { transferServer, type TransferOptions, SpaceTransfer } from "../transfer
 import { handoffMount } from "../transfer/handoff.ts";
 import { buildServer, pushMount } from "../installation/build.ts";
 import { compileServer } from "../installation/compile.ts";
+import { backupServer, exportMount } from "./backup.ts";
 import type { Space, SpaceStart } from "./space.ts";
 import { handlerMount } from "../installation/handler.ts";
 import type { SocketRegistry } from "./socket.ts";
@@ -102,6 +103,7 @@ export class SpaceStore {
             known: KNOWN_TYPES,
             directory: start.directory,
             callKey: () => space.callKey(),
+            refuse: (caller, mode) => space.refuse(caller, mode),
             environment: space.machine.environment,
             events: space.events,
             ephemeral: space.machine.socketRegistry.storage,
@@ -330,6 +332,7 @@ export class SpaceStore {
                 }),
                 push: pushMount(space.builds),
                 handler: handlerMount,
+                export: exportMount(space),
             },
             responseHeaders: { "Cache-Control": "no-store" },
         });
@@ -389,6 +392,7 @@ export class SpaceStore {
 
         return {
             snapshot: snapshotServer(transfers),
+            backup: backupServer(space),
             installation: installationServer(this.#installationOptions(providers, binder)),
             installationRevision: installationRevisionServer,
             deployment: deploymentServer(deploying),

@@ -205,6 +205,16 @@ export class SpaceHost<Partition extends HostedPartition> {
         return closing;
     }
 
+    /** Close an active partition and open it again. */
+    async reopen(space: Identifier<"space">): Promise<Partition> {
+        const partition = await this.#active.get(space);
+        if (partition !== undefined) {
+            await this.#close(space, partition);
+        }
+
+        return await this.activate(space);
+    }
+
     /** Sync hosted partitions against the machine's current placements. */
     async sync(rows: readonly HostedPlacement[], isFirstUp: boolean): Promise<void> {
         // prune retained builds for removed volumes on first transition to up

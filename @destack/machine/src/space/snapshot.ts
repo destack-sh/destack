@@ -1,0 +1,406 @@
+import { type AccessContext, accessRelationship, TableMapping } from "@destack/access";
+import type { CatalogueBucketHost } from "@destack/bucket/provider";
+import { InstallationError } from "@destack/installation/error";
+import { SpaceSelection, type TypeCount } from "@destack/installation/object";
+import { inArray, type OpenCondition, type Row, type Table, TABLE } from "@destack/db";
+import {
+    DatabaseSelection,
+    type DatabaseSelectionOptions,
+    DatabaseHandle,
+    DatabaseSnapshot,
+    Transaction,
+    SnapshotPage,
+} from "@destack/db/database";
+import { type ObjectType, presentableTrait, revision } from "@destack/object";
+import type { ContentStore } from "@destack/resource";
+import { canonicalize, Digest, schema } from "@destack/schema";
+import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
+import { recording } from "../resource/snapshot.ts";
+import type { Space } from "./space.ts";
+
+/** A space at one moment. */
+const snapshotSchema = schema.object({
+    /** The space whose identifiers the rows have, another one for the file of another space. */
+    space: schema.identifier("space"),
+    /** The scopes above the space of a file, its account first, null for a snapshot made here. */
+    ancestors: schema.array(schema.string()).nullable(),
+    /** The digest of the snapshot of the space's database, with the tables of its apps. */
+    database: Digest,
+    /** The object type of each table with rows, by the table's SQL name. */
+    types: schema.record(schema.string(), ObjectTypeReference),
+    /** The space's resources with content beside that database. */
+    resources: schema.array(
+        schema.object({
+            /** The resource, such as a bucket or a further database. */
+            resource: ObjectReference,
+            /** Its name, unique among the space's resources of its type. */
+            name: schema.string().min(1),
+            /** The mark of its content, read before the copy. */
+            mark: schema.string(),
+            /** The digest of its provider's snapshot. */
+            snapshot: Digest,
+            /** The digest of the list of the blobs that its snapshot has. */
+            blobs: Digest,
+        }),
+    ),
+    /** The objects it was cut to, null for the whole space. */
+    selection: SpaceSelection.nullable(),
+    /** The number of omitted objects, as the person who cut it cannot read them. */
+    omitted: schema.number().int().min(0),
+});
+/** A space at one moment. */
+export type SpaceSnapshot = schema.Infer<typeof snapshotSchema>;
+
+/** What a snapshot copies. */
+export interface SpaceSnapshotOptions {
+    /** The buckets, absent for those of the open space. */
+    readonly buckets?: CatalogueBucketHost;
+    /** Whether to leave out the content of the resources, such as to compare objects. */
+    readonly isDatabaseOnly?: boolean;
+}
+
+/** A space at one moment. */
+export const SpaceSnapshot = Object.assign(snapshotSchema, {
+    /** Read the condition of each table with selected objects, refusing a type without a table. */
+    conditions(
+        types: SpaceSnapshot["types"],
+        tables: readonly Table[],
+        selection: SpaceSelection,
+    ): Map<string, OpenCondition> {
+        const applied = new Set(tables.map((table) => table[TABLE].sqlName));
+
+        return new Map(
+            selection.map(({ where = {}, ...type }) => {
+                // find the table of the type
+                const key = ObjectTypeReference.key(type);
+                const found = Object.entries(types).find(
+                    ([name, each]) => ObjectTypeReference.key(each) === key && applied.has(name),
+                );
+                if (found === undefined) {
+                    throw InstallationError.of(
+                        "RESTORE_BLOCKED",
+                        `cannot restore objects of '${key}': its app is not installed`,
+                    );
+                }
+
+                return [found[0], where];
+            }),
+        );
+    },
+
+    /** Store a snapshot under its digest. */
+    write(store: Pick<ContentStore, "write">, snapshot: SpaceSnapshot): Promise<Digest> {
+        return store.write(new Blob([canonicalize(snapshot)]).stream());
+    },
+
+    /** Read a snapshot from a store. */
+    async read(store: Pick<ContentStore, "read">, digest: Digest): Promise<SpaceSnapshot> {
+        const chunks = await Array.fromAsync(store.read(digest), (chunk) => new Uint8Array(chunk));
+
+        return snapshotSchema.parse(JSON.parse(await new Blob(chunks).text()));
+    },
+
+    /** Copy a space into its blobs: its database at one moment, then each resource at its own. */
+    async create(
+        space: Space,
+        { buckets, isDatabaseOnly = false }: SpaceSnapshotOptions = {},
+    ): Promise<{ readonly digest: Digest; readonly blobs: Digest[] }> {
+        // write the events that only the log has
+        const { database } = space;
+        await space.events.flush();
+
+        // copy the rows of the space and the scopes below it, and list the blobs they reference
+        const { store, blobs } = recording(space.blobs);
+        const scopes = await Scope.subtree(database.snapshot(), space.id);
+        const referenced = new Set<Digest>();
+        const tables = await DatabaseHandle.applied(database);
+        const rows = await DatabaseHandle.snapshot({ database, tables }, store, {
+            // copy every row of a table without scopes, such as the files of builds
+            where: ({ [TABLE]: { columns } }) =>
+                columns["scope"] === undefined ? undefined : inArray(columns["scope"], scopes),
+            rewrite: async (table, row) => {
+                for (const [property, column] of table[TABLE].entries) {
+                    column.digests(row[property]).forEach((digest) => referenced.add(digest));
+                }
+
+                return row;
+            },
+        });
+
+        // copy the content of its resources
+        const resources: SpaceSnapshot["resources"] = [];
+        for (const { reference, name, record, states, snapshotter } of isDatabaseOnly
+            ? []
+            : await space.resources(buckets)) {
+            const mark = await snapshotter.mark(record, states);
+            const content = recording(space.blobs);
+            const snapshot = await snapshotter.snapshot(record, states, content.store);
+            const listed = canonicalize([...content.blobs].toSorted());
+            const list = await store.write(new Blob([listed]).stream());
+            content.blobs.forEach((each) => blobs.add(each));
+            resources.push({ resource: reference, name, mark, snapshot, blobs: list });
+        }
+        const digest = await SpaceSnapshot.write(store, {
+            space: space.id,
+            ancestors: null,
+            database: rows,
+            types: typesOf(database.tables),
+            resources,
+            selection: null,
+            omitted: 0,
+        });
+
+        // list the blobs, without those that a row references after they are gone
+        const missing = new Set(await space.blobs.missing([...referenced]));
+
+        return { digest, blobs: [...blobs.union(referenced.difference(missing))] };
+    },
+
+    /** Cut a snapshot to selected objects, without those that a person cannot read. */
+    async select(
+        space: Space,
+        digest: Digest,
+        caller: AccessContext,
+        selection: SpaceSelection | null = null,
+    ): Promise<{ readonly digest: Digest; readonly blobs: Digest[] }> {
+        // select the rows of the apps that the space has
+        const { database } = space;
+        const { store, blobs } = recording(space.blobs);
+        const snapshot = await SpaceSnapshot.read(space.blobs, digest);
+        const rows = await DatabaseSnapshot.read(space.blobs, snapshot.database);
+        const tables = DatabaseHandle.copied(await DatabaseHandle.applied(database));
+        const selected = await DatabaseSelection.of(database, tables, {
+            snapshot: rows,
+            store: space.blobs,
+            permitted: await readable(space, caller, rows),
+            ...(selection === null
+                ? {}
+                : { roots: SpaceSnapshot.conditions(snapshot.types, tables, selection) }),
+        });
+        const written = await selected.write(store);
+        const applied = new Set(tables.map((table) => table[TABLE].sqlName));
+        const known = Object.entries(written.tables).filter(([name]) => applied.has(name));
+        const cut = { ...written, tables: Object.fromEntries(known) };
+
+        // list the blobs of the rows
+        const referenced = new Set<Digest>();
+        for (const table of tables) {
+            const columns = table[TABLE].entries.filter(([, { definition }]) => definition.blob);
+            const { environment } = database.state;
+            const read =
+                columns.length === 0
+                    ? []
+                    : DatabaseSnapshot.rows(space.blobs, cut, table, environment);
+            for await (const page of read) {
+                for (const [property, column] of columns) {
+                    page.flatMap((row) => column.digests(row[property])).forEach((each) => {
+                        referenced.add(each);
+                    });
+                }
+            }
+        }
+        const missing = new Set(await space.blobs.missing([...referenced]));
+
+        // list the pages, and the content of the resources of a whole space
+        const pages = Object.values(cut.tables).flatMap((each) => each.map(({ blob }) => blob));
+        const resources = selection === null ? snapshot.resources : [];
+        const contents = await Promise.all(
+            resources.map(async (each) => [
+                each.blobs,
+                ...(await space.blobs.readJson(each.blobs, schema.array(Digest))),
+            ]),
+        );
+
+        // store the cut
+        const omitted = [...selected.omitted.values()].reduce((total, each) => total + each, 0);
+        const stored = await SpaceSnapshot.write(store, {
+            ...snapshot,
+            database: await DatabaseSnapshot.write(store, cut),
+            resources,
+            selection,
+            omitted,
+        });
+        const all = [...blobs, ...pages, ...contents.flat(), ...referenced.difference(missing)];
+
+        return { digest: stored, blobs: [...new Set(all)] };
+    },
+
+    /** Count the objects of each type outside the trash, with the counts of another snapshot. */
+    async contents(
+        { blobs, database }: Space,
+        digest: Digest,
+        before?: { readonly snapshot: Digest; readonly contents: readonly TypeCount[] },
+    ): Promise<TypeCount[]> {
+        // read the pages of both
+        const { environment } = database.state;
+        const { types, database: rows } = await SpaceSnapshot.read(blobs, digest);
+        const { tables } = await DatabaseSnapshot.read(blobs, rows);
+        const base =
+            before === undefined
+                ? undefined
+                : await DatabaseSnapshot.read(
+                      blobs,
+                      (await SpaceSnapshot.read(blobs, before.snapshot)).database,
+                  );
+        const known = new Map(
+            before?.contents.map((each) => [ObjectTypeReference.key(each), each.count]),
+        );
+        const count = async (pages: readonly SnapshotPage[]) => {
+            let total = 0;
+            for (const page of pages) {
+                const encoded = await SnapshotPage.encoded(blobs, page, environment);
+                total += encoded.filter((row) => (row["deletedAt"] ?? null) === null).length;
+            }
+
+            return total;
+        };
+
+        // count the pages that one side alone has, or all of an unknown type
+        const contents: TypeCount[] = [];
+        for (const [name, type] of Object.entries(types)) {
+            const pages = tables[name] ?? [];
+            const start = known.get(ObjectTypeReference.key(type));
+            const former = start === undefined ? [] : (base?.tables[name] ?? []);
+            const present = new Set(pages.map(({ blob }) => blob));
+            const past = new Set(former.map(({ blob }) => blob));
+            const added = await count(pages.filter(({ blob }) => !past.has(blob)));
+            const removed = await count(former.filter(({ blob }) => !present.has(blob)));
+            const total = (start ?? 0) + added - removed;
+            if (total > 0) {
+                contents.push({ ...type, count: total });
+            }
+        }
+
+        return contents;
+    },
+
+    /** Report whether the resources of a space changed since a snapshot, by their marks alone. */
+    async isStale(space: Space, digest: Digest): Promise<boolean> {
+        // compare the mark of each resource
+        const { resources } = await SpaceSnapshot.read(space.blobs, digest);
+        const marks = new Map(resources.map(({ resource, mark }) => [resource.id, mark]));
+        for (const { reference, record, states, snapshotter } of await space.resources()) {
+            if (marks.get(reference.id) !== (await snapshotter.mark(record, states))) {
+                return true;
+            }
+        }
+
+        return false;
+    },
+});
+
+/** Decide which rows of a snapshot a person can read, by the present access and that before. */
+async function readable(
+    space: Space,
+    caller: AccessContext,
+    rows: DatabaseSnapshot,
+): Promise<NonNullable<DatabaseSelectionOptions["permitted"]>> {
+    // resolve the person in the space and the scopes below it
+    const { blobs, database, id: scope } = space;
+    const { environment } = database.state;
+    const objects = await space.store();
+    const authorization = await objects.authorize(Transaction.reading(database), scope, caller);
+    const scopes = await Scope.subtree(database.snapshot(), scope);
+    const below = await authorization.descend(
+        scope,
+        scopes.filter((each) => each !== scope),
+    );
+    const types = new Map(objects.objects.map((type) => [type.table[TABLE].sqlName, type]));
+
+    // read who had access to each object
+    const relationships = new Map<unknown, Row[]>();
+    for await (const page of DatabaseSnapshot.rows(blobs, rows, accessRelationship, environment)) {
+        for (const row of page) {
+            const others = relationships.get(row["objectId"]) ?? [];
+            others.push(row);
+            relationships.set(row["objectId"], others);
+        }
+    }
+
+    // decide on the rows of a type, those of a gone object by the access it had
+    const permittedOf = async (
+        type: ObjectType,
+        listed: readonly Row[],
+        present: ReadonlySet<unknown>,
+    ): Promise<ReadonlySet<Row>> => {
+        // permit none of a type that nobody reads
+        const { authorizer, snapshot } = authorization;
+        const mapping = authorizer.schema.mapping(type.typeReference);
+        if (mapping === undefined || !Object.hasOwn(type.policy.definition.permissions, "read")) {
+            return new Set();
+        }
+        const placed = listed.filter((row) => {
+            const own = TableMapping.scope(mapping, row);
+
+            return own === scope || below.has(own);
+        });
+        const before = placed.flatMap((row) =>
+            present.has(row["id"]) ? [] : (relationships.get(row["id"]) ?? []),
+        );
+        const { permitted } = await authorization.checkRows(
+            type.policy.permission("read"),
+            scope,
+            placed,
+            snapshot.with(new Map([[accessRelationship, before]])),
+            below,
+        );
+
+        return new Set(placed.filter((_row, index) => permitted.has(index)));
+    };
+
+    return async (table, listed) => {
+        // permit the rows of no object, and the resources of the space, which only apps read
+        const type = types.get(table[TABLE].sqlName);
+        if (type === undefined || type.provisioned !== undefined) {
+            return new Set(listed);
+        }
+
+        // require access to the row of the snapshot, and to the present one
+        const current = await database.get(type.table, listed);
+        const present = new Set<unknown>(current.map((row) => row["id"]));
+        const before = await permittedOf(type, listed, present);
+        const now = await permittedOf(type, current, present);
+        const permitted = new Set<unknown>([...now].map((row) => row["id"]));
+
+        return new Set(
+            [...before].filter((row) => !present.has(row["id"]) || permitted.has(row["id"])),
+        );
+    };
+}
+
+/** Select the counts of the types that people see: those of apps, and the builtin ones shown. */
+export function presentable<Count extends ObjectTypeReference>(
+    counts: readonly Count[],
+    objects: readonly ObjectType[],
+    { machine }: Pick<Space, "machine">,
+): Count[] {
+    const { builtins } = machine.distribution;
+    const unseen = new Set(
+        objects
+            .filter((each) => builtins.has(each.package.id))
+            // leave out the history, which belongs to its objects
+            .filter((each) => !each.has(presentableTrait) || each.same(revision))
+            .map((each) => ObjectTypeReference.key(each.typeReference)),
+    );
+
+    return counts.filter((each) => !unseen.has(ObjectTypeReference.key(each)));
+}
+
+/** List the object types of some tables, by the SQL name of the table. */
+function typesOf(tables: readonly Table[]): SpaceSnapshot["types"] {
+    return Object.fromEntries(
+        tables.flatMap(({ [TABLE]: { sqlName, restore, tags } }) =>
+            tags === undefined || !["all", "missing"].includes(restore)
+                ? []
+                : [
+                      [
+                          sqlName,
+                          ObjectTypeReference.parse({
+                              packageId: tags.where["parentPackageId"],
+                              type: tags.where["parentType"],
+                          }),
+                      ],
+                  ],
+        ),
+    );
+}

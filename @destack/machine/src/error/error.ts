@@ -29,9 +29,11 @@ const machineError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // invalid
+        ARCHIVE_INVALID: {},
         DEVICE_INVALID: {},
         DISTRIBUTION_INVALID: {},
         ENDPOINT_INVALID: {},
+        FILE_INVALID: {},
         MACHINE_INVALID: {},
         METRIC_INVALID: {},
         MODULE_INVALID: {},
@@ -97,6 +99,7 @@ const machineError = defineErrorFamily({
         RUN_EXHAUSTED: {},
 
         // unsupported
+        ARCHIVE_UNSUPPORTED: {},
         METHOD_UNSUPPORTED: {},
         RUNNER_UNSUPPORTED: {},
         RUNTIME_UNSUPPORTED: {},

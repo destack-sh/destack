@@ -7,6 +7,7 @@
     "exports": {
         ".": "./src/index.ts",
         "./error": "./src/error/index.ts",
+        "./export": "./src/space/header.ts",
         "./package": "./src/package.ts",
         "./checkout": "./src/computer/checkout/index.ts",
         "./computer": "./src/computer/index.ts",
@@ -49,6 +50,7 @@
         "@destack/telemetry": "workspace:*",
         "@destack/tunnel": "workspace:*",
         "@destack/update": "workspace:*",
+        "@destack/vault": "workspace:*",
         "@destack/view": "workspace:*",
         "@destack/workflow": "workspace:*"
     },
@@ -62,7 +64,6 @@
         "@destack/test": "workspace:*",
         "@destack/theme": "workspace:*",
         "@destack/universe": "workspace:*",
-        "@destack/vault": "workspace:*",
         "@example/agenda": "workspace:*",
         "@example/apps": "workspace:*",
         "@example/binder": "workspace:*",

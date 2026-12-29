@@ -72,6 +72,10 @@ export class OriginAccess {
                 ),
             },
         );
+        const refused = this.#space.refuse(context, "read");
+        if (refused !== undefined) {
+            throw refused;
+        }
         const access = await this.#authorizer.resolve(snapshot, id, context);
 
         // decide on the installation

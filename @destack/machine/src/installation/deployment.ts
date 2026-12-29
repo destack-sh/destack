@@ -1,5 +1,6 @@
 import { principal } from "@destack/access";
 import {
+    backup,
     installation,
     Installation,
     Binding,
@@ -29,7 +30,18 @@ import {
 } from "@destack/object";
 import { Space, space } from "@destack/account/object";
 import { ResourceId } from "@destack/resource";
-import { and, eq, isNull, now, or, Condition, type Relation, Table } from "@destack/db";
+import {
+    and,
+    eq,
+    isNotNull,
+    isNull,
+    notExists,
+    now,
+    or,
+    Condition,
+    type Relation,
+    Table,
+} from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { type PackageId, type Kind, type Provisioning } from "@destack/package";
 import {
@@ -69,6 +81,14 @@ const INSTALLATION_DEPLOYMENTS: Relation = {
     table: deployment.table,
     cardinality: "many",
     on: { kind: "key", column: "installationId", parent: "id" },
+};
+
+/** The start and the end of a restore of the space. */
+const RESTORE: ObjectWatch = {
+    table: backup.table,
+    fields: ["restore"],
+    on: { scope: "scope" },
+    isObserving: true,
 };
 
 /** The instance statuses of a recorded workload not stopped for good. */
@@ -146,6 +166,8 @@ export function deploymentServer(options: DeploymentOptions): ObjectServer<typeo
                     // wake the space's live deployments once it stops or starts being primary here, as Space.primary.where reads
                     { table: Scope.table, fields: ["fencedAt"], on: { scope: "scope" } },
                     { table: replica, fields: [], on: { scope: "scope" } },
+                    // wake them once a restore ends
+                    RESTORE,
                 ],
                 reconcile: async (reconciliation) => {
                     // reconcile a deployment of a served space the machine runs
@@ -190,6 +212,9 @@ export function instanceServer(options: DeploymentOptions): ObjectServer<typeof 
                         path: [INSTALLATION_DEPLOYMENTS],
                         on: { deploymentId: "id" },
                     },
+
+                    // see the end of a restore
+                    RESTORE,
 
                     // see each change of a resource of the space, and each of its provisioner's decisions
                     ...options.providers.objects().map((object): ObjectWatch => ({
@@ -1060,6 +1085,18 @@ async function readServed(
                 eq(deployment.table.id, schema.identifier("deployment").parse(id)),
                 Space.primary.where(),
                 selectAssigned(options.machine),
+                // stop until a restore ends, whose undo would lose what an instance writes
+                notExists(
+                    database
+                        .select({ id: backup.table.id })
+                        .from(backup.table)
+                        .where(
+                            and(
+                                eq(backup.table.scope, deployment.table.scope),
+                                isNotNull(backup.table.restore),
+                            ),
+                        ),
+                ),
             ),
         );
 

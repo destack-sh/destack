@@ -258,7 +258,10 @@ async function restoreFirst(
             const plan = await reconcile.plan(record, states);
             await reconcile.apply(record, states, plan);
         }
-        await snapshotter.restore(record, states, copy.digest, copy.store, copy.recipient);
+        await snapshotter.restore(record, states, copy.digest, copy.store, {
+            mode: "replace",
+            recipient: copy.recipient,
+        });
         const { now: time } = reconciliation;
         const fields = {
             digest: copy.digest,
@@ -306,8 +309,7 @@ async function catchUp(
         ),
         copy.digest,
         copy.store,
-        copy.recipient,
-        Restore.restored(row).digest,
+        { recipient: copy.recipient, mode: "replace", base: Restore.restored(row).digest },
     );
 
     // record the catch-up as the space
@@ -331,7 +333,7 @@ async function catchUp(
 }
 
 /** Write into a space's blobs, leasing each for a day, collecting what it writes or fetches. */
-function recording(space: BlobStore): {
+export function recording(space: BlobStore): {
     readonly store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">;
     readonly blobs: Set<Digest>;
 } {

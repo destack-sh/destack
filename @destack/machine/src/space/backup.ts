@@ -1,0 +1,346 @@
+import { type AccessContext, principal } from "@destack/access";
+import { now } from "@destack/db";
+import type { DatabaseConnection } from "@destack/db/database";
+import { Failure } from "@destack/error";
+import { InstallationError } from "@destack/installation/error";
+import {
+    type Backup,
+    backup,
+    CREATE_CONTROLLER,
+    installation,
+    type BackupOmission,
+} from "@destack/installation/object";
+import {
+    ObjectController,
+    ObjectFile,
+    type ObjectReconciliation,
+    type ObjectServer,
+} from "@destack/object";
+import type { MountFetch } from "@destack/object/server";
+import { type Identifier, present, schema } from "@destack/schema";
+import { Subject } from "@destack/sync";
+import { SpaceExport } from "./export.ts";
+import { SpaceDifference } from "./difference.ts";
+import { READY, SpaceRestore } from "./restore.ts";
+import { presentable, SpaceSnapshot } from "./snapshot.ts";
+import type { Space } from "./space.ts";
+
+/** The reasons that a person makes a backup for, whose other ones the space writes. */
+const PERSON_REASONS: ReadonlySet<string> = new Set(["person", "export"]);
+
+/** How long the backup of a file is stored: a day, as the person has the file. */
+const FILE_MILLISECONDS = 86_400_000;
+
+/** Serve a space's backups: copy the space, and restore it from a copy. */
+export function backupServer(space: Space): ObjectServer<typeof backup> {
+    return {
+        methods: {
+            create: async (call, next) => {
+                // require a person, and a reason that a person has
+                requirePerson(call.caller, call.id);
+                const { reason = "person" } = call.input;
+                if (!PERSON_REASONS.has(reason)) {
+                    throw InstallationError.of(
+                        "BACKUP_INVALID",
+                        `backup is invalid: reason '${reason}' is not a person's`,
+                    );
+                }
+
+                return await next(call);
+            },
+            import: async (call, next) => {
+                // require a person with a file
+                requirePerson(call.caller, call.id);
+                if (call.input.file === undefined || call.input.file === null) {
+                    throw InstallationError.of("BACKUP_INVALID", "import is invalid: missing file");
+                }
+
+                // expire the backup after a day
+                const expiresAt = call.environment.clock.now() + FILE_MILLISECONDS;
+                const input = { ...call.input, reason: "import" as const, expiresAt };
+
+                return await next(call.with({ input }));
+            },
+            restore: async (call) => {
+                // require a person, a finished backup, and a space without another restore
+                const { id } = call.target;
+                requirePerson(call.caller, id);
+                requireFinished(call.target);
+                await requireIdle(space, id, call.transaction.database);
+
+                // record the request, which the space works on as it opens
+                const requestedAt = call.environment.clock.now();
+                const selection = call.input.selection ?? null;
+                const caller = Subject.object(present(call.caller.subject, "the person"));
+
+                return await call.update({
+                    restore: {
+                        requestId: call.requireRequestId(),
+                        requestedAt,
+                        caller,
+                        step: "copy",
+                        failedAt: null,
+                        pending: [],
+                        selection,
+                    },
+                });
+            },
+            compare: async (call) => {
+                // compare the backup with the space as it is, whose files count on their own
+                requireFinished(call.target);
+                const caller = Subject.object(present(call.caller.subject, "the person"));
+                const { digest } = await SpaceSnapshot.create(space, { isDatabaseOnly: true });
+                const difference = await new SpaceRestore(space, call.target).difference(digest, {
+                    caller,
+                    requestedAt: call.environment.clock.now(),
+                    selection: call.input.selection ?? null,
+                });
+
+                // count what it writes, in one count for what people do not see
+                const { objects } = await space.store();
+                const listed = difference.isFile ? await difference.installations() : [];
+                const omissions = difference.isFile
+                    ? await difference.omissions()
+                    : new Map<string, BackupOmission>();
+                const { types, other, people } = await difference.count(objects, caller);
+                const changes = types.filter(({ packageId }) => !omissions.has(packageId));
+
+                // list what comes with a file
+                const omitted = [...omissions.values()];
+                const file = difference.isFile
+                    ? {
+                          installations: listed.filter(
+                              ({ id }) => !omitted.some((each) => each.id === id),
+                          ),
+                          omitted,
+                      }
+                    : null;
+
+                return {
+                    changes,
+                    people,
+                    other,
+                    resources: await difference.compareResources(
+                        call.target.copiedAt ?? call.target.createdAt,
+                    ),
+                    file,
+                };
+            },
+            export: async (call) => {
+                // require a person and a finished backup
+                requirePerson(call.caller, call.id);
+                requireFinished(call.target);
+
+                return null;
+            },
+            delete: async (call, next) => {
+                await requireIdle(space, call.target.id, call.transaction.database);
+
+                return await next(call);
+            },
+        },
+        controllers: [
+            {
+                name: CREATE_CONTROLLER,
+                when: { snapshot: { isNull: true } },
+                reconcile: (reconciliation) => create(space, reconciliation),
+            },
+            {
+                name: "restore",
+                // go on once the apps that came back are deployed
+                reads: [
+                    {
+                        table: installation.table,
+                        fields: ["currentId", "waits", "conditions"],
+                        on: { scope: "scope" },
+                        isListing: true,
+                        isObserving: true,
+                    },
+                ],
+                reconcile: async ({ rows, store }) => {
+                    // answer everyone again after a finish whose answer was lost
+                    space.restorer = await SpaceRestore.restorer(space, store.database);
+
+                    // continue each restore
+                    let outcome: "waiting" | undefined;
+                    for (const row of rows) {
+                        // open the space again to restore it, or record what the restore changed
+                        const isLate =
+                            row.waitsUntil !== null && row.waitsUntil <= store.clock.now();
+                        if (row.restore?.step === "record" && !isLate) {
+                            outcome = (await new SpaceRestore(space, row).record(store)) ?? outcome;
+                        } else if (row.restore !== null && row.restore.step !== "record") {
+                            new SpaceRestore(space, row).reopen();
+                        }
+                    }
+
+                    return outcome;
+                },
+            },
+            {
+                name: "finish",
+                // go on without the apps that did not deploy in time
+                when: { waitsUntil: { lte: now } },
+                reconcile: async ({ rows, store }) => {
+                    for (const row of rows) {
+                        await new SpaceRestore(space, row).record(store);
+                    }
+                },
+            },
+        ],
+    };
+}
+
+/** Answer a person's request for the file of a backup. */
+export function exportMount(space: Space): MountFetch {
+    return async (request, caller, _context, store) => {
+        // require the person's permission, then read the backup
+        const id = schema.identifier("backup").parse(new URL(request.url).pathname.slice(1));
+        await store.query(caller, backup.call("export", { spaceId: space.id, id }));
+        const row = present(
+            await store.database.snapshot().read(backup.table).findFirst({ where: { id } }),
+            `the backup '${id}'`,
+        );
+
+        // write its file while the person reads it
+        return new Response(new SpaceExport(space).write(row), {
+            headers: {
+                "content-disposition": "attachment",
+                "content-type": "application/octet-stream",
+                "x-content-type-options": "nosniff",
+            },
+        });
+    };
+}
+
+/** Copy the space for a backup, recording an error that stays. */
+async function create(
+    space: Space,
+    { rows, database, store, signal, observe }: ObjectReconciliation<typeof backup>,
+): Promise<void | "waiting"> {
+    let outcome: "waiting" | undefined;
+    for (const row of rows) {
+        // leave a backup that failed, whose time has passed
+        if (backup.progress(row) === "failed") {
+            outcome = "waiting";
+            continue;
+        }
+
+        try {
+            // read the file of an import
+            if (row.file !== null) {
+                const file = ObjectFile.read(row.file, space.blobs);
+                const { header, digest, blobs } = await new SpaceExport(space).read(file);
+                await observe(backup, row, {
+                    decision: READY,
+                    fields: {
+                        title: row.title ?? header.title,
+                        copiedAt: header.createdAt,
+                        omitted: header.omitted,
+                        file: null,
+                        snapshot: digest,
+                        blobs,
+                        contents: presentable(
+                            await SpaceSnapshot.contents(space, digest),
+                            store.objects,
+                            space,
+                        ),
+                        size: await space.blobs.size(blobs),
+                    },
+                });
+                continue;
+            }
+
+            // copy the space, and find the backup before
+            const copiedAt = database.state.environment.clock.now();
+            const { digest, blobs } = await SpaceSnapshot.create(space);
+            const before = await database
+                .snapshot()
+                .read(backup.table)
+                .findFirst({
+                    where: {
+                        scope: row.scope,
+                        createdAt: { lt: row.createdAt },
+                        snapshot: { isNotNull: true },
+                        reason: { notIn: ["import"] },
+                    },
+                    orderBy: { createdAt: "desc" },
+                });
+
+            // count what changed since, leaving out types that no person sees
+            const base = before?.snapshot ?? null;
+            const counts =
+                base === null
+                    ? null
+                    : await (
+                          await SpaceDifference.of(space, {
+                              base,
+                              wanted: digest,
+                              selection: null,
+                              restore: null,
+                          })
+                      ).count(store.objects, null);
+            const changes = counts?.types ?? null;
+
+            // count what it has, going on from the backup before
+            const known = before?.contents ?? null;
+            const former =
+                base === null || known === null ? undefined : { snapshot: base, contents: known };
+            const contents = presentable(
+                await SpaceSnapshot.contents(space, digest, former),
+                store.objects,
+                space,
+            );
+            const size = await space.blobs.size(blobs);
+            await observe(backup, row, {
+                decision: READY,
+                fields: { copiedAt, snapshot: digest, blobs, contents, size, changes },
+            });
+        } catch (error) {
+            // run it again after an error that may pass
+            const failure = Failure.of(error);
+            if (signal.aborted || Failure.isTransient(failure)) {
+                throw error;
+            }
+
+            // end it otherwise, reporting an unexpected one
+            if (!Failure.isRefusal(error)) {
+                store.database.state.scope.captureException(error);
+            }
+            await observe(backup, row, ObjectController.failed(failure));
+        }
+    }
+
+    return outcome;
+}
+
+/** Refuse a backup without a snapshot. */
+function requireFinished({ id, snapshot }: Backup): void {
+    if (snapshot === null) {
+        throw InstallationError.of("BACKUP_BLOCKED", `cannot restore backup '${id}': not finished`);
+    }
+}
+
+/** Refuse to change a backup during a restore, which reads its copy and those that it undoes. */
+async function requireIdle(
+    space: Space,
+    id: Identifier<"backup">,
+    database: DatabaseConnection,
+): Promise<void> {
+    if ((await SpaceRestore.restorer(space, database)) !== null) {
+        throw InstallationError.of(
+            "BACKUP_BLOCKED",
+            `cannot change backup '${id}': space is being restored`,
+        );
+    }
+}
+
+/** Refuse a program acting for itself, whose key passes as a fresh sign-in, but the space. */
+function requirePerson({ subject }: AccessContext, id: string): void {
+    if (subject?.type !== principal.user.name && subject?.type !== principal.space.name) {
+        throw InstallationError.of(
+            "PERMISSION_DENIED",
+            `backup '${id}' is forbidden: programs cannot create or restore one`,
+        );
+    }
+}

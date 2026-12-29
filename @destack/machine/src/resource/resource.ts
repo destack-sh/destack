@@ -167,6 +167,24 @@ export class ProviderIndex {
         return present(object.provisioned, `the kind of ${object.name}`).kind;
     }
 
+    /** Find what restores the resources of a type by its name. */
+    snapshotter(type: string): SnapshotProvider["snapshot"] {
+        // find the type
+        const object = present(
+            this.objects().find((each) => each.name === type),
+            `the type '${type}'`,
+        );
+        const provider = this.of(object).find((each) => each.snapshot !== undefined);
+        if (provider?.snapshot === undefined) {
+            throw InstallationError.of(
+                "RESTORE_UNSUPPORTED",
+                `restore of ${type} by a provider here is not supported`,
+            );
+        }
+
+        return provider.snapshot;
+    }
+
     /** Find the provider under a code that stores an object's resources. */
     snapshotting(object: ObjectType, code: string | null): SnapshotProvider {
         const provider = this.of(object).find((entry) => entry.code === code);

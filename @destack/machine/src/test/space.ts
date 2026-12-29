@@ -118,8 +118,11 @@ import {
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import installationPackage, { PUSH_PATH } from "@destack/installation/package";
+import { backupSchedule } from "@destack/installation/setting";
 import { fixtureBuild, fixtureOutputs, FIXTURE_VERSIONS, imageBuild } from "./build.ts";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
+import { SETTING_KIND } from "@destack/setting";
+import { describeSetting } from "@destack/setting/inspect";
 import settingPackage from "@destack/setting/package";
 import workflowPackage from "@destack/workflow/package";
 import { job } from "@destack/workflow";
@@ -1928,7 +1931,16 @@ export class TestSpace implements AsyncDisposable, TestScope {
             [],
             crypto,
         );
-        const stack = await MemoryBuild.of(PackageVersion.of(installationPackage), [], crypto);
+        const schedule = {
+            ...SETTING_KIND.identity,
+            name: backupSchedule.name,
+            description: describeSetting(backupSchedule),
+        };
+        const stack = await MemoryBuild.of(
+            PackageVersion.of(installationPackage),
+            [schedule],
+            crypto,
+        );
 
         // build the setting and workflow packages' releases
         const setting = await testBuild(settingPackage, crypto);
