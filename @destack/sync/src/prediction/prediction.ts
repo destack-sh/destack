@@ -110,6 +110,7 @@ export type RebaseReason =
     | "results"
     | "overlap"
     | "checkout"
+    | "release"
     | "reflection"
     | "rejection"
     | "unfollow";
