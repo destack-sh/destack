@@ -35,6 +35,16 @@ const attachment = defineTable("attachment", {
     file: text("file").notNull(),
 });
 
+/** Leases of attachments, which end with their host. */
+const attachmentLease = defineTable(
+    "attachment_lease",
+    {
+        /** The leased attachment. */
+        id: text("id").primaryKey(),
+    },
+    { snapshot: "none" },
+);
+
 /** The digest of the file most attachments share. */
 const SHARED = "a".repeat(64);
 
@@ -96,6 +106,39 @@ test("snapshot and restore rows", async () => {
         [{ id: "a", scope: "space", title: "notes", file: SHARED }],
         await pagesOf(store, await DatabaseHandle.snapshot(target, store)),
     ]);
+});
+
+test("leave out the rows of a table without snapshots", async () => {
+    // store an attachment and its lease
+    const environment = testSimulation().environment("test");
+    const tables = [attachment, attachmentLease];
+    const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const store = new MemoryContentStore(environment.crypto);
+    const row = { id: "a", scope: "space", title: "notes", file: SHARED };
+    await database.insert(attachment).values(row);
+    await database.insert(attachmentLease).values({ id: "a" });
+
+    // snapshot the tables as declared and as their applied states describe them
+    const digest = await DatabaseHandle.snapshot({ database, tables }, store);
+    const described = declareState(tables, database.dialect).map((state) => Table.describe(state));
+    const again = await DatabaseHandle.snapshot({ database, tables: described }, store);
+
+    // restore the attachment and leave the lease as it is
+    await database.delete(attachment);
+    await DatabaseHandle.restore({ database, tables }, digest, store);
+    expect({
+        tables: Object.keys((await SnapshotManifest.read(store, digest)).tables),
+        isSame: (await pagesOf(store, digest)).join() === (await pagesOf(store, again)).join(),
+        attachments: await database.select().from(attachment),
+        leases: await database.select().from(attachmentLease),
+    }).toEqual({
+        tables: [attachment[TABLE].sqlName],
+        isSame: true,
+        attachments: [row],
+        leases: [{ id: "a" }],
+    });
 });
 
 test("restore changed pages only", async () => {

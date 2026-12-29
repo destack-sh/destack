@@ -6,7 +6,6 @@ import type { TableState } from "../migration/state.ts";
 import type { DatabasePlan } from "../migration/plan.ts";
 import type { SQLWrapper } from "../sql/index.ts";
 import { TABLE, Table } from "../table/table.ts";
-import { BLOB_TABLES } from "../blob/table.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { Kind, Provisioning } from "@destack/package";
 import { type RowRewrite, SnapshotManifest, SnapshotPage } from "./page.ts";
@@ -79,9 +78,9 @@ export const DatabaseHandle = {
         };
     },
 
-    /** List the tables a snapshot copies: all but the blob rows, which place this host's bytes. */
+    /** List the tables whose rows a snapshot has. */
     copied(tables: readonly Table[]): Table[] {
-        return tables.filter((table) => !BLOB_TABLES.some((blobs) => blobs === table));
+        return tables.filter((table) => table[TABLE].snapshot === "rows");
     },
 
     /** Copy the rows of the handle's tables at one moment into a store, as stored. */

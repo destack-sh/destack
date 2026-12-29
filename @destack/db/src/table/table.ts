@@ -129,6 +129,7 @@ export class Table<
             constraints: () => [],
             composites: {},
             retention: "none",
+            snapshot: "rows",
             expiry: undefined,
             isAppendOnly: false,
             window: undefined,
@@ -236,6 +237,7 @@ export class Table<
                 constraints: () => [],
                 composites: {},
                 retention: state.log?.retention ?? "none",
+                snapshot: state.snapshot ?? "rows",
                 expiry: undefined,
                 isAppendOnly: state.log?.appendOnly === true,
                 window: undefined,
@@ -444,6 +446,8 @@ export class TableDefinition<
     readonly columns: Columns;
     /** How long the log retains the table's changes. */
     readonly retention: ChangeRetention;
+    /** Whether snapshots have the rows. */
+    readonly snapshot: SnapshotContent;
     /** The column whose time deletes a row once passed, absent for rows kept until deleted. */
     readonly expiry: string | undefined;
     /** Whether rows are only ever inserted, deletes going unlogged. */
@@ -539,6 +543,7 @@ export class TableDefinition<
         this.sqlName = identity.sqlName;
         this.columns = columns;
         this.retention = declaration.retention;
+        this.snapshot = declaration.snapshot;
         this.expiry = declaration.expiry;
         this.isAppendOnly = declaration.isAppendOnly;
         this.window = declaration.window;
@@ -572,6 +577,7 @@ export class TableDefinition<
             declaration: {
                 constraints: () => this.#readDeclared(),
                 retention: this.retention,
+                snapshot: this.snapshot,
                 expiry: this.expiry,
                 isAppendOnly: this.isAppendOnly,
                 window: this.window,
@@ -1330,6 +1336,8 @@ interface TableDeclaration {
     readonly constraints: () => readonly TableConstraint[];
     /** How long the log retains the table's changes. */
     readonly retention: ChangeRetention;
+    /** Whether snapshots have the rows. */
+    readonly snapshot: SnapshotContent;
     /** The column whose time deletes a row once passed, absent for rows kept until deleted. */
     readonly expiry: string | undefined;
     /** Whether rows are only ever inserted, deletes going unlogged. */
@@ -1402,6 +1410,9 @@ export interface Parent {
     readonly onDelete: "cascade" | "restrict";
 }
 
+/** What a snapshot of a database has of a table: its rows, or none of them. */
+export type SnapshotContent = "rows" | "none";
+
 /** Where a table's rows live. */
 export type TableStorage = "table" | "log";
 
@@ -1427,6 +1438,8 @@ export interface TableOptions<
     readonly constraints?: (columns: Columns) => Constraints;
     /** Log committed changes under the scope column, or the database's scope without one. */
     readonly log?: LogOptions;
+    /** Whether snapshots of the database have the rows, which they do by default. */
+    readonly snapshot?: SnapshotContent;
     /** The time column past which a row is deleted, like a MongoDB TTL index. */
     readonly expiry?: keyof Columns & string;
     /** The properties of a single-parent tree per scope. */
@@ -1695,6 +1708,7 @@ export function defineTable<
         {
             constraints: deferredConstraints(options.constraints, columns),
             retention: options.log === undefined ? "none" : (options.log.retention ?? "window"),
+            snapshot: options.snapshot ?? "rows",
             expiry: options.expiry,
             isAppendOnly: options.log?.appendOnly === true,
             window: options.log?.window,
@@ -1761,6 +1775,7 @@ export function alias<Definition extends Table, Name extends string>(
             constraints: () => [],
             composites: source[TABLE].composites,
             retention: source[TABLE].retention,
+            snapshot: source[TABLE].snapshot,
             expiry: source[TABLE].expiry,
             isAppendOnly: source[TABLE].isAppendOnly,
             window: source[TABLE].window,
