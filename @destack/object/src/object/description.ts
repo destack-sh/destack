@@ -11,6 +11,7 @@ import {
     type PackageId,
     PackageVersion,
 } from "@destack/package";
+import { Message } from "@destack/locale";
 import type { BuildReader, SpaceRole } from "@destack/package/manifest";
 import { ResourceDeclaration } from "@destack/resource";
 import {
@@ -246,6 +247,13 @@ export const ObjectDescription = Object.assign(objectDescription, {
             : schema.object({ $policy: ObjectTypeReference }).parse(represents).$policy;
     },
 
+    /** Read the title of a description's type. */
+    title(description: ObjectDescription): Message {
+        const title = present(description.definition["title"], "the title of a type");
+
+        return Message.parse(new ObjectTypePool().decode(title));
+    },
+
     /** Read the name of the resource kind a description's type provisions, absent for none. */
     provisionedKind(description: ObjectDescription): string | undefined {
         return DescribedDefinition.parse(description.definition).provisioned?.kind.$kind.name;
@@ -254,6 +262,12 @@ export const ObjectDescription = Object.assign(objectDescription, {
     /** Report whether a description's rows live in a space: in any scope or a space among them. */
     isInSpace(description: ObjectDescription): boolean {
         const { packageId, name } = accessExports.principal.space.definition;
+
+        return ObjectDescription.isInScope(description, { packageId, type: name });
+    },
+
+    /** Report whether a description's rows live in a type of scope, or in any. */
+    isInScope(description: ObjectDescription, { packageId, type }: ObjectTypeReference): boolean {
         const scopes = [description.definition["scope"] ?? []].flat();
 
         return (
@@ -261,7 +275,7 @@ export const ObjectDescription = Object.assign(objectDescription, {
             scopes.some((scope) => {
                 const reference = EncodedScope.safeParse(scope).data;
 
-                return reference?.packageId === packageId && reference.type === name;
+                return reference?.packageId === packageId && reference.type === type;
             })
         );
     },
@@ -280,7 +294,8 @@ export const ObjectDescription = Object.assign(objectDescription, {
         known: Iterable<KnownDeclaration> = [],
     ): DatabaseState {
         // declare the types against each other and the known ones, and take the durable and events tables
-        const declared = ObjectTypePool.of(known).declare(descriptions);
+        const pooled = [...known];
+        const declared = ObjectTypePool.of(pooled).declare(descriptions);
         const stored = declared.filter(
             (type) => type.storage === "durable" || type.storage === "events",
         );
@@ -291,6 +306,18 @@ export const ObjectDescription = Object.assign(objectDescription, {
             ...(isDurable ? SYSTEM_TABLES : []),
             ...stored.flatMap((type) => type.tables),
         ]);
+
+        // add the known types nested under theirs, such as revisions under a tracked type
+        const names = new Set([...tables].flatMap((table) => table[TABLE].tags?.names ?? []));
+        for (const type of pooled) {
+            const isNested =
+                type instanceof ObjectType &&
+                type.storage === "durable" &&
+                type.table[TABLE].parents.some(({ tag }) => names.has(tag));
+            if (isNested) {
+                tables.add(type.table);
+            }
+        }
 
         // describe them beside the known types' tables that cascade from theirs
         return DatabaseState.of([...tables], { packages });

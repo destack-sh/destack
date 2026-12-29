@@ -16,6 +16,7 @@ import { GLYPHS, Glyph } from "../presentation/glyph.ts";
 /** The options a type's presentation takes. */
 const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOptions>([
     "title",
+    "time",
     "titles",
     "byline",
     "subtitle",
@@ -72,6 +73,14 @@ export const OBJECT_SCHEMAS: SchemaRegistry = {
     "object.text-list": TextList,
 };
 
+/** How a time reads as a title: its day and minute, such as Dec 28, 18:00. */
+const TITLE_TIME = {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+} as const;
+
 /** How an object type presents its objects, piece by piece. */
 export interface PresentableOptions {
     /**
@@ -80,6 +89,8 @@ export interface PresentableOptions {
      * A second one refers to the object that titles one without a title, such as `form.object`.
      */
     readonly title?: string | readonly [field: string, reference: string];
+    /** The time that an object without a title reads as, such as when a backup was made. */
+    readonly time?: string;
     /** The titles of the type's predefined objects by their identifiers, in place of the field. */
     readonly titles?: Readonly<Record<string, Message>>;
     /** The field that says who each object is from. */
@@ -198,6 +209,8 @@ const PresentationSchema = schema.object({
     title: schema.string().min(1).exactOptional(),
     /** The reference whose object titles one without a title: a field, or a member of its kinds. */
     reference: schema.string().min(1).exactOptional(),
+    /** The time that an object without a title reads as. */
+    time: schema.string().min(1).exactOptional(),
     /** The titles of predefined objects by their identifiers. */
     titles: schema.record(schema.string().min(1), Message).exactOptional(),
     /** The field that says who each object is from. */
@@ -274,7 +287,7 @@ export const Presentation = Object.assign(PresentationSchema, {
     /** The tones of values, the stronger first. */
     tones: VALUE_TONES,
 
-    /** Read an object's title from its row, rendering a message, none when it has none. */
+    /** Read an object's title from its row, else its time, none when it has neither. */
     title(
         presentation: Presentation,
         row: Readonly<Record<string, JsonValue | undefined>>,
@@ -289,8 +302,14 @@ export const Presentation = Object.assign(PresentationSchema, {
         // render a message title in the reader's locale
         const parsed = Message.safeParse(stored);
         const title = parsed.success ? localization.render(parsed.data) : stored;
+        if (typeof title === "string" && title !== "") {
+            return title;
+        }
 
-        return typeof title === "string" && title !== "" ? title : undefined;
+        // write the time of an object without a title
+        const time = presentation.time === undefined ? undefined : row[presentation.time];
+
+        return typeof time === "number" ? localization.date(time, TITLE_TIME) : undefined;
     },
 
     /** Read an object's subtitle from its row, none when empty. */
@@ -509,6 +528,7 @@ export const Presentable = {
         return PresentationSchema.parse({
             ...(title === undefined ? {} : { title }),
             ...(reference === undefined ? {} : { reference }),
+            ...(options.time === undefined ? {} : { time: options.time }),
             ...(options.titles === undefined ? {} : { titles: options.titles }),
             ...(byline === undefined ? {} : { byline }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
