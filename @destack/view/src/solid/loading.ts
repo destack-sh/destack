@@ -13,7 +13,7 @@ const Busy = dynamic(() => "span");
 
 /** The properties of a loading boundary. */
 export interface LoadingProperties {
-    /** What shows while the children load, null for a decoration that needs no sign. */
+    /** What shows while the children load, null for a decoration that nothing waits for. */
     readonly fallback: JSX.Element;
     /** The value whose change shows the fallback again, as Solid's `on` does. */
     readonly on?: unknown;
@@ -41,15 +41,31 @@ export function Loading(properties: LoadingProperties): JSX.Element {
         });
     };
 
-    return createComponent(solid.Loading, {
-        get on() {
-            return properties.on;
-        },
-        get fallback() {
-            return busy();
-        },
-        get children() {
-            return properties.children;
-        },
-    });
+    // draw the children, or the busy fallback while they load
+    const show = () =>
+        createComponent(solid.Loading, {
+            get on() {
+                return properties.on;
+            },
+            get fallback() {
+                return busy();
+            },
+            get children() {
+                return properties.children;
+            },
+        });
+
+    // place a decoration inside a boundary that never waits, outside any order around
+    return isDecoration(properties)
+        ? createComponent(solid.Loading, {
+              get children() {
+                  return show();
+              },
+          })
+        : show();
+}
+
+/** Report whether a boundary's caller gives null itself, without drawing another fallback. */
+export function isDecoration(properties: { readonly fallback?: JSX.Element }): boolean {
+    return Object.getOwnPropertyDescriptor(properties, "fallback")?.value === null;
 }
