@@ -57,8 +57,10 @@ export interface ActionDefinition<
     readonly keybinding?: ActionKeybindingDefinition<Keys, Mac, Partial<ValuesOf<Inputs>>>;
     /** Where focus may be for the keys to run it, outside form fields by default. */
     readonly focus?: ActionFocus;
-    /** Whether it removes something, which menus mark, a method's own by default. */
+    /** Whether undo cannot take it back, which menus mark, a method's own by default. */
     readonly isDestructive?: boolean;
+    /** Whether it takes what it runs on out of view, as its call or a destructive one does. */
+    readonly isRemoval?: boolean;
     /** Whether a person runs it for several choices in a row, its list staying open. */
     readonly isRepeated?: boolean;
     /** The inputs, by name, none by default. */
@@ -94,8 +96,10 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     readonly keybindings: readonly Keybinding[];
     /** Where focus may be for the keys to run it. */
     readonly focus: ActionFocus;
-    /** Whether it removes something, which menus mark. */
+    /** Whether undo cannot take it back, which menus mark. */
     readonly isDestructive: boolean;
+    /** Whether it declares to take what it runs on out of view. */
+    readonly #isRemoval: boolean;
     /** Whether a person runs it for several choices in a row, its list staying open. */
     readonly isRepeated: boolean;
     /** The inputs it takes, absent to take its call's. */
@@ -127,6 +131,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
                 ? []
                 : Keybinding.of(this.reference, this.focus, definition.keybinding);
         this.isDestructive = definition.isDestructive ?? call?.isDestructive ?? false;
+        this.#isRemoval = definition.isRemoval ?? false;
         this.isRepeated = definition.isRepeated ?? false;
         this.#inputs = inputs;
         this.call = call;
@@ -218,7 +223,9 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
 
     /** Whether it takes what it runs on out of view. */
     get isRemoval(): boolean {
-        return this.isDestructive || (this.call?.isRemoval ?? false);
+        const isCalled = this.call?.target !== undefined && this.call.isRemoval;
+
+        return this.isDestructive || this.#isRemoval || isCalled;
     }
 
     /** The word for the action on its object, as a command line writes it. */
@@ -324,6 +331,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
             ...(this.keybindings.length === 0 ? {} : { keybindings: [...this.keybindings] }),
             focus: this.focus,
             ...(isOwn ? { isDestructive } : {}),
+            ...(this.#isRemoval ? { isRemoval: true } : {}),
             ...(this.isRepeated ? { isRepeated: true } : {}),
             ...(isAsking ? { inputs: inputs.map((each) => each.describe()) } : {}),
             ...(call === undefined ? {} : { call: call.describe() }),

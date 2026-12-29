@@ -1134,8 +1134,10 @@ export interface ActionDefinition<
     readonly keybinding?: ActionKeybindingDefinition<Keys, Mac, Partial<ValuesOf<Inputs>>>;
     /** Where focus may be for the keys to run it, outside form fields by default. */
     readonly focus?: ActionFocus;
-    /** Whether it removes something, which menus mark, a method's own by default. */
+    /** Whether undo cannot take it back, which menus mark, a method's own by default. */
     readonly isDestructive?: boolean;
+    /** Whether it takes what it runs on out of view, as its call or a destructive one does. */
+    readonly isRemoval?: boolean;
     /** Whether a person runs it for several choices in a row, its list staying open. */
     readonly isRepeated?: boolean;
     /** The inputs, by name, none by default. */

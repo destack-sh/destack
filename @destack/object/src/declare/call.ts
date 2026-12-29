@@ -179,6 +179,11 @@ export class ActionCall {
             : undefined;
     }
 
+    /** Whether the call deletes its objects, to the trash or for good. */
+    get isDeletion(): boolean {
+        return this.object.method(this.method).kind === "delete";
+    }
+
     /** Whether the call takes its objects out of view, so a person may undo its success. */
     get isRemoval(): boolean {
         return REMOVAL_KINDS.has(this.object.messageKind(this.method));

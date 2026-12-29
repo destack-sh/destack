@@ -238,8 +238,10 @@ export const ActionDescription = schema.object({
     keybindings: schema.array(Keybinding).exactOptional(),
     /** Where focus may be for the keys to run it. */
     focus: ActionFocus,
-    /** Whether it removes something, a method's own when absent. */
+    /** Whether undo cannot take it back, a method's own when absent. */
     isDestructive: schema.boolean().exactOptional(),
+    /** Whether it takes what it runs on out of view, a call's own when absent. */
+    isRemoval: schema.boolean().exactOptional(),
     /** Whether a person runs it for several choices in a row, absent for once. */
     isRepeated: schema.boolean().exactOptional(),
     /** The inputs of an action the open view handles, none when absent. */
