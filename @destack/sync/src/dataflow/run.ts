@@ -37,6 +37,8 @@ export class Run {
     readonly #cache: RunCache;
     /** The database as of the position. */
     readonly #snapshot: Snapshot;
+    /** Whether the run reads a moment a call requires, whose rows the access then decides. */
+    readonly #isPast: boolean;
     /** Who the dataflow serves. */
     readonly #audience: Audience;
     /** The committed changes the step applies, in commit order. */
@@ -75,6 +77,7 @@ export class Run {
         this.position = position;
         this.#cache = cache;
         this.#snapshot = snapshot ?? cache.at(position);
+        this.#isPast = base === undefined ? snapshot?.position !== undefined : base.#isPast;
 
         // start with empty state
         this.patch = new Patch();
@@ -558,9 +561,13 @@ export class Run {
         count: number,
         relations: RelationView | undefined,
     ): Promise<Omit<WindowRead, "where">> {
-        // read the candidates, their related rows exactly as the audience shows them, each candidate decided
+        // read the candidates, every row of a past moment as access now selects others
         const { table, permission, scopes } = node;
-        const candidates = await this.#audience.candidates(table, "some", permission, scopes);
+        const candidates = this.#isPast
+            ? "all"
+            : await this.#audience.candidates(table, "some", permission, scopes);
+
+        // read their related rows exactly as the audience shows them, each candidate decided
         const namespace =
             relations === undefined
                 ? node.rowNamespace()
@@ -572,8 +579,12 @@ export class Run {
             limit: count,
             visible: {
                 ...(candidates === "all" ? {} : { candidates }),
-                delta: async (after, upto) =>
-                    this.delta(node.table, await this.#watched(after, upto), after, upto),
+                ...(this.#isPast
+                    ? {}
+                    : {
+                          delta: async (after: number, upto: number) =>
+                              this.delta(node.table, await this.#watched(after, upto), after, upto),
+                      }),
                 decide: this.#decide(node),
             },
             ...(relations === undefined ? {} : { relations }),
