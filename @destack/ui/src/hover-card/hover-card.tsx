@@ -6,7 +6,7 @@ import {
 } from "../render/index.ts";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
-import { space, width } from "@destack/theme/tokens.stylex";
+import { space, weight, width } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     createEffect,
@@ -35,6 +35,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { icons } from "../icon/icons.stylex.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The wait before a resting pointer opens a hover card, in milliseconds. */
 const DELAY = 700;
@@ -56,13 +57,16 @@ const styles = style.create({
     // start icons at the text's size and wrap words again, as a layer of its own wherever it opens from
     content: {
         [icons.size]: "1em",
+        fontWeight: weight.regular,
         whiteSpace: "normal",
         width: "max-content",
         maxWidth: `min(${width.hoverCard}, calc(100vw - 2 * ${space[1]}))`,
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,
         overflowWrap: "anywhere",
         inset: "auto",
-        padding: space.surfaceInset,
+        [inset.size]: space.surfaceInset,
+        [inset.top]: space.surfaceInset,
+        padding: inset.size,
     },
 });
 

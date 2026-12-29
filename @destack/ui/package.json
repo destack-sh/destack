@@ -198,6 +198,8 @@
         "./object-mention": "./src/object-mention/index.ts",
         "./object-tags": "./src/object-tags/index.ts",
         "./object-condition": "./src/object-condition/index.ts",
+        "./object-cover": "./src/object-cover/index.ts",
+        "./object-card": "./src/object-card/index.ts",
         "./object-chip": "./src/object-chip/index.ts",
         "./object-verification": "./src/object-verification/index.ts",
         "./object-share": "./src/object-share/index.ts",

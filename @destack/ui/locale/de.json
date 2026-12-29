@@ -520,6 +520,24 @@
             "locations": ["src/switcher/switcher.tsx"],
             "translation": "Grenze"
         },
+        "180eg1sinmphw": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{poster}}",
+                "* {{posters}}"
+            ],
+            "locations": [
+                "src/object-cover/storage.browser.scenario.tsx",
+                "src/object-picture/object-picture.browser.scenario.tsx"
+            ],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Plakat}}",
+                "* {{Plakate}}"
+            ]
+        },
         "180k7u7g5vmvb": {
             "source": "Bulleted list",
             "context": "option",
@@ -541,7 +559,7 @@
         "1830uilbkoyf4": {
             "source": "Edited {$when}",
             "context": "label",
-            "locations": ["src/object-header/edited.tsx"],
+            "locations": ["src/object-card/object-card.tsx", "src/object-header/edited.tsx"],
             "translation": "Bearbeitet {$when}"
         },
         "183wh6mq33zac": {
@@ -746,6 +764,12 @@
             "source": "Where along its trigger it lines up.",
             "locations": ["src/position/position.ts"],
             "translation": "Wo es sich an seinem Auslöser ausrichtet."
+        },
+        "1b56bsvtsunog": {
+            "source": "Opened {$when}",
+            "context": "label",
+            "locations": ["src/object-card/object-card.tsx"],
+            "translation": "{$when} geöffnet"
         },
         "1b71ksy47l5u5": {
             "source": "{$count} more",
@@ -2959,6 +2983,12 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Untergruppierung"
         },
+        "26641ygvmdv3s": {
+            "source": "Open page",
+            "context": "action",
+            "locations": ["src/object-card/object-card.tsx"],
+            "translation": "Seite öffnen"
+        },
         "267chja2jo2if": {
             "source": "Private",
             "context": "option",
@@ -3256,6 +3286,15 @@
             "context": "option",
             "locations": ["src/object-filter/state.ts"],
             "translation": "nein"
+        },
+        "29vbcq0wnnjlj": {
+            "source": "Gallery",
+            "context": "title",
+            "locations": [
+                "src/object-cover/storage.browser.scenario.tsx",
+                "src/object-picture/object-picture.browser.scenario.tsx"
+            ],
+            "translation": "Galerie"
         },
         "29x1cchno2hhl": {
             "source": "Motion",
@@ -3956,12 +3995,14 @@
                 "src/inspector/section.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-children/object-children.browser.scenario.tsx",
+                "src/object-cover/storage.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
                 "src/object-header/text.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
+                "src/object-picture/object-picture.browser.scenario.tsx",
                 "src/object-presence/object-presence.browser.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",

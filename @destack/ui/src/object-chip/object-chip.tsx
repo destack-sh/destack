@@ -1,18 +1,17 @@
 import { principal } from "@destack/access";
-import { ObjectAppearance, type ObjectType } from "@destack/object";
+import { ObjectAppearance } from "@destack/object";
 import type { Localization } from "@destack/locale";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
-import { color, icon, radius, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, space, width } from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import {
     type Accessor,
     Boundary,
     createContext,
-    For,
     type JSX,
     type LinkAttributes,
     Loading,
@@ -20,7 +19,6 @@ import {
     Show,
     useContext,
     useLocale,
-    useObject,
     useObjectAppearance,
 } from "@destack/view";
 import type { FrameLocation, FramePlacement } from "@destack/view/frame";
@@ -28,11 +26,15 @@ import { ObjectAvatar } from "../avatar/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../hover-card/index.ts";
-import { ObjectFieldValue } from "../value-field/index.ts";
+import {
+    ObjectCard,
+    ObjectCardDescription,
+    ObjectCardFields,
+    ObjectCardHeader,
+    ObjectCardPicture,
+    ObjectCardTitle,
+} from "../object-card/index.ts";
 import { LineText } from "../line-text/index.ts";
-
-/** The lines of an object's description its preview shows at most. */
-const DESCRIPTION_LINES = 4;
 
 /** Link and open objects and show apps' locations, on the view's own route or through the shell. */
 export interface ObjectNavigation {
@@ -59,7 +61,7 @@ export function useObjectNavigation(): ObjectNavigation {
     return navigation;
 }
 
-/** The styles of an object's chip and preview. */
+/** The styles of an object's chip. */
 const styles = style.create({
     trigger: {
         display: "inline-flex",
@@ -123,53 +125,13 @@ const styles = style.create({
     untitled: {
         color: color.mutedForeground,
     },
-    // fit a label and an email address on one line
-    hover: { maxWidth: `min(${width.popover}, calc(100vw - 2 * ${space[1]}))` },
-    preview: {
-        display: "grid",
-        gap: space[1],
-    },
-    // set the type above the title, with the object's icon
-    type: {
-        display: "flex",
-        alignItems: "center",
-        gap: space[1],
-        color: color.mutedForeground,
-    },
-    heading: {
-        fontWeight: weight.semibold,
-        color: color.foreground,
-    },
-    description: {
-        display: "-webkit-box",
-        overflow: "hidden",
-        color: color.mutedForeground,
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: DESCRIPTION_LINES,
-    },
-    // set the card's labels in one column and its values beside them, under a line
-    card: {
-        display: "grid",
-        gridTemplateColumns: "auto minmax(0, 1fr)",
-        alignItems: "baseline",
-        columnGap: space[3],
-        rowGap: space[1],
-        marginBlockStart: space[1],
-        marginBlockEnd: 0,
-        marginInline: 0,
-        paddingBlockStart: space[2],
-        borderBlockStartWidth: stroke.border,
-        borderBlockStartStyle: "solid",
-        borderBlockStartColor: color.border,
-    },
-    label: {
-        color: color.mutedForeground,
-    },
-    value: {
-        // cut a value too long for its line
-        display: "flex",
-        margin: 0,
-        minWidth: 0,
+    // fit a label and an email address, or a picture to its edges
+    hover: {
+        minWidth: {
+            default: null,
+            ":has([data-slot=object-picture])": `min(${width.popover}, calc(100vw - 2 * ${space[1]}))`,
+        },
+        maxWidth: `min(${width.popover}, calc(100vw - 2 * ${space[1]}))`,
     },
 });
 
@@ -335,7 +297,14 @@ export function ObjectChipPreview(): JSX.Element {
     return (
         <Show when={chip.isRead}>
             <HoverCardContent xstyle={styles.hover}>
-                <ObjectPreview reference={chip.reference} />
+                <ObjectCard reference={chip.reference}>
+                    <ObjectCardPicture />
+                    <ObjectCardHeader>
+                        <ObjectCardTitle />
+                    </ObjectCardHeader>
+                    <ObjectCardDescription />
+                    <ObjectCardFields />
+                </ObjectCard>
             </HoverCardContent>
         </Show>
     );
@@ -349,82 +318,6 @@ function useObjectChip(): ObjectChipState {
     }
 
     return chip;
-}
-
-/** The properties of an object's preview. */
-export interface ObjectPreviewProperties {
-    /** The object. */
-    readonly reference: ObjectReference;
-}
-
-/** Render an object at a glance: its icon, title and type, its description and its card. */
-export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element {
-    // follow the object and how it looks
-    const locale = useLocale();
-    const appearance = useObjectAppearance(() => properties.reference);
-    const found = useObject(() => properties.reference);
-
-    // show the card fields the row has, as a row omits concealed ones
-    const card = () => {
-        const object = found();
-
-        return object === undefined
-            ? []
-            : object.type.card.filter((name) =>
-                  Object.hasOwn(object.row, name.split(".")[0] ?? ""),
-              );
-    };
-
-    return (
-        <Show when={found()} keyed>
-            {(object) => (
-                <div data-slot="object-preview" {...style.attrs(styles.preview)}>
-                    {/* Icon and type */}
-                    <div {...style.attrs(text.xs, styles.type)}>
-                        <ObjectIcon reference={properties.reference} appearance={appearance()} />
-                        {locale().capitalize(
-                            locale().render(object.type.declared.title, { count: 1 }),
-                        )}
-                    </div>
-
-                    {/* Title */}
-                    <div {...style.attrs(text.base, styles.heading)}>
-                        <LineText text={appearance()?.title ?? ""} />
-                    </div>
-
-                    {/* Description */}
-                    <Show when={appearance()?.description}>
-                        {(description) => (
-                            <p {...style.attrs(text.sm, styles.description)}>{description()}</p>
-                        )}
-                    </Show>
-
-                    {/* Card */}
-                    <Show when={card().length > 0}>
-                        <dl {...style.attrs(text.sm, styles.card)}>
-                            <For each={card()}>
-                                {(name) => (
-                                    <>
-                                        <dt {...style.attrs(styles.label)}>
-                                            {label(object.type, name, locale())}
-                                        </dt>
-                                        <dd {...style.attrs(styles.value)}>
-                                            <ObjectFieldValue
-                                                object={object.type}
-                                                row={object.row}
-                                                name={name}
-                                                properties={{}}
-                                            />
-                                        </dd>
-                                    </>
-                                )}
-                            </For>
-                        </dl>
-                    </Show>
-                </div>
-            )}
-        </Show>
-    );
 }
 
 /** Give an object's chip parts how it looks: blank until its home answers, then no access. */
@@ -460,13 +353,6 @@ function Found(properties: {
     };
 
     return <ObjectChipContext value={state}>{properties.children}</ObjectChipContext>;
-}
-
-/** Read a field's label in a locale, else its name. */
-function label(type: ObjectType, name: string, locale: Localization): string {
-    const declared = type.label(name);
-
-    return declared === undefined ? name : locale.capitalize(locale.render(declared));
 }
 
 /** Show how an unread, missing or failed object appears: blank, no access, or unavailable. */
