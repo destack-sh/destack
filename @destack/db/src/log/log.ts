@@ -1837,8 +1837,10 @@ function latestRead(isListed: boolean): Statement {
 
 /** Build the statement reading log entries after a sequence. */
 function entryRead(shape: EntryShape): Statement {
-    // select the bounds and entries
+    // select the bounds and entries, a transaction's up to the next commit
     const log = sql.relation(LOG);
+    const end = (after: SQLWrapper) =>
+        sql`COALESCE((SELECT sequence FROM ${log} WHERE sequence > ${after} AND kind = 'commit' ORDER BY sequence LIMIT 1), ${Number.MAX_SAFE_INTEGER})`;
 
     return new Statement(
         (value) => sql`
@@ -1854,7 +1856,7 @@ function entryRead(shape: EntryShape): Statement {
                 SELECT sequence, "transaction", "table", key, operation, "row", previous, scope, changed_at
                 FROM ${log}
                 WHERE sequence > ${value("after")} AND kind = 'change'
-                    ${shape.part === "rest" ? sql`AND "transaction" = ${value("transaction")}` : sql``}
+                    ${shape.part === "rest" ? sql`AND "transaction" = ${value("transaction")} AND sequence < ${end(value("after"))}` : sql``}
                     ${shape.tables === "listed" ? sql`AND ${listed(sql`"table"`, value("tables"))}` : sql``}
                     ${shape.isScoped ? sql`AND ${listed(sql`scope`, value("scopes"))}` : sql``}
                     ${shape.isKeyed ? keyed(value("key")) : sql``}
