@@ -220,6 +220,24 @@ export function SyncStatus(): JSX.Element {
                 tone: "warning",
             };
         }
+        // behind, with why its rows are out of date
+        else if (state.pull.failing !== null) {
+            const cause = ViewState.of(state.pull.failing);
+            const { title } = ViewState.describe(cause);
+
+            return {
+                text: locale().render(t.context("label")`Not up to date`),
+                icon: "triangle-exclamation-point",
+                tone: "warning",
+                rows: [
+                    {
+                        text: locale().render(t`Could not load new changes`),
+                        ...(cause === "failed" ? {} : { detail: locale().render(title) }),
+                        actions: [],
+                    },
+                ],
+            };
+        }
         // connecting
         else if (connection === "connecting") {
             return {

@@ -148,6 +148,11 @@ export function SectionEmpty(properties: SectionEmptyProperties): JSX.Element {
             <Match when={properties.status === "offline"}>
                 {line(() => locale().render(t`This shows once you are back online.`))}
             </Match>
+
+            {/* Failed since the last answer */}
+            <Match when={properties.status === "failed"}>
+                {line(() => locale().render(t.context("label")`Not up to date`))}
+            </Match>
         </Switch>
     );
 }

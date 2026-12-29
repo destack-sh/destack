@@ -100,3 +100,33 @@ export const statusFailing = defineScenario({
         </Popover>
     ),
 });
+
+/** The panel of a sync behind its home, with why. */
+export const statusBehind = defineScenario({
+    of: StatusPanel,
+    name: "behind",
+    render: () => (
+        <Popover open>
+            <PopoverContent>
+                <StatusPanel
+                    entry={{
+                        status: DeclarationReference.of(sync),
+                        title: "Sync",
+                        content: {
+                            text: "Not up to date",
+                            tone: "warning",
+                            rows: [
+                                {
+                                    text: "Could not load new changes",
+                                    detail: "Not available right now",
+                                    actions: [],
+                                },
+                            ],
+                        },
+                    }}
+                    onRun={() => {}}
+                />
+            </PopoverContent>
+        </Popover>
+    ),
+});

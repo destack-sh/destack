@@ -7064,6 +7064,12 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} filter}} * {{{$p0} filters}}"
         },
+        "3ne2qwuw33z3u": {
+            "source": "Not up to date",
+            "context": "label",
+            "locations": ["src/empty/empty.tsx", "src/section/section.tsx", "src/status/sync.tsx"],
+            "translation": "Niet bijgewerkt"
+        },
         "3njg646gzvray": {
             "source": "tags",
             "context": "label",
@@ -9551,6 +9557,11 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Ruit"
+        },
+        "rlzkrvpz6mgc": {
+            "source": "Could not load new changes",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Nieuwe wijzigingen konden niet worden geladen"
         },
         "rqqhls9qkvif": {
             "source": "How much of {$p0} is done",

@@ -128,7 +128,28 @@ export function Empty(properties: EmptyProperties): JSX.Element {
             <Match when={properties.status === "offline"}>
                 <EmptyOffline xstyle={properties.xstyle} />
             </Match>
+
+            {/* Failed since the last answer */}
+            <Match when={properties.status === "failed"}>
+                <EmptyFailure xstyle={properties.xstyle} />
+            </Match>
         </Switch>
+    );
+}
+
+/** Render that what would show may be missing, as its query failed. */
+function EmptyFailure(properties: Pick<ElementProperties, "xstyle">): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <div data-slot="empty" role="status" {...style.attrs(styles.empty, properties.xstyle)}>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <Icon icon="triangle-exclamation-point" />
+                </EmptyMedia>
+                <EmptyTitle>{locale().render(t.context("label")`Not up to date`)}</EmptyTitle>
+            </EmptyHeader>
+        </div>
     );
 }
 
