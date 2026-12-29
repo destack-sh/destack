@@ -1157,10 +1157,11 @@ class ObjectConnectionSocket {
                 // send through the socket open now, refusing one that closes or a call aborted first
                 const { url, socket, peer } = await this.#waitOpened(request.signal);
                 if (socket.readyState !== OPEN) {
-                    throw SyncError.of(
+                    const closing = SyncError.of(
                         "CONNECTION_UNAVAILABLE",
                         `connection is unavailable: the socket to '${url}' is closing`,
                     );
+                    throw this.#closes.get(socket) ?? closing;
                 }
 
                 // send a push too long for a message in a request of its own
@@ -1170,7 +1171,13 @@ class ObjectConnectionSocket {
                 if (isLong) {
                     return await this.#post(url, request);
                 }
-                const response = await peer.request(request);
+
+                // fail with the socket's loss when it closes during the call
+                const response = await peer.request(request).catch((error: unknown) => {
+                    const lost = this.#closes.get(socket);
+                    const isLost = lost !== undefined && request.signal?.aborted !== true;
+                    throw isLost ? lost : error;
+                });
 
                 return { ...response, body: () => Promise.resolve(response.body) };
             },

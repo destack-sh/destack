@@ -22,7 +22,7 @@ import { type JsonValue, present, schema, type UuidEnvironment } from "@destack/
 import { Failure } from "@destack/error";
 import { TestDatabase } from "@destack/db/test";
 import { DeviceReplica } from "../device/index.ts";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, type Refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import {
     CONNECTION_SCOPE_PARAMETER,
@@ -221,6 +221,34 @@ test("fail follows of a dropped socket", async () => {
         sockets: 2,
         log: first.done === true ? undefined : first.value.position.log,
     });
+});
+
+test("fail a call at each step of its close", async () => {
+    // close each socket a step later under its call, until the answer comes first
+    const { served, connection, close } = await connect();
+    const watermark = () => connection.store.watermark({ scope: spaceId, homes: [] });
+    const failures: Refusal[] = [];
+    while (failures.at(-1) !== "done") {
+        // let the socket stay open, as an earlier loss else delays the next
+        await watermark();
+        await served.simulation.sleep(OUTAGE_RETRY.maximumInterval);
+
+        // close it during a call
+        const failed = refusal(watermark());
+        for (let step = 0; step < failures.length; step++) {
+            await Promise.resolve();
+        }
+        close(failures.length, WebSocketClosure.goingAway, "the server stopped");
+        failures.push(await failed);
+    }
+
+    const lost = [
+        "SERVICE_UNAVAILABLE",
+        "CONNECTION_UNAVAILABLE",
+        `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1001': 'the server stopped'`,
+    ];
+    const steps = failures.slice(0, -1);
+    expect(steps).toEqual(steps.map(() => lost));
 });
 
 test("resume follows at once after a planned close", async () => {
