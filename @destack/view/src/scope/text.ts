@@ -6,7 +6,7 @@ import {
     type TextRope,
     TextState,
 } from "@destack/object";
-import { TaskGroup } from "@destack/environment";
+import { TaskGroup, waitAborted } from "@destack/environment";
 import { type Submission, TextDocument } from "@destack/object/client";
 import { present } from "@destack/schema";
 import type { Call } from "@destack/sync";
@@ -157,7 +157,5 @@ function readTextAt(
 /** Yield a text once, then wait until aborted. */
 async function* watchOnce(rope: TextRope, signal: AbortSignal): AsyncIterable<TextRope> {
     yield rope;
-    await new Promise((resolve) => {
-        signal.addEventListener("abort", resolve, { once: true });
-    });
+    await waitAborted(signal);
 }
