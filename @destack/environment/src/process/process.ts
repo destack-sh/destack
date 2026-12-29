@@ -256,6 +256,12 @@ export const Process = {
      * It reads no replaced stream, as reading one opens it.
      */
     with(process: Process, members: Partial<Process>): Process {
+        // start children where the process works, with its variables
+        const inherited = {
+            workingDirectory: members.workingDirectory ?? process.workingDirectory,
+            variables: members.variables ?? process.variables,
+        };
+
         return {
             arguments: process.arguments,
             variables: process.variables,
@@ -279,9 +285,9 @@ export const Process = {
             availableParallelism: () => process.availableParallelism(),
             exitCode: process.exitCode,
             exit: (code) => process.exit(code),
-            spawn: (command, options) => process.spawn(command, options),
-            run: (command, options) => process.run(command, options),
-            fork: (command, options) => process.fork(command, options),
+            spawn: (command, options) => process.spawn(command, { ...inherited, ...options }),
+            run: (command, options) => process.run(command, { ...inherited, ...options }),
+            fork: (command, options) => process.fork(command, { ...inherited, ...options }),
             parent: process.parent,
             ...members,
         };
