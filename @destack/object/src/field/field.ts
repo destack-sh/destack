@@ -2801,11 +2801,11 @@ function reference<const Targets extends ReferenceTargets | undefined = undefine
             }
             const resolve = ReferenceTarget.object(given);
 
-            // accept the target's identifier, or its key, which its store resolves to the identifier
+            // store the target's identifier, to which its store resolves a key
             return Field.keyed(
                 Field.validated(
                     name,
-                    schema.lazy(() => resolve().addressSchema),
+                    schema.lazy(() => resolve().idSchema),
                 ),
                 resolve,
                 storage,

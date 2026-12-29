@@ -4,6 +4,7 @@ import type { Environment } from "@destack/environment";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
+import { TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, present, schema } from "@destack/schema";
 import { type ObjectConnection } from "../client/index.ts";
@@ -377,6 +378,19 @@ test("find teams by identifier, key and former key", async () => {
 
     const held = { scope: spaceId, id: tracker.id };
     expect(found).toEqual([held, held, held, undefined]);
+});
+
+test("store a reference as an identifier alone", () => {
+    // accept a key at the input, which the column refuses
+    const { json } = present(issue.table[TABLE].columns["projectId"], "the column").definition;
+    const schemas = [project.addressSchema, json];
+    const accepted = ["project-01996ab0-0000-7000-8000-000000000001", "TRK"].map((value) =>
+        schemas.map((each) => each.safeParse(value).success),
+    );
+    expect(accepted).toEqual([
+        [true, true],
+        [true, false],
+    ]);
 });
 
 test("read a typed key in either case", () => {
