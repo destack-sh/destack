@@ -6,7 +6,7 @@ import type { RecordImage } from "@destack/db";
 import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
 import { defineObject, type ObjectScope } from "../object/object.ts";
-import { FieldRevision, REVISION_KINDS, RevisionShare } from "./line.ts";
+import { FieldRevision, RevisionShare } from "./line.ts";
 import { Layout } from "../presentation/layout.ts";
 import { nested, presentable } from "../trait/index.ts";
 
@@ -20,7 +20,16 @@ const revisionFields = {
     /** The principals acting for the caller in order, the last writing the changes. */
     actors: field.json(schema.array(Subject)).hidden(),
     /** What the session did to the object. */
-    kind: field.enum(REVISION_KINDS).hidden(),
+    kind: field
+        .enum({
+            create: { title: t.context("option")`Created`, icon: "plus" },
+            update: { title: t.context("option")`Edited`, icon: "pencil" },
+            revert: { title: t.context("option")`Restored`, icon: "clock-arrow-left" },
+            override: { title: t.context("option")`Conflict`, icon: "git-merge" },
+            grant: { title: t.context("option")`Shared`, icon: "user-plus" },
+            revoke: { title: t.context("option")`Sharing stopped`, icon: "user-minus" },
+        })
+        .labeled(t.context("label")`change`),
     /** The request of the session's first call, as its audit call has it. */
     requestId: field.string(RequestId.schema).hidden(),
     /** When the session's first change committed, in UTC epoch milliseconds. */
@@ -100,6 +109,7 @@ export const revision = defineObject({
                     groupBy: [{ field: "endedAt", by: "day" }],
                     display: { kind: "list" },
                     fields: ["caller", "endedAt"],
+                    facets: ["caller", "parent", "kind"],
                 }),
             ],
         }),

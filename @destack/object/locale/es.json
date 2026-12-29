@@ -53,7 +53,7 @@
         "12qubsxpx8i03": {
             "source": "change",
             "context": "label",
-            "locations": ["src/trait/timed.ts"],
+            "locations": ["src/history/revision.ts", "src/trait/timed.ts"],
             "translation": "cambio"
         },
         "12uv65jbnzmgm": {
@@ -1068,6 +1068,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "es"
         },
+        "29xzkn55htdl5": {
+            "source": "Shared",
+            "context": "option",
+            "locations": ["src/history/revision.ts"],
+            "translation": "Compartido"
+        },
         "2aepe6tkxu9bo": {
             "source": "Roles",
             "context": "title",
@@ -1476,6 +1482,12 @@
             "source": "{$objects} duplicated",
             "locations": ["src/method/message.ts"],
             "translation": "Duplicado: {$objects}"
+        },
+        "2u5j0njk7rhft": {
+            "source": "Edited",
+            "context": "option",
+            "locations": ["src/history/revision.ts"],
+            "translation": "Editado"
         },
         "2u5v60th7t4cf": {
             "source": "Declare object types with access, methods and sync, and call them from anywhere.",
@@ -1901,6 +1913,12 @@
             "source": "Apps still use it.",
             "locations": ["src/trait/provisioned.ts"],
             "translation": "Aún lo usan aplicaciones."
+        },
+        "3ewt1s85a63r8": {
+            "source": "Created",
+            "context": "option",
+            "locations": ["src/history/revision.ts"],
+            "translation": "Creado"
         },
         "3fggkahcyi79c": {
             "source": "is none of",
@@ -2514,6 +2532,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "es el"
         },
+        "bwid47gf522u": {
+            "source": "Conflict",
+            "context": "option",
+            "locations": ["src/history/revision.ts"],
+            "translation": "Conflicto"
+        },
         "bzx3i8ubvhv0": {
             "source": "You do not have access.",
             "locations": ["src/error/error.ts"],
@@ -2652,6 +2676,12 @@
             "locations": ["src/template/template.ts"],
             "translation": "Predeterminado: {$objects}"
         },
+        "hvkpd6k5ygo6": {
+            "source": "Restored",
+            "context": "option",
+            "locations": ["src/history/revision.ts"],
+            "translation": "Restaurado"
+        },
         "ih5yyut6t7yc": {
             "source": "this week",
             "context": "option",
@@ -2688,6 +2718,12 @@
             "source": "Could not share {$objects}",
             "locations": ["src/access/relationship.ts"],
             "translation": "No se pudo compartir {$objects}"
+        },
+        "kf1b3hm4ov6h": {
+            "source": "Sharing stopped",
+            "context": "option",
+            "locations": ["src/history/revision.ts"],
+            "translation": "Dejado de compartir"
         },
         "kzl14yb6rolk": {
             "source": "See who has access and who is invited",
