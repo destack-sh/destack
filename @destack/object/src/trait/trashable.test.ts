@@ -456,6 +456,64 @@ test("trash and restore with children", async () => {
     });
 });
 
+/** A shelf, whose deletion has a permission that its books lack. */
+const shelf = defineObject(
+    {
+        name: "shelf",
+        plural: "shelves",
+        title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
+        scope: space,
+        fields: { name: field.string(schema.string().min(1)) },
+        access: { permissions: { clear: through("scope", "manage") } },
+        traits: [trashable({ within: { days: 30 }, by: "clear" }), shareable({})],
+    },
+    (method) => ({ create: method.create({ permission: "manage" }) }),
+);
+
+/** A book of a shelf, going to the trash with it. */
+const book = defineObject(
+    {
+        name: "book",
+        plural: "books",
+        title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
+        scope: space,
+        fields: { title: field.string(schema.string().min(1)) },
+        traits: [
+            nested({ in: shelf, delete: "trash", add: "manage" }),
+            trashable({ within: { days: 30 }, by: "manage" }),
+            shareable({}),
+        ],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** Shelves and their books. */
+const booksPackage = definePackage({ ...testIdentity, objects: [shelf, book] });
+
+test("trash and restore children without the parent's permission", async () => {
+    // serve alice's shelf with a book
+    await using objects = await TestObjectStore.open({
+        packages: [booksPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000302"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(booksPackage);
+    const input = { spaceId: objects.scope };
+    const { id } = await client.shelf.create({ ...input, name: "Novels" });
+    await client.book.create({ ...input, parent: { id }, title: "First" });
+    const read = async () => deletedAt(await objects.database.select().from(book.table));
+
+    // move the book with its shelf, both ways
+    await client.shelf.delete({ ...input, id });
+    const trashed = await read();
+    const [row] = await objects.database.select().from(shelf.table);
+    await client.shelf.restore({ ...input, id });
+    expect({ trashed, restored: await read() }).toEqual({
+        trashed: [["First", row?.deletedAt]],
+        restored: [["First", "live"]],
+    });
+});
+
 test("purge a folder with its pages once their time passed", async () => {
     // trash a folder with a page, beside a page trashed on its own
     const simulation = testSimulation();

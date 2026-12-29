@@ -3159,9 +3159,8 @@ export class MethodCall<
                 where: { id: { in: children.map((child) => RowRevision.parse(child).id) } },
             });
             for (const child of written) {
-                await this.with({ object: type })
-                    .at(child)
-                    .update({ isTrashedWithParent: verb === "delete" });
+                const marked = this.with({ object: type }).at(child);
+                await marked.#patch(marked.revised({ isTrashedWithParent: verb === "delete" }));
             }
         }
     }
