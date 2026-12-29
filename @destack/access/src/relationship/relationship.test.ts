@@ -276,6 +276,40 @@ test("touch relationships once", async () => {
     });
 });
 
+test("refuse an unknown relation", async () => {
+    // open the fixture, where alice owns node b
+    const fixture = await openFixture();
+    onTestFinished(() => fixture.close());
+    const authorizer = new Authorizer(policies, mappings);
+    const asAlice = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
+        Authorization.run(
+            authorizer,
+            fixture.database,
+            () => fixture.alice,
+            fixture.environment,
+            call,
+        );
+    const request = {
+        object: node.reference("personal", "b"),
+        relation: "reader",
+        subject: fixture.bob.subject,
+    };
+
+    // grant it and list its invitations
+    const granted = await refusal(
+        asAlice((authorization) => Relationship.grant(request, authorization)),
+    );
+    const listed = await refusal(
+        asAlice((authorization) => Invitation.list(request, { limit: 1 }, authorization)),
+    );
+    const expected = [
+        "BAD_REQUEST",
+        "RELATIONSHIP_INVALID",
+        "relationship is invalid: 'node' has no relation 'reader'",
+    ];
+    expect({ granted, listed }).toEqual({ granted: expected, listed: expected });
+});
+
 test("keep required relationships", async () => {
     // create account-1 with alice as its root, and make bob a root too
     const fixture = await openDatabase();

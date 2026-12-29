@@ -604,7 +604,7 @@ export class Authorization {
         const grant =
             relation === undefined
                 ? policy.definition.grantedBy
-                : this.authorizer.schema.relation(policy, relation).grantedBy;
+                : this.authorizer.relation(policy, relation).grantedBy;
         if (grant === undefined) {
             throw AccessError.of(
                 "UNGRANTABLE_DENIED",

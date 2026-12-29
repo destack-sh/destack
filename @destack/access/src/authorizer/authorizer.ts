@@ -34,7 +34,7 @@ import { Manager } from "../manager/manager.ts";
 import type { Policy } from "../declare/policy.ts";
 import { PermissionReference, type RefusedTarget } from "../declare/permission.ts";
 import { type AccessExpression } from "../declare/expression.ts";
-import { accepts } from "../declare/subject.ts";
+import { accepts, type RelationDescription } from "../declare/subject.ts";
 import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
 import { AccessContext, Caller } from "../context/context.ts";
 import { HIGHEST_ASSURANCE, type StepUp } from "../context/elevation.ts";
@@ -302,6 +302,18 @@ export class Authorizer {
         });
     }
 
+    /** Read the relation a request names, refusing one its type does not declare. */
+    relation(policy: Policy, name: string): RelationDescription {
+        if (!Object.hasOwn(policy.definition.relations, name)) {
+            throw AccessError.of(
+                "RELATIONSHIP_INVALID",
+                `relationship is invalid: '${policy.name}' has no relation '${name}'`,
+            );
+        }
+
+        return this.schema.relation(policy, name);
+    }
+
     /** Require a relationship with an accepted subject and a future expiry. */
     validate(
         request: {
@@ -317,22 +329,15 @@ export class Authorizer {
         const expiresAt = request.expiresAt ?? null;
         const isRole = "role" in request;
 
-        // refuse a relation the object's type does not declare
+        // require a declared relation and a subject it accepts
         const policy = this.schema.policy(request.object);
+        const relation =
+            "relation" in request ? this.relation(policy, request.relation) : undefined;
         if (
             "relation" in request &&
-            !Object.hasOwn(policy.definition.relations, request.relation)
-        ) {
-            throw AccessError.of(
-                "RELATIONSHIP_INVALID",
-                `relationship is invalid: '${policy.name}' has no relation '${request.relation}'`,
-            );
-        }
-        // require a subject the relation accepts
-        else if (
-            "relation" in request &&
+            relation !== undefined &&
             subject !== undefined &&
-            !accepts(this.schema.relation(policy, request.relation), subject)
+            !accepts(relation, subject)
         ) {
             throw AccessError.of(
                 "SUBJECT_INVALID",
