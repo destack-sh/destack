@@ -136,19 +136,19 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
             })),
     );
 
-    // place each thread at its first comment, and each session at its start
+    // place sessions at their start, before the threads of the same moment
     const entries = createMemo(() =>
         ActivityEntry.order<ObjectActivityEntry>([
-            ...threadRows().map((row) => ({
-                kind: "thread" as const,
-                key: `thread ${row.first.id}`,
-                time: row.first.createdAt,
-                row,
-            })),
             ...sessions().map((row) => ({
                 kind: "session" as const,
                 key: `session ${row.id}`,
                 time: row.startedAt,
+                row,
+            })),
+            ...threadRows().map((row) => ({
+                kind: "thread" as const,
+                key: `thread ${row.first.id}`,
+                time: row.first.createdAt,
                 row,
             })),
         ]),
