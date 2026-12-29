@@ -45,6 +45,9 @@ import { LOG_PARAMETER } from "../../declare/context.ts";
 /** The parameter of a page's address with how its time passes, paused when absent. */
 export const TIME_PARAMETER = "time";
 
+/** The latest landed reads a page keeps, several times those one opening page starts. */
+const LANDED = 200;
+
 /** The parameter that loads the scenario page without mounting an initial scenario. */
 export const IDLE_PARAMETER = "idle";
 
@@ -598,21 +601,27 @@ export class ScenarioPage {
             { capture: true },
         );
 
-        // log each change the page showed late, with the reads that answered meanwhile
-        let landed: string[] = [];
-        OBSERVE?.records.subscribe("flight", ({ outcome, ownerPath, nodeName }) => {
+        // keep the latest reads that landed, with the time each did
+        const landed: { readonly at: number; readonly read: string }[] = [];
+        OBSERVE?.records.subscribe("flight", ({ at, durationMs, outcome, ownerPath, nodeName }) => {
             if (outcome === "landed") {
-                landed.push([...nearest(ownerPath), nodeName].join(" › "));
+                const read = [...nearest(ownerPath), nodeName].join(" › ");
+                landed.push({ at: at + durationMs, read });
+                landed.splice(0, landed.length - LANDED);
             }
         });
-        OBSERVE?.records.subscribe("hold", (event) => {
+
+        // log each change the page showed late, with the reads that landed since, the last first
+        OBSERVE?.records.subscribe("hold", ({ at, holdMs, heldWrites, blockers }) => {
+            const reads = landed.filter((flight) => flight.at >= at && flight.at <= at + holdMs);
             log.info("destack.test.hold", {
-                "destack.hold.duration": Math.round(event.holdMs),
-                "destack.hold.changes": event.heldWrites.map(({ name }) => name),
-                "destack.hold.blockers": event.blockers,
-                "destack.hold.reads": landed,
+                "destack.hold.duration": Math.round(holdMs),
+                "destack.hold.changes": heldWrites.map(({ name }) => name),
+                "destack.hold.blockers": blockers,
+                "destack.hold.reads": reads
+                    .toReversed()
+                    .map((flight) => `${flight.read} after ${Math.round(flight.at - at)} ms`),
             });
-            landed = [];
         });
 
         // read the page's context, fetching catalogs lazily for the locale each scenario uses
