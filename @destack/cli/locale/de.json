@@ -135,6 +135,11 @@
             "locations": ["src/checkout/dev.ts"],
             "translation": "„{$name}“ wird entwickelt"
         },
+        "31j1gv4z3cp9y": {
+            "source": "Not undone: {$fields}",
+            "locations": ["src/catalog/undo.ts"],
+            "translation": "Nicht rückgängig gemacht: {$fields}"
+        },
         "31tit5zzurh30": {
             "source": "Everyone can",
             "context": "label",

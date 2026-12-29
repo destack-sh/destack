@@ -1,9 +1,16 @@
 import { Table } from "@destack/db";
 import { argument, t } from "@destack/locale";
-import { Location, ObjectAppearance, revision } from "@destack/object";
+import {
+    FieldRevision,
+    Location,
+    ObjectAppearance,
+    Reversion,
+    revision,
+    REVISION_KINDS,
+} from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
-import { type JsonObject, schema } from "@destack/schema";
-import { Subject } from "@destack/sync";
+import { type JsonObject, present, schema } from "@destack/schema";
+import { ObjectReference, Subject } from "@destack/sync";
 import type { CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CommandFailure, SentenceError } from "../command/failure.ts";
@@ -17,6 +24,9 @@ export const UNDO = "destack undo";
 /** The sentence after a change is taken back. */
 const RETURNED = t`${argument("objects")} is back as it was`;
 
+/** The fields a taken back change leaves, as a later one changed them. */
+const LEFT = t`Not undone: ${argument("fields")}`;
+
 /** The refusal to take back a change that a later one replaced. */
 const KEPT = t`“${argument("name")}” stays as it is`;
 
@@ -26,22 +36,42 @@ const NOTHING = t`Nothing to undo in ${argument("space")}`;
 /** The codes of an undo that takes nothing back. */
 const REFUSALS: ReadonlySet<string> = new Set(["NOT_FOUND", "CONFLICT"]);
 
-/** The command taking back the last change a person made at this computer's terminal. */
+/** The columns of a revision that its undo reads. */
+const UndoRevision = schema.looseObject({
+    id: schema.string(),
+    scope: schema.string(),
+    parent: schema.jsonObject(),
+    kind: schema.enum(REVISION_KINDS),
+    fields: schema.record(schema.string(), FieldRevision),
+});
+
+/** A change to take back: the object it changed, and the call that does. */
+interface UndoCall {
+    /** The changed object. */
+    readonly object: ObjectReference;
+    /** The method. */
+    readonly method: string;
+    /** What it takes back. */
+    readonly input: JsonObject;
+}
+
+/** The command taking back a revision, else the last change made at this computer's terminal. */
 export const undoCommand: CommandBody = {
-    async run(_call, context) {
+    arguments: [{ name: "revision", default: "" }],
+    async run({ arguments: { revision: id = "" } }, context) {
         // leave a program the undo of a request it made
         const { terminal } = context;
-        if (!terminal.isInteractive) {
+        if (id === "" && !terminal.isInteractive) {
             throw CliError.of(
                 "COMMAND_BLOCKED",
-                "cannot run 'undo' without a terminal: run 'destack <object> <id> undo --request <id>' instead",
+                "cannot run 'undo' without a terminal: run 'destack undo <revision>' instead",
             );
         }
 
-        // read the person's last change in the space
+        // find the revision, else the person's last change in the space
         await context.signedIn();
         const space = await context.requireSpace();
-        const change = await context.lastChange();
+        const change = id === "" ? await lastCall(context) : await revisionCall(id, context);
         const entry =
             change === undefined ? undefined : (await context.discovery()).noun(change.object);
         if (change === undefined || entry === undefined) {
@@ -54,21 +84,22 @@ export const undoCommand: CommandBody = {
         }
 
         // read its object before
-        const { object, request } = change;
+        const { object, method, input } = change;
         const noun = await entry.open(context);
         const remote = await noun.client(context, object.scope);
         const { row: before } = await noun.get(remote, object.id);
 
         // take the change back, unless a later one replaced it
+        let result: unknown;
         try {
-            await remote.run(noun.type, "undo", { id: object.id, request });
+            result = await remote.run(noun.type, method, { id: object.id, ...input });
         } catch (error) {
-            if (REFUSALS.has(new CommandFailure(error).code)) {
+            if (method === "undo" && REFUSALS.has(new CommandFailure(error).code)) {
                 throw await blocked(noun, before, remote, context);
             }
             throw error;
         }
-        await context.setLastChange(undefined);
+        await (id === "" ? context.setLastChange(undefined) : undefined);
 
         // read its object after, absent once the undo of its creation removed it
         const after = await noun.get(remote, object.id).catch((error: unknown) => {
@@ -94,13 +125,64 @@ export const undoCommand: CommandBody = {
         const rows = after === undefined ? [before] : [before, after.row];
         const frame = await Frame.of(context, noun, rows, acting);
         const changes = isGone ? "" : frame.changes(noun.type, before, after.row);
+
+        // refuse a revision whose every field a later one changed
+        const { left = [] } = Reversion.safeParse(result).data ?? {};
+        if (left.length > 0 && changes === "" && !isGone) {
+            throw await blocked(noun, before, remote, context);
+        }
+
+        // tell what is back, and the fields it left
         const sentence = isGone
             ? noun.type.message("delete", "success", objects)
             : { ...RETURNED, values: { objects } };
         await terminal.print(terminal.line("done", sentence));
         await (changes === "" ? undefined : terminal.print(changes));
+        const { localization } = terminal;
+        const fields = localization.list(
+            left.map((name) => {
+                const title = noun.type.label(name);
+
+                return title === undefined ? name : localization.render(title);
+            }),
+        );
+        await (left.length === 0
+            ? undefined
+            : terminal.print(terminal.line("waiting", { ...LEFT, values: { fields } })));
     },
 };
+
+/** Read the undo of the person's last change in the space, absent without one. */
+async function lastCall(context: CommandContext): Promise<UndoCall | undefined> {
+    const change = await context.lastChange();
+
+    return change === undefined
+        ? undefined
+        : { object: change.object, method: "undo", input: { request: change.request } };
+}
+
+/** Read the call taking back a revision of the space. */
+async function revisionCall(id: string, context: CommandContext): Promise<UndoCall> {
+    // read the revision in the space
+    const discovery = await context.discovery();
+    const entry = present(discovery.noun(revision.typeReference), "the revisions of the space");
+    const noun = await entry.open(context);
+    const remote = await noun.client(context, await context.requireSpace());
+    const { row } = await noun.get(remote, id);
+
+    // find the method taking it back on the object it changed
+    const session = UndoRevision.parse(row);
+    const { scope, parent } = session;
+    const object = ObjectReference.parse({ scope, ...parent });
+    const changed = await discovery.noun(object)?.open(context);
+    const method = changed?.type.inverse(session);
+    if (changed === undefined || method === undefined) {
+        throw CliError.of("CHANGE_BLOCKED", `cannot undo change '${session.id}': it has no undo`);
+    }
+    const isRevert = changed.type.method(method).kind === "revert";
+
+    return { object, method, input: isRevert ? { of: session.id } : {} };
+}
 
 /** Refuse to take a change back, with the later change of its object where history has it. */
 async function blocked(
