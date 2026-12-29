@@ -3525,8 +3525,11 @@ test("wait for the calls of a watched provider", async () => {
     const started = { pages: lost.pages, wait: (await read()).wait };
     const [first] = [...lost.watches];
 
-    // ignore the polls of an open view
+    // list once in five minutes for an open view
     await simulation.jump(simulation.clock.now() + HOUR / 2);
+    await sources.poll({ spaceId: scope, id });
+    await settle();
+    await simulation.jump(simulation.clock.now() + MINUTE);
     await sources.poll({ spaceId: scope, id });
     await settle();
     const polled = lost.pages;
@@ -3570,9 +3573,9 @@ test("wait for the calls of a watched provider", async () => {
     expect({ started, first, polled, called, during, found }).toEqual({
         started: { pages: 2, wait: WATCHED_INTERVAL / MINUTE },
         first: [expect.any(String), Watched.parse(first?.[1])],
-        polled: 2,
-        called: { pages: 4, entries: 2 },
-        during: { pages: 6, wait: WATCHED_INTERVAL / MINUTE },
+        polled: 3,
+        called: { pages: 5, entries: 2 },
+        during: { pages: 7, wait: WATCHED_INTERVAL / MINUTE },
         found: 3,
     });
     expect({ renewed: renewed.length, isOther: renewed[0] !== first?.[0] }).toEqual({
