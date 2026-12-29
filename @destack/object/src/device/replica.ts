@@ -887,11 +887,18 @@ export class DeviceReplica<
         catalog: DeviceCatalog,
         database: DatabaseConnection = this.$database,
     ): Promise<void> {
+        // write nothing for clients that lack none
+        const added = [...new Set([...declared.values()].flat())];
+        if (added.length === 0) {
+            return;
+        }
+
+        // store the types with their tables
         await database.transaction(async (transaction) => {
             for (const [client, types] of declared) {
                 await catalog.store(transaction, client.$scope, types);
             }
-            await this.#migrate([...new Set([...declared.values()].flat())], transaction);
+            await this.#migrate(added, transaction);
         });
     }
 

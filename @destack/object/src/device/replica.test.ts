@@ -2603,6 +2603,18 @@ test("declare a type after a declaration that failed", async () => {
     ]);
 });
 
+test("write nothing for a declared type", async () => {
+    // declare notebooks, then again while watching the writes
+    const { client } = await openAlice();
+    const notes = await client.$at(spaceId);
+    await notes.$declare([notebook.typeReference]);
+    const transaction = vi.spyOn(notes.$database, "transaction");
+    onTestFinished(() => transaction.mockRestore());
+    await notes.$declare([notebook.typeReference]);
+
+    expect(transaction.mock.calls).toEqual([]);
+});
+
 test("leave a lent connection open", async () => {
     // replicate notebooks over a connection of alice
     const { connection, connect, simulation } = await serveNotes();
