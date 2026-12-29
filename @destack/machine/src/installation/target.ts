@@ -245,7 +245,7 @@ export class InstallationTarget {
         const { database, machine } = this.space;
         const isAnswered = async (shape: Shape | undefined) =>
             shape === undefined ||
-            (await Shape.isSynced(database, shape, CHANNEL_TYPES).catch((error: unknown) => {
+            (await Shape.isReady(database, shape, CHANNEL_TYPES).catch((error: unknown) => {
                 if (!Failure.isRefusal(error)) {
                     throw error;
                 }

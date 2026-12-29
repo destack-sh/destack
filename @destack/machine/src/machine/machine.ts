@@ -676,11 +676,7 @@ export class Machine implements AsyncDisposable {
 
     /** Wait until the directory replica is a complete snapshot, as informers sync caches. */
     async synced(signal: AbortSignal): Promise<void> {
-        const directory = Directory.shape();
-        await this.database.log.waitUntil(
-            () => Shape.isSynced(this.database, directory, Directory.objects),
-            signal,
-        );
+        await Shape.ready(this.database, Directory.shape(), Directory.objects, signal);
     }
 
     /** Open this machine's session at the universe of its enrollment. */
