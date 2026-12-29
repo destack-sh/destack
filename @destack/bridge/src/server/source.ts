@@ -10,15 +10,26 @@ import {
 import type { DeclarationReference } from "@destack/package/declare";
 import { canonicalize, present, schema } from "@destack/schema";
 import { installation } from "@destack/installation/object";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, RequestId } from "@destack/sync";
 import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
-import { type Source, source, SYNCED_CONDITION, wakeAt } from "../object/source.ts";
+import {
+    SHORTEST_INTERVAL,
+    type Source,
+    source,
+    SourceWatch,
+    SYNCED_CONDITION,
+    WAKE_INTERVAL,
+    wakeAt,
+} from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
 import { SourceReconciliation } from "./reconciliation.ts";
 import { isTrashed, readRow } from "./row.ts";
+
+/** The shortest time between two polls of an open account. */
+const POLL_INTERVAL = 30_000;
 
 /** The identity of a created object. */
 const Created = schema.looseObject({ scope: schema.string(), id: schema.string() });
@@ -163,6 +174,33 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                 prepare: async (call) => ({ providers: await Provider.all(call) }),
                 handle: async (call) => call.prepared,
             },
+            poll: {
+                prepare: async (call) => {
+                    // leave a source that a poll does not list earlier
+                    const at = pollAt(call.target, call.now);
+                    if (at === undefined) {
+                        return {};
+                    }
+
+                    // schedule it as the source
+                    const { store } = call.execution;
+                    const mutation = {
+                        id: RequestId.create(store.environment),
+                        calls: [
+                            Report.call(
+                                source,
+                                call.target,
+                                { fields: { dueAt: at } },
+                                SYNCED_CONDITION,
+                            ),
+                        ],
+                    };
+                    await store.mutate(store.as(source, call.now), mutation, { scope: call.scope });
+
+                    return {};
+                },
+                handle: async (call) => await Promise.resolve(call.prepared),
+            },
             wake: {
                 handle: async (call) => {
                     // skip a stopped or scheduled source
@@ -234,6 +272,24 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
             },
         ],
     };
+}
+
+/** Find when a poll lists a source, undefined where it lists it no earlier. */
+function pollAt(row: Source, time: number): number | undefined {
+    // wait longer for a public file, and for a provider that reports
+    const { readAt, dueAt, endedAt, suspendedAt, loan: lent, watch } = row;
+    const reported = SourceWatch.isLive(watch, time) ? WAKE_INTERVAL : POLL_INTERVAL;
+    const wait = lent === null ? SHORTEST_INTERVAL : reported;
+
+    // find the next time of a poll
+    const at = readAt === null ? time : Math.max(time, readAt + wait);
+
+    // skip due, stopped and failing sources
+    const isDue = dueAt !== null && dueAt <= at;
+    const isStopped = endedAt !== null || suspendedAt !== null;
+    const isFailing = row.conditions[SYNCED_CONDITION]?.status === "false";
+
+    return isDue || isStopped || isFailing ? undefined : at;
 }
 
 /** Require the app of a source or a reader of its installation, and the target. */

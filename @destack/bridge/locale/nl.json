@@ -121,6 +121,12 @@
             "locations": ["src/object/source.ts"],
             "translation": "Ook hier verwijderen"
         },
+        "3g7vx6u7sc5ux": {
+            "source": "Check for changes",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Controleren op wijzigingen"
+        },
         "3izbe08b3mtfw": {
             "source": "Update now",
             "context": "action",

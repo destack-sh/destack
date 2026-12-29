@@ -336,9 +336,12 @@ export const source = defineObject(
             permission: "write",
         }),
         /** Synchronize soon, for an open view. */
-        poll: method.mutation({
+        poll: method.query({
+            title: t.context("action")`Check for changes`,
+            isHidden: true,
             permission: "read",
-            isPredicted: false,
+            output: schema.object({}),
+            prepared: schema.object({}),
         }),
         /** Synchronize after a report of the provider. */
         wake: method.mutation({
