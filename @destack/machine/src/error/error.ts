@@ -1,5 +1,6 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { InstallationName } from "@destack/object";
+import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 
 /** The machine package's failures, each reason with the call error code it answers. */
@@ -29,6 +30,7 @@ const machineError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // invalid
+        ARCHIVE_INVALID: { description: t`The file is damaged or incomplete.` },
         DEVICE_INVALID: {},
         DISTRIBUTION_INVALID: {},
         ENDPOINT_INVALID: {},

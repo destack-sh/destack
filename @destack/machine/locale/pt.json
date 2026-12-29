@@ -118,6 +118,11 @@
             "source": "Could not remove access of {$objects}",
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Não foi possível remover o acesso de {$objects}"
+        },
+        "vocl52bqziaq": {
+            "source": "The file is damaged or incomplete.",
+            "locations": ["src/error/error.ts"],
+            "translation": "O arquivo está danificado ou incompleto."
         }
     }
 }
