@@ -36,6 +36,7 @@ import {
     CallSite,
     tablesOf,
     nested,
+    presentable,
     trashable,
     shareable,
     type CallableName,
@@ -332,6 +333,46 @@ test("guard columns by field", () => {
 
     // need a separate permission only for the note, guarded past read
     expect(card.concealable(card.reading?.name)).toEqual(["note"]);
+});
+
+test("show whether an object was deleted with its parent", () => {
+    // declare notes in a folder, deleted with it and presented by their title
+    const folder = defineObject({
+        name: "folder",
+        plural: "folders",
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+        scope: space,
+        fields: {},
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        traits: [trashable({ within: { days: 1 }, by: "write" })],
+    });
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        fields: { title: field.string(), text: field.string() },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        traits: [
+            nested({ in: folder, delete: "trash", add: "write" }),
+            presentable({ title: "title" }),
+            trashable({ within: { days: 1 }, by: "write" }),
+        ],
+    });
+
+    // guard the text, and none of the columns telling the note's phase and place
+    const shown = ["title", "text", "folderId", "deletedAt", "isTrashedWithParent"];
+    expect(shown.map((name) => [name, note.guards[name]])).toEqual([
+        ["title", undefined],
+        ["text", "read"],
+        ["folderId", undefined],
+        ["deletedAt", undefined],
+        ["isTrashedWithParent", undefined],
+    ]);
 });
 
 test("reveal personal fields guarded by read", () => {

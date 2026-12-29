@@ -439,6 +439,9 @@ const DELETED_TIME = new ActionInput({
 /** A JSON object, as validated call inputs read. */
 const JSON_OBJECT = schema.jsonObject();
 
+/** The columns that mark the root of a deleted or template tree. */
+const ROOT_COLUMNS = ["isTrashedWithParent", "isTemplateRoot"] as const;
+
 /** The phase marks a history records, with the verbs that set and clear each. */
 const RECORDED_MARKS: Readonly<Record<string, readonly [MessageKind, MessageKind]>> = {
     deletedAt: ["trash", "restore"],
@@ -1480,7 +1483,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const place = this.ordering === undefined ? [] : [...this.ordering.within, "position"];
         const attributes = Object.values(this.mapping.attributes);
         const key = this.numbering === undefined ? [] : Numbered.fields(this.numbering);
-        const marks = this.lifecycle.marks;
+        const roots = ROOT_COLUMNS.filter((name) => Object.hasOwn(this.table[TABLE].columns, name));
+        const marks = [...this.lifecycle.marks, ...roots];
         const shown = [...guard.except, ...key, ...parent, ...place, ...marks, ...attributes];
 
         return { read: guard.read, except: [...new Set(shown)] };
