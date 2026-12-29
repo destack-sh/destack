@@ -35,7 +35,7 @@ import { connectBunSqlite } from "@destack/db/sqlite/host";
 import type { SqliteDatabase } from "@destack/db/sqlite";
 import type { EventKind } from "@destack/event";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
-import { type Deriver, type Keychain, type Keyring, LocalKeyring } from "@destack/identity";
+import { type Deriver, type Keychain, LocalKeyring } from "@destack/identity";
 import { BunKeychain, type KeychainStore } from "@destack/identity/bun";
 import { mailConnector } from "@destack/email/transport";
 import { PrintTransport } from "@destack/email/print";
@@ -367,7 +367,7 @@ export class Computer implements AsyncDisposable {
                 const builds = stack.use(await Computer.#openBuilds(options, database));
 
                 // open the machine's call events, their segments in its builds' blobs
-                const events = Computer.#openEvents(builds.blobs, keyring, options.environment);
+                const events = Computer.#openEvents(builds.blobs, options.environment);
 
                 // share the builtins with the servers the machine loads, from its compiled table or its files
                 const program = await Program.current(
@@ -762,7 +762,7 @@ export class Computer implements AsyncDisposable {
     }
 
     /** Open the call events of a database, their segments in its blobs. */
-    static #openEvents(blobs: BlobStore, keyring: Keyring, environment: Environment): EventStore {
+    static #openEvents(blobs: BlobStore, environment: Environment): EventStore {
         const kinds: readonly EventKind[] = [call.eventKind()];
         const { database } = blobs;
 
@@ -770,7 +770,7 @@ export class Computer implements AsyncDisposable {
             blobs,
             environment,
             kinds,
-            personal: new DatabasePersonalKeyring(database, keyring, environment),
+            personal: new DatabasePersonalKeyring(database, environment),
         });
     }
 
@@ -932,7 +932,7 @@ export class Computer implements AsyncDisposable {
             database: device.database,
             environment,
         });
-        const deviceEvents = Computer.#openEvents(deviceBlobs, machine.keyring, environment);
+        const deviceEvents = Computer.#openEvents(deviceBlobs, environment);
 
         // create the machine package's server, handing each partition's store back as it starts
         const deviceStarted = Promise.withResolvers<ObjectStore>();

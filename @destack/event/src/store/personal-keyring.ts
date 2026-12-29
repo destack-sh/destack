@@ -1,15 +1,16 @@
 import type { Crypto, Environment } from "@destack/environment";
-import { and, desc, eq } from "@destack/db";
+import { and, desc, eq, isNotNull } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { Ciphertext, type Keyring, type Label } from "@destack/identity";
+import { Ciphertext, type Label } from "@destack/identity";
 import { JsonValue, present, schema, Uuid } from "@destack/schema";
 import type { EventKind } from "../kind/kind.ts";
-import { personalKey } from "./table.ts";
+import { personKey } from "./table.ts";
 
 /** The keys sealing people's personal values, gone once a person is forgotten. */
 export interface PersonalKeyring {
-    /** Read a person's current key, creating one when missing. */
+    /** Read a person's current key in a scope, creating one when missing. */
     readonly currentKey: (
+        scope: string,
         subject: string,
         transaction?: DatabaseConnection,
     ) => Promise<{ readonly id: string; readonly key: CryptoKey }>;
@@ -21,28 +22,25 @@ export interface PersonalKeyring {
     readonly environment: Pick<Environment, "crypto" | "random">;
 }
 
-/** People's keys in a database, encrypted under the host's keyring, for stores sharing it. */
+/** People's keys in a database, encrypted under its column key, for stores sharing it. */
 export class DatabasePersonalKeyring implements PersonalKeyring {
     /** The database that stores the keys. */
     readonly #database: DatabaseConnection;
-    /** The host's keyring encrypting each person's key. */
-    readonly #keyring: Keyring;
     /** The WebCrypto and randomness of the people's keys. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
 
-    /** Store keys in a database under a host's keyring. */
+    /** Store keys in a database. */
     constructor(
         database: DatabaseConnection,
-        keyring: Keyring,
         environment: Pick<Environment, "clock" | "crypto" | "random">,
     ) {
         this.#database = database;
-        this.#keyring = keyring;
         this.environment = environment;
     }
 
-    /** Read a person's newest key, creating one when missing. */
+    /** Read a person's newest key in a scope, creating one when missing. */
     async currentKey(
+        scope: string,
         subject: string,
         transaction?: DatabaseConnection,
     ): Promise<{ readonly id: string; readonly key: CryptoKey }> {
@@ -51,21 +49,30 @@ export class DatabasePersonalKeyring implements PersonalKeyring {
             transaction?.state === this.#database.state ? transaction : this.#database;
         const [stored] = await connection
             .select()
-            .from(personalKey)
-            .where(eq(personalKey.subject, subject))
-            .orderBy(desc(personalKey.createdAt))
+            .from(personKey)
+            .where(
+                and(
+                    eq(personKey.subject, subject),
+                    eq(personKey.scope, scope),
+                    isNotNull(personKey.key),
+                ),
+            )
+            .orderBy(desc(personKey.createdAt))
             .limit(1);
-        if (stored !== undefined) {
-            return { id: stored.id, key: await this.#open(subject, stored.id, stored.sealed) };
+        if (typeof stored?.key === "string") {
+            return { id: stored.id, key: await this.#open(stored.key) };
         }
 
-        // create a key and store it encrypted under the keyring
+        // create a key and store it
         const id = Uuid.v7(this.environment);
         const bytes = this.environment.random.bytes(32);
-        const sealed = await this.#keyring.encrypt(bytes, encryptionContext(subject, id));
-        await connection
-            .insert(personalKey)
-            .values({ subject, id, sealed, createdAt: this.environment.clock.now() });
+        await connection.insert(personKey).values({
+            subject,
+            id,
+            scope,
+            key: bytes.toBase64(),
+            createdAt: this.environment.clock.now(),
+        });
 
         return { id, key: await importKey(bytes, this.environment.crypto) };
     }
@@ -73,24 +80,24 @@ export class DatabasePersonalKeyring implements PersonalKeyring {
     /** Read one of a person's keys, absent once the person is forgotten. */
     async key(subject: string, id: string): Promise<CryptoKey | undefined> {
         const [stored] = await this.#database
-            .select({ sealed: personalKey.sealed })
-            .from(personalKey)
-            .where(and(eq(personalKey.subject, subject), eq(personalKey.id, id)));
+            .select({ key: personKey.key })
+            .from(personKey)
+            .where(and(eq(personKey.subject, subject), eq(personKey.id, id)));
 
-        return stored === undefined ? undefined : this.#open(subject, id, stored.sealed);
+        return typeof stored?.key === "string" ? this.#open(stored.key) : undefined;
     }
 
-    /** Delete a person's keys. */
+    /** Empty a person's keys, whose rows stay so that no older copy brings a key back. */
     async forget(subject: string): Promise<void> {
-        await this.#database.delete(personalKey).where(eq(personalKey.subject, subject));
+        await this.#database
+            .update(personKey)
+            .set({ key: null })
+            .where(eq(personKey.subject, subject));
     }
 
-    /** Decrypt a stored key under the keyring. */
-    async #open(subject: string, id: string, sealed: string): Promise<CryptoKey> {
-        return importKey(
-            await this.#keyring.decrypt(Ciphertext.parse(sealed), encryptionContext(subject, id)),
-            this.environment.crypto,
-        );
+    /** Import a stored key. */
+    #open(key: string): Promise<CryptoKey> {
+        return importKey(Uint8Array.fromBase64(key), this.environment.crypto);
     }
 }
 
@@ -98,6 +105,7 @@ export class DatabasePersonalKeyring implements PersonalKeyring {
 export const PersonalSeal = {
     /** Seal the data's personal values and drop its secrets. */
     async seal(
+        scope: string,
         kind: EventKind,
         keys: Readonly<Record<string, unknown>>,
         data: JsonValue,
@@ -122,7 +130,7 @@ export const PersonalSeal = {
 
         // encrypt each personal value's JSON under the person's current key and its identifier
         const personal = required(keyring, kind);
-        const { id, key } = await personal.currentKey(subject, transaction);
+        const { id, key } = await personal.currentKey(scope, subject, transaction);
         const sealed = new Map<object, JsonValue>();
         for (const [marker, value] of held) {
             const plain = new TextEncoder().encode(JSON.stringify(value));
@@ -229,11 +237,6 @@ function importKey(bytes: Uint8Array<ArrayBuffer>, crypto: Crypto): Promise<Cryp
         "encrypt",
         "decrypt",
     ]);
-}
-
-/** Label a person's key by the person and its identifier. */
-function encryptionContext(subject: string, id: string): Label {
-    return { label: "@destack/event/personal-key", context: `${subject} ${id}` };
 }
 
 /** Label a sealed value by its kind and person. */

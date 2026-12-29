@@ -1833,7 +1833,7 @@ export class MemorySpace {
             kinds: [
                 ...new Map([call.eventKind(), ...kinds].map((kind) => [kind.key, kind])).values(),
             ],
-            personal: new DatabasePersonalKeyring(database, keyring, environment),
+            personal: new DatabasePersonalKeyring(database, environment),
             environment,
         });
 

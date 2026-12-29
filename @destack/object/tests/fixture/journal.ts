@@ -13,7 +13,6 @@ import { AuditRecorder, Journal } from "../../src/server/index.ts";
 import { call, tablesOf } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
-import { LocalKeyring } from "@destack/identity";
 
 import { Scope } from "@destack/sync";
 import { PackageId } from "@destack/package";
@@ -58,14 +57,6 @@ const TABLES = tablesOf({
     tables: [document, accountRecord],
 }).tables;
 
-/** The blob storage and keyring the call events of every connection share. */
-interface CallFiles {
-    /** The blob storage with the segments. */
-    readonly storage: MemoryBlobStorage;
-    /** The keyring sealing personal values. */
-    readonly keyring: LocalKeyring;
-}
-
 /** The storage of the audit scenarios. */
 export class AuditStorage {
     /** The test database. */
@@ -82,8 +73,8 @@ export class AuditStorage {
     readonly telemetry: TestTelemetry;
     /** The test's world, whose clock the database, the events and the journal read. */
     readonly simulation: Simulation;
-    /** The blob storage and keyring every connection's event log shares. */
-    readonly #files: CallFiles;
+    /** The blob storage every connection's event log shares. */
+    readonly #blobs: MemoryBlobStorage;
 
     /** The world the storage's journal runs in. */
     get environment(): Environment {
@@ -94,7 +85,7 @@ export class AuditStorage {
     constructor(
         test: TestDatabase,
         database: AuditStorage["database"],
-        files: CallFiles,
+        storage: MemoryBlobStorage,
         telemetry: TestTelemetry,
         simulation: Simulation,
     ) {
@@ -103,8 +94,8 @@ export class AuditStorage {
         this.telemetry = telemetry;
         this.simulation = simulation;
         this.database = database;
-        this.#files = files;
-        this.events = AuditStorage.#events(database, files, simulation);
+        this.#blobs = storage;
+        this.events = AuditStorage.#events(database, storage, simulation);
         this.journal = new Journal(database, testCallKey, {
             events: this.events,
             environment: simulation.environment("store"),
@@ -126,15 +117,12 @@ export class AuditStorage {
         const simulation = testSimulation();
         const world = simulation.environment("store");
         const test = await TestDatabase.create(TABLES, { environment: world, isMigrated: true });
-        const files = {
-            storage: new MemoryBlobStorage(world.crypto),
-            keyring: await LocalKeyring.read(LocalKeyring.generate(world), world),
-        };
+        const storage = new MemoryBlobStorage(world.crypto);
 
         return new AuditStorage(
             test,
             test.database,
-            files,
+            storage,
             TestTelemetry.of(simulation.telemetry),
             simulation,
         );
@@ -143,21 +131,17 @@ export class AuditStorage {
     /** Open the call events over a connection. */
     static #events(
         database: DatabaseConnection,
-        files: CallFiles,
+        storage: MemoryBlobStorage,
         simulation: Simulation,
     ): EventStore {
         const kind = call.eventKind();
         const environment = { clock: simulation.clock };
-        const blobs = new BlobStore({ storage: files.storage, database, environment });
+        const blobs = new BlobStore({ storage, database, environment });
 
         return new EventStore({
             blobs,
             kinds: [kind],
-            personal: new DatabasePersonalKeyring(
-                database,
-                files.keyring,
-                simulation.environment("store"),
-            ),
+            personal: new DatabasePersonalKeyring(database, simulation.environment("store")),
             environment: { clock: simulation.clock, telemetry: simulation.telemetry },
         });
     }
@@ -168,7 +152,7 @@ export class AuditStorage {
 
         const database = await this.test.connect(TABLES);
 
-        return new AuditStorage(this.test, database, this.#files, this.telemetry, this.simulation);
+        return new AuditStorage(this.test, database, this.#blobs, this.telemetry, this.simulation);
     }
 
     /** Open another connection. */

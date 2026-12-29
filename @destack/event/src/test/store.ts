@@ -13,7 +13,6 @@ import { TestTelemetry } from "@destack/telemetry/test";
 import { BlobStore, ControlLoop } from "@destack/db/database";
 import { present, schema, toJsonSchema, type JsonValue } from "@destack/schema";
 import { TestDatabase } from "@destack/db/test";
-import { LocalKeyring } from "@destack/identity";
 import { MemoryBlobStorage } from "@destack/resource";
 import { DatabasePersonalKeyring } from "../store/personal-keyring.ts";
 import {
@@ -93,7 +92,7 @@ function snake(key: string): string {
     return key.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`);
 }
 
-/** A host's events over a test database, memory blobs and keyring, on a clock the test sets. */
+/** A host's events over a test database and memory blobs, on a clock the test sets. */
 export class TestEventStore implements AsyncDisposable {
     /** The store. */
     readonly store: EventStore;
@@ -141,7 +140,7 @@ export class TestEventStore implements AsyncDisposable {
         });
     }
 
-    /** Open events of some kinds over a fresh database, memory blobs and new keyring. */
+    /** Open events of some kinds over a fresh database, and memory blobs. */
     static async open(kinds: readonly EventKind[]): Promise<TestEventStore> {
         // migrate the kinds' tables and the control loop's on the fixture's clock
         const tables = [...eventTables(kinds), ...CONTROL_TABLES];
@@ -149,7 +148,6 @@ export class TestEventStore implements AsyncDisposable {
         const environment = simulation.environment("events");
         const database = await TestDatabase.create(tables, { environment });
         await database.database.migrate(tables, { scope: "test" });
-        const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
 
         // store every scope's segments in the fixture's blobs, on the fixture's clock
         return new TestEventStore(
@@ -157,7 +155,7 @@ export class TestEventStore implements AsyncDisposable {
                 new EventStore({
                     blobs: fixture.blobs,
                     kinds,
-                    personal: new DatabasePersonalKeyring(database.database, keyring, environment),
+                    personal: new DatabasePersonalKeyring(database.database, environment),
                     environment: { clock: fixture.clock, telemetry: environment.telemetry },
                 }),
             database,

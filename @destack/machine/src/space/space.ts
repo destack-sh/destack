@@ -455,7 +455,7 @@ export class Space {
     /** Open a space on its machine: its database, blobs, events, keys and gateway. */
     static open(machine: Machine, id: Identifier<"space">): Promise<Space> {
         // open the space in a span of its own, linked to the pass that asked for it
-        const { environment, keyring, databases, schema: spaceSchema } = machine;
+        const { environment, databases, schema: spaceSchema } = machine;
 
         return Telemetry.detach(environment.telemetry, (links) =>
             machine.scope.span(
@@ -487,7 +487,7 @@ export class Space {
                             environment,
                             blobs,
                             kinds: spaceSchema.kinds,
-                            personal: new DatabasePersonalKeyring(database, keyring, environment),
+                            personal: new DatabasePersonalKeyring(database, environment),
                         });
                         const providers: readonly (SpaceProvider | StoreProvider)[] = [
                             ...machine.providers,

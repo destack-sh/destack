@@ -2,7 +2,6 @@ import { BlobStore, type DatabaseConnection } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import type { EventKind } from "@destack/event";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
-import { LocalKeyring } from "@destack/identity";
 import { call } from "../audit/call.ts";
 import type { Environment } from "@destack/environment";
 
@@ -24,15 +23,14 @@ export async function testEvents(
     environment: Pick<Environment, "clock" | "crypto" | "random" | "telemetry">,
     kinds: readonly EventKind[] = [],
 ): Promise<EventStore> {
-    // store the blobs in memory and seal personal values under a new keyring
+    // store the blobs in memory
     const blobs = testBlobs(database, environment);
-    const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
 
     // record the calls and the given kinds over the blobs
     return new EventStore({
         blobs,
         kinds: [...new Map([call.eventKind(), ...kinds].map((kind) => [kind.key, kind])).values()],
-        personal: new DatabasePersonalKeyring(database, keyring, environment),
+        personal: new DatabasePersonalKeyring(database, environment),
         environment,
     });
 }

@@ -343,7 +343,7 @@ export class Universe implements AsyncDisposable {
         const events = new EventStore({
             blobs,
             kinds: [call.eventKind()],
-            personal: new DatabasePersonalKeyring(database, keyring, options.environment),
+            personal: new DatabasePersonalKeyring(database, options.environment),
             environment: options.environment,
         });
 

@@ -644,6 +644,7 @@ export class EventStore {
                 // seal its personal values and drop its secrets
                 const { keys, data } = event;
                 const sealed = await PersonalSeal.seal(
+                    event.scope,
                     kind,
                     keys,
                     data,
