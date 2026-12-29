@@ -60,13 +60,18 @@ export class LockHolder {
         return taking.promise;
     }
 
-    /** Release the holder's locks, every one or those of some names. */
-    async release(names?: readonly string[]): Promise<void> {
+    /** Release the holder's locks, all or some by name, and list the released names. */
+    async release(names?: readonly string[]): Promise<string[]> {
         const named = names === undefined ? undefined : inArray(lock.name, [...names]);
-        await this.database.transaction(
+        const released = await this.database.transaction(
             async (transaction) =>
-                await transaction.delete(lock).where(and(eq(lock.holder, this.holder), named)),
+                await transaction
+                    .delete(lock)
+                    .where(and(eq(lock.holder, this.holder), named))
+                    .returning({ name: lock.name }),
         );
+
+        return released.map((row) => row.name);
     }
 
     /** Take the waiting batches one after another until none waits. */

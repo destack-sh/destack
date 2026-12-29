@@ -507,16 +507,12 @@ export class ControlLoop {
         const removed = this.#jobs.filter((job) => !current.has(job));
         const locks = new Set(jobs.map((job) => ControlLoop.#lockName(job)));
         const released = removed.filter((job) => !locks.has(ControlLoop.#lockName(job)));
-        const leading = released.flatMap((job) => {
-            const taking = job.leading;
-
-            return taking === undefined ? [] : [{ name: ControlLoop.#lockName(job), taking }];
-        });
-        const releasing = this.#release(leading);
+        const releasing = this.#release(released);
         this.#track(releasing);
 
         // let takes of the released names wait for the release, forgetting it once it ends
-        for (const { name } of leading) {
+        for (const job of released) {
+            const name = ControlLoop.#lockName(job);
             this.#releasing.set(name, releasing);
             const forget = () => {
                 if (this.#releasing.get(name) === releasing) {
@@ -756,22 +752,19 @@ export class ControlLoop {
     }
 
     /** Release the locks of removed jobs the loop took, telling the other holders. */
-    async #release(
-        leading: readonly { readonly name: string; readonly taking: Promise<boolean> }[],
-    ): Promise<void> {
-        // read the locks taken, once their takes settle
+    async #release(jobs: readonly Job[]): Promise<void> {
+        // wait until their takes settle
         const holder = this.#holder;
-        const taken = await Promise.all(
-            leading.map(async ({ name, taking }) => ((await taking) ? [name] : [])),
-        );
-        const names = taken.flat();
-        if (holder === undefined || names.length === 0) {
+        await Promise.all(jobs.map(async (job) => await job.isLeading()));
+        if (holder === undefined || jobs.length === 0) {
             return;
         }
 
-        // release them for other holders
-        await holder.release(names);
-        this.#tracker?.broadcast(RELEASED_TOPIC, names);
+        // release them for other holders, as a failed take may have committed
+        const names = await holder.release(jobs.map((job) => ControlLoop.#lockName(job)));
+        if (names.length > 0) {
+            this.#tracker?.broadcast(RELEASED_TOPIC, names);
+        }
     }
 
     /** List a running job again, keeping the loop busy until listed. */
@@ -936,14 +929,11 @@ export class ControlLoop {
 
             // leave a closing database's locks for the next instance to take over
             if (tracker !== undefined && !this.database.state.isClosing) {
-                const taking = this.#jobs.map(async (job) =>
-                    (await job.leading) === true ? [ControlLoop.#lockName(job)] : [],
-                );
-                const names = (await Promise.all(taking)).flat();
+                await Promise.all(this.#jobs.map(async (job) => await job.isLeading()));
+                const names = await present(this.#holder, "the loop's lock holder").release();
                 if (names.length > 0) {
-                    await present(this.#holder, "the loop's lock holder").release();
+                    tracker.broadcast(RELEASED_TOPIC, names);
                 }
-                tracker.broadcast(RELEASED_TOPIC, names);
             }
         }
         signal.throwIfAborted();
@@ -2551,7 +2541,7 @@ export class ControlLoop {
         const led = await Promise.all(
             [...checkpoints].map(async ([set, checkpoint]) => {
                 const leading = await Promise.all(
-                    this.#continuedOf(set).map(async (job) => (await job.leading) ?? true),
+                    this.#continuedOf(set).map(async (job) => (await job.isLeading()) ?? true),
                 );
 
                 return leading.every((isLeading) => isLeading) ? [checkpoint] : [];
@@ -3114,11 +3104,18 @@ export class ControlLoop {
             controller.leading = leading;
         }
 
-        // run the key once the loop leads, else after another holder releases
-        if (!(await leading)) {
-            if (controller.leading === leading) {
+        // take the lock again at the next pass unless the loop leads
+        let isLeading = false;
+        try {
+            isLeading = await leading;
+        } finally {
+            if (!isLeading && controller.leading === leading) {
                 controller.leading = undefined;
             }
+        }
+
+        // run the key once the loop leads, else after another holder releases
+        if (!isLeading) {
             // wait for the next release
             if (controller.releases === releases) {
                 controller.waiting.add(key);
@@ -3271,6 +3268,11 @@ class Job {
         this.identity = identity;
         this.definition = definition;
         this.watchedTables = Job.tablesOf(definition);
+    }
+
+    /** Read whether the loop leads it, false after a failed take. */
+    async isLeading(): Promise<boolean | undefined> {
+        return await this.leading?.catch(() => false);
     }
 
     /** Collect the SQL names of every table whose changes can wake a job. */

@@ -1,3 +1,4 @@
+import type { DatabaseConnection } from "../database/index.ts";
 import { DatabaseError } from "../error/index.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
@@ -250,6 +251,31 @@ async function openJobs(simulation: Simulation, tables: readonly Table[] = [job,
         );
 
     return { storage, database, write, world, recorded, telemetry };
+}
+
+/** Describe a controller of open jobs that records each it reconciles. */
+function recording(reconciled: string[]): Controller<typeof job> {
+    return {
+        name: "job",
+        table: job,
+        when: { status: "open" },
+        reconcile: async (rows) => {
+            reconciled.push(nth(rows, 0).id);
+        },
+    };
+}
+
+/** Fail a database's next transaction, before it runs or once it committed. */
+function failNext(database: DatabaseConnection, when: "before" | "after"): void {
+    const transact = database.transaction.bind(database);
+    database.transaction = async (run, options) => {
+        // run only this one otherwise
+        database.transaction = transact;
+        if (when === "after") {
+            await transact(run, options);
+        }
+        throw new Error("the connection was lost");
+    };
 }
 
 /** Run a loop until the test ends. */
@@ -1678,6 +1704,64 @@ test("run again only the keys of a released lock", async () => {
             .filter((record) => record.event === "destack.controller.requeued")
             .map((record) => record.attributes["destack.controller.name"]);
     await waitEqual(simulation, requeued, ["a"]);
+});
+
+test("take a lock again after a failure", async () => {
+    // fail the first take of the controller's lock
+    await using simulation = testSimulation();
+    const { database, write, telemetry } = await openJobs(simulation);
+    await write([{ id: "open", status: "open", dueAt: 0 }]);
+    const reconciled: string[] = [];
+    const loop = new ControlLoop(
+        database,
+        [{ projections: [], controllers: [recording(reconciled)], cursors: [] }],
+        { retry: { initialInterval: 5, maximumInterval: 5 } },
+    );
+    failNext(database, "before");
+    running(loop);
+    await loop.idle();
+    const failures = takeFailures(telemetry);
+    const failed = reconciled.splice(0);
+
+    // reconcile the job at its retry
+    await simulation.jump(simulation.clock.now() + 5);
+    await loop.idle();
+    expect({ failures, failed, reconciled }).toEqual({
+        failures: ['{"id":"open"}: the connection was lost'],
+        failed: [],
+        reconciled: ["open"],
+    });
+});
+
+test("release the locks after a failed take", async () => {
+    // commit the take of the controller's lock, and lose its answer
+    await using simulation = testSimulation();
+    const { database, write, telemetry } = await openJobs(simulation);
+    await write([{ id: "open", status: "open", dueAt: 0 }]);
+    const reconciled: string[] = [];
+    const set = { projections: [], controllers: [recording(reconciled)], cursors: [] };
+    const first = new ControlLoop(database, [set]);
+    const tasks = new TaskGroup();
+    failNext(database, "after");
+    tasks.run((signal) => first.run(signal));
+    await first.idle();
+    const failures = takeFailures(telemetry);
+
+    // stop the loop before its retry
+    await tasks.close();
+    const locks = await database.select().from(lock);
+    const failed = reconciled.splice(0);
+
+    // reconcile the job in the next loop of the database
+    const second = new ControlLoop(database, [set]);
+    running(second);
+    await second.idle();
+    expect({ failures, locks, failed, reconciled }).toEqual({
+        failures: ['{"id":"open"}: the connection was lost'],
+        locks: [],
+        failed: [],
+        reconciled: ["open"],
+    });
 });
 
 test("refuse a running reconciliation for an immediate retry once its loop stops", async () => {
