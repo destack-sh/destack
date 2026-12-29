@@ -1,8 +1,10 @@
 import { layout, ObjectType, property, relationship } from "@destack/object";
-import type { Environment } from "@destack/environment";
+import type { Caller } from "@destack/access";
+import { TokenCache } from "@destack/access/token";
+import type { Clock, Network } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { OriginPath } from "@destack/package";
-import { Digest, schema } from "@destack/schema";
+import { OriginPath, SessionToken } from "@destack/package";
+import { Digest, present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { account, space, user } from "@destack/account/object";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -63,12 +65,6 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
 /** The part a scope plays for a page. */
 export type DeviceRole = schema.Infer<typeof DeviceRole>;
 
-/** The session a token exchange answers. */
-const SessionToken = schema.object({
-    /** The installation's session. */
-    access_token: schema.string().min(1),
-});
-
 /** What a page's tab asks its device worker for: the person's objects of the package's views. */
 export const DeviceRequest = Object.assign(
     schema.object({
@@ -106,7 +102,7 @@ export const DeviceRequest = Object.assign(
         async exchange(
             { root, session }: { readonly root: string; readonly session: string | null },
             installation: string,
-            environment: Pick<Environment, "network">,
+            environment: { readonly network: Pick<Network, "fetch"> },
         ): Promise<string> {
             // request the installation's session as the page
             const form = new URLSearchParams({
@@ -123,6 +119,32 @@ export const DeviceRequest = Object.assign(
             }
 
             return SessionToken.parse(await answered.json()).access_token;
+        },
+
+        /** Sign calls as the mounted installation that acts, in its session. */
+        signing(
+            root: { readonly root: string; readonly session: string | null },
+            environment: {
+                readonly network: Pick<Network, "fetch">;
+                readonly clock: Pick<Clock, "now">;
+            },
+        ): (signer: Pick<Caller, "actors">) => (call: Request) => Promise<Request> {
+            const sessions = new TokenCache();
+
+            return (signer) => {
+                const actor = present(signer.actors.at(-1), "the installation acting");
+
+                return async (call) => {
+                    // reuse the installation's session until shortly before it ends
+                    const session = await sessions.token(
+                        Subject.key(actor),
+                        environment.clock.now(),
+                        () => DeviceRequest.exchange(root, actor.id, environment),
+                    );
+
+                    return DeviceRequest.authorize(call, session);
+                };
+            };
         },
     },
 );

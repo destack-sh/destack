@@ -12,7 +12,13 @@ import type { Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { Catalog, SOURCE_LOCALE } from "@destack/locale";
 import { join } from "node:path";
-import { OriginPath, PackageModule, PackageName, PackageRole } from "@destack/package";
+import {
+    OriginPath,
+    PackageModule,
+    PackageName,
+    PackageRole,
+    SessionToken,
+} from "@destack/package";
 import type { Resolver } from "@destack/package/resolver";
 import { MediaType, type PackageFile } from "@destack/package/file";
 import {
@@ -799,7 +805,7 @@ export class ScenarioServer {
         }
         // frame every view
         else if (pathname === OriginPath.token) {
-            return Response.json({ access_token: SCENARIO_SESSION, mount_blocked: true });
+            return Response.json({ ...SessionToken.of(SCENARIO_SESSION, 60), mount_blocked: true });
         }
         // answer the package module a bundle leaves to its installation
         else if (

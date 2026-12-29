@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { t } from "@destack/locale";
-import { PackageVersion } from "@destack/package";
+import { PackageVersion, SessionToken } from "@destack/package";
 import { schema } from "@destack/schema";
 import { account } from "@destack/account/object";
 import { discovery } from "@destack/object/client";
@@ -41,7 +41,7 @@ test("exchange the page's session for a mounted app's", async () => {
             asked.push([pathname, request.headers.get("authorization"), form]);
 
             return asked.length === 1
-                ? Response.json({ access_token: "session-of-mail" })
+                ? Response.json(SessionToken.of("session-of-mail", 60))
                 : Response.json(denial, { status: 403 });
         },
     });

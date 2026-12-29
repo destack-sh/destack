@@ -6,7 +6,7 @@ import { present, schema } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import type { Address } from "@destack/object";
-import { OriginPath, type ViewCategory } from "@destack/package";
+import { OriginPath, SessionToken, type ViewCategory } from "@destack/package";
 import type { JSX } from "../solid/component.ts";
 import { ViewAddress } from "../declare/address.ts";
 import { EmbeddedMount, MOUNT_ELEMENT, PageHead } from "../declare/render.ts";
@@ -47,8 +47,7 @@ const styles = style.create({
 });
 
 /** An app's token exchange answer: its session and optional mount head (RFC 8693). */
-const Token = schema.looseObject({
-    access_token: schema.string().min(1),
+const Token = SessionToken.extend({
     head: PageHead.exactOptional(),
     mount_blocked: schema.boolean().exactOptional(),
 });
