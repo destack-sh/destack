@@ -2,7 +2,8 @@ import { ObjectConnectionState, type ObjectRefusal, type ObjectSync } from "@des
 import { canonicalize } from "@destack/schema";
 import { Observable, type ObjectReplica } from "@destack/object/client";
 import type { Failure } from "@destack/error";
-import { useEnvironment, useMount } from "../page/context.ts";
+import { useContext } from "solid-js";
+import { QueryRetryContext, useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useFrames } from "../frame/frame.ts";
 import type { FrameRefusal, FrameSync } from "../frame/method.ts";
@@ -28,6 +29,7 @@ export function useSync(): SyncState {
     const mount = useMount();
     const frames = useFrames();
     const locale = useLocale();
+    const retry = useContext(QueryRetryContext);
     const replicas = createMemo<readonly ObjectSync[]>(() => {
         // follow anew whenever the view opens or closes a replica
         const stopping = new AbortController();
@@ -52,7 +54,10 @@ export function useSync(): SyncState {
     const sync = createMemo(
         (): FrameSync => {
             // read the replicas' syncs, their refusals titled, and each frame's
-            const all: readonly FrameSync[] = [
+            const framed = frames()
+                .frames()
+                .map((frame) => frame.sync());
+            const all = [
                 ...replicas().map((each) => ({
                     ...each,
                     push: {
@@ -61,9 +66,7 @@ export function useSync(): SyncState {
                         failing: each.push.failing === null ? null : title(each.push.failing),
                     },
                 })),
-                ...frames()
-                    .frames()
-                    .map((frame) => frame.sync()),
+                ...framed,
             ];
 
             // take each outbox and change once, as the frames of one app share its device's
@@ -76,7 +79,14 @@ export function useSync(): SyncState {
             const failing =
                 all.map((each) => each.push.failing).find((each) => each !== null) ?? null;
 
+            // take the first failure behind rows of the view or a frame
+            const pulls = [
+                retry?.fault.failing() ?? null,
+                ...framed.map(({ pull }) => pull.failing),
+            ];
+
             return {
+                pull: { failing: pulls.find((each) => each !== null) ?? null },
                 connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
                 push: { waiting, refusals: [...refusals.values()], failing },
             };

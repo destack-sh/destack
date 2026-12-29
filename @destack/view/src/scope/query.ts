@@ -10,6 +10,7 @@ import {
     type ObjectType,
     ScopePath,
 } from "@destack/object";
+import { type CallErrorCode, Failure } from "@destack/error";
 import { mapValues, present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import {
@@ -30,6 +31,7 @@ import type { ActionChange } from "../page/action.ts";
 import { PreviewCaptureContext } from "../page/preview.ts";
 import {
     ActionRegistryContext,
+    QueryRetryContext,
     useEnvironment,
     type ViewMount,
     useMount,
@@ -50,6 +52,12 @@ import { useLocale } from "../page/locale.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.view.items";
+/** The codes of failures that end the person's access to a query's rows. */
+const DENIED_CODES: ReadonlySet<CallErrorCode> = new Set([
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "UNAUTHORIZED",
+]);
 /** The reason a followed query stops. */
 const STOPPED_REASON = "its reader built it again or went";
 
@@ -63,18 +71,20 @@ export interface ScopeOptions {
     readonly refusals?: "page" | "caller";
 }
 
-/** Whether a followed query is whole: pending, complete, or offline before it completed. */
-export type QueryStatus = "pending" | "complete" | "offline";
+/** Whether a query is whole: pending, complete, offline before then, or failed with rows. */
+export type QueryStatus = "pending" | "complete" | "offline" | "failed";
 
 /** The verbs of query statuses. */
 export const QueryStatus = {
-    /** Join the statuses of queries shown as one: pending or offline while any is. */
+    /** Join the statuses of queries shown as one: pending, offline or failed while any is. */
     join(statuses: readonly QueryStatus[]): QueryStatus {
         return statuses.includes("pending")
             ? "pending"
             : statuses.includes("offline")
               ? "offline"
-              : "complete";
+              : statuses.includes("failed")
+                ? "failed"
+                : "complete";
     },
 };
 
@@ -114,10 +124,15 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         equals: (one, other) => one.plain.isSame(other.plain),
     });
 
+    // follow it anew once it answers after a failure
+    const retry = useContext(QueryRetryContext);
+    const [answers, setAnswers] = createSignal(0, { ownedWrite: true });
+
     // follow its plain reads until the next question or the mount's end
     const follow = createMemo((previous?: QueryState<unknown>) => {
         // follow until the next question or the mount's end, as the world's work until its first value
         const { plain } = question();
+        answers();
         const mount = mounted();
         const signal = stopAtCleanup(plain, mount.signal);
         const live = Subscription.counted(plain.subscribe(), environment.scheduler);
@@ -138,7 +153,29 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             () => undefined,
         );
 
-        return QueryState.of(plain, live, offline, signal, previous);
+        // open it again after a failure, among those that failed alike
+        const state = QueryState.of(plain, live, offline, signal, previous);
+        const reopen = (failure: Failure) => {
+            // move to the others once the failure ends or gives access
+            const isDenial = isDenied(failure);
+            const moving = new AbortController();
+            const waiting = isDenial ? retry?.denial : retry?.fault;
+            const reader = {
+                answer: () => void setAnswers((count) => count + 1),
+                fail: (next: Failure) => {
+                    state.fail(Failure.error(next));
+                    if (isDenied(next) !== isDenial) {
+                        moving.abort();
+                        reopen(next);
+                    }
+                },
+                hasValue: () => untrack(state.hasValue),
+            };
+            waiting?.add(plain, failure, reader, AbortSignal.any([signal, moving.signal]));
+        };
+        state.failure.then(reopen).catch(reportError);
+
+        return state;
     });
 
     // read whether the replica has the whole query, or why it failed
@@ -169,11 +206,14 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         return current.connection.watch(signal);
     });
 
-    // read the remote's lasting refusal, also for a follow over a replica that does not fail on it
+    // read the remote's lasting refusal, also for a follow over a replica that does not fail on it,
+    //  while the rows stay after a failure that leaves the person's access
     const refusal = createMemo((): { readonly failure: unknown } | undefined => {
         const failure = ObjectConnectionState.refusal(connection());
+        const isShown =
+            failure === undefined || (follow().hasValue() && !isDenied(Failure.of(failure)));
 
-        return failure === undefined ? undefined : { failure };
+        return isShown ? undefined : { failure };
     });
 
     // read the status, throwing a failure to the reader's boundary
@@ -181,8 +221,8 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         const ready = readiness();
         const refused = refusal();
 
-        // throw the follow's failure
-        if (ready.status === "failed") {
+        // throw the failure of a follow without rows
+        if (ready.status === "failed" && !follow().hasValue()) {
             throw ready.failure;
         }
         // throw the remote's refusal
@@ -192,6 +232,10 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         // complete once the replica has the query
         else if (ready.status === "complete") {
             return "complete";
+        }
+        // failed while its rows wait for the next answer
+        else if (ready.status === "failed") {
+            return "failed";
         }
         // else offline or pending as its remote is
         else {
@@ -523,24 +567,47 @@ export class QueryState<Value> {
     readonly readiness: Accessor<QueryReadiness>;
     /** Set whether the replica has the query whole. */
     readonly #setReadiness: Setter<QueryReadiness>;
+    /** Whether it has a value to show. */
+    readonly hasValue: Accessor<boolean>;
+    /** Set whether it has a value to show. */
+    readonly #setValue: Setter<boolean>;
+    /** Settles once the follow fails, also while its value stays. */
+    readonly failure: Promise<Failure>;
+    /** Settle the failure. */
+    readonly #settle: (failure: Failure) => void;
+    /** The query. */
+    readonly #query: ObjectQuery<Value, Value>;
+    /** Aborts once its reader goes. */
+    readonly #signal: AbortSignal;
     /** Whether its reader shows a value: its own, or the last question's until then. */
     #isShown: boolean;
     /** The latest value, absent before the first. */
     #latest: { readonly value: Value } | undefined;
     /** The observers of each next value and the failure. */
     readonly #observers = new Set<QueryObserver<Value>>();
-    /** The failure that stopped the follow, absent while it follows. */
+    /** The failure its readers take in place of a value, absent while they have one. */
     #failure: { readonly error: unknown } | undefined;
 
     /** Start without a value, pending unless the server's read is shown. */
-    private constructor(ready: Promise<void>, isShown: boolean) {
+    private constructor(
+        query: ObjectQuery<Value, Value>,
+        ready: Promise<void>,
+        isShown: boolean,
+        signal: AbortSignal,
+    ) {
         // start complete where the server's read shows, else pending
+        this.#query = query;
         this.ready = ready;
+        this.#signal = signal;
         this.#isShown = isShown;
         [this.readiness, this.#setReadiness] = createSignal<QueryReadiness>(
             { status: "pending" },
             { ownedWrite: true },
         );
+        [this.hasValue, this.#setValue] = createSignal(false, { ownedWrite: true });
+        const failure = Promise.withResolvers<Failure>();
+        this.failure = failure.promise;
+        this.#settle = failure.resolve;
     }
 
     /** Subscribe to each value and the failure, until the returned stop. */
@@ -558,27 +625,62 @@ export class QueryState<Value> {
         return () => void this.#observers.delete(observer);
     }
 
+    /** Take a failure of the follow or of a later opening, unless stopped. */
+    fail(error: unknown): void {
+        // leave a stopped one, and one that failed without a value
+        if (this.#signal.aborted || this.#failure !== undefined) {
+            return;
+        }
+
+        // take away a value the person may no longer read, or its absence
+        const isReadable = this.#latest !== undefined && !isDenied(Failure.of(error));
+        if (!isReadable) {
+            this.#latest = undefined;
+            this.#setValue(false);
+            this.#failure = { error };
+            this.#observers.forEach((observer) => observer.error(error));
+        }
+
+        // tell the status
+        this.#setReadiness({ status: "failed", failure: error });
+        this.#settle(Failure.of(error));
+    }
+
     /** Follow a query's subscription until aborted, in place of the last question's. */
     static of<Value>(
         query: ObjectQuery<Value, Value>,
         live: Subscription<Value>,
         offline: Promise<unknown>,
         signal: AbortSignal,
-        previous?: QueryState<unknown>,
+        previous?: QueryState<Value>,
     ): QueryState<Value> {
         // start from the value the browser has, else from the first one watched
         const state = new QueryState<Value>(
+            query,
             live.ready,
             previous !== undefined && previous.#isShown,
+            signal,
         );
 
+        // start from the last value of the same question
+        if (previous !== undefined && previous.#query.isSame(query)) {
+            state.#latest = previous.#latest;
+            state.#setValue(state.#latest !== undefined);
+        }
+
         // take a new value as the latest, reusing the parts equal to the latest's
+        let isFollowed = false;
         const take = (next: Value) => {
+            // tell a value of its own from the last follow's
+            isFollowed = true;
+
+            // show it where it changed
             const latest = state.#latest;
             const value = latest === undefined ? next : reuse(latest.value, next);
             if (latest === undefined || latest.value !== value) {
                 state.#latest = { value };
                 state.#isShown = true;
+                state.#setValue(true);
                 state.#observers.forEach((observer) => observer.next(value));
             }
         };
@@ -608,28 +710,19 @@ export class QueryState<Value> {
         };
         offline.then(release, () => undefined);
 
-        // fail the readers and the status, unless stopped
-        const fail = (error: unknown) => {
-            if (!signal.aborted) {
-                state.#failure = { error };
-                state.#setReadiness({ status: "failed", failure: error });
-                state.#observers.forEach((observer) => observer.error(error));
-            }
-        };
-
-        // fail a follow that never gets whole while it shows nothing
+        // fail a follow that never gets whole while it has no value of its own
         live.ready.catch((error: unknown) => {
-            if (state.#latest === undefined && state.#failure === undefined) {
-                fail(error);
+            if (!isFollowed) {
+                state.fail(error);
             }
         });
 
         // take the latest value and each next one as the client takes it, failing a closed replica
         const stop = live.listen({
             next: offer,
-            error: fail,
+            error: (error) => state.fail(error),
             complete: () =>
-                fail(
+                state.fail(
                     ViewError.of(
                         "QUERY_UNAVAILABLE",
                         `query of '${query.object.name}' is unavailable: its replica closed`,
@@ -649,6 +742,11 @@ export class QueryState<Value> {
 
         return state;
     }
+}
+
+/** Report whether a failure ends the person's access to the rows. */
+function isDenied({ code }: Failure): boolean {
+    return DENIED_CODES.has(code);
 }
 
 /** List a client's types living in an object type's scope, whose relations its reads include. */

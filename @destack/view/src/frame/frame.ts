@@ -215,7 +215,10 @@ export class Frame {
             [],
             frameSignal("actions"),
         );
-        const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, frameSignal("sync"));
+        const [sync, setSync] = createSignal<FrameSync>(
+            { ...ObjectSync.connecting, pull: { failing: null } },
+            frameSignal("sync"),
+        );
         const [size, setSize] = createSignal<number | null>(null, frameSignal("size"));
         const [failure, setFailure] = createSignal<Failure | null>(null, frameSignal("failure"));
         const [wait, setWait] = createSignal<Failure | null>(null, frameSignal("wait"));

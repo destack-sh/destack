@@ -41,9 +41,11 @@ import { PageRoot } from "./root.ts";
 import { FrameContext, FrameRegistry } from "../frame/frame.ts";
 import { ShellContext, ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
+import { QueryRetry } from "../scope/retry.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
+    QueryRetryContext,
     OutdatedContext,
     useEnvironment,
     useView,
@@ -390,13 +392,26 @@ export function MountRoot(properties: {
             return createComponent(ObjectLookupContext, {
                 value: new ObjectLookup(mount),
                 get children() {
-                    return createComponent(StatusContext, {
-                        value: statuses,
+                    return createComponent(QueryRetryContext, {
+                        value: {
+                            fault: new QueryRetry(environment),
+                            denial: new QueryRetry(environment),
+                        },
                         get children() {
-                            return createComponent(FrameContext, {
-                                value: new FrameRegistry(actions, preview, pageWindow, environment),
+                            return createComponent(StatusContext, {
+                                value: statuses,
                                 get children() {
-                                    return content();
+                                    return createComponent(FrameContext, {
+                                        value: new FrameRegistry(
+                                            actions,
+                                            preview,
+                                            pageWindow,
+                                            environment,
+                                        ),
+                                        get children() {
+                                            return content();
+                                        },
+                                    });
                                 },
                             });
                         },

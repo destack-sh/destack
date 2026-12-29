@@ -21,6 +21,7 @@ import {
 import type { View, ViewErroredProperties } from "../declare/view.ts";
 import type { Component } from "../solid/component.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
+import type { QueryRetries } from "../scope/retry.ts";
 import type { ActionRegistry } from "./action.ts";
 import type { Action } from "@destack/object";
 import type { PageDeclarations } from "./view.ts";
@@ -221,6 +222,9 @@ export const EnvironmentContext = createContext<BrowserEnvironment>();
 
 /** The objects a mounted view shows by reference, none outside a mounted view. */
 export const ObjectLookupContext = createContext<ObjectLookup | null>(null);
+
+/** Opens the failed queries of a mounted view again, none outside a mounted view. */
+export const QueryRetryContext = createContext<QueryRetries | null>(null);
 
 /** The actions a page's components handle while they are mounted, which every render provides. */
 export const ActionRegistryContext = createContext<ActionRegistry>();
