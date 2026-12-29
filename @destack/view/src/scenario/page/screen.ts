@@ -2,6 +2,7 @@ import type { Clock } from "@destack/environment";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
 import { OBSERVE } from "solid-js";
+import { LOADING_DELAY } from "../../solid/loading.ts";
 import { nearest, PLACE_DEPTH, ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
 import type { ClipboardFile } from "../step.ts";
 import type { Locator } from "../locator.ts";
@@ -146,15 +147,23 @@ export class Screen {
     readonly #diagnostics: ScreenDiagnostic[] = [];
     /** The fanouts Solid reported with their counts, each waiting for the run that raised it. */
     readonly #fanouts: { readonly diagnostic: ScreenDiagnostic; readonly share: RateData }[] = [];
+    /** Report whether the page is cut from a home, whose loads it settles without. */
+    readonly #isCut: () => boolean;
     /** The ends of the screen's recordings. */
     readonly #ends: (() => void)[] = [];
 
     /** Create a screen of an element, its page settling by a wait. */
-    constructor(container: HTMLElement, idle: () => Promise<void>, clock: Pick<Clock, "sleep">) {
-        // store the container, its wait and its clock
+    constructor(
+        container: HTMLElement,
+        idle: () => Promise<void>,
+        clock: Pick<Clock, "sleep">,
+        isCut: () => boolean = () => false,
+    ) {
+        // store the container, its wait, its clock and its link
         this.container = container;
         this.#idle = idle;
         this.#clock = clock;
+        this.#isCut = isCut;
 
         // record nothing on an installed page, whose build does not observe Solid
         if (OBSERVE === undefined) {
@@ -495,9 +504,10 @@ export class Screen {
         await this.#idle();
 
         // wait for any loading boundary via DOM mutations, advancing paused time only while still loading
+        const timeout = this.#isCut() ? LOADING_DELAY : WAIT_TIMEOUT;
         for (
             let waited = 0;
-            page.querySelector(LOADING) !== null && waited < WAIT_TIMEOUT;
+            page.querySelector(LOADING) !== null && waited < timeout;
             waited += FRAME_INTERVAL
         ) {
             await this.#waitForLoadingChange();
@@ -508,7 +518,7 @@ export class Screen {
         const loading = [...page.querySelectorAll(LOADING)].map((element) =>
             Screen.#loading(element),
         );
-        if (loading.length > 0) {
+        if (loading.length > 0 && !this.#isCut()) {
             throw new TypeError(
                 `the page still loads after ${WAIT_TIMEOUT} ms: ${JSON.stringify(loading)}`,
             );

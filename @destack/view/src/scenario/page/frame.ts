@@ -94,6 +94,12 @@ export interface Frame extends Disposable {
     readonly localization: Accessor<Localization>;
     /** Read the memory space the frame's view opened, failing before it opens or without a view. */
     readonly memory: () => MemorySpace;
+    /**
+     * Report whether the frame's memory space is cut from a home, never without a space.
+     *
+     * A page framed by another does not know a cut of the framing page.
+     */
+    readonly isCut: () => boolean;
 }
 
 /** What a scenario's frame shows. */
@@ -365,6 +371,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         actions,
         localization,
         memory: () => present(memory, "the memory space of a view's scenario"),
+        isCut: () => memory?.machine.isCut === true,
         [Symbol.dispose]: () => {
             closing.abort();
             dispose();

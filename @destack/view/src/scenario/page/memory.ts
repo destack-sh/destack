@@ -1054,6 +1054,16 @@ export class MemorySpace {
         this.machine.rejoin(node === MEMORY_DEVICE ? undefined : await this.#spaceOf(node));
     }
 
+    /** Cut the person's device from the home of a space by its name, whose answers wait. */
+    async partition(nodes: readonly [string, string]): Promise<void> {
+        this.machine.partition(await this.#spaceApart(nodes));
+    }
+
+    /** Join the person's device to the home of a space again, or to every home. */
+    async heal(nodes: readonly [string, string] | readonly []): Promise<void> {
+        this.machine.heal(nodes.length === 0 ? undefined : await this.#spaceApart(nodes));
+    }
+
     /** Go back as the person does with their browser. */
     goBack(): void {
         this.#environment.navigation.goBack();
@@ -1481,6 +1491,18 @@ export class MemorySpace {
             .findFirst({ where: { scope: this.account, name } });
 
         return present(row, `the space '${name}'`).id;
+    }
+
+    /** Read the space of two nodes, the other of which is the person's device. */
+    async #spaceApart(nodes: readonly [string, string]): Promise<Identifier<"space">> {
+        const [name, ...others] = nodes.filter((node) => node !== MEMORY_DEVICE);
+        if (name === undefined || others.length > 0) {
+            throw new TypeError(
+                `nodes '${nodes.join(", ")}' are invalid: must be '${MEMORY_DEVICE}' and a space`,
+            );
+        }
+
+        return await this.#spaceOf(name);
     }
 
     /** Require the one node of a memory space the person signs out on: their device. */

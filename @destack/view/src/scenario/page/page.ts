@@ -124,7 +124,7 @@ export class SyntheticScreen {
                 flush();
             } while (tasks.size > 0);
         };
-        this.screen = new Screen(container, idle, { sleep: this.#sleep });
+        this.screen = new Screen(container, idle, { sleep: this.#sleep }, frame.isCut);
         this.#tasks = tasks;
     }
 
@@ -338,6 +338,12 @@ export class SyntheticScreen {
         // bring it back
         else if ("rejoin" in step) {
             await this.#frame.memory().rejoin(step.rejoin);
+        }
+        // cut the device from a space's home, or join them again
+        else if ("partition" in step) {
+            await this.#frame.memory().partition(step.partition);
+        } else if ("heal" in step) {
+            await this.#frame.memory().heal(step.heal);
         }
         // go back with the browser
         else if ("goBack" in step) {
