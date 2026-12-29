@@ -197,25 +197,24 @@ export function MenuEntryList(properties: {
             : { shown: main, folded: entries.filter((entry) => !isMain(entry)) };
     });
 
-    // group them in the order they are listed, the properties as their type lists them
+    // group them, each group in its order
     const groups = createMemo(() => {
         const byGroup = Map.groupBy(listed().shown, (entry) => groupOf(entry));
-        const byPlace = byGroup.get("property")?.toSorted(comparePlace);
 
         return MENU_GROUPS.flatMap((name) => {
-            const entries = name === "property" ? byPlace : byGroup.get(name);
+            // sort those with an order of their own
+            const compare = MENU_ORDERS[name];
+            const found = byGroup.get(name);
+            const entries = compare === undefined ? found : found?.toSorted(compare);
 
             return entries === undefined ? [] : [{ name, entries }];
         });
     });
-    const grouped = (isRemoval: boolean) => (
-        <For
-            each={groups().filter(({ name }) => (name === "remove") === isRemoval)}
-            keyed={({ name }) => name}
-        >
-            {(group, index) => (
+    const grouped = (names: readonly MenuGroup[]) => (
+        <For each={groups().filter(({ name }) => names.includes(name))} keyed={({ name }) => name}>
+            {(group) => (
                 <>
-                    <Show when={isRemoval || index() > 0}>
+                    <Show when={group().name !== groups()[0]?.name}>
                         <MenuSeparator />
                     </Show>
                     <For
@@ -244,7 +243,7 @@ export function MenuEntryList(properties: {
             {properties.children}
 
             {/* Actions by group */}
-            {grouped(false)}
+            {grouped(["open", "app", "engine"])}
 
             {/* The folded ones */}
             <Show when={listed().folded.length > 0}>
@@ -263,8 +262,8 @@ export function MenuEntryList(properties: {
                 </Autocomplete>
             </Show>
 
-            {/* What removes */}
-            {grouped(true)}
+            {/* Properties, then what removes */}
+            {grouped(["property", "remove"])}
             <MenuEmpty />
         </>
     );
@@ -320,8 +319,8 @@ function select(
     }
 }
 
-/** The groups of a menu's entries in order: open, properties, the app's, the engine's, remove. */
-const MENU_GROUPS = ["open", "property", "app", "engine", "remove"] as const;
+/** The groups of a menu's entries in order: open, the app's, the engine's, properties, remove. */
+const MENU_GROUPS = ["open", "app", "engine", "property", "remove"] as const;
 
 /** A group of a menu's entries. */
 type MenuGroup = (typeof MENU_GROUPS)[number];
@@ -345,6 +344,16 @@ function placeOf({ origin }: MenuEntry): number {
 function comparePlace(one: MenuEntry, other: MenuEntry): number {
     return placeOf(one) - placeOf(other);
 }
+
+/** Compare two entries, those that run at once before those that take a choice. */
+function compareChoice(one: MenuEntry, other: MenuEntry): number {
+    return Number(one.state.kind === "pick") - Number(other.state.kind === "pick");
+}
+
+/** How the entries of a group are ordered, as they are listed without one. */
+const MENU_ORDERS: Readonly<
+    Partial<Record<MenuGroup, (one: MenuEntry, other: MenuEntry) => number>>
+> = { property: comparePlace, app: compareChoice };
 
 /** Read the group of an entry in a menu. */
 function groupOf(entry: MenuEntry): MenuGroup {
