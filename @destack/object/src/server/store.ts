@@ -653,7 +653,7 @@ export class ObjectStore {
         /** The packages of the build and of the kinds it declares. */
         readonly entries: readonly Catalog["served"][number][];
         /** The jobs. */
-        readonly set: ControllerSet;
+        readonly set: ObjectControllerSet;
     }[] = [];
     /** Cached distinct object types each build declares actions on, computed once per digest. */
     readonly #buildActionTargets = new Map<Digest, Promise<ObjectTypeReference[]>>();
@@ -4963,6 +4963,31 @@ export class ObjectStore {
 
         // take them once every build is read
         this.#kindSets = (await Promise.all(built)).flat();
+    }
+
+    /** Move the jobs that work on changed keys alone past the changes of a transaction. */
+    async skip(transaction: DatabaseConnection): Promise<void> {
+        // list the sets of those jobs
+        const sets = [...this.control(), ...this.#kindSets.map(({ set }) => set)].filter((set) =>
+            set.projections.some((each) => each.keys === "changed"),
+        );
+        const names = sets.flatMap((set) => set.position ?? []);
+
+        // place each at the end, with the keys it still owes
+        const { sequence } = await transaction.log.position();
+        const saved = await transaction.log.checkpointed(names);
+        const cursors = sets.flatMap(({ position, projections }) => {
+            // leave a set without a position
+            if (position === undefined) {
+                return [];
+            }
+            const watches = projections.flatMap((each) => [...each.all, ...(each.reads ?? [])]);
+            const tables = [...new Set(watches.map(({ table }) => table))];
+            const jobs = saved.get(position)?.jobs ?? {};
+
+            return [{ name: position, tables, sequence, jobs }];
+        });
+        await transaction.log.forward(cursors, 0);
     }
 
     /** Drop the saved positions of sets the loop no longer runs. */
