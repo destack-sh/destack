@@ -934,6 +934,94 @@ test("follow one list of recent notebooks through thirty openings", async () => 
     });
 });
 
+test("refuse alone the query past the terms open in a scope", async () => {
+    // open two lists of 900 names each, and one more past the limit
+    const { simulation, environment, open } = await openRecent();
+    const { client, close } = await open();
+    const list = (prefix: string) =>
+        client.notebook.findMany({
+            where: {
+                name: {
+                    in: [
+                        "First",
+                        ...Array.from({ length: 899 }, (_, index) => `${prefix}${index}`),
+                    ],
+                },
+            },
+        });
+    const [first, second] = [list("a").subscribe(), list("b").subscribe()];
+    await Promise.all([first.ready, second.ready]);
+    const third = list("c").subscribe();
+    const refused = await refusal(third.ready);
+    await third.close();
+
+    // read the two lists open before it
+    const both = await Promise.all([first.read(), second.read()]);
+    const others = both.map((found) => found.map(({ name }) => name));
+
+    // open it again once the first is closed for long
+    await first.close();
+    await simulation.jump(environment.clock.now() + 11 * MINUTE);
+    const again = list("c").subscribe();
+    await again.ready;
+    const allowed = (await again.read()).map(({ name }) => name);
+    await Promise.all([again.close(), second.close()]);
+    await close();
+
+    expect({ refused, others, allowed }).toEqual({
+        refused: [
+            "TOO_MANY_REQUESTS",
+            "FOLLOW_EXHAUSTED",
+            `follow of 'notebook' exceeds the limit of 2000 terms in scope '${spaceId}'`,
+        ],
+        others: [["First"], ["First"]],
+        allowed: ["First"],
+    });
+});
+
+/** Follow the notebooks of 900 names with a prefix. */
+function shapeOfNames(prefix: string) {
+    const names = Array.from({ length: 900 }, (_, index) => `${prefix}${index}`);
+
+    return { scope: spaceId, queries: [notebook.query({ where: { name: { in: names } } })] };
+}
+
+test("follow another query as one of a full scope closes", async () => {
+    // follow two queries of 900 names, which fill the scope
+    const { open } = await openRecent();
+    const { client, close } = await open();
+    await client.$store.follow("page", [shapeOfNames("a"), shapeOfNames("b")]);
+
+    // follow a third while unfollowing the first
+    const [, followed] = await Promise.allSettled([
+        client.$store.unfollow("page", [shapeOfNames("a")], {}),
+        client.$store.follow("page", [shapeOfNames("c")]),
+    ]);
+    await close();
+
+    expect(followed.status).toBe("fulfilled");
+});
+
+test("drop the earliest lapsing query past the terms of a scope", async () => {
+    // read three lists of 900 names once, a second apart
+    const { simulation, environment, open } = await openRecent();
+    const { client, close } = await open();
+    for (const prefix of ["a", "b", "c"]) {
+        await client.notebook.findMany({
+            where: { name: { in: Array.from({ length: 900 }, (_, index) => `${prefix}${index}`) } },
+        });
+        await simulation.jump(environment.clock.now() + 1000);
+    }
+
+    // name the lists still followed by their first letter
+    const followed = (await client.$store.followers()).flatMap(({ queries }) =>
+        queries.map(({ where }) => /"in":\["(.)/u.exec(JSON.stringify(where))?.[1]),
+    );
+    await close();
+
+    expect(followed.filter((each) => each !== undefined).toSorted()).toEqual(["b", "c"]);
+});
+
 test("complete a list of recent notebooks without its home until one leaves it", async () => {
     // follow the list once
     const { simulation, start, open, follow } = await openRecent();

@@ -306,6 +306,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} kon niet worden verwijderd"
         },
+        "1dm933i16pba": {
+            "source": "Too much is open at once. Close some pages.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Er is te veel tegelijk open. Sluit enkele pagina's."
+        },
         "1dmwslso409r1": {
             "source": "Could not add the option to {$objects}",
             "locations": ["src/property/property.ts"],

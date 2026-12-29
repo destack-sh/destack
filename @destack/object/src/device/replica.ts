@@ -2059,9 +2059,9 @@ export class DeviceReplica<
             named: subscribed.named,
             ready,
             close: async () => {
-                // stop following
+                // stop following, past a failure the readers have
                 closed.abort(new DOMException("the query closed", "AbortError"));
-                await subscribed.done;
+                await Promise.allSettled([subscribed.done]);
                 this.#subscriptions.delete(subscribed);
 
                 // unfollow its shapes at once, as its cache kept it for its time to live,
@@ -2179,7 +2179,11 @@ export class DeviceReplica<
             ...query,
         });
 
-        return { split, compiled: this.#compile(whole) };
+        // refuse a condition past its limit
+        const compiled = this.#compile(whole);
+        Condition.resolve(compiled.where ?? {}, Namespace.fields(compiled.table));
+
+        return { split, compiled };
     }
 
     /** Read a query's rows from the replica, recording how long the read takes. */
@@ -3455,6 +3459,16 @@ export class DeviceReplica<
         const { shape, containment } = this.#shapeOf(split);
         const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
         const followed = isFollowed ? this.$store.follow(follower, [shape]) : Promise.resolve();
+        const unfollow = async (ttl: Duration) => {
+            // skip a refused follow
+            const isWritten = await followed.then(
+                () => isFollowed,
+                () => false,
+            );
+            if (isWritten) {
+                await this.#unfollow(follower, shape, ttl);
+            }
+        };
         const created = followed.then(async () => isFollowed && (await this.#isCreated(split)));
         const named = created.then(async (isCreated) => {
             const isMeasured = isFollowed && containment !== "contained" && !isCreated;
@@ -3470,12 +3484,6 @@ export class DeviceReplica<
         });
         const lookups = new Map<Lookup, LookupSubscription>();
         if (split.lookups.length === 0) {
-            const unfollow = async (ttl: Duration) => {
-                if (isFollowed) {
-                    await this.#unfollow(follower, shape, ttl);
-                }
-            };
-
             return {
                 shape,
                 containment,
@@ -3508,9 +3516,7 @@ export class DeviceReplica<
             done,
             unfollow: async (ttl: Duration) => {
                 // unfollow the query's shape and its lookups'
-                if (isFollowed) {
-                    await this.#unfollow(follower, shape, ttl);
-                }
+                await unfollow(ttl);
                 for (const { subscribed } of lookups.values()) {
                     await subscribed.unfollow(ttl);
                 }
@@ -3585,7 +3591,7 @@ export class DeviceReplica<
         // stop the current lookup and unfollow its shape
         if (current !== undefined) {
             current.stop.abort();
-            await current.subscribed.done;
+            await Promise.allSettled([current.subscribed.done]);
             await current.subscribed.unfollow(QUERY_TTL);
             lookups.delete(lookup);
         }

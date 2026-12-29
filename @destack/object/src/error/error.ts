@@ -213,6 +213,7 @@ export const ObjectError = defineErrorFamily({
         VERSION_BLOCKED: {},
 
         // exhausted
+        FOLLOW_EXHAUSTED: { description: t`Too much is open at once. Close some pages.` },
         RATE_EXHAUSTED: {
             description: t`Too many changes at once. Wait a moment, then try again.`,
         },

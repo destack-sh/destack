@@ -2,6 +2,7 @@ import { Failure } from "@destack/error";
 import { TaskGroup } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
+import { FollowBudget } from "../replica/budget.ts";
 import { QUERY_TTL, Shape } from "../replica/shape.ts";
 import {
     AccessContext,
@@ -852,6 +853,7 @@ export class ObjectSource {
         // compile a request's queries over the scope's chain, recording the types it has and lacks
         const known = new Set<string>();
         const missing = new Set<string>();
+        let names: ReadonlySet<string> = new Set();
         const compile = (parameters: JsonObject): Compilation => {
             // take the queries of types the store has here
             const request = DurableParameters.parse(parameters).queries;
@@ -865,19 +867,29 @@ export class ObjectSource {
                 types.add(sync.ObjectTypeReference.key({ packageId, type }));
             }
 
-            // leave out each ungranted listing with its refusal
+            // order the queries followed before first
+            const compiled = Object.entries(this.store.followed.queries(queries, audience.chain));
+            const ordered = [
+                ...compiled.filter(([name]) => names.has(name)),
+                ...compiled.filter(([name]) => !names.has(name)),
+            ];
+
+            // leave out each ungranted listing and each query past the budget
             const granted: Record<string, sync.Query> = {};
             const refusals: Record<string, Failure> = {};
-            for (const [name, query] of Object.entries(
-                this.store.followed.queries(queries, audience.chain),
-            )) {
+            const budget = new FollowBudget(reader.subject);
+            for (const [name, query] of ordered) {
+                const input = queries?.[name];
                 const refusal = audience.refusal(query.table);
-                if (refusal === undefined) {
-                    granted[name] = query;
-                } else {
+                if (refusal !== undefined) {
                     refusals[name] = Failure.of(refusal);
+                } else if (input !== undefined && !budget.take([input])) {
+                    refusals[name] = Failure.of(budget.refusal(input.object, scope));
+                } else {
+                    granted[name] = query;
                 }
             }
+            names = new Set(Object.keys(granted));
 
             return { queries: granted, refusals };
         };

@@ -56,6 +56,7 @@ import {
     revision,
     grant,
     DURABLE_PUBLICATION,
+    DurableParameters,
     Shape,
     type CallableName,
     type MethodOutput,
@@ -384,11 +385,17 @@ const person = defineObject({
     },
 });
 
-test("refuse lapsed follows", async () => {
-    // serve a space's mentions on a simulated clock
-    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
-    const { clock } = simulation;
-    const world = simulation.environment("test");
+/** Build the identifiers of some mentions of a series. */
+function mentionIds(series: number, count: number) {
+    return Array.from({ length: count }, (_, index) => {
+        const digits = (series * 1000 + index).toString().padStart(12, "0");
+
+        return schema.identifier("mention").parse(`mention-01996ab0-0000-7000-8000-${digits}`);
+    });
+}
+
+/** Open a store serving a space's mentions. */
+async function openMentions(world: Environment) {
     const storage = await TestDatabase.create(
         tablesOf({
             packages: [objectPackage, { objects: { mention }, tables: [] }],
@@ -409,6 +416,16 @@ test("refuse lapsed follows", async () => {
         events: await testEvents(database, world),
         origin: { package: mention.package },
     });
+
+    return { store };
+}
+
+test("refuse lapsed follows", async () => {
+    // serve a space's mentions on a simulated clock
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const { clock } = simulation;
+    const world = simulation.environment("test");
+    const { store } = await openMentions(world);
 
     // sign alice in, let her credential lapse, then follow the space's mentions as her
     const alice = principal.user.reference("universe", users.alice);
@@ -437,6 +454,84 @@ test("refuse lapsed follows", async () => {
         "CREDENTIAL_UNAUTHENTICATED",
         "authentication required: the caller's credential lapsed",
     ]);
+});
+
+test("refuse alone the query past the terms a person follows in a space", async () => {
+    // serve a space's mentions to alice
+    const world = testSimulation({ start: Date.UTC(2026, 9, 1) }).environment("test");
+    const { store } = await openMentions(world);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const alice = principal.user.reference("universe", users.alice);
+    const context = subjectContext(alice, spaceId, {
+        signal: following.signal,
+        environment: world,
+    });
+    const subscription = (names: readonly string[]) => ({
+        ...store.source.durablePublication.subscription({
+            name: "objects",
+            scope: spaceId,
+            target: spaceId,
+            parameters: {
+                queries: Object.fromEntries(
+                    names.map((name) => [
+                        name,
+                        mention.query({
+                            where: {
+                                id: { in: mentionIds(name.charCodeAt(0), 900) },
+                            },
+                        }),
+                    ]),
+                ),
+            },
+        }),
+        revision: FOLLOWER_REVISION,
+    });
+
+    // follow two queries, add one before them by name, then drop one
+    const pages = store.source.relay(subscription(["m", "n"]), context);
+    const refused: unknown[] = [];
+    const next = async () => {
+        // read on to the page of the changed parameters
+        let page = await nextPage(pages);
+        while (page.parameters === undefined) {
+            page = await nextPage(pages);
+        }
+        const { refusals = {} } = DurableParameters.parse(page.parameters);
+        refused.push(Object.entries(refusals).map(([name, { reason }]) => [name, reason]));
+    };
+    await nextPage(pages);
+    for (const names of [
+        ["a", "m", "n"],
+        ["a", "n"],
+    ]) {
+        await store.source.requestFrom(subscription(names), context);
+        await next();
+    }
+
+    expect(refused).toEqual([[["a", "FOLLOW_EXHAUSTED"]], []]);
+});
+
+test("follow the condition of queries that differ in order once", async () => {
+    // build the replica of three queries, two of one condition
+    const world = testSimulation({ start: Date.UTC(2026, 9, 1) }).environment("test");
+    const { store } = await openMentions(world);
+    const ids = mentionIds(0, 2);
+    const queries = {
+        first: mention.query({ where: { id: nth(ids, 0) }, orderBy: { id: "asc" } }),
+        last: mention.query({ where: { id: nth(ids, 0) }, orderBy: { id: "desc" }, limit: 1 }),
+        other: mention.query({ where: { id: nth(ids, 1) } }),
+    };
+    const { where } = store.source.buildReplica(
+        store.source.durablePublication.subscription({
+            name: "objects",
+            scope: spaceId,
+            target: spaceId,
+            parameters: { queries },
+        }),
+    );
+
+    expect(where.get(mention.table)).toEqual([{ id: nth(ids, 0) }, { id: nth(ids, 1) }]);
 });
 
 test("refuse follows during a drain", async () => {

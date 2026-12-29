@@ -130,6 +130,7 @@ import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Shape, type RowBinding, type RowShape } from "../replica/shape.ts";
 import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
+import { FollowBudget } from "../replica/budget.ts";
 import { replicaRequest } from "../replica/request.ts";
 import { replicaCaller } from "../replica/caller.ts";
 import {
@@ -494,6 +495,18 @@ export type ObjectStoreOptions = Omit<
           }
     );
 
+/** Some follower rows one call writes. */
+interface FollowerBatch {
+    /** The rows, with their expiry. */
+    readonly rows: readonly Select<typeof shapeFollower>[];
+    /** Whether the call follows the shapes or unfollows them. */
+    readonly isFollow: boolean;
+    /** Settle the call once the rows committed. */
+    readonly resolve: () => void;
+    /** Fail the call with why the rows were not written. */
+    readonly reject: (error: unknown) => void;
+}
+
 /** The options of a store in memory: each form of a store's, with a principal. */
 export type MemoryStoreOptions = ObjectStoreOptions & { readonly principal: Subject };
 
@@ -587,11 +600,7 @@ export class ObjectStore {
         { readonly version: number; readonly subjects: readonly Subject[] }
     >();
     /** Queued follower updates waiting to commit together in one transaction. */
-    readonly #pendingFollowers: {
-        readonly rows: readonly Select<typeof shapeFollower>[];
-        readonly resolve: () => void;
-        readonly reject: (error: unknown) => void;
-    }[] = [];
+    readonly #pendingFollowers: FollowerBatch[] = [];
     /** Whether a follower batch flush is scheduled or committing. */
     #isFlushingFollowers = false;
     /** The database with the objects. */
@@ -2277,7 +2286,10 @@ export class ObjectStore {
         const milliseconds = Duration.milliseconds(ttl);
         const lapses = current?.expiresAt ?? undefined;
         if (lapses === undefined || lapses - now < milliseconds / 2) {
-            await this.#writeFollowers([row], now + milliseconds);
+            await this.#writeFollowers({
+                rows: [{ ...row, expiresAt: now + milliseconds }],
+                isFollow: true,
+            });
         }
 
         // wait for the replica to follow it, asking a source that refused its scope again
@@ -2315,8 +2327,11 @@ export class ObjectStore {
     /** Follow some shapes for a follower until it unfollows them. */
     async follow(follower: string, shapes: readonly Shape[]): Promise<void> {
         // write the follower
-        const rows = shapes.map((shape) => this.#followerRow(follower, shape));
-        await this.#writeFollowers(rows, null);
+        const rows = shapes.map((shape) => ({
+            ...this.#followerRow(follower, shape),
+            expiresAt: null,
+        }));
+        await this.#writeFollowers({ rows, isFollow: true });
 
         // ask each source that refused one of their scopes again
         for (const scope of new Set(shapes.map((shape) => shape.scope))) {
@@ -2326,9 +2341,12 @@ export class ObjectStore {
 
     /** Unfollow a follower's shapes, which stay followed for a time to live. */
     async unfollow(follower: string, shapes: readonly Shape[], ttl: Duration): Promise<void> {
-        const rows = shapes.map((shape) => this.#followerRow(follower, shape));
         const expiresAt = this.clock.now() + Duration.milliseconds(ttl);
-        await this.#writeFollowers(rows, expiresAt);
+        const rows = shapes.map((shape) => ({
+            ...this.#followerRow(follower, shape),
+            expiresAt,
+        }));
+        await this.#writeFollowers({ rows, isFollow: false });
     }
 
     /** Move the open followers of a prefix onto one follower for a time to live. */
@@ -2438,19 +2456,16 @@ export class ObjectStore {
         };
     }
 
-    /** Write followers' expiry, or open them, batching concurrent calls into one transaction. */
-    async #writeFollowers(
-        rows: readonly Omit<Select<typeof shapeFollower>, "expiresAt">[],
-        expiresAt: number | null,
-    ): Promise<void> {
-        if (rows.length === 0) {
+    /** Write followers' rows, batching concurrent calls into one transaction. */
+    async #writeFollowers(batch: Pick<FollowerBatch, "rows" | "isFollow">): Promise<void> {
+        if (batch.rows.length === 0) {
             return;
         }
 
         // enqueue this batch and schedule one microtask flush when idle
         const { promise, resolve, reject } = Promise.withResolvers<void>();
         this.#pendingFollowers.push({
-            rows: rows.map((row) => ({ ...row, expiresAt })),
+            ...batch,
             resolve,
             reject,
         });
@@ -2471,44 +2486,28 @@ export class ObjectStore {
             while (this.#pendingFollowers.length > 0) {
                 const batch = this.#pendingFollowers.splice(0);
                 try {
-                    // keep the latest expiry per follower key, then group by expiry for bulk upsert
-                    const latest = new Map<string, Select<typeof shapeFollower>>();
-                    for (const entry of batch) {
-                        for (const row of entry.rows) {
-                            const key = `${row.scope}\0${row.queries}\0${row.subject}\0${row.follower}`;
-                            latest.set(key, row);
-                        }
-                    }
-                    const grouped = new Map<number | null, Select<typeof shapeFollower>[]>();
-                    for (const row of latest.values()) {
-                        const group = grouped.get(row.expiresAt);
-                        if (group === undefined) {
-                            grouped.set(row.expiresAt, [row]);
-                        } else {
-                            group.push(row);
-                        }
-                    }
+                    const refusals = await this.database.transaction(async (transaction) => {
+                        // write the unfollows first: each has its follow in an earlier transaction
+                        const unfollows = batch.filter((entry) => !entry.isFollow);
+                        await ObjectStore.#upsertFollowers(transaction, unfollows);
 
-                    // write every expiry group in one database transaction
-                    await this.database.transaction(async (transaction) => {
-                        for (const [expiresAt, values] of grouped) {
-                            await transaction
-                                .insert(shapeFollower)
-                                .values(values)
-                                .onConflictDoUpdate({
-                                    target: [
-                                        shapeFollower.scope,
-                                        shapeFollower.queries,
-                                        shapeFollower.subject,
-                                        shapeFollower.follower,
-                                    ],
-                                    set: { expiresAt },
-                                })
-                                .execute();
-                        }
+                        // write the follows within their budget
+                        const follows = batch.filter((entry) => entry.isFollow);
+                        const refused = await ObjectStore.#boundFollows(transaction, follows);
+                        const bounded = follows.filter((entry) => !refused.has(entry));
+                        await ObjectStore.#upsertFollowers(transaction, bounded);
+
+                        return refused;
                     });
+
+                    // settle each batch
                     for (const entry of batch) {
-                        entry.resolve();
+                        const refusal = refusals.get(entry);
+                        if (refusal === undefined) {
+                            entry.resolve();
+                        } else {
+                            entry.reject(refusal);
+                        }
                     }
                 } catch (error: unknown) {
                     for (const entry of batch) {
@@ -2519,6 +2518,90 @@ export class ObjectStore {
         } finally {
             this.#isFlushingFollowers = false;
         }
+    }
+
+    /** Write the rows of some batches, the latest of each follower and shape. */
+    static async #upsertFollowers(
+        database: DatabaseConnection,
+        batches: readonly FollowerBatch[],
+    ): Promise<void> {
+        // take the latest row per key, grouped by expiry
+        const latest = new Map<string, Select<typeof shapeFollower>>();
+        for (const row of batches.flatMap((batch) => batch.rows)) {
+            const key = `${row.scope}\0${row.queries}\0${row.subject}\0${row.follower}`;
+            latest.set(key, row);
+        }
+        const grouped = Map.groupBy(latest.values(), (row) => row.expiresAt);
+
+        // write each group
+        for (const [expiresAt, values] of grouped) {
+            await database
+                .insert(shapeFollower)
+                .values(values)
+                .onConflictDoUpdate({
+                    target: [
+                        shapeFollower.scope,
+                        shapeFollower.queries,
+                        shapeFollower.subject,
+                        shapeFollower.follower,
+                    ],
+                    set: { expiresAt },
+                })
+                .execute();
+        }
+    }
+
+    /** Refuse the new follows past their budgets, and drop the earliest lapsing ones past them. */
+    static async #boundFollows(
+        database: DatabaseConnection,
+        follows: readonly FollowerBatch[],
+    ): Promise<Map<FollowerBatch, Error>> {
+        // group the new follows by scope and principal
+        const refused = new Map<FollowerBatch, Error>();
+        const groups = Map.groupBy(
+            follows.flatMap((batch) => batch.rows.map((row) => ({ batch, row }))),
+            ({ row }) => `${row.scope}\0${row.subject}`,
+        );
+        for (const entries of groups.values()) {
+            // skip a principal without a limit
+            const { scope, subject } = nth(entries, 0).row;
+            const budget = new FollowBudget(Subject.parse(JSON.parse(subject)));
+            if (!budget.isLimited) {
+                continue;
+            }
+
+            // take what is open, then the new follows
+            const followed = await database
+                .select()
+                .from(shapeFollower)
+                .where(and(eq(shapeFollower.scope, scope), eq(shapeFollower.subject, subject)));
+            const open = followed.filter((row) => row.expiresAt === null);
+            for (const row of open) {
+                budget.take(ObjectStore.#queries(row.queries));
+            }
+            for (const { batch, row } of entries) {
+                const queries = ObjectStore.#queries(row.queries);
+                if (!budget.take(queries)) {
+                    const objects = queries.map((query) => query.object).join("', '");
+                    refused.set(batch, budget.refusal(objects, scope));
+                }
+            }
+
+            // drop the lapsing ones that no longer fit, the latest staying first
+            const lapsing = followed
+                .flatMap((row) => (row.expiresAt === null ? [] : [{ row, at: row.expiresAt }]))
+                .toSorted((left, right) => right.at - left.at);
+            for (const { row } of lapsing) {
+                if (!budget.take(ObjectStore.#queries(row.queries))) {
+                    await database
+                        .delete(shapeFollower)
+                        .where(ObjectStore.#isFollower(row))
+                        .execute();
+                }
+            }
+        }
+
+        return refused;
     }
 
     /** Match a follower's row. */
