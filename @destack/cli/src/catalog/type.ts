@@ -1793,7 +1793,16 @@ export async function runMethod(
     // build the input from the JSON option, the flags and the object's identifier
     const flagSet = await flagSetOf(noun, flags, remote, context);
     const given = await flagSet.readFiles(options, context.environment, context.terminal);
-    const written = await flagSet.input(given, parsed.item);
+    const { kind, result: answers } = noun.type.method(method);
+    const filled = await flagSet.input(given, parsed.item);
+    const { timeZone } = flagSet.context;
+
+    // start a new object in the person's time zone unless given
+    const { timed } = noun.type;
+    const written =
+        kind === "create" && timed !== undefined ? timed.zoned(filled, timeZone) : filled;
+
+    // place it at its target
     const placed =
         target === undefined
             ? {}
@@ -1802,7 +1811,6 @@ export async function runMethod(
 
     // refuse an input that lacks a required one before calling, and a person's edit of nothing
     flags.require(input);
-    const { kind, result: answers } = noun.type.method(method);
     const isEdit = context.terminal.isTerminal && EDIT_KINDS.has(kind);
     const [first] = Object.keys(CommandFlagSet.options(flags));
     if (
