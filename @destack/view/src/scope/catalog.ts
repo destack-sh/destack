@@ -49,6 +49,7 @@ import {
     useClient,
     useLimit,
     useQuery,
+    type ScopeOptions,
 } from "./query.ts";
 import { ABSENT } from "../primitives/utils.ts";
 import { useSetting } from "./scope.ts";
@@ -403,6 +404,17 @@ export interface LayoutSource<Row extends ObjectRow> {
         readonly phase?: QueryPhase;
         readonly window?: TimeScale;
     }) => ObjectQuery<ObjectFacet>;
+}
+
+/** Read the objects of a type known only at run time, in the view's scope or a given one. */
+export function useLayoutSource(
+    object: ObjectType,
+    options: ScopeOptions = {},
+): LayoutSource<ObjectRow> {
+    const client = useClient({ objects: object }, options);
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- every stored row has the id and scope a type known only at run time leaves out
+    return client.objects as unknown as LayoutSource<ObjectRow>;
 }
 
 /** The properties of the objects a route or a section shows. */
