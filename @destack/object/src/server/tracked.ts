@@ -201,10 +201,20 @@ export const TrackedHistory = {
         const marks = marksOf(values.map(([name]) => name));
         const latestMarks = marksOf(Object.keys(latest?.fields ?? {}));
 
+        // find whether the object still has the values that the revision wrote
+        // TODO #Incomplete: compare text fields and contents, whose values a revision lacks
+        const upgraded = latest === undefined ? undefined : object.upgradeRevision(latest);
+        const { [TABLE]: definition } = object.table;
+        const row = change.before === undefined ? {} : definition.encodeRecord(change.before);
+        const isCurrent = Object.entries(upgraded?.fields ?? {}).every(
+            ([name, { after }]) => canonicalize(after) === canonicalize(row[name] ?? null),
+        );
+
         // continue a recent update by the same actors with another of one phase or none
         const session = Duration.milliseconds(options.session ?? SESSION);
         const isSession =
             latest !== undefined &&
+            isCurrent &&
             kind === "update" &&
             context.method.kind !== "revert" &&
             canonicalize(marks) === canonicalize(latestMarks) &&
@@ -213,8 +223,7 @@ export const TrackedHistory = {
             canonicalize(latest.actors) === canonicalize(actors);
 
         // continue the revision
-        if (latest !== undefined && (isSameTransaction || isSession)) {
-            const upgraded = object.upgradeRevision(latest);
+        if (latest !== undefined && upgraded !== undefined && (isSameTransaction || isSession)) {
             const continued = values.map(([name, value]) => {
                 const first = upgraded.fields[name] ?? value;
 

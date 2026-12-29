@@ -15,7 +15,7 @@ import { RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "../client/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { anyone, principal, relation, through, union, Role } from "@destack/access";
-import { asc, defineDatabase, Expression, type LogPosition } from "@destack/db";
+import { asc, defineDatabase, eq, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
 import {
@@ -914,6 +914,25 @@ test("drop a session whose changes undo each other", async () => {
     // keep only its creation
     const listed = await call(revision, "list", {});
     expect(listed.items.map((each) => each.kind)).toEqual(["create"]);
+});
+
+test("start a revision after a restore", async () => {
+    // retitle a ticket, write its former title as a restore does, then retitle it again
+    const { call, storage } = await servePages();
+    const { id } = await call(ticket, "create", { title: "Plan" });
+    await call(ticket, "update", { id, title: "Trip" });
+    const { table } = ticket;
+    await storage.database.transaction(async (transaction) => {
+        await transaction.update(table).set({ title: "Plan" }).where(eq(table.id, id));
+    });
+    await call(ticket, "update", { id, title: "Route" });
+
+    // expect a revision of each edit, by the title it wrote
+    const { items } = await call(revision, "list", {});
+    const edits = items.filter(({ kind }) => kind === "update");
+    const titles = edits.map(({ fields }) => [fields["title"]?.after, fields["title"]?.before]);
+    expect(titles.length).toBe(2);
+    expect(Object.fromEntries(titles)).toEqual({ Trip: "Plan", Route: "Plan" });
 });
 
 test("record an edit and a move to the trash apart", async () => {
