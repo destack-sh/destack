@@ -71,6 +71,11 @@
             "locations": ["src/object/quota.ts"],
             "translation": "Límite alcanzado"
         },
+        "21linjl8ckpz9": {
+            "source": "You have used everything your plan includes",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Has usado todo lo que incluye tu plan"
+        },
         "27ipjcqt23gs5": {
             "source": "Handle billing for this space",
             "locations": ["src/package.ts"],
@@ -113,11 +118,6 @@
             "locations": ["src/object/subscription.ts"],
             "translation": ".input {$count :number} .match $count one {{elemento de suscripción}} * {{elementos de suscripción}}"
         },
-        "2mqszfa35u7ky": {
-            "source": "Limit reached: {$title} is paused",
-            "locations": ["src/object/quota.ts"],
-            "translation": "Límite alcanzado: {$title} está en pausa"
-        },
         "2yrwyqifq4sn6": {
             "source": [
                 ".input {$count :number}",
@@ -128,16 +128,16 @@
             "locations": ["src/object/customer.ts"],
             "translation": ".input {$count :number} .match $count one {{cliente}} * {{clientes}}"
         },
-        "30joa8d6l5qyg": {
-            "source": "You have used {$p0}% of your {$title}",
-            "locations": ["src/object/quota.ts"],
-            "translation": "Has usado el {$p0} % de {$title}"
-        },
         "30yf1c83tbzl1": {
             "source": "Change",
             "context": "action",
             "locations": ["src/object/subscription.ts"],
             "translation": "Cambiar"
+        },
+        "31hpypd51c4ay": {
+            "source": "You have used {$p0}% of what your plan includes",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Has usado el {$p0} % de lo que incluye tu plan"
         },
         "34sl6zmuiu1jq": {
             "source": [
@@ -170,11 +170,6 @@
             "locations": ["src/object/subscription.ts"],
             "translation": "Cambiado: {$objects}"
         },
-        "3pegbuzxcx1uy": {
-            "source": "You have used all the {$title} in your plan",
-            "locations": ["src/object/quota.ts"],
-            "translation": "Has usado todo lo que tu plan incluye de {$title}"
-        },
         "3qs66gzit0zpq": {
             "source": [
                 ".input {$count :number}",
@@ -184,6 +179,11 @@
             ],
             "locations": ["src/object/product.ts"],
             "translation": ".input {$count :number} .match $count one {{producto}} * {{productos}}"
+        },
+        "5gawyoc8bhx4": {
+            "source": "Paused: limit reached",
+            "locations": ["src/object/quota.ts"],
+            "translation": "En pausa: límite alcanzado"
         },
         "6c5fku2vt1d0": {
             "source": "Could not start the setup of {$objects}",

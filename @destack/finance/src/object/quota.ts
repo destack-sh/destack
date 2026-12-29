@@ -84,7 +84,7 @@ export const usageNear = defineNotification({
     description: t`You have used most of what your plan includes.`,
     icon: "gauge",
     interruption: "timeSensitive",
-    content: { title: t`You have used ${NEAR_SHARE * 100}% of your ${argument("title")}` },
+    content: { title: t`You have used ${NEAR_SHARE * 100}% of what your plan includes` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
     on: {
         object: quota,
@@ -100,7 +100,7 @@ export const usageOver = defineNotification({
     description: t`You have used everything in your plan. More costs extra.`,
     icon: "gauge",
     interruption: "timeSensitive",
-    content: { title: t`You have used all the ${argument("title")} in your plan` },
+    content: { title: t`You have used everything your plan includes` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
     on: {
         object: quota,
@@ -116,7 +116,7 @@ export const usageBlocked = defineNotification({
     description: t`You reached your limit. Change your plan or wait for the next period.`,
     icon: "gauge",
     interruption: "timeSensitive",
-    content: { title: t`Limit reached: ${argument("title")} is paused` },
+    content: { title: t`Paused: limit reached` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
     on: {
         object: quota,
