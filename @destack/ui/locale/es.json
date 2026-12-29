@@ -8593,12 +8593,6 @@
                 "* {{{$count} líneas sin cambios}}"
             ]
         },
-        "e2bg36ti1ye1": {
-            "source": "In one week",
-            "context": "option",
-            "locations": ["src/date-picker/content.tsx"],
-            "translation": "En una semana"
-        },
         "e6s7iggjl3w": {
             "source": "placeholder",
             "context": "label",

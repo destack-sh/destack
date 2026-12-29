@@ -2,7 +2,7 @@ import { type Localization, type Message, t } from "@destack/locale";
 import { DAY_START } from "@destack/object";
 import { PlainDate, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, space, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     createUniqueId,
     For,
@@ -18,13 +18,7 @@ import { DateField } from "../date-field/index.ts";
 import { DateTimeField } from "../date-time-field/index.ts";
 import { OverlaySheetEnd } from "../position/index.ts";
 import { inset } from "../position/inset.stylex.ts";
-
-/** The days a date picker offers above its calendar, counted from today. */
-const PRESETS = [
-    { label: t.context("option")`Today`, days: 0 },
-    { label: t.context("option")`Tomorrow`, days: 1 },
-    { label: t.context("option")`In one week`, days: 7 },
-] as const;
+import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
 /** The milliseconds of an hour. */
 const HOUR = 3_600_000;
@@ -54,6 +48,16 @@ const styles = style.create({
     presets: {
         display: "grid",
     },
+    // stand the days on one line, each as wide as its word
+    line: {
+        display: "flex",
+        gap: space[1],
+    },
+    word: {
+        flexGrow: 1,
+        paddingInline: space[1],
+        fontWeight: weight.regular,
+    },
     // start the word and end the day on the edges of the other blocks
     preset: {
         justifyContent: "space-between",
@@ -72,6 +76,11 @@ const styles = style.create({
     // a calendar as wide as the picker around it
     calendar: {
         display: "flex",
+    },
+    // start and end the small days' numbers on the edges of the other blocks
+    small: {
+        marginInline: `calc((${icon.base} - ${size.row}) / 2)`,
+        maxWidth: "none",
     },
 });
 
@@ -202,8 +211,32 @@ interface Preset {
     readonly pick: () => void;
 }
 
-/** Render a preset: its label, described by its day. */
-function DatePickerPreset(properties: Preset): JSX.Element {
+/** Render a day as its word, as the calendar below shows the day. */
+function DatePickerDayPreset(properties: Preset): JSX.Element {
+    // write the label
+    const locale = useLocale();
+    const label = () => locale().render(properties.label);
+    const id = createUniqueId();
+
+    return (
+        <Button
+            variant="secondary"
+            size="sm"
+            xstyle={styles.word}
+            aria-label={label()}
+            aria-describedby={id}
+            onClick={() => properties.pick()}
+        >
+            {label()}
+            <span id={id} {...style.attrs(visuallyHiddenStyle())}>
+                {properties.description}
+            </span>
+        </Button>
+    );
+}
+
+/** Render an instant as its words and its time on a row. */
+function DatePickerInstantPreset(properties: Preset): JSX.Element {
     // write the label
     const locale = useLocale();
     const label = () => locale().render(properties.label);
@@ -231,6 +264,8 @@ function DatePickerDays(properties: DatePickerCalendarProperties): JSX.Element {
     // offer presets once the view knows the time
     const locale = useLocale();
     const now = useNow();
+    const pageWindow = usePageWindow();
+    const isSmall = () => pageWindow.size() !== "compact";
     const presets = () => {
         const time = now();
 
@@ -240,13 +275,25 @@ function DatePickerDays(properties: DatePickerCalendarProperties): JSX.Element {
     return (
         <>
             {/* Presets */}
-            <div data-slot="date-picker-presets" {...style.attrs(styles.presets)}>
-                <For each={presets()}>{(preset) => <DatePickerPreset {...preset} />}</For>
-            </div>
+            <Show
+                when={properties.granularity === "day"}
+                fallback={
+                    <div data-slot="date-picker-presets" {...style.attrs(styles.presets)}>
+                        <For each={presets()}>
+                            {(preset) => <DatePickerInstantPreset {...preset} />}
+                        </For>
+                    </div>
+                }
+            >
+                <div data-slot="date-picker-presets" {...style.attrs(styles.line)}>
+                    <For each={presets()}>{(preset) => <DatePickerDayPreset {...preset} />}</For>
+                </div>
+            </Show>
 
             {/* Calendar */}
             <Calendar
-                xstyle={styles.calendar}
+                size={isSmall() ? "sm" : "default"}
+                xstyle={[styles.calendar, isSmall() && styles.small]}
                 selected={dayOf(properties, locale().timeZone)}
                 onSelect={(picked) => pickDay(properties, picked, locale().timeZone)}
             />
@@ -260,25 +307,30 @@ function presetsOf(
     now: number,
     localization: Localization,
 ): readonly Preset[] {
-    // offer days
+    // offer today, tomorrow and the next Monday
     const zone = localization.timeZone;
     const today = TimeZone.date(zone, now);
+    const monday = PlainDate.add(today, { days: 8 - PlainDate.dayOfWeek(today) });
     const day = { weekday: "short", month: "short", day: "numeric" } as const;
     if (properties.granularity === "day") {
-        return PRESETS.map(({ label, days }) => {
-            const date = PlainDate.add(today, { days });
+        const days = [
+            { label: t.context("option")`Today`, date: today },
+            {
+                label: t.context("option")`Tomorrow`,
+                date: PlainDate.add(today, { days: 1 }),
+            },
+            { label: t.context("option")`Next week`, date: monday },
+        ];
 
-            return {
-                label,
-                description: localization.plainDate(date, day),
-                pick: () => properties.onPick(date),
-            };
-        });
+        return days.map(({ label, date }) => ({
+            label,
+            description: localization.plainDate(date, day),
+            pick: () => properties.onPick(date),
+        }));
     }
 
     // offer a later hour of today, and the mornings of tomorrow and of the next Monday
     const later = Math.floor(now / HOUR + LATER_HOURS) * HOUR;
-    const monday = PlainDate.add(today, { days: 8 - PlainDate.dayOfWeek(today) });
     const instants = [
         ...(TimeZone.date(zone, later) === today
             ? [{ label: t.context("option")`Later today`, instant: later }]

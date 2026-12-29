@@ -8593,12 +8593,6 @@
                 "* {{{$count} righe invariate}}"
             ]
         },
-        "e2bg36ti1ye1": {
-            "source": "In one week",
-            "context": "option",
-            "locations": ["src/date-picker/content.tsx"],
-            "translation": "Tra una settimana"
-        },
         "e6s7iggjl3w": {
             "source": "placeholder",
             "context": "label",
