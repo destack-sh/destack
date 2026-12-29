@@ -11,6 +11,7 @@ import {
     searchable,
     customizable,
     tagging,
+    tracked,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { TestObjectStore } from "@destack/object/test";
@@ -124,6 +125,7 @@ const card = defineObject(
         attachments: [tagging.attach({ by: "write", label: t`Tags` })],
         traits: [
             customizable(),
+            tracked({ by: "read" }),
             presentable({
                 title: "title",
                 properties: ["priority", "due", "assignee", "board"],
@@ -555,6 +557,60 @@ test("destroy an object for good, refusing to call it", async () => {
     await expect(callTool(server, "destroy", { ...create, id: "Launch" })).rejects.toThrow(
         new TypeError("BAD_REQUEST: method 'create' on 'board' is invalid: run it with 'call'"),
     );
+});
+
+test("list revisions and undo one", async () => {
+    // create a card and retitle it
+    const { server } = await openMcp();
+    const Written = schema.looseObject({
+        results: schema.array(schema.looseObject({ id: schema.string() })),
+    });
+    const created = Written.parse(
+        await callTool(server, "call", {
+            calls: [{ object: "card", method: "create", input: { title: "Ship", body: "" } }],
+        }),
+    );
+    const id = created.results[0]?.id ?? "";
+    await callTool(server, "call", {
+        object: "card",
+        method: "update",
+        id,
+        input: { title: "Launch" },
+    });
+
+    // list the changes of cards, and of tasks
+    const revisions = async (type: string) =>
+        schema
+            .looseObject({
+                items: schema.array(
+                    schema.looseObject({ id: schema.string(), kind: schema.string() }),
+                ),
+            })
+            .parse(
+                await callTool(server, "find", {
+                    object: "revision",
+                    where: { parent: { packageId: card.package.id, type } },
+                }),
+            ).items;
+    const listed = await revisions("card");
+    const others = await revisions("task");
+
+    // undo the edit
+    const edited = listed.find(({ kind }) => kind === "update");
+    await callTool(server, "call", {
+        object: "card",
+        method: "revert",
+        id,
+        input: { of: edited?.id ?? "" },
+    });
+    const { items } = schema
+        .looseObject({ items: schema.array(schema.looseObject({ title: schema.string() })) })
+        .parse(await callTool(server, "find", { object: "card" }));
+    expect({
+        kinds: listed.map(({ kind }) => kind),
+        others,
+        titles: items.map(({ title }) => title),
+    }).toEqual({ kinds: ["create", "update"], others: [], titles: ["Ship"] });
 });
 
 test("write and find tags and custom properties by name, and undo a change", async () => {
