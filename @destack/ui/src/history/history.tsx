@@ -1,7 +1,15 @@
 import type { LogPosition } from "@destack/db";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { type Localization, t } from "@destack/locale";
-import { checkpoint, type Field, type ObjectType, Period, Place, revision } from "@destack/object";
+import {
+    checkpoint,
+    type Field,
+    type FindResult,
+    type ObjectType,
+    Period,
+    Place,
+    revision,
+} from "@destack/object";
 import { TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -19,6 +27,7 @@ import {
     omit,
     place,
     Show,
+    untrack,
     useActions,
     useClient,
     useEnvironment,
@@ -432,13 +441,23 @@ export function HistoryContent(properties: HistoryElementProperties): JSX.Elemen
 }
 
 /** The properties of a history's preview. */
-export type HistoryPreviewProperties = Omit<HistoryElementProperties, "children"> & {
-    /** Render the object at a version's position, absent for the object as it stands. */
-    readonly children: (at: LogPosition | undefined) => JSX.Element;
+export type HistoryPreviewProperties<Type extends ObjectType> = Omit<
+    HistoryElementProperties,
+    "children"
+> & {
+    /** The object's type, the history's own. */
+    readonly object: Type;
+    /** Render the object's row at a version, and the version's position, absent for the latest. */
+    readonly children: (
+        row: Accessor<FindResult<Type, Type>>,
+        at: LogPosition | undefined,
+    ) => JSX.Element;
 };
 
 /** Render the object as the selected version left it, anew for each version. */
-export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Element {
+export function HistoryPreview<const Type extends ObjectType>(
+    properties: HistoryPreviewProperties<Type>,
+): JSX.Element {
     const history = useHistory();
 
     return (
@@ -449,7 +468,7 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
             {renderElement(
                 "div",
                 "history-preview",
-                omit(properties, "children"),
+                omit(properties, "object", "children"),
                 () => [
                     styles.preview,
                     history.isCompact() && !history.isPreviewing() && styles.hidden,
@@ -461,7 +480,12 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
                                 {(version) => (
                                     <AsyncBoundary fallback={<Loader />}>
                                         <EntryScrollContext value={false}>
-                                            {properties.children(version.at)}
+                                            <HistoryObject
+                                                object={properties.object}
+                                                at={version.at}
+                                            >
+                                                {properties.children}
+                                            </HistoryObject>
                                         </EntryScrollContext>
                                     </AsyncBoundary>
                                 )}
@@ -477,6 +501,32 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
             </Show>
         </>
     );
+}
+
+/** Render the object's row as a version left it, in any phase. */
+function HistoryObject<const Type extends ObjectType>(
+    properties: Pick<HistoryPreviewProperties<Type>, "object" | "children"> & {
+        /** The version's position, absent for the object as it stands. */
+        readonly at: LogPosition | undefined;
+    },
+): JSX.Element {
+    // refuse another type than the history's
+    const history = useHistory();
+    const { object, at } = untrack(() => ({ object: properties.object, at: properties.at }));
+    if (!object.same(history.object)) {
+        throw new TypeError(
+            `the history of '${history.object.name}' cannot preview '${object.name}'`,
+        );
+    }
+
+    // read the object at the version's position, in any phase
+    const client = useClient(
+        { object },
+        { scope: () => history.reference().scope, ...(at === undefined ? {} : { at }) },
+    );
+    const found = useQuery(() => client.object.get(history.reference()));
+
+    return <Show when={found()}>{(row) => properties.children(row, at)}</Show>;
 }
 
 /** Render the preview of a version that is gone, its loading until that is known. */

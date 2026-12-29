@@ -1,6 +1,14 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { checkpoint, defineObject, field, presentable, revision, tracked } from "@destack/object";
+import {
+    checkpoint,
+    defineObject,
+    field,
+    presentable,
+    revision,
+    tracked,
+    trashable,
+} from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { type JSX, Outlet, Show, useClient, useQuery } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
@@ -33,7 +41,11 @@ const note = defineObject(
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
-        traits: [tracked({ by: "write" }), presentable({ title: "title" })],
+        traits: [
+            tracked({ by: "write" }),
+            trashable({ by: "write", within: { days: 30 } }),
+            presentable({ title: "title" }),
+        ],
     },
     (method) => ({
         create: method.create({ permission: "write" }),
@@ -61,6 +73,9 @@ const notebook = defineView({
         ),
     }),
 });
+
+/** The note as a version left it. */
+const PREVIEW = { css: "[data-slot=history-preview]" };
 
 /** Open the first note at its current version. */
 export const historyVersionPage = defineScenario({
@@ -95,6 +110,36 @@ export const historyVersion = defineScenario({
         {
             click: { role: "option", nth: 1 },
             then: [{ count: { role: "option", selected: true }, is: 1 }],
+        },
+    ],
+});
+
+/** Show the title a note in the trash has, then the one it had at an old version. */
+export const historyVersionTrashed = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "versionTrashed",
+    from: historyVersionPage,
+    parameters: {},
+    when: [
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite", summary: "Two days" },
+            bind: "note",
+        },
+        { wait: 3_600_000 },
+        { call: "note.update", as: "owner", input: { id: "$note", title: "Retreat" } },
+        { wait: 3_600_000 },
+        {
+            call: "note.delete",
+            as: "owner",
+            input: { id: "$note" },
+            then: [{ texts: PREVIEW, is: ["Retreat"] }],
+        },
+        {
+            click: { role: "option", nth: 2 },
+            then: [{ texts: PREVIEW, is: ["Offsite"] }],
         },
     ],
 });
@@ -136,14 +181,16 @@ export const historyVersionMissing = defineScenario({
 /** Render the first note with its history. */
 function Note(): JSX.Element {
     const client = useClient({ note });
-    const found = useQuery(() => client.note.findFirst({}));
+    const found = useQuery(() => client.note.findFirst({ deleted: "include" }));
 
     return (
         <Show when={found()}>
             {(row) => (
                 <History object={note} reference={note.reference(row().scope, row().id)}>
                     <HistoryContent>
-                        <HistoryPreview>{() => row().title}</HistoryPreview>
+                        <HistoryPreview object={note}>
+                            {(version) => <p>{version().title}</p>}
+                        </HistoryPreview>
                         <HistorySidebar>
                             <HistoryTitle />
                             <HistoryList />
