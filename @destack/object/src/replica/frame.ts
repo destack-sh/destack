@@ -1,5 +1,7 @@
 import { type Authentication, Caller, CALLER_HEADER } from "@destack/access";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
+import { encodeResponseMessage, MessageType } from "@orpc/standard-server-peer";
+import type { CallError } from "../error/call.ts";
 import { CONNECTION_PING } from "./connection.ts";
 
 /** Non-call oRPC control frame types: stream events (3) and aborts (4). */
@@ -35,6 +37,19 @@ export const CallFrame = {
         return head === undefined
             ? undefined
             : new Request(url, { headers: new Headers(head["p"]["h"]) });
+    },
+
+    /** Answer a call frame with a failure, as a server answers a failed call. */
+    async refuse(frame: string, refused: CallError<string, unknown>): Promise<string> {
+        // answer under the call's identifier
+        const { i: id } = present(parseFrame(frame), "the refused call's frame");
+        const encoded = await encodeResponseMessage(id, MessageType.RESPONSE, {
+            status: refused.status,
+            headers: {},
+            body: { json: refused.toJSON() },
+        });
+
+        return typeof encoded === "string" ? encoded : new TextDecoder().decode(encoded);
     },
 
     /** Rewrite a call frame's headers by its call below a socket's URL. */

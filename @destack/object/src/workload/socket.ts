@@ -834,10 +834,16 @@ export class SocketHost {
             this.#closeAt(socket, authentication?.revocation);
 
             return CallFrame.forward(message, authentication);
-        }
-        // close a socket whose session no longer vouches, which its client opens again as it is now
-        catch (error) {
-            CallError.report(error, this.#telemetry);
+        } catch (error) {
+            // answer a call with a credential of its own, leaving the socket to the others
+            const refused = CallError.report(error, this.#telemetry);
+            if (call.headers.has("authorization")) {
+                await socket.send(await CallFrame.refuse(message, refused));
+
+                return undefined;
+            }
+
+            // close a socket whose session no longer vouches, which its client opens again as it is now
             socket.close(WebSocketClosure.policy, SESSION_ENDED);
 
             return undefined;
