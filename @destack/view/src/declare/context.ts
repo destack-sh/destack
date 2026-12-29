@@ -169,8 +169,10 @@ const viewContext = schema.object({
     timeZone: TimeZone,
     /** The computer's device whose local objects the page opens, absent for none. */
     device: schema.identifier("device").exactOptional(),
-    /** The universe's origin, whose pages keep the person's account. */
+    /** The universe's origin, serving its issuer, packages and APIs. */
     universe: schema.url(),
+    /** The origin of Home's account pages, such as `https://destack.app`. */
+    pages: schema.url(),
     /** The catalogs the page's builds serve, each language's together. */
     catalogs: schema.array(catalogSet),
 });
