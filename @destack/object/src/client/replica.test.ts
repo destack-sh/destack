@@ -32,7 +32,7 @@ import { QUERY_TTL } from "../replica/shape.ts";
 import { DurableParameters } from "../replica/replica.ts";
 import { ObjectSync, type Signer } from "../replica/remote.ts";
 import { definePackage } from "@destack/object";
-import { ObjectCollection, Subscription } from "@destack/object/client";
+import { ObjectCollection, ObjectSource, Subscription } from "@destack/object/client";
 import { Recording } from "@destack/test/scenario";
 import { Feed } from "@destack/sync/dataflow";
 import {
@@ -1870,6 +1870,28 @@ test("read rollups as they stood at a log position", async () => {
         [["Travel", 1]],
         [["Trips", 2]],
     ]);
+});
+
+test("get a trashed note as it stood at a log position", async () => {
+    // write a note, mark the position, then rename and trash it
+    const { connect, openDevice, database } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const parent = { id: travel.id };
+    const created = await alice.note.create({ spaceId, parent, title: "Packing" });
+    const at = await database.log.position();
+    await alice.note.update({ spaceId, id: created.id, title: "Tickets" });
+    await alice.note.delete({ spaceId, id: created.id });
+
+    // read it in its scope through a device's source, then in every scope
+    const device = await openDevice(users.alice);
+    const past = ObjectCollection.of(ObjectSource.at(device.client.$source, at), note, () =>
+        device.client.$context(),
+    );
+    const { id } = created;
+    const inScope = await past.get({ scope: spaceId, id });
+    const inEvery = await past.get({ id });
+    expect([inScope.title, inEvery.title]).toEqual(["Packing", "Packing"]);
 });
 
 test("count notes predictively", async () => {

@@ -144,12 +144,18 @@ export const ObjectSource = {
     at(source: ObjectSource, at: LogPosition): ObjectSource {
         // read every page of the home's list at the position
         const find: ObjectSource["find"] = async (object, query) => {
-            // ask for each page after the last
+            // name a scope as the list's input does, else read the home's own
+            const { scope = EVERY_SCOPE, ...options } = query;
+            const scoped = scope === EVERY_SCOPE ? {} : object.in(scope);
+
+            // require each page after the last
             const rows: FindResult[] = [];
             let cursor: string | null = null;
             do {
                 const after = cursor === null ? {} : { cursor };
-                const input = JsonValue.object(JsonValue.of({ ...query, ...after, at }));
+                const input = JsonValue.object(
+                    JsonValue.of({ ...options, ...scoped, ...after, at }),
+                );
                 const page = LIST_PAGE.parse(await source.ask(object, "list", input));
 
                 // decode each row's columns, its relations and rollups read as the list answers them
