@@ -60,16 +60,6 @@ export function serveDevice(
                 LineExporter.reportToConsole,
             );
 
-            // open the OPFS database in parallel with worker telemetry startup
-            const { name } = request;
-            const stored = DeviceRole.objects(objects, DeviceRole.played(request.device));
-            const openingClient = WasmClient.opfs(
-                name,
-                environment,
-                `destack-${request.caller.id}`,
-            );
-            openingClient.catch(() => undefined);
-
             // print the device's records from its page's level
             const local = LineExporter.at(source.version, request.log);
             const telemetry = await startWorkerTelemetry(
@@ -97,13 +87,18 @@ export function serveDevice(
             // open the device in a span, each of its steps in its own
             const opening = instruments.span("destack.device.open", {}, async () => {
                 // open the device's database file in the person's scope
-                const database = await instruments.span("destack.device.database", {}, async () =>
-                    connectWasmSqlite(await openingClient, DeviceReplica.tables(stored), {
+                const { name } = request;
+                const stored = DeviceRole.objects(objects, DeviceRole.played(request.device));
+                const database = await instruments.span("destack.device.database", {}, async () => {
+                    const pool = `destack-${request.caller.id}`;
+                    const client = await WasmClient.opfs(name, traced, pool);
+
+                    return connectWasmSqlite(client, DeviceReplica.tables(stored), {
                         name,
                         log: "session",
                         environment: traced,
-                    }),
-                );
+                    });
+                });
                 await DeviceReplica.migrate(database, request.caller.id, stored);
 
                 // follow and write each scope over a connection at its own path
