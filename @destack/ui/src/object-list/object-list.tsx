@@ -184,8 +184,9 @@ const styles = style.create({
         minHeight: 0,
         height: "auto",
         paddingInline: `calc(${bar.inset} - ${space.rowInset})`,
-        paddingBlockStart: space[2],
         paddingBlockEnd: space[8],
+        // scroll the room above the rows away with them, as a heading sticks below a padding
+        "::before": { content: "''", display: "block", flexShrink: 0, height: space[2] },
     },
     // sit in the page's flow, hanging the inset and checkbox so icons line up with the text
     flow: {
