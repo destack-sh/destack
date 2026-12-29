@@ -8,7 +8,7 @@ import {
     WebSocketUpgrade,
 } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { CallError } from "@destack/object";
+import { CallError, CallFrame } from "@destack/object";
 import {
     type SocketHost,
     SOCKET_HEADER,
@@ -40,6 +40,11 @@ export class SocketBridge {
     /** Report whether an instance a host keeps sockets under is a bridge. */
     static is(instance: string): boolean {
         return schema.identifier("bridge").safeParse(instance).success;
+    }
+
+    /** Address a bridge's client socket at the host. */
+    static #url(id: string): string {
+        return `http://bridge${WorkloadPath.socket}/${encodeURIComponent(id)}`;
     }
 
     /** Open an upgrade's socket at its origin, answering once it opens, signing client frames. */
@@ -127,7 +132,7 @@ export class SocketBridge {
 
         // relay the other end's messages and close to the client's socket in order, reporting a failed relay
         const id = Identifier.create("bridge", this.#environment);
-        const url = `http://bridge${WorkloadPath.socket}/${encodeURIComponent(id)}`;
+        const url = SocketBridge.#url(id);
         let relaying = Promise.resolve();
         const deliver = (request: RequestInit) => {
             relaying = relaying
@@ -184,9 +189,24 @@ export class SocketBridge {
         else {
             const message = await SocketMessage.read(request);
             const sign = this.#signing.get(instance);
-            opened.send(
-                sign === undefined || typeof message !== "string" ? message : await sign(message),
-            );
+            if (sign === undefined || typeof message !== "string") {
+                opened.send(message);
+
+                return;
+            }
+
+            // answer a refused call with a credential of its own, leaving the socket to the others
+            try {
+                opened.send(await sign(message));
+            } catch (error) {
+                const call = CallFrame.request(message, SocketBridge.#url(instance));
+                if (call?.headers.has("authorization") !== true) {
+                    throw error;
+                }
+                const refused = CallError.report(error, this.#environment.telemetry);
+                const answer = SocketMessage.request(await CallFrame.refuse(message, refused));
+                await this.#host.answer(instance, new Request(SocketBridge.#url(instance), answer));
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ import {
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
+import { MachineError } from "../error/index.ts";
 import { SocketBridge } from "./bridge.ts";
 
 test("forward a socket with its upgrade's headers, its token as a subprotocol", async () => {
@@ -186,6 +187,60 @@ test("forward each end's close code and reason across the bridge", async () => {
             [4002, "left"],
         ],
     ]);
+});
+
+test("answer a refused call with a credential of its own over the bridge", async () => {
+    // accept upgrades at the other origin, recording each message
+    await using simulation = testSimulation();
+    const messages: unknown[] = [];
+    simulation.network.server("machine").http({
+        hostname: "machine.test",
+        port: 443,
+        fetch: () => ({ attachment: undefined, headers: { "sec-websocket-protocol": "orpc" } }),
+        websocket: {
+            open: () => undefined,
+            message: (_socket, message) => void messages.push(message),
+            close: () => undefined,
+        },
+    });
+
+    // bridge an upgrade that refuses to sign each call, recording what its client receives
+    const answers: unknown[] = [];
+    const bridge = new SocketBridge(
+        {
+            answer: async (_instance, request) => {
+                answers.push(await SocketMessage.read(request));
+
+                return new Response(null, { status: 204 });
+            },
+        },
+        simulation.environment("relay"),
+    );
+    const refused = MachineError.of("SESSION_UNAUTHENTICATED", "authentication required: ended");
+    const opened = await bridge.forward(upgradeRequest(), async () => {
+        throw refused;
+    });
+    const instance = present(opened.headers.get(SOCKET_INSTANCE_HEADER), "the bridge");
+
+    // send a call with a credential of its own, then one without
+    const send = (headers: Readonly<Record<string, string>>) => {
+        const frame = JSON.stringify({ ["i"]: "1", ["p"]: { ["h"]: headers } });
+
+        return bridge.receive(instance, new Request("http://bridge", SocketMessage.request(frame)));
+    };
+    await send({ authorization: "Bearer other" });
+    await expect(send({})).rejects.toBe(refused);
+    await simulation.idle();
+
+    // expect the first call's refusal at its client, and no call at the other origin
+    const answer = {
+        ["s"]: 401,
+        ["b"]: { json: present(CallError.of(refused), "the call error").toJSON() },
+    };
+    expect({ answers, messages }).toEqual({
+        answers: [JSON.stringify({ ["i"]: "1", ["p"]: answer })],
+        messages: [],
+    });
 });
 
 /** Build an upgrade to the other origin's socket. */
