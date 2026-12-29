@@ -1,4 +1,4 @@
-import { Subject } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import { intersection, readersOf, resource, through, union } from "@destack/access";
@@ -21,6 +21,8 @@ const revisionFields = {
     actors: field.json(schema.array(Subject)).hidden(),
     /** What the session did to the object. */
     kind: field.enum(REVISION_KINDS).hidden(),
+    /** The request of the session's first call, as its audit call has it. */
+    requestId: field.string(RequestId.schema).hidden(),
     /** When the session's first change committed, in UTC epoch milliseconds. */
     startedAt: field.time().hidden(),
     /** When its latest change committed, in UTC epoch milliseconds. */

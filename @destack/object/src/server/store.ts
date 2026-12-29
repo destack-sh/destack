@@ -7002,6 +7002,7 @@ export class ObjectStore {
         const recorder = this.audit(scope, caller, {
             package: this.#implementing(object),
             ...(component === undefined ? {} : { component }),
+            ...(context.requestId === undefined ? {} : { requestId: context.requestId }),
         });
         const isSecret =
             object.isSecret(name, "result") ||

@@ -389,13 +389,13 @@ export class MethodCall<
 
     /** Derive a prefixed identifier from the call's request, the same in every attempt. */
     async deriveId<const Prefix extends string>(prefix: Prefix): Promise<Identifier<Prefix>> {
-        return Identifier.derive(prefix, this.#requireRequestId(), await this.takePosition());
+        return Identifier.derive(prefix, this.requireRequestId(), await this.takePosition());
     }
 
     /** Draw a number in [0, 1) from the call's request, stable across attempts in order. */
     async random(): Promise<number> {
         // read 53 bits of the digest of the request and the transaction's next position
-        const key = `${this.#requireRequestId()}/${await this.takePosition()}`;
+        const key = `${this.requireRequestId()}/${await this.takePosition()}`;
         const digest = await this.environment.crypto.digest(
             "SHA-256",
             new TextEncoder().encode(key),
@@ -431,7 +431,7 @@ export class MethodCall<
     }
 
     /** Read the request the call runs in, which every server call has. */
-    #requireRequestId(): string {
+    requireRequestId(): string {
         return present(this.requestId, `the request of ${this.object.name}.${this.name}`);
     }
 

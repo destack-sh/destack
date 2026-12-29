@@ -46,6 +46,7 @@ import { argument, Localization, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { REVISION_MESSAGES } from "./line.ts";
 import { RelationGraph } from "../query/query.ts";
+import * as audit from "../audit/index.ts";
 
 /** The space containing the pages. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000007");
@@ -1355,6 +1356,42 @@ test("read, revert and undo a document's title and body", async () => {
     });
     const undone = await call(document, "get", { id: created.id });
     expect(undone.body).toEqual(edited.body);
+});
+
+test("record the request of a session's first call", async () => {
+    // create a page, then change it twice in one session and share it
+    const { at, store, ...pages } = await servePages();
+    const created = await pages.call(page, "create", { title: "Plan", body: "draft" });
+    await at(30 * MINUTE);
+    await pages.call(page, "update", { id: created.id, title: "Roadmap" });
+    await pages.call(page, "update", { id: created.id, title: "Launch" });
+    await pages.call(relationship, "create", {
+        object: page.reference(spaceId, created.id),
+        role: Role.EDITOR,
+        subject: principal.user.reference("universe", users.bob),
+    });
+
+    // find the audit call of each revision's request
+    const { items } = await pages.call(revision, "list", {});
+    const recorded = await store.events.query(
+        audit.call.eventKind(),
+        { scopes: [spaceId] },
+        { limit: 100 },
+    );
+    const calls = recorded.events.map(({ data }) => audit.CallEvent.parse(data));
+    const methods = items
+        .toSorted((left, right) => left.startedAt - right.startedAt)
+        .map(({ kind, requestId }) => [
+            kind,
+            calls
+                .filter(({ execution }) => execution.requestId === requestId)
+                .map(({ method }) => method),
+        ]);
+    expect(methods).toEqual([
+        ["create", ["page.create"]],
+        ["update", ["page.update"]],
+        ["grant", ["relationship.create"]],
+    ]);
 });
 
 test("revert one revision of a page", async () => {

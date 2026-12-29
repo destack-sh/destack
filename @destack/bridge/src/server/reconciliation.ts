@@ -179,8 +179,8 @@ export class SourceReconciliation {
 
     /** Write objects for the person, managed by the source. */
     async write(step: RecordStep, calls: readonly Call[], manager: Manager): Promise<void> {
-        const mutation = { id: RequestId.create(this.store.environment), calls };
         const { scope } = this.row;
+        const mutation = { id: step.requestId, calls };
         await this.store.mutate(await step.authorize(), mutation, {
             transaction: step.transaction,
             scope,
@@ -787,6 +787,7 @@ export class SourceReconciliation {
             let caller: Promise<AccessContext> | undefined;
             const step: RecordStep = {
                 transaction,
+                requestId: RequestId.create(this.store.environment),
                 lookup: new RecordLookup(transaction.view(), this.row, declaration, crypto),
                 authorize: async () => await (caller ??= this.#authorize(transaction)),
                 calls: [],

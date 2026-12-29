@@ -56,6 +56,8 @@ type ObjectChange =
 export interface RecordStep {
     /** The transaction. */
     readonly transaction: Transaction;
+    /** The request its writes belong to. */
+    readonly requestId: string;
     /** The links between records and objects. */
     readonly lookup: RecordLookup;
     /** Authorize the person who follows. */
@@ -198,6 +200,7 @@ export class RecordReconciliation {
                 object: type,
                 parent: reference,
                 caller: await this.#step.authorize(),
+                requestId: this.#step.requestId,
                 fields: merge.overrides,
                 now: this.#source.now,
                 environment: this.#source.store.environment,

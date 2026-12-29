@@ -199,6 +199,7 @@ export const TrackedHistory = {
                     caller,
                     actors,
                     kind,
+                    requestId: context.requireRequestId(),
                     startedAt: context.now,
                     endedAt: context.now,
                     from: change.from,
@@ -235,6 +236,7 @@ export const TrackedHistory = {
                 ),
                 actors: [...context.caller.actors],
                 kind: share.after === null ? "revoke" : "grant",
+                requestId: context.requireRequestId(),
                 startedAt: context.now,
                 endedAt: context.now,
                 from,
@@ -260,6 +262,8 @@ export const TrackedHistory = {
             readonly parent: ObjectReference;
             /** The author of the lost change, and who recorded it. */
             readonly caller: Pick<Caller, "subject" | "actors">;
+            /** The request that recorded it. */
+            readonly requestId: string;
             /** The lost and the kept value of each field. */
             readonly fields: Readonly<Record<string, FieldRevision>>;
             /** The time. */
@@ -269,7 +273,7 @@ export const TrackedHistory = {
         },
     ): Promise<void> {
         // skip untracked objects, guarded and excepted fields
-        const { object, parent, caller, now, environment } = change;
+        const { object, parent, caller, requestId, now, environment } = change;
         const guarded = new Set(object.concealable(object.reading?.name));
         const { tracked } = object.declared;
         const excepted = new Set(tracked?.except);
@@ -291,6 +295,7 @@ export const TrackedHistory = {
                 caller: Subject.object(present(caller.subject, "the author of an override")),
                 actors: [...caller.actors],
                 kind: "override",
+                requestId,
                 startedAt: now,
                 endedAt: now,
                 from: transaction.base,
