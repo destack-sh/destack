@@ -1,10 +1,28 @@
+import { t } from "@destack/locale";
+import { layout, revision, template } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import { definePhaseRoute, defineRoutes, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
-import { wiki } from "../test/wiki.ts";
+import { FrameRoot } from "../frame/frame.tsx";
+import { person } from "../test/person.ts";
+import { note } from "../test/wiki.ts";
 
-/** The wiki's trash, which no type of it allows, as an empty phase. */
+/** A notebook, whose routes list notes and people, with their phases. */
+const notebook = defineView({
+    name: "notebook",
+    title: t.context("title")`Notebook`,
+    objects: [note, person, template, layout, revision],
+    component: async () => ({ default: () => <FrameRoot view={notebook} /> }),
+    routes: [
+        ...Object.values(defineRoutes(note, { list: async () => ({ default: () => null }) })),
+        ...Object.values(defineRoutes(person, { list: async () => ({ default: () => null }) })),
+        definePhaseRoute(() => import("./index.ts")),
+    ],
+});
+
+/** Open the empty trash. */
 export const objectPhaseEmpty = defineScenario({
-    of: wiki,
+    of: notebook,
     interaction: viewInteraction,
     name: "empty",
     parameters: {},
@@ -17,7 +35,7 @@ export const objectPhaseEmpty = defineScenario({
 
 /** Open the templates with none made yet, which offers making the first. */
 export const objectPhaseTemplatesEmpty = defineScenario({
-    of: wiki,
+    of: notebook,
     interaction: viewInteraction,
     name: "templatesEmpty",
     parameters: {},
@@ -30,7 +48,7 @@ export const objectPhaseTemplatesEmpty = defineScenario({
 
 /** Make the first note template, which the templates then list under Notes. */
 export const objectPhaseTemplates = defineScenario({
-    of: wiki,
+    of: notebook,
     from: objectPhaseTemplatesEmpty,
     interaction: viewInteraction,
     name: "templates",

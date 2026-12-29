@@ -20,7 +20,7 @@ import { person } from "./person.ts";
 import { session } from "./session.ts";
 import { term } from "./term.ts";
 import { schema } from "@destack/schema";
-import { definePhaseRoute, defineRoute, defineRoutes, defineView } from "@destack/view/declare";
+import { defineRoute, defineRoutes, defineView } from "@destack/view/declare";
 
 /** A note of a space, which can be a term of the space's dictionary. */
 export const note = defineObject(
@@ -125,7 +125,6 @@ export const wiki = defineView({
             component: () => import("./people.tsx"),
         }),
         ...Object.values(letterRoutes),
-        definePhaseRoute(() => import("./phases.tsx")),
     ],
 });
 

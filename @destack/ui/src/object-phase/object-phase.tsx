@@ -5,20 +5,18 @@ import { Duration, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import {
-    createContext,
     createSignal,
     For,
     type JSX,
     LayoutCatalog,
     LayoutQuery,
-    type LayoutSource,
     onCleanup,
     place,
     QueryStatus,
     Show,
     untrack,
     useClient,
-    useContext,
+    useLayoutSource,
     useLocale,
     useOutlet,
     useQuery,
@@ -31,6 +29,9 @@ import {
     EmptyTitle,
     type EmptyProperties,
 } from "../empty/index.ts";
+import { FrameHeader } from "../frame/index.ts";
+import { useFrame } from "../frame/context.ts";
+import { HeaderTitle } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectListItemMeta } from "../object-list/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
@@ -40,6 +41,7 @@ import {
     ObjectLayoutDisplay,
     ObjectLayoutListItem,
 } from "../object-layout/index.ts";
+import { Page, PageMain } from "../page/index.ts";
 import {
     Section,
     SectionActions,
@@ -80,9 +82,6 @@ interface ObjectPhaseState {
     readonly add: (section: ObjectPhaseSectionState) => void;
 }
 
-/** The phase route's sections around a part, absent outside one. */
-const ObjectPhaseContext = createContext<ObjectPhaseState | null>(null);
-
 /** Read the lifecycle phase the nearest outlet's address picks. */
 function usePhase(): () => QueryPhase | undefined {
     const [location] = useOutlet();
@@ -90,8 +89,8 @@ function usePhase(): () => QueryPhase | undefined {
     return () => location().query.phase;
 }
 
-/** Render a view's objects in the phase its address picks, as one section per type. */
-export function ObjectPhase(properties: { readonly children: JSX.Element }): JSX.Element {
+/** Render a view's objects in the phase its address picks, one section per type its routes list. */
+export default function ObjectPhaseRoute(): JSX.Element {
     // follow each section's emptiness, so the route tells when all show none
     const [sections, setSections] = createSignal<readonly ObjectPhaseSectionState[]>([], {
         ownedWrite: true,
@@ -102,19 +101,35 @@ export function ObjectPhase(properties: { readonly children: JSX.Element }): JSX
     };
     const isEmpty = () => sections().every((each) => each.isEmpty());
     const status = () => QueryStatus.join(sections().map((each) => each.status()));
+    const { collections } = useFrame();
     const phase = usePhase();
+    const locale = useLocale();
 
     return (
-        <ObjectPhaseContext value={{ add }}>
-            {properties.children}
+        <Show when={phase()}>
+            {(shown) => (
+                <>
+                    {/* Phase */}
+                    <FrameHeader>
+                        <HeaderTitle>{locale().render(LAYOUT_PHASES[shown()].title)}</HeaderTitle>
+                    </FrameHeader>
 
-            {/* None in any section, once each knows */}
-            <Show when={isEmpty() ? phase() : undefined}>
-                {(shown) => (
-                    <ObjectPhaseEmpty phase={shown()} status={status()} xstyle={styles.none} />
-                )}
-            </Show>
-        </ObjectPhaseContext>
+                    {/* Each type's objects in it */}
+                    <Page>
+                        <PageMain>
+                            <For each={collections}>
+                                {(type) => <ObjectPhaseSection object={type} sections={{ add }} />}
+                            </For>
+                        </PageMain>
+                    </Page>
+
+                    {/* None in any section, once each knows */}
+                    <Show when={isEmpty()}>
+                        <ObjectPhaseEmpty phase={shown()} status={status()} xstyle={styles.none} />
+                    </Show>
+                </>
+            )}
+        </Show>
     );
 }
 
@@ -139,54 +154,43 @@ function ObjectPhaseEmpty(
     );
 }
 
-/** Render the title of the phase the address picks, such as Trash. */
-export function ObjectPhaseTitle(): JSX.Element {
-    const phase = usePhase();
-    const locale = useLocale();
-
-    return (
-        <Show when={phase()}>
-            {(shown) => <>{locale().render(LAYOUT_PHASES[shown()].title)}</>}
-        </Show>
-    );
+/** The properties of a section of a phase. */
+interface ObjectPhaseSectionProperties {
+    /** The type whose objects the section lists. */
+    readonly object: ObjectType;
+    /** The sections of the route. */
+    readonly sections: ObjectPhaseState;
 }
 
-/** Render a type's objects in the address's phase as a list, absent where the type has none. */
-export function ObjectPhaseSection<Row extends ObjectRow>(properties: {
-    /** The collection of the type whose objects the section lists. */
-    readonly collection: LayoutSource<Row> & { readonly object: ObjectType };
-}): JSX.Element {
-    // list the objects only in a phase the type allows
+/** Render a type's objects in the address's phase, absent where the type has none. */
+function ObjectPhaseSection(properties: ObjectPhaseSectionProperties): JSX.Element {
     const phase = usePhase();
     const allows = () => {
         const shown = phase();
 
-        return shown !== undefined && properties.collection.object.lifecycle.phases.includes(shown);
+        return shown !== undefined && properties.object.lifecycle.phases.includes(shown);
     };
 
     return (
         <Show when={allows()}>
-            <ObjectPhaseList collection={properties.collection} />
+            <ObjectPhaseList {...properties} />
         </Show>
     );
 }
 
 /** Render a type's objects in the address's phase as a section, while it lists or makes any. */
-function ObjectPhaseList<Row extends ObjectRow>(properties: {
-    /** The collection of the type whose objects the section lists. */
-    readonly collection: LayoutSource<Row> & { readonly object: ObjectType };
-}): JSX.Element {
+function ObjectPhaseList(properties: ObjectPhaseSectionProperties): JSX.Element {
     // follow the type's objects in the phase
-    const collection = untrack(() => properties.collection);
-    const { object } = collection;
-    const query = new LayoutQuery(collection, { catalog: new LayoutCatalog(object), within: {} });
+    const object = untrack(() => properties.object);
+    const source = useLayoutSource(object);
+    const query = new LayoutQuery(source, { catalog: new LayoutCatalog(object), within: {} });
 
     // list a type that makes templates, even before its first
     const isCreatable = () =>
         query.phase() === "template" && object.lifecycle.templated !== undefined;
     const isShown = () => !query.isEmpty() || isCreatable();
-    const phases = useContext(ObjectPhaseContext);
-    phases?.add({ isEmpty: () => !isShown(), status: query.groups.status });
+    const sections = untrack(() => properties.sections);
+    sections.add({ isEmpty: () => !isShown(), status: query.groups.status });
     const locale = useLocale();
 
     return (

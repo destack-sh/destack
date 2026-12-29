@@ -6676,6 +6676,12 @@
             "locations": ["src/revision/revision.tsx"],
             "translation": "Parti en tant que {$role}"
         },
+        "3hmtioedcwahi": {
+            "source": "Notebook",
+            "context": "title",
+            "locations": ["src/object-phase/object-phase.browser.scenario.tsx"],
+            "translation": "Carnet"
+        },
         "3hpq1e733gvyy": {
             "source": "Wider than a form, such as for a list of people and their access.",
             "locations": ["src/popover/popover.tsx"],

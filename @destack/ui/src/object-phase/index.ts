@@ -1,1 +1,1 @@
-export * from "./object-phase.tsx";
+export { default } from "./object-phase.tsx";
