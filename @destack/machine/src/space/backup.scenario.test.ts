@@ -1,9 +1,9 @@
 import * as object from "@destack/installation/object";
-import { principal } from "@destack/access";
-import { Table, TABLE } from "@destack/db";
+import { accessRelationship, accessRole, principal } from "@destack/access";
+import { ne, Table, TABLE } from "@destack/db";
 import { GitStorage } from "@destack/git/host";
 import { tag } from "@destack/object";
-import { SnapshotManifest, SnapshotPage } from "@destack/db/database";
+import { type DatabaseConnection, SnapshotManifest, SnapshotPage } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import type { ContentStore } from "@destack/resource";
 import { type Digest, Identifier, schema } from "@destack/schema";
@@ -71,6 +71,18 @@ async function pagesOf(store: Pick<ContentStore, "read">, digest: Digest) {
         ),
         resources: resources.map(({ name, snapshot }) => [name, snapshot]),
     };
+}
+
+/** Read the roles and relationships of the other scopes in the space's database. */
+async function outsideOf(database: DatabaseConnection) {
+    return [
+        await database.select().from(accessRole).where(ne(accessRole.scope, OTHER_SPACE)),
+        await database
+            .select()
+            .from(accessRelationship)
+            .where(ne(accessRelationship.scope, OTHER_SPACE)),
+        await database.select().from(Scope.table).where(ne(Scope.table.scope, OTHER_SPACE)),
+    ];
 }
 
 /** Read where each UUID of a space's rows stands first, as a table and a property. */
@@ -174,8 +186,8 @@ test("export a space and restore it into another", async () => {
             { ...row, id: tag.generateId(environment), name: `After ${first}` },
         ]);
     });
-    await source.bucket.put("notes/a.txt", "first");
-    await source.storage.create("site");
+    await source.bucket.put(`notes/${first}.txt`, "first");
+    await source.storage.create(first);
 
     // write the space's file and restore it into a space with another identifier
     const space = await source.fixture.space;
@@ -184,7 +196,11 @@ test("export a space and restore it into another", async () => {
     const target = await openSpace(OTHER_SPACE);
     const restored = await target.fixture.space;
     const read = await new Archive(restored.blobs, environment).read(file);
+    const outside = await outsideOf(target.fixture.database);
     await restored.restore(read);
+
+    // leave the rows of the account and the universe
+    expect(await outsideOf(target.fixture.database)).toEqual(outside);
 
     // read the same content with identifiers of its own
     const tags = await target.fixture.database
@@ -197,7 +213,7 @@ test("export a space and restore it into another", async () => {
     expect({
         tags: tags.map(({ name, scope }) => ({ name, scope })),
         isSame: urgent?.id === first,
-        file: await (await target.bucket.get("notes/a.txt"))?.text(),
+        file: await (await target.bucket.get(`notes/${urgent?.id}.txt`))?.text(),
         repositories: await target.storage.list(),
         shared: [...before].flatMap(([uuid, place]) => (after.has(uuid) ? [place] : [])),
         reports: [...source.fixture.takeRefusals(), ...target.fixture.takeRefusals()],
@@ -208,7 +224,7 @@ test("export a space and restore it into another", async () => {
         ],
         isSame: false,
         file: "first",
-        repositories: ["site"],
+        repositories: [urgent?.id],
         // the account, its owner and the package of its type
         shared: [
             "destack__sync__scope.ancestors",

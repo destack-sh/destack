@@ -1,5 +1,7 @@
 import { InstallationId } from "@destack/access";
-import { database } from "@destack/installation/object";
+import { BucketManifest } from "@destack/bucket/provider";
+import { StorageSnapshot } from "@destack/git/host";
+import { bucket, database, gitStorage } from "@destack/installation/object";
 import { Order, type Row, Table, TABLE } from "@destack/db";
 import { SnapshotManifest, SnapshotPage } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
@@ -21,6 +23,34 @@ const EVENT_TABLES: ReadonlySet<string> = new Set([
     personKey[TABLE].sqlName,
 ]);
 
+/** The space that takes a snapshot of another, with what it has before. */
+export interface IdentifierTarget {
+    /** The space. */
+    readonly space: Identifier<"space">;
+    /** Its resources by the identifiers of the snapshot's. */
+    readonly resources: ReadonlyMap<string, string>;
+    /** The identifiers of the rows its installations declare, by `declarationKey`. */
+    readonly declared: ReadonlyMap<string, string>;
+}
+
+/** Key a row by its table and the declaration that manages it, absent for a row without one. */
+export function declarationKey(
+    table: string,
+    row: Row,
+    installationId?: string,
+): string | undefined {
+    const { managerInstallationId, managerPackageId, managerName } = row;
+
+    return typeof managerInstallationId === "string"
+        ? canonicalize([
+              table,
+              installationId ?? managerInstallationId,
+              schema.string().parse(managerPackageId),
+              schema.string().parse(managerName),
+          ])
+        : undefined;
+}
+
 /** The random bits another space changes in a UUID, apart from bytes 11 to 13. */
 interface UuidMask {
     /** The bits of bytes 8 and 9 below the variant. */
@@ -31,7 +61,11 @@ interface UuidMask {
     readonly low: number;
 }
 
-/** The identifiers that the objects of a space's snapshot have in another space. */
+/**
+ * The identifiers that the objects of a space's snapshot have in another space.
+ *
+ * A million rows take about 100 MB, as the UUID of each stays in memory.
+ */
 export class IdentifierMap {
     /** The UUIDs of the snapshot's rows. */
     readonly #rows: ReadonlySet<string>;
@@ -60,20 +94,21 @@ export class IdentifierMap {
         this.#environment = environment;
     }
 
-    /** Read the identifiers of a space's snapshot, for a space with some resources. */
+    /** Read the identifiers of a space's snapshot for another space. */
     static async read(
         store: Pick<ContentStore, "read" | "write">,
         manifest: SpaceManifest,
-        space: Identifier<"space">,
-        resources: ReadonlyMap<string, string>,
+        { space, resources, declared }: IdentifierTarget,
         environment: Pick<Environment, "compression" | "crypto">,
     ): Promise<IdentifierMap> {
         // match the space, its installations by name and its resources
         const { crypto } = environment;
         const places = new Map([[Identifier.uuid(manifest.space), Identifier.uuid(space)]]);
+        const installed = new Map<string, string>();
         for (const { id, name } of manifest.installations) {
-            const installed = await InstallationId.of({ id: space }, name, crypto);
-            places.set(Identifier.uuid(id), Identifier.uuid(installed));
+            const other = await InstallationId.of({ id: space }, name, crypto);
+            installed.set(id, other);
+            places.set(Identifier.uuid(id), Identifier.uuid(other));
         }
         for (const [from, to] of resources) {
             places.set(uuidOf(from), uuidOf(to));
@@ -83,15 +118,31 @@ export class IdentifierMap {
         const rows = new Set<string>();
         for (const digest of [manifest.database, ...databasesOf(manifest)]) {
             const { tables } = await SnapshotManifest.read(store, digest);
-            for (const { state, pages } of Object.values(tables)) {
-                const { key } = Table.describe(state)[TABLE];
+            for (const [name, { state, pages }] of Object.entries(tables)) {
+                const table = Table.describe(state);
+                const { key } = table[TABLE];
                 if (key.length !== 1 || key[0] !== "id") {
                     continue;
                 }
                 for (const page of pages) {
-                    for (const { id } of await SnapshotPage.encoded(store, page, environment)) {
-                        for (const [uuid] of typeof id === "string" ? id.matchAll(UUID_TEXT) : []) {
-                            rows.add(uuid);
+                    for (const row of await SnapshotPage.encoded(store, page, environment)) {
+                        const [uuid] = schema.string().parse(row["id"]).match(UUID_TEXT) ?? [];
+                        if (uuid === undefined) {
+                            continue;
+                        }
+
+                        // match a declared row with the one the other space declares
+                        rows.add(uuid);
+                        const manager = row["managerInstallationId"];
+                        const declaration = declarationKey(
+                            name,
+                            Table.decode(table, row),
+                            typeof manager === "string" ? installed.get(manager) : undefined,
+                        );
+                        const other =
+                            declaration === undefined ? undefined : declared.get(declaration);
+                        if (other !== undefined) {
+                            places.set(uuid, uuidOf(other));
                         }
                     }
                 }
@@ -108,6 +159,39 @@ export class IdentifierMap {
         };
 
         return new IdentifierMap(rows, places, mask, store, environment);
+    }
+
+    /** Store a resource's snapshot with the identifiers of the other space in rows and names. */
+    async resource({ resource, snapshot }: SpaceManifest["resources"][number]): Promise<Digest> {
+        const type = ObjectTypeReference.key(resource);
+        // map the rows of a database
+        if (type === ObjectTypeReference.key(database.typeReference)) {
+            return this.database(snapshot);
+        }
+        // map the keys of a bucket's files
+        else if (type === ObjectTypeReference.key(bucket.typeReference)) {
+            const { catalogue, blobs } = await BucketManifest.read(this.#store, snapshot);
+
+            return BucketManifest.write(this.#store, {
+                catalogue: await this.database(catalogue),
+                blobs,
+            });
+        }
+        // map the names of repositories
+        else if (type === ObjectTypeReference.key(gitStorage.typeReference)) {
+            const repositories = Object.entries(await StorageSnapshot.read(this.#store, snapshot));
+
+            return StorageSnapshot.write(
+                this.#store,
+                Object.fromEntries(repositories.map(([name, each]) => [this.text(name), each])),
+            );
+        }
+        // refuse a resource of a type without snapshots
+        else {
+            throw new TypeError(
+                `cannot map the names of '${resource.id}': its type has no snapshots`,
+            );
+        }
     }
 
     /** Store a database's snapshot with the identifiers of the other space, without events. */

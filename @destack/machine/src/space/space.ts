@@ -22,7 +22,16 @@ import { TelemetryScope } from "@destack/telemetry";
 import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import * as packageRuntime from "@destack/package/runtime";
-import { and, eq, inArray, isNotNull, TABLE, type TableState } from "@destack/db";
+import {
+    and,
+    eq,
+    inArray,
+    isNotNull,
+    type Row,
+    type Table,
+    TABLE,
+    type TableState,
+} from "@destack/db";
 import { Failure } from "@destack/error";
 import { SpaceStore } from "./store.ts";
 import { SpaceNetwork } from "./network.ts";
@@ -87,6 +96,7 @@ import {
     DatabaseHandle,
     databaseProvider,
     SnapshotManifest,
+    SnapshotPage,
     type Reconciliation,
     type Snapshot,
 } from "@destack/db/database";
@@ -182,7 +192,7 @@ import { Traffic } from "../gateway/traffic.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
 import { appliedDigests, ProviderIndex } from "../resource/resource.ts";
-import { IdentifierMap } from "./identity.ts";
+import { declarationKey, IdentifierMap } from "./identity.ts";
 import { SpaceManifest } from "./manifest.ts";
 import { SpaceTransfer } from "../transfer/transfer.ts";
 import { stopInstances } from "../installation/deployment.ts";
@@ -1662,19 +1672,30 @@ export class Space {
         );
         const snapshot = this.database.snapshot();
         const resources: SpaceResource[] = [];
+        const empty = new Set(
+            [stackObject.dependency, stackObject.mail].map(({ typeReference }) =>
+                ObjectTypeReference.key(typeReference),
+            ),
+        );
         for (const object of providers.objects()) {
+            // pass over installations and email addresses, which have no content of their own
+            if (empty.has(ObjectTypeReference.key(object.typeReference))) {
+                continue;
+            }
             const rows = await snapshot
                 .read(object.table)
                 .findMany({ where: { scope: this.id }, orderBy: { name: "asc" } });
             for (const row of rows) {
-                // skip the space's own database and a resource without content
-                const provider = providers.of(object).find((each) => each.code === row.provider);
-                if (row.provider === SPACE_PROVIDER || provider?.snapshot === undefined) {
+                // skip the space's own database, and refuse a resource whose content no one copies
+                if (row.provider === SPACE_PROVIDER) {
                     continue;
                 }
 
                 // read its applied states
-                const { kind, snapshot: snapshotter } = provider;
+                const { kind, snapshot: snapshotter } = providers.snapshotting(
+                    object,
+                    row.provider,
+                );
                 const applied = appliedDigests(
                     row,
                     await ResourceState.read(snapshot, object, row),
@@ -1760,6 +1781,47 @@ export class Space {
         });
     }
 
+    /** Decide whether a row says where the space is, or who and what has access to it. */
+    #isPlaced(table: Table, row: Row): boolean {
+        // leave the space's own scope
+        const name = table[TABLE].sqlName;
+        if (name === Scope.table[TABLE].sqlName) {
+            return row["scope"] === this.id;
+        }
+        // leave relationships of the space, of people and links, and those installations declare
+        else {
+            return (
+                name === accessRelationship[TABLE].sqlName &&
+                (row["objectId"] === this.id ||
+                    row["subjectType"] === principal.user.name ||
+                    row["linkDigest"] !== null ||
+                    row["managerInstallationId"] !== null)
+            );
+        }
+    }
+
+    /** Read the identifiers of the rows the space's installations declare, by declaration. */
+    async #declared(tables: readonly Table[]): Promise<Map<string, string>> {
+        const declared = new Map<string, string>();
+        for (const table of DatabaseHandle.copied(tables)) {
+            // pass over a table without declared rows
+            const { id, managerInstallationId } = table[TABLE].columns;
+            if (id === undefined || managerInstallationId === undefined) {
+                continue;
+            }
+            const rows = await this.database
+                .select()
+                .from(table)
+                .where(isNotNull(managerInstallationId));
+            for (const row of rows) {
+                const key = present(declarationKey(table[TABLE].sqlName, row), "the declaration");
+                declared.set(key, schema.string().parse(row["id"]));
+            }
+        }
+
+        return declared;
+    }
+
     /** Restore a snapshot into the empty space: its resources, then its database at once. */
     async restore(digest: Digest): Promise<void> {
         // refuse a space with something a person made
@@ -1776,7 +1838,13 @@ export class Space {
                 .snapshot()
                 .read(table)
                 .findFirst({
-                    where: { createdByType: principal.user.name },
+                    where: {
+                        createdByType: principal.user.name,
+                        // leave the rows its installations declare
+                        ...(table[TABLE].columns["managerInstallationId"] === undefined
+                            ? {}
+                            : { managerInstallationId: { isNull: true } }),
+                    },
                 });
             if (made !== undefined) {
                 throw InstallationError.of(
@@ -1812,24 +1880,34 @@ export class Space {
             : await IdentifierMap.read(
                   this.blobs,
                   manifest,
-                  this.id,
-                  new Map(resources.map(({ source, reference }) => [source, reference.id])),
+                  {
+                      space: this.id,
+                      resources: new Map(
+                          resources.map(({ source, reference }) => [source, reference.id]),
+                      ),
+                      declared: await this.#declared(tables),
+                  },
                   this.machine.environment,
               );
-        const mapped = async (snapshot: Digest) =>
-            identifiers === undefined ? snapshot : await identifiers.database(snapshot);
 
         // restore their content before the rows that refer to it
-        const databaseType = ObjectTypeReference.key(stackObject.database.typeReference);
-        for (const { reference, snapshotter, record, states, snapshot } of resources) {
-            const isDatabase = ObjectTypeReference.key(reference) === databaseType;
-            const content = isDatabase ? await mapped(snapshot) : snapshot;
+        for (const { reference, name, snapshotter, record, states, snapshot } of resources) {
+            const content =
+                (await identifiers?.resource({ resource: reference, name, snapshot })) ?? snapshot;
             await snapshotter.restore(record, states, content, this.blobs);
         }
 
         // place the pages of its rows, as the transaction takes the connection that places them
-        const rows = await mapped(manifest.database);
+        const rows = (await identifiers?.database(manifest.database)) ?? manifest.database;
         const content = await SnapshotManifest.read(this.blobs, rows);
+        const scopes = new Set(await this.#copiedScopes());
+        const place = content.tables[Scope.table[TABLE].sqlName];
+        for (const page of present(place, "the scopes of the snapshot").pages) {
+            const { environment } = this.machine;
+            for (const { scope } of await SnapshotPage.encoded(this.blobs, page, environment)) {
+                scopes.add(schema.string().parse(scope));
+            }
+        }
         const own = tables.filter(
             (table) => isSame || content.tables[table[TABLE].sqlName] !== undefined,
         );
@@ -1838,17 +1916,11 @@ export class Space {
             rows,
             await this.blobs.reader([rows, ...SnapshotManifest.pages(content)]),
             {
-                // leave the space's place, and the people another space does not bring
-                filter: (table, row) => {
-                    // match the row's table and what it relates
-                    const name = table[TABLE].sqlName;
-                    const isPlace = name === Scope.table[TABLE].sqlName && row["scope"] === this.id;
-                    const isPerson =
-                        name === accessRelationship[TABLE].sqlName &&
-                        (row["subjectType"] === principal.user.name || row["linkDigest"] != null);
-
-                    return !isPlace && (isSame || !isPerson);
-                },
+                // restore the rows of the space and of the scopes below it alone
+                filter: (table, row) =>
+                    scopes.has(schema.string().parse(row["scope"])) &&
+                    !isResource(table) &&
+                    !this.#isPlaced(table, row),
             },
         );
     }
@@ -4272,3 +4344,10 @@ export const spaceWorkload = defineWorkload({
     name: "machine",
     start: (context) => machineSpace.get(context.resources).serve(context),
 });
+
+/** Decide whether a table's rows are resources, which each space provisions for itself. */
+function isResource(table: Table): boolean {
+    return ["provider", "reference", "spec"].every(
+        (name) => table[TABLE].columns[name] !== undefined,
+    );
+}
