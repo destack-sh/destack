@@ -135,7 +135,7 @@ const MEMBERS = new Map([
     ["crypto.subtle", "environment.crypto"],
     ["navigator.locks", "environment.locks"],
     ["navigator.sendBeacon", "environment.network.fetch"],
-    ["navigator.serviceWorker", "environment.workers"],
+    ["navigator.serviceWorker", "environment.serviceWorker"],
     ["navigator.storage", "environment.storage"],
     ["navigator.language", "environment.locale"],
     ["navigator.languages", "environment.locale"],
