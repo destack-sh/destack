@@ -182,7 +182,7 @@ const styles = style.create({
     title: {
         margin: 0,
         color: color.foreground,
-        fontWeight: weight.semibold,
+        fontWeight: weight.regular,
     },
     // set the labels and values in the columns of a property sheet, as one grid every line shares
     values: {
@@ -262,7 +262,7 @@ const styles = style.create({
         justifyContent: "space-between",
         minHeight: size.row,
         color: color.foreground,
-        fontWeight: weight.semibold,
+        fontWeight: weight.regular,
     },
     // set the section's members under its header
     members: {

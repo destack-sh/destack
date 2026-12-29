@@ -133,7 +133,7 @@ const styles = style.create({
     heading: {
         flexGrow: 1,
         margin: 0,
-        fontWeight: weight.semibold,
+        fontWeight: weight.regular,
     },
     // leave the zone's box to its section
     zone: {

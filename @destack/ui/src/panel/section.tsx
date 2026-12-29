@@ -45,7 +45,7 @@ const styles = style.create({
         flexGrow: 1,
         minWidth: 0,
         margin: 0,
-        fontWeight: weight.semibold,
+        fontWeight: weight.regular,
     },
     // stand after the rows as the last of them, the icon under their labels
     row: {

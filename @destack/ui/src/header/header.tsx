@@ -79,7 +79,7 @@ const styles = style.create({
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
-        fontWeight: weight.medium,
+        fontWeight: weight.regular,
     },
     // stand the overflow in the header's row
     actions: {

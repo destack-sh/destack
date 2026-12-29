@@ -48,7 +48,7 @@ const styles = style.create({
     // read as the headings of the inspector
     heading: {
         color: color.foreground,
-        fontWeight: weight.semibold,
+        fontWeight: weight.regular,
     },
 });
 
