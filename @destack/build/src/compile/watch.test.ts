@@ -87,3 +87,72 @@ test("fail a rebuild after its import moves away, and bundle again", async () =>
     // fail on the moved module, then bundle the entry and the module again
     expect(taken).toEqual(DELAYS.map(() => "BUNDLE_INVALID index.ts title.ts"));
 });
+
+test("read the modules of each build", async () => {
+    // bundle an entry exporting a title module
+    const environment = testHost();
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("build-watch-modules-");
+    const entry = join(directory, "index.ts");
+    const titlePath = join(directory, "title.ts");
+    const extraPath = join(directory, "extra.ts");
+    await files.writeTextFile(titlePath, 'export const title = "first";\n');
+    await files.writeTextFile(extraPath, 'export const extra = "added";\n');
+    await files.writeTextFile(entry, 'export { title } from "./title.ts";\n');
+
+    // gate build 2 in buildStart and fail build 3 in a later post generateBundle hook
+    let buildNumber = 0;
+    const secondStarted = Promise.withResolvers<void>();
+    const releaseSecond = Promise.withResolvers<void>();
+    const gatePlugin = {
+        name: "test-build-gate",
+        async buildStart() {
+            buildNumber += 1;
+            if (buildNumber === 2) {
+                secondStarted.resolve();
+                await releaseSecond.promise;
+            }
+        },
+        generateBundle: {
+            order: "post" as const,
+            handler() {
+                if (buildNumber === 3) {
+                    throw new Error("simulated post-generateBundle failure");
+                }
+            },
+        },
+    };
+    await using watch = await BuildWatch.start(
+        { input: entry, cwd: directory, plugins: [gatePlugin] },
+        { dir: join(directory, "out") },
+        directory,
+        environment,
+        undefined,
+        undefined,
+    );
+    const first = await watch.latest();
+
+    // edit the module while build 2 is paused, then release and take the settled output
+    await files.writeTextFile(titlePath, 'export const title = "mid-build";\n');
+    await secondStarted.promise;
+    await files.writeTextFile(titlePath, 'export const title = "final";\n');
+    releaseSecond.resolve();
+    await watch.latest();
+
+    // trigger build 3 (which fails after reading.generateBundle), then add extra.ts for build 4
+    await files.writeTextFile(
+        entry,
+        'export { title } from "./title.ts";\nexport { extra } from "./extra.ts";\n',
+    );
+    const settled = await watch.latest();
+    await files.remove(directory, { recursive: true });
+
+    // build 4 must report its own three modules rather than build 3's leftover two
+    expect({
+        firstModules: first.modules.map((id) => basename(id)).toSorted(),
+        settledModules: settled.modules.map((id) => basename(id)).toSorted(),
+    }).toEqual({
+        firstModules: ["index.ts", "title.ts"],
+        settledModules: ["extra.ts", "index.ts", "title.ts"],
+    });
+});
