@@ -24,6 +24,12 @@
             "locations": ["src/object/secret.ts"],
             "translation": "Disattivare"
         },
+        "1ezw9mffegc97": {
+            "source": "old value ends after",
+            "context": "label",
+            "locations": ["src/object/secret.ts"],
+            "translation": "il vecchio valore scade dopo"
+        },
         "1glx99xe4kl3w": {
             "source": "Could not rotate {$objects}",
             "locations": ["src/object/secret.ts"],
@@ -156,6 +162,12 @@
             "source": "{$objects} rotated",
             "locations": ["src/object/secret.ts"],
             "translation": "Rinnovato: {$objects}"
+        },
+        "vy9q8sdcyoga": {
+            "source": "new value",
+            "context": "label",
+            "locations": ["src/object/secret.ts"],
+            "translation": "nuovo valore"
         }
     }
 }
