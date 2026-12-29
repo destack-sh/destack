@@ -87,7 +87,7 @@ test("retry parts on failure", async () => {
         requests: ["PUT 4", "PUT 4", "PUT 4", "POST 3"],
         failure: "Error: part is invalid",
         status: "failed",
-        loss: "TypeError: connection lost",
+        loss: "FamilyError: server is unavailable: the file did not arrive",
         reasons: [undefined, "refusal", "connection"],
     });
 });

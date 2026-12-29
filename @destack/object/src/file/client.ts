@@ -1,7 +1,7 @@
 import { type Environment, HttpTransport } from "@destack/environment";
 import { Digest } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import { CallError } from "../error/index.ts";
+import { CallError, ObjectError } from "../error/index.ts";
 import { ObjectFileInput, ObjectFile, PART_BYTES, ObjectFilePart } from "./file.ts";
 
 /** How many parts of a file are sent at once, as browsers open six connections to a host. */
@@ -294,7 +294,13 @@ class PartUpload implements Upload {
                 signal.throwIfAborted();
                 if (attempt === PART_ATTEMPTS) {
                     this.#isLost = true;
-                    throw error;
+                    throw ObjectError.of(
+                        "SERVER_UNAVAILABLE",
+                        "server is unavailable: the file did not arrive",
+                        {
+                            cause: error,
+                        },
+                    );
                 }
             });
 
