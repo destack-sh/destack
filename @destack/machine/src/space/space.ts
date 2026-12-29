@@ -1869,7 +1869,10 @@ export class Space {
     }
 
     /** Restore a snapshot into the empty space: its resources, then its database at once. */
-    async restore(digest: Digest): Promise<void> {
+    async restore(
+        digest: Digest,
+        after?: (transaction: DatabaseConnection) => Promise<void>,
+    ): Promise<void> {
         // find the resource here for each of the snapshot
         const tables = await DatabaseHandle.applied(this.database);
         const manifest = await SpaceManifest.read(this.blobs, digest);
@@ -1938,6 +1941,7 @@ export class Space {
                     scopes.has(schema.string().parse(row["scope"])) &&
                     !isResource(table) &&
                     !this.#isPlaced(table, row, isSame),
+                ...(after === undefined ? {} : { after }),
             },
         );
     }

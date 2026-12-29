@@ -2,6 +2,7 @@ import installationPackage from "@destack/installation/package";
 import * as object from "@destack/installation/object";
 import { accessRelationship, accessRole, principal } from "@destack/access";
 import { BucketManifest } from "@destack/bucket/provider";
+import { PackageId } from "@destack/package";
 import { eq, ne, Table, TABLE } from "@destack/db";
 import { GitStorage } from "@destack/git/host";
 import { ObjectFile, tag } from "@destack/object";
@@ -268,9 +269,21 @@ function backupsOf(fixture: TestSpace) {
     return fixture.as(fixture.owner.subject).stepUp().client(installationPackage).backup;
 }
 
-/** Read the only backup of a space. */
+/** Read the entries of the restores of a space. */
+async function entriesOf({ database }: TestSpace) {
+    const rows = await database.select().from(object.backup.table);
+
+    return rows.flatMap(({ status, before }) => (before === null ? [] : [{ status, before }]));
+}
+
+/** Read the backup of a space that was not made before a restore. */
 async function backupOf(fixture: TestSpace) {
-    return nth(await fixture.database.select().from(object.backup.table), 0);
+    const rows = await fixture.database.select().from(object.backup.table);
+
+    return nth(
+        rows.filter((row) => row.before === null),
+        0,
+    );
 }
 
 /** Export a space with a file in its bucket, answering the bytes of the export. */
@@ -294,7 +307,10 @@ async function exportOf(source: Awaited<ReturnType<typeof openSpace>>): Promise<
 }
 
 /** Send a file to a space and read it as a backup. */
-async function importTo(fixture: TestSpace, bytes: readonly Uint8Array[]): Promise<string> {
+async function importTo(
+    fixture: TestSpace,
+    bytes: readonly Uint8Array[],
+): Promise<Identifier<"backup">> {
     const { url, fetch } = fixture.as(fixture.owner.subject).endpoint(installationPackage);
     const files = new ObjectFileClient({
         url: schema.string().parse(url),
@@ -308,7 +324,7 @@ async function importTo(fixture: TestSpace, bytes: readonly Uint8Array[]): Promi
     const { id } = await backupsOf(fixture).create({ spaceId: fixture.id, file });
     await fixture.simulation.idle();
 
-    return id;
+    return schema.identifier("backup").parse(id);
 }
 
 test("export a space through its backup and import the file", async () => {
@@ -322,7 +338,7 @@ test("export a space through its backup and import the file", async () => {
     await target.fixture.simulation.idle();
 
     // compare both rows, and the file of the bucket
-    const { createdAt, snapshot, blobs, installations } = exporter;
+    const { createdAt, snapshot, blobs } = exporter;
     const day = new Date(createdAt).toISOString().slice(0, 10);
     const importer = await backupOf(target.fixture);
     expect({
@@ -337,8 +353,8 @@ test("export a space through its backup and import the file", async () => {
             status: importer.status,
             failure: importer.failure,
             file: importer.file,
-            installations: importer.installations,
         },
+        entries: await entriesOf(target.fixture),
         content: await (await target.bucket.get("notes/a.txt"))?.text(),
     }).toEqual({
         exporter: {
@@ -348,7 +364,8 @@ test("export a space through its backup and import the file", async () => {
             file: `space-${day}.destack`,
             isRetained: true,
         },
-        importer: { status: "restored", failure: null, file: null, installations },
+        importer: { status: "restored", failure: null, file: null },
+        entries: [{ status: "ready", before: { method: "restore", target: id } }],
         content: "first",
     });
 
@@ -375,7 +392,7 @@ test("read the file of an export only after a fresh sign-in", async () => {
         return response.status;
     };
     expect({ earlier: await read(owner), fresh: await read(owner.stepUp()) }).toEqual({
-        earlier: 404,
+        earlier: 401,
         fresh: 200,
     });
 
@@ -423,23 +440,21 @@ test("install the apps of a backup before its restore", async () => {
 });
 
 test("restore again after a failure halfway", async () => {
-    // put a file where the space's repositories go
+    // put a file where the space's repository goes
     const source = await openSpace();
     await source.storage.create("site");
     const bytes = await exportOf(source);
     const target = await openSpace(OTHER_SPACE);
     const id = await importTo(target.fixture, bytes);
     const { files } = target.fixture.environment;
-    const { directory } = target.storage;
-    await files.remove(directory, { recursive: true, force: true });
-    await files.writeFile(directory, new Uint8Array());
+    const blocking = `${target.storage.directory}/site.git`;
+    await files.writeFile(blocking, new Uint8Array());
     await backupsOf(target.fixture).restore({ spaceId: OTHER_SPACE, id });
     await target.fixture.simulation.idle();
     const { status } = await backupOf(target.fixture);
 
     // make room, and restore again as the person
-    await files.remove(directory);
-    await files.mkdir(directory);
+    await files.remove(blocking);
     await backupsOf(target.fixture).restore({ spaceId: OTHER_SPACE, id });
     await target.fixture.simulation.idle();
     expect({
@@ -467,23 +482,30 @@ test("go on with a restore after a stop halfway", async () => {
     const { fixture, bucket, storage } = await openSpace(OTHER_SPACE);
     const id = await importTo(fixture, bytes);
     const { files } = fixture.environment;
-    await files.remove(storage.directory, { recursive: true, force: true });
-    await files.writeFile(storage.directory, new Uint8Array());
+    const blocking = `${storage.directory}/site.git`;
+    await files.writeFile(blocking, new Uint8Array());
     await backupsOf(fixture).restore({ spaceId: OTHER_SPACE, id });
     await fixture.simulation.idle();
     const before = [await (await bucket.get("notes/a.txt"))?.text(), await rolesOf(fixture)];
 
     // stop the machine with the step still recorded as running, as a crash leaves it
-    await files.remove(storage.directory);
-    await files.mkdir(storage.directory);
+    await files.remove(blocking);
     await fixture.stop();
     await fixture.database.transaction(async (transaction) => {
         const { table } = object.backup;
-        const row = nth(await transaction.select().from(table), 0);
+        const [row] = await transaction.select().from(table).where(eq(table.id, id));
+        const failed = present(row, "the backup");
         await transaction
             .update(table)
             .set({ status: "restoring", failure: null })
-            .where(eq(table.id, row.id));
+            .where(eq(table.id, id));
+        await transaction.insert(table).values({
+            ...failed,
+            id: Identifier.create("backup", fixture.environment),
+            status: "waiting",
+            failure: null,
+            before: { method: "restore", target: id },
+        });
     });
     await fixture.restart({});
     await fixture.simulation.idle();
@@ -492,16 +514,17 @@ test("go on with a restore after a stop halfway", async () => {
     const { id: bucketId } = nth(await fixture.database.select().from(object.bucket.table), 0);
     const reopened = await (await fixture.buckets()).open({ bucketId });
     const { status, failure } = await backupOf(fixture);
+    expect(before).toEqual(["first", before[1]]);
     expect({
-        before,
         status,
         failure,
+        entries: await entriesOf(fixture),
         repositories: await storage.list(),
         after: [await (await reopened.get("notes/a.txt"))?.text(), await rolesOf(fixture)],
     }).toEqual({
-        before,
         status: "restored",
         failure: null,
+        entries: [{ status: "ready", before: { method: "restore", target: id } }],
         repositories: ["site"],
         after: before,
     });
@@ -532,4 +555,74 @@ test("refuse a program that takes, exports or restores a backup", async () => {
         ["NOT_FOUND", "OBJECT_NOT_FOUND", `backup '${id}' not found`],
         ["NOT_FOUND", "OBJECT_NOT_FOUND", `backup '${id}' not found`],
     ]);
+});
+
+test("take a backup after one that failed or was deleted", async () => {
+    // refuse a second copy while one is pending, but read a file
+    const source = await openSpace();
+    const bytes = await exportOf(source);
+    const { fixture, storage } = await openSpace(OTHER_SPACE);
+    const backups = backupsOf(fixture);
+    const pending = await backups.create({ spaceId: OTHER_SPACE });
+    const second = await refusal(backups.create({ spaceId: OTHER_SPACE }));
+    const imported = await importTo(fixture, bytes);
+    await backups.delete({ spaceId: OTHER_SPACE, id: pending.id });
+
+    // fail a copy at repositories nothing can read
+    await fixture.environment.files.remove(storage.directory, { recursive: true, force: true });
+    await fixture.environment.files.writeFile(storage.directory, new Uint8Array());
+    const broken = await backups.create({ spaceId: OTHER_SPACE });
+    await fixture.simulation.idle();
+
+    // take another once they are back
+    await fixture.environment.files.remove(storage.directory);
+    await fixture.environment.files.mkdir(storage.directory);
+    const next = await backups.create({ spaceId: OTHER_SPACE });
+    await fixture.simulation.idle();
+    const rows = await fixture.database.select().from(object.backup.table);
+    expect({
+        second,
+        statuses: Object.fromEntries(rows.map(({ id, status }) => [id, status])),
+    }).toEqual({
+        second: ["PRECONDITION_FAILED", "RESTORE_BLOCKED", second[2]],
+        statuses: { [imported]: "ready", [broken.id]: "failed", [next.id]: "ready" },
+    });
+    fixture.takeRefusals();
+});
+
+test("stop a restore by deleting its backup", async () => {
+    // delete the backup before its apps serve
+    const source = await openSpace();
+    const bytes = await exportOf(source);
+    const { fixture, bucket } = await openSpace(OTHER_SPACE);
+    const id = await importTo(fixture, bytes);
+    await backupsOf(fixture).restore({ spaceId: OTHER_SPACE, id });
+    await backupsOf(fixture).delete({ spaceId: OTHER_SPACE, id });
+    await fixture.simulation.idle();
+
+    // leave neither an entry nor content
+    expect({
+        backups: await fixture.database.select().from(object.backup.table),
+        file: await bucket.get("notes/a.txt"),
+    }).toEqual({ backups: [], file: null });
+});
+
+test("refuse a file with apps this universe has no release of", async () => {
+    // export a space with an app that nobody published where the other space is
+    const source = await openSpace();
+    const { crypto } = source.fixture.environment;
+    const ledger = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000bb");
+    const build = await fixtureBuild(ledger, "2026.9.0", crypto, "@example/ledger");
+    await source.fixture.install(build);
+    const { fixture } = await openSpace(OTHER_SPACE);
+    await importTo(fixture, await exportOf(source));
+
+    // name it before the space changes
+    const { status, failure } = await backupOf(fixture);
+    expect([status, failure?.reason, failure?.message]).toEqual([
+        "failed",
+        "RELEASE_UNAVAILABLE",
+        "release of 'ledger' is unavailable: publish it first",
+    ]);
+    fixture.takeRefusals();
 });

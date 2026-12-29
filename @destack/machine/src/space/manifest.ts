@@ -4,7 +4,9 @@ import { BucketManifest } from "@destack/bucket/provider";
 import type { Environment } from "@destack/environment";
 import { SnapshotManifest } from "@destack/db/database";
 import { RepositorySnapshot, StorageSnapshot } from "@destack/git/host";
-import { BackupInstallations, bucket, database, gitStorage } from "@destack/installation/object";
+import { InstallationName, InstallationSource } from "@destack/object";
+import { PackageId } from "@destack/package";
+import { bucket, database, gitStorage } from "@destack/installation/object";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 
 /** What a snapshot's pages are read with. */
@@ -15,7 +17,20 @@ const manifestSchema = schema.object({
     /** The space. */
     space: schema.identifier("space"),
     /** The space's installations by name. */
-    installations: BackupInstallations,
+    installations: schema.array(
+        schema.object({
+            /** The installation. */
+            id: schema.identifier("installation"),
+            /** Its name, unique in the space. */
+            name: InstallationName,
+            /** The installed package. */
+            packageId: PackageId,
+            /** Where its code comes from. */
+            source: InstallationSource,
+            /** Whether a person added it, or another installation requires it. */
+            kind: schema.enum(["manual", "automatic"]),
+        }),
+    ),
     /** The digest of the snapshot of the space's database, with the tables of its apps. */
     database: Digest,
     /** The space's resources with content beside that database, in the order of their keys. */

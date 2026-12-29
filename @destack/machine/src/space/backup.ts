@@ -1,6 +1,7 @@
 import { type AccessContext, principal } from "@destack/access";
 import * as accountObject from "@destack/account/object";
-import { now } from "@destack/db";
+import { eq, now } from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { InstallationError } from "@destack/installation/error";
 import { type Backup, backup, Installation, installation } from "@destack/installation/object";
@@ -11,7 +12,7 @@ import {
     ReleaseSource,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import type { Digest } from "@destack/schema";
+import { canonicalize, type Digest, present, schema } from "@destack/schema";
 import { Archive } from "./archive.ts";
 import { SpaceManifest } from "./manifest.ts";
 import type { Space } from "./space.ts";
@@ -24,10 +25,7 @@ const FILE_MILLISECONDS = 24 * 60 * 60_000;
 
 /** What a controller writes into a backup's row. */
 type BackupChange = Partial<
-    Pick<
-        Backup,
-        "file" | "fileExpiresAt" | "snapshot" | "blobs" | "installations" | "status" | "failure"
-    >
+    Pick<Backup, "file" | "fileExpiresAt" | "snapshot" | "blobs" | "status" | "failure">
 >;
 
 /** Serve a space's backups: take or read each, write its file, and restore it. */
@@ -37,10 +35,11 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
             create: async (call, next) => {
                 // require a person, and take one backup at a time, as each copies the whole space
                 requirePerson(call.caller, call.id);
-                const pending = await call
+                const unfinished = await call
                     .read(backup.table)
-                    .findFirst({ where: { scope: space.id, status: "pending" } });
-                if (pending !== undefined) {
+                    .findMany({ where: { scope: space.id, status: "pending" } });
+                const pending = unfinished.find((row) => row.file === null);
+                if ((call.input.file ?? null) === null && pending !== undefined) {
                     throw InstallationError.of(
                         "RESTORE_BLOCKED",
                         `cannot take backup '${call.id}': backup '${pending.id}' is 'pending'`,
@@ -60,36 +59,51 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 requirePerson(call.caller, call.target.id);
                 requireIdle(call.target);
 
-                // add the apps that the space lacks as the person
+                // find the apps that the space lacks, refusing code that only another space has
+                const snapshot = requireSnapshot(call.target);
+                const { installations } = await SpaceManifest.read(space.blobs, snapshot);
                 const rows = await call
                     .read(installation.table)
                     .findMany({ where: { scope: space.id, deletedAt: { isNull: true } } });
                 const known = new Set(rows.map((row) => row.packageId));
-                const lacking = call.target.installations.filter(
+                const lacking = installations.filter(
                     (each) => each.kind === "manual" && !known.has(each.packageId),
                 );
+                const releases = lacking.flatMap(({ name, packageId, source }) => {
+                    const { data } = ReleaseSource.safeParse(source);
+
+                    return data === undefined ? [] : [{ name, packageId, source: data }];
+                });
+                if (releases.length < lacking.length) {
+                    const names = new Set(releases.map((each) => each.name));
+                    throw unpublished(lacking.filter((each) => !names.has(each.name)));
+                }
+
+                // add them as the person, with the entry that the restore completes
+                const entry = backup.call("create", backup.in(space.id));
                 await call.mutate(
                     call.caller,
-                    lacking.map(({ name, packageId, source }) => {
-                        // refuse code that only the other space has
-                        const release = ReleaseSource.safeParse(source);
-                        if (!release.success) {
-                            throw InstallationError.of(
-                                "RELEASE_UNAVAILABLE",
-                                `app '${name}' is unavailable: it has no release`,
-                            );
-                        }
-
-                        return installation.call("create", {
-                            ...installation.in(space.id),
-                            name,
-                            packageId,
-                            source: release.data,
-                        });
-                    }),
+                    releases.map((each) =>
+                        installation.call("create", { ...installation.in(space.id), ...each }),
+                    ),
                 );
+                const [{ id }] = await call.mutate(call.caller, [entry]);
+                await call.mutate(call.self, [
+                    backup.call("update", {
+                        ...backup.in(space.id),
+                        id,
+                        status: "waiting",
+                        before: { method: "restore", target: call.target.id },
+                    }),
+                ]);
 
                 return await call.update({ status: "installing", failure: null });
+            },
+            delete: async (call, next) => {
+                // delete the entry of a restore that did not end, which stops it
+                await call.mutate(call.self, await discarding(call, call.target));
+
+                return await next(call);
             },
         },
         controllers: [
@@ -105,17 +119,18 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                             : await new Archive(blobs, environment).read(
                                   ObjectFile.read(file, blobs),
                               );
-                    const { installations } = await SpaceManifest.read(blobs, snapshot);
+                    if (file !== null) {
+                        await requireReleases(space, await SpaceManifest.read(blobs, snapshot));
+                    }
                     const listed = SpaceManifest.blobs(blobs, snapshot, environment);
 
                     return {
                         status: "ready",
                         snapshot,
-                        installations,
                         blobs: await Array.fromAsync(listed),
                         file: null,
                     };
-                }),
+                }, "fail"),
             },
             {
                 name: "export",
@@ -133,7 +148,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                         file,
                         fileExpiresAt: environment.clock.now() + FILE_MILLISECONDS,
                     };
-                }),
+                }, "fail"),
             },
             {
                 name: "clear",
@@ -152,35 +167,64 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                         isObserving: true,
                     },
                 ],
-                reconcile: step(async ({ installations }, store) => {
-                    // wait until each app serves, refusing one that failed for good
-                    const rows = await store.database
+                reconcile: step(async (row, store) => {
+                    // find the apps whose tables are not there yet, which a disabled one has too
+                    const { installations } = await SpaceManifest.read(
+                        store.blobs,
+                        requireSnapshot(row),
+                    );
+                    const wanted = new Set(installations.map((each) => each.packageId));
+                    const installed = await store.database
                         .snapshot()
                         .read(installation.table)
                         .findMany({ where: { scope: space.id, deletedAt: { isNull: true } } });
-                    const wanted = new Set(installations.map((each) => each.packageId));
-                    const waiting = rows.filter(
-                        (row) => wanted.has(row.packageId) && !Installation.isServed(row),
+                    const waiting = installed.filter(
+                        (each) =>
+                            wanted.has(each.packageId) &&
+                            !(each.status === "suspended"
+                                ? Installation.isApplied(each)
+                                : Installation.isServed(each)),
                     );
+
+                    // refuse one that failed, and say which one waits for a person
                     const failed = waiting.find(
-                        (row) => installation.cause(row)?.progress === "failed",
+                        (each) => installation.cause(each)?.progress === "failed",
+                    );
+                    const stalled = waiting.find(
+                        (each) => installation.cause(each)?.progress === "stalled",
                     );
                     if (failed !== undefined) {
-                        throw InstallationError.of(
-                            "INSTALLATION_BLOCKED",
-                            `cannot restore app '${failed.name}': ${installation.cause(failed)?.condition?.message ?? ""}`,
-                        );
+                        throw Installation.unavailable(failed);
+                    } else if (waiting.length === 0) {
+                        return { status: "checking", failure: null };
                     }
 
-                    return waiting.length > 0 ? "waiting" : { status: "checking" };
+                    return {
+                        failure:
+                            stalled === undefined
+                                ? null
+                                : Failure.of(Installation.unavailable(stalled)),
+                    };
                 }),
             },
             {
                 name: "check",
                 when: { status: "checking" },
-                reconcile: step(async () => {
+                reconcile: step(async (row, { blobs, environment, database }, mutate) => {
                     // refuse a space with something in it before the first write
                     await space.requireEmpty();
+
+                    // copy the space as it is for the entry of the restore
+                    const snapshot = await space.snapshot();
+                    const listed = SpaceManifest.blobs(blobs, snapshot, environment);
+                    const entry = await entryOf(database.snapshot(), row);
+                    await mutate([
+                        backup.call("update", {
+                            ...backup.target(entry),
+                            snapshot,
+                            blobs: await Array.fromAsync(listed),
+                        }),
+                    ]);
 
                     return { status: "restoring" };
                 }),
@@ -188,34 +232,163 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
             {
                 name: "restore",
                 when: { status: "restoring" },
-                reconcile: step(async (row) => {
-                    // write the snapshot, which a second try repeats
-                    await space.restore(requireSnapshot(row));
+                reconcile: step(async (row, { database }) => {
+                    // write the snapshot, and its entry together with the rows
+                    const entry = await entryOf(database.snapshot(), row);
+                    await space.restore(requireSnapshot(row), async (transaction) => {
+                        const { table } = backup;
+                        await transaction
+                            .update(table)
+                            .set({ status: "ready" })
+                            .where(eq(table.id, entry.id));
+                        await transaction
+                            .update(table)
+                            .set({ status: "restored", failure: null })
+                            .where(eq(table.id, row.id));
+                    });
 
-                    return { status: "restored" };
+                    return {};
                 }),
             },
         ],
     };
 }
 
-/** Run a step of each backup, recording what it changes or why it refuses for good. */
-function step(run: (row: Backup, store: ObjectStore) => Promise<BackupChange | "waiting">) {
-    return async ({ rows, store, mutate }: ObjectReconciliation<typeof backup>) => {
+/** Writes calls as the space. */
+type Mutate = ObjectReconciliation<typeof backup>["mutate"];
+
+/**
+ * Run a step of each backup, recording what it changes or why it refuses for good.
+ *
+ * A step that starts over at a person's next call fails at any error, and others run again.
+ */
+function step(
+    run: (row: Backup, store: ObjectStore, mutate: Mutate) => Promise<BackupChange>,
+    otherwise: "repeat" | "fail" = "repeat",
+) {
+    return async ({ rows, store, mutate, signal }: ObjectReconciliation<typeof backup>) => {
+        const errors: unknown[] = [];
         for (const row of rows) {
-            // leave any other failure to the controller, which runs the step again
-            const change = await run(row, store).catch((error: unknown) => {
-                if (!Failure.isRefusal(error)) {
-                    throw error;
+            // run it for this backup alone, so another one still has its turn
+            try {
+                const change = await run(row, store, mutate);
+                if (await isPresent(store, row)) {
+                    await record(row, change, mutate);
+                }
+            } catch (error) {
+                // leave a backup that was deleted meanwhile
+                if (!(await isPresent(store, row))) {
+                    continue;
                 }
 
-                return { status: "failed" as const, failure: Failure.of(error) };
-            });
-            if (change !== "waiting") {
-                await mutate([backup.call("update", { ...backup.target(row), ...change })]);
+                // end it at a refusal, along with the entry of its restore
+                if (!signal.aborted && (otherwise === "fail" || Failure.isRefusal(error))) {
+                    const failure = Failure.of(error);
+                    await mutate(await discarding(store.database.snapshot(), row));
+                    await record(row, { status: "failed", failure }, mutate);
+                }
+                // run it again otherwise
+                else {
+                    errors.push(error);
+                }
             }
         }
+
+        // report what runs again
+        if (errors.length > 0) {
+            throw errors.length === 1
+                ? errors[0]
+                : new AggregateError(errors, "backups did not finish their step");
+        }
     };
+}
+
+/** Report whether a backup is still there. */
+async function isPresent(store: ObjectStore, { id }: Backup): Promise<boolean> {
+    const found = await store.database.snapshot().read(backup.table).findFirst({ where: { id } });
+
+    return found !== undefined;
+}
+
+/** Write what a step changes, nothing for the values a backup has. */
+async function record(row: Backup, change: BackupChange, mutate: Mutate): Promise<void> {
+    const values = schema.looseObject({}).parse(row);
+    const isChanged = Object.entries(change).some(
+        ([name, value]) => canonicalize(value ?? null) !== canonicalize(values[name] ?? null),
+    );
+    if (isChanged) {
+        await mutate([backup.call("update", { ...backup.target(row), ...change })]);
+    }
+}
+
+/** Find the entries of restores of a backup that did not end. */
+async function entriesOf(
+    view: Pick<Snapshot, "read">,
+    { id, scope }: Pick<Backup, "id" | "scope">,
+): Promise<Backup[]> {
+    const waiting = await view.read(backup.table).findMany({ where: { scope, status: "waiting" } });
+
+    return waiting.filter(({ before }) => before?.target === id);
+}
+
+/** Read the entry of a backup's restore. */
+async function entryOf(view: Pick<Snapshot, "read">, row: Backup): Promise<Backup> {
+    const [entry] = await entriesOf(view, row);
+
+    return present(entry, `the entry of the restore of ${row.id}`);
+}
+
+/** Delete the entries of restores of a backup that did not end. */
+async function discarding(view: Pick<Snapshot, "read">, row: Pick<Backup, "id" | "scope">) {
+    const entries = await entriesOf(view, row);
+
+    return entries.map((entry) => backup.call("delete", backup.target(entry)));
+}
+
+/** Refuse a file with apps that this universe has no release of, all of them at once. */
+async function requireReleases(space: Space, { installations }: SpaceManifest): Promise<void> {
+    // resolve the release of each app a person added
+    const missing: typeof installations = [];
+    for (const each of installations.filter(({ kind }) => kind === "manual")) {
+        const { data } = ReleaseSource.safeParse(each.source);
+        if (data?.kind === "distribution") {
+            continue;
+        }
+
+        // take an app without a release or a publisher as missing
+        const isFound =
+            data !== undefined &&
+            (await space.machine.cache
+                .resolve(each.packageId, data.kind === "channel" ? data.channel : data.version)
+                .then(
+                    () => true,
+                    (error: unknown) => {
+                        if (Failure.of(error).code !== "NOT_FOUND") {
+                            throw error;
+                        }
+
+                        return false;
+                    },
+                ));
+        if (!isFound) {
+            missing.push(each);
+        }
+    }
+
+    // refuse them together
+    if (missing.length > 0) {
+        throw unpublished(missing);
+    }
+}
+
+/** Refuse apps without a release. */
+function unpublished(apps: readonly { readonly name: string }[]): Error {
+    const names = apps.map(({ name }) => name).join(", ");
+
+    return InstallationError.of(
+        "RELEASE_UNAVAILABLE",
+        `release of '${names}' is unavailable: publish it first`,
+    );
 }
 
 /** Refuse a program acting for itself, whose key passes as a fresh sign-in, but the space. */
