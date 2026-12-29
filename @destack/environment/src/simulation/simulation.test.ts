@@ -1385,7 +1385,7 @@ test("lose aborted requests", async () => {
 
     // expect the lost answer's body cancelled at its sender, as a reset connection does
     expect({ hung, cut, cancelled, again }).toEqual({
-        hung: ["TimeoutError", "signal timed out"],
+        hung: ["TimeoutError", "GET https://hung.test/ timed out"],
         cut: ["TypeError", "fetch failed: the response from https://cut.test was lost"],
         cancelled: ["fetch failed: the response from https://cut.test was lost"],
         again: "new",
