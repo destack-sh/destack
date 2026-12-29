@@ -95,7 +95,7 @@ export const release = defineObject(
             permission: "publish",
             input: schema.object({
                 /** The warning installers show, or null to withdraw the deprecation. */
-                message: DeprecationMessage.nullable(),
+                message: DeprecationMessage.nullable().meta({ label: t.context("label")`warning` }),
             }),
         }),
         yank: method.mutation({
@@ -106,7 +106,7 @@ export const release = defineObject(
             permission: "publish",
             input: schema.object({
                 /** Whether new installs skip the release, false to restore it. */
-                isYanked: schema.boolean(),
+                isYanked: schema.boolean().meta({ label: t.context("label")`withdrawn` }),
             }),
         }),
     }),
