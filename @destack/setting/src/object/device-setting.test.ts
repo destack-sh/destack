@@ -191,7 +191,10 @@ test("follow device values", async () => {
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
     const device = schema.identifier("device").parse(created.scope);
-    const values = SettingValue.values(personal, [offline.reference], { scope: alice, device });
+    const values = SettingValue.values(personal, offline.reference.packageId, {
+        scope: alice,
+        device,
+    });
     const steps = values.watch(stopping.signal);
     const first = await steps.next();
     await personal.deviceSetting.update({ id: created.id, value: true }).predicted;
@@ -199,7 +202,7 @@ test("follow device values", async () => {
 
     // tell the values of the same place from those of a scope alone
     const others = [{ scope: alice, device }, { scope: alice }].map((at) =>
-        values.isSame(SettingValue.values(personal, [offline.reference], at)),
+        values.isSame(SettingValue.values(personal, offline.reference.packageId, at)),
     );
     expect(others).toEqual([true, false]);
 

@@ -12,6 +12,9 @@ import {
 } from "../../tests/fixture/value.ts";
 import { editor, lineNumbers, SETTINGS } from "../../tests/fixture/setting/index.ts";
 import { openSettingStore } from "../test/index.ts";
+import { Subscription } from "@destack/object/client";
+import { PackageId } from "@destack/package";
+import { schema } from "@destack/schema";
 
 test("write declared values", async () => {
     // serve Alice's personal scope, writing as her
@@ -223,7 +226,7 @@ test("follow scope values", async () => {
     onTestFinished(() => stopping.abort());
     const followed = SettingValue.values(
         await served.replicate({ setting, deviceSetting }, { scope: alice, caller: aliceUser }),
-        [editor.reference],
+        editor.reference.packageId,
         {
             scope: alice,
         },
@@ -245,4 +248,86 @@ test("follow scope values", async () => {
         [created],
         [changed],
     ]);
+});
+
+test("read the values of one place and package alone", async () => {
+    // set the editor mode everywhere, in two installations, in two spaces and for another package
+    await using served = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
+    const values = served.as(alice).client(settingPackage).setting;
+    const otherInstallation = schema
+        .identifier("installation")
+        .parse("installation-019f5530-8000-7000-8000-000000000014");
+    const otherSpace = schema
+        .identifier("space")
+        .parse("space-019f5530-8000-7000-8000-000000000021");
+    const placed = { scope: alice, ...named(editor), mode: "set", edition: 1 } as const;
+    const everywhere = await values.create({ ...placed, value: "vim" });
+    const inSpace = await values.create({ ...placed, space, value: "vim" });
+    const inInstallation = await values.create({ ...placed, installation, value: "vim" });
+    await values.create({ ...placed, space: otherSpace, value: "vim" });
+    await values.create({ ...placed, installation: otherInstallation, value: "vim" });
+    const replica = await served.replicate(
+        { setting, deviceSetting },
+        { scope: alice, caller: aliceUser },
+    );
+
+    // read as the page of one installation, then as one of another package
+    const read = async (packageId: PackageId) => {
+        const live = SettingValue.values(replica, packageId, {
+            scope: alice,
+            space,
+            installation,
+        }).subscribe();
+        onTestFinished(() => live.close());
+        await live.ready;
+
+        return (await live.read()).values.map(({ id }) => id).toSorted();
+    };
+    const other = PackageId.parse("package-019f5530-8000-7000-8000-000000000020");
+
+    expect([await read(editor.reference.packageId), await read(other)]).toEqual([
+        [everywhere.id, inSpace.id, inInstallation.id].toSorted(),
+        [],
+    ]);
+});
+
+test("resolve a setting again only for its own values", async () => {
+    // follow the editor mode of Alice's scope
+    await using served = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
+    const values = served.as(alice).client(settingPackage).setting;
+    const replica = await served.replicate(
+        { setting, deviceSetting },
+        { scope: alice, caller: aliceUser },
+    );
+    const followed = SettingValue.query(replica, editor, { scope: alice }, { scope: alice });
+    const numbered = SettingValue.query(replica, lineNumbers, { scope: alice }, { scope: alice });
+    const [live, others] = [followed.subscribe(), numbered.subscribe()];
+    onTestFinished(async () => {
+        await Promise.all([live.close(), others.close()]);
+    });
+    await Promise.all([live.ready, others.ready]);
+    const first = await live.read();
+
+    // change the line numbers, then the editor mode
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const until = async <Value>(
+        query: Subscription<{ readonly value: Value }>,
+        value: Value,
+    ): Promise<void> => {
+        for await (const next of Subscription.values(query, stopping.signal)) {
+            if (next.value === value) {
+                return;
+            }
+        }
+    };
+    const placed = { scope: alice, mode: "set", edition: 1 } as const;
+    await values.create({ ...placed, ...named(lineNumbers), value: false });
+    await until(others, false);
+    const second = await live.read();
+    await values.create({ ...placed, ...named(editor), value: "vim" });
+    await until(live, "vim");
+    const third = await live.read();
+
+    expect([second === first, third === first]).toEqual([true, false]);
 });
