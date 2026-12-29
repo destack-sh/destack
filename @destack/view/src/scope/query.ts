@@ -350,7 +350,6 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
     // read and call on each type's node
     const source: ObjectSource = {
-        clock: environment.clock,
         connection: connections.connection,
         rows: (object, read) =>
             Subscription.defer(async () => (await opened(object)).$source.rows(object, read)),
@@ -434,7 +433,10 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
     // read at the position the options ask for, refusing every call there
     const { at } = options;
-    const read = at === undefined ? source : ObjectSource.at(source, at);
+    const read =
+        at === undefined
+            ? source
+            : ObjectSource.moment(ObjectSource.at(source, at), () => Moment.of(environment));
 
     // bind each type's views for the person, in the type's scope once the view mounts
     const collections = mapValues<Objects, ObjectClient<Objects>>(objects, (object) =>

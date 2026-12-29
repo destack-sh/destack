@@ -30,7 +30,7 @@ import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
 import { QueryCache } from "../client/cache.ts";
 import { QuerySubject, Subscription } from "../client/query.ts";
-import type { ObjectSource } from "../client/collection.ts";
+import type { ObjectSource, SourceQuery } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
 import { ObjectConnectionState, type ObjectRemote, ObjectSync, type Push } from "./remote.ts";
@@ -47,7 +47,12 @@ import { ObjectDescription } from "../object/description.ts";
 import { OtlpSignal } from "@destack/telemetry/otlp";
 
 /** The fields of a read a party sends the serving node, once or to follow. */
-const READ = { scope: schema.string(), query: ObjectQueryInput };
+const READ = {
+    scope: schema.string(),
+    query: ObjectQueryInput,
+    /** The time zone the days of the query's times start in, absent where it reads none. */
+    timeZone: schema.string().exactOptional(),
+};
 
 /** An object type as the channel refers to it. */
 const TYPE = schema.object({ package: schema.string(), object: schema.string() });
@@ -697,15 +702,13 @@ export class ObjectChannel implements ObjectRemote {
         const groups = schema.array(sync.AggregateGroup);
 
         return {
-            clock: this.#environment.clock,
             connection: this.connection,
             find: (object, query) =>
-                this.#found({ verb: "find", scope, query: ObjectChannel.#whole(object, query) }),
+                this.#found({ verb: "find", ...ObjectChannel.#read(scope, object, query) }),
             get: (object, query, references) =>
                 this.#found({
                     verb: "get",
-                    scope,
-                    query: ObjectChannel.#whole(object, query),
+                    ...ObjectChannel.#read(scope, object, query),
                     // send each reference's address alone, as callers pass whole references
                     references: references.map(({ scope: at, id }) =>
                         at === undefined ? { id } : { scope: at, id },
@@ -715,19 +718,18 @@ export class ObjectChannel implements ObjectRemote {
                 groups.parse(
                     await this.#once({
                         verb: "measure",
-                        scope,
-                        query: ObjectChannel.#whole(object, query),
+                        ...ObjectChannel.#read(scope, object, query),
                     }),
                 ),
             rows: (object, query) =>
                 this.#shared(
-                    ObjectChannel.#read("rows", scope, object, query),
+                    { verb: "rows", ...ObjectChannel.#read(scope, object, query) },
                     () => ObjectChannel.#applied(),
                     signal,
                 ),
             results: (object, query) =>
                 this.#shared(
-                    ObjectChannel.#read("results", scope, object, query),
+                    { verb: "results", ...ObjectChannel.#read(scope, object, query) },
                     () => (value) => groups.parse(value),
                     signal,
                 ),
@@ -1185,30 +1187,21 @@ export class ObjectChannel implements ObjectRemote {
         return this.#live(send, (value) => SearchResult.parse(value));
     }
 
-    /** Describe a read of one object type at the node. */
+    /** Write a query of an object type in its whole form, with its scope and time zone. */
     static #read(
-        verb: "rows" | "results",
         scope: string,
         object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
-    ): Send {
+        { timeZone, ...query }: SourceQuery,
+    ): { readonly scope: string; readonly query: ObjectQueryInput; readonly timeZone?: string } {
         return {
-            verb,
             scope,
-            query: ObjectChannel.#whole(object, query),
+            query: ObjectQueryInput.parse({
+                object: object.name,
+                package: object.package.id,
+                ...query,
+            }),
+            ...(timeZone === undefined ? {} : { timeZone }),
         };
-    }
-
-    /** Write a query of an object type in its whole form. */
-    static #whole(
-        object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
-    ): ObjectQueryInput {
-        return ObjectQueryInput.parse({
-            object: object.name,
-            package: object.package.id,
-            ...query,
-        });
     }
 
     /** Follow a send for one reader until its signal aborts, sharing the same send's follow. */

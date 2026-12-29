@@ -356,6 +356,8 @@ export interface SubscriptionOpening<Value> {
     readonly times: readonly number[];
     /** The times it opens again at that change with the objects, absent while there is none. */
     readonly due: readonly Subscription<number | undefined>[];
+    /** The present time where it reads an earlier one, incomplete until nothing is due by then. */
+    readonly now?: number;
 }
 
 /** The verbs of subscriptions: read once, count, shape and combine. */
@@ -759,13 +761,50 @@ export const Subscription = {
         let earlier: Subscription<Value> | undefined;
         let current = open();
 
+        // hold back the completeness of an opening at an earlier time until nothing is due since
+        let isBehind = current.now !== undefined;
+        const caughtUp = Promise.withResolvers<void>();
+        const catchUp = () => {
+            isBehind = false;
+            caughtUp.resolve();
+        };
+        if (isBehind) {
+            current.live.ready.catch(catchUp);
+        } else {
+            catchUp();
+        }
+        let isEarlierBehind = false;
+        const snapshot = (each: QuerySnapshot<Value>) =>
+            isBehind ? { ...each, isComplete: false } : each;
+        const listen = (observer: SubscriptionObserver<Value>) =>
+            current.live.listen({
+                next: (each) => observer.next(snapshot(each)),
+                error: (error) => observer.error(error),
+                complete: () => observer.complete(),
+            });
+
         // tell every listener a failure
         const fail = (error: unknown) => {
             listeners.forEach(({ observer }) => observer.error(error));
         };
 
         // wait for the earliest time of an opening, again at each change of it
-        const follow = ({ times, due }: SubscriptionOpening<Value>) => {
+        const follow = ({ live, times, due, now }: SubscriptionOpening<Value>) => {
+            // tell the listeners once every time is known and none has come since
+            const whole = new Set<Subscription<number | undefined>>();
+            const settle = () => {
+                const isDue = [...latest.values()].some(
+                    (time) => time !== undefined && now !== undefined && time <= now,
+                );
+                if (isBehind && current.live === live && whole.size === due.length && !isDue) {
+                    catchUp();
+                    const read = live.latest();
+                    if (read !== undefined) {
+                        listeners.forEach(({ observer }) => observer.next(read));
+                    }
+                }
+            };
+
             // remember the time each reads, and the wait for the earliest
             let waiting = new AbortController();
             const latest = new Map<Subscription<number | undefined>, number | undefined>();
@@ -797,13 +836,23 @@ export const Subscription = {
             // follow each time that changes with the objects
             const stops = due.map((each) =>
                 each.listen({
-                    next: ({ value }) => {
+                    next: ({ value, isComplete }) => {
+                        // wait for a new time
                         if (!latest.has(each) || latest.get(each) !== value) {
                             latest.set(each, value);
                             waitEarliest();
                         }
+
+                        // count a time the replica has whole
+                        if (isComplete) {
+                            whole.add(each);
+                            settle();
+                        }
                     },
-                    error: fail,
+                    error: (error) => {
+                        catchUp();
+                        fail(error);
+                    },
                     complete: () => undefined,
                 }),
             );
@@ -825,13 +874,15 @@ export const Subscription = {
             void earlier?.close().catch(reportError);
             const last = current.live;
             earlier = last;
+            isEarlierBehind = isBehind;
             current = open();
+            catchUp();
             stopWaiting = follow(current);
 
             // move each listener
             listeners.forEach((listener) => {
                 const { stop } = listener;
-                listener.stop = current.live.listen(listener.observer);
+                listener.stop = listen(listener.observer);
                 stop();
             });
 
@@ -848,12 +899,25 @@ export const Subscription = {
 
         return {
             get ready() {
-                return current.live.ready;
+                return isBehind
+                    ? caughtUp.promise.then(async () => await current.live.ready)
+                    : current.live.ready;
             },
             read: () => current.live.read(),
-            latest: () => current.live.latest() ?? earlier?.latest(),
+            latest: () => {
+                // take the opening before while this one has no value, incomplete if it was behind
+                const latest = current.live.latest();
+                const before = earlier?.latest();
+                if (latest !== undefined) {
+                    return snapshot(latest);
+                }
+
+                return before === undefined || !isEarlierBehind
+                    ? before
+                    : { ...before, isComplete: false };
+            },
             listen(observer) {
-                const listener = { observer, stop: current.live.listen(observer) };
+                const listener = { observer, stop: listen(observer) };
                 listeners.add(listener);
 
                 return () => {
@@ -864,6 +928,7 @@ export const Subscription = {
             close: async () => {
                 // stop waiting, then close what is open
                 closing.abort();
+                caughtUp.resolve();
                 stopWaiting();
                 await Promise.all([current.live.close(), earlier?.close()]);
             },

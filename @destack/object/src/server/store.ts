@@ -2379,6 +2379,19 @@ export class ObjectStore {
         });
     }
 
+    /** List the shapes followed in a scope now. */
+    async shapes(scope: string): Promise<Shape[]> {
+        const rows = await this.database
+            .snapshot()
+            .read(shapeFollower)
+            .findMany({ where: { scope } });
+        const now = this.clock.now();
+
+        return rows
+            .filter(({ expiresAt }) => expiresAt === null || expiresAt > now)
+            .map((row) => ObjectStore.#shapeOf(row));
+    }
+
     /** List the shapes' followers, with their expiries. */
     async followers(): Promise<
         (Shape & { readonly follower: string; readonly expiresAt: number | null })[]

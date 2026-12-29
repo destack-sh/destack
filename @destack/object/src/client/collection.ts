@@ -77,39 +77,34 @@ export interface ReadOptions {
 }
 
 /** A query a source reads of one object type. */
-type SourceQuery = Omit<ObjectQueryInput, "object" | "package">;
+export interface SourceQuery extends Omit<ObjectQueryInput, "object" | "package"> {
+    /** The time zone the days of its times start in, absent where it reads none. */
+    readonly timeZone?: string;
+}
 
 /** Where a collection's reads and calls go: a replica followed live, a server's layout, or HTTP. */
 export interface ObjectSource {
-    /** The clock its live reads follow, absent where each read shows one moment. */
-    readonly clock: Pick<Clock, "now" | "sleep"> | undefined;
     /** Whether the remote that makes the source's queries whole answers now. */
     readonly connection: Observable<ObjectConnectionState>;
     /** Follow a query's objects live, each selected and nested as the query asks. */
-    readonly rows: (
-        object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
-    ) => Subscription<readonly FindResult[]>;
+    readonly rows: (object: ObjectType, query: SourceQuery) => Subscription<readonly FindResult[]>;
     /** Follow an aggregate query's groups live. */
     readonly results: (
         object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
+        query: SourceQuery,
     ) => Subscription<readonly sync.AggregateGroup[]>;
     /** Find a query's items once, each nested and selected as the query asks. */
-    readonly find: (
-        object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
-    ) => Promise<readonly FindResult[]>;
+    readonly find: (object: ObjectType, query: SourceQuery) => Promise<readonly FindResult[]>;
     /** Get the objects a query addresses by reference, resolving identifiers and keys. */
     readonly get: (
         object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
+        query: SourceQuery,
         references: readonly { readonly scope?: string; readonly id: string }[],
     ) => Promise<readonly FindResult[]>;
     /** Measure an aggregate query's groups once. */
     readonly measure: (
         object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
+        query: SourceQuery,
     ) => Promise<readonly sync.AggregateGroup[]>;
     /** Call a method that changes objects, predicted where a replica holds them. */
     readonly call: (object: ObjectType, name: string, input: JsonObject) => Submission<unknown>;
@@ -166,7 +161,6 @@ export const ObjectSource = {
         };
 
         return {
-            clock: undefined,
             connection: source.connection,
             rows: (object, query) => Subscription.once(find(object, query), at),
             results: (object) => ObjectSource.refuseAggregate(object),
@@ -178,53 +172,106 @@ export const ObjectSource = {
         };
     },
 
-    /** Read a source's queries at the present moment, its live ones again as their times come. */
-    live(source: ObjectSource, moment: () => Moment): ObjectSource {
-        // bind the times a query has, reading the moment only for one with times
-        const once = (query: SourceQuery) =>
-            QueryTime.all(query).length === 0 ? query : QueryTime.bind(query, moment());
-
-        // follow a query, again at each time its condition changes
-        const follow = <Value>(
-            object: ObjectType,
-            query: SourceQuery,
-            read: (query: SourceQuery) => Subscription<Value>,
-        ): Subscription<Value> => {
-            // read a query without times, or of a source of one moment, once
-            const { clock } = source;
-            const times = QueryTime.all(query);
-            if (clock === undefined || times.length === 0) {
-                return read(once(query));
-            }
-
-            // read the query again at the next day, and as the time reaches a field's value
-            const open = () => {
-                const started = moment();
-                const exact = QueryTime.exact(object, query, started);
-
-                return {
-                    live: read(QueryTime.bind(query, started)),
-                    times: times.flatMap((time) => time.next(started) ?? []),
-                    due: exact.map((time) => time.follow(source, object, query, started)),
-                };
-            };
-
-            return Subscription.renew(open, (time, signal) => waitUntil(clock, time, signal));
-        };
-
+    /** Read a source with each query changed. */
+    map(source: ObjectSource, change: (query: SourceQuery) => SourceQuery): ObjectSource {
         return {
-            clock: source.clock,
             connection: source.connection,
-            rows: (object, query) => follow(object, query, (each) => source.rows(object, each)),
-            results: (object, query) =>
-                follow(object, query, (each) => source.results(object, each)),
-            find: (object, query) => source.find(object, once(query)),
-            get: (object, query, references) => source.get(object, once(query), references),
-            measure: (object, query) => source.measure(object, once(query)),
+            rows: (object, query) => source.rows(object, change(query)),
+            results: (object, query) => source.results(object, change(query)),
+            find: (object, query) => source.find(object, change(query)),
+            get: (object, query, references) => source.get(object, change(query), references),
+            measure: (object, query) => source.measure(object, change(query)),
             call: (object, name, input) => source.call(object, name, input),
             ask: (object, name, input, options) => source.ask(object, name, input, options),
             upload: (object, body, input) => source.upload(object, body, input),
             check: (object, check) => source.check(object, check),
+        };
+    },
+
+    /** Bind the times of a source's queries at a moment, read only for a query with times. */
+    moment(source: ObjectSource, moment: () => Moment): ObjectSource {
+        return ObjectSource.map(source, ({ timeZone: _timeZone, ...query }) =>
+            QueryTime.all(query).length === 0 ? query : QueryTime.bind(query, moment()),
+        );
+    },
+
+    /** Set the time zone of each query that reads a day. */
+    zone(source: ObjectSource, timeZone: () => string): ObjectSource {
+        return ObjectSource.map(source, (query) =>
+            QueryTime.all(query).every((time) => time.isExact)
+                ? query
+                : { ...query, timeZone: timeZone() },
+        );
+    },
+
+    /** Read a source's queries at the present time, its live ones again as their times come. */
+    live(
+        source: ObjectSource,
+        clock: Pick<Clock, "now" | "sleep">,
+        followed: (object: ObjectType, query: SourceQuery) => Promise<number | undefined>,
+    ): ObjectSource {
+        // follow a query, again at each time its condition changes
+        const follow = <Value>(
+            object: ObjectType,
+            { timeZone, ...query }: SourceQuery,
+            read: (query: SourceQuery) => Subscription<Value>,
+        ): Subscription<Value> => {
+            // read a query without times once
+            const times = QueryTime.all(query);
+            if (times.length === 0) {
+                return read(query);
+            }
+
+            // open the query at the present time, its exact times at an earlier one the first time
+            const exact = QueryTime.exact(object, query);
+            const renew = (earlier: number | undefined) => {
+                let since = earlier;
+                const open = () => {
+                    // take the earlier time once
+                    const moment = QueryTime.moment(times, clock, timeZone);
+                    const bound = since ?? moment.now;
+                    const isBehind = since !== undefined;
+                    since = undefined;
+
+                    return {
+                        live: read(QueryTime.bind(query, moment, bound)),
+                        times: times.flatMap((time) => time.next(moment) ?? []),
+                        due: exact.map((time) =>
+                            time.follow(source, object, query, { ...moment, now: bound }),
+                        ),
+                        ...(isBehind ? { now: moment.now } : {}),
+                    };
+                };
+
+                return Subscription.renew(open, (time, signal) => waitUntil(clock, time, signal));
+            };
+            if (exact.length === 0) {
+                return renew(undefined);
+            }
+
+            // start at the time the query was last followed at, whose rows the source has
+            return Subscription.defer(async () => {
+                const moment = QueryTime.moment(times, clock, timeZone);
+                const days = QueryTime.days(query, moment);
+
+                return renew(await followed(object, days));
+            });
+        };
+
+        // read once at the present time
+        const once = ({ timeZone, ...query }: SourceQuery) => {
+            const times = QueryTime.all(query);
+
+            return times.length === 0
+                ? query
+                : QueryTime.bind(query, QueryTime.moment(times, clock, timeZone));
+        };
+
+        return {
+            ...ObjectSource.map(source, once),
+            rows: (object, query) => follow(object, query, (each) => source.rows(object, each)),
+            results: (object, query) =>
+                follow(object, query, (each) => source.results(object, each)),
         };
     },
 
@@ -281,8 +328,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
     /** Read one object type through a source, and call each method a client may call. */
     private constructor(source: ObjectSource, object: Object, context: () => ActionContext) {
-        // read through the source, binding layouts where they run
-        this.#source = ObjectSource.live(source, () => context().moment);
+        // read through the source, days in the person's time zone
+        this.#source = ObjectSource.zone(source, () => context().moment.timeZone);
         this.object = object;
         this.#context = context;
 
@@ -849,14 +896,12 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         handle: Handle,
         transport: ObjectTransport,
     ): ObjectClient<ObjectsOf<Handle>> {
-        // refuse layouts
-        const link = new ObjectLink(transport);
+        // refuse layouts and times, which read where they run
+        const link = ObjectSource.moment(new ObjectLink(transport), ObjectLink.refuseContext);
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a package's objects are its object types by route key
         const objects = handle.objects as ObjectsOf<Handle>;
 
-        return Collection.each(link, objects, () => {
-            throw ObjectError.of("LAYOUT_INVALID", "layout is invalid: a link reads no layouts");
-        });
+        return Collection.each(link, objects, ObjectLink.refuseContext);
     }
 }
 

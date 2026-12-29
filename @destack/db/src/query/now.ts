@@ -100,6 +100,11 @@ export class Now extends Placeholder {
         );
     }
 
+    /** Whether it reads the time itself, which always changes, not the start of a day. */
+    get isExact(): boolean {
+        return this.unit === undefined && this.scale !== "date";
+    }
+
     /** Read the last value a field holds, past which nothing comes due. */
     get last(): number | PlainDate {
         return this.scale === "date" ? LAST_DATE : Number.MAX_SAFE_INTEGER;
@@ -148,7 +153,7 @@ export class Now extends Placeholder {
     /** Read when the time takes its next value, none for an exact time, which always changes. */
     next(moment: Moment): number | undefined {
         // leave an exact time
-        if (this.unit === undefined && this.scale !== "date") {
+        if (this.isExact) {
             return undefined;
         }
 

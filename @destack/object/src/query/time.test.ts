@@ -128,7 +128,7 @@ test("look for the next time among the tasks the list may show", async () => {
         startsAt: { lte: now },
         OR: [{ dueOn: { isNull: true } }, { dueOn: { gte: now.date() } }],
     };
-    const [time] = QueryTime.exact(task, { where }, moment);
+    const [time] = QueryTime.exact(task, { where });
     const next = present(time, "the time").follow(client.$source, task, { where }, moment);
     onTestFinished(() => next.close());
 
@@ -142,6 +142,35 @@ test("look for the next time among the tasks the list may show", async () => {
             },
         ],
     ]);
+});
+
+test("read the time a query was bound at, for the same query alone", () => {
+    // bind a query with two exact times and a day
+    const moment = { now: Date.UTC(2026, 11, 29, 12), timeZone: "UTC" };
+    const where = {
+        startsAt: { lte: now, gt: now.minus({ hours: 1 }) },
+        dueOn: { gte: now.date() },
+    };
+    const since = (bound: object, at = moment) =>
+        QueryTime.since(QueryTime.days({ where }, at), { where: bound });
+    const { where: bound } = QueryTime.bind({ where }, moment);
+    const { lte, gt } = { lte: moment.now, gt: moment.now - HOUR };
+
+    // expect the time for the query itself, none for another title, day or distance
+    const tomorrow = { ...moment, now: moment.now + 24 * HOUR };
+    expect({
+        same: since(bound),
+        condition: since({ ...bound, title: "Plan" }),
+        day: since(bound, tomorrow),
+        distance: since({ ...bound, startsAt: { lte, gt: gt - 1 } }),
+        untimed: QueryTime.since({ where: {} }, { where: {} }),
+    }).toEqual({
+        same: moment.now,
+        condition: undefined,
+        day: undefined,
+        distance: undefined,
+        untimed: undefined,
+    });
 });
 
 test("refuse a live time of a relation beside the same time of a field", async () => {

@@ -41,8 +41,6 @@ type LevelItem = {
 
 /** Follow queries over a call's view, which stays the same through the call: one read each. */
 export class ViewSource implements ObjectSource {
-    /** A call's view shows one moment. */
-    readonly clock = undefined;
     /** Online: a call's view is whole as it is. */
     readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
     /** The relations between the object types the queries reach. */
@@ -74,7 +72,11 @@ export class ViewSource implements ObjectSource {
         read: TableReader,
         context: () => ActionContext,
     ): ObjectClient<Objects> {
-        return ObjectCollection.each(new ViewSource(relations, read), objects, context);
+        // read every time at the call's one moment
+        const view = new ViewSource(relations, read);
+        const source = ObjectSource.moment(view, () => context().moment);
+
+        return ObjectCollection.each(source, objects, context);
     }
 
     /** Follow a query's objects in the view, which a call reads once. */

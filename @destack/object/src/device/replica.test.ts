@@ -25,6 +25,7 @@ import {
     type CallableName,
     trashable,
     DURABLE_PUBLICATION,
+    ObjectQueryInput,
     defineAction,
     definePackage,
     me,
@@ -109,7 +110,7 @@ import { edit, note, notebook, notesPackage } from "../test/note.ts";
 import { cycle, issue, milestone, team, trackerPackage } from "../test/tracker.ts";
 import objectPackage from "../package.ts";
 import { worldTelemetry } from "../test/world.ts";
-import { asc, defineDatabase, eq, Table, TABLE } from "@destack/db";
+import { asc, type Condition, defineDatabase, eq, now, Table, TABLE } from "@destack/db";
 import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
@@ -157,6 +158,9 @@ function noteOf(id: string, name: string) {
 
 /** The longest wait to reopen a lost socket, the sync replica's loss retry cap. */
 const OUTAGE_WAIT_MILLISECONDS = 5000;
+
+/** The milliseconds of a minute. */
+const MINUTE = 60_000;
 
 /** The failure of a home whose machine is off. */
 const HOME_OFF = ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is off");
@@ -812,6 +816,224 @@ test("fail follows once the remote refuses the connection for good", async () =>
     ];
     expect([await refusal(open.ready), await refusal(later.ready)]).toEqual([refused, refused]);
     await Promise.all([open.close(), later.close()]);
+});
+
+/** Serve alice's space with a notebook of now and one of two minutes later, for one device. */
+async function openRecent() {
+    // write one notebook, and the other two minutes later
+    const alice = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000a01");
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    const objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { environment, scope, simulation } = objects;
+    const remote = objects.store.asRemote(Caller.of(caller));
+    const add = async (name: string) =>
+        await ObjectRemote.mutate(remote, scope, {
+            id: RequestId.create(environment),
+            calls: [notebook.call("create", { spaceId, name })],
+        });
+    const start = environment.clock.now();
+    await add("First");
+    await simulation.jump(start + 2 * MINUTE);
+    await add("Second");
+
+    // open the device's database, connected to the home or not
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { notebook, note });
+    const open = async (isConnected = true) => {
+        const client = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { notebook, note },
+            scope,
+            caller,
+            remote,
+        });
+        const tasks = new TaskGroup();
+        if (isConnected) {
+            tasks.run((signal) => client.$follow(signal));
+        }
+        const close = async () => {
+            await tasks.close();
+            await client.$close();
+        };
+
+        return { client, close };
+    };
+
+    // list the notebooks' names, and each list a reader sees
+    const recent = { createdAt: { gt: now.minus({ hours: 1 }) } };
+    const follow = (
+        client: Awaited<ReturnType<typeof open>>["client"],
+        where: Condition = recent,
+    ) => {
+        const live = client.notebook.findMany({ where, orderBy: { name: "asc" } }).subscribe();
+        const seen: string[] = [];
+        live.listen({
+            next: ({ value, isComplete }) => {
+                const names = value.map(({ name }) => name).join(", ");
+                seen.push(`${isComplete ? "complete" : "partial"}: ${names}`);
+            },
+            error: reportError,
+            complete: () => undefined,
+        });
+
+        return { live, seen };
+    };
+
+    // list the queries followed, each once
+    const queries = async (client: Awaited<ReturnType<typeof open>>["client"]) => {
+        const shapes = await client.$store.shapes(scope);
+
+        return [
+            ...new Set(
+                shapes.flatMap((shape) => shape.queries).map((each) => JSON.stringify(each)),
+            ),
+        ];
+    };
+
+    return { simulation, environment, start, open, follow, queries };
+}
+
+test("follow one list of recent notebooks through thirty openings", async () => {
+    // open the list every nine seconds, both notebooks leaving it on the way
+    const { simulation, environment, start, open, follow, queries } = await openRecent();
+    await simulation.jump(start + 58 * MINUTE);
+    const lists: string[] = [];
+    const whole: string[] = [];
+    const counts: number[] = [];
+    for (let index = 0; index < 30; index++) {
+        const { client, close } = await open();
+        const { live, seen } = follow(client);
+        await live.ready;
+        lists.push((await live.read()).map(({ name }) => name).join(", "));
+        await simulation.idle();
+        whole.push(...new Set(seen.filter((each) => each.startsWith("complete"))));
+        counts.push((await queries(client)).length);
+        await close();
+        await simulation.jump(environment.clock.now() + 9000);
+    }
+
+    // expect each opening complete once, and one query followed
+    const expected = [
+        ...Array.from({ length: 14 }, () => "First, Second"),
+        ...Array.from({ length: 13 }, () => "Second"),
+        ...Array.from({ length: 3 }, () => ""),
+    ];
+    expect({ lists, whole, counts }).toEqual({
+        lists: expected,
+        whole: expected.map((names) => `complete: ${names}`),
+        counts: counts.map(() => 1),
+    });
+});
+
+test("complete a list of recent notebooks without its home until one leaves it", async () => {
+    // follow the list once
+    const { simulation, start, open, follow } = await openRecent();
+    await simulation.jump(start + 58 * MINUTE);
+    const first = await open();
+    await follow(first.client).live.ready;
+    await first.close();
+
+    // open it without the home, before and after the first notebook leaves it
+    const seen: (readonly string[])[] = [];
+    for (const minutes of [59, 61]) {
+        await simulation.jump(start + minutes * MINUTE);
+        const { client, close } = await open(false);
+        const followed = follow(client);
+        await simulation.idle();
+        seen.push([...new Set(followed.seen)]);
+        await close();
+    }
+
+    expect(seen).toEqual([
+        ["partial: First, Second", "complete: First, Second"],
+        ["partial: First, Second", "partial: Second"],
+    ]);
+});
+
+test("complete a list of today's notebooks without its home until the day ends", async () => {
+    // follow the list once
+    const { simulation, start, open, follow } = await openRecent();
+    const today = { createdAt: { gte: now.start("day") } };
+    const first = await open();
+    await follow(first.client, today).live.ready;
+    await first.close();
+
+    // open it without the home on the same day, and on the next
+    const seen: (readonly string[])[] = [];
+    for (const minutes of [5, 24 * 60]) {
+        await simulation.jump(start + minutes * MINUTE);
+        const { client, close } = await open(false);
+        const followed = follow(client, today);
+        await simulation.idle();
+        seen.push([...new Set(followed.seen)]);
+        await close();
+    }
+
+    expect(seen).toEqual([["complete: First, Second"], ["partial: "]]);
+});
+
+test("follow a list at the present time once the clock went back", async () => {
+    // follow the list, then set the clock back
+    const { simulation, environment, start, open, follow, queries } = await openRecent();
+    await simulation.jump(start + 58 * MINUTE);
+    const first = await open();
+    await follow(first.client).live.ready;
+    await first.close();
+    vi.spyOn(environment.clock, "now").mockReturnValue(start + 50 * MINUTE);
+
+    // open it again
+    const { client, close } = await open(false);
+    const followed = follow(client);
+    await simulation.idle();
+    const bounds = (await queries(client)).map((each) => ObjectQueryInput.parse(JSON.parse(each)));
+    await close();
+
+    expect({
+        seen: [...new Set(followed.seen)],
+        wheres: bounds.map(({ where }) => JSON.stringify(where)).toSorted(),
+    }).toEqual({
+        seen: ["partial: First, Second"],
+        wheres: [
+            JSON.stringify({ createdAt: { gt: start - 10 * MINUTE } }),
+            JSON.stringify({ createdAt: { gt: start - 2 * MINUTE } }),
+        ],
+    });
+});
+
+test("bind a list two pages open at once one time", async () => {
+    // follow the list once, and wait until a notebook leaves it
+    const { simulation, start, open, follow, queries } = await openRecent();
+    await simulation.jump(start + 58 * MINUTE);
+    const first = await open();
+    await follow(first.client).live.ready;
+    await first.close();
+    await simulation.jump(start + 61 * MINUTE);
+
+    // open it twice, counting the queries the device follows
+    const { client, close } = await open();
+    const followed = vi.spyOn(client.$store, "follow");
+    const pages = [follow(client), follow(client)];
+    await Promise.all(pages.map(({ live }) => live.ready));
+    await simulation.idle();
+    const seen = pages.map((page) => page.seen.at(-1));
+    const bounds = new Set(followed.mock.calls.map(([, shapes]) => JSON.stringify(shapes)));
+    const { length } = await queries(client);
+    await close();
+
+    // expect the time before and the present one, the present one alone followed on
+    expect({ seen, bounds: bounds.size, calls: followed.mock.calls.length, length }).toEqual({
+        seen: ["complete: Second", "complete: Second"],
+        bounds: 2,
+        calls: 4,
+        length: 1,
+    });
 });
 
 /** Open a new device of alice's space, whose home fails its first questions for the caller. */
@@ -5000,13 +5222,13 @@ test.for([
                 team: { id: trk.id },
                 name: "Beta",
             });
-            const now = await alice.cycle.create({ spaceId, name: "Now" });
+            const current = await alice.cycle.create({ spaceId, name: "Now" });
             for (const title of ["Plan", "Ship"]) {
                 await alice.issue.create({
                     spaceId,
                     team: { id: trk.id },
                     milestone: { id: beta.id },
-                    cycle: { id: now.id },
+                    cycle: { id: current.id },
                     title,
                 });
             }

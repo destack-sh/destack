@@ -7,6 +7,7 @@ import { ObjectDescription } from "../object/description.ts";
 import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import type { ObjectReplica } from "../client/replica.ts";
 import type { MutationContext } from "../client/submission.ts";
+import type { SourceQuery } from "../client/collection.ts";
 import { Subscription } from "../client/query.ts";
 import type { DeviceReplica } from "../device/replica.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -27,7 +28,6 @@ import {
     type DeclareAnswer,
 } from "./channel.ts";
 import type { ObjectRemote, ObjectSync } from "./remote.ts";
-import type { ObjectQueryInput } from "./replica.ts";
 
 /** The encoder of the parties' OTLP/JSON exports, which travel as text. */
 const ENCODER = new TextEncoder();
@@ -263,8 +263,7 @@ export class ObjectChannelServer {
             // send a read's value once, then end
             else if (send.verb === "find" || send.verb === "get" || send.verb === "measure") {
                 const replica = await this.#replica(send);
-                const { object: name, package: packageId, ...query } = send.query;
-                const object = ObjectChannelServer.#object(replica, packageId, name);
+                const { object, query } = ObjectChannelServer.#target(send, replica);
                 const value =
                     send.verb === "find"
                         ? await replica.$source.find(object, query)
@@ -618,19 +617,20 @@ export class ObjectChannelServer {
         return replica.$source.rows(object, query);
     }
 
-    /** Read a followed send's object type on a node and its query. */
+    /** Read the object type on a node a send reads, and its query. */
     static #target(
-        send: Extract<Send, { readonly verb: "rows" | "results" }>,
+        send: Extract<Send, { readonly verb: "rows" | "results" | "find" | "get" | "measure" }>,
         replica: ObjectReplica,
     ): {
         readonly object: ObjectType;
-        readonly query: Omit<ObjectQueryInput, "object" | "package">;
+        readonly query: SourceQuery;
     } {
-        // find the type on the node, and keep the rest of the query
+        // find the type on the node, and leave the rest of the query with its time zone
         const { object: name, package: packageId, ...query } = send.query;
         const object = ObjectChannelServer.#object(replica, packageId, name);
+        const { timeZone } = send;
 
-        return { object, query };
+        return { object, query: timeZone === undefined ? query : { ...query, timeZone } };
     }
 
     /** Find a node's object type by package and name. */

@@ -92,14 +92,17 @@ export const ObjectTransport = {
 
 /** A package's methods over a transport. */
 export class ObjectLink implements ObjectSource {
-    /** A link reads once, so each read shows one moment. */
-    readonly clock = undefined;
     /** Reach the package's methods. */
     readonly #transport: ObjectTransport;
 
     /** Link a package's methods over a transport. */
     constructor(transport: ObjectTransport) {
         this.#transport = transport;
+    }
+
+    /** Refuse a layout or a time, which reads where it runs. */
+    static refuseContext(this: void): never {
+        throw ObjectError.of("LAYOUT_INVALID", "layout is invalid: a link reads no layouts");
     }
 
     /** The transport's connection state. */

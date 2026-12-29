@@ -126,6 +126,7 @@ import { RelationGraph } from "../query/query.ts";
 import { ObjectQuery, type QuerySnapshot, Subscription } from "../client/query.ts";
 
 import { TextDocument } from "../client/text.ts";
+import { QueryTime } from "../query/time.ts";
 import { QueryCache } from "../client/cache.ts";
 import { MemoryBlobStorage } from "@destack/resource";
 import { type NestedCall, ObjectStore } from "../server/store.ts";
@@ -141,7 +142,12 @@ import { type Hit, SearchOptions, SearchRequest, type SearchResult } from "../cl
 import { SearchProjector } from "../search/projector.ts";
 import { FACET_CAP, SearchIndex } from "../search/search.ts";
 import { Submission } from "../client/submission.ts";
-import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
+import {
+    ObjectSource,
+    type SourceQuery,
+    ObjectCollection,
+    type ObjectClient,
+} from "../client/collection.ts";
 
 /** The hexadecimal digest digits identifying a query: 64 bits, safe among a client's queries. */
 const QUERY_NAME_LENGTH = 16;
@@ -430,26 +436,37 @@ export class DeviceReplica<
 
         // read over the local replica and call the client's methods, for collections and tabs
         this.#queries = new QueryCache(options.environment.clock, QUERY_TTL);
-        this.$source = {
+        const bound: ObjectSource = {
             connection: this.#connections.connection,
-            rows: (object, query) =>
-                this.#queries.subscribe(QueryCache.key("rows", object, query), () => {
-                    const live = this.#followRows(object, query);
+            rows: (object, query) => {
+                const live = this.#followRows(object, query);
 
-                    return ObjectQuery.nest(live, live.query, query, this.$objects.value);
-                }),
-            results: (object, query) =>
-                this.#queries.subscribe(QueryCache.key("results", object, query), () =>
-                    this.#followGroups(object, query),
-                ),
+                return ObjectQuery.nest(live, live.query, query, this.$objects.value);
+            },
+            results: (object, query) => this.#followGroups(object, query),
             find: (object, query) => this.#find(object, query),
             get: (object, query, references) => this.#get(object, query, references),
             measure: (object, query) => this.#measure(object, query),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a device's replica"),
-            clock: options.environment.clock,
             check: (_object, check) => this.$permits(check),
+        };
+
+        // bind the times once for all readers of a query
+        const live = ObjectSource.live(bound, options.environment.clock, (object, query) =>
+            this.#lastBound(object, query),
+        );
+        this.$source = {
+            ...live,
+            rows: (object, query) =>
+                this.#queries.subscribe(QueryCache.key("rows", object, query), () =>
+                    live.rows(object, query),
+                ),
+            results: (object, query) =>
+                this.#queries.subscribe(QueryCache.key("results", object, query), () =>
+                    live.results(object, query),
+                ),
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
@@ -3295,6 +3312,33 @@ export class DeviceReplica<
         return await DeviceReplica.#queryName(split.query, this.$environment.crypto);
     }
 
+    /** Read the last time up to now a query with exact times is followed at. */
+    async #lastBound(object: ObjectType, query: SourceQuery): Promise<number | undefined> {
+        // read a local query at the present time
+        if (!this.#isFollowed(object)) {
+            return undefined;
+        }
+
+        // take the latest time of the same query, none after the present
+        const { query: stored } = this.#split(object, query);
+        const shapes = await this.$store.shapes(this.#readScope(object));
+        const now = this.$environment.clock.now();
+        const times = shapes
+            .flatMap(({ queries }) => queries)
+            .flatMap((each) => QueryTime.since(stored, each) ?? [])
+            .filter((time) => time <= now);
+
+        return times.length === 0 ? undefined : Math.max(...times);
+    }
+
+    /** Unfollow a shape after a time to live, and at once for closed clients. */
+    async #unfollow(follower: string, shape: Shape, ttl: Duration): Promise<void> {
+        await Promise.all([
+            this.$store.unfollow(follower, [shape], ttl),
+            this.$store.unfollow(LEFT_FOLLOWER, [shape], {}),
+        ]);
+    }
+
     /** Read the shape a storage query follows: a followed shape that contains it, else its own. */
     #shapeOf(split: StorageQuery): { readonly shape: Shape; readonly containment: Containment } {
         // follow a local query's own shape, which the device reads alone
@@ -3422,7 +3466,7 @@ export class DeviceReplica<
         if (split.lookups.length === 0) {
             const unfollow = async (ttl: Duration) => {
                 if (isFollowed) {
-                    await this.$store.unfollow(follower, [shape], ttl);
+                    await this.#unfollow(follower, shape, ttl);
                 }
             };
 
@@ -3459,7 +3503,7 @@ export class DeviceReplica<
             unfollow: async (ttl: Duration) => {
                 // unfollow the query's shape and its lookups'
                 if (isFollowed) {
-                    await this.$store.unfollow(follower, [shape], ttl);
+                    await this.#unfollow(follower, shape, ttl);
                 }
                 for (const { subscribed } of lookups.values()) {
                     await subscribed.unfollow(ttl);
