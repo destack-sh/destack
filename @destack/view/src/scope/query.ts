@@ -642,23 +642,24 @@ export class QueryState<Value> {
         };
 
         // fail a follow that never gets whole, only its status beside a value
-        live.ready.catch((error: unknown) => {
+        const end = (error: unknown) => {
             if (state.#latest === undefined) {
                 fail(error);
-            } else if (!signal.aborted) {
+            } else if (!signal.aborted && state.readiness().status === "pending") {
                 state.#setReadiness({ status: "failed", failure: error });
             }
-        });
+        };
+        live.ready.catch(end);
 
-        // take the latest value and each next one as the client takes it, failing a closed replica
+        // read each value, the last one also after the follow ends
         const stop = live.listen({
             next: offer,
             error: fail,
             complete: () =>
-                fail(
+                end(
                     ViewError.of(
                         "QUERY_UNAVAILABLE",
-                        `query of '${query.object.name}' is unavailable: its replica closed`,
+                        `query of '${query.object.name}' is unavailable: its follow ended`,
                     ),
                 ),
         });
