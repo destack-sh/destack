@@ -1,7 +1,7 @@
 import type { IconName } from "@destack/icon";
 import { field } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { type Localization, t } from "@destack/locale";
+import { BYTES, type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
@@ -37,7 +37,7 @@ import {
 } from "./state.ts";
 import type { FileKind } from "./kind.ts";
 import { describeReason } from "./limits.ts";
-import { FileSize, ObjectFile } from "@destack/object";
+import { ObjectFile } from "@destack/object";
 import {
     type ComponentProperties,
     defineComponent,
@@ -779,7 +779,7 @@ function describe(item: FileItemState, locale: Localization): string {
 
     // write its extension as people call its format, and its size
     const extension = ObjectFile.extension(file.name);
-    const written = FileSize.write(file.size, locale.number);
+    const written = locale.number(file.size, BYTES);
 
     return extension === "" ? written : `${extension.toUpperCase()} · ${written}`;
 }

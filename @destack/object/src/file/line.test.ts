@@ -1,17 +1,9 @@
 import { Localization } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { FileSize, ObjectFile } from "./index.ts";
+import { ObjectFile } from "./index.ts";
 
 /** English, without the marks that isolate a value's direction. */
 const ENGLISH = Localization.of("en", [], { timeZone: "UTC", bidiIsolation: "none" });
-
-test("format sizes", () => {
-    expect(
-        [0, 1, 999, 1000, 999_949, 999_950, 5_000_000_000, 2e15].map((size) =>
-            FileSize.write(size, ENGLISH.number),
-        ),
-    ).toEqual(["0 bytes", "1 byte", "999 bytes", "1 kB", "999.9 kB", "1 MB", "5 GB", "2,000 TB"]);
-});
 
 test("write files on one line", () => {
     // write an image and a plain file

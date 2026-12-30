@@ -1,6 +1,5 @@
 import type { Environment } from "@destack/environment";
-import type { Message } from "@destack/locale";
-import { FileSize } from "@destack/object";
+import { BYTES, type Message } from "@destack/locale";
 import { Animation } from "./animation.ts";
 import type { Terminal } from "./terminal.ts";
 
@@ -43,7 +42,7 @@ export class Progress implements AsyncDisposable {
     move(loaded: number, total?: number): void {
         const { number } = this.#terminal.localization;
         const sizes = total === undefined ? [loaded] : [loaded, total];
-        this.#detail = sizes.map((each) => FileSize.write(each, number)).join(" / ");
+        this.#detail = sizes.map((each) => number(each, BYTES)).join(" / ");
     }
 
     /** Draw the line again, as after a question. */
