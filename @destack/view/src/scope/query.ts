@@ -261,8 +261,19 @@ export type InfiniteQueryAccessor<Row> = QueryAccessor<readonly Row[]> & {
     readonly fetchNext: () => void;
 };
 
-/** Read how many rows a query asks for: the first page's again for each question it asks. */
-export function useLimit(query: (limit: number) => ObjectQuery<unknown>): {
+/** Where a page stores how many rows it reads, for the way back to it. */
+export interface StoredLimit {
+    /** Read the stored rows, absent for the first page. */
+    readonly read: () => number | undefined;
+    /** Store the rows. */
+    readonly write: (limit: number) => void;
+}
+
+/** Read how many rows a query requires, the first ones again once its question changes. */
+export function useLimit(
+    query: (limit: number) => ObjectQuery<unknown>,
+    stored?: StoredLimit,
+): {
     /** The rows it asks for. */
     readonly limit: Accessor<number>;
     /** Ask for twice as many rows, so reading them all costs twice their number at most. */
@@ -272,13 +283,20 @@ export function useLimit(query: (limit: number) => ObjectQuery<unknown>): {
     const question = createMemo(() => ({ query: query(DEFAULT_PAGE_LIMIT) }), {
         equals: (one, other) => one.query.isSame(other.query),
     });
+    const first = createMemo(() => stored?.read() ?? DEFAULT_PAGE_LIMIT);
     const [limit, setLimit] = createSignal(() => {
         question();
 
-        return DEFAULT_PAGE_LIMIT;
+        return first();
     });
 
-    return { limit, double: () => void setLimit(2 * untrack(limit)) };
+    // store the limit with it
+    const double = () => {
+        const next = setLimit(2 * untrack(limit));
+        stored?.write(next);
+    };
+
+    return { limit, double };
 }
 
 /** Follow a list's first rows live, as many as asked for so far. */

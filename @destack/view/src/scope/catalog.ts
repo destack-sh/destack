@@ -53,7 +53,7 @@ import {
 } from "./query.ts";
 import { ABSENT } from "../primitives/utils.ts";
 import { useSetting } from "./scope.ts";
-import type { LocationList } from "../location/location.ts";
+import { LocationList } from "../location/location.ts";
 import { useOutlet, useOutletList } from "../location/outlet.tsx";
 import { useLocationState } from "../location/state.ts";
 import { useActions } from "../page/action.ts";
@@ -473,11 +473,8 @@ export class LayoutQuery<Row extends ObjectRow> {
         const filter = createMemo<JsonCondition>((previous) => list()?.filter ?? previous ?? {}, {
             equals: (one, other) => canonicalize(one) === canonicalize(other),
         });
-        const listed = (condition: JsonCondition): LocationList => ({
-            object,
-            within: properties.within,
-            filter: condition,
-        });
+        const listed = (condition: JsonCondition) =>
+            LocationList.filtered({ object, within: properties.within }, condition);
         this.catalog = properties.catalog;
         this.filter = filter;
         this.#properties = properties;
@@ -535,7 +532,15 @@ export class LayoutQuery<Row extends ObjectRow> {
                 ...this.#windowed(),
                 ...(this.#isLimited() ? { limit } : {}),
             });
-        this.#limit = useLimit(groups);
+        this.#limit = useLimit(groups, {
+            read: () => list()?.limit,
+            write: (limit) => {
+                const shown = untrack(list);
+                if (shown !== null) {
+                    change({ list: { ...shown, limit } });
+                }
+            },
+        });
         const read = useQuery(() => groups(this.#limit.limit()));
 
         // split the rows by today's days

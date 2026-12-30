@@ -24,16 +24,29 @@ import { usePageEntry } from "../page/entry.ts";
 const SELECTION_LENGTH = 10_000;
 
 /** The list an entry shows: a type's objects within a condition, as the person filters them. */
-export const LocationList = schema.object({
+const locationList = schema.object({
     /** The type of the objects. */
     object: ObjectTypeReference,
     /** The condition every object meets, such as being in a project, none for all. */
     within: Condition.schema,
     /** The person's filter. */
     filter: Condition.schema,
+    /** How many objects of each group it reads, absent for the first page. */
+    limit: schema.int().min(1).exactOptional(),
+});
+
+/** The schema of a list, and how to filter one. */
+export const LocationList = Object.assign(locationList, {
+    /** Return a list with another filter, from its first page. */
+    filtered(
+        { object, within }: Pick<LocationList, "object" | "within">,
+        filter: LocationList["filter"],
+    ): LocationList {
+        return { object, within, filter };
+    },
 });
 /** The list an entry shows. */
-export type LocationList = schema.Infer<typeof LocationList>;
+export type LocationList = schema.Infer<typeof locationList>;
 
 /** Where an entry's page is scrolled to. */
 export const LocationScroll = schema.object({
@@ -287,6 +300,8 @@ export function useLocation<State extends schema.Object>(
             route,
             texts,
             isSameRoute,
+            isSameLayout:
+                query["layout"] === current.query.layout && query["phase"] === current.query.phase,
             isSameParameters: isSameRoute && JSON.stringify(texts) === JSON.stringify(kept),
         };
     };
@@ -301,7 +316,9 @@ export function useLocation<State extends schema.Object>(
         }
 
         // read the address from the location the page has now, as an action reads it once
-        const { href, objects, isSameRoute, isSameParameters } = untrack(() => locate(destination));
+        const { href, objects, isSameRoute, isSameLayout, isSameParameters } = untrack(() =>
+            locate(destination),
+        );
         const history = options.history ?? (isSameParameters ? "replace" : "push");
 
         // move with the path's objects and what the entry keeps on a replace
@@ -314,7 +331,11 @@ export function useLocation<State extends schema.Object>(
 
         // keep the list of the same page, and that the route's pages show none
         const isKept = isSameParameters || (isSameRoute && current.list === null);
-        const list = isKept && current.list !== undefined ? { list: current.list } : undefined;
+        const shown =
+            isSameLayout || !current.list
+                ? current.list
+                : LocationList.filtered(current.list, current.list.filter);
+        const list = isKept && shown !== undefined ? { list: shown } : undefined;
 
         // log the move, then move
         log.info("destack.view.navigate", {

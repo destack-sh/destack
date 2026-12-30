@@ -686,6 +686,14 @@ test("read the first cards of each group, then more", async () => {
     await expect.poll(() => element.textContent).toBe('"open":100+ "done":1 ');
     element.querySelector("button")?.click();
     await expect.poll(() => element.textContent).toBe('"open":120 "done":1 ');
+
+    // leave the page and come back to as many
+    const { navigation } = testWorld().tab;
+    const { url } = navigation.currentEntry;
+    navigation.navigate(`${url}?layout=other`);
+    await expect.poll(() => element.textContent).toBe('"open":50+ "done":1 ');
+    navigation.back();
+    await expect.poll(() => element.textContent).toBe('"open":120 "done":1 ');
 });
 
 test("show the next layout before its count, and the failure of the count", async () => {
