@@ -38,6 +38,16 @@ export interface Listener {
     readonly stop: (isClosingActive?: boolean) => Promise<void>;
 }
 
+/** TLS certificate, key and optional client CA for HTTPS or mTLS termination. */
+export interface ServerTls {
+    /** PEM-encoded server certificate chain. */
+    readonly cert: string;
+    /** PEM-encoded server private key. */
+    readonly key: string;
+    /** Optional PEM-encoded CA certificate to verify client certificates (mTLS). */
+    readonly ca?: string;
+}
+
 /** What a listener answers. */
 export interface ServeOptions<Attachment> {
     /** The host name it listens at. */
@@ -46,6 +56,8 @@ export interface ServeOptions<Attachment> {
     readonly port?: number;
     /** The Unix socket it listens at instead of a port. */
     readonly unix?: string;
+    /** Optional TLS certificate, key and client CA for HTTPS/mTLS. */
+    readonly tls?: ServerTls;
     /** Answer a request from its peer, none over a Unix socket, or accept its WebSocket upgrade. */
     readonly fetch: (
         request: Request,
