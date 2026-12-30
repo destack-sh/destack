@@ -103,6 +103,9 @@ const ITEM_MEDIA_PROPERTIES = {
         .default("default"),
 };
 
+/** A row below another, or the first of the rows that load below others. */
+const FOLLOWING = ":is(:not(:first-child), [data-slot=loading]:not(:first-child) > :first-child)";
+
 /** The styles of an item and its elements. */
 const styles = style.create({
     // set the row's icons at the theme's size, as every row's
@@ -172,13 +175,13 @@ const styles = style.create({
         minHeight: size[4],
         borderWidth: 0,
         borderRadius: 0,
-        borderBlockStartWidth: { default: 0, ":not(:first-child)": stroke.border },
+        borderBlockStartWidth: { default: 0, [FOLLOWING]: stroke.border },
         borderBlockStartColor: color.border,
     },
     // draw the line above a listed entry of an inset group
     insetEntry: {
         display: "block",
-        borderBlockStartWidth: { default: 0, ":not(:first-child)": stroke.border },
+        borderBlockStartWidth: { default: 0, [FOLLOWING]: stroke.border },
         borderBlockStartStyle: "solid",
         borderBlockStartColor: color.border,
     },
