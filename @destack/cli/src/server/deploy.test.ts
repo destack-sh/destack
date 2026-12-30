@@ -11,6 +11,8 @@ import {
     type UniverseConfiguration,
 } from "./config.ts";
 import { runDeploy, runInstall } from "./deploy.ts";
+import { selfCommand } from "../device/self.ts";
+import { CommandContext } from "../command/context.ts";
 
 /** Offline signers shared across deploy tests. */
 let rootKeys: SigningKey[];
@@ -590,4 +592,42 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         deployedPublishers: ["destack", "next"],
         isCaUpdated: true,
     });
+});
+
+test("install into DESTACK_INSTALL_DIRECTORY", async () => {
+    // set up a signed feed and invoke self install with only DESTACK_INSTALL_DIRECTORY
+    const host = testHost();
+    await using feed = await TestUpdate.open(fixture, rootKeys, "2026.9.1", TestUpdate.world());
+    const environment = {
+        ...host,
+        ...feed.environment,
+        process: {
+            ...feed.environment.process,
+            stdout: { ...host.process.stdout, writeSync: () => {} },
+            stderr: { ...host.process.stderr, writeSync: () => {} },
+            variables: {
+                DESTACK_INSTALL_DIRECTORY: feed.options.directory,
+                DESTACK_UPDATE_URL: feed.options.repository.href,
+                DESTACK_UPDATE_ROOT: feed.options.root,
+            },
+        },
+    };
+    const install = selfCommand.commands?.["install"];
+    if (install === undefined || install.run === undefined) {
+        throw new Error("expected self install subcommand");
+    }
+    await using context = new CommandContext(
+        () => Promise.reject(new Error("install opens no device")),
+        () => Promise.reject(new Error("install reads no device home")),
+        undefined,
+        environment,
+    );
+    await install.run(
+        { arguments: {}, options: { source: feed.source }, rest: [], isJson: false },
+        context,
+    );
+
+    // verify current symlink points at versions/<release.directory>
+    const active = await host.files.readLink(join(feed.options.directory, "current"));
+    expect(active).toBe(join("versions", new Release("2026.9.1", feed.target).directory));
 });

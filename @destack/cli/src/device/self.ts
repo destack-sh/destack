@@ -66,10 +66,12 @@ export const selfCommand: CommandBody = {
                 },
             },
             async run({ options }, context) {
-                // install into a system directory when --directory is set, else per-user setup
+                // install into a system directory when --directory or DESTACK_INSTALL_DIRECTORY is set
                 const source = CommandOption.string(options["source"], "source");
-                const directory = CommandOption.string(options["directory"], "directory");
-                if (directory !== undefined) {
+                const directory =
+                    CommandOption.string(options["directory"], "directory") ??
+                    context.environment.process.variables["DESTACK_INSTALL_DIRECTORY"]?.trim();
+                if (directory !== undefined && directory !== "") {
                     const { runInstall } = await import("../server/deploy.ts");
                     await runInstall(context.environment, [
                         ...(source === undefined ? [] : ["--source", source]),

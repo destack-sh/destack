@@ -438,3 +438,80 @@ test("validate paired server, TLS, and provider settings", async () => {
             "provider 'google' is invalid: configuration must declare provider 'google'",
     });
 });
+
+test("refuse missing or empty tls.authority file", async () => {
+    // create a valid certificate and secrets file, then test missing and empty authority files
+    await using simulation = testSimulation();
+    const base = simulation.environment("host");
+    const directory = await base.files.makeTemporaryDirectory("destack-tls-ca-");
+    onTestFinished(() => base.files.remove(directory, { recursive: true, force: true }));
+    const credentialsProvider = {
+        resolve: async () => ({
+            accessKeyId: "AKIATEST",
+            secretAccessKey: "test-secret",
+        }),
+    };
+    const certificate = join(directory, "origin.pem");
+    const emptyAuthority = join(directory, "empty-ca.pem");
+    const missingAuthority = join(directory, "missing-ca.pem");
+    const secretsPath = join(directory, "secrets.json");
+    const missingConfigurationPath = join(directory, "missing.json");
+    const emptyConfigurationPath = join(directory, "empty.json");
+    await base.files.writeTextFile(certificate, "CERT-PEM");
+    await base.files.writeTextFile(emptyAuthority, "   \n");
+    await base.files.writeTextFile(secretsPath, JSON.stringify({ tlsKey: "KEY-PEM" }));
+    await base.files.writeTextFile(
+        missingConfigurationPath,
+        JSON.stringify({
+            ...VALID_SERVER_CONFIGURATION,
+            tls: { certificate, authority: missingAuthority, probePort: 7479 },
+        }),
+    );
+    await base.files.writeTextFile(
+        emptyConfigurationPath,
+        JSON.stringify({
+            ...VALID_SERVER_CONFIGURATION,
+            tls: { certificate, authority: emptyAuthority, probePort: 7479 },
+        }),
+    );
+
+    const missingError = await errorOf(
+        loadMachineSettings(
+            {
+                ...base,
+                process: {
+                    ...base.process,
+                    variables: {
+                        DESTACK_CONFIG_FILE: missingConfigurationPath,
+                        DESTACK_SECRETS_FILE: secretsPath,
+                    },
+                },
+            },
+            credentialsProvider,
+        ),
+    );
+    const emptyError = await errorOf(
+        loadMachineSettings(
+            {
+                ...base,
+                process: {
+                    ...base.process,
+                    variables: {
+                        DESTACK_CONFIG_FILE: emptyConfigurationPath,
+                        DESTACK_SECRETS_FILE: secretsPath,
+                    },
+                },
+            },
+            credentialsProvider,
+        ),
+    );
+
+    expect({
+        isMissingRefused:
+            missingError.includes("missing-ca.pem") || missingError.includes("ENOENT"),
+        emptyError,
+    }).toEqual({
+        isMissingRefused: true,
+        emptyError: "setting 'tls.authority' is invalid: file is empty",
+    });
+});

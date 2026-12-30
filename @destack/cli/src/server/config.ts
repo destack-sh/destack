@@ -461,6 +461,9 @@ async function readTls(
         environment.files.readTextFile(tls.certificate),
         tls.authority === undefined ? undefined : environment.files.readTextFile(tls.authority),
     ]);
+    if (ca !== undefined && ca.trim() === "") {
+        throw CliError.of("SETTING_INVALID", "setting 'tls.authority' is invalid: file is empty");
+    }
 
     return {
         cert,
