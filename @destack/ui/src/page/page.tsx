@@ -61,9 +61,11 @@ const styles = style.create({
         containerType: "inline-size",
     },
     // centre the column beside the aside at a readable width, with gaps between its children
+    //  as tall as the page, so an empty state stands in its middle
     column: {
         display: "flex",
         flexDirection: "column",
+        flexGrow: 1,
         gap: space[5],
         width: "100%",
         maxWidth: width.page,
