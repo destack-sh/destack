@@ -791,6 +791,46 @@ test("leave out an app with other tables", async () => {
     });
 });
 
+test("compare the applied tables of an app", async () => {
+    // install a release, then one without a field of it
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    const { crypto } = fixture.environment;
+    const body = field.string().optional();
+    const first = noteType({ body, mood: field.string().optional() }, { version: "2026.12.3" });
+    const next = noteType({ body }, { version: "2026.12.4" });
+    const { table } = object.databaseState;
+    const states = async () => await source.database.select().from(table);
+    const others = new Set((await states()).map(({ id }) => id));
+    await source.install(await notesBuild([first], crypto, {}, [], {}, "2026.12.3"));
+    const earlier = present(
+        (await states()).find(({ id }) => !others.has(id)),
+        "the tables of the first release",
+    );
+    await source.update(await notesBuild([next], crypto, {}, [], {}, "2026.12.4"));
+    await source.simulation.idle();
+
+    // read the first tables as an update leaves them, then as another installation has them
+    const compared: unknown[] = [];
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    for (const phase of ["draining", "active"] as const) {
+        await source.database.transaction(async (transaction) => {
+            await transaction.delete(table).where(eq(table.id, earlier.id));
+            await transaction.insert(table).values({ ...earlier, phase, status: "applied" });
+        });
+        const { backup, id } = await sendFile(target, await exportSpace(source));
+        const { file } = await backup.compare({ spaceId: target.id, id });
+        compared.push([
+            file?.installations.map(({ name }) => name),
+            file?.omitted.map(({ kind, title }) => [kind, title]),
+        ]);
+    }
+    expect(compared).toEqual([
+        [["notes"], []],
+        [[], [["release", "notes"]]],
+    ]);
+});
+
 test("delete a damaged file after a month", async () => {
     // send half of a file to a home
     const { fixture } = await openSpace();
