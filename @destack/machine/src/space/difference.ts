@@ -224,6 +224,8 @@ export class SpaceDifference {
     readonly isHistoryAbsent: boolean;
     /** The keys of the types whose objects no restore writes. */
     readonly #unrestored: ReadonlySet<string | undefined>;
+    /** The keys of the types whose present objects every restore leaves. */
+    readonly #present: ReadonlySet<string>;
 
     /** Store what the rows are compared with. */
     private constructor(
@@ -244,11 +246,12 @@ export class SpaceDifference {
         this.#identifiers = identifiers;
         this.#additions = additions;
         this.isHistoryAbsent = isHistoryAbsent;
-        this.#unrestored = new Set(
+        const typesOf = (rules: readonly string[]) =>
             space.database.tables
-                .filter((table) => table[TABLE].restore === "none")
-                .flatMap((table) => table[TABLE].tags?.names ?? []),
-        );
+                .filter((table) => rules.includes(table[TABLE].restore))
+                .flatMap((table) => table[TABLE].tags?.names ?? []);
+        this.#unrestored = new Set(typesOf(["none"]));
+        this.#present = new Set(typesOf(["none", "missing"]));
     }
 
     /** Compare two snapshots, the wanted one with the identifiers that its objects have here. */
@@ -788,9 +791,11 @@ export class SpaceDifference {
         ) {
             return true;
         }
-        // delete nothing for a snapshot that lacks objects a person could not read
+        // delete no scope of a present object, and nothing where a person could not read all
         else if (kind === "deleted") {
-            return this.#wanted.omitted > 0;
+            const isScope = sqlName === Scope.table[TABLE].sqlName;
+
+            return this.#wanted.omitted > 0 || (isScope && this.#present.has(countedOf(row)));
         }
         // leave out a link that its owner may have withdrawn since, and access that an app grants
         else if (sqlName === accessRelationship[TABLE].sqlName) {
