@@ -5658,6 +5658,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return types.find((type) => type.isTypeOf(call.type));
     }
 
+    /** Find a stored call's type and method among some types, none once either is gone. */
+    static findMethod(
+        types: readonly ObjectType[],
+        call: Pick<Call, "type" | "method">,
+    ): { readonly object: ObjectType; readonly method: Method } | undefined {
+        const object = ObjectType.find(types, call);
+
+        return object === undefined || !Object.hasOwn(object.methods, call.method)
+            ? undefined
+            : { object, method: object.method(call.method) };
+    }
+
     /** Resolve a recorded call against the served types, converting input to the served release. */
     static resolve(
         objects: readonly ObjectType[],
@@ -5670,27 +5682,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         readonly input: JsonObject;
     } {
         // find the object type and a method the calling code may call
-        const object = ObjectType.find(objects, entry);
+        const known = ObjectType.findMethod(objects, entry);
         const name = entry.method;
-        const method = object?.methods?.[name];
         if (
-            object === undefined ||
-            method === undefined ||
-            !CallSite.covers(site, object, method) ||
-            (mutates && !method.mutates)
+            known === undefined ||
+            !CallSite.covers(site, known.object, known.method) ||
+            (mutates && !known.method.mutates)
         ) {
             throw ObjectError.of(
                 "METHOD_INVALID",
                 `'${mutates ? "mutating" : "any"}' method '${Call.label(entry)}' is invalid: unknown`,
             );
-        } else if (!mutates && method.mutates) {
+        } else if (!mutates && known.method.mutates) {
             throw ObjectError.of(
                 "PUSH_REQUIRED",
                 `client push of '${Call.label(entry)}' is required: changes objects`,
             );
         }
 
-        return { object, name, input: object.upgrade(name, entry) };
+        return { object: known.object, name, input: known.object.upgrade(name, entry) };
     }
 
     /** Write a call of a method as data, against the release of the type's package. */

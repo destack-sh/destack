@@ -122,6 +122,8 @@ import { testBuiltin, testLocal } from "../test/server.ts";
 import { relationship } from "../access/relationship.ts";
 import {
     closingLane,
+    effortLane,
+    estimatedLane,
     closingPackage,
     LANES,
     LANES_NEXT,
@@ -5778,11 +5780,17 @@ test("take a transition input a later release adds", async () => {
 });
 
 /** Define the database of a space serving a release's lanes. */
-function laneTables(lane: ObjectType) {
+function laneTables(...lanes: readonly ObjectType[]) {
     return defineDatabase({
         name: "main",
         ...tablesOf({
-            packages: [objectPackage, { objects: { lane }, tables: [] }],
+            packages: [
+                objectPackage,
+                {
+                    objects: Object.fromEntries(lanes.map((lane) => [lane.name, lane])),
+                    tables: [],
+                },
+            ],
             follows: [],
             tables: [],
         }),
@@ -6053,19 +6061,17 @@ test("load the rows a later release refuses from their home", async () => {
     });
 });
 
-test("read rows again after a later release", async () => {
+/** Serve lanes at a home in one release, followed by a device, until the home releases another. */
+async function openReleases(first: ObjectType, ...second: readonly ObjectType[]) {
     // serve lanes at the home in a first release
     const simulation = testSimulation();
     const world = simulation.environment("test");
-    const firstPackage = definePackage(
-        { ...testIdentity, objects: [sourcedLane] },
-        { package: LANES },
-    );
+    const firstPackage = definePackage({ ...testIdentity, objects: [first] }, { package: LANES });
     const secondPackage = definePackage(
-        { ...testIdentity, objects: [notedLane] },
+        { ...testIdentity, objects: [...second] },
         { package: LANES_NEXT },
     );
-    const storage = await TestDatabase.create(laneTables(sourcedLane), {
+    const storage = await TestDatabase.create(laneTables(first), {
         environment: world,
         isMigrated: true,
     });
@@ -6105,11 +6111,40 @@ test("read rows again after a later release", async () => {
     const tasks = new TaskGroup();
     tasks.run((signal) => client.$follow(signal));
     onTestFinished(() => tasks.close());
-    const former = served.as(users.alice).client(firstPackage).lane;
+    await simulation.wait(client.$declare([first.typeReference]));
+
+    return {
+        simulation,
+        client,
+        database: local.database,
+        link,
+        tasks,
+        served,
+        /** Release the later lanes at the home. */
+        release: async () => {
+            await storage.database.migrate(laneTables(...second).tables, { scope: TEST_SCOPE });
+            served.apply([testLocal(defineServer(secondPackage, {}))]);
+        },
+        /** Run until the device and the home rest. */
+        settle: async () => {
+            await simulation.sleep(20_000);
+            await simulation.idle();
+        },
+    };
+}
+
+test("read rows again after a later release", async () => {
+    // follow the lanes of a home on a device, pushing later
+    const opened = await openReleases(sourcedLane, notedLane);
+    const { simulation, client, link, tasks, served, settle } = opened;
+    const former = served
+        .as(users.alice)
+        .client(
+            definePackage({ ...testIdentity, objects: [sourcedLane] }, { package: LANES }),
+        ).lane;
     const one = await simulation.wait(
         former.create({ spaceId, title: "One", source: { kind: "file" } }),
     );
-    await simulation.wait(client.$declare([sourcedLane.typeReference]));
 
     // count the lanes by title, as the home measures them
     const counted = client
@@ -6151,7 +6186,11 @@ test("read rows again after a later release", async () => {
     await simulation.wait(subscription.ready);
 
     // read the lanes on the device and at the home
-    const home = served.as(users.alice).client(secondPackage).lane;
+    const home = served
+        .as(users.alice)
+        .client(
+            definePackage({ ...testIdentity, objects: [notedLane] }, { package: LANES_NEXT }),
+        ).lane;
     const stored = async () => {
         const { table } = client.$type(sourcedLane.typeReference);
         const lanes = await client.$database.select().from(table);
@@ -6167,15 +6206,10 @@ test("read rows again after a later release", async () => {
         (await simulation.wait(home.findMany({ scope: spaceId })))
             .map(laneFields)
             .toSorted(byTitle);
-    const settle = async () => {
-        await simulation.sleep(20_000);
-        await simulation.idle();
-    };
 
     // show the first release while the home is off
     link.disconnect();
-    await storage.database.migrate(laneTables(notedLane).tables, { scope: TEST_SCOPE });
-    served.apply([testLocal(defineServer(secondPackage, {}))]);
+    await opened.release();
     await simulation.wait(home.update({ spaceId, id: one.id, note: "New" }));
     await simulation.wait(home.create({ spaceId, title: "Two", source: { kind: "web" } }));
     await settle();
@@ -6233,6 +6267,126 @@ test("read rows again after a later release", async () => {
         home: last,
         snapshots: 1,
     });
+});
+
+/** Read a lane's title and effort. */
+function effortFields(row: Readonly<Record<string, unknown>>) {
+    return { title: row["title"], effort: row["effort"] };
+}
+
+test("refuse a call of a removed method", async () => {
+    // follow the lanes of a home, then queue a copy of one before other changes
+    const opened = await openReleases(estimatedLane, effortLane);
+    const { simulation, client, link, tasks, served, settle } = opened;
+    const lanes = client.$collection(estimatedLane);
+    tasks.run((signal) => client.$push(signal));
+    const following = lanes.findMany().subscribe();
+    onTestFinished(() => following.close());
+    await simulation.wait(following.ready);
+    const one = await simulation.wait(lanes.create({ spaceId, title: "One", estimate: 1 }));
+    link.disconnect();
+    await opened.release();
+    const copied = lanes.copy({ spaceId, id: one.id, title: "One again" });
+    const written = [
+        lanes.create({ spaceId, title: "Two", estimate: 2 }),
+        lanes.update({ spaceId, id: one.id, estimate: 6 }),
+    ];
+    await simulation.wait(Promise.all([copied, ...written].map((each) => each.predicted)));
+    const refused = refusal(copied);
+
+    // connect to the later release
+    link.reconnect();
+    await settle();
+
+    // expect the copy refused with its text, and the changes behind it on the device and at the home
+    const { table } = client.$type(effortLane.typeReference);
+    const later = definePackage(
+        { ...testIdentity, objects: [effortLane] },
+        { package: LANES_NEXT },
+    );
+    const home = served.as(users.alice).client(later).lane;
+    const { waiting, refusals } = client.$sync.value.push;
+    const expected = [
+        { title: "One", effort: 6 },
+        { title: "Two", effort: 2 },
+    ];
+    expect({
+        refused: await simulation.wait(refused),
+        waiting,
+        refusals: refusals.map(({ title, text, error }) => [title, text, error.reason]),
+        device: (await client.$database.select().from(table)).map(effortFields).toSorted(byTitle),
+        home: (await simulation.wait(home.findMany({ scope: spaceId })))
+            .map(effortFields)
+            .toSorted(byTitle),
+    }).toEqual({
+        refused: [
+            "BAD_REQUEST",
+            "METHOD_INVALID",
+            "'mutating' method 'lane.copy' is invalid: unknown",
+        ],
+        waiting: {},
+        refusals: [[t`Could not save a change`, "One again", "METHOD_INVALID"]],
+        device: expected,
+        home: expected,
+    });
+});
+
+test("open with a call of a removed method", async () => {
+    // queue a copy before another change, without a connection
+    const opened = await openReleases(estimatedLane, effortLane);
+    const { simulation, client, link, tasks, database } = opened;
+    const lanes = client.$collection(estimatedLane);
+    link.disconnect();
+    const one = lanes.create({ spaceId, title: "One", estimate: 1 });
+    const { id } = await simulation.wait(one.predicted);
+    const written = [
+        lanes.copy({ spaceId, id, title: "One again", note: "Ask Ana" }),
+        lanes.update({ spaceId, id, estimate: 6 }),
+    ];
+    await simulation.wait(Promise.all(written.map((each) => each.predicted)));
+    const ended = Promise.allSettled([one, ...written]);
+    await simulation.wait(tasks.close());
+    await simulation.wait(client.$close());
+    await simulation.wait(ended);
+
+    // open the later release twice, still without a connection
+    const states = [];
+    for (let count = 0; count < 2; count += 1) {
+        const objects = { draft, lane: effortLane };
+        await DeviceReplica.migrate(database, spaceId, objects);
+        const later = await simulation.wait(
+            DeviceReplica.open({
+                environment: simulation.environment("test"),
+                database,
+                objects,
+                scope: spaceId,
+                caller: principal.user.reference("universe", users.alice),
+                remote: link.connect(spaceId),
+            }),
+        );
+        const pushing = new TaskGroup();
+        pushing.run((signal) => later.$push(signal));
+        await opened.settle();
+        const { waiting, refusals } = later.$sync.value.push;
+        states.push({
+            lanes: (await database.select().from(effortLane.table)).map(effortFields),
+            waiting: Object.values(waiting),
+            refusals: refusals.map(({ title, text, error }) => [title, text, error.reason]),
+        });
+        await simulation.wait(pushing.close());
+        await simulation.wait(later.$close());
+    }
+
+    // skip the reports of the missing connection
+    worldTelemetry(simulation.environment("test")).take();
+
+    // expect the copy refused with its text, and the other changes shown
+    const state = {
+        lanes: [{ title: "One", effort: 6 }],
+        waiting: [2],
+        refusals: [[t`Could not save a change`, "One again\n\nnote: Ask Ana", "METHOD_INVALID"]],
+    };
+    expect(states).toEqual([state, state]);
 });
 
 /** Define a release of files that a permission alone lets its owner write. */

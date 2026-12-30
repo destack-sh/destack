@@ -2727,13 +2727,13 @@ export class DeviceReplica<
 
     /** Title a refused or a failing change by its leading call, with the text it writes. */
     #title(refusal: sync.Refusal): ObjectRefusal {
-        // find the leading call's type among the store's
+        // find the leading call's method among the store's
         const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
-        const type = this.$store.typeOf(call);
+        const known = this.$store.methodOf(call);
         const title =
-            type === undefined
+            known === undefined
                 ? t`Could not save a change`
-                : type.message(call.method, "failure", type.amount(1));
+                : known.object.message(call.method, "failure", known.object.amount(1));
 
         // read the text of each call
         const texts = refusal.calls.flatMap((each) => this.#text(each));
@@ -2741,43 +2741,68 @@ export class DeviceReplica<
         return { ...refusal, title, text: texts.filter((each) => each.trim() !== "").join("\n\n") };
     }
 
-    /** Read the text a person wrote in a call, by its field, for them to copy. */
+    /** Read the text a person wrote in a call, for them to copy, also once its method is gone. */
     #text({ input, ...call }: sync.Call): string[] {
-        // read the call's type and method, none for a type the store lacks
-        const type = this.$store.typeOf(call);
-        if (type === undefined) {
-            return [];
-        }
-        const { kind } = type.method(call.method);
-
         // read what an editor inserted as one text
-        if (kind === "edit") {
-            const edits = schema.array(TextEdit).parse(input["edits"]);
-            const inserted = edits.map((edit) =>
+        const edits = schema.array(TextEdit).safeParse(input["edits"]);
+        if (edits.success) {
+            const inserted = edits.data.map((edit) =>
                 "insert" in edit && typeof edit.insert === "string" ? edit.insert : "",
             );
 
             return [inserted.join("")];
         }
 
-        // read the text of one field, or of every text field given
-        const isField = kind === "replace" || kind === "splice";
-        const text =
-            kind === "splice"
-                ? schema
-                      .array(TextReplacement)
-                      .parse(input["replacements"])
-                      .flatMap((replacement) => replacement.text)
-                : input["text"];
-        const values = isField ? { [schema.string().parse(input["field"])]: text } : input;
+        // read the text of one field, or every value given
+        const replacements = schema.array(TextReplacement).safeParse(input["replacements"]);
+        const text = replacements.success
+            ? replacements.data.flatMap((replacement) => replacement.text)
+            : input["text"];
+        const field = input["field"];
+        const isNamed = typeof field === "string" && text !== undefined;
+        const values = isNamed ? { [field]: text } : input;
+
+        // read text fields, and label the writing under a name that the type lacks
+        const type = this.$store.typeOf(call);
+        const kind = this.$store.methodOf(call)?.method.kind;
+        const isField = kind === undefined || kind === "create" || kind === "update";
 
         return Object.entries(values).flatMap(([name, value]) => {
-            const field = type.fields[name]?.valueType;
+            // read a declared text field
+            const declared = type?.fields[name]?.valueType;
+            if (declared !== undefined) {
+                return declared.kind === "text" ? DeviceReplica.#writing(value, declared) : [];
+            }
 
-            return field?.kind === "text" && value !== null && value !== undefined
-                ? [ValueType.text(field, value, SOURCE_LOCALIZATION)]
+            // label a value that the type lacks
+            return isNamed || isField
+                ? DeviceReplica.#writing(value, declared).map((each) => `${name}: ${each}`)
                 : [];
         });
+    }
+
+    /** Read a value as a person's writing, none for a reference under an unknown name. */
+    static #writing(value: JsonValue | undefined, declared: ValueType | undefined): string[] {
+        // read plain text
+        if (typeof value === "string") {
+            const isReference =
+                declared === undefined && schema.anyIdentifier().safeParse(value).success;
+
+            return isReference ? [] : [value];
+        }
+
+        // read rich text by its lines
+        const spans = schema.array(TextSpan).min(1).safeParse(value);
+        if (!spans.success) {
+            return [];
+        }
+        const isRich = declared?.kind === "text" && declared.form === "spans";
+
+        return [
+            isRich
+                ? ValueType.text(declared, spans.data, SOURCE_LOCALIZATION)
+                : TextSpan.lines(spans.data),
+        ];
     }
 
     /** Settle once the replica has the caller's access rows, or at once for local types. */

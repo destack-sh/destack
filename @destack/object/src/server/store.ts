@@ -3044,13 +3044,18 @@ export class ObjectStore {
         }
     }
 
+    /** Find a call's type and method in the store, none once either is gone. */
+    methodOf(call: Pick<sync.Call, "type" | "method">): ReturnType<typeof ObjectType.findMethod> {
+        return ObjectType.findMethod(this.#types, call);
+    }
+
     /** Read the scope of a call the store knows, none for a type or a method it lacks. */
     #readCallScope(call: sync.Call): string | undefined {
-        const object = this.typeOf(call);
+        const known = this.methodOf(call);
 
-        return object?.methods?.[call.method] === undefined
+        return known === undefined
             ? undefined
-            : this.#readScope(object, call.method, call.input);
+            : this.#readScope(known.object, call.method, call.input);
     }
 
     /** Answer one routed procedure as its request's caller. */
@@ -4185,7 +4190,7 @@ export class ObjectStore {
             } catch (error) {
                 // record final failures, rethrow transient ones and those of a release not served here
                 const failure = Replay.failure(error);
-                if (failure === undefined || !this.#decides(mutation, failure.error)) {
+                if (failure === undefined || !this.decides(mutation, failure.error)) {
                     throw error;
                 }
                 outcomes.push({ id: mutation.id, outcome: { error: failure.error } });
@@ -4407,7 +4412,7 @@ export class ObjectStore {
     }
 
     /** Report whether a refusal decides on a mutation: the store serves its calls' releases. */
-    #decides(mutation: sync.Mutation, failure: Failure): boolean {
+    decides(mutation: Pick<sync.Mutation, "calls">, failure: Failure): boolean {
         return mutation.calls.every((call) => {
             // leave a type the store lacks to the store that has it
             const object = this.typeOf(call);

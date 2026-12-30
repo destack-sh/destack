@@ -11,6 +11,7 @@ import * as dataflow from "@destack/sync/dataflow";
 import { Branch, BranchType } from "../branch/index.ts";
 import { CallError } from "../error/call.ts";
 import { Replay } from "../audit/replay.ts";
+import { CallSite } from "../method/site.ts";
 import { ObjectType } from "../object/object.ts";
 import { PUSH_MUTATIONS, type PushResult } from "../replica/replica.ts";
 import { Signer } from "../replica/remote.ts";
@@ -552,8 +553,10 @@ export class Outbox {
             const claimed = await this.prediction.next(database, signal, {
                 limit: this.#mutations,
                 isReady: (entry) => {
-                    // pass over a mutation of a missing type
-                    if (!this.#hasTypes(entry)) {
+                    // claim one to refuse, and pass over one of a missing type or method
+                    if (this.#refusal(entry) !== undefined) {
+                        return true;
+                    } else if (!this.#knows(entry)) {
                         return false;
                     }
 
@@ -566,6 +569,22 @@ export class Outbox {
                     return !isWaiting && !this.#follows(entry);
                 },
             });
+
+            // refuse those the types here no longer run, before pushing any other
+            // TODO #Robustness: a call its home ran is refused too, once its answer is lost and
+            //  a release removed its method, as only the home knows that it ran
+            const refused = claimed.flatMap(({ id, origin: party, ...entry }) => {
+                const refusal = this.#refusal(entry);
+
+                return refusal === undefined ? [] : [{ id, party, refusal }];
+            });
+            if (refused.length > 0) {
+                this.prediction.release(claimed.map((entry) => entry.id));
+                for (const { id, party, refusal } of refused) {
+                    await this.#refuse([id], refusal, new Map([[id, party]]));
+                }
+                continue;
+            }
 
             // push the leading ones of one home, one alone after a failure, and release the others
             const leaders = this.#leading(claimed);
@@ -841,8 +860,8 @@ export class Outbox {
         transaction: DatabaseConnection,
         pending: sync.Mutation,
     ): Promise<readonly RowChange[]> {
-        // predict nothing for a missing type
-        if (!this.#hasTypes(pending)) {
+        // predict nothing for a missing type or method
+        if (!this.#knows(pending)) {
             return [];
         }
 
@@ -878,9 +897,13 @@ export class Outbox {
     /** List the tables a call's prediction may read, by SQL name. */
     #reads(call: sync.Call, tables: readonly Table[]): readonly string[] {
         // read the type's and parent's tables for a standard method, else every predicted table
-        const object = this.#type(call);
+        const known = ObjectType.findMethod(this.#store.replicated, call);
+        if (known === undefined) {
+            return [];
+        }
+        const { object, method } = known;
         const parent = object.parent?.object;
-        const isStandard = STANDARD_KINDS.has(object.method(call.method).kind) && parent !== "any";
+        const isStandard = STANDARD_KINDS.has(method.kind) && parent !== "any";
         const read = isStandard
             ? [object.table, ...(parent === undefined ? [] : [parent.table])]
             : tables;
@@ -893,11 +916,30 @@ export class Outbox {
         return this.#type(call).readScope(call.method, call.input);
     }
 
-    /** Report whether the store follows the type of every call of a mutation. */
-    #hasTypes({ calls }: Pick<sync.Mutation, "calls">): boolean {
+    /** Report whether the store follows the type and the method of every call of a mutation. */
+    #knows({ calls }: Pick<sync.Mutation, "calls">): boolean {
         const { replicated } = this.#store;
 
-        return calls.every((call) => ObjectType.find(replicated, call) !== undefined);
+        return calls.every((call) => ObjectType.findMethod(replicated, call) !== undefined);
+    }
+
+    /** Read why the followed types refuse a mutation's calls, none while its home may run them. */
+    #refusal(mutation: Pick<sync.Mutation, "calls">): Failure | undefined {
+        try {
+            for (const call of mutation.calls) {
+                ObjectType.resolve(this.#store.replicated, call, true, CallSite.store);
+            }
+
+            return undefined;
+        } catch (error) {
+            // fail loudly on anything but a refusal the replay foresees
+            const failure = Replay.failure(error);
+            if (failure === undefined) {
+                throw error;
+            }
+
+            return this.#store.decides(mutation, failure.error) ? failure.error : undefined;
+        }
     }
 
     /** Find a call's followed type. */
