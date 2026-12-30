@@ -4,7 +4,7 @@ import { SimulatedProcess } from "@destack/environment/simulation";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
 import { checkLocal } from "./check.ts";
-import { desktopLocal, resetLocal, restartLocal, universeLocal } from "./command.ts";
+import { desktopLocal, publishLocal, resetLocal, restartLocal, universeLocal } from "./command.ts";
 import { LocalUniverse } from "./local.ts";
 
 /** Supervise a local universe whose workers exit as the test says, after a start if one is left. */
@@ -258,6 +258,30 @@ test("refuse a second start of a universe", async () => {
             `Error: cannot start local universe 'scratch': process 1 serves it from '${checkout}'`,
         ),
     );
+});
+
+test("refuse a publish from another checkout", async () => {
+    // record that the serving process runs from another checkout
+    const { environment, process, simulation, supervising, universe } = await supervise();
+    const { files } = environment;
+    const record = JSON.stringify({ pid: 1, checkout: "/engine" });
+    await files.writeTextFile(join(universe.directory, "supervisor.json"), record);
+    const before = (await files.readDirectory(universe.directory)).map(({ name }) => name);
+
+    // refuse the publish, which writes nothing
+    const refused = publishLocal(environment, ["--universe", "scratch"]).then(
+        () => "published",
+        (error: unknown) => String(error),
+    );
+    expect(await simulation.wait(refused)).toBe(
+        "Error: cannot publish to local universe 'scratch': process '1' serves it from '/engine', publish from there or use another --universe",
+    );
+    const after = (await files.readDirectory(universe.directory)).map(({ name }) => name);
+    expect(after).toEqual(before);
+
+    // stop the serving process
+    process.raise("SIGINT");
+    await simulation.wait(supervising);
 });
 
 test("ignore the record of a supervisor that was killed", async () => {

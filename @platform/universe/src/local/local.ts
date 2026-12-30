@@ -808,13 +808,21 @@ export class LocalUniverse {
 
     /** Publish the checkout's releases and wait until the spaces that served before serve them. */
     async ship(): Promise<boolean> {
+        // refuse a universe that another checkout serves
+        const supervisor = await this.#supervisor();
+        if (supervisor !== undefined && supervisor.checkout !== CHECKOUT) {
+            throw new Error(
+                `cannot publish to local universe '${this.name}': process '${supervisor.pid}' serves it from '${supervisor.checkout}', publish from there or use another --universe`,
+            );
+        }
+
         // publish the checkout's releases
         const before = await this.#refusals();
         const isReleased = await this.publish();
         const manifest = await this.manifest();
 
         // skip the wait for a universe nobody serves
-        if ((await this.#supervisor()) === undefined) {
+        if (supervisor === undefined) {
             this.print("served", "no local universe runs");
 
             return isReleased;
