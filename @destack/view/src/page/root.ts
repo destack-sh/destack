@@ -6,6 +6,7 @@ import type { ActionRegistry } from "./action.ts";
 import { IconSpriteContext } from "../declare/icon.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 import { ActionRegistryContext, EnvironmentContext, TelemetryContext } from "./context.ts";
+import { PageEntry, PageEntryContext } from "./entry.ts";
 import { SettingPreview, SettingPreviewContext } from "../setting/preview.ts";
 import { createPageBottom, createPageSize, PageWindow, PageWindowContext } from "./window.ts";
 
@@ -28,25 +29,30 @@ export function PageRoot(properties: PageRootProperties): JSX.Element {
     return createComponent(EnvironmentContext, {
         value: properties.environment,
         get children() {
-            return createComponent(TelemetryContext, {
-                value: properties.telemetry,
+            return createComponent(PageEntryContext, {
+                value: new PageEntry(properties.environment.navigation),
                 get children() {
-                    return createComponent(ActionRegistryContext, {
-                        value: properties.actions,
+                    return createComponent(TelemetryContext, {
+                        value: properties.telemetry,
                         get children() {
-                            return createComponent(IconSpriteContext, {
-                                value: properties.sprite,
+                            return createComponent(ActionRegistryContext, {
+                                value: properties.actions,
                                 get children() {
-                                    return createComponent(SettingPreviewContext, {
-                                        value: new SettingPreview(),
+                                    return createComponent(IconSpriteContext, {
+                                        value: properties.sprite,
                                         get children() {
-                                            return createComponent(PageWindowContext, {
-                                                value: new PageWindow(
-                                                    createPageSize(),
-                                                    createPageBottom(),
-                                                ),
+                                            return createComponent(SettingPreviewContext, {
+                                                value: new SettingPreview(),
                                                 get children() {
-                                                    return properties.children;
+                                                    return createComponent(PageWindowContext, {
+                                                        value: new PageWindow(
+                                                            createPageSize(),
+                                                            createPageBottom(),
+                                                        ),
+                                                        get children() {
+                                                            return properties.children;
+                                                        },
+                                                    });
                                                 },
                                             });
                                         },

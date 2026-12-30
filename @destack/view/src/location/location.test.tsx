@@ -17,7 +17,9 @@ import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
 import { framedMount } from "../test/frame.ts";
 import { frameShell } from "../test/shell.ts";
-import { createEffect, flush, onCleanup, untrack } from "../solid/reactive.ts";
+import { createEffect, createMemo, flush, onCleanup, untrack } from "../solid/reactive.ts";
+import { Show } from "../solid/flow.ts";
+import { Loading } from "../solid/loading.ts";
 import { LocationState, useLocation } from "./location.ts";
 import { useLink } from "./link.tsx";
 import { Outlet } from "./outlet.tsx";
@@ -379,7 +381,70 @@ test("read the current location", () => {
     expect(read).toEqual(["/tasks", "/board"]);
 });
 
-test("keep the location while its entry's selection and scroll change", () => {
+test("mark a move while its page loads", async () => {
+    // show a page that loads by its path, beside the path the history is at
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: routes().all,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const tab = testBrowser();
+    const answers = new Map(
+        ["/tasks", "/board", "/notes"].map((path) => [path, Promise.withResolvers<string>()]),
+    );
+    const Content = (properties: { readonly path: string }) => {
+        const text = createMemo(() => answers.get(properties.path)?.promise);
+
+        return <p>{text()}</p>;
+    };
+    const Page = () => {
+        const [location, navigate] = useLocation(main);
+
+        return (
+            <>
+                <b>{navigate.current().path}</b>
+                <Loading fallback="loading">
+                    <Show when={location().path} keyed>
+                        {(path) => <Content path={path} />}
+                    </Show>
+                </Loading>
+            </>
+        );
+    };
+    const element = show(main, "/tasks", Page, refuse, tab);
+    const read = () => ({
+        marked: element.querySelector("b")?.textContent,
+        page: element.querySelector("p")?.textContent,
+    });
+    const move = (path: string) =>
+        tab.navigation.navigate(new URL(path, tab.navigation.currentEntry.url).href, {
+            history: "push",
+        });
+    answers.get("/tasks")?.resolve("Tasks");
+    await vi.waitFor(() => expect(read()).toEqual({ marked: "/tasks", page: "Tasks" }));
+
+    // move twice, the page staying until the last one loads
+    move("/board");
+    await vi.waitFor(() => expect(read()).toEqual({ marked: "/board", page: "Tasks" }));
+    move("/notes");
+    await vi.waitFor(() => expect(read()).toEqual({ marked: "/notes", page: "Tasks" }));
+
+    // go back to a page that still loads
+    tab.navigation.back();
+    await vi.waitFor(() => expect(read()).toEqual({ marked: "/board", page: "Tasks" }));
+    answers.get("/notes")?.resolve("Notes");
+    answers.get("/board")?.resolve("Board");
+    await vi.waitFor(() => expect(read()).toEqual({ marked: "/board", page: "Board" }));
+
+    // stay for a refused move
+    expect(() => move("https://example.com/")).toThrow(Error);
+    await Promise.resolve();
+    expect(read()).toEqual({ marked: "/board", page: "Board" });
+});
+
+test("follow only changes of the address", async () => {
     // follow a main view's location
     const first = routes();
     const main = defineView({
@@ -411,9 +476,8 @@ test("keep the location while its entry's selection and scroll change", () => {
     tab.navigation.navigate(new URL("/board", tab.navigation.currentEntry.url).href, {
         history: "push",
     });
-    flush();
 
-    expect(followed).toEqual(["/tasks", "/board"]);
+    await vi.waitFor(() => expect(followed).toEqual(["/tasks", "/board"]));
 });
 
 test("leave the list of a page behind", () => {
