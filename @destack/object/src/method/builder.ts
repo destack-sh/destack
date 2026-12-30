@@ -1136,6 +1136,7 @@ export class MethodBuilder<
         const { inverse, selected, input, authorization, ...declared } = definition;
         const isScoped = definition.target === "scope";
         const builder = isStreaming ? "stream" : mutates ? "mutation" : "query";
+        requireFields(builder, input, authorization === "create");
 
         return {
             kind: "custom",
@@ -1236,6 +1237,23 @@ export const method = new MethodBuilder();
 
 /** What a scoped method is decided on beside its scope. */
 export type ScopeSelection = readonly string[] | ((input: JsonObject) => JsonCondition);
+
+/** Refuse an input that declares the target's id or revision, except the id of a new object. */
+function requireFields(
+    builder: "query" | "mutation" | "stream",
+    input: InputSchema | InputFields | undefined,
+    isCreation: boolean,
+): void {
+    // find a field that every call reads as the address
+    const fields = input === undefined ? {} : InputSchema.fields(InputSchema.of(input)).shape;
+    const address = isCreation ? ["revision"] : ["id", "revision"];
+    const name = address.find((each) => Object.hasOwn(fields, each));
+    if (name !== undefined) {
+        throw new TypeError(
+            `input of a '${builder}' is invalid: '${name}' is the address of the target`,
+        );
+    }
+}
 
 /** Refuse a scoped method whose permission reads more than its scope, or its written columns. */
 function requireScoped(object: ObjectType, permission: string, reads: "scope" | "columns"): void {
