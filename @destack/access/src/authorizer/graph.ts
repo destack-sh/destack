@@ -528,11 +528,8 @@ export class Graph {
                     const own = { ...mapping.policy.typeReference, name };
                     const isFollowing =
                         this.#schema.declares(own) &&
-                        this.union(own).branches.some(
-                            (branch) =>
-                                branch.kind === "through" &&
-                                branch.permission === name &&
-                                relations.includes(branch.relation),
+                        this.union(own).branches.some((branch) =>
+                            this.#isFollowing(mapping, branch, relations, name),
                         );
                     if (!isFollowing) {
                         found.push(own);
@@ -542,6 +539,42 @@ export class Graph {
         }
 
         return found;
+    }
+
+    /** Report whether a rule gives a container's permission on every row that is not private. */
+    #isFollowing(
+        mapping: TableMapping,
+        expression: AccessExpression,
+        relations: readonly (string | undefined)[],
+        name: string,
+    ): boolean {
+        // follow a relation to the container's permission
+        if (expression.kind === "through") {
+            return expression.permission === name && relations.includes(expression.relation);
+        }
+        // follow it in one expression of a union
+        else if (expression.kind === "union") {
+            return expression.expressions.some((each) =>
+                this.#isFollowing(mapping, each, relations, name),
+            );
+        }
+        // follow it behind conditions that match every row that is not private
+        else if (expression.kind === "intersection") {
+            const others = expression.expressions.filter(
+                (each) => !this.#isFollowing(mapping, each, relations, name),
+            );
+
+            return (
+                others.length < expression.expressions.length &&
+                others.every(
+                    (each) =>
+                        each.kind === "resource" &&
+                        this.#schema.matchesOpen(mapping, each.condition),
+                )
+            );
+        }
+
+        return false;
     }
 
     /** List the arrows from a type's objects to their parent and owner, but a scope. */

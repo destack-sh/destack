@@ -1,6 +1,18 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
-import { and, asc, eq, type LogPosition, ne, Table, TABLE } from "@destack/db";
+import {
+    and,
+    asc,
+    type Condition,
+    defineTable,
+    eq,
+    type LogPosition,
+    ne,
+    Table,
+    TABLE,
+    text,
+    textEnum,
+} from "@destack/db";
 import { ReadSet, type Snapshot, Transaction } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { Identifier, nth, present, schema } from "@destack/schema";
@@ -19,9 +31,12 @@ import {
     type RelationshipRequest,
     type GrantPermission,
     Policy,
+    intersection,
     none,
     relation,
+    resource,
     through,
+    union,
     Role,
     type RoleDeclaration,
     RolePermission,
@@ -1708,5 +1723,95 @@ test("give predefined roles on an object with others inside", async () => {
             "done",
         ],
         both: ["done", "done"],
+    });
+});
+
+test("give predefined roles behind conditions", async () => {
+    // let one use nodes alone
+    const { database, defineRole, relate, environment } = await openSpaceWithOwner();
+    const place = space.reference(Scope.universe.id, "personal");
+    const bob = principal.user.reference("universe", "bob");
+    const alone = await defineRole(
+        1,
+        ["read", "write", "manage"].map((name) => ({ ...node.typeReference, name })),
+    );
+    await relate({ object: place, role: alone, subject: bob });
+
+    // nest documents in nodes, whose reading follows from the node under a condition
+    const table = defineTable("example_document", {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        parent: text("parent"),
+        level: textEnum("level", ["shared", "listed", "locked"]).notNull(),
+        phase: textEnum("phase", ["shared", "locked"]),
+        label: text("label").notNull(),
+    });
+    const give = async (where: Condition, limit?: Condition) => {
+        const document = new Policy(module2.package, {
+            name: "document",
+            attributes: { level: "string", phase: "string", label: "string" },
+            relations: { parent: { subjects: [node], grantedBy: null } },
+            permissions: { read: intersection(resource(where), union(through("parent", "read"))) },
+            ...(limit === undefined ? {} : { private: limit }),
+        });
+        const authorizer = new Authorizer(
+            [...policies, document],
+            [
+                ...mappings,
+                {
+                    policy: document,
+                    table,
+                    id: "id",
+                    scope: "scope",
+                    attributes: { level: "level", phase: "phase", label: "label" },
+                    relations: { parent: { column: "parent" } },
+                    parent: "parent",
+                },
+            ],
+        );
+        const outcome = await refusal(
+            Authorization.run(
+                authorizer,
+                database,
+                () => AccessContext.of(Caller.of(bob), 1000),
+                environment,
+                (authorization) =>
+                    Relationship.touch(
+                        {
+                            object: node.reference("personal", "a"),
+                            role: Role.VIEWER.id,
+                            subject: principal.user.reference("universe", "dave"),
+                        },
+                        authorization,
+                    ),
+            ),
+        );
+
+        return typeof outcome === "string" ? outcome : outcome[1];
+    };
+
+    // give the role where every document that is not private follows from the node
+    const locked = { level: { eq: "locked" } } as const;
+    const unlocked = { level: { in: ["shared", "listed"] } } as const;
+    expect({
+        rest: await give(unlocked, locked),
+        negation: await give({ NOT: locked }, locked),
+        alternative: await give(unlocked, { OR: [{ label: { eq: "draft" } }, locked] }),
+        part: await give({ level: { eq: "shared" } }, locked),
+        none: await give(unlocked),
+        narrower: await give(unlocked, { AND: [locked, { label: { eq: "draft" } }] }),
+        nullable: await give({ phase: { eq: "shared" } }, { phase: { eq: "locked" } }),
+        text: await give({ label: { ne: "draft" } }, { label: { eq: "draft" } }),
+        several: await give({ ...unlocked, label: { eq: "draft" } }, locked),
+    }).toEqual({
+        rest: "done",
+        negation: "done",
+        alternative: "done",
+        part: "PERMISSION_DENIED",
+        none: "PERMISSION_DENIED",
+        narrower: "PERMISSION_DENIED",
+        nullable: "PERMISSION_DENIED",
+        text: "PERMISSION_DENIED",
+        several: "PERMISSION_DENIED",
     });
 });

@@ -888,6 +888,50 @@ export class AccessSchema {
         return check(row);
     }
 
+    /** Report whether a condition on one enum column matches every row that is not private. */
+    matchesOpen(mapping: TableMapping, condition: Condition): boolean {
+        // read the values of the column, which every row has one of
+        const predicate = AccessSchema.#predicate(mapping, condition);
+        const [column, ...others] = Predicate.fields(predicate);
+        const definition =
+            column === undefined || others.length > 0
+                ? undefined
+                : TableMapping.column(mapping.table, column).definition;
+        if (column === undefined || definition?.enumValues === undefined || definition.nullable) {
+            return false;
+        }
+
+        // match the private rows that the column alone decides
+        const { private: limit } = mapping.policy.definition;
+        const limits = limit === undefined ? [] : [AccessSchema.#predicate(mapping, limit)];
+        const alternatives = limits
+            .flatMap((each) => (each.kind === "any" ? each.predicates : [each]))
+            .filter((each) => [...Predicate.fields(each)].every((name) => name === column));
+        const matches = [predicate, ...alternatives].map((each) =>
+            Predicate.compile(each, mapping.table),
+        );
+
+        // require each value to match, where a request's attributes and relations decide nothing
+        return definition.enumValues.every((value) =>
+            matches.some(
+                (match) =>
+                    match({
+                        field: (name) => (name === column ? value : null),
+                        placeholder: () => null,
+                        exists: () => undefined,
+                        search: () => undefined,
+                    }) === true,
+            ),
+        );
+    }
+
+    /** Resolve a condition on a type's attributes to one on its table's columns. */
+    static #predicate(mapping: TableMapping, condition: Condition): Predicate {
+        const predicate = mapping.policy.resolve({ kind: "resource", condition });
+
+        return Predicate.rename(predicate, (name) => TableMapping.attribute(mapping, name));
+    }
+
     /** Report whether a type's objects, or anything they are in, can be private. */
     hasPrivateRows(mapping: TableMapping): boolean {
         return (
@@ -961,11 +1005,7 @@ export class AccessSchema {
         }
 
         // match the condition on the row's columns
-        const predicate = mapping.policy.resolve({ kind: "resource", condition });
-        const columns = Predicate.rename(predicate, (name) =>
-            TableMapping.attribute(mapping, name),
-        );
-        const match = Predicate.compile(columns, mapping.table);
+        const match = Predicate.compile(AccessSchema.#predicate(mapping, condition), mapping.table);
 
         return (row) =>
             match({
