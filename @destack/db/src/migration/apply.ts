@@ -113,6 +113,19 @@ async function applySteps(
             await transaction.driver.session.run(script.lock, []);
             await requireCurrent(transaction, plan, manager);
 
+            // delete the dependents of dropped tables while the triggers still log them
+            const deletions = plan.steps.filter((step) => step.phase === "deletion");
+            await runStatements(
+                transaction,
+                deletions.flatMap((step) => step.statements),
+                manager,
+                new Set(
+                    deletions.flatMap(({ emptied }) =>
+                        emptied === undefined ? [] : [localName(emptied, namespace)],
+                    ),
+                ),
+            );
+
             // drop installed TEMP log triggers for tables whose schema is changing
             const changed = [
                 ...plan.dropped,

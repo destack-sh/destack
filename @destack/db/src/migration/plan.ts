@@ -6,7 +6,7 @@ import { dropDurableLog } from "../sqlite/log.ts";
 import { multikeyIndexTriggers, rebuildMultikeyIndex } from "../multikey/trigger.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
 import { aggregateTriggers } from "../aggregate/trigger.ts";
-import { dependentTriggers } from "../dependent/trigger.ts";
+import { deleteDependents, dependentTriggers } from "../dependent/trigger.ts";
 import {
     createStamp,
     createState,
@@ -47,15 +47,17 @@ const TRIGGERS: readonly TriggerSet[] = [
 /** The kinds of number columns, each of which stores the other's values. */
 const NUMBERS: ReadonlySet<string> = new Set(["integer", "real"]);
 
-/** The phases plan steps run in, in order: expand the tables, convert their rows, contract them. */
-const PHASES = ["tables", "rows", "contract"] as const;
+/** The phases plan steps run in, in order: delete rows, expand the tables, convert, contract. */
+const PHASES = ["deletion", "tables", "rows", "contract"] as const;
 
 /** One change of a database plan to one table, addressed as `table/<name>` and its entries. */
 export interface TableStep extends Step {
-    /** When the step runs: expanding the tables, converting their rows, or contracting them. */
+    /** When the step runs. */
     readonly phase: TablePhase;
     /** The step's SQL, empty for log updates. */
     readonly statements: readonly string[];
+    /** The table whose rows a deletion step deletes. */
+    readonly emptied?: string;
     /** The table and columns whose stored values the apply checks. */
     readonly checked?: {
         readonly table: string;
@@ -69,7 +71,7 @@ export interface TableStep extends Step {
     readonly indexed?: TableState;
 }
 
-/** When a table step runs: expanding tables, converting rows after the triggers, or contracting. */
+/** When a table step runs: deleting rows, expanding tables, converting rows, or contracting. */
 export type TablePhase = (typeof PHASES)[number];
 
 /** The steps from a database's applied state to its declared tables. */
@@ -240,8 +242,14 @@ export function planTables(input: PlanInput): TablePlan {
     for (const name of dropped.ordered) {
         // refuse the drop while a staying table references the table
         const target = Address.join("table", name);
-        const referencing = [...declared, ...others].filter(({ table }) =>
-            table.constraints.some((key) => key.kind === "foreignKey" && key.table === name),
+        const previous = present(remaining.get(name), `the applied state of ${name}`);
+        const dependents = previous.dependents ?? [];
+        const referencing = [...declared, ...others].filter(
+            ({ table }) =>
+                table.constraints.some((key) => key.kind === "foreignKey" && key.table === name) ||
+                dependents.some(
+                    (each) => each.onDelete === "restrict" && each.source === table.name,
+                ),
         );
         problems.push(
             ...referencing.map(({ table }) => ({
@@ -250,8 +258,24 @@ export function planTables(input: PlanInput): TablePlan {
             })),
         );
 
+        // delete its dependents in the staying tables, as a drop fires no trigger
+        steps.push(
+            ...dependents
+                .filter(({ source }) => input.existing.includes(source) && !leaving.has(source))
+                .map((each) => ({
+                    ...step(
+                        "delete",
+                        Address.join("table", each.source, "rows"),
+                        "destructive",
+                        `delete the rows depending on ${name}`,
+                        [deleteDependents(each, dialect)],
+                        "deletion",
+                    ),
+                    emptied: each.source,
+                })),
+        );
+
         // drop the table with its full text and its state
-        const previous = present(remaining.get(name), `the applied state of ${name}`);
         steps.push(
             step("delete", target, "destructive", "drop table", [
                 ...(previous.fullText === undefined ? [] : FullTextIndex.drop(previous, dialect)),

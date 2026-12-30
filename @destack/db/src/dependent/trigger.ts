@@ -88,6 +88,19 @@ function triggerName(dependent: DependentDescription): string {
     return quote(boundedName(`${dependent.table}__${dependent.source}_${columns}`));
 }
 
+/** Generate the deletion of every row's dependents, for a table dropped without its triggers. */
+export function deleteDependents(dependent: DependentDescription, dialect: Dialect): string {
+    // match the rows as the trigger does
+    const columns = dependent.keys.map((key) => quote(key.column)).join(", ");
+    const references = dependent.keys.map((key) => quote(key.references)).join(", ");
+    const conditions = [
+        `(${columns}) IN (SELECT ${references} FROM ${quote(dependent.table)})`,
+        ...dependent.where.map((entry) => `${quote(entry.column)} ${match(entry.value, dialect)}`),
+    ];
+
+    return `DELETE FROM ${quote(dependent.source)} WHERE ${conditions.join(" AND ")}`;
+}
+
 /** The triggers that maintain dependents. */
 export const dependentTriggers: TriggerSet = {
     install: (state, dialect, namespace) =>

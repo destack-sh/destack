@@ -22,8 +22,8 @@ import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, vi } from "@destack/test";
 import { MachineError } from "../error/index.ts";
 import type { DatabaseConnection } from "@destack/db/database";
-import { type Identifier, nth, present, schema } from "@destack/schema";
-import { principal, relation, through } from "@destack/access";
+import { Identifier, nth, present, schema } from "@destack/schema";
+import { accessRelationship, principal, Relationship, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { PackageError } from "@destack/package/error";
 import { BuildImage, BuildReader } from "@destack/package/manifest";
@@ -210,6 +210,30 @@ test("purge an app's tables with the app", async () => {
     await fixture.simulation.idle();
     expect(await isTable(database, "example__notes__note")).toBe(true);
 
+    // share a note
+    const owned = fixture.owner.subject;
+    const relationshipId = Identifier.create("relationship", fixture.environment);
+    const shared = Relationship.encode({
+        id: relationshipId,
+        object: { packageId: ids.package, type: "note", scope: ids.space, id: "note-1" },
+        relation: "reader",
+        subject: owned,
+        createdAt: 0,
+        expiresAt: null,
+    });
+    await database.transaction(async (transaction) => {
+        await transaction.run(
+            sql`INSERT INTO ${sql.relation("example__notes__note")}
+                (id, scope, created_at, updated_at, owner_package_id, owner_type, owner_scope, owner_id)
+                VALUES ('note-1', ${ids.space}, 0, 0, ${owned.packageId}, ${owned.type}, ${owned.scope}, ${owned.id})`,
+        );
+        await transaction
+            .insert(accessRelationship)
+            .values(
+                Table.completeRow(accessRelationship, Table.values(accessRelationship, shared)),
+            );
+    });
+
     // remove it with its data, once its owner stepped up
     const owner = fixture.as(fixture.owner.subject);
     const purge = async (caller: typeof owner) =>
@@ -222,7 +246,7 @@ test("purge an app's tables with the app", async () => {
     await purge(owner.stepUp());
     await fixture.simulation.idle();
 
-    // expect the installation and its tables gone
+    // expect the installation, its tables and the relationship gone
     const remaining = await database
         .select({ name: installation.table.name })
         .from(installation.table)
@@ -231,7 +255,11 @@ test("purge an app's tables with the app", async () => {
     expect({
         installations: remaining,
         isTable: await isTable(database, "example__notes__note"),
-    }).toEqual({ installations: [{ name: "home" }], isTable: false });
+        relationships: await database
+            .select({ id: accessRelationship.id })
+            .from(accessRelationship)
+            .where(eq(accessRelationship.id, relationshipId)),
+    }).toEqual({ installations: [{ name: "home" }], isTable: false, relationships: [] });
 });
 
 /** Report whether a database has a table, which a count of its rows answers. */

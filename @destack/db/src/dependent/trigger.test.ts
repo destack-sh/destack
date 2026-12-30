@@ -94,6 +94,83 @@ test("copy replica rows with dependents", async () => {
     });
 });
 
+/** Logged replies with the type and identifier of what they answer. */
+const reply = defineTable(
+    "dependent_reply",
+    {
+        /** The reply's identifier. */
+        id: text("id").primaryKey(),
+        /** The type of the answered row. */
+        subjectType: text("subject_type").notNull(),
+        /** The identifier of the answered row. */
+        subjectId: text("subject_id").notNull(),
+    },
+    { log: {} },
+);
+
+/** Letters deleting their replies. */
+const letter = defineTable(
+    "dependent_letter",
+    {
+        /** The letter's identifier. */
+        id: text("id").primaryKey(),
+    },
+    {
+        dependents: [
+            {
+                from: () => reply,
+                key: "subjectId",
+                where: { subjectType: "letter" },
+                onDelete: "cascade",
+            },
+        ],
+    },
+);
+
+test("delete dependents of dropped tables", async () => {
+    // reply to a letter and to a call of the same identifier
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([], { environment });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.migrate([reply, letter], { scope: "test" });
+    await database.transaction(async (transaction) => {
+        await transaction.insert(letter).values({ id: "a" });
+        await transaction.insert(reply).values([
+            { id: "1", subjectType: "letter", subjectId: "a" },
+            { id: "2", subjectType: "call", subjectId: "a" },
+        ]);
+    });
+
+    // leave the letters out, reading the replies and their log
+    const { sequence } = await database.log.position();
+    await database.migrate([reply], { scope: "test" });
+    const { changes } = await database.log.read({ tables: [reply], after: sequence });
+    const left = await database.select({ id: reply.id }).from(reply);
+
+    // expect the letter's reply deleted, also in the log
+    expect({
+        left,
+        logged: changes.map(({ operation, key }) => [operation, key.id]),
+    }).toEqual({ left: [{ id: "2" }], logged: [["delete", "1"]] });
+});
+
+test("refuse dropping a table that a dependent restricts", async () => {
+    // leave the photos out of a release keeping their remarks
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([], { environment });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.migrate([remark, photo], { scope: "test" });
+    const dropping = await refusal(database.migrate([remark], { scope: "test" }));
+
+    expect(dropping).toEqual([
+        "PRECONDITION_FAILED",
+        "PLAN_BLOCKED",
+        `cannot reach the desired state: table/${photo[TABLE].sqlName}: table '${remark[TABLE].sqlName}' stays and references it`,
+    ]);
+});
+
 /** Posts of an earlier release, without dependents. */
 const earlier = defineTable("dependent_post", {
     /** The post's identifier. */
