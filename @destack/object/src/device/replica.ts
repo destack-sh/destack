@@ -869,9 +869,9 @@ export class DeviceReplica<
             .filter((type) => types.includes(type) || !known.some((each) => each.same(type)));
     }
 
-    /** List the store's types with declared ones in place of those of the same references. */
+    /** List the store's types with declared ones in place of theirs, each once. */
     #typesWith(declared: readonly ObjectType[]): readonly ObjectType[] {
-        const added = declared.filter((object) => !this.#types.includes(object));
+        const added = ObjectType.distinct(declared).filter((type) => !this.#types.includes(type));
         const others = this.#types.filter((type) => !added.some((object) => object.same(type)));
 
         return added.length === 0 ? this.#types : [...others, ...added];
@@ -892,7 +892,7 @@ export class DeviceReplica<
         database: DatabaseConnection = this.$database,
     ): Promise<void> {
         // write nothing for clients that lack none
-        const added = [...new Set([...declared.values()].flat())];
+        const added = [...declared.values()].flat();
         if (added.length === 0) {
             return;
         }

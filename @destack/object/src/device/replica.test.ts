@@ -5994,6 +5994,64 @@ test("upgrade once for homes of different releases", async () => {
     ]);
 });
 
+test("upgrade the types two scopes share", async () => {
+    // declare a bulletin that goes on lanes, in both releases
+    const [earlier, later] = [titledLane, labelledLane].map((lane) =>
+        defineObject(
+            {
+                name: "bulletin",
+                plural: "bulletins",
+                title: t`${plural(argument("count"), { one: "bulletin", other: "bulletins" })}`,
+                scope: space,
+                fields: {},
+                access: { permissions: { read: through("parent", "read") } },
+                on: [{ object: lane, by: "read" }],
+                traits: [nested({ in: "any", add: "announce" })],
+            },
+            (method) => ({ list: method.list() }),
+            { package: lane.package },
+        ),
+    );
+    const objects = { lane: titledLane, bulletin: present(earlier, "the earlier bulletin") };
+
+    // open a device in two spaces
+    const world = testSimulation().environment("test");
+    const local = await TestDatabase.create(DeviceReplica.tables(objects), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(() => client.$close());
+    const other = await client.$at(Identifier.create("space", world));
+    onTestFinished(() => other.$close());
+
+    // upgrade it to the later release
+    const types = [labelledLane, present(later, "the later bulletin")];
+    await client.$upgrade(
+        [...types, ...ObjectType.dependencies(types)].map((type) => ObjectDescription.of(type)),
+    );
+
+    // expect each type once in both spaces, at the later release
+    const upgraded = [client, other].map(({ $objects }) =>
+        $objects.value
+            .filter((type) => type.package.id === LANES.id)
+            .map((type) => `${type.name} ${type.package.version}`)
+            .toSorted(),
+    );
+    const expected = ["bulletin 2026.9.1", "lane 2026.9.1"];
+    expect(upgraded).toEqual([expected, expected]);
+});
+
 test("serve the earlier types after a failed upgrade", async () => {
     // change a lane on a device without a home
     const simulation = testSimulation();
