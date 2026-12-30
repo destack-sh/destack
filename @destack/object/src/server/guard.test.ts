@@ -775,7 +775,7 @@ test("revert a revision without telling the fields hidden from the caller", asyn
     const reversion = await bob.report.revert({ ...target, of });
     const { title, budget, ...after } = await alice.report.get(target);
     expect({ reversion, title, budget, texts: [after.findings, after.verdict] }).toEqual({
-        reversion: { inverse: {}, contents: [], left: ["verdict"] },
+        reversion: { inverse: {}, relations: [], left: ["verdict"] },
         title: "First",
         budget: "zinc",
         texts: [findings, verdict],

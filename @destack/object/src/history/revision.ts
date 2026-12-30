@@ -2,7 +2,7 @@ import { RequestId, Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import { intersection, readersOf, resource, through, union } from "@destack/access";
-import { LogPosition, type RecordImage } from "@destack/db";
+import { Expression, LogPosition, type RecordImage } from "@destack/db";
 import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
 import { defineObject, type ObjectScope } from "../object/object.ts";
@@ -48,8 +48,8 @@ const revisionFields = {
     fields: field.json(schema.record(schema.string(), FieldRevision)).hidden(),
     /** The text fields the session edited, whose values stay in their text history. */
     texts: field.json(schema.array(schema.string())).hidden(),
-    /** The content relations whose objects the session changed, such as a canvas's shapes. */
-    contents: field.json(schema.array(schema.string())).hidden(),
+    /** The relations whose objects the session changed, such as a canvas's shapes. */
+    relations: field.json(schema.array(schema.string())).hidden(),
     /** The share a grant or revoke records, null for the other kinds. */
     share: field.json(RevisionShare).optional().hidden(),
     /** How many changes the session folds. */
@@ -119,6 +119,7 @@ export const revision = defineObject({
             ],
         }),
     ],
+    convert: { 2: { relations: Expression.column("contents") } },
 });
 
 /** One writer's session of changes to an object. */

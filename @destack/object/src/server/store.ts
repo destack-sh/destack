@@ -236,7 +236,7 @@ const REPLICA_RETRY_MILLISECONDS = 1000;
 /** How long a store waits for a key it acquires to replicate: 5 s, above sub-second replica lag. */
 const ACQUIRE_MILLISECONDS = 5000;
 
-/** How long an edit time stands while contents change: a minute, the finest time shown. */
+/** How long an edit time stands while related objects change: a minute, the finest time shown. */
 const STAMP_MILLISECONDS = 60_000;
 
 /** The columns recording who edited a row last, and when. */
@@ -6961,7 +6961,7 @@ export class ObjectStore {
                 before,
                 after,
                 changed: fields,
-                contents: ObjectStore.#writtenContents(object, context, id),
+                relations: ObjectStore.#writtenRelations(object, context, id),
                 from,
             });
         }
@@ -7021,25 +7021,25 @@ export class ObjectStore {
         return [{ subject, before: before?.role ?? null, after: after?.role ?? null }];
     }
 
-    /** List the content relations of an object whose rows the call's transaction wrote. */
-    static #writtenContents(object: ObjectType, context: MethodCall, id: string): string[] {
+    /** List an object's history relations whose rows the call's transaction wrote. */
+    static #writtenRelations(object: ObjectType, context: MethodCall, id: string): string[] {
         const { changes } = context.transaction.changes;
 
         return context.execution.store.relations
-            .contents(object)
-            .filter((content) =>
+            .history(object)
+            .filter((relation) =>
                 changes.some(
                     (change) =>
-                        change.table === content.type.table &&
-                        [change.before, change.after].some((row) => row?.[content.column] === id),
+                        change.table === relation.type.table &&
+                        [change.before, change.after].some((row) => row?.[relation.column] === id),
                 ),
             )
-            .map((content) => content.relation);
+            .map(({ name }) => name);
     }
 
-    /** Record a change of a content in the history of each owner it belongs to. */
+    /** Record a change of an object in the history of each owner it belongs to. */
     static async #recordRelations(object: ObjectType, context: MethodCall, from: LogPosition) {
-        // skip a type that is no content, or a call leaving its row as it was
+        // skip a type outside every history, or a call leaving its row as it was
         const owners = context.execution.store.relations.owners(object);
         const id = present(context.id, "the changed object");
         const written = context.transaction.changes.change(object.table, { id });
@@ -7047,13 +7047,13 @@ export class ObjectStore {
             return;
         }
 
-        // list the owners the content had before the change and has after it
+        // list the owners the object had before the change and has after it
         const named = owners.flatMap((each) => {
             const ids = [written.before, written.after].map((row) => row?.[each.column]);
 
             return [...new Set(ids)].map((ownerId) => ({ ...each, ownerId }));
         });
-        for (const { owner, relation, ownerId } of named) {
+        for (const { owner, name, ownerId } of named) {
             const options = present(owner.declared.tracked, `the history of ${owner.name}`);
             const found =
                 typeof ownerId === "string"
@@ -7062,7 +7062,7 @@ export class ObjectStore {
                           .findFirst({ where: { id: ownerId } })
                     : undefined;
 
-            // record the content's relation changed on an owner that still stands
+            // record the changed relation on an owner that still exists
             if (typeof ownerId === "string" && found !== undefined) {
                 await TrackedHistory.record(options, context, {
                     object: owner,
@@ -7070,7 +7070,7 @@ export class ObjectStore {
                     before: found,
                     after: found,
                     changed: [],
-                    contents: [relation],
+                    relations: [name],
                     from,
                 });
                 await ObjectStore.#stamp(owner, context, found);
@@ -7078,7 +7078,7 @@ export class ObjectStore {
         }
     }
 
-    /** Stamp an owner edited through its contents, once a minute for each person. */
+    /** Stamp an owner edited through its related objects, once a minute for each person. */
     static async #stamp(owner: ObjectType, context: MethodCall, before: Row): Promise<void> {
         // leave an owner whose table records no edits, or which the person edited just now
         const stamped = RowStamp.safeParse(before).data;

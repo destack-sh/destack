@@ -52,8 +52,8 @@ interface DifferenceRequest {
 interface ObjectEdit {
     /** The text fields. */
     readonly texts: Set<string>;
-    /** The content relations. */
-    readonly contents: Set<string>;
+    /** The changed relations. */
+    readonly relations: Set<string>;
 }
 
 /** The history of tracked objects: its required reads and the revisions changes record. */
@@ -162,7 +162,7 @@ export const TrackedHistory = {
             readonly before: Row | undefined;
             readonly after: Row;
             readonly changed: readonly string[];
-            readonly contents: readonly string[];
+            readonly relations: readonly string[];
             readonly from: LogPosition;
         },
     ): Promise<void> {
@@ -173,7 +173,7 @@ export const TrackedHistory = {
         // skip a call that changed only shares
         const kind = TrackedHistory.kind(context, change.before);
         const isUnchanged =
-            values.length === 0 && texts.length === 0 && change.contents.length === 0;
+            values.length === 0 && texts.length === 0 && change.relations.length === 0;
         if (kind === "update" && isUnchanged) {
             return;
         }
@@ -202,7 +202,7 @@ export const TrackedHistory = {
         const latestMarks = marksOf(Object.keys(latest?.fields ?? {}));
 
         // find whether the object still has the values that the revision wrote
-        // TODO #Incomplete: compare text fields and contents, whose values a revision lacks
+        // TODO #Incomplete: compare text fields and relations, whose values a revision lacks
         const upgraded = latest === undefined ? undefined : object.upgradeRevision(latest);
         const { [TABLE]: definition } = object.table;
         const row = change.before === undefined ? {} : definition.encodeRecord(change.before);
@@ -236,14 +236,14 @@ export const TrackedHistory = {
                 ),
             );
             const continuedTexts = [...new Set([...upgraded.texts, ...texts])];
-            const contents = [...new Set([...latest.contents, ...change.contents])];
+            const relations = [...new Set([...latest.relations, ...change.relations])];
 
             // remove an update session whose changes undo each other
             const isUndone =
                 latest.kind === "update" &&
                 Object.keys(fields).length === 0 &&
                 continuedTexts.length === 0 &&
-                contents.length === 0;
+                relations.length === 0;
             await context.write({
                 table,
                 before: latest,
@@ -255,7 +255,7 @@ export const TrackedHistory = {
                           edition: object.edition,
                           fields,
                           texts: continuedTexts,
-                          contents,
+                          relations,
                           changes: latest.changes + 1,
                           revision: latest.revision + 1,
                           updatedAt: context.now,
@@ -281,7 +281,7 @@ export const TrackedHistory = {
                     edition: object.edition,
                     fields: Object.fromEntries(values),
                     texts,
-                    contents: change.contents,
+                    relations: change.relations,
                     share: null,
                     changes: 1,
                     createdAt: context.now,
@@ -318,7 +318,7 @@ export const TrackedHistory = {
                 edition: object.edition,
                 fields: {},
                 texts: [],
-                contents: [],
+                relations: [],
                 share,
                 changes: 1,
                 createdAt: context.now,
@@ -377,7 +377,7 @@ export const TrackedHistory = {
                 edition: object.edition,
                 fields: Object.fromEntries(fields),
                 texts: [],
-                contents: [],
+                relations: [],
                 share: null,
                 changes: 1,
                 createdAt: now,
@@ -427,7 +427,7 @@ export const TrackedHistory = {
                 await write(rows);
             }
 
-            // record the objects whose texts or contents alone changed
+            // record the objects whose texts or relations alone changed
             const ids = [...edited.keys()].map((id) => ({ id }));
             for await (const keys of batchesOf(ids, BATCH_REVISIONS)) {
                 const rows = await store.database.get(object.table, keys);
@@ -589,7 +589,7 @@ export interface ObjectVersion {
 /** How long a caller's changes continue one revision after their last. */
 const SESSION: Duration = { minutes: 10 };
 
-/** List the texts and contents that a difference changed, by table and object. */
+/** List the texts and relations that a difference changed, by table and object. */
 async function editsOf(
     store: ObjectStore,
     difference: DatabaseDifference,
@@ -599,7 +599,7 @@ async function editsOf(
     const editOf = (table: string, id: string): ObjectEdit => {
         // add an empty one for a new object
         const objects = edits.get(table) ?? new Map<string, ObjectEdit>();
-        const edit = objects.get(id) ?? { texts: new Set(), contents: new Set() };
+        const edit = objects.get(id) ?? { texts: new Set(), relations: new Set() };
         edits.set(table, objects.set(id, edit));
 
         return edit;
@@ -621,14 +621,14 @@ async function editsOf(
         }
     }
 
-    // read the rows of each type once for all owners of such contents
+    // read the rows of each type once for all owners
     for (const object of store.objects) {
         const owners = store.relations.owners(object);
         for await (const { row } of owners.length === 0 ? [] : difference.rows(object.table)) {
-            for (const { owner, column, relation } of owners) {
+            for (const { owner, column, name } of owners) {
                 const id = row[column];
                 if (typeof id === "string") {
-                    editOf(owner.table[TABLE].sqlName, id).contents.add(relation);
+                    editOf(owner.table[TABLE].sqlName, id).relations.add(name);
                 }
             }
         }
@@ -685,7 +685,7 @@ async function revisionOf(
             edition: object.edition,
             fields: Object.fromEntries(values),
             texts: [...(edit?.texts ?? [])],
-            contents: [...(edit?.contents ?? [])],
+            relations: [...(edit?.relations ?? [])],
             share: null,
             changes: 1,
             createdAt: time,

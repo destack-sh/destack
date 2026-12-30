@@ -616,7 +616,7 @@ test("count what the caller sees at a version", async () => {
     ]);
 });
 
-test("read and revert a board's contents after compaction", async () => {
+test("revert a board's cards after compaction", async () => {
     // add a card and a goal, then relabel both and add others in a later session
     const { storage, call, at } = await servePages();
     const created = await call(board, "create", { title: "Sprint" });
@@ -636,7 +636,7 @@ test("read and revert a board's contents after compaction", async () => {
         "the session before",
     );
 
-    // read the contents as each session left them, before and after compaction
+    // read the cards and goals as each session left them, before and after compaction
     const labels = async (moment: { readonly at?: Identifier<"revision"> }) => ({
         cards: (await call(card, "list", moment)).items.map(({ label }) => label).toSorted(),
         goals: (await call(goal, "list", moment)).items.map(({ label }) => label).toSorted(),
@@ -648,15 +648,15 @@ test("read and revert a board's contents after compaction", async () => {
 
     // return them to the earlier session
     await at(60 * MINUTE);
-    const { contents } = await call(board, "revert", { id: created.id, at: first.id });
+    const { relations } = await call(board, "revert", { id: created.id, at: first.id });
     const versions = [
         { cards: ["One"], goals: ["Ship"] },
         { cards: ["First", "Two"], goals: ["Launch", "Rest"] },
     ];
-    expect({ before, after, contents, now: await labels({}) }).toEqual({
+    expect({ before, after, relations, now: await labels({}) }).toEqual({
         before: versions,
         after: versions,
-        contents: ["cards", "goals"],
+        relations: ["cards", "goals"],
         now: versions[0],
     });
 });
@@ -1509,26 +1509,24 @@ async function servePages() {
     };
 }
 
-test("relate a board's contents", () => {
+test("relate a board's history", () => {
     // relate a reference by its inverse and a parent by the type
     const graph = new RelationGraph([board, card, goal]);
-    expect(
-        graph
-            .contents(board)
-            .map((content) => [content.type.name, content.relation, content.column]),
-    ).toEqual([
-        ["card", "cards", "boardId"],
-        ["goal", "goals", "parentId"],
-    ]);
+    expect(graph.history(board).map(({ type, name, column }) => [type.name, name, column])).toEqual(
+        [
+            ["card", "cards", "boardId"],
+            ["goal", "goals", "parentId"],
+        ],
+    );
 
-    // relate none without the contents or the owner
+    // relate none without the related types or the owner
     expect([
-        new RelationGraph([board]).contents(board),
+        new RelationGraph([board]).history(board),
         new RelationGraph([card]).owners(card),
     ]).toEqual([[], []]);
 });
 
-test("refuse contents of an object without history", async () => {
+test("refuse relations to objects without history", async () => {
     // refer into the history of a card, which has none of its own
     const note = defineObject(
         {
@@ -1568,11 +1566,11 @@ test("record and revert a board's cards as its history", async () => {
     await call(card, "delete", { id: second.id });
     await call(card, "create", { board: parent, label: "Ship" });
 
-    // list the board's sessions, each with the contents it changed
+    // list the board's sessions, each with the relations it changed
     const sessions = async () =>
         (await call(revision, "list", { where: { parent: { id: created.id } } })).items
             .toSorted((left, right) => left.startedAt - right.startedAt)
-            .map((session) => [session.kind, session.contents]);
+            .map((session) => [session.kind, session.relations]);
     const labels = async () =>
         (await call(card, "list", {})).items.map((each) => each.label).toSorted();
     expect([await sessions(), await labels()]).toEqual([
@@ -1592,7 +1590,7 @@ test("record and revert a board's cards as its history", async () => {
     );
     const reverted = await call(board, "revert", { id: created.id, at: later.from });
     const note = (await call(card, "get", { id: first.id })).note;
-    expect([reverted.contents, await labels(), note, (await sessions()).at(-1)]).toEqual([
+    expect([reverted.relations, await labels(), note, (await sessions()).at(-1)]).toEqual([
         ["cards"],
         ["Build", "Plan"],
         noted,
@@ -1600,7 +1598,7 @@ test("record and revert a board's cards as its history", async () => {
     ]);
 });
 
-test("revert without contents of a deleted object", async () => {
+test("revert without cards of deleted objects", async () => {
     // put stickers on two tickets, change them and delete one of the tickets for good
     const { storage, call, at } = await servePages();
     const created = await call(board, "create", { title: "Launch" });
@@ -1635,7 +1633,7 @@ test("revert without contents of a deleted object", async () => {
         reverted,
         stickers: stickers.map(({ label, ticket: on, beside }) => [label, on.id, beside]),
     }).toEqual({
-        reverted: { inverse: {}, contents: ["stickers"], left: ["stickers"] },
+        reverted: { inverse: {}, relations: ["stickers"], left: ["stickers"] },
         stickers: [
             ["Beside", stored.id, null],
             ["From deleted", stored.id, null],
@@ -1643,7 +1641,7 @@ test("revert without contents of a deleted object", async () => {
     });
 });
 
-test("revert without contents moved away", async () => {
+test("revert without cards moved away", async () => {
     // put two stickers on a board, then move one to another board and rename the other
     const { board: own, other, ...stickers } = await serveStickers();
     const [moved, renamed] = [await stickers.stick("Moved"), await stickers.stick("Named")];
@@ -1654,7 +1652,7 @@ test("revert without contents moved away", async () => {
     // revert the board, leaving the moved sticker where it is
     const reverted = await stickers.revert(own, before);
     expect({ reverted, stickers: await stickers.list() }).toEqual({
-        reverted: { inverse: {}, contents: ["stickers"], left: ["stickers"] },
+        reverted: { inverse: {}, relations: ["stickers"], left: ["stickers"] },
         stickers: [
             ["Moved", other.id],
             ["Named", own.id],
@@ -1662,7 +1660,7 @@ test("revert without contents moved away", async () => {
     });
 });
 
-test("revert contents with swapped keys", async () => {
+test("revert cards with swapped keys", async () => {
     // swap the labels of two stickers through a third one
     const { board: own, ...stickers } = await serveStickers();
     const [first, second] = [await stickers.stick("First"), await stickers.stick("Second")];
@@ -1676,12 +1674,12 @@ test("revert contents with swapped keys", async () => {
     const reverted = await stickers.revert(own, before);
     const after = (await stickers.call(sticker, "list", { orderBy: { id: "asc" } })).items;
     expect({ reverted, labels: after.map(({ id, label }) => [id, label]) }).toEqual({
-        reverted: { inverse: {}, contents: ["stickers"], left: [] },
+        reverted: { inverse: {}, relations: ["stickers"], left: [] },
         labels: original.map(({ id, label }) => [id, label]),
     });
 });
 
-test("revert without contents of used keys", async () => {
+test("revert without cards of used keys", async () => {
     // delete two stickers of a board, then use the label of one on another board
     const { board: own, other, ...stickers } = await serveStickers();
     const deleted = [await stickers.stick("Used"), await stickers.stick("Free")];
@@ -1694,7 +1692,7 @@ test("revert without contents of used keys", async () => {
     // revert the board, leaving the label to the other board
     const reverted = await stickers.revert(own, before);
     expect({ reverted, stickers: await stickers.list() }).toEqual({
-        reverted: { inverse: {}, contents: ["stickers"], left: ["stickers"] },
+        reverted: { inverse: {}, relations: ["stickers"], left: ["stickers"] },
         stickers: [
             ["Free", own.id],
             ["Used", other.id],
@@ -1702,7 +1700,7 @@ test("revert without contents of used keys", async () => {
     });
 });
 
-test("revert with contents moved in", async () => {
+test("revert with cards moved in", async () => {
     // start a session, then move an earlier and a new sticker of another board to the board
     const { board: own, other, ...stickers } = await serveStickers();
     const earlier = await stickers.stick("Earlier", other);
@@ -1715,7 +1713,7 @@ test("revert with contents moved in", async () => {
     // revert the board, removing only the sticker created on it
     const reverted = await stickers.revert(own, before);
     expect({ reverted, stickers: await stickers.list() }).toEqual({
-        reverted: { inverse: {}, contents: ["stickers"], left: ["stickers"] },
+        reverted: { inverse: {}, relations: ["stickers"], left: ["stickers"] },
         stickers: [
             ["Earlier", own.id],
             ["Later", own.id],
@@ -1732,7 +1730,7 @@ test("record a moved content on both boards", async () => {
 
     // list the session on the board it left and the one it is on
     const { items } = await call(revision, "list", { where: { startedAt: 30 * MINUTE } });
-    const recorded = items.map(({ parent, kind, contents }) => [parent.id, kind, contents]);
+    const recorded = items.map(({ parent, kind, relations }) => [parent.id, kind, relations]);
     expect(new Set(recorded)).toEqual(
         new Set([
             [own.id, "update", ["stickers"]],
@@ -1973,7 +1971,7 @@ test("revert one revision of a page", async () => {
     const undone = await call(page, "revert", { id: created.id, of: id });
     const { title, body } = await call(page, "get", { id: created.id });
     expect({ undone, title, body }).toEqual({
-        undone: { inverse: {}, contents: [], left: ["title"] },
+        undone: { inverse: {}, relations: [], left: ["title"] },
         title: "Launch",
         body: "draft",
     });
@@ -2068,7 +2066,7 @@ test("revert a creation and a move to trash", async () => {
         id: RequestId.create(environment),
         calls: [ticket.record("undo", { id, request: requestId }, spaceId)],
     });
-    const none = { inverse: {}, contents: [], left: [] };
+    const none = { inverse: {}, relations: [], left: [] };
     expect({ trashed, refused, restored, undone: await isTrashed() }).toEqual({
         trashed: [none, true],
         refused: [
@@ -2188,7 +2186,7 @@ test("revert a revision of a board's cards", async () => {
     const undone = await call(board, "revert", { id: created.id, of: id });
     const cards = await call(card, "list", {});
     expect({ undone, labels: cards.items.map(({ label }) => label) }).toEqual({
-        undone: { inverse: {}, contents: ["cards"], left: [] },
+        undone: { inverse: {}, relations: ["cards"], left: [] },
         labels: ["One"],
     });
 });
@@ -2312,7 +2310,7 @@ test("undo a revert", () => {
                 object: page,
                 name: "revert",
                 input,
-                result: { inverse: {}, contents: [], left: [] },
+                result: { inverse: {}, relations: [], left: [] },
                 before,
                 after,
                 current: { title: "Plan", body: "edited" },

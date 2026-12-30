@@ -2251,10 +2251,10 @@ export class MethodCall<
             ...(parent === undefined || declared === undefined || declared.object === "any"
                 ? []
                 : [{ type: declared.object, reference: parent }]),
-            ...this.relations.owners(this.object).flatMap((content) => {
-                const reference = this.referenced(content.reference);
+            ...this.relations.owners(this.object).flatMap((relation) => {
+                const reference = this.referenced(relation.reference);
 
-                return reference === undefined ? [] : [{ type: content.owner, reference }];
+                return reference === undefined ? [] : [{ type: relation.owner, reference }];
             }),
         ];
 
@@ -2525,7 +2525,7 @@ export class MethodCall<
         return present(rows[0], "the copy of the root");
     }
 
-    /** Plan the copies of an object, its children and its contents, parents first. */
+    /** Plan the copies of an object, its children and its history relations, parents first. */
     async #plan(
         this: MethodCall,
         type: ObjectType,
@@ -2550,19 +2550,19 @@ export class MethodCall<
             }
         }
 
-        // plan each copyable top content at its source's place
-        const contents = this.relations
-            .contents(type)
+        // plan each copyable related object at its source's place
+        const relations = this.relations
+            .history(type)
             .filter((each) => each.type.isCopyable && !each.type.nestsIn(type));
-        for (const content of contents) {
-            const owner = { [content.reference]: { id: sourceId } };
+        for (const relation of relations) {
+            const owner = { [relation.reference]: { id: sourceId } };
             const top =
-                content.type.fields["parent"] === undefined ? {} : { parent: { isNull: true } };
-            const rows = await this.#readable(content.type, { ...owner, ...top }, phases, creator);
+                relation.type.fields["parent"] === undefined ? {} : { parent: { isNull: true } };
+            const rows = await this.#readable(relation.type, { ...owner, ...top }, phases, creator);
             for (const each of rows) {
-                const contentId = await this.deriveId(content.type.identity);
+                const relatedId = await this.deriveId(relation.type.identity);
                 const beside = { kind: "source" } as const;
-                plan.push(...(await this.#plan(content.type, each, beside, contentId, creator)));
+                plan.push(...(await this.#plan(relation.type, each, beside, relatedId, creator)));
             }
         }
 

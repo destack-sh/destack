@@ -449,7 +449,7 @@ export const ObjectTable = {
             return { appendOnly: true, window: Duration.milliseconds(written.flush.maxAge) };
         }
 
-        // keep the history of tracked objects, of their contents and of ones declaring it
+        // keep the history of tracked objects, of their history relations and of ones declaring it
         const isContent = Object.values(type.leaves).some((field) => field.isContent);
         const isKept =
             definition.tracked !== undefined || definition.retention === "history" || isContent;

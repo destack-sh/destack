@@ -12,7 +12,7 @@ import { TABLE, type Row, Table, LogPosition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineMethod, type Method } from "../method/method.ts";
 import type { MethodCall } from "../method/call.ts";
-import type { Content } from "../query/query.ts";
+import type { HistoryRelation } from "../query/query.ts";
 import { Step } from "../method/step.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
@@ -38,7 +38,7 @@ const RevisionSession = schema.looseObject({
     edition: schema.number().int(),
     fields: schema.record(schema.string(), FieldRevision),
     texts: schema.array(schema.string()),
-    contents: schema.array(schema.string()),
+    relations: schema.array(schema.string()),
 });
 
 /** The options of history tracking. */
@@ -86,16 +86,16 @@ export type TrackedProcedures<Object extends ObjectType> = {
     >;
 };
 
-/** The result of a revert: the edits undoing its text, its contents, and what it left. */
+/** The result of a revert: the edits undoing its text, its relations, and what it left. */
 export const Reversion = schema.object({
     /** The edits undoing the revert, in order, by text field. */
     inverse: schema.record(schema.string(), schema.array(TextEdit)),
-    /** The content relations whose objects the revert returned to the position. */
-    contents: schema.array(schema.string()),
-    /** The fields and content relations it left: changed since, refused, or unable to return. */
+    /** The relations whose objects the revert returned to the position. */
+    relations: schema.array(schema.string()),
+    /** The fields and relations it left: changed since, refused, or unable to return. */
     left: schema.array(schema.string()),
 });
-/** The result of a revert: the edits undoing its text, its contents, and what it left. */
+/** The result of a revert: the edits undoing its text, its relations, and what it left. */
 export type Reversion = schema.Infer<typeof Reversion>;
 
 /** The schema of a revision's identifier. */
@@ -194,14 +194,14 @@ export const Tracked = {
 
                 // revert to the position the store read, none for the latest version
                 return at === undefined
-                    ? { inverse: {}, contents: [], left: [] }
+                    ? { inverse: {}, relations: [], left: [] }
                     : await Tracked.revertTo(context, LogPosition.parse(at));
             },
             inverse: (step) => Tracked.inverse(step),
         });
     },
 
-    /** Revert an object's fields, texts and contents to a position. */
+    /** Revert an object's fields, texts and relations to a position. */
     async revertTo(
         context: MethodCall<{ readonly table: Table }, unknown>,
         at: LogPosition,
@@ -224,13 +224,11 @@ export const Tracked = {
             writable.map((name) => [name, earlier[name] ?? null] as const),
         );
 
-        // write the fields, texts and contents back
+        // write the fields, texts and relations back
         return await Tracked.write(context, snapshot, {
             changes,
             texts: object.text,
-            contents: context.execution.store.relations
-                .contents(object)
-                .map(({ relation }) => relation),
+            relations: context.execution.store.relations.history(object).map(({ name }) => name),
             left: changed.filter((name) => !writable.includes(name)),
         });
     },
@@ -268,20 +266,20 @@ export const Tracked = {
                 object.call(inverse, object.target({ scope: context.scope, id: context.id })),
             ]);
 
-            return { inverse: {}, contents: [], left: [] };
+            return { inverse: {}, relations: [], left: [] };
         }
 
-        // find the texts and contents another revision changed since its start
+        // find the texts and relations another revision changed since its start
         const others = await revisions.findMany({
             where: { parent, endedAt: { gte: session.startedAt }, id: { ne: id } },
         });
         const later = new Set(
             others.flatMap((other) => {
-                const { texts, contents } = RevisionSession.parse(
+                const { texts, relations } = RevisionSession.parse(
                     revision.table[TABLE].encodeRecord(other),
                 );
 
-                return [...texts, ...contents];
+                return [...texts, ...relations];
             }),
         );
 
@@ -296,8 +294,8 @@ export const Tracked = {
         const { changes, left } = await Tracked.readBefore(context, Object.fromEntries(fields));
         const editable = await authorization.editable(object, target);
         const texts = shown.filter((name) => !later.has(name) && editable.includes(name));
-        const contents = session.contents.filter((name) => !later.has(name));
-        if (Object.keys(changes).length === 0 && texts.length + contents.length === 0) {
+        const relations = session.relations.filter((name) => !later.has(name));
+        if (Object.keys(changes).length === 0 && texts.length + relations.length === 0) {
             throw refusal;
         }
 
@@ -305,11 +303,11 @@ export const Tracked = {
         return await Tracked.write(context, context.transaction.database.log.at(session.from), {
             changes,
             texts,
-            contents,
+            relations,
             left: [
                 ...left,
                 ...shown.filter((name) => !texts.includes(name)),
-                ...session.contents.filter((name) => !contents.includes(name)),
+                ...session.relations.filter((name) => !relations.includes(name)),
             ],
         });
     },
@@ -367,7 +365,7 @@ export const Tracked = {
         return { changes, left };
     },
 
-    /** Write fields, and return texts and contents to a position, as the caller may. */
+    /** Write fields, and return texts and relations to a position, as the caller may. */
     async write(
         context: MethodCall<{ readonly table: Table }, unknown>,
         snapshot: Snapshot,
@@ -376,9 +374,9 @@ export const Tracked = {
             readonly changes: JsonObject;
             /** The text fields to return. */
             readonly texts: readonly string[];
-            /** The content relations to return. */
-            readonly contents: readonly string[];
-            /** The fields and content relations to leave. */
+            /** The relations to return. */
+            readonly relations: readonly string[];
+            /** The fields and relations to leave. */
             readonly left: readonly string[];
         },
     ): Promise<Reversion> {
@@ -404,18 +402,18 @@ export const Tracked = {
             }
         }
 
-        // return each content's objects to the position
-        const contents: string[] = [];
+        // return each relation's objects to the position
+        const relations: string[] = [];
         const left = [...reversion.left];
-        for (const content of context.execution.store.relations.contents(context.object)) {
-            if (reversion.contents.includes(content.relation)) {
-                const { isChanged, isLeft } = await Tracked.revertContents(
+        for (const relation of context.execution.store.relations.history(context.object)) {
+            if (reversion.relations.includes(relation.name)) {
+                const { isChanged, isLeft } = await Tracked.revertRelation(
                     context,
-                    content,
+                    relation,
                     snapshot,
                 );
-                contents.push(...(isChanged ? [content.relation] : []));
-                left.push(...(isLeft ? [content.relation] : []));
+                relations.push(...(isChanged ? [relation.name] : []));
+                left.push(...(isLeft ? [relation.name] : []));
             }
         }
 
@@ -431,15 +429,15 @@ export const Tracked = {
             await context.update(changes);
         }
 
-        return { inverse, contents, left };
+        return { inverse, relations, left };
     },
 
     /** Undo a reversion: its fields unchanged since, and its texts. */
     inverse(step: Step): readonly Call[] | undefined {
-        // restore reverted fields unchanged since, each state only along a transition back
+        // refuse a result of an earlier engine, and one that returned related objects
         const current = step.current;
-        const reversion = step.result === undefined ? undefined : Reversion.parse(step.result);
-        if (current === undefined || reversion === undefined || reversion.contents.length > 0) {
+        const { data: reversion } = Reversion.safeParse(step.result);
+        if (current === undefined || reversion === undefined || reversion.relations.length > 0) {
             return undefined;
         }
         const restored = Object.fromEntries(
@@ -471,65 +469,65 @@ export const Tracked = {
         return calls.length === 0 ? undefined : calls;
     },
 
-    /** Return a content's objects to a position, reporting whether any changed or were left. */
-    async revertContents(
+    /** Return a relation's objects to a position, reporting whether any changed or were left. */
+    async revertRelation(
         context: MethodCall<{ readonly table: Table }, unknown>,
-        content: Content,
+        relation: HistoryRelation,
         snapshot: Snapshot,
     ): Promise<{ readonly isChanged: boolean; readonly isLeft: boolean }> {
-        // read the owner's scoped contents then and now, by identifier
-        const where = { scope: context.scope, [content.reference]: { id: context.id } };
-        const table = content.type.table;
+        // read the owner's related objects then and now, by identifier
+        const where = { scope: context.scope, [relation.reference]: { id: context.id } };
+        const table = relation.type.table;
         const earlier = await snapshot.read(table).findMany({ where });
         const current = await context.transaction.read(table).findMany({ where });
         const [then, now] = [Tracked.byId(earlier), Tracked.byId(current)];
 
-        // remove the contents added since, without those moved here from another owner
+        // remove the objects added since, without those moved here from another owner
         const recent = [...now].filter(([id]) => !then.has(id));
         const ids = recent.map(([id]) => id);
-        const moved = await Tracked.moved(context, content, snapshot, ids);
+        const moved = await Tracked.moved(context, relation, snapshot, ids);
         const added = recent.filter(([id]) => !moved.has(id)).map(([, row]) => row);
         await context.write(...added.map((row) => ({ table, before: row, after: null })));
 
-        // read each content as it stood, without those that cannot return
+        // read each object as it stood, without those that cannot return
         let writable = [...then].map(([id, row]) => ({
             table,
             before: now.get(id) ?? null,
             after: row,
         }));
         for (let conflicts = writable; conflicts.length > 0;) {
-            const cleared = await context.clearTargets(content.type, writable);
+            const cleared = await context.clearTargets(relation.type, writable);
             conflicts = [...(await context.transaction.conflicts(table, cleared))];
             writable = cleared.filter((change) => !conflicts.includes(change));
         }
         const returned = Tracked.byId(writable.map(({ after }) => after));
 
-        // put back each removed content, and each changed one
+        // put back each removed object, and each changed one
         const encode = (row: Row) => table[TABLE].encodeRecord(row);
         const writes = [...returned].flatMap(([id, row]) => {
-            // compare it with the content that stands
+            // compare it with the object that stands
             const standing = now.get(id);
-            const isChanged = content.type.written.some(
+            const isChanged = relation.type.written.some(
                 (name) =>
                     standing === undefined || !Step.same(encode(row)[name], encode(standing)[name]),
             );
 
             // stamp the call's time and author
             const target = standing ?? row;
-            const stamped = context.with({ object: content.type, id, target });
+            const stamped = context.with({ object: relation.type, id, target });
             const after = { ...row, ...stamped.revised({}) };
 
             return isChanged ? [{ table, before: standing ?? null, after }] : [];
         });
         await context.write(...writes);
 
-        // return each text the caller reads and writes of the contents that stood then
+        // return each text the caller reads and writes of the objects that stood then
         const view = context.transaction.view();
-        const owned = context.with({ object: content.type });
+        const owned = context.with({ object: relation.type });
         let isTextChanged = false;
         for (const [id, row] of returned) {
-            const reference = content.type.reference(context.scope, id);
-            for (const field of await context.authorization.editable(content.type, row)) {
+            const reference = relation.type.reference(context.scope, id);
+            for (const field of await context.authorization.editable(relation.type, row)) {
                 const version = await Chunk.sequence(snapshot, context.scope, reference, field);
                 const text = await Chunk.sequence(view, context.scope, reference, field);
                 const edits = text.restore(version);
@@ -547,25 +545,25 @@ export const Tracked = {
     },
 
     /**
-     * Find the contents of an owner that another one had at a position or since.
+     * Find the related objects of an owner that another one had at a position or since.
      *
-     * A content without a logged creation counts as one of them.
+     * An object without a logged creation counts as one of them.
      */
     async moved(
         context: MethodCall<{ readonly table: Table }, unknown>,
-        content: Content,
+        relation: HistoryRelation,
         snapshot: Snapshot,
         ids: readonly string[],
     ): Promise<ReadonlySet<string>> {
-        // read nothing for no contents
-        const { table } = content.type;
+        // read nothing for no objects
+        const { table } = relation.type;
         const { log } = context.transaction.database;
         const { sequence } = present(snapshot.position, "the position of a revert");
         if (ids.length === 0) {
             return new Set();
         }
 
-        // read each content as created since, or else as it stood at the position
+        // read each object as created since, or else as it stood at the position
         const keys = ids.map((id) => ({ id }));
         const head = await log.position();
         const [created, standing] = await Promise.all([
@@ -583,7 +581,7 @@ export const Tracked = {
         const earlier = Tracked.byId([...created, ...standing]);
 
         // list those whose first owner is another one or unknown
-        return new Set(ids.filter((id) => earlier.get(id)?.[content.column] !== context.id));
+        return new Set(ids.filter((id) => earlier.get(id)?.[relation.column] !== context.id));
     },
 
     /** Index rows by their identifiers. */

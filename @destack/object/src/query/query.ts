@@ -125,10 +125,10 @@ export class RelationGraph {
     readonly #variants = new Map<ObjectType["table"], Map<string, readonly string[]>>();
     /** The inverse references, by target table. */
     readonly #inverses = new Map<string, Inverse[]>();
-    /** The contents of each type's history, by the owner's table and by the content's table. */
-    readonly #contents = {
-        byOwner: new Map<string, Content[]>(),
-        byContent: new Map<string, Content[]>(),
+    /** The relations in each type's history, by the owner's table and by the related table. */
+    readonly #history = {
+        byOwner: new Map<string, HistoryRelation[]>(),
+        byType: new Map<string, HistoryRelation[]>(),
     };
     /** Cached rollup namespaces by object, scope, and visibility SQL text. */
     readonly #rollupNamespaces = new Map<string, Namespace>();
@@ -209,7 +209,7 @@ export class RelationGraph {
             }
         }
 
-        // index the contents of each history served here
+        // index the relations of each history served here
         for (const type of this.#listable) {
             for (const [reference, field] of Object.entries(type.leaves)) {
                 const owner = field.isContent ? this.#of(field.target?.()) : undefined;
@@ -217,7 +217,7 @@ export class RelationGraph {
                     continue;
                 }
 
-                // require templated contents in templated owners
+                // require templated types in the history of templated owners
                 const isUntemplated = type.isCopyable && type.lifecycle.templated === undefined;
                 if (owner.lifecycle.templated !== undefined && isUntemplated) {
                     throw new TypeError(
@@ -225,12 +225,12 @@ export class RelationGraph {
                     );
                 }
 
-                // name a relation without an inverse after the contents
-                const relation = field.inverseRelation ?? type.plural;
-                const found = { owner, type, relation, reference, column: field.key(reference) };
+                // read the inverse relation, or the plural of its type
+                const name = field.inverseRelation ?? type.plural;
+                const found = { owner, type, name, reference, column: field.key(reference) };
                 for (const [index, side] of [
-                    [this.#contents.byOwner, owner],
-                    [this.#contents.byContent, type],
+                    [this.#history.byOwner, owner],
+                    [this.#history.byType, type],
                 ] as const) {
                     const table = RelationGraph.#table(side);
                     index.set(table, [...(index.get(table) ?? []), found]);
@@ -593,14 +593,14 @@ export class RelationGraph {
         return named;
     }
 
-    /** List the contents of an object's history. */
-    contents(object: ObjectType): readonly Content[] {
-        return this.#contents.byOwner.get(RelationGraph.#table(object)) ?? [];
+    /** List the relations in an object's history. */
+    history(object: ObjectType): readonly HistoryRelation[] {
+        return this.#history.byOwner.get(RelationGraph.#table(object)) ?? [];
     }
 
-    /** List the owners whose history an object's rows belong to as contents. */
-    owners(object: ObjectType): readonly Content[] {
-        return this.#contents.byContent.get(RelationGraph.#table(object)) ?? [];
+    /** List the relations by which an object's rows belong to the history of their owners. */
+    owners(object: ObjectType): readonly HistoryRelation[] {
+        return this.#history.byType.get(RelationGraph.#table(object)) ?? [];
     }
 
     /** Replace each included reference to several types with its relation to each type. */
@@ -672,17 +672,17 @@ export class RelationGraph {
     }
 }
 
-/** A type whose rows belong to another type's history, such as a canvas's shapes. */
-export interface Content {
+/** A relation in its owner's history, such as a canvas's shapes. */
+export interface HistoryRelation {
     /** The owning type. */
     readonly owner: ObjectType;
-    /** The content type. */
+    /** The related type. */
     readonly type: ObjectType;
-    /** The owner's inverse relation to its contents. */
-    readonly relation: string;
-    /** The content's reference to the owner. */
+    /** The name of the relation, as the owner reads it. */
+    readonly name: string;
+    /** The related type's reference to the owner. */
     readonly reference: string;
-    /** The content's column holding the owner's identifier. */
+    /** The related type's column of the owner's identifier. */
     readonly column: string;
 }
 
