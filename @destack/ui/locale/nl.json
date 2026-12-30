@@ -766,7 +766,7 @@
         "1b71ksy47l5u5": {
             "source": "{$count} more",
             "context": "action",
-            "locations": ["src/activity/revision.tsx"],
+            "locations": ["src/activity/revision.tsx", "src/canvas/comment.tsx"],
             "translation": "nog {$count}"
         },
         "1b85ophoqiwy": {
@@ -1254,7 +1254,7 @@
         "1i8clesidxtyr": {
             "source": "Sketches",
             "context": "title",
-            "locations": [],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
             "translation": "Schetsen"
         },
         "1i94o07ebul15": {
@@ -2808,7 +2808,7 @@
         },
         "22wcgdbte9p99": {
             "source": [".input {$count :number}", ".match $count", "one {{box}}", "* {{boxes}}"],
-            "locations": [],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",
@@ -3169,7 +3169,7 @@
         "280mktufp8lpq": {
             "source": "left",
             "context": "label",
-            "locations": [],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
             "translation": "links"
         },
         "281o1vmbyp5tn": {
@@ -3834,7 +3834,7 @@
                 "one {{sketch}}",
                 "* {{sketches}}"
             ],
-            "locations": [],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",
@@ -3942,7 +3942,7 @@
         "2gymli9vwcfh5": {
             "source": "Comment: {$text}",
             "context": "label",
-            "locations": [],
+            "locations": ["src/canvas/comment.tsx"],
             "translation": "Opmerking: {$text}"
         },
         "2h28anq1jsp83": {
@@ -4051,6 +4051,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
+                "src/canvas/comment.browser.scenario.tsx",
                 "src/frame/pane.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
@@ -5713,7 +5714,7 @@
         "34i4c1zsxwgmn": {
             "source": "sketch",
             "context": "label",
-            "locations": [],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
             "translation": "schets"
         },
         "34ikkrp0c9m0b": {
@@ -9639,6 +9640,7 @@
             "source": "Comment",
             "context": "action",
             "locations": [
+                "src/canvas/action.ts",
                 "src/diff/actions.ts",
                 "src/object-activity/list.tsx",
                 "src/text-editor/actions.ts"
