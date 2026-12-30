@@ -1936,7 +1936,7 @@ export class ActionRegistry {
 
         // follow those of each space, telling once every space's are read
         const spaces = Map.groupBy(objects, ({ scope }) => scope);
-        const read = new Map<string, readonly (JsonValue | undefined)[]>();
+        const read = new Map<string, readonly JsonObject[]>();
         const watch = async (
             scope: string,
             references: readonly ObjectReference[],
@@ -1961,26 +1961,21 @@ export class ActionRegistry {
             const live = Subscription.counted(whole, client.$environment.scheduler);
             try {
                 for await (const rows of Subscription.values(live, stopping)) {
-                    const values = rows.map((row) =>
-                        call.current(input, JsonValue.object(row), type),
+                    read.set(
+                        scope,
+                        rows.map((row) => JsonValue.object(row)),
                     );
-                    read.set(scope, values);
                     if (read.size === spaces.size) {
-                        // tell each value once, in the order the rows have them
-                        const all = [...read.values()]
-                            .flat()
-                            .filter((value) => value !== undefined);
-                        const distinct = new Map(
-                            all.map((value) => [JSON.stringify(value), value]),
-                        );
+                        // read each value once, in the order the rows have them
+                        const values = call.values(input, [...read.values()].flat(), type) ?? [];
 
                         // log and tell the values
                         this.#telemetry?.log.debug("destack.action.notify", {
                             "destack.action.key": DeclarationReference.key(action.reference),
                             "destack.action.objects": objects.length,
-                            "destack.action.values": distinct.size,
+                            "destack.action.values": values.length,
                         });
-                        notify([...distinct.values()]);
+                        notify(values);
                     }
                 }
             } finally {
