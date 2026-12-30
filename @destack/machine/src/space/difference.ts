@@ -313,7 +313,7 @@ export class SpaceDifference {
         }
 
         // find what the space has anew, and what the restore to undo added
-        const tables = (await DatabaseHandle.applied(database)).filter(SpaceDifference.isInstalled);
+        const tables = (await DatabaseHandle.applied(database)).filter(isAppended);
         await addAliases(space, tables, comparison, identifiers);
         const additions = await additionsOf(space, options, comparison);
 
@@ -738,7 +738,7 @@ export class SpaceDifference {
     #isReturned(table: Table, row: Row): boolean {
         return (
             isControlled(table) &&
-            SpaceDifference.isInstalled(table) &&
+            isAppended(table) &&
             (this.options.restore?.caller === null || this.#additions.objects.has(row["id"]))
         );
     }
@@ -845,6 +845,13 @@ function isControlled(table: Table): boolean {
     return ["generation", "conditions", "released"].every((each) => Object.hasOwn(columns, each));
 }
 
+/** Report whether a restore adds the installations or resources of a table that a space lacks. */
+function isAppended(table: Table): boolean {
+    const isObject = SpaceDifference.isInstalled(table) || isControlled(table);
+
+    return isObject && table[TABLE].restore === "missing";
+}
+
 /** Write the present identifiers into a row, wherever its values contain them. */
 function rewrite(table: Table, row: Row, identifiers: ReadonlyMap<string, string>): Row {
     // replace them in each value
@@ -874,9 +881,8 @@ async function addAliases(
     identifiers: Map<string, string>,
 ): Promise<void> {
     // compare again after each find, as a resource is known by its installation
-    const appended = tables.filter((table) => table[TABLE].restore === "missing");
     for (;;) {
-        const difference = await DatabaseDifference.of(database, appended, comparison);
+        const difference = await DatabaseDifference.of(database, tables, comparison);
         const matches = await Promise.all(
             [...difference.tables.values()].map((table) => difference.matches(table)),
         );
@@ -925,7 +931,7 @@ async function additionsOf(
         restore: null,
     });
     for (const table of await DatabaseHandle.applied(space.database)) {
-        if (!SpaceDifference.isInstalled(table) || !isControlled(table)) {
+        if (!isAppended(table) || !isControlled(table)) {
             continue;
         }
         for await (const each of restored.rows(table)) {
