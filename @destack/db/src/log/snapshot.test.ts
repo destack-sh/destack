@@ -831,6 +831,86 @@ test("fill pages in batches", async () => {
     });
 });
 
+test.each([1, 2, 3, 4, 5, 6, 7, 8])("fill pages amid writes, seed %i", async (value) => {
+    // store forty items at a position
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const seed = { value };
+    const pick = (count: number) => Math.floor(random(seed) * count);
+    const itemAt = (index: number) => ({
+        id: `i${String(index).padStart(2, "0")}`,
+        scope: "inbox",
+        rank: pick(100),
+        label: pick(4) === 0 ? "shown" : null,
+    });
+    const items = Array.from({ length: 40 }, (_, index) => itemAt(index));
+    await database.transaction((transaction) => transaction.insert(item).values(items).execute());
+    const position = await database.log.position();
+
+    // move, delete and add an item while each of the first batches is decided
+    let batches = 0;
+    const decide = async (rows: readonly Row[]) => {
+        batches += 1;
+        if (batches <= 6) {
+            const { id, ...values } = itemAt(pick(40));
+            const deleted = itemAt(pick(40)).id;
+            const added = itemAt(40 + batches);
+            await database.transaction(async (transaction) => {
+                await transaction.update(item).set(values).where(eq(item.id, id)).execute();
+                await transaction.delete(item).where(eq(item.id, deleted)).execute();
+                await transaction.insert(item).values(added).execute();
+            });
+        }
+
+        return new Set(rows.flatMap((row, index) => (row["label"] === "shown" ? [index] : [])));
+    };
+    const page = await database.log
+        .at(position)
+        .ordered(item, { where: {}, orderBy: { rank: "asc" }, limit: 4, visible: { decide } });
+
+    // expect the page of the position
+    const shown = items
+        .filter(({ label }) => label === "shown")
+        .toSorted((left, right) => left.rank - right.rank || (left.id < right.id ? -1 : 1));
+    expect(page).toEqual(shown.slice(0, 4));
+});
+
+test("fill a page of a position in batches", async () => {
+    // store twenty items at a position, only the last of them visible
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const items = Array.from({ length: 20 }, (_, index) => ({
+        id: `i${String(index + 1).padStart(2, "0")}`,
+        scope: "inbox",
+        rank: index + 1,
+        label: null,
+    }));
+    await database.transaction((transaction) => transaction.insert(item).values(items).execute());
+
+    // decide each item once
+    const decided: unknown[][] = [];
+    const decide = async (rows: readonly Row[]) => {
+        decided.push(rows.map((row) => row["rank"]));
+
+        return new Set(rows.flatMap((row, index) => (row["rank"] === 20 ? [index] : [])));
+    };
+    const page = await database.log
+        .at(await database.log.position())
+        .ordered(item, { where: {}, orderBy: { rank: "asc" }, limit: 4, visible: { decide } });
+    expect({ page, decided }).toEqual({
+        page: items.slice(19),
+        decided: [
+            [1, 2, 3, 4],
+            [5, 6, 7, 8, 9, 10, 11, 12],
+            [13, 14, 15, 16, 17, 18, 19, 20],
+        ],
+    });
+});
+
 test("show a revoked item", async () => {
     // grant a and b, then revoke b
     const world = testSimulation().environment("test");

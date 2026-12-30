@@ -878,10 +878,30 @@ export class Snapshot {
         }
 
         // decide batches of candidates, doubling a batch until each window is full or read to its end
+        const isResumed = this.position !== undefined && partition === undefined;
+        const resumed: Row[] = [];
+        let { after } = query;
         for (let batch = limit; ; batch *= 2) {
-            const read = await this.#readCurrent(table, query, partition, order, predicate, batch);
+            const following = after === undefined ? query : { ...query, after };
+            const read = await this.#readCurrent(
+                table,
+                following,
+                partition,
+                order,
+                predicate,
+                batch,
+            );
             const decided = await visible.decide(read.rows);
-            const rows = read.rows.filter((_, position) => decided.has(position));
+            const shown = read.rows.filter((_, position) => decided.has(position));
+
+            // read on after the last row at a position, whose later changes the images replace
+            if (isResumed) {
+                resumed.push(...shown);
+                after = read.rows.at(-1);
+            }
+
+            // stop once each window is full or read to its end
+            const rows = isResumed ? resumed : shown;
             const kept = windowsOf(table, rows, partition);
             const isSettled = windowsOf(table, read.rows, partition).every(
                 (window, index) => window.length < batch || (kept[index]?.length ?? 0) >= limit,
