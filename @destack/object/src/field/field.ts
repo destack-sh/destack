@@ -3264,3 +3264,6 @@ export const field = {
         });
     },
 };
+
+/** The field of a time that every record has, such as `createdAt`. */
+export const RECORD_TIME = field.time();

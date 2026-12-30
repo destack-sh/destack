@@ -545,6 +545,11 @@ test("place an object in a group of one day of a date alone", () => {
     });
 });
 
+test("group by the time of a record", () => {
+    const grouping = task.grouping(periodic("createdAt", "day"), "createdAt");
+    expect([grouping.field.type, grouping.name, grouping.by]).toEqual(["time", "createdAt", "day"]);
+});
+
 test("refuse a period of a field without a time", async () => {
     expect(await refusal(() => task.grouping(periodic("state", "week"), "state"))).toEqual([
         "INTERNAL_SERVER_ERROR",

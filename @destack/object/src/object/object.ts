@@ -134,6 +134,7 @@ import {
     Field,
     type FieldFill,
     type FieldType,
+    RECORD_TIME,
     type ReferenceOf,
     type RollupField,
     type TextField,
@@ -3259,7 +3260,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // require a time or date
         const period = Layout.period(layout);
         if (period?.field === name) {
-            const time = this.#seenFields(properties)[name];
+            const time = this.isRecordTime(name) ? RECORD_TIME : this.#seenFields(properties)[name];
             if (time?.type !== "time" && time?.type !== "date") {
                 throw ObjectError.of(
                     "DECLARATION_BROKEN",
