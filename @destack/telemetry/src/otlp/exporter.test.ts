@@ -64,6 +64,7 @@ test("export logs within spans", async () => {
         (error) => {
             throw error;
         },
+        environment.clock,
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
@@ -235,6 +236,8 @@ test("export logs within spans", async () => {
 
 test("time out exports", async () => {
     // export a log through a delivery that never settles but sees its abort
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
     const reported: string[] = [];
     let isAborted = false;
     const exporter = new OtlpExporter(
@@ -245,11 +248,13 @@ test("time out exports", async () => {
                 });
             }),
         (error) => reported.push(error.name),
+        environment.clock,
         { timeout: 10 },
     );
-    const result = await new Promise<ExportResult>((resolve) => {
-        exporter.logs.export([], resolve);
-    });
+    const settled = Promise.withResolvers<ExportResult>();
+    exporter.logs.export([], settled.resolve);
+    await simulation.sleep(10);
+    const result = await settled.promise;
     await exporter.logs.forceFlush();
 
     // fail the export with the timeout and abort the delivery
@@ -391,6 +396,7 @@ test("resolve exported exception stack traces", async () => {
         (error) => {
             throw error;
         },
+        environment.clock,
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {

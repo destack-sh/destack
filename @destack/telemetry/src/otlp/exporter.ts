@@ -13,7 +13,14 @@ import { BatchSpanProcessor, type ReadableSpan, type SpanExporter } from "@opent
 import type { TelemetryMeterProvider, TelemetryOptions } from "../sdk/index.ts";
 import { TailSampler } from "../trace/tail.ts";
 import type { LineExporter } from "@destack/environment/line";
-import { type Environment, Random, RatioSampler, Backoff, RetryPolicy } from "@destack/environment";
+import {
+    Backoff,
+    type Clock,
+    type Environment,
+    Random,
+    RatioSampler,
+    RetryPolicy,
+} from "@destack/environment";
 import { TelemetryError } from "../error/error.ts";
 
 /** The most bytes a keepalive request carries, as browsers refuse a larger body (Fetch). */
@@ -132,6 +139,8 @@ export class OtlpExporter {
     readonly #send: OtlpSend;
     /** Report a failed export delivery. */
     readonly #report: (error: Error) => void;
+    /** The clock that times out a delivery. */
+    readonly #clock: Pick<Clock, "timeout">;
     /** The deliveries in flight. */
     readonly #pending = new Set<Promise<void>>();
     /** How long one delivery may take before its export fails, in milliseconds. */
@@ -154,10 +163,16 @@ export class OtlpExporter {
     };
 
     /** Export through a delivery. */
-    constructor(send: OtlpSend, report: (error: Error) => void, options: OtlpExporterOptions = {}) {
-        // keep the delivery, the report and the timeout
+    constructor(
+        send: OtlpSend,
+        report: (error: Error) => void,
+        clock: Pick<Clock, "timeout">,
+        options: OtlpExporterOptions = {},
+    ) {
+        // set the delivery, the report, the clock and the timeout
         this.#send = send;
         this.#report = report;
+        this.#clock = clock;
         this.#timeout = options.timeout ?? OtlpExporter.DEFAULT_TIMEOUT;
     }
 
@@ -166,6 +181,7 @@ export class OtlpExporter {
         return new OtlpExporter(
             (signal, body, abort) => OtlpExporter.post(target, signal, body, abort),
             report,
+            target.environment.clock,
         );
     }
 
@@ -415,7 +431,7 @@ export class OtlpExporter {
         }
 
         // deliver it within the export timeout, as OTLP exporters do
-        const abort = AbortSignal.timeout(this.#timeout);
+        const abort = this.#clock.timeout(this.#timeout);
         const timedOut = new Promise<never>((_resolve, reject) => {
             abort.addEventListener("abort", () => reject(abort.reason), { once: true });
         });

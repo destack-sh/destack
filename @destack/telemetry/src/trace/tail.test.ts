@@ -73,6 +73,7 @@ async function exportThroughTail(
         (error) => {
             throw error;
         },
+        environment.clock,
     );
     const telemetry = await startTelemetry(
         {

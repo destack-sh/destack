@@ -71,6 +71,7 @@ test("declare typed metrics", async () => {
         (error) => {
             throw error;
         },
+        environment.clock,
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
@@ -169,6 +170,7 @@ test("capture handled failures", async () => {
         (error) => {
             throw error;
         },
+        environment.clock,
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
@@ -306,6 +308,7 @@ test("record visits and actions", async () => {
         (error) => {
             throw error;
         },
+        environment.clock,
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {

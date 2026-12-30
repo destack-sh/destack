@@ -73,6 +73,7 @@ test("hide sensitive input everywhere", async () => {
             exported.push(JSON.stringify(body));
         },
         () => {},
+        world.clock,
     );
     const telemetry = await startTelemetry(
         exporter.options(holder.package, {

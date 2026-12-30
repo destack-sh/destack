@@ -21,7 +21,7 @@ const exporter = new OtlpExporter(async (signal, body) => {
     if (signal === "logs") {
         process.stdout.write(new TextDecoder().decode(body) + "\\n");
     }
-}, () => {});
+}, () => {}, BunEnvironment.system.clock);
 await startTelemetry(exporter.options({ name: "@example/notes", version: "2026.9.0" }, { local: undefined, meters: (resource) => new OtlpMetricExporter(exporter).provider(resource) }), BunEnvironment.system);
 if (process.env.FAILURE === "rejection") {
     void Promise.reject(new TypeError("note sync rejected"));
@@ -269,6 +269,8 @@ test("export process CPU time and memory", async () => {
     // observe the process and export its metrics once
     const bodies: string[] = [];
     const source = { name: "@example/notes", version: "2026.9.0" };
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
     const exporter = new OtlpExporter(
         async (signal, body) => {
             if (signal === "metrics") {
@@ -276,8 +278,8 @@ test("export process CPU time and memory", async () => {
             }
         },
         () => {},
+        environment.clock,
     );
-    await using simulation = testSimulation();
     const telemetry = new Telemetry(
         exporter.options(source, {
             local: undefined,
@@ -285,7 +287,7 @@ test("export process CPU time and memory", async () => {
         }),
         new AsyncLocalStorageContextManager(),
         {},
-        simulation.environment("test"),
+        environment,
     );
     observeProcess(telemetry, source, testHost());
     await telemetry.flush();

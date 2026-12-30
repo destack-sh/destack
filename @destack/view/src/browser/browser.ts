@@ -586,14 +586,18 @@ export async function mount(
         fetch: (request: Request) => network.fetch(request),
         environment: browser,
     };
-    const exporter = new OtlpExporter(async (signal, body, abort) => {
-        const replica = await storing.promise;
+    const exporter = new OtlpExporter(
+        async (signal, body, abort) => {
+            const replica = await storing.promise;
 
-        // send straight to the origin without a device, past a later build's, and on leaving
-        await (replica === undefined || replica.$end.aborted || left.signal.aborted
-            ? OtlpExporter.post(target, signal, body, abort)
-            : replica.$export(signal, body));
-    }, LineExporter.reportToConsole);
+            // send straight to the origin without a device, past a later build's, and on leaving
+            await (replica === undefined || replica.$end.aborted || left.signal.aborted
+                ? OtlpExporter.post(target, signal, body, abort)
+                : replica.$export(signal, body));
+        },
+        LineExporter.reportToConsole,
+        browser.clock,
+    );
 
     // print the page's records to its console from its address's level, and keep every trace then
     const level = address.searchParams.get(LOG_PARAMETER);

@@ -56,6 +56,7 @@ export function serveDevice(
                         ? OtlpExporter.post(target, signal, body, abort)
                         : opened.$export(signal, body),
                 LineExporter.reportToConsole,
+                environment.clock,
             );
 
             // print the device's records from its page's level, and keep every trace then

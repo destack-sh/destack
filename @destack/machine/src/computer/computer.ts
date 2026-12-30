@@ -1742,6 +1742,7 @@ export class Computer implements AsyncDisposable {
                 }
             },
             (error) => own.captureException(error, { isEscaped: true }),
+            environment.clock,
         );
 
         return startTelemetry(

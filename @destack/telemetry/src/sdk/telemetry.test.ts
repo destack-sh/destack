@@ -3,6 +3,7 @@ import { createContextKey, diag, ROOT_CONTEXT } from "@opentelemetry/api";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
 import type { LogRecordProcessor } from "@opentelemetry/sdk-logs";
 import type { Telemetry } from "./telemetry.ts";
+import type { Clock } from "@destack/environment";
 import { expect, test } from "@destack/test";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -55,10 +56,11 @@ const LogsExport = schema.looseObject({
 });
 
 /** Build options exporting and reporting nowhere. */
-function options() {
+function options(clock: Clock) {
     const exporter = new OtlpExporter(
         async () => {},
         () => {},
+        clock,
     );
 
     return exporter.options(source, {
@@ -115,6 +117,7 @@ test("log SDK warnings and report SDK failures", async () => {
                 }
             },
             (error) => reported.push(error.message),
+            environment.clock,
         );
         const telemetry = await startTelemetry(
             exporter.options(source, {
@@ -156,8 +159,8 @@ test("share one shutdown", async () => {
     // start twice in one process, as two worlds do
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
-    const first = await startTelemetry(options(), environment);
-    const competing = await startTelemetry(options(), environment).then(
+    const first = await startTelemetry(options(environment.clock), environment);
+    const competing = await startTelemetry(options(environment.clock), environment).then(
         async (started) => {
             await started.shutdown();
 
@@ -173,7 +176,7 @@ test("share one shutdown", async () => {
         () => "flushed",
         (error: unknown) => String(error),
     );
-    const second = await startTelemetry(options(), environment);
+    const second = await startTelemetry(options(environment.clock), environment);
     await second.shutdown();
 
     expect({ competing, isShared: shutdowns[0] === shutdowns[1], flushed }).toEqual({
@@ -204,7 +207,7 @@ test("hand exporting processors the root context", async () => {
     };
     telemetry = await startTelemetry(
         {
-            ...options(),
+            ...options(environment.clock),
             signals: () => ({ traces: { spanProcessors: [spans] }, logs: { processors: [logs] } }),
         },
         environment,
@@ -246,7 +249,10 @@ test("export no delivery spans", async () => {
         shutdown: async () => {},
     };
     telemetry = await startTelemetry(
-        { ...options(), signals: () => ({ traces: { spanProcessors: [spans] }, logs: {} }) },
+        {
+            ...options(environment.clock),
+            signals: () => ({ traces: { spanProcessors: [spans] }, logs: {} }),
+        },
         environment,
     );
 
@@ -270,6 +276,7 @@ test("flush per request", async () => {
             sent.push(signal);
         },
         () => {},
+        environment.clock,
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
@@ -306,6 +313,7 @@ test("join pending flushes", async () => {
             }
         },
         () => {},
+        environment.clock,
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
