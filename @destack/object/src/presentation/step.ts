@@ -171,7 +171,7 @@ function describeAccess(
     const condition = step.fields?.["where"]?.after;
     const place = SCOPES[PermissionScope.parse(scope)];
     const limits = [
-        ...(condition === undefined ? [] : [t`Where ${canonicalize(condition)}`]),
+        ...(condition === undefined ? [] : [AccessPresentation.condition(condition)]),
         ...(delegator === "user" && typeof permission !== "string" ? [t`For each person`] : []),
         ...(place === undefined ? [] : [place]),
     ];

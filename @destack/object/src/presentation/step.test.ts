@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { OWN_OBJECT, principal } from "@destack/access";
 import { TABLE } from "@destack/db";
 import { argument, type Message, plural, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import { Sandbox, SandboxName } from "@destack/package";
@@ -116,6 +116,9 @@ test("describe a permission with what limits it", () => {
             'read on mailbox where {"color":"red"} for each person in its account',
             { where: { before: null, after: { color: "red" } } },
         ),
+        ask(`user/space/${packageId}/${type}/read`, "read on its own mailbox", {
+            where: { before: null, after: OWN_OBJECT },
+        }),
         ask("user/space/*", "every permission for each person"),
         ask("space/space/*/present", "present on every type"),
         ask(`space/space/${packageId}/letter/read`, "read on letter"),
@@ -137,6 +140,7 @@ test("describe a permission with what limits it", () => {
             "For each person",
             "In the whole account",
         ],
+        ["mailboxes", undefined, "read", "For its own objects", "For each person"],
         ["Everything you have access to", "layers", "*"],
         ["Titles of everything you have access to", "layers", "read"],
         ["letter.read", undefined, ""],

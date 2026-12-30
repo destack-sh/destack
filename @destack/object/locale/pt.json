@@ -1054,7 +1054,7 @@
         },
         "29oqfa1m9dn48": {
             "source": "Where {$p0}",
-            "locations": ["src/presentation/access.ts", "src/presentation/step.ts"],
+            "locations": ["src/presentation/access.ts"],
             "translation": "Somente se {$p0}"
         },
         "29uik54dnvtcr": {
@@ -1805,6 +1805,11 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Não foi possível verificar {$objects}"
         },
+        "38oabit7ywhp8": {
+            "source": "For its own objects",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "Para os próprios objetos"
+        },
         "38oao4fsv5snd": {
             "source": "Unshare",
             "context": "action",
@@ -2235,6 +2240,12 @@
             "source": "You cannot undo this change.",
             "locations": ["src/error/error.ts"],
             "translation": "Não podes anular esta alteração."
+        },
+        "3ruuhvj6pexnk": {
+            "source": "see members",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "ver os membros"
         },
         "3s2emj67uweon": {
             "source": "Invitation to {$objects} sent",

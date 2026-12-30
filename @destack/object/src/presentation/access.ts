@@ -1,7 +1,7 @@
-import { GrantPermission, PRESENT, WILDCARD } from "@destack/access";
+import { GrantPermission, OWN_OBJECT, PRESENT, WILDCARD } from "@destack/access";
 import { CatalogIconName } from "@destack/icon";
 import { argument, type Localization, Message, t } from "@destack/locale";
-import { canonicalize, schema } from "@destack/schema";
+import { canonicalize, type JsonValue, schema } from "@destack/schema";
 import type { ObjectTypeReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import { AccessLevel } from "./level.ts";
@@ -23,6 +23,7 @@ const ACTIONS: Readonly<Record<string, Message>> = {
     publish: t.context("option")`publish`,
     record: t.context("option")`record`,
     receive: t.context("option")`receive`,
+    members: t.context("option")`see members`,
 };
 
 /** A title in the reader's words, or a plain name without any. */
@@ -58,7 +59,7 @@ export const AccessPresentation = Object.assign(accessPresentation, {
         const limits = [
             ...(objectId === undefined ? [] : [t.context("label")`One item`]),
             ...(method === undefined ? [] : [t`Through ${method}`]),
-            ...(where === undefined ? [] : [t`Where ${canonicalize(where)}`]),
+            ...(where === undefined ? [] : [AccessPresentation.condition(where)]),
         ];
 
         // describe what it gives, and what of it asks first
@@ -70,6 +71,13 @@ export const AccessPresentation = Object.assign(accessPresentation, {
             limits: [...given.limits, ...limits],
             ...(until === undefined ? {} : { until }),
         };
+    },
+
+    /** Write a condition on objects, the one on an app's own in words. */
+    condition(where: JsonValue): Message {
+        const text = canonicalize(where);
+
+        return text === canonicalize(OWN_OBJECT) ? t`For its own objects` : t`Where ${text}`;
     },
 
     /** Merge the access to the same things, in order. */
