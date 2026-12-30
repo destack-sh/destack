@@ -1666,8 +1666,7 @@ export class Origin {
         url: URL,
         mount: ViewMount,
     ): { readonly token: string | undefined; readonly sender: string | undefined } {
-        // read Home by its cookie, beside the session of an installation that its own page mounts,
-        //  whose calls over a socket have one each
+        // read Home by its cookie where its page sends a request of a mounted installation
         const bearer = OriginSigner.bearer(request.headers);
         const cookie = new OriginCookie(SESSION_COOKIE, url).read(request);
         const isMounted =
