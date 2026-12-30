@@ -1708,7 +1708,10 @@ export class Space {
             this.machine.environment.telemetry,
         ).captureException(
             new Error(`cannot serve installation '${name}': ${description}`, { cause: error }),
-            { isEscaped: true },
+            {
+                isEscaped: true,
+                attributes: { "destack.space.id": this.id, "destack.id": row.id },
+            },
         );
     }
 

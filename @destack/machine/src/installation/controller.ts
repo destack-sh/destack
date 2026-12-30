@@ -1256,7 +1256,10 @@ export class InstallationController {
         const report = ObjectController.failed(Failure.of(error));
         const recorded = await reconciliation.observe(installation, current, report);
         if (recorded !== current) {
-            scope.captureException(error, { isEscaped: true });
+            scope.captureException(error, {
+                isEscaped: true,
+                attributes: { "destack.space.id": target.scope, "destack.id": target.id },
+            });
         }
 
         return undefined;
