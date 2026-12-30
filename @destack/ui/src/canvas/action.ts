@@ -62,10 +62,22 @@ export const viewport = definePlaceKey({
     isShared: true,
 });
 
+/** A point the laser pointer was at. */
+export const LaserPoint = CanvasPoint.unwrap()
+    .extend({
+        /** When it was there, in milliseconds that compare with the line's other points alone. */
+        time: schema.number(),
+        /** Whether a line starts here, apart from the one before. */
+        isStart: schema.boolean(),
+    })
+    .readonly();
+/** A point the laser pointer was at. */
+export type LaserPoint = schema.Infer<typeof LaserPoint>;
+
 /** The line a person's laser pointer leaves on a canvas, which the others on its object see. */
 export const laser = definePlaceKey({
-    name: "laser",
-    schema: schema.array(CanvasPoint),
+    name: "trail",
+    schema: schema.array(LaserPoint),
     isShared: true,
 });
 

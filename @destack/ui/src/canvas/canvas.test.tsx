@@ -510,20 +510,38 @@ test("draw every point of a pen, without its palm or the expected points", () =>
     send("pointerdown", { pointerId: 3, pointerType: "touch", at: [400, 300] });
     send("pointerup", { ...pen, at: [140, 100] });
 
-    // show both read points and the expected one, each halfway from the one before
-    expect(shown).toEqual([[], [0, 0, 0.5, 10, 20, 0.5, 25, 10, 0.5, 42.5, -15, 0.5]]);
+    // show both read points smoothed, the pen, and the expected point
+    const read = [0, 0, 0.5, 16.43, 32.86, 0.5, 34.74, 7.34, 0.5, 40, 0, 0.5];
+    expect(shown).toEqual([[], [...read, 60, -40, 0.5]]);
 
-    // write one stroke to where the pen ended, without the read point on its straight run
+    // write the stroke as it showed, to where the pen ended
     expect(writes.map(({ added }) => added.map(({ form }) => form))).toEqual([
         [
             {
                 kind: "stroke",
-                points: [0, 0, 0.5, 10, 20, 0.5, 40, 0, 0.5],
+                points: read,
                 isClosed: false,
                 pen: "ink",
             },
         ],
     ]);
+});
+
+test("draw to where the pen came up", () => {
+    // move once more as the pen comes up
+    const { state, writes, send } = openCanvas();
+    const pen = { pointerId: 1, pointerType: "pen" } as const;
+    state.use("draw");
+    flush();
+    send("pointerdown", { ...pen, at: [100, 100] });
+    send("pointermove", { ...pen, at: [140, 100] });
+    send("pointerup", { ...pen, at: [160, 110] });
+
+    // end at the release
+    const ends = writes.flatMap(({ added }) =>
+        added.map(({ form }) => (form.kind === "stroke" ? form.points.slice(-3) : [])),
+    );
+    expect(ends).toEqual([[60, 10, 0.5]]);
 });
 
 test("pan by a finger once a pen draws", () => {

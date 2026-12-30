@@ -124,6 +124,40 @@ export const canvasShape = defineScenario({
     ],
 });
 
+/** Draw a line freehand and a dot, then point with the laser until its line faded. */
+export const canvasInk = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "ink",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        // draw a line, thin at its end once the pen is up
+        { focus: PLANE },
+        { press: "d" },
+        { pointerMove: PLANE, position: { x: 120, y: 690 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 200, y: 760 } },
+        { pointerMove: PLANE, position: { x: 320, y: 700 } },
+        { pointerUp: {}, then: [{ count: { css: "[data-stroke=shape-1]" }, is: 1 }] },
+
+        // draw a dot
+        { click: PLANE, position: { x: 400, y: 700 } },
+
+        // point with the laser, which leaves nothing behind
+        { press: "k", then: [{ count: { css: "[data-stroke=shape-2]" }, is: 1 }] },
+        { pointerMove: PLANE, position: { x: 500, y: 690 } },
+        { pointerDown: {} },
+        {
+            pointerMove: PLANE,
+            position: { x: 640, y: 760 },
+            then: [{ count: { css: "[data-slot=canvas-laser]" }, is: 1 }],
+        },
+        { pointerUp: {} },
+        { wait: 1500, then: [{ count: { css: "[data-slot=canvas-laser]" }, is: 0 }] },
+    ],
+});
+
 /** Draw a closed path with the pen, move a point of it, add one and take it out again. */
 export const canvasPen = defineScenario({
     of: Canvas,

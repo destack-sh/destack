@@ -37,6 +37,7 @@ import {
     flipShapes,
     swapShapeSides,
     groupShapes,
+    type LaserPoint,
     lockShapes,
     nudgeShapes,
     ungroupShapes,
@@ -699,10 +700,14 @@ export class CanvasState {
     readonly node: Accessor<number | undefined>;
     /** Whether a tool stays active after it draws a shape. */
     readonly isToolLocked: Accessor<boolean>;
-    /** The line the laser pointer left a moment ago. */
-    readonly trail: Accessor<readonly CanvasPoint[]>;
-    /** Replace the line of the laser pointer. */
-    readonly #setTrail: (trail: readonly CanvasPoint[]) => void;
+    /** The points the laser pointer was at a moment ago. */
+    readonly trail: Accessor<readonly LaserPoint[]>;
+    /** The stroke under the pen, absent once it is up. */
+    readonly stroke: Accessor<string | undefined>;
+    /** Set the stroke under the pen. */
+    readonly #setStroke: (id: string | undefined) => void;
+    /** Replace the points of the laser pointer. */
+    readonly #setTrail: (trail: readonly LaserPoint[]) => void;
     /** Whether shapes snap to the grid instead of to each other. */
     readonly isGridOn: Accessor<boolean>;
     /** Snap to the grid, or to other shapes. */
@@ -771,7 +776,8 @@ export class CanvasState {
         const [node, setNode] = createSignal<number | undefined>(undefined, owned);
         const [isToolLocked, setToolLocked] = createSignal(false, owned);
         const [isGridOn, setGridOn] = createSignal(false, owned);
-        const [trail, setTrail] = createSignal<readonly CanvasPoint[]>([], owned);
+        const [trail, setTrail] = createSignal<readonly LaserPoint[]>([], owned);
+        const [stroke, setStroke] = createSignal<string | undefined>(undefined, owned);
         const [following, setFollowing] = createSignal<string | null>(null, owned);
         const told: (readonly string[])[] = [];
         const adding = new Map<string, Promise<unknown> | undefined>();
@@ -786,6 +792,8 @@ export class CanvasState {
         this.isGridOn = isGridOn;
         this.trail = trail;
         this.#setTrail = (next) => void setTrail(next);
+        this.stroke = stroke;
+        this.#setStroke = (next) => void setStroke(next);
         this.#setGridOn = (next) => void setGridOn(next);
         this.#setSketch = (next) => void setSketch(next);
         this.#setNode = (next) => void setNode(next);
@@ -1936,6 +1944,12 @@ export class CanvasState {
         this.#showPreviews(new Map(this.#previews));
     }
 
+    /** Show a stroke as the pen draws it. */
+    draw(shape: CanvasShape): void {
+        this.#setStroke(shape.id);
+        this.preview([shape]);
+    }
+
     /** Drop the shapes in flight, back to the writes over the owner's shapes. */
     revert(): void {
         // skip a canvas without edits
@@ -1958,6 +1972,7 @@ export class CanvasState {
     /** End the gesture under way. */
     end(): void {
         this.#gesture = undefined;
+        this.#setStroke(undefined);
     }
 
     /** Drop the gesture under way: its shapes, guides, dragged box and marks. */
@@ -2065,7 +2080,7 @@ export class CanvasState {
         else if (form.kind === "text") {
             settled = { ...form, width: across(form.width) };
         }
-        // a stroke by the points its simplification kept, a group by its shapes
+        // a stroke or a path by its points, a group by its shapes
         else if (form.kind === "stroke" || form.kind === "path" || form.kind === "group") {
             settled = form;
         }
@@ -2536,8 +2551,8 @@ export class CanvasState {
             : undefined;
     }
 
-    /** Draw the laser pointer's line, none once it faded. */
-    point(trail: readonly CanvasPoint[]): void {
+    /** Draw the laser pointer's points, none once they faded. */
+    point(trail: readonly LaserPoint[]): void {
         this.#setTrail(trail);
     }
 
