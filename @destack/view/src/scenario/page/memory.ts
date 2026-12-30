@@ -102,7 +102,7 @@ import {
     untrack,
 } from "../../solid/reactive.ts";
 import { type Accessor, useContext } from "solid-js";
-import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
+import { PackageColorContext, useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
 import { ViewPerson } from "../../scope/person.ts";
@@ -943,7 +943,12 @@ export class MemorySpace {
             createComponent(InstallationContext, {
                 value: presented,
                 get children() {
-                    return createComponent(ViewContent, { view });
+                    return createComponent(PackageColorContext, {
+                        value: declared?.color ?? null,
+                        get children() {
+                            return createComponent(ViewContent, { view });
+                        },
+                    });
                 },
             });
 

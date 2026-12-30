@@ -783,7 +783,7 @@ test("describe a view's start by its app once the shell tells it", async () => {
     await vi.waitFor(() => expect(documents).toHaveLength(1));
 
     // tell the app it shows Pages
-    channel.notify("installation.set", { title: "Pages", icon: { icon: "app/pages" } });
+    channel.notify("installation.set", { title: "Pages", icon: { icon: "files" } });
 
     // describe the start by its route, then by its app
     await vi.waitFor(() => expect(documents).toHaveLength(2));

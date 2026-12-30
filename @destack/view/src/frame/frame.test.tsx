@@ -879,7 +879,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
     const { element, frame, closing } = frameApp();
     frame.setLifecycle("hidden");
     frame.setHeaderInset({ start: 96, end: 0 });
-    frame.setInstallation({ title: "Tasks", icon: { icon: "app/tasks" } });
+    frame.setInstallation({ title: "Tasks", icon: { icon: "square-check" } });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await expect.poll(() => app.called.lifecycles).toEqual(["hidden"]);
     frame.setLifecycle("active");
@@ -908,7 +908,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
             entered: [],
             typed: [],
             installations: [
-                { title: "Tasks", icon: { icon: "app/tasks" } },
+                { title: "Tasks", icon: { icon: "square-check" } },
                 { title: "Launch", icon: { emoji: "🚀" } },
             ],
             badges: [{}],

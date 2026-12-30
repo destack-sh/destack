@@ -9,6 +9,7 @@ import {
 } from "@destack/object/client";
 import type { IconName } from "@destack/icon";
 import type { Message } from "@destack/locale";
+import type { SwatchName } from "@destack/style";
 import type { ThemeDescription } from "@destack/theme";
 import type { IconDescription } from "@destack/icon/declare";
 import type { ActionDeclaration } from "../palette/declaration.ts";
@@ -16,12 +17,14 @@ import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "./context.ts";
 import { type Accessor, createMemo } from "../solid/reactive.ts";
 
-/** How a package presents itself: the title and icon of a fresh installation. */
+/** How a package presents itself: the title, icon and color of a fresh installation. */
 export interface PagePackage {
     /** The title. */
     readonly title: Message;
     /** The icon. */
     readonly icon: IconName;
+    /** The color. */
+    readonly color: SwatchName;
 }
 
 /** The declarations of a view's package that its pages run with. */

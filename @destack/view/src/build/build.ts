@@ -523,7 +523,9 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
     const description =
         presented === undefined ? undefined : PACKAGE_KIND.description.parse(presented.description);
     const presentation =
-        description === undefined ? null : { title: description.title, icon: description.icon };
+        description === undefined
+            ? null
+            : { title: description.title, icon: description.icon, color: description.color };
 
     // read the icons the package and its dependencies declare
     const icons = compilation.declarations

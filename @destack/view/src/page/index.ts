@@ -7,6 +7,7 @@ export {
     useEnvironment,
     useMount,
     useOutdated,
+    usePackageColor,
     useRelations,
     useTelemetry,
     useView,

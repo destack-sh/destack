@@ -26,6 +26,7 @@ import type { RefusedChange } from "../scope/sync.ts";
 import type { PageAuthorization } from "../browser/authorization.ts";
 import type { ActionRegistry } from "./action.ts";
 import type { Action } from "@destack/object";
+import type { SwatchName } from "@destack/style";
 import type { PageDeclarations } from "./view.ts";
 import { ViewError } from "../error/error.ts";
 
@@ -222,6 +223,9 @@ export const ViewErroredContext = createContext<Component<ViewErroredProperties>
 /** The mounted view. */
 export const ViewMountContext = createContext<Accessor<ViewMount>>(unmounted);
 
+/** The color of the page's package, null for a library. */
+export const PackageColorContext = createContext<SwatchName | null>(null);
+
 /** Whether the origin serves a newer build than the page. */
 export const OutdatedContext = createContext<Accessor<boolean>>(() => false);
 
@@ -250,6 +254,11 @@ export function useTelemetry(): TelemetryScope {
 /** Follow whether the origin serves a newer build than the page. */
 export function useOutdated(): Accessor<boolean> {
     return useContext(OutdatedContext);
+}
+
+/** Read the color of the page's package, null for a library. */
+export function usePackageColor(): SwatchName | null {
+    return useContext(PackageColorContext);
 }
 
 /** Follow the mounted view. */

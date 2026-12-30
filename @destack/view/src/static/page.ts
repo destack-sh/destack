@@ -2,6 +2,7 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
 import type { Localization } from "@destack/locale";
 import { TelemetryScope } from "@destack/telemetry";
+import type { SwatchName } from "@destack/style";
 import type { Theme } from "@destack/theme";
 import { IconSprite, type IconSpriteTarget } from "@destack/icon";
 import { IconLibrary } from "@destack/icon/library";
@@ -12,7 +13,7 @@ import { createEffect } from "../solid/effect.ts";
 import type { JSX } from "@solidjs/web";
 import type { LazyComponent, View } from "../declare/view.ts";
 import { THEME_KEY } from "../declare/render.ts";
-import type { ViewMount } from "../page/context.ts";
+import { PackageColorContext, type ViewMount } from "../page/context.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewContent, ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { useDisplay, useTheme } from "../page/theme.ts";
@@ -27,12 +28,14 @@ export class ViewPage {
     readonly document: LazyComponent<{ readonly children?: JSX.Element }>;
     /** The package's theme, Destack's without one. */
     readonly theme: Theme;
+    /** The package's color, null for a library. */
+    readonly color: SwatchName | null;
     /** The icons the package and its dependencies declare. */
     readonly icons: IconLibrary;
 
     /** Create a view's page. */
     constructor(view: View, declared: PageDeclarations) {
-        // copy the view, shell, theme and icons
+        // copy the view, shell, theme, color and icons
         const { render } = view;
         this.view = view;
         this.document = lazy(
@@ -41,6 +44,7 @@ export class ViewPage {
                 : async () => ({ default: ViewDocument }),
         );
         this.theme = themeOf(declared.theme);
+        this.color = declared.package?.color ?? null;
         this.icons = new IconLibrary(declared.icons);
     }
 
@@ -51,7 +55,7 @@ export class ViewPage {
 
     /** Render an app. */
     content(mount: ViewMount, root: ViewPageRoot): JSX.Element {
-        const { view } = this;
+        const { view, color } = this;
 
         return createComponent(ViewRoot, {
             package: view.package,
@@ -72,14 +76,19 @@ export class ViewPage {
                     );
                 }
 
-                return createComponent(ViewContent, { view });
+                return createComponent(PackageColorContext, {
+                    value: color,
+                    get children() {
+                        return createComponent(ViewContent, { view });
+                    },
+                });
             },
         });
     }
 
     /** Render a site's page. */
     render(root: ViewPageRoot): JSX.Element {
-        const { view, document } = this;
+        const { view, document, color } = this;
 
         return createComponent(NoHydration, {
             get children() {
@@ -90,9 +99,14 @@ export class ViewPage {
                             package: view.package,
                             ...root,
                             get children() {
-                                return createComponent(document, {
+                                return createComponent(PackageColorContext, {
+                                    value: color,
                                     get children() {
-                                        return createComponent(ViewContent, { view });
+                                        return createComponent(document, {
+                                            get children() {
+                                                return createComponent(ViewContent, { view });
+                                            },
+                                        });
                                     },
                                 });
                             },
