@@ -108,6 +108,20 @@ const reply = defineTable(
     { log: {} },
 );
 
+/** The replies of a later release, which renames a column. */
+const renamed = defineTable(
+    "dependent_reply",
+    {
+        /** The reply's identifier. */
+        id: text("id").primaryKey(),
+        /** The type of the answered row. */
+        subjectType: text("subject_type").notNull(),
+        /** The identifier of the answered row. */
+        answeredId: text("answered_id").notNull(),
+    },
+    { log: {}, moved: { columns: { answeredId: "subject_id" } } },
+);
+
 /** Letters deleting their replies. */
 const letter = defineTable(
     "dependent_letter",
@@ -127,7 +141,10 @@ const letter = defineTable(
     },
 );
 
-test("delete dependents of dropped tables", async () => {
+test.each([
+    ["unchanged", reply],
+    ["renamed", renamed],
+] as const)("delete %s dependents of dropped tables", async (_, staying) => {
     // reply to a letter and to a call of the same identifier
     const environment = testSimulation().environment("test");
     const storage = await TestDatabase.create([], { environment });
@@ -144,9 +161,9 @@ test("delete dependents of dropped tables", async () => {
 
     // leave the letters out, reading the replies and their log
     const { sequence } = await database.log.position();
-    await database.migrate([reply], { scope: "test" });
-    const { changes } = await database.log.read({ tables: [reply], after: sequence });
-    const left = await database.select({ id: reply.id }).from(reply);
+    await database.migrate([staying], { scope: "test" });
+    const { changes } = await database.log.read({ tables: [staying], after: sequence });
+    const left = await database.select({ id: staying.id }).from(staying);
 
     // expect the letter's reply deleted, also in the log
     expect({

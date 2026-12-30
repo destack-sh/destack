@@ -1,4 +1,4 @@
-import { fromJsonSchema, present, schema, Uuid } from "@destack/schema";
+import { fromJsonSchema, nth, present, schema, Uuid } from "@destack/schema";
 import { insertEpoch } from "../log/schema.ts";
 import { placed, sql } from "../sql/index.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
@@ -12,6 +12,7 @@ import {
     type TableState,
     writeState,
 } from "./state.ts";
+import { Address } from "@destack/resource";
 import { STATE } from "../log/format.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
@@ -40,7 +41,7 @@ export async function applyPlan(
     const { environment, namespace } = database.state;
     const changes = [
         ...plan.before,
-        ...plan.steps.filter((step) => step.phase === "tables").flatMap((step) => step.statements),
+        ...plan.steps.filter((step) => step.phase === "expand").flatMap((step) => step.statements),
         ...plan.after,
         insertEpoch(Uuid.v7(environment), scope, namespace),
     ];
@@ -96,13 +97,12 @@ async function applySteps(
     isRebuilt: boolean,
 ): Promise<void> {
     // announce the tables whose rows the steps convert or rebuild
-    const written = new Set(
-        plan.steps.flatMap((step) => [
-            ...(step.checked === undefined ? [] : [step.checked.table]),
-            ...(step.rebuild === undefined ? [] : [step.rebuild.table.name]),
-        ]),
-    );
     const { triggerLog, namespace } = database.state;
+    const written = new Set(
+        plan.steps
+            .filter((step) => step.phase === "convert" || step.rebuild !== undefined)
+            .map((step) => localName(nth(Address.split(step.target), 1), namespace)),
+    );
     const savedTriggers = triggerLog?.snapshot();
     try {
         await database.transaction(async (transaction) => {
@@ -112,19 +112,6 @@ async function applySteps(
             }
             await transaction.driver.session.run(script.lock, []);
             await requireCurrent(transaction, plan, manager);
-
-            // delete the dependents of dropped tables while the triggers still log them
-            const deletions = plan.steps.filter((step) => step.phase === "deletion");
-            await runStatements(
-                transaction,
-                deletions.flatMap((step) => step.statements),
-                manager,
-                new Set(
-                    deletions.flatMap(({ emptied }) =>
-                        emptied === undefined ? [] : [localName(emptied, namespace)],
-                    ),
-                ),
-            );
 
             // drop installed TEMP log triggers for tables whose schema is changing
             const changed = [
@@ -153,7 +140,7 @@ async function applySteps(
             // convert rows after the triggers, then contract the tables, installing a rebuilt table's triggers again
             const pending = [
                 ...plan.steps
-                    .filter((each) => each.phase === "rows")
+                    .filter((each) => each.phase === "convert")
                     .flatMap((step) => step.statements),
                 ...plan.released,
                 ...plan.steps

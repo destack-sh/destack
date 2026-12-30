@@ -142,7 +142,7 @@ onPostgresql(
                     target: `table/${qualified}`,
                     risk: "safe",
                     detail: "create table",
-                    phase: "tables",
+                    phase: "expand",
                     statements: [
                         `CREATE TABLE "${qualified}" (\n    "id" text NOT NULL,\n    "title" text,\n    CONSTRAINT "${qualified}_id_pk" PRIMARY KEY ("id")\n)`,
                     ],

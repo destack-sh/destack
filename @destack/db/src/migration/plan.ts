@@ -25,6 +25,7 @@ import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
 import { bridgeTriggers } from "./bridge.ts";
 import type { TriggerSet } from "./trigger.ts";
+import type { DependentDescription } from "../dependent/description.ts";
 import type { Merge } from "./merge.ts";
 import { canonicalize, Edition, JsonValue, nth, present, Version } from "@destack/schema";
 import { Expression } from "../expression/expression.ts";
@@ -47,8 +48,8 @@ const TRIGGERS: readonly TriggerSet[] = [
 /** The kinds of number columns, each of which stores the other's values. */
 const NUMBERS: ReadonlySet<string> = new Set(["integer", "real"]);
 
-/** The phases plan steps run in, in order: delete rows, expand the tables, convert, contract. */
-const PHASES = ["deletion", "tables", "rows", "contract"] as const;
+/** The phases plan steps run in, in order: expand the tables, convert their rows, contract them. */
+const PHASES = ["expand", "convert", "contract"] as const;
 
 /** One change of a database plan to one table, addressed as `table/<name>` and its entries. */
 export interface TableStep extends Step {
@@ -56,8 +57,6 @@ export interface TableStep extends Step {
     readonly phase: TablePhase;
     /** The step's SQL, empty for log updates. */
     readonly statements: readonly string[];
-    /** The table whose rows a deletion step deletes. */
-    readonly emptied?: string;
     /** The table and columns whose stored values the apply checks. */
     readonly checked?: {
         readonly table: string;
@@ -71,7 +70,7 @@ export interface TableStep extends Step {
     readonly indexed?: TableState;
 }
 
-/** When a table step runs: deleting rows, expanding tables, converting rows, or contracting. */
+/** When a table step runs: expanding tables, converting rows after the triggers, or contracting. */
 export type TablePhase = (typeof PHASES)[number];
 
 /** The steps from a database's applied state to its declared tables. */
@@ -217,7 +216,7 @@ export function planTables(input: PlanInput): TablePlan {
     const rebuilds = rebuilt.flatMap((each) => (each.rebuild === undefined ? [] : [each.rebuild]));
     const phase: TablePhase = rebuilt.some((each) => each.phase === "contract")
         ? "contract"
-        : "tables";
+        : "expand";
     const [first, ...rest] = rebuilt.map((each) => ({ ...each, phase }));
     const steps =
         first === undefined
@@ -238,7 +237,7 @@ export function planTables(input: PlanInput): TablePlan {
     // drop applied tables a declared package leaves out, except a newer release's tables
     const undeclared = input.applied.filter(({ state }) => remaining.has(state.table.name));
     const dropped = droppedTables(input.declared, undeclared, purged);
-    steps.push(...(dialect === "postgresql" ? cyclicKeySteps(dropped.cyclic) : []));
+    const dropping: TableStep[] = [];
     for (const name of dropped.ordered) {
         // refuse the drop while a staying table references the table
         const target = Address.join("table", name);
@@ -259,31 +258,22 @@ export function planTables(input: PlanInput): TablePlan {
         );
 
         // delete its dependents in the staying tables, as a drop fires no trigger
-        steps.push(
-            ...dependents
-                .filter(({ source }) => input.existing.includes(source) && !leaving.has(source))
-                .map((each) => ({
-                    ...step(
-                        "delete",
-                        Address.join("table", each.source, "rows"),
-                        "destructive",
-                        `delete the rows depending on ${name}`,
-                        [deleteDependents(each, dialect)],
-                        "deletion",
-                    ),
-                    emptied: each.source,
-                })),
+        const staying = dependents.filter(
+            ({ source }) => input.existing.includes(source) && !leaving.has(source),
         );
+        dropping.push(...staying.map((each) => deletionStep(each, declared, dialect)));
 
         // drop the table with its full text and its state
-        steps.push(
-            step("delete", target, "destructive", "drop table", [
-                ...(previous.fullText === undefined ? [] : FullTextIndex.drop(previous, dialect)),
-                statement.dropTable(name),
-                deleteState(name, input.namespace),
-            ]),
-        );
+        const statements = [
+            ...(previous.fullText === undefined ? [] : FullTextIndex.drop(previous, dialect)),
+            statement.dropTable(name),
+            deleteState(name, input.namespace),
+        ];
+        dropping.push(step("delete", target, "destructive", "drop table", statements, "contract"));
     }
+
+    // drop the tables before the contract changes others, without the keys between them
+    steps.unshift(...(dialect === "postgresql" ? cyclicKeySteps(dropped.cyclic) : []), ...dropping);
 
     // fail with every problem at once
     if (problems.length > 0) {
@@ -621,10 +611,10 @@ function planChange(
     );
 
     // change the tables, convert rows, then run the changes that need the converted rows
-    const changes = changed.filter((each) => each.phase === "tables");
+    const changes = changed.filter((each) => each.phase === "expand");
     const stored = { isEmpty, values, isReloaded: reloaded?.has(name) === true };
     changes.push(...convertSteps(state, previous, rendered, stored, problems));
-    changes.push(...changed.filter((each) => each.phase === "rows"));
+    changes.push(...changed.filter((each) => each.phase === "convert"));
     changes.push(...changed.filter((each) => each.phase === "contract"));
 
     // backfill newly bridged columns
@@ -695,7 +685,7 @@ function bridgeSteps(state: TableState, previous: TableState): TableStep[] {
                 "fallible",
                 `copy ${bridge.from} into ${bridge.to}`,
                 [`UPDATE ${quote(name)} SET ${quote(bridge.to)} = ${quote(bridge.from)}`],
-                "rows",
+                "convert",
             ),
         );
 }
@@ -770,6 +760,35 @@ function aggregateSteps(applied: readonly TableState[]): TableStep[] {
                 [],
             ),
         ),
+    );
+}
+
+/** Delete the rows depending on a dropped table, under the names a plan gives their table. */
+function deletionStep(
+    dependent: DependentDescription,
+    declared: readonly TableState[],
+    dialect: Dialect,
+): TableStep {
+    // read the present names of the dependent table and its columns
+    const state = declared.find(({ table, moved }) =>
+        [table.name, moved?.table].includes(dependent.source),
+    );
+    const names = state === undefined ? new Map<string, string>() : presentNames(state);
+    const rename = <Entry extends { readonly column: string }>(entry: Entry) => ({
+        ...entry,
+        column: names.get(entry.column) ?? entry.column,
+    });
+    const source = state?.table.name ?? dependent.source;
+    const keys = dependent.keys.map(rename);
+    const where = dependent.where.map(rename);
+
+    return step(
+        "delete",
+        Address.join("table", source, "rows"),
+        "destructive",
+        `delete the rows depending on ${dependent.table}`,
+        [deleteDependents({ ...dependent, source, keys, where }, dialect)],
+        "convert",
     );
 }
 
@@ -890,6 +909,7 @@ function cyclicKeySteps(cyclic: readonly TableDescription[]): TableStep[] {
                     "destructive",
                     `drop foreign key ${key.name}`,
                     [statement.dropConstraint(table.name, key.name)],
+                    "contract",
                 ),
             ),
     );
@@ -1153,7 +1173,7 @@ function changeSQLiteTable(
                     isLossy ? "destructive" : isChecked ? "fallible" : "safe",
                     `rebuild table: ${detail || reason}`,
                     [],
-                    isContracted ? "contract" : "tables",
+                    isContracted ? "contract" : "expand",
                 ),
                 fields: Object.fromEntries([
                     ...added.map((column) => columnField(null, column)),
@@ -1270,11 +1290,15 @@ function changePostgresTable(
             "fallible",
             `require column ${column}`,
             [`ALTER TABLE ${quote(next.name)} ALTER COLUMN ${quote(column)} SET NOT NULL`],
-            "rows",
+            "convert",
         ),
     );
 
-    return [...steps, ...required, ...created.map((each) => ({ ...each, phase: "rows" as const }))];
+    return [
+        ...steps,
+        ...required,
+        ...created.map((each) => ({ ...each, phase: "convert" as const })),
+    ];
 }
 
 /** Plan the drops and creations replacing differing PostgreSQL constraints. */
@@ -1511,7 +1535,7 @@ function convertRows(
             "fallible",
             `convert rows to edition ${edition}`,
             [`UPDATE ${quote(name)} SET ${set}`],
-            "rows",
+            "convert",
         ),
         checked: { table: name, columns: Object.keys(assignments), isReloaded },
     };
@@ -1564,7 +1588,14 @@ function changeValues(
             if (values === "checked" && old.kind === "json" && column.kind === "json") {
                 const target = Address.join("table", name, "column", column.name);
                 steps.push({
-                    ...step("convert", target, "fallible", "check the stored values", [], "rows"),
+                    ...step(
+                        "convert",
+                        target,
+                        "fallible",
+                        "check the stored values",
+                        [],
+                        "convert",
+                    ),
                     checked: { table: name, columns: [column.name], isReloaded },
                 });
             } else {
@@ -1755,7 +1786,7 @@ function columnStep(
     risk: Risk,
     detail: string,
     statements: readonly string[],
-    phase: TablePhase = "tables",
+    phase: TablePhase = "expand",
 ): TableStep {
     // address the column by its name
     const field = columnField(before, after);
@@ -1791,7 +1822,7 @@ function step(
     risk: Risk,
     detail: string,
     statements: readonly string[],
-    phase: TablePhase = "tables",
+    phase: TablePhase = "expand",
 ): TableStep {
     return { action, target, risk, detail, phase, statements };
 }
