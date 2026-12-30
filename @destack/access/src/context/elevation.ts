@@ -1,4 +1,5 @@
 import { Instant, schema } from "@destack/schema";
+import type { Failure } from "@destack/error";
 import { Denial } from "../declare/permission.ts";
 
 /** The highest authentication assurance level: phishing-resistant factors. */
@@ -37,7 +38,18 @@ const stepUpSchema = schema.object({
 export type StepUp = schema.Infer<typeof stepUpSchema>;
 
 /** A call refused until its caller steps up: what it refused, and the step-up it asks. */
-export const AssuranceDenial = Denial.extend(stepUpSchema.shape);
+export const AssuranceDenial = Object.assign(Denial.extend(stepUpSchema.shape), {
+    /** Report whether a refusal requires a recent sign-in, as elevated permissions alone do. */
+    isElevated({ reason, data }: Pick<Failure, "reason" | "data">): boolean {
+        const denial = AssuranceDenial.safeParse(data);
+
+        return (
+            reason === "ASSURANCE_UNAUTHENTICATED" &&
+            denial.success &&
+            denial.data.maxAge !== undefined
+        );
+    },
+});
 /** A call refused until its caller steps up. */
 export type AssuranceDenial = schema.Infer<typeof AssuranceDenial>;
 
