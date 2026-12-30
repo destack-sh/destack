@@ -1,24 +1,39 @@
 import { accessRelationship, principal } from "@destack/access";
+import accountPackage from "@destack/account/package";
 import { ConnectionCredential } from "@destack/connection/server";
 import { connection } from "@destack/connection/object";
 import { type Row, TABLE, Table, TableState } from "@destack/db";
 import { DatabaseHandle, DatabaseSnapshot, PageWriter, SnapshotPage } from "@destack/db/database";
+import { Failure } from "@destack/error";
 import { personalKey } from "@destack/event";
 import { DatabasePersonalKeyring } from "@destack/event/store";
+import { InstallationError } from "@destack/installation/error";
 import {
     type Backup,
+    build,
     type ExportInstallation,
     GUEST,
+    Installation,
     installation,
+    installationRevision,
     BackupOmission,
     type TypeCount,
 } from "@destack/installation/object";
-import type { ObjectType } from "@destack/object";
+import { InstallationSource, type ObjectType } from "@destack/object";
+import { packageObject } from "@destack/registry/object";
 import { PackageId } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import type { ContentStore } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
-import { canonicalize, Digest, found, type JsonObject, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    found,
+    type Identifier,
+    type JsonObject,
+    present,
+    schema,
+} from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { secret, secretVersion } from "@destack/vault/object";
 import { recording } from "../resource/snapshot.ts";
@@ -32,6 +47,7 @@ import {
     invalid,
     textOf,
 } from "./header.ts";
+import { BuildRow, InstallationRow, InstallationImport, RevisionRow } from "./installation.ts";
 import { presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
@@ -230,7 +246,11 @@ export class SpaceExport {
 
         // write the rows with values encrypted for this space
         const { blobs: own } = this.#space;
-        const read = await this.#encryptPages(rows, tables, header.space, own);
+        const objects = await this.#objects(snapshot.types);
+        const declared = new Map(objects.map(({ table }) => [table[TABLE].sqlName, table]));
+        const states = tables.map((state) => [state.table.name, Table.describe(state)] as const);
+        const archive = { tables: new Map(states), declared, space: header.space };
+        const read = await this.#encryptPages(rows, archive, own);
 
         // refuse other content than its header, which a person confirms, but for Destack's own types
         const content = await this.#contentOf({ ...snapshot, space: header.space }, rows);
@@ -281,20 +301,25 @@ export class SpaceExport {
     /** Write the rows of a file with values encrypted for this space, and without other access. */
     async #encryptPages(
         snapshot: DatabaseSnapshot,
-        states: readonly TableState[],
-        source: string,
+        file: {
+            readonly tables: ReadonlyMap<string, Table>;
+            readonly declared: ReadonlyMap<string, Table>;
+            readonly space: string;
+        },
         store: Pick<ContentStore, "fetch">,
     ): Promise<Pick<DatabaseSnapshot, "tables" | "editions">> {
         // describe the tables as the space does, and those that it lacks as the file does
         const { blobs, database } = this.#space;
         const { environment } = database.state;
         const own = await DatabaseHandle.states(database);
-        const described = new Map(
-            [...states, ...own].map((state) => [state.table.name, Table.describe(state)]),
-        );
+        const described = new Map([
+            ...file.tables,
+            ...own.map((state) => [state.table.name, Table.describe(state)] as const),
+        ]);
         const writer = new PageWriter(store, environment);
         const written: DatabaseSnapshot["tables"] = {};
         const editions = { ...snapshot.editions };
+        const installed = await this.#installed(snapshot);
         for (const [name, pages] of Object.entries(snapshot.tables)) {
             // refuse a table that no file has
             const table = described.get(name);
@@ -303,13 +328,14 @@ export class SpaceExport {
             }
 
             // leave the pages of a table that a file has as it is
-            if (!isConverted(table)) {
+            if (!isConverted(table) && !InstallationImport.has(table)) {
                 written[name] = pages;
                 continue;
             }
 
             // write the rows of the others
             const encrypt = (row: JsonObject) => this.#encrypt(table, row);
+            const installable = file.declared.get(name) ?? table;
             const read = async function* () {
                 for await (const encoded of DatabaseSnapshot.encoded(
                     blobs,
@@ -318,8 +344,10 @@ export class SpaceExport {
                     environment,
                 )) {
                     yield encoded
-                        .filter((row) => !isShare(table, row, source))
-                        .map((row) => Table.decode(table, encrypt(row)));
+                        .filter((row) => !isShare(table, row, file.space))
+                        .map((row) => Table.decode(table, encrypt(row)))
+                        .map((row) => installed.row(installable, row))
+                        .filter((row) => row !== undefined);
                 }
             };
             written[name] = [];
@@ -331,6 +359,150 @@ export class SpaceExport {
         await writer.flush();
 
         return { tables: written, editions };
+    }
+
+    /** Find how the space imports the installations of a file. */
+    async #installed(snapshot: DatabaseSnapshot): Promise<InstallationImport> {
+        // read the rows
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const rowsOf = async <Named>(table: Table, parse: (row: JsonObject) => Named) => {
+            const pages = DatabaseSnapshot.encoded(blobs, snapshot, table, environment);
+
+            return (await Array.fromAsync(pages)).flat().map((row) => parse(row));
+        };
+        const [rows, revisions, builds] = await Promise.all([
+            rowsOf(installation.table, (row) => InstallationRow.parse(row)),
+            rowsOf(installationRevision.table, (row) => RevisionRow.parse(row)),
+            rowsOf(build.table, (row) => BuildRow.parse(row)),
+        ]);
+
+        // find the code and the trust of each installation
+        const byId = new Map(builds.map((each) => [each.id, each]));
+        const ran = new Map(revisions.map(({ id, buildId }) => [id, byId.get(buildId)]));
+        const releases = await this.#releases(
+            rows.map((row) => {
+                const { id, packageId, currentId, deployedId } = row;
+                const last = ran.get(currentId ?? deployedId ?? "");
+
+                return {
+                    id,
+                    packageId,
+                    last,
+                    source: InstallationImport.source(row.source, last, byId),
+                };
+            }),
+        );
+
+        // record the builds of releases again, but for those that it installs as builds
+        const retained = new Set<string | undefined>(
+            [...releases.values()].map(({ source }) =>
+                source.kind === "build" ? source.build : undefined,
+            ),
+        );
+        const recorded = builds.filter(
+            ({ id, source }) => source.kind === "release" && !retained.has(id),
+        );
+
+        return new InstallationImport({
+            installations: releases,
+            builds: new Set(recorded.map(({ id }) => id)),
+        });
+    }
+
+    /** Find the release of each installation, or the build that ran where nobody has it. */
+    async #releases(
+        installations: readonly {
+            readonly id: string;
+            readonly packageId: PackageId;
+            readonly last: BuildRow | undefined;
+            readonly source: InstallationSource;
+        }[],
+    ): Promise<InstallationImport["installations"]> {
+        // read the accredited publishers once, as soon as a release needs them
+        const { machine } = this.#space;
+        let reading: Promise<ReadonlySet<Identifier<"account">>> | undefined;
+        const accredited = () => (reading ??= this.#accredited());
+
+        // decide each one by its own source, as an install does
+        const decide = async ({
+            packageId,
+            last,
+            source,
+        }: (typeof installations)[number]): Promise<Pick<Installation, "source" | "trust">> => {
+            // isolate a build
+            if (source.kind === "build" || source.kind === "checkout") {
+                return { source, trust: "untrusted" };
+            }
+            // trust what this machine ships
+            else if (source.kind === "distribution") {
+                if (machine.distribution.release(packageId) !== undefined) {
+                    return { source, trust: "trusted" };
+                }
+            }
+            // trust a release by its publisher
+            else {
+                const trust = await this.#releaseTrust(packageId, source, accredited);
+                if (trust !== undefined) {
+                    return { source, trust };
+                }
+            }
+
+            // isolate the build that ran where the machine has its image
+            const image = last?.image ?? null;
+            const isLoadable = image !== null && (await this.#space.isLoadable(image));
+
+            return {
+                source:
+                    last !== undefined && isLoadable ? { kind: "build", build: last.id } : source,
+                trust: "untrusted",
+            };
+        };
+
+        // decide all at once
+        const decided = installations.map(async (each) => [each.id, await decide(each)] as const);
+
+        return new Map(await Promise.all(decided));
+    }
+
+    /** Read the publishers that Destack accredits. */
+    async #accredited(): Promise<ReadonlySet<Identifier<"account">>> {
+        const accounts = (await this.#space.machine.session()).client(accountPackage);
+        const listed = await accounts.accreditation.findMany({});
+
+        return new Set(listed.map(({ account }) => account.id));
+    }
+
+    /** Find the trust of a release by its publisher, absent where no registry has it. */
+    async #releaseTrust(
+        packageId: PackageId,
+        source: Extract<InstallationSource, { kind: "release" | "channel" }>,
+        accredited: () => Promise<ReadonlySet<Identifier<"account">>>,
+    ): Promise<Installation["trust"] | undefined> {
+        const { machine } = this.#space;
+        try {
+            // find the release
+            if ((await machine.cache.release(packageId, source)) === undefined) {
+                return undefined;
+            }
+
+            // compare its publisher with the space's account and the accredited ones
+            const publisher = await machine.directory.owner(packageObject, packageId);
+            const owner = await this.#space.account();
+
+            return Installation.trust(
+                present(publisher, `the publisher of '${packageId}'`),
+                owner,
+                await accredited(),
+            );
+        } catch (cause) {
+            // refuse a registry that does not answer
+            if (Failure.isTransient(Failure.of(cause))) {
+                const message = `registry is unavailable: cannot read '${packageId}'`;
+                throw InstallationError.of("REGISTRY_UNAVAILABLE", message, { cause });
+            }
+            throw cause;
+        }
     }
 
     /** Write a row of a file with encrypted values, refusing one that has no readable value. */
@@ -571,11 +743,11 @@ export class SpaceExport {
         // find the builtins with rows whose types the space does not serve
         const { machine } = this.#space;
         const { objects } = await this.#space.store();
-        const served = new Set<string>(objects.map((each) => each.package.id));
+        const packages = new Set<string>(objects.map((each) => each.package.id));
         const lacking = new Set(
             Object.values(types)
                 .map(({ packageId }) => packageId)
-                .filter((packageId) => !served.has(packageId)),
+                .filter((packageId) => !packages.has(packageId)),
         );
 
         // read the types from the builds that the machine ships

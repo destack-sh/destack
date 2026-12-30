@@ -7,7 +7,7 @@ import { DatabasePersonalKeyring } from "@destack/event/store";
 import { Pipe } from "@destack/environment";
 import { Worktree } from "@destack/git/test";
 import * as object from "@destack/installation/object";
-import installationPackage from "@destack/installation/package";
+import installationPackage, { EXPORT_PATH } from "@destack/installation/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import {
     canonicalize,
@@ -133,7 +133,6 @@ test("import a file into an empty machine", async () => {
             { ...objects.comment.typeReference, count: 1 },
             { ...objects.favorite.typeReference, count: 1 },
             { ...objects.file.typeReference, count: 1 },
-            { ...objects.grantRequest.typeReference, count: 1 },
             { ...objects.layout.typeReference, count: 1 },
             { ...objects.link.typeReference, count: 2 },
             { ...objects.tag.typeReference, count: 1 },
@@ -146,7 +145,7 @@ test("import a file into an empty machine", async () => {
             { ...journal.objects.note.typeReference, count: 3 },
         ],
         installations: [{ id: home.id, name: "home", code: "destack" }],
-        people: [{ id: fixture.owner.subject.id, count: 14 }],
+        people: [{ id: fixture.owner.subject.id, count: 13 }],
         omitted: [
             { kind: "secret", id: token.id, title: "token", count: 1 },
             { kind: "secret", id: password.id, title: "password", count: 1 },
@@ -199,6 +198,14 @@ test("import a file into an empty machine", async () => {
     expect(differencesOf(before, after)).toEqual({
         // grant the app its rows again
         destack__access__relationship: { added: 1, deleted: 1, changed: [] },
+        // record the build of the app again
+        destack__installation__build: { added: 1, deleted: 1, changed: [] },
+        destack__installation__installation_revision: {
+            added: 0,
+            deleted: 0,
+            changed: ["buildId"],
+        },
+        destack__sync__scope: { added: 1, deleted: 1, changed: [] },
         // deploy the app again
         destack__installation__database: {
             added: 0,
@@ -214,11 +221,14 @@ test("import a file into an empty machine", async () => {
                 "submittedByPackageId",
                 "submittedByScope",
                 "submittedByType",
+                "trust",
             ],
         },
         // build the branch again, and number later backups after the import
         destack__object__branch: { added: 0, deleted: 0, changed: ["built", "revision"] },
         destack__object__counter: { added: 1, deleted: 0, changed: [] },
+        // record the import as the creation of its copy
+        destack__object__revision: { added: 1, deleted: 0, changed: [] },
         // wait for the values of the secrets
         destack__vault__secret: { added: 0, deleted: 0, changed: ["currentVersion"] },
     });
@@ -257,6 +267,7 @@ test("import a file into an empty machine", async () => {
     expect(differencesOf(after, await contentOf(other))).toEqual({
         // number later backups after both imports
         destack__object__counter: { added: 1, deleted: 1, changed: [] },
+        destack__object__revision: { added: 1, deleted: 0, changed: [] },
     });
 
     // use the app
@@ -264,6 +275,22 @@ test("import a file into an empty machine", async () => {
     const written = await notes.create({ scope: spaceId, title: "Back again", body: [] });
     expect((await notes.get({ scope: spaceId, id: written.id })).title).toBe("Back again");
     expect(other.takeRefusals()).toEqual([]);
+});
+
+test("name a downloaded file", async () => {
+    // back up the space, then download the backup as its owner
+    const { fixture } = await openSpace();
+    const owner = fixture.as(fixture.owner.subject).stepUp();
+    const backups = owner.client(installationPackage).backup;
+    const { id } = await backups.create({ spaceId: fixture.id, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const { url, fetch } = owner.endpoint(installationPackage);
+    const answer = await fetch(new Request(`${schema.string().parse(url)}${EXPORT_PATH}/${id}`));
+    await answer.body?.cancel();
+
+    expect(answer.headers.get("content-disposition")).toBe(
+        'attachment; filename="example-2026-10-01.destack"',
+    );
 });
 
 test("refuse damaged and foreign files", async () => {
@@ -357,7 +384,16 @@ test("refuse damaged and foreign files", async () => {
     // add an app with code from the file, which the header does not show
     const hidden = {
         id: Identifier.create("installation", fixture.environment),
+        scope: fixture.id,
+        revision: 1,
         name: "hidden",
+        labels: {},
+        createdAt: 0,
+        updatedAt: 0,
+        status: "enabled",
+        compute: "awake",
+        kind: "application",
+        reclaim: "retain",
         packageId: journal.id,
         source: {
             kind: "build",
