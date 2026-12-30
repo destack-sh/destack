@@ -1,5 +1,6 @@
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "../icon/index.ts";
+import { Emblem } from "../emblem/index.ts";
 import { Tile, TileGroup, TileMedia, TileTitle } from "./tile.tsx";
 
 /** A space's apps as tiles in their hues, one with a long title and one with a logo. */
@@ -9,14 +10,14 @@ export const tileApps = defineScenario({
     render: () => (
         <TileGroup>
             <Tile href="#tasks">
-                <TileMedia color="blue">
-                    <Icon icon="app/tasks" />
+                <TileMedia color="green">
+                    <Emblem icon="square-check" />
                 </TileMedia>
                 <TileTitle>Tasks</TileTitle>
             </Tile>
             <Tile href="#notes">
-                <TileMedia color="orange">
-                    <Icon icon="app/pages" />
+                <TileMedia color="yellow">
+                    <Emblem icon="files" />
                 </TileMedia>
                 <TileTitle>Meeting notes and minutes</TileTitle>
             </Tile>
@@ -28,7 +29,7 @@ export const tileApps = defineScenario({
             </Tile>
             <Tile href="#icalendar">
                 <TileMedia color="red" icon={{ icon: "file" }}>
-                    <Icon icon="file" />
+                    <Emblem icon="file" />
                 </TileMedia>
                 <TileTitle>iCalendar</TileTitle>
             </Tile>

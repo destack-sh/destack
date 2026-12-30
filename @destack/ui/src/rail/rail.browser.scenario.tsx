@@ -1,5 +1,6 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
+import { Emblem } from "../emblem/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Rail, RailAction, RailContent, RailItem } from "./rail.tsx";
 
@@ -11,11 +12,11 @@ export const railShownColor = defineScenario({
     render: () => (
         <Rail aria-label="Apps">
             <RailContent>
-                <RailItem aria-label="Tasks" color="blue" active>
-                    <Icon icon="app/tasks" />
+                <RailItem aria-label="Tasks" color="green" active>
+                    <Emblem icon="square-check" />
                 </RailItem>
-                <RailItem aria-label="Calendar" color="blue">
-                    <Icon icon="app/calendar" />
+                <RailItem aria-label="Calendar" color="red">
+                    <Emblem icon="calendar" />
                 </RailItem>
                 <RailAction aria-label="Add app">
                     <Icon icon="plus" />

@@ -1,5 +1,5 @@
 import { defineConsts, defineVars } from "@destack/style";
-import { color } from "@destack/theme/tokens.stylex";
+import { color, swatch } from "@destack/theme/tokens.stylex";
 
 /** The colors of the square behind an icon. */
 export const tile = defineVars({
@@ -9,6 +9,8 @@ export const tile = defineVars({
     glyph: color.foreground,
     /** The color of the hairline around the square. */
     ring: color.border,
+    /** The hue behind an emblem. */
+    hue: swatch.graySeed,
 });
 
 /** The colors of the edge around a tile. */

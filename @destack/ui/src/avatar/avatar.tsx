@@ -20,6 +20,7 @@ import {
     useContext,
     useEnvironment,
 } from "@destack/view";
+import { brightFill, TILE_INK } from "../icon/tile.tsx";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -176,6 +177,8 @@ export interface AvatarState {
     readonly color: Accessor<SwatchName | undefined>;
     /** The size it shows at. */
     readonly size: Accessor<AvatarSize>;
+    /** The shape. */
+    readonly shape: Accessor<AvatarShape>;
 }
 
 /** The size of an avatar, from smallest to largest. */
@@ -237,7 +240,13 @@ export const Avatar = Object.assign(
 
             return (
                 <AvatarContext
-                    value={{ status, setStatus, color: () => avatar.color, size: shown }}
+                    value={{
+                        status,
+                        setStatus,
+                        color: () => avatar.color,
+                        size: shown,
+                        shape: () => avatar.shape ?? "circle",
+                    }}
                 >
                     {renderElement(
                         "span",
@@ -337,7 +346,7 @@ export function AvatarFallback(properties: AvatarFallbackProperties): JSX.Elemen
     return (
         <Show when={avatar.status() === "error" || (avatar.status() === "loading" && isDue())}>
             {renderElement("span", "avatar-fallback", rest, () => {
-                // tint the fallback in its color, as a badge tints itself
+                // tint a person as a badge tints itself, and a space as an emblem's tile
                 const tint = avatar.color();
 
                 return [
@@ -345,7 +354,12 @@ export function AvatarFallback(properties: AvatarFallbackProperties): JSX.Elemen
                     state.framed,
                     styles.fallback,
                     glyphs[avatar.size()],
-                    tint !== undefined && styles.tinted(swatches[tint].solid, swatches[tint].label),
+                    tint !== undefined &&
+                        (avatar.shape() === "square" &&
+                        tint !== "foreground" &&
+                        tint !== "background"
+                            ? styles.tinted(brightFill(swatches[tint].seed), TILE_INK)
+                            : styles.tinted(swatches[tint].solid, swatches[tint].label)),
                 ];
             })}
         </Show>

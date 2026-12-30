@@ -32,6 +32,7 @@ import { present } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import type { SwatchName } from "@destack/style";
 import { Icon } from "../icon/index.ts";
+import { EmblemContext, type EmblemState } from "../emblem/index.ts";
 import { CounterBadge } from "../counter-badge/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -517,6 +518,11 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
     // render a link for an address, else a button
     const rest = omit(properties, "active", "color", "xstyle", "href", "badge", "children");
     const badgeId = createUniqueId();
+    const state: EmblemState = {
+        isOpen: () => properties.active === true,
+        count: () => properties.badge?.count ?? 0,
+        isArriving: false,
+    };
     const link =
         untrack(() => properties.href) === undefined
             ? {}
@@ -550,8 +556,8 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                             properties.xstyle,
                         ]}
                     >
-                        {/* Mark */}
-                        {properties.children}
+                        {/* Mark, which moves as the place opens */}
+                        <EmblemContext value={state}>{properties.children}</EmblemContext>
 
                         {/* Badge */}
                         <CounterBadge

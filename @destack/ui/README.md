@@ -47,7 +47,7 @@ Each entry is `@destack/ui/<entry>`.
 | Data                   | `avatar`, `badge`, `card`, `carousel`, `chart`, `code-block`, `data-list`, `diff`, `feed`, `file-item`, `filter`, `gallery`, `grid-list`, `highlight`, `item`, `kbd`, `list-box`, `load-more`, `player`, `sort`, `table`, `tree`, `viewer`, `virtual-list`                                                                                                                                                                                                                                                                                                                          |
 | Conversations          | `activity`, `bubble`, `composer`, `email`, `markdown`, `marker`, `message`, `message-scroller`, `quote`, `reaction`, `text`                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Views                  | `board`, `event-calendar`, `object-display`, `object-group`, `object-list`, `object-properties`, `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Feedback and structure | `accordion`, `alert`, `collapsible`, `empty`, `header`, `meter`, `page`, `pane`, `progress`, `prose`, `relative-time`, `resizable`, `scroll-area`, `separator`, `skeleton`, `spinner`, `status-bar`, `timestamp`, `visually-hidden`                                                                                                                                                                                                                                                                                                                                                 |
+| Feedback and structure | `accordion`, `alert`, `collapsible`, `emblem`, `empty`, `header`, `meter`, `page`, `pane`, `progress`, `prose`, `relative-time`, `resizable`, `scroll-area`, `separator`, `skeleton`, `spinner`, `status-bar`, `timestamp`, `visually-hidden`                                                                                                                                                                                                                                                                                                                                       |
 | Layout                 | `stack`, `cluster`, `grid`, `center`, `switcher`, `cover`, `content`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Building blocks        | `action`, `render`, `collection`, `focus`, `layer`, `position`, `selection`, `interaction`, `drag`, `sortable`, `toggle-state`, `virtualizer`, `glyph`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
@@ -252,6 +252,28 @@ export function Steps() {
         </Sortable>
     );
 }
+```
+
+### Show an empty page
+
+`Empty` draws its emblem in the color of the page's app, and its gesture plays once.
+
+```tsx
+import { Emblem } from "@destack/ui/emblem";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@destack/ui/empty";
+import type { JSX } from "@destack/view";
+
+// show that there are no notes yet
+export const NoNotes = (): JSX.Element => (
+    <Empty status="complete">
+        <EmptyHeader>
+            <EmptyMedia>
+                <Emblem icon="notebook" look="bare" />
+            </EmptyMedia>
+            <EmptyTitle>No notes yet</EmptyTitle>
+        </EmptyHeader>
+    </Empty>
+);
 ```
 
 ### Show a long list
@@ -1231,6 +1253,29 @@ Geometry scenarios such as `shellRows` assert the shared lines, so a part that d
 | icon size    | `icon.base`    | 16 px         | icons in every chrome row                                           |
 | page icon    | `icon.xl`      | 24 px         | an object page's icon, above its title                              |
 | icon stroke  | `strokes.icon` | 1 px at 16 px | every icon: the sources' 1.5 on the 24 grid, scaled to its size     |
+
+### Emblems
+
+An `Emblem` shows the object of an app or of an empty page in one of its looks.
+[`@destack/icon`](../icon#choosing-an-icon-or-an-emblem) lists where an emblem goes and where an icon goes.
+
+| Look    | What it draws                                  | Where               |
+| ------- | ---------------------------------------------- | ------------------- |
+| `quiet` | thin lines on a tile, upright                  | the rail, app tiles |
+| `bare`  | thin lines with dots and a shadow              | empty pages         |
+| `bold`  | strong lines with dots and a shadow, on a tile | large app icons     |
+| `night` | the lines of `bold`, on deep space             | large dark icons    |
+
+An emblem moves in answer to a person or an app, and rests otherwise.
+It rests for a person who prefers less motion.
+
+| When                               | What moves                      |
+| ---------------------------------- | ------------------------------- |
+| a pointer is over it               | the object rises off its shadow |
+| a person presses it                | the object goes back down       |
+| its app opens or has something new | its gesture, once               |
+| it shows on an empty page          | its gesture, once               |
+| its app works                      | its dots                        |
 
 ### Insets
 

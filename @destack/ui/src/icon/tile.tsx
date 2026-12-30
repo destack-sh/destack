@@ -22,9 +22,10 @@ const styles = style.create({
         boxShadow: `inset 0 0 0 ${stroke.border} ${tile.ring}`,
     },
     // fill the square with a color
-    filled: (solid: string, label: string) => ({
+    filled: (solid: string, label: string, seed: string) => ({
         [tile.ground]: solid,
         [tile.glyph]: label,
+        [tile.hue]: seed,
         [tile.ring]: edges.filled,
     }),
     // thicken an icon on a color
@@ -95,7 +96,21 @@ export function IconTile(properties: IconTileProperties): JSX.Element {
 
 /** Fill a tile with a color, if any. */
 export function tileFill(hue: SwatchName | undefined): style.Styles {
-    return hue !== undefined && styles.filled(swatches[hue].solid, swatches[hue].label);
+    // take no color without a hue
+    if (hue === undefined) {
+        return undefined;
+    }
+    const { solid, label, seed } = swatches[hue];
+
+    return styles.filled(solid, label, seed);
+}
+
+/** The warm ink on a bright tile, the same in both modes. */
+export const TILE_INK = "#262321";
+
+/** Lighten a hue to the bright fill behind an emblem or a space's initials, which ink reads on. */
+export function brightFill(hue: string): string {
+    return `color-mix(in oklab, ${hue} 88%, white)`;
 }
 
 /** Read the name of a logo, absent for any other icon. */
