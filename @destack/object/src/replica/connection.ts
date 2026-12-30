@@ -94,6 +94,9 @@ const HEARTBEAT_MILLISECONDS = 10_000;
 /** The query parameter confining a connection to one scope, which a forwarding gateway sets. */
 export const CONNECTION_SCOPE_PARAMETER = "scope";
 
+/** The store procedures that answer until their caller stops them. */
+const STREAMS: ReadonlySet<string> = new Set(["store/stream", "store/watch"]);
+
 /** The state of an open WebSocket (WHATWG WebSockets 4). */
 const OPEN = 1;
 
@@ -743,7 +746,7 @@ class ObjectConnectionSocket {
                             context: { trace: Object.fromEntries(trace), authorize },
                         });
                     },
-                    { signal: call.signal },
+                    { signal: call.signal, isLasting: STREAMS.has(path.join("/")) },
                 ),
         });
 

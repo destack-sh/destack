@@ -692,8 +692,8 @@ export class Outbox {
                     this.#recover([home, ...pushed]);
                     continue;
                 }
-                // warn of retries other than a concurrent writer's conflict
-                else if (!isConflict) {
+                // warn of retries other than of a concurrent writer's conflict or an outage
+                else if (!isConflict && !Failure.isOutage(Failure.of(error))) {
                     this.#instruments.captureException(error, { level: "warn" });
                 }
 

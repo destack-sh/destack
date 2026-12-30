@@ -3,6 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { expect, test, onTestFinished, refusal, vi } from "@destack/test";
 import { Failure } from "@destack/error";
+import { SpanStatusCode } from "@destack/telemetry";
 import type { OtlpSend } from "@destack/telemetry/otlp";
 import { OTLP_STORAGE_BYTES, otlpExport } from "./telemetry.ts";
 import { Recording } from "@destack/test/scenario";
@@ -546,8 +547,8 @@ test("deliver stored telemetry once its origin takes it", async () => {
     delivering.abort();
     await delivered;
 
-    // store each gzip-compressed, retry the unavailable export, drop the malformed one loudly, and keep nothing
-    //  warning once of the unavailable origin
+    // store each gzip-compressed, retry the unavailable export in silence, drop the malformed one loudly,
+    //  and keep nothing
     const magics = compressed.map(({ body }) => [...body.subarray(0, 2)]);
     const warned = worldTelemetry(environment)
         .take()
@@ -557,7 +558,7 @@ test("deliver stored telemetry once its origin takes it", async () => {
         sent: ["traces a", "traces a", "logs b", "metrics c"],
         stored: [],
         reported: [malformed],
-        warned: ["the origin is down"],
+        warned: [],
     });
 });
 
@@ -3868,6 +3869,42 @@ test("upgrade the types of the page's package alone", async () => {
     expect({ others, own: await declared() }).toEqual({ others: [], own: ["2026.9.1"] });
 });
 
+test("capture nothing of a lost home", async () => {
+    // follow lanes on a device
+    const { openPage, disconnect, telemetry, simulation } = await openLanePages(
+        titledLane,
+        titledLane,
+    );
+    const page = openPage("first", titledLane);
+    const follows = ["First", "Second", "Third"].map((title) =>
+        page.lane.findMany({ where: { title } }).subscribe(),
+    );
+    onTestFinished(async () => {
+        await Promise.all(follows.map((follow) => follow.close()));
+    });
+    await Promise.all(follows.map((follow) => follow.ready));
+
+    // lose the home for three minutes, with a change waiting
+    const earlier = simulation.telemetry.spans.length;
+    telemetry.take();
+    disconnect();
+    await page.lane.create({ spaceId, title: "Offline" }).predicted;
+    await simulation.sleep(180_000);
+
+    // read how the calls to the home ended
+    const later = simulation.telemetry.spans.slice(earlier);
+    const ended = later.map(({ name, status }) => `${name} ${SpanStatusCode[status.code]}`);
+    const calls = [...new Set(ended.filter((call) => call.startsWith("store/")))].toSorted();
+    const raised = later.flatMap((span) => span.events.map((event) => [span.name, event.name]));
+
+    // expect ended follows, a failed push, and no exception
+    expect({ calls, raised, captured: telemetry.take() }).toEqual({
+        calls: ["store/push ERROR", "store/stream UNSET"],
+        raised: [],
+        captured: [],
+    });
+});
+
 test("upgrade a device offline", async () => {
     // read a lane on a device with the earlier release, then lose the home
     const { openPage, disconnect, telemetry } = await openLanePages(titledLane, titledLane);
@@ -3880,14 +3917,12 @@ test("upgrade a device offline", async () => {
     const later = openPage("second", labelledLane);
     await later.lane.create({ spaceId, name: "Offline" }).predicted;
 
-    // expect both lanes on the later page, and one report of the lost home
+    // expect both lanes on the later page, and no report of the lost home
     const names = laneNames(await later.lane.findMany());
     const reports = telemetry.take().map(({ message }) => message);
     expect({ names, reports }).toEqual({
         names: ["Cached", "Offline"],
-        reports: [
-            `connection is unavailable: the credential for '${TEST_CONNECTION_URL}' did not arrive: server is unavailable: it is off`,
-        ],
+        reports: [],
     });
 });
 

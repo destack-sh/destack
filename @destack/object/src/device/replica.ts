@@ -1941,14 +1941,14 @@ export class DeviceReplica<
             backoff.reset();
         } catch (error) {
             // stop on abort, drop and report an export refused as malformed, and retry any other,
-            //  warning at its first failure
+            //  warning at its first failure other than an outage
             if (signal.aborted) {
                 throw signal.reason;
             } else if (REFUSED_EXPORT_CODES.has(Failure.of(error).code)) {
                 await this.$database.delete(otlpExport).where(eq(otlpExport.id, stored.id));
                 globalThis.reportError(error);
             } else {
-                if (backoff.failures === 0) {
+                if (backoff.failures === 0 && !Failure.isOutage(Failure.of(error))) {
                     this.#instruments.captureException(error, { level: "warn" });
                 }
                 backoff.fail();

@@ -3680,9 +3680,8 @@ test("tell of a change whose home stays unavailable, until it passes", async () 
         titles: ["First"],
     });
 
-    // log each failed push
-    const messages = worldTelemetry(environment).take();
-    expect(new Set(messages.map(({ message }) => message))).toEqual(new Set(["the home is away"]));
+    // capture nothing of the outage
+    expect(worldTelemetry(environment).take()).toEqual([]);
 });
 
 test("tell of a change whose pushes keep failing, until it passes or is dropped", async () => {
@@ -4102,7 +4101,7 @@ test("back off after dropped connections", async () => {
         await tasks.close();
     });
 
-    // confirm the note after two captured failures with doubling retry waits, moving time for them
+    // confirm the note after two lost pushes with doubling retry waits, moving time for them
     const created = client.note.create({ title: "Ideas" });
     await simulation.wait(created);
     const waits = attempts.slice(1).map((at, position) => at - nth(attempts, position));
@@ -4112,11 +4111,7 @@ test("back off after dropped connections", async () => {
             .map((captured) => captured.message),
         attempts.length,
         nth(waits, 0) >= 20 && nth(waits, 1) >= 40,
-    ]).toEqual([
-        ["connection is unavailable: dropped", "connection is unavailable: dropped"],
-        3,
-        true,
-    ]);
+    ]).toEqual([[], 3, true]);
 });
 
 test.for([

@@ -1720,14 +1720,11 @@ test("keep a device's change of a starting package until it serves", async () =>
     await simulation.until(() => outcome !== "waiting");
     await answered;
 
-    // expect it stored after attempts the device reports as warnings
-    const reasons = objects.telemetry.take().map(({ message }) => message);
-    expect({ early, outcome, reasons: [...new Set(reasons)] }).toEqual({
+    // expect it stored, and nothing captured of the attempts before
+    expect({ early, outcome, captured: objects.telemetry.take() }).toEqual({
         early: "waiting",
         outcome: "stored Urgent",
-        reasons: [
-            `server '${labelsPackage.id}' is unavailable: the store does not serve its label until '${installation}' start`,
-        ],
+        captured: [],
     });
 });
 
