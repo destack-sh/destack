@@ -82,7 +82,7 @@ async function runUniverse(
 
     // open designed, localized account mail over SES or stderr print transport
     const transport = MailConfiguration.transport(configuration.mail, aws, environment);
-    const mail = await Mail.open({ transport, origin: origin.origin, environment });
+    const mail = await Mail.open({ transport, origin: origin.pages, environment });
     const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
 
     // open the distribution layer shipped beside the release binary

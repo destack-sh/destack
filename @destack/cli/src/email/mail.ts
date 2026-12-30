@@ -22,7 +22,7 @@ const CATALOGS = [de, es, fr, it, nl, pt];
 interface MailOptions {
     /** The transport. */
     readonly transport: MailTransport;
-    /** The universe's address, which its emails lead to. */
+    /** The origin of Home's account pages, which the emails link. */
     readonly origin: string;
     /** The universe's environment. */
     readonly environment: Pick<Environment, "clock" | "random">;
