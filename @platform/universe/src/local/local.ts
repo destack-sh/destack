@@ -58,7 +58,7 @@ import { LOOPBACK_DOMAIN } from "@destack/account/address";
 import { Mail } from "@destack/cli/email";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
-import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
+import { LocalPorts } from "./ports.ts";
 import universes from "../../local.json" with { type: "json" };
 
 /** The root of this repository checkout. */
@@ -244,7 +244,6 @@ export class LocalUniverse {
         const ports = LocalPorts.at(configuration.port);
         const profile = new Profile("local");
         const directory = join(environment.host.home, profile.directory, name);
-        const origin = `http://${LOCAL_DOMAIN}:${ports.universe}`;
         const device = join(directory, "device");
         this.name = name;
         this.server = configuration.server;
@@ -252,10 +251,11 @@ export class LocalUniverse {
         this.directory = directory;
         this.database = `destack_${name}`;
         this.ports = ports;
-        this.home = new MachineHome(profile, origin, environment.host.home, device);
 
         // deploy the platform at the universe's ports
         this.deployment = Deployment.local(ports, environment, LOCAL_REGIONS);
+        const { origin } = this.deployment.universe;
+        this.home = new MachineHome(profile, origin, environment.host.home, device);
         this.environment = environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
@@ -1410,7 +1410,7 @@ export class LocalUniverse {
     printReady(): void {
         // show the runtime, and the universe in its commands
         const flags = ` --universe ${this.name}`;
-        this.print("ready", `${this.deployment.universe.origin}/ opens Destack in a browser`);
+        this.print("ready", `${this.deployment.universe.pages}/ opens Destack in a browser`);
         this.print("ready", `just local cli${flags} <command> runs the cli`);
         this.print(
             "ready",
