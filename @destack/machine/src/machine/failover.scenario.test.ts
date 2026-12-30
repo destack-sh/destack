@@ -12,28 +12,37 @@ import { SpaceArchiveIndex } from "../space/archive/index.ts";
 import { echo, openComputers } from "../test/transfer.ts";
 
 test("fail over a space and fence server 1", async () => {
-    // serve a real S3 HTTP endpoint backed by CatalogueBucket shared by two regional servers
+    // serve a real S3 HTTP endpoint inside the simulation network shared by two regional servers
     const host = testHost();
-    const bucketDirectory = await host.files.makeTemporaryDirectory("destack-failover-s3-");
-    onTestFinished(() => host.files.remove(bucketDirectory, { recursive: true, force: true }));
-    const sharedStorage = await CatalogueBucket.open(
-        join(bucketDirectory, "region-eu"),
-        "region-eu",
-        host,
-    );
-    onTestFinished(() => sharedStorage[Symbol.asyncDispose]());
     const credentials = { accessKeyId: "test-key", secretAccessKey: "test-secret" };
+    let sharedStorage: CatalogueBucket | undefined;
     let s3Listener:
         | { readonly url: URL; readonly stop: (isImmediate?: boolean) => void }
         | undefined;
     const makeS3Bucket = (world: Awaited<ReturnType<typeof openComputers>>["world"]) => {
-        // serve S3 inside the simulation network so HTTP I/O stays tracked by the simulated clock
+        // serve S3 inside the simulation network so HTTP and bucket I/O stay tracked by the simulated clock
         const s3Environment = world.simulation.environment("s3");
         if (s3Listener === undefined) {
+            const opening = s3Environment.files
+                .makeTemporaryDirectory("destack-failover-s3-")
+                .then(async (directory) => {
+                    onTestFinished(() =>
+                        s3Environment.files.remove(directory, { recursive: true, force: true }),
+                    );
+                    const opened = await CatalogueBucket.open(
+                        join(directory, "region-eu"),
+                        "region-eu",
+                        s3Environment,
+                    );
+                    onTestFinished(() => opened[Symbol.asyncDispose]());
+                    sharedStorage = opened;
+
+                    return opened;
+                });
             const s3Server = new S3Server({
                 region: "eu-central-1",
                 environment: s3Environment,
-                open: async (name) => (name === "region-eu" ? sharedStorage : undefined),
+                open: async (name) => (name === "region-eu" ? await opening : undefined),
                 credentials: async () => credentials,
             });
             s3Listener = s3Environment.server.http({
@@ -122,6 +131,9 @@ test("fail over a space and fence server 1", async () => {
     const restoredBlobText = new TextDecoder().decode(Buffer.concat(restoredChunks));
 
     // let server 1 come back with its old disk: attempt a write, assert exact refusal, and verify server 2 lacks it
+    if (sharedStorage === undefined) {
+        throw new Error("expected shared S3 storage to be opened");
+    }
     const indexBeforeReturn = await sharedStorage.get(`archives/${source.space}/index.json`);
     const epochBeforeReturn = indexBeforeReturn
         ? SpaceArchiveIndex.parse(JSON.parse(await new Response(indexBeforeReturn.body).text()))
