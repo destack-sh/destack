@@ -85,13 +85,18 @@ export function useObjectAppearance(
     const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
     createEffect(
         () => ({ isMissing: appearance() === null && isComplete(), missing: reference() }),
-        ({ isMissing, missing }) => {
-            if (isMissing) {
-                log.warn("destack.view.object.unavailable", {
-                    "destack.object.type": missing.type,
-                    "destack.object.id": missing.id,
-                });
-            }
+        {
+            effect: ({ isMissing, missing }) => {
+                if (isMissing) {
+                    log.warn("destack.view.object.unavailable", {
+                        "destack.object.type": missing.type,
+                        "destack.object.id": missing.id,
+                    });
+                }
+            },
+            error: () => {
+                // leave the failure to the reader, whose read throws it
+            },
         },
     );
 
