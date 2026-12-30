@@ -53,7 +53,7 @@ export interface Run {
     readonly seed: number;
     /** The bursts of writes. */
     readonly bursts: number;
-    /** The bursts after which the subscriber reconnects from its position. */
+    /** The bursts after which the subscriber reconnects, writes having happened meanwhile. */
     readonly reconnect: number;
     /** The queries the subscriber moves to halfway, when given. */
     readonly reshape?: Readonly<Record<string, Query>>;
@@ -110,6 +110,7 @@ async function matchExactly(run: Run): Promise<void> {
         run.pageSize === undefined ? {} : { pageSize: run.pageSize },
     );
     const workload = new Workload(new Random(run.seed));
+    const absence = new Random(run.seed);
     if (run.seedRows !== undefined) {
         await workload.seed(source, run.seedRows);
     }
@@ -153,11 +154,22 @@ async function matchExactly(run: Run): Promise<void> {
             } else {
                 await follower.reconnect(queries);
             }
-        } else if (burst % run.reconnect === run.reconnect - 1) {
-            await follower.reconnect();
+        }
+        // reconnect after a random part of a burst
+        else if (burst % run.reconnect === run.reconnect - 1) {
+            await follower.stop();
+            for (let index = absence.integer(WRITES); index > 0; index -= 1) {
+                await workload.write(source);
+            }
+            follower.start();
         }
     }
     await follower.stop();
+
+    // start over only at first and on other queries, never on a reconnect
+    const isMoved = run.reshape !== undefined && run.isReshapedInPlace !== true;
+    const resets = follower.replica.pages.filter((sent) => sent.reset).length;
+    expect(resets).toBe(isMoved ? 2 : 1);
 }
 
 /** Read each query once after bursts of writes and match exactly what an oracle selects. */

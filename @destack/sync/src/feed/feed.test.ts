@@ -1479,7 +1479,7 @@ test("reopen on fewer queries", async () => {
     });
 });
 
-test("resume stateful queries with a snapshot at the head", async () => {
+test("resume includes with their changes", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [project, task]);
@@ -1520,26 +1520,33 @@ test("resume stateful queries with a snapshot at the head", async () => {
         .filter((opening) => opening !== undefined);
     const fresh = await take(feed.subscribe(queries, undefined, signal), isComplete);
 
-    // replace the replica with the head's rows, hydrating once without reading the log on its own
+    // send the changed rows alone, reading the changes and each table's earlier images from the log
     expect({
         openings,
-        reset: resumed[0]?.reset,
-        rows: replayed(resumed),
+        resets: resumed.map((page) => page.reset),
+        changed: resumed.flatMap((page) =>
+            page.changes.map((change) => [change.operation, change.row["id"]]),
+        ),
+        rows: replayed([...held, ...resumed]),
         hydrated: read.filter((span) => span.name === "destack.evaluation.hydrate").length,
         ownReads: read.filter(
             (span) =>
                 span.name === "destack.log.read" && span.attributes["destack.log.reader"] === "own",
         ).length,
     }).toEqual({
-        openings: ["stateful"],
-        reset: true,
+        openings: ["resume"],
+        resets: [false],
+        changed: [
+            ["insert", "laundry"],
+            ["update", "dishes"],
+        ],
         rows: replayed(fresh),
-        hydrated: 1,
-        ownReads: 0,
+        hydrated: 0,
+        ownReads: 3,
     });
 });
 
-test("reset a limited query on resume", async () => {
+test("resume a limited query without rows", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [project, task]);
@@ -1565,9 +1572,15 @@ test("reset a limited query on resume", async () => {
         openings: simulation.telemetry.logs
             .map((record) => record.attributes["destack.stream.opening"])
             .filter((opening) => opening !== undefined),
-        reset: resumed[0]?.reset,
-        rows: replayed(resumed),
-    }).toEqual({ openings: ["stateful"], reset: true, rows: replayed(changes) });
+        hydrated: simulation.telemetry.spans.filter(
+            (span) => span.name === "destack.dataflow.hydrate",
+        ).length,
+        resumed,
+    }).toEqual({
+        openings: ["resume"],
+        hydrated: 1,
+        resumed: [{ reset: false, complete: true, changes: [], position: after }],
+    });
 });
 
 test("refuse a stream over an upstream", async () => {

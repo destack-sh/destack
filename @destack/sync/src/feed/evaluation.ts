@@ -63,6 +63,8 @@ export class Evaluation {
     readonly #present: Set<string>;
     /** The current log position, absent before the first hydration. */
     #position: LogPosition | undefined;
+    /** Whether the dataflows have the subscriber's rows at the position. */
+    #isCollected: boolean;
     /** The position an advance starts from while it is decided, absent between advances. */
     #from: LogPosition | undefined;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
@@ -89,6 +91,7 @@ export class Evaluation {
         this.#advances = [];
         this.#idle = undefined;
         this.#from = undefined;
+        this.#isCollected = false;
         this.#key = undefined;
         this.#isRowwise = undefined;
         this.#watches = undefined;
@@ -377,9 +380,9 @@ export class Evaluation {
 
     /** Move to other queries at the current position, sending the difference. */
     async reshape(queries: Readonly<Record<string, Query>>): Promise<Page> {
-        // collect the subscriber's rows at the position, which rowwise queries hold only until a change
+        // collect the subscriber's rows at the position
         const position = this.#requirePosition();
-        if (this.isRowwise) {
+        if (!this.#isCollected) {
             await this.collect(position);
         }
 
@@ -462,8 +465,8 @@ export class Evaluation {
         isComplete: boolean,
         changes: readonly Change[],
     ): Promise<Page> {
-        // take the subscriber's rows before the changes, collecting those of rowwise queries there
-        if (this.isRowwise) {
+        // collect the subscriber's rows before the changes
+        if (!this.#isCollected) {
             await this.collect(previous);
         }
         const before = this.rows();
@@ -588,10 +591,20 @@ export class Evaluation {
             }
             // decide the changed rows and the rows they invalidate by their images
             else if (this.isRowwise) {
+                this.#isCollected = false;
                 patch = await this.#decideImages(previous, position, changes, rows);
             }
             // step each query whose watched rows changed
             else {
+                const watched = [...this.#dataflows.values()].flatMap((each) => each.reads());
+                const isRead = changes.some((change) => Watch.matches(watched, change));
+
+                // collect the subscriber's rows before the first change
+                if (isRead && !this.#isCollected) {
+                    await this.collect(previous);
+                }
+
+                // step each query from there
                 const patches: Patch[] = [];
                 const base = this.#run(position);
                 for (const dataflow of this.#dataflows.values()) {
@@ -684,6 +697,7 @@ export class Evaluation {
             }
         }
         this.#position = position;
+        this.#isCollected = true;
 
         // send what remains as the last page, then take the rows the queries have as the subscriber's
         const patch = this.#union(pending, false);
@@ -711,6 +725,7 @@ export class Evaluation {
         }
         const patch = this.#union(patches, false);
         this.#rememberRows();
+        this.#isCollected = true;
 
         return patch;
     }
@@ -731,6 +746,7 @@ export class Evaluation {
         }
         this.#present.clear();
         this.#position = position;
+        this.#isCollected = false;
     }
 
     /** Whether every query decides each row by itself, holding no rows between changes. */

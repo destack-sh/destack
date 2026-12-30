@@ -12,14 +12,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import type { RequestKey, SubscriptionRequest } from "../replica/publication.ts";
 
 /** How a stream opens: a snapshot, a reshape or a resume. */
-type Opening =
-    | "snapshot"
-    | "other-log"
-    | "other-epoch"
-    | "reshape"
-    | "stateful"
-    | "behind"
-    | "resume";
+type Opening = "snapshot" | "other-log" | "other-epoch" | "reshape" | "behind" | "resume";
 
 /** One subscriber's queries over a feed, alone behind the head and shared at the head. */
 export class Stream {
@@ -152,11 +145,10 @@ export class Stream {
                             opening = this.#snapshot(signal);
                             kind = "other-epoch";
                         }
-                        // start over with a snapshot when the position does not give the rows to decide from:
-                        //  the subscriber moved from other queries, or the queries hold rows between changes
-                        else if (isMoved || !this.#evaluation.isRowwise) {
+                        // start over with a snapshot when the subscriber moved from other queries
+                        else if (isMoved) {
                             opening = this.#snapshot(signal);
-                            kind = isMoved ? "reshape" : "stateful";
+                            kind = "reshape";
                         }
                         // start over with a snapshot when more entries follow than an evaluation knows rows
                         else if (await this.#isBehind(after)) {
@@ -363,15 +355,14 @@ export class Stream {
             const taken = this.#taken?.evaluation === this.#evaluation ? this.#taken.index : 0;
             const advance = await this.#evaluation.next(taken, position);
 
-            // catch up alone once the shared evaluation moved on, starting over for stateful queries
-            //  or where another access decided the position
+            // catch up alone once the shared evaluation moved on, starting over where another access
+            //  decided the position
             if (advance === undefined) {
                 this.#isBeaten ||= isBeaten;
                 const isSame = (await this.#renew(position)) === access;
-                const sequence =
-                    isSame && this.#evaluation.isRowwise
-                        ? yield* this.#resume(position, signal)
-                        : yield* this.#snapshot(signal);
+                const sequence = isSame
+                    ? yield* this.#resume(position, signal)
+                    : yield* this.#snapshot(signal);
                 position = { log, epoch, sequence };
                 access = await this.#evaluation.access();
             }
@@ -531,9 +522,9 @@ export class Stream {
         return head.sequence - after.sequence > this.#feed.capacity;
     }
 
-    /** Resume a subscriber at its position, replaying the changes of rowwise queries. */
+    /** Resume a subscriber at its position, sending what changed since. */
     async *#resume(after: LogPosition, signal: AbortSignal): AsyncGenerator<Page, number> {
-        // stand at the position holding no rows, then catch up
+        // move to the position without rows, then catch up
         this.#evaluation.forget(after);
         const pending = { reset: false, complete: false, changes: [], position: after };
 
