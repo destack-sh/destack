@@ -75,6 +75,9 @@ async function rowsOf(fixture: TestSpace): Promise<Rows> {
     return new Map(await Promise.all(read));
 }
 
+/** The counts of nothing. */
+const NONE = { added: 0, changed: 0, deleted: 0 };
+
 /** The tables whose later rows stay: access as it is now, and the history. */
 const LASTING = new Set(["destack__access__relationship", "destack__object__revision"]);
 
@@ -382,10 +385,10 @@ async function restore(fixture: TestSpace, id: Identifier<"backup">, fault?: Fau
         return `${each.id} ${isUndo ? "create" : "revert"}`;
     });
     expect(recorded.toSorted()).toEqual(expected.toSorted());
-    const { changes } = await backup.compare({ spaceId: fixture.id, id });
+    const { changes, other } = await backup.compare({ spaceId: fixture.id, id });
     expect(row.restore).toBe(null);
 
-    return { isRestored: status === "true", reason, copy: copy?.id, changes, isStarted };
+    return { isRestored: status === "true", reason, copy: copy?.id, changes, other, isStarted };
 }
 
 test.each(SEEDS)("restore and undo random changes, seed %i", async (seed) => {
@@ -430,8 +433,9 @@ test.each(SEEDS)("restore and undo random changes, seed %i", async (seed) => {
         expect({
             ...compare({ wanted: isRestored ? chosen.rows : before, before, found }),
             changes: isRestored ? outcome.changes : [],
+            other: isRestored ? outcome.other : NONE,
             log: changes.log,
-        }).toEqual({ wrong: [], more: [], changes: [], log: changes.log });
+        }).toEqual({ wrong: [], more: [], changes: [], other: NONE, log: changes.log });
 
         // undo a whole restore, and expect the space as it was
         if (isRestored) {
@@ -440,8 +444,9 @@ test.each(SEEDS)("restore and undo random changes, seed %i", async (seed) => {
             expect({
                 ...compare({ wanted: before, before: found, found: await rowsOf(fixture) }),
                 changes: undo.changes,
+                other: undo.other,
                 log: changes.log,
-            }).toEqual({ wrong: [], more: [], changes: [], log: changes.log });
+            }).toEqual({ wrong: [], more: [], changes: [], other: NONE, log: changes.log });
         }
     }
 });

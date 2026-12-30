@@ -782,12 +782,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "La app se está iniciando."
         },
-        "3knaz5k1p95gn": {
-            "source": "settings and other data",
-            "context": "label",
-            "locations": ["src/object/backup.ts"],
-            "translation": "ajustes y otros datos"
-        },
         "3likbb8dq1bo2": {
             "source": [
                 ".input {$count :number}",

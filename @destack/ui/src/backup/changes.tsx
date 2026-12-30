@@ -65,11 +65,7 @@ export function BackupChanges(properties: {
     /** The changes. */
     readonly changes: readonly BackupChange[];
 }): JSX.Element {
-    return (
-        <For each={properties.changes.filter(({ isOther }) => !isOther)}>
-            {(change) => <BackupChangeGroup change={change} />}
-        </For>
-    );
+    return <For each={properties.changes}>{(change) => <BackupChangeGroup change={change} />}</For>;
 }
 
 /** Render the apps that a restore changes, where several do, each a button to its section. */

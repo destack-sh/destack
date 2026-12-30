@@ -169,9 +169,7 @@ export class Restore {
         const { terminal } = this.#context;
         const { dialog, spaceId, isJson } = this.#options;
         const comparison = await this.#compare();
-        const { changes, other, people, resources } = comparison;
-        const isOtherEqual = other.added + other.changed + other.deleted === 0;
-        if (changes.length === 0 && resources.length === 0 && isOtherEqual) {
+        if (BackupComparison.isEmpty(comparison)) {
             await (isJson
                 ? this.#printJson(comparison, null, result)
                 : terminal.print(terminal.line("waiting", EQUAL)));
@@ -190,7 +188,7 @@ export class Restore {
         if (!isJson) {
             const rows = [
                 ...(await changeRows(comparison, this.#context)),
-                ...(await accessRows(people, this.#context)),
+                ...(await accessRows(comparison.people, this.#context)),
                 ...(rowsOf?.(comparison) ?? []),
             ];
             await terminal.print(terminal.heading(space, ...details));
@@ -318,7 +316,7 @@ function reasonOf({ reason, message }: { readonly reason: string; readonly messa
     return start < 0 ? message : message.slice(start + code.length);
 }
 
-/** Write a row for each kind of content that changes, what people do not know in the last. */
+/** Write a row for each kind of content that changes. */
 async function changeRows(
     comparison: BackupComparison,
     context: CommandContext,
@@ -354,28 +352,27 @@ export async function countRows(
     });
 }
 
-/** Read the plurals of the types that people know: those of an app or attached to objects. */
+/** Read the plurals of the types. */
 async function titlesOf(
     types: readonly ObjectTypeReference[],
     context: CommandContext,
 ): Promise<ReadonlyMap<string, Message>> {
     const discovery = await context.discovery();
-    const titles = types.map(async (type): Promise<[string, Message][]> => {
+    const titles = types.map(async (type): Promise<[string, Message]> => {
         // write the name of a type that the space lacks
         const key = ObjectTypeReference.key(type);
         const entry = discovery.noun(type);
         if (entry === undefined) {
-            return [[key, { ...t`${argument("name")}`, values: { name: type.type } }]];
+            return [key, { ...t`${argument("name")}`, values: { name: type.type } }];
         }
 
         // read the plural of the others
         const { type: opened } = await entry.open(context);
-        const isKnown = entry.package.installation !== undefined || opened.isAttachment;
 
-        return isKnown ? [[key, { ...opened.source.title, values: { count: 2 } }]] : [];
+        return [key, { ...opened.source.title, values: { count: 2 } }];
     });
 
-    return new Map((await Promise.all(titles)).flat());
+    return new Map(await Promise.all(titles));
 }
 
 /** A request to restore a backup, and how to read it. */

@@ -27,7 +27,7 @@ const FOLLOWING = [
 ];
 
 test("compare each kind of change", async () => {
-    // back up a space with a note, a role, a tag and a setting
+    // back up a space with a note, a role, a tag, a layout, a property and a setting
     const { fixture } = await openSpace();
     const { id: spaceId } = fixture;
     await fixture.install(JOURNAL_PACKAGE.build);
@@ -35,12 +35,27 @@ test("compare each kind of change", async () => {
     const owner = fixture.as(fixture.owner.subject).stepUp();
     const { backup } = owner.client(installationPackage);
     const { note } = owner.client(journal);
-    const { role, tag } = owner.client(objectPackage);
+    const { layout, property, role, tag } = owner.client(objectPackage);
     const { setting } = settingPackage.objects;
     const scope = spaceId;
     const plans = nth(await note.findMany({ scope, where: { title: "Trips" } }), 0);
     const travel = nth(await tag.findMany({ scope }), 0);
     const editor = nth(await role.findMany({ scope, where: { name: "Editor", scope } }), 0);
+    const of = journal.objects.note.typeReference;
+    const board = await layout.create({
+        scope,
+        of,
+        name: "board",
+        title: t`Board`,
+        layout: { display: { kind: "list" } },
+    });
+    const place = await property.create({
+        scope,
+        of,
+        key: "place",
+        name: "Place",
+        field: [{ builder: "string", arguments: [] }],
+    });
     const { id } = await backup.create({ spaceId });
     await fixture.simulation.idle();
 
@@ -56,6 +71,8 @@ test("compare each kind of change", async () => {
             }),
         permission: async () => await role.update({ scope, id: editor.id, permissions: [] }),
         tag: async () => await tag.update({ scope, id: travel.id, name: "Journeys" }),
+        layout: async () => await layout.update({ scope, id: board.id, title: t`Plans` }),
+        property: async () => await property.update({ scope, id: place.id, name: "City" }),
         setting: async () =>
             await fixture.database.transaction(async (transaction) => {
                 await transaction.update(setting.table).set({ value: { note: "none" } });
@@ -86,7 +103,9 @@ test("compare each kind of change", async () => {
             after,
         },
         tag: { types: [{ type: "tag", ...one }], other: none, after },
-        setting: { types: [], other: { ...none, changed: 1 }, after },
+        layout: { types: [{ type: "layout", ...one }], other: none, after },
+        property: { types: [{ type: "property", ...one }], other: none, after },
+        setting: { types: [], other: none, after },
     });
 });
 

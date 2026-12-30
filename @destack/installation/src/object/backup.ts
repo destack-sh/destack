@@ -347,9 +347,6 @@ const APPS = t.context("label")`apps`;
 /** The title of the content of every repository. */
 const CODE = t.context("label")`code`;
 
-/** The title of what belongs to no app and is attached to no object. */
-const OTHER = t.context("label")`settings and other data`;
-
 /** The titles of the resources with files or rows, by their type. */
 const RESOURCES: Readonly<Record<string, Message<"name">>> = {
     bucket: t`files in ${argument("name")}`,
@@ -364,8 +361,6 @@ export interface BackupChange {
     readonly type?: ObjectTypeReference;
     /** The icon of a type that the space lacks, absent for other content. */
     readonly icon?: CatalogIconName;
-    /** Whether it counts what people do not know. */
-    readonly isOther: boolean;
     /** The counts. */
     readonly count: ChangeCount;
     /** The objects changed last that the person can read. */
@@ -402,19 +397,22 @@ export type BackupComparison = schema.Infer<typeof backupComparison>;
 
 /** What a restore of a backup changes now. */
 export const BackupComparison = Object.assign(backupComparison, {
-    /** Report whether a restore changes nothing. */
-    isEmpty({ changes, other, resources, people }: BackupComparison): boolean {
-        const counts = [other, ...changes, ...resources];
-        const isUnchanged = counts.every(
-            ({ added, changed, deleted }) => added + changed + deleted === 0,
-        );
+    /** Report whether a restore changes nothing that people know. */
+    isEmpty({ changes, resources, people, file }: BackupComparison): boolean {
+        const installations = file?.installations ?? [];
+        const isUnchanged = changes.every((type) => isSame(type, installationRevision));
 
-        return isUnchanged && people.length === 0 && changes.every(({ trashed }) => trashed === 0);
+        return (
+            isUnchanged &&
+            resources.length === 0 &&
+            people.length === 0 &&
+            installations.length === 0
+        );
     },
 
-    /** List the changes by the kinds that people know, the others last in one. */
+    /** List the changes by the kinds that people know. */
     changes(
-        { changes, other, resources, file }: BackupComparison,
+        { changes, resources, file }: BackupComparison,
         titleOf: (type: ObjectTypeReference) => Message | undefined,
     ): BackupChange[] {
         // add the counts of each kind
@@ -436,23 +434,18 @@ export const BackupComparison = Object.assign(backupComparison, {
         const imported = new Map(types.map((each) => [ObjectTypeReference.key(each), each]));
 
         // count the types, but for the versions of apps, and for the apps of a file
-        const rest = [other];
         for (const { added, changed, trashed, deleted, objects, ...type } of changes) {
             const count = { added, changed, deleted: trashed + deleted };
             const isApp = isSame(type, installation);
             const known = imported.get(ObjectTypeReference.key(type));
             const plurals = known && { ...known.title, values: { count: 2 } };
             const title = isApp ? APPS : (plurals ?? titleOf(type));
-            if (isSame(type, installationRevision) || (isApp && file !== null)) {
-                continue;
-            } else if (title === undefined) {
-                rest.push(count);
-            } else {
+            const isListed = !isSame(type, installationRevision) && !(isApp && file !== null);
+            if (isListed && title !== undefined) {
                 add(ObjectTypeReference.key(type), {
                     title,
                     type,
                     ...(known?.icon === undefined ? {} : { icon: known.icon }),
-                    isOther: false,
                     count,
                     objects,
                 });
@@ -465,12 +458,7 @@ export const BackupComparison = Object.assign(backupComparison, {
             const source = RESOURCES[type] ?? t`${argument("name")}`;
             const title = isCode ? CODE : { ...source, values: { name } };
             const count = { added, changed, deleted };
-            add(isCode ? type : `${type} ${name}`, { title, isOther: false, count, objects: [] });
-        }
-
-        // count what people do not know
-        for (const count of rest.filter((each) => each.added + each.changed + each.deleted > 0)) {
-            add("other", { title: OTHER, isOther: true, count, objects: [] });
+            add(isCode ? type : `${type} ${name}`, { title, count, objects: [] });
         }
 
         return [...listed.values()];
