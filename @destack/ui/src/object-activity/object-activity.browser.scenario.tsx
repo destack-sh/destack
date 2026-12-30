@@ -3,9 +3,15 @@ import { argument, plural, t } from "@destack/locale";
 import { comment, defineObject, field, reaction, revision, tracked } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
-import { type JSX, Show, useClient, useQuery } from "@destack/view";
+import { For, type JSX, Show, useClient, useQuery } from "@destack/view";
 import { defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
+import {
+    ObjectChip,
+    ObjectChipIcon,
+    ObjectChipTitle,
+    ObjectChipTrigger,
+} from "../object-chip/index.ts";
 import { ObjectActivity } from "./object-activity.tsx";
 import { Toaster } from "../toast/index.ts";
 
@@ -57,6 +63,27 @@ export const objectActivityNote = defineScenario({
         { count: { text: "Book the train" }, is: 1 },
         { count: { role: "textbox", name: "Comment" }, is: 1 },
     ],
+});
+
+/** A comment's chip, titled by its first words. */
+export const objectActivityChip = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "chip",
+    parameters: {},
+    render: () => <Comments />,
+    when: [
+        { call: "note.create", as: "owner", input: { title: "Offsite" }, bind: "offsite" },
+        {
+            call: "comment.create",
+            as: "owner",
+            input: {
+                parent: "$offsite.reference",
+                body: [{ text: "Book the train" }],
+            },
+        },
+    ],
+    then: [{ texts: { css: "[data-slot=object-chip-title]" }, is: ["Book the train"] }],
 });
 
 /** React to a comment with an emoji found by its name, then take the reaction back. */
@@ -112,5 +139,26 @@ function FirstNote(): JSX.Element {
         <Toaster>
             <Show when={rows()[0]}>{(row) => <ObjectActivity object={note} row={row()} />}</Show>
         </Toaster>
+    );
+}
+
+/** Render the chips of the space's comments. */
+function Comments(): JSX.Element {
+    const client = useClient({ comment });
+    const comments = useQuery(() => client.comment.findMany({ orderBy: { createdAt: "asc" } }));
+
+    return (
+        <For each={comments()}>
+            {(each) => (
+                <p>
+                    <ObjectChip reference={comment.reference(each.scope, each.id)}>
+                        <ObjectChipTrigger variant="plain">
+                            <ObjectChipIcon />
+                            <ObjectChipTitle />
+                        </ObjectChipTrigger>
+                    </ObjectChip>
+                </p>
+            )}
+        </For>
     );
 }
