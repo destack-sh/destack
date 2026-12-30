@@ -1,6 +1,6 @@
 import { BunEnvironment } from "@destack/environment/bun";
 import { present } from "@destack/schema";
-import { LocalBucket } from "../index.ts";
+import { CatalogueBucket } from "../../catalogue/index.ts";
 
 /** The process this program runs as, beside the parent's. */
 const environment = BunEnvironment.system;
@@ -9,7 +9,7 @@ const environment = BunEnvironment.system;
 const directory = present(environment.process.arguments[0], "a bucket directory argument");
 
 /** The bucket, opened beside the parent's open. */
-await using bucket = await LocalBucket.open(directory, undefined, environment);
+await using bucket = await CatalogueBucket.open(directory, undefined, environment);
 
 // write a file, then read the parent's
 await bucket.put("child", "from child");

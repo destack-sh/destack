@@ -44,8 +44,8 @@ export type CatalogueTransaction = Parameters<Parameters<DatabaseConnection["tra
 /** The clock, randomness, network and telemetry a catalogue's writes run on. */
 export type CatalogueEnvironment = Pick<Environment, "clock" | "random" | "network" | "telemetry">;
 
-/** The provider code of a host keeping catalogues, a device's or a cell's. */
-export type CatalogueProvider = "local" | "r2";
+/** The provider code of a host keeping catalogues, over local files or an external bucket. */
+export type CatalogueProvider = "local" | "bucket";
 
 /** The verbs a catalogue bucket traces, each a span `destack.bucket.<verb>`. */
 export type CatalogueVerb =

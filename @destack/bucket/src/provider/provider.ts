@@ -8,11 +8,8 @@ import {
 } from "@destack/resource";
 import { DatabaseHandle } from "@destack/db/database";
 import { schema } from "@destack/schema";
-import {
-    BucketSnapshot,
-    type CatalogueBucketHost,
-    type CatalogueHandle,
-} from "../catalogue/index.ts";
+import type { CatalogueBucketHost } from "../catalogue/host.ts";
+import { BucketSnapshot, type CatalogueHandle } from "../catalogue/snapshot.ts";
 import type { BucketReference } from "../s3/index.ts";
 import { BucketKind } from "../declare/index.ts";
 
@@ -26,7 +23,10 @@ export type BucketProvider<Object> = Provider<typeof BucketKind, Object, Catalog
 
 /** Provide a host's buckets under its provider code, one per resource. */
 export function bucketProvider<Object>(
-    buckets: CatalogueBucketHost,
+    buckets: Pick<
+        CatalogueBucketHost,
+        "environment" | "provider" | "reference" | "open" | "fence" | "lift" | "destroy"
+    >,
     object: Object,
 ): BucketProvider<Object> {
     return {

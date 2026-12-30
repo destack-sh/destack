@@ -90,17 +90,27 @@ export class S3Client implements Bucket {
         },
     };
 
-    /** Open a bucket at its S3 location, signing every request with its credentials. */
+    /** Open a bucket at its S3 location, signing requests with static or dynamic credentials. */
     static of(
-        endpoint: BucketEndpoint,
+        endpoint: Omit<BucketEndpoint, "credentials"> & {
+            readonly credentials:
+                | BucketEndpoint["credentials"]
+                | (() => Promise<BucketEndpoint["credentials"]>);
+        },
         environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">,
     ): S3Client {
         // sign each request for the bucket's region at the time it is sent
         const { location, credentials } = endpoint;
         const { clock, crypto, network } = environment;
         const signature = new S3Signature({ region: location.region, crypto });
-        const send = async (request: Request) =>
-            await network.fetch(await signature.sign(request, credentials, clock.now()), STORED);
+        const send = async (request: Request) => {
+            const resolved = typeof credentials === "function" ? await credentials() : credentials;
+
+            return await network.fetch(
+                await signature.sign(request, resolved, clock.now()),
+                STORED,
+            );
+        };
 
         return new S3Client(S3Location.url(location).href, send, environment);
     }
@@ -168,8 +178,21 @@ export class S3Client implements Bucket {
             throw failure;
         }
 
+        // refuse a whole object as the answer to a range
+        if (options.range !== undefined && answer.status !== 206) {
+            await answer.body?.cancel();
+            throw BucketError.of(
+                "OPERATION_UNSUPPORTED",
+                `range read of '${key}' is not supported: answered ${answer.status} instead of 206`,
+            );
+        }
+
         // keep the body with the file and the range it returns
-        const file = S3Headers.read(key, sizeOf(answer.headers), answer.headers);
+        const size = trySizeOf(answer.headers) ?? (await this.head(key))?.size;
+        if (size === undefined) {
+            throw new TypeError("the response has no content length");
+        }
+        const file = S3Headers.read(key, size, answer.headers);
         const body = answer.body ?? new ReadableStream({ start: (empty) => empty.close() });
 
         return new BucketFileBody(file, body, rangeOf(answer.headers));
@@ -184,6 +207,9 @@ export class S3Client implements Bucket {
         // send the stored metadata, preconditions and expected digests with the body
         BucketKey.check(key);
         const headers = writtenHeaders(options);
+        if (options.contentLength !== undefined) {
+            headers.set("content-length", String(options.contentLength));
+        }
         writeCondition(headers, options.onlyIf);
         if (options.md5 !== undefined) {
             headers.set("content-md5", base64(options.md5));
@@ -515,6 +541,16 @@ function required(element: XmlNode, name: string): string {
 
 /** Read a file's whole size: the total of a returned range, else the body's length. */
 function sizeOf(headers: Headers): number {
+    const size = trySizeOf(headers);
+    if (size === undefined) {
+        throw new TypeError("the response has no content length");
+    }
+
+    return size;
+}
+
+/** Read a file's whole size when the response headers carry one. */
+function trySizeOf(headers: Headers): number | undefined {
     // take the total of a range
     const range = headers.get("content-range");
     if (range !== null) {
@@ -524,7 +560,7 @@ function sizeOf(headers: Headers): number {
     // take the length of the whole body
     const length = headers.get("content-length");
     if (length === null) {
-        throw new TypeError("the response has no content length");
+        return undefined;
     }
 
     return Number(length);
