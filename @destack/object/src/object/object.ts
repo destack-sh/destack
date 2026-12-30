@@ -3723,11 +3723,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return isOffered ? [action] : [];
         });
 
-        // derive an action per titled method attachments take under each selected object
-        const attached = this.attachers().filter(
-            ({ name, call }) =>
-                !named.has(name) && call?.object.method(call.method).isHidden !== true,
-        );
+        // take the action per titled method of attachments, as declared where it is
+        const attached = this.attachers()
+            .filter(({ call }) => call?.object.method(call.method).isHidden !== true)
+            .map((action) => known.find(({ name }) => name === action.name) ?? action);
 
         return [...own, ...derived, ...set, ...attached];
     }

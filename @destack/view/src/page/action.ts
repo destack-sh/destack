@@ -996,16 +996,18 @@ export class ActionRegistry {
         const refused = new Set(listed.flatMap((each) => each.refused));
 
         // put the rest of the running actions first, without those named for a refused method
+        const allowedOn = new Set(listed.flatMap((each) => each.allowed));
         const others = running.filter(
             (action) =>
                 !refused.has(action) &&
+                !allowedOn.has(action) &&
                 (action.call?.target === undefined ||
                     !listed.some(({ type }) => type.same(action.call?.object))),
         );
 
         // leave out the creations and attachments' methods the person may not run,
         //  as the rows leave out the calls on them
-        const allowed = [...others, ...listed.flatMap((each) => each.allowed)];
+        const allowed = [...others, ...allowedOn];
         const isPermitted = await Promise.all(
             allowed.map(
                 async (action) =>
