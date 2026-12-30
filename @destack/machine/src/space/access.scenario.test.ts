@@ -281,7 +281,7 @@ test("return a diary to its former owner", async () => {
     // list the former owner before the restore, and undo it afterwards
     const owner = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
     const { people } = await owner.backup.compare({ spaceId, id: backup });
-    expect(people).toEqual([{ id: former.subject.id, count: 1 }]);
+    expect(people).toEqual([{ id: former.subject.id, count: 1, type: "user" }]);
     const copy = await restore(fixture, backup);
     results.push(["restored", await readers()]);
     await restore(fixture, copy);
