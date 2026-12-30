@@ -24,7 +24,6 @@ export const database = defineObject(
         name: "database",
         plural: "databases",
         title: t`${plural(argument("count"), { one: "database", other: "databases" })}`,
-        restore: "missing",
         scope: space,
         fields: {},
         access: {

@@ -8,7 +8,6 @@ export const dependency = defineObject({
     name: "dependency",
     plural: "dependencies",
     title: t`${plural(argument("count"), { one: "dependency", other: "dependencies" })}`,
-    restore: "missing",
     scope: space,
     fields: {},
     access: {
