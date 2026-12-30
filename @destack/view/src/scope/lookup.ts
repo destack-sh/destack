@@ -63,10 +63,10 @@ export class ObjectLookup {
     /** The principals of the person's spaces, once asked. */
     #principals: Promise<readonly ObjectReference[]> | undefined;
 
-    /** Read objects through a mount's replicas, under the current owner. */
+    /** Read objects through a mount's replicas, in a root under the current owner. */
     constructor(mount: ViewMount) {
         this.mount = mount;
-        this.#owner = getOwner();
+        this.#owner = createRoot(() => getOwner());
     }
 
     /** Read the principals of the person's spaces, asking once per page. */
