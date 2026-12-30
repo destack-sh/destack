@@ -1,13 +1,14 @@
 import { Address } from "@destack/resource";
 import {
-    type StatementTemplate,
     type DriverStatement,
     exists,
     fill,
+    placed,
     render,
     type SQL,
     sql,
     type SQLWrapper,
+    type StatementTemplate,
 } from "../sql/index.ts";
 import { Cache, type Clock, type Environment } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
@@ -47,6 +48,7 @@ import {
     deleteStamps,
     writeStamp,
 } from "../migration/state.ts";
+import { quote } from "../dialect/quote.ts";
 import { applyPlan, validateColumn } from "../migration/apply.ts";
 import {
     changedTables,
@@ -875,20 +877,30 @@ export class DatabaseConnection<
 
     /** List a plan's reloaded tables with a value that its new schema refuses, by applied name. */
     async #findRefused(plan: TablePlan, reloaded: ReadonlySet<string>): Promise<Set<string>> {
-        // check the stored values of each unconverted column
+        // check the JSON values each table has once converted
         const refused = new Set<string>();
         for (const { checked } of plan.steps) {
-            if (checked?.applied === undefined || !reloaded.has(checked.table)) {
+            if (checked === undefined || !reloaded.has(checked.table)) {
                 continue;
             }
-            const { table, column } = checked.applied;
-            const declared = plan.state
-                .find(({ state }) => state.table.name === checked.table)
-                ?.state.table.columns.find(({ name }) => checked.columns.includes(name));
-            const description = present(declared, `the column checked in ${checked.table}`);
-            const error = await validateColumn(this, table, column, description, this.dialect);
-            if (error !== undefined) {
-                refused.add(table);
+            const { table, selections } = checked.applied;
+            const converted = selections.reduce(
+                (source, selection) =>
+                    `(SELECT ${selection} FROM ${source}) AS ${quote(checked.table)}`,
+                placed(table, this.state),
+            );
+            const declared = plan.state.find(({ state }) => state.table.name === checked.table);
+            const columns = present(
+                declared,
+                `the state of ${checked.table}`,
+            ).state.table.columns.filter(
+                ({ name, kind }) => kind === "json" && checked.columns.includes(name),
+            );
+            for (const column of columns) {
+                const error = await validateColumn(this, converted, column, this.dialect);
+                if (error !== undefined) {
+                    refused.add(table);
+                }
             }
         }
 

@@ -58,8 +58,8 @@ export interface TableStep extends Step {
     readonly checked?: {
         readonly table: string;
         readonly columns: readonly string[];
-        /** The applied table and column with the values, absent for values the plan converts. */
-        readonly applied?: { readonly table: string; readonly column: string };
+        /** The applied table with the rows, and the selections that convert them, in order. */
+        readonly applied: { readonly table: string; readonly selections: readonly string[] };
     };
     /** The table a SQLite replace step rebuilds, written with the plan's other rebuilds. */
     readonly rebuild?: statement.TableRebuild;
@@ -456,10 +456,7 @@ function planDeclared(
 
             // empty a table whose rows load again when they block the change
             const applied = previous.table.name;
-            const isBlocked =
-                found.length > 0 ||
-                input.refused?.has(applied) === true ||
-                changes.some((change) => isUncheckable(change, state));
+            const isBlocked = found.length > 0 || input.refused?.has(applied) === true;
             if (isBlocked && input.reloaded?.has(name) === true) {
                 emptied.push(applied);
                 const target = Address.join("table", name, "rows");
@@ -475,15 +472,6 @@ function planDeclared(
     }
 
     return { steps, created, emptied };
-}
-
-/** Report whether a step converts rows into a JSON column, whose values only its apply checks. */
-function isUncheckable({ checked }: TableStep, { table }: TableState): boolean {
-    return (
-        checked !== undefined &&
-        checked.applied === undefined &&
-        table.columns.some(({ name, kind }) => kind === "json" && checked.columns.includes(name))
-    );
 }
 
 /** Plan the creation of a missing table. */
@@ -658,11 +646,15 @@ function convertSteps(
 
     // update rows for each edition assigning columns, an edition that only drops some updating none
     const assigning = conversions.filter(([, assignments]) => Object.keys(assignments).length > 0);
+    const applied = {
+        table: previous.table.name,
+        selections: selectConversions(state, previous, rendered),
+    };
     const updates = assigning.map(([edition]) =>
-        convertRows(state, edition, rendered[edition] ?? {}),
+        convertRows(state, edition, rendered[edition] ?? {}, applied),
     );
 
-    return [...updates, ...changeValues(previous, state, editions, stored, problems)];
+    return [...updates, ...changeValues(previous, state, editions, stored, applied, problems)];
 }
 
 /** Backfill the columns the declared state newly bridges from their previous names. */
@@ -1480,6 +1472,7 @@ function convertRows(
     state: TableState,
     edition: string,
     assignments: Readonly<Record<string, string>>,
+    applied: NonNullable<TableStep["checked"]>["applied"],
 ): TableStep {
     // assign every converted column in one statement
     const name = state.table.name;
@@ -1496,7 +1489,7 @@ function convertRows(
             [`UPDATE ${quote(name)} SET ${set}`],
             "rows",
         ),
-        checked: { table: name, columns: Object.keys(assignments) },
+        checked: { table: name, columns: Object.keys(assignments), applied },
     };
 }
 
@@ -1506,6 +1499,7 @@ function changeValues(
     state: TableState,
     editions: readonly string[],
     { isEmpty, values }: StoredValues,
+    applied: NonNullable<TableStep["checked"]>["applied"],
     problems: Problem[],
 ): TableStep[] {
     // compare each retained column's value schema, under its previous name when moved
@@ -1546,11 +1540,7 @@ function changeValues(
                 const target = Address.join("table", name, "column", column.name);
                 steps.push({
                     ...step("convert", target, "fallible", "check the stored values", [], "rows"),
-                    checked: {
-                        table: name,
-                        columns: [column.name],
-                        applied: { table: previous.table.name, column: old.name },
-                    },
+                    checked: { table: name, columns: [column.name], applied },
                 });
             } else {
                 problems.push(...error.data.problems);
@@ -1570,6 +1560,40 @@ function assignedColumns(
     );
 
     return Object.fromEntries(editions.flatMap(([, assignments]) => Object.entries(assignments)));
+}
+
+/** Write the selections that rename the applied columns, then convert them by edition. */
+function selectConversions(
+    state: TableState,
+    previous: TableState,
+    rendered: Readonly<Record<string, Readonly<Record<string, string>>>>,
+): string[] {
+    // select the applied columns under their new names
+    const moved = new Map(
+        Object.entries(state.moved?.columns ?? {}).map(([to, from]) => [from, to]),
+    );
+    const selected = new Map(
+        previous.table.columns.map(({ name }) => [moved.get(name) ?? name, quote(name)]),
+    );
+    const write = () =>
+        [...selected].map(([name, value]) => `${value} AS ${quote(name)}`).join(", ");
+    const selections = [write()];
+
+    // convert the columns of each edition over the selection before it
+    const editions = Object.entries(rendered).toSorted(
+        ([left], [right]) => Number(left) - Number(right),
+    );
+    for (const [, assignments] of editions) {
+        for (const name of selected.keys()) {
+            selected.set(name, quote(name));
+        }
+        for (const [name, expression] of Object.entries(assignments)) {
+            selected.set(name, expression);
+        }
+        selections.push(write());
+    }
+
+    return selections;
 }
 
 /** Render the new editions' conversions as SQL, each over the row the edition before it stores. */

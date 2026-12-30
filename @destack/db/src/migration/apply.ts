@@ -296,7 +296,12 @@ async function requireValid(
 
     // refuse the first invalid value
     for (const column of columns) {
-        const error = await validateColumn(database, checked.table, column.name, column, dialect);
+        const error = await validateColumn(
+            database,
+            placed(checked.table, database.state),
+            column,
+            dialect,
+        );
         if (error !== undefined) {
             throw DatabaseError.of(
                 "MIGRATION_BROKEN",
@@ -307,18 +312,17 @@ async function requireValid(
     }
 }
 
-/** Parse a JSON column's stored values by a description's schema, returning the first error. */
+/** Parse a JSON column's values in a table or a query by its schema, returning the first error. */
 export async function validateColumn(
     database: DatabaseConnection,
-    table: string,
-    name: string,
-    { value: valueSchema, nullable }: Pick<ColumnDescription, "value" | "nullable">,
+    source: string,
+    { name, value: valueSchema, nullable }: Pick<ColumnDescription, "name" | "value" | "nullable">,
     dialect: Dialect,
 ): Promise<schema.Error | undefined> {
-    // read the stored values
+    // read the values
     const validator = fromJsonSchema(valueSchema);
     const rows = await database.execute(
-        sql.raw(`SELECT ${quote(name)} AS value FROM ${placed(table, database.state)}`),
+        sql.raw(`SELECT ${quote(name)} AS value FROM ${source}`),
         schema.object({ value: schema.unknown() }),
     );
 
