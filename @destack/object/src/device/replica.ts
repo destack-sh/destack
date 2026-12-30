@@ -1005,8 +1005,15 @@ export class DeviceReplica<
 
             // change the tables below the queued changes, and predict those over the later types
             const change = async (transaction: DatabaseConnection) => {
+                // store the later types and serve them
                 await base.#store(declared, catalog, transaction);
                 base.#serve(base.#typesWith([...declared.values()].flat()));
+
+                // follow the queries left without their container's shape by their own
+                const replacements = [...base.#clients].flatMap((client) =>
+                    [...client.#subscriptions].flatMap((subscribed) => subscribed.refollow()),
+                );
+                await base.$store.dropFollowers(transaction, replacements);
             };
             const served = base.#types;
             try {
@@ -1731,7 +1738,7 @@ export class DeviceReplica<
             ready: this.#access(),
             read: decide,
             latest: () => undefined,
-            watch: (signal) => this.#current(signal, changes),
+            watch: (signal) => this.#current({ isRefused: () => false }, signal, changes),
             close: async () => {},
         });
     }
@@ -2021,7 +2028,7 @@ export class DeviceReplica<
                         (stop) =>
                             this.#complete(
                                 followed,
-                                (name, halt) => this.#watch(name, compile, halt),
+                                (name, halt) => this.#watch(name, followed, halt),
                                 stop,
                                 attributes,
                             ),
@@ -2082,7 +2089,7 @@ export class DeviceReplica<
                     (stop) =>
                         this.#complete(
                             followed,
-                            (name, halt) => this.#watchResults(name, compile, halt),
+                            (name, halt) => this.#watchResults(name, followed, halt),
                             stop,
                             attributes,
                         ),
@@ -2100,7 +2107,7 @@ export class DeviceReplica<
         source: QuerySource = "home",
     ): QueryFollow {
         // follow the storage query and its lookups
-        const { split, compile } = this.#prepare(object, query);
+        const { split, ...compiler } = this.#prepare(object, query);
         const closed = new AbortController();
         const signal = AbortSignal.any([closed.signal, this.#closing.signal]);
         const subscribed = this.#subscribe(split, signal, source);
@@ -2130,7 +2137,7 @@ export class DeviceReplica<
         ready.catch(() => {});
 
         return {
-            compile,
+            ...compiler,
             containment: subscribed.containment,
             digest: DeviceReplica.#queryName(split.query, this.$environment.crypto),
             named: subscribed.named,
@@ -2263,7 +2270,7 @@ export class DeviceReplica<
     #prepare(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-    ): { readonly split: StorageQuery } & Pick<QueryFollow, "compile"> {
+    ): { readonly split: StorageQuery } & QueryCompiler {
         // refuse a type the client lacks
         if (!this.$objects.value.some((type) => type.same(object))) {
             throw new TypeError(`object '${object.name}' unknown to the client`);
@@ -2278,11 +2285,11 @@ export class DeviceReplica<
         });
 
         // refuse a condition past its limit
-        const compile = this.#compiler(whole);
-        const compiled = compile();
+        const compiler = this.#compiler(whole);
+        const compiled = compiler.compile();
         Condition.resolve(compiled.where ?? {}, Namespace.fields(compiled.table));
 
-        return { split, compile };
+        return { split, ...compiler };
     }
 
     /** Read a query's rows from the replica, recording how long the read takes. */
@@ -2988,12 +2995,12 @@ export class DeviceReplica<
     /** Watch a query's items through the local feed until aborted. */
     async *#watch(
         named: Promise<string>,
-        compile: () => sync.Query,
+        compiler: QueryCompiler,
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
         // yield each change of the items
-        yield* this.#current(signal, (current) =>
-            this.#rescoped(named, compile(), current, (name, read, audience, stop) =>
+        yield* this.#current(compiler, signal, (current) =>
+            this.#rescoped(named, compiler.compile(), current, (name, read, audience, stop) =>
                 this.#local.watch(name, read, audience, stop),
             ),
         );
@@ -3042,6 +3049,11 @@ export class DeviceReplica<
                 if (!incomplete.signal.aborted || signal.aborted) {
                     throw error;
                 }
+            }
+
+            // end with the last rows once later types refuse the query
+            if (!halt.aborted) {
+                return;
             }
         }
 
@@ -3164,21 +3176,22 @@ export class DeviceReplica<
     /** Watch an aggregate query's groups through the local feed until aborted. */
     #watchResults(
         named: Promise<string>,
-        compile: () => sync.Query,
+        compiler: QueryCompiler,
         signal: AbortSignal,
     ): AsyncGenerator<{
         readonly value: readonly sync.AggregateGroup[];
         readonly position: LogPosition;
     }> {
-        return this.#current(signal, (current) =>
-            this.#rescoped(named, compile(), current, (name, read, audience, stop) =>
+        return this.#current(compiler, signal, (current) =>
+            this.#rescoped(named, compiler.compile(), current, (name, read, audience, stop) =>
                 this.#local.watchResults(name, read, audience, stop),
             ),
         );
     }
 
-    /** Watch over the client's types, again each time later ones replace some of them. */
+    /** Watch over the client's types, again over later ones, until they refuse the query. */
     async *#current<Result>(
+        compiler: Pick<QueryCompiler, "isRefused">,
         signal: AbortSignal,
         watch: (signal: AbortSignal) => AsyncGenerator<Result>,
     ): AsyncGenerator<Result> {
@@ -3193,7 +3206,7 @@ export class DeviceReplica<
                     throw error;
                 }
             }
-        } while (replacing.aborted && !signal.aborted);
+        } while (replacing.aborted && !signal.aborted && !compiler.isRefused());
         signal.throwIfAborted();
     }
 
@@ -3479,11 +3492,12 @@ export class DeviceReplica<
 
         // take a followed shape of the scope that contains the query
         const followed = [...this.#subscriptions]
-            .map(({ shape }) => shape)
+            .map(({ shapes }) => nth(shapes, -1))
             .filter((shape) => shape.scope === scope);
         const container = followed.find(
-            ({ queries: [query] }) =>
-                query !== undefined && ObjectQueryInput.contains(query, split.query),
+            (shape) =>
+                shape.queries.some((query) => ObjectQueryInput.contains(query, split.query)) &&
+                !this.#isRefused(shape),
         );
 
         // contain it only where the source measures each of its relations for the container
@@ -3503,6 +3517,14 @@ export class DeviceReplica<
         });
 
         return { shape: containment === "contained" ? (container ?? own) : own, containment };
+    }
+
+    /** Report whether the store's types refuse a query of a shape. */
+    #isRefused({ scope, queries }: Shape): boolean {
+        const named = Object.fromEntries(queries.entries());
+        const { refusals } = this.$store.followed.accept(named, [scope]);
+
+        return Object.keys(refusals).length > 0;
     }
 
     /** Report whether a query reads only rows of objects created here, which the home lacks. */
@@ -3576,6 +3598,7 @@ export class DeviceReplica<
         // name a query of the device's rows, or follow another through a shape that contains it
         const isFollowed = source === "home" && this.#isFollowed(split.object);
         const { shape, containment } = this.#shapeOf(split);
+        const shapes = [shape];
         const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
         const followed = isFollowed ? this.$store.follow(follower, [shape]) : Promise.resolve();
         const created = followed.then(async () => isFollowed && (await this.#isCreated(split)));
@@ -3592,17 +3615,33 @@ export class DeviceReplica<
             }
         });
         const lookups = new Map<Lookup, LookupSubscription>();
+        const refollow = () => {
+            // replace a shape the store's types refuse, unless they refuse the query too
+            const isLost = isFollowed && this.#isRefused(nth(shapes, -1));
+            const next = isLost ? this.#shapeOf(split).shape : undefined;
+            const isReplaced = next !== undefined && !this.#isRefused(next);
+            if (isReplaced) {
+                shapes.push(next);
+            }
+
+            // replace the lookups' shapes
+            return [
+                ...(isReplaced ? [{ follower, shape: next }] : []),
+                ...[...lookups.values()].flatMap(({ subscribed }) => subscribed.refollow()),
+            ];
+        };
         if (split.lookups.length === 0) {
             const unfollow = async (ttl: Duration) => {
                 if (isFollowed) {
-                    await this.$store.unfollow(follower, [shape], ttl);
+                    await this.$store.unfollow(follower, shapes, ttl);
                 }
             };
 
             return {
-                shape,
+                shapes,
                 containment,
                 named,
+                refollow,
                 ready: replicated,
                 done: named.then(() => {}),
                 unfollow,
@@ -3610,29 +3649,30 @@ export class DeviceReplica<
         }
 
         // key lookups from the query's rows, ready once the replica and the first lookups are
-        const compile = this.#compiler(split.query);
+        const compiler = this.#compiler(split.query);
         const { promise: ready, resolve: isReady } = Promise.withResolvers<void>();
         const signalReady = async () => {
             await replicated;
             await Promise.all([...lookups.values()].map((entry) => entry.subscribed.ready));
             isReady();
         };
-        const done = this.#watchLookups(split, compile, named, lookups, signal, signalReady);
+        const done = this.#watchLookups(split, compiler, named, lookups, signal, signalReady);
         done.catch((error: unknown) => {
             // capture a failed lookup
             this.#instruments.captureException(error, { isEscaped: true });
         });
 
         return {
-            shape,
+            shapes,
             containment,
             named,
+            refollow,
             ready: replicated.then(async () => await Promise.race([ready, done])),
             done,
             unfollow: async (ttl: Duration) => {
                 // unfollow the query's shape and its lookups'
                 if (isFollowed) {
-                    await this.$store.unfollow(follower, [shape], ttl);
+                    await this.$store.unfollow(follower, shapes, ttl);
                 }
                 for (const { subscribed } of lookups.values()) {
                     await subscribed.unfollow(ttl);
@@ -3644,7 +3684,7 @@ export class DeviceReplica<
     /** Watch a query's rows and replace each lookup whose keys changed, until stopped. */
     async #watchLookups(
         split: StorageQuery,
-        compile: () => sync.Query,
+        compiler: QueryCompiler,
         named: Promise<string>,
         lookups: Map<Lookup, LookupSubscription>,
         signal: AbortSignal,
@@ -3654,7 +3694,7 @@ export class DeviceReplica<
         let isFirst = true;
         try {
             let last: readonly Item[] | undefined;
-            for await (const { value: rows } of this.#watch(named, compile, signal)) {
+            for await (const { value: rows } of this.#watch(named, compiler, signal)) {
                 // replace each lookup whose keys changed, once the rows changed
                 if (rows !== last) {
                     last = rows;
@@ -4100,27 +4140,39 @@ export class DeviceReplica<
     }
 
     /** Compile a query over the client's types, again only once later ones replace some of them. */
-    #compiler(query: ObjectQueryInput): () => sync.Query {
+    #compiler(query: ObjectQueryInput): QueryCompiler {
         let last: { readonly replacing: AbortSignal; readonly compiled: sync.Query } | undefined;
 
-        return () => {
-            // compile again over later types
-            const { replacing } = this.#local;
-            if (last?.replacing !== replacing) {
-                last = { replacing, compiled: this.#compile(query) };
-            }
+        return {
+            compile: () => {
+                // compile again over later types
+                const { replacing } = this.#local;
+                if (last?.replacing !== replacing) {
+                    last = { replacing, compiled: this.#compile(query) };
+                }
 
-            return last.compiled;
+                return last.compiled;
+            },
+            isRefused: () => {
+                const { refusals } = this.#relations.accept({ query }, this.#queryChain(query));
+
+                return refusals["query"] !== undefined;
+            },
         };
+    }
+
+    /** Read the chain of the scope a query's objects live in here. */
+    #queryChain(query: ObjectQueryInput): readonly string[] {
+        const object = this.$objects.value.find(
+            (type) => type.name === query.object && type.package.id === query.package,
+        );
+
+        return [this.#readScope(present(object, `the client's object ${query.object}`))];
     }
 
     /** Compile one object query of the scope its objects live in here. */
     #compile(query: ObjectQueryInput): sync.Query {
-        // compile in the scope of the query's object type
-        const object = this.$objects.value.find(
-            (type) => type.name === query.object && type.package.id === query.package,
-        );
-        const chain = [this.#readScope(present(object, `the client's object ${query.object}`))];
+        const chain = this.#queryChain(query);
         const [compiled] = Object.values(this.#relations.queries({ query }, chain));
 
         return present(compiled, `the compiled query of ${query.object}`);
@@ -4306,10 +4358,16 @@ interface Lookup {
     readonly target: StorageQuery;
 }
 
-/** A query in its open form followed over the local replica until closed. */
-interface QueryFollow {
+/** A query compiled over a client's types, again once a release replaces them. */
+interface QueryCompiler {
     /** Compile the query over the client's types now. */
     readonly compile: () => sync.Query;
+    /** Report whether the client's types now refuse the query. */
+    readonly isRefused: () => boolean;
+}
+
+/** A query in its open form followed over the local replica until closed. */
+interface QueryFollow extends QueryCompiler {
     /** How the query's storage shape relates to the followed shapes. */
     readonly containment: Containment;
     /** The digest the device names the query by, before its storage follows it. */
@@ -4327,8 +4385,8 @@ type Containment = "contained" | "relation" | "own";
 
 /** A storage query followed until closed, with the lookups its rows keyed so far. */
 interface StorageFollow {
-    /** The shape it follows: its own, or a followed one that contains it. */
-    readonly shape: Shape;
+    /** The shapes it followed, the last one now: its own, or a followed one that contains it. */
+    readonly shapes: readonly Shape[];
     /** How the shape relates to the followed shapes. */
     readonly containment: Containment;
     /** The name of the storage query, once subscribed. */
@@ -4337,6 +4395,8 @@ interface StorageFollow {
     readonly ready: Promise<void>;
     /** Settles once the query stops, rejecting with a failed lookup. */
     readonly done: Promise<void>;
+    /** Follow the query's own shape once the types refuse the followed one, and list what changed. */
+    readonly refollow: () => { readonly follower: string; readonly shape: Shape }[];
     /** Unfollow the query's and its lookups' shapes, kept followed for a time to live. */
     readonly unfollow: (ttl: Duration) => Promise<void>;
 }

@@ -3948,16 +3948,13 @@ test("push a change while a followed type is undeclared", async () => {
     });
     await simulation.wait(client.note.create({ title: "Ideas" }));
 
-    // expect the note at home, and the follow alone failing on its undeclared type
+    // expect the note at home, and the follow of the undeclared type dropped without a failure
     const captured = new Set(
         worldTelemetry(environment)
             .take()
             .map(({ message }) => message),
     );
-    expect([await titles(database), [...captured]]).toEqual([
-        ["Ideas"],
-        ["object type 'notebook' not found"],
-    ]);
+    expect([await titles(database), [...captured]]).toEqual([["Ideas"], []]);
 });
 
 test("refuse a live query outside the grant, following the others", async () => {

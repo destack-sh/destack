@@ -35,7 +35,7 @@ import { type Snapshot, Transaction } from "@destack/db/database";
 
 import { CallError } from "../error/call.ts";
 import type { RequestContext } from "./context.ts";
-import { RelationGraph } from "../query/query.ts";
+import { type Compilation, RelationGraph } from "../query/query.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import {
@@ -119,8 +119,9 @@ export class ObjectSource {
                 });
             }
 
-            // compile the queries against the followed types first
-            const compiled = Object.values(this.store.followed.queries(named, [scope]));
+            // compile the queries that the followed types do not refuse
+            const { queries } = this.store.followed.accept(named, [scope]);
+            const compiled = Object.values(queries);
 
             // follow each queried table's rows under its queries' conditions
             const tables = [...new Set(compiled.map((query) => query.table))];
@@ -242,13 +243,19 @@ export class ObjectSource {
 
     /** List the packages whose types a subscription reads. */
     packages(request: sync.Subscription): PackageVersion[] {
-        // list the tables of each known type's queries, as others may be undeclared yet
+        // read each queried type, with those of refused queries
         const known = [...this.store.objects, ...this.store.followed.objects];
-        const tables = new Set(
-            known.flatMap((object) => this.replicaOf(request, object)?.tables ?? []),
+        const { queries } = QueriedParameters.parse(request.parameters);
+        const queried = known.filter((object) =>
+            queries === undefined
+                ? this.replicaOf(request, object) !== undefined
+                : Object.values(queries).some(
+                      (query) =>
+                          query.object === object.name && query.package === object.package.id,
+                  ),
         );
 
-        return ObjectType.packages(known.filter((object) => tables.has(object.table)));
+        return ObjectType.packages(queried);
     }
 
     /** Stream a publication's replica to the caller its audience allows. */
@@ -871,12 +878,11 @@ export class ObjectSource {
                 types.add(sync.ObjectTypeReference.key({ packageId, type }));
             }
 
-            // leave out each ungranted listing with its refusal
+            // leave out each query the types refuse and each ungranted listing, with its refusal
+            const compiled = this.store.followed.accept(queries, audience.chain);
+            const refusals: Record<string, Failure> = { ...compiled.refusals };
             const granted: Record<string, sync.Query> = {};
-            const refusals: Record<string, Failure> = {};
-            for (const [name, query] of Object.entries(
-                this.store.followed.queries(queries, audience.chain),
-            )) {
+            for (const [name, query] of Object.entries(compiled.queries)) {
                 const refusal = audience.refusal(query.table);
                 if (refusal === undefined) {
                     granted[name] = query;
@@ -2490,14 +2496,6 @@ export class ObjectSource {
 
         return Object.keys(refusals).length === 0 ? asked : { ...asked, refusals };
     }
-}
-
-/** A request's compiled queries, and the refusals of the queries it leaves out. */
-interface Compilation {
-    /** The queries the stream follows, by name. */
-    readonly queries: Record<string, sync.Query>;
-    /** The refusal of each query it leaves out, by name. */
-    readonly refusals: Readonly<Record<string, Failure>>;
 }
 
 /** A follower's request as this source records it. */
