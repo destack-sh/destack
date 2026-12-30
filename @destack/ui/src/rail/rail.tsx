@@ -521,7 +521,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
     const state: EmblemState = {
         isOpen: () => properties.active === true,
         count: () => properties.badge?.count ?? 0,
-        isArriving: false,
+        isAlone: false,
     };
     const link =
         untrack(() => properties.href) === undefined

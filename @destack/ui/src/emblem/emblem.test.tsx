@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "@destack/test";
+import { present } from "@destack/schema";
 import { createMemo, createSignal, flush, Loading, Show } from "@destack/view";
 import { render } from "@destack/view/test";
 import { Empty, EmptyHeader, EmptyMedia } from "../empty/index.ts";
@@ -64,7 +65,7 @@ test("move as its place opens and as something arrives", async () => {
     expect(counts).toEqual([0, 8, 8, 0]);
 });
 
-test("move once as an empty state shows", async () => {
+test("move on an empty state", async () => {
     const { container } = render(() => (
         <Empty status="complete">
             <EmptyHeader>
@@ -79,7 +80,18 @@ test("move once as an empty state shows", async () => {
 
     // move each part and its shadow once
     const parts = [...container.querySelectorAll("[data-part]")];
-    expect(moved).toEqual(parts.map((part) => part.getAttribute("data-part")));
+    const names = parts.map((part) => part.getAttribute("data-part"));
+    expect(moved).toEqual(names);
+
+    // move them again under the pointer and by a click
+    const emblem = present(container.querySelector("svg"), "the emblem");
+    const answers = ["pointerenter", "click"].map((type) => {
+        moved = [];
+        emblem.dispatchEvent(new Event(type, { bubbles: type === "click" }));
+
+        return moved;
+    });
+    expect(answers).toEqual([names, names]);
 });
 
 test("draw after another emblem loaded", async () => {

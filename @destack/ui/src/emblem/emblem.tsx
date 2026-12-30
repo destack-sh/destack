@@ -6,6 +6,7 @@ import type { SwatchName } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { brand } from "@destack/theme/brand.stylex";
 import { swatches } from "@destack/theme/swatch";
+import { MOTION_SCALE } from "@destack/theme";
 import { motion, size } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -23,11 +24,17 @@ import { isMotionReduced } from "@destack/view/motion";
 import { tile } from "../icon/tile.stylex.ts";
 import { brightFill, TILE_INK } from "../icon/tile.tsx";
 
-/** An emblem under the pointer, on a link or a button. */
-const HOVERED = ":is(:is(a, button):hover *)";
+/** An emblem under the pointer, or on a link or a button under it. */
+const HOVERED = ":is(:is(a, button, [data-alone]):hover *)";
 
-/** An emblem under a press. */
-const PRESSED = ":is(:is(a, button):active *)";
+/** An emblem under a press, or on a link or a button under one. */
+const PRESSED = ":is(:is(a, button, [data-alone]):active *)";
+
+/** How far an emblem floats, nowhere where motion is reduced. */
+const OFFSET = `calc(-3.5px * var(${MOTION_SCALE}, 1))`;
+
+/** The move of an emblem off its shadow. */
+const FLOAT = `translate(${OFFSET}, ${OFFSET})`;
 
 /** The time that dots take to flow by one cell, slow enough to follow. */
 const FLOW_TIME = "700ms";
@@ -59,10 +66,10 @@ const styles = style.create({
     ground: (fill: string) => ({ backgroundColor: fill }),
     hue: (seed: string) => ({ [tile.hue]: seed }),
     // float off the shadow under the pointer, and go back down under a press
-    object: {
+    object: (float: string) => ({
         transform: {
             default: "none",
-            [HOVERED]: { default: null, [media.hover]: "translate(-3.5px, -3.5px)" },
+            [HOVERED]: { default: null, [media.hover]: float },
             [PRESSED]: "translate(0px, 0px)",
         },
         transitionProperty: "transform",
@@ -71,7 +78,7 @@ const styles = style.create({
             default: motion.easingSpring,
             [PRESSED]: motion.easingStandard,
         },
-    },
+    }),
     // flow by one cell again and again
     flowing: {
         animationName: { default: flow, [media.motionReduce]: "none" },
@@ -162,8 +169,8 @@ export interface EmblemState {
     readonly isOpen: Accessor<boolean>;
     /** How many things are new there. */
     readonly count: Accessor<number>;
-    /** Whether an emblem moves once as it first shows. */
-    readonly isArriving: boolean;
+    /** Whether an emblem stands alone, which moves as it first shows and under the pointer. */
+    readonly isAlone: boolean;
 }
 
 /** The place around an emblem, null outside one. */
@@ -227,7 +234,7 @@ export function Emblem(properties: EmblemProperties): JSX.Element {
             // read what changed since the last time
             const isOpening = current.isOpen && previous?.isOpen === false;
             const isFirst = current.emblem !== undefined && previous?.emblem === undefined;
-            const isArriving = place?.isArriving === true && isFirst;
+            const isArriving = place?.isAlone === true && isFirst;
             const isNew = previous !== undefined && current.count > previous.count;
 
             // make the gesture for any of them
@@ -239,12 +246,23 @@ export function Emblem(properties: EmblemProperties): JSX.Element {
         },
     );
 
+    // make it again as the pointer enters or presses
+    const answer = () => {
+        const gesture = emblem()?.gesture();
+        if (place?.isAlone === true && root !== undefined && gesture !== undefined) {
+            play(root, gesture);
+        }
+    };
+
     return (
         <svg
             ref={(element) => {
                 root = element;
             }}
             aria-hidden="true"
+            data-alone={place?.isAlone === true ? "" : undefined}
+            onPointerEnter={answer}
+            onClick={answer}
             viewBox="0 0 100 100"
             data-slot="emblem"
             {...style.attrs(
@@ -292,7 +310,7 @@ export function Emblem(properties: EmblemProperties): JSX.Element {
                         {/* Object, over its shadow */}
                         <g transform={shown().transform}>
                             <g transform={shown().fall} innerHTML={shown().shadow} />
-                            <g {...style.attrs(styles.object)} innerHTML={shown().object} />
+                            <g {...style.attrs(styles.object(FLOAT))} innerHTML={shown().object} />
                         </g>
                     </>
                 )}

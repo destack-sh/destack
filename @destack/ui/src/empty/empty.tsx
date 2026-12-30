@@ -17,8 +17,8 @@ import { Emblem, EmblemContext, type EmblemState } from "../emblem/index.ts";
 import { Loader } from "../loader/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
-/** The place of an emblem on an empty state, which moves once as it shows. */
-const ARRIVING: EmblemState = { isOpen: () => false, count: () => 0, isArriving: true };
+/** The place of an emblem on an empty state, which moves as it shows and under the pointer. */
+const ALONE: EmblemState = { isOpen: () => false, count: () => 0, isAlone: true };
 
 /** The styles of an empty state and its elements. */
 const styles = style.create({
@@ -153,7 +153,7 @@ export function EmptyMedia(properties: EmptyElementProperties): JSX.Element {
     const hue = usePackageColor();
 
     return (
-        <EmblemContext value={ARRIVING}>
+        <EmblemContext value={ALONE}>
             {renderElement("div", "empty-media", properties, () => [
                 styles.media,
                 hue !== null && styles.hue(swatches[hue].seed),
