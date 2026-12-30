@@ -18,7 +18,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import { expect, refusal, test } from "@destack/test";
+import { expect, refusal, test, vi } from "@destack/test";
 import { RequestId } from "@destack/sync";
 import { secret, secretVersion, vault } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
@@ -101,6 +101,16 @@ test("import a file into an empty machine", async () => {
         "the token of the fixture",
     );
     const { header, digest, blobs } = await exported.read(new Blob([file]).stream());
+
+    // read the same header where the space does not serve the types of the vault
+    const target = await other.space;
+    const store = await target.store();
+    const others = store.objects.filter((each) => each.package.id !== vaultPackage.id);
+    {
+        using _ = vi.spyOn(store, "objects", "get").mockReturnValue(others);
+        const { header: read } = await exported.read(new Blob([file]).stream());
+        expect(read).toEqual(header);
+    }
     const { objects } = objectPackage;
     const { objects: registry } = registryPackage;
     const installations = await fixture.database.select().from(object.installation.table);

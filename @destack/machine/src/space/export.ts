@@ -13,6 +13,7 @@ import {
     BackupOmission,
     type TypeCount,
 } from "@destack/installation/object";
+import type { ObjectType } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import type { ContentStore } from "@destack/resource";
@@ -491,7 +492,7 @@ export class SpaceExport {
         }
 
         // count the objects of each type, and an object once for each that has access by a field
-        const { objects } = await this.#space.store();
+        const objects = await this.#objects(types);
         const contents: TypeCount[] = [];
         const people = new Map<string, number>();
         for (const [name, type] of Object.entries(types)) {
@@ -524,6 +525,33 @@ export class SpaceExport {
             ),
             people: [...people].map(([id, count]) => ({ id, count })),
         };
+    }
+
+    /** List the types that the space serves, and those of each builtin that it lacks. */
+    async #objects(types: SpaceSnapshot["types"]): Promise<readonly ObjectType[]> {
+        // find the builtins with rows whose types the space does not serve
+        const { machine } = this.#space;
+        const { objects } = await this.#space.store();
+        const served = new Set<string>(objects.map((each) => each.package.id));
+        const lacking = new Set(
+            Object.values(types)
+                .map(({ packageId }) => packageId)
+                .filter((packageId) => !served.has(packageId)),
+        );
+
+        // read the types from the builds that the machine ships
+        const servers = await Promise.all(
+            [...machine.distribution.builtins]
+                .filter(([packageId]) => lacking.has(packageId))
+                .map(async ([, { image }]) => await machine.cache.server(image)),
+        );
+
+        return [
+            ...objects,
+            ...servers.flatMap((server) =>
+                server === undefined ? [] : Object.values(server.package.objects),
+            ),
+        ];
     }
 
     /** List the scopes above the space, its account first. */
