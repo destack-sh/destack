@@ -232,9 +232,9 @@ export const Failure = Object.assign(failureSchema, {
         );
     },
 
-    /** Report whether a thrown value is an abort. */
-    isAbort(error: unknown): error is DOMException {
-        return error instanceof DOMException && error.name === "AbortError";
+    /** Report whether a thrown value is an abort, by its name as the DOM and its peers write it. */
+    isAbort(error: unknown): error is Error {
+        return error instanceof Error && error.name === "AbortError";
     },
 
     /** Report whether a thrown value refuses for good: declared, lasting and uncancelled. */

@@ -233,26 +233,36 @@ test("read refused connections", () => {
 });
 
 test("read aborts as cancelled calls", () => {
-    const aborted = new DOMException("signal is aborted without reason", "AbortError");
-    const cancelled = Failure.of(aborted);
+    // read the platform's abort, and an error a library names the same
+    const message = "signal is aborted without reason";
+    const aborts = [
+        new DOMException(message, "AbortError"),
+        Object.assign(new Error(message), { name: "AbortError" }),
+    ];
+    const read = aborts.map((aborted) => {
+        const cancelled = Failure.of(aborted);
 
-    // read the abort as a cancelled call, neither transient nor refused
-    expect({
-        cancelled,
-        condition: Failure.condition(cancelled),
-        isTransient: Failure.isTransient(cancelled),
-        isRefusal: Failure.isRefusal(aborted),
-    }).toEqual({
+        return {
+            cancelled,
+            condition: Failure.condition(cancelled),
+            isTransient: Failure.isTransient(cancelled),
+            isRefusal: Failure.isRefusal(aborted),
+        };
+    });
+
+    // read each as a cancelled call, neither transient nor refused
+    const expected = {
         cancelled: {
             code: "CLIENT_CLOSED_REQUEST",
             reason: "CLIENT_CLOSED_REQUEST",
             domain: "http",
-            message: "signal is aborted without reason",
+            message,
         },
         condition: "CANCELLED",
         isTransient: false,
         isRefusal: false,
-    });
+    };
+    expect(read).toEqual([expected, expected]);
 });
 
 test("read passed deadlines as transient timeouts", () => {
