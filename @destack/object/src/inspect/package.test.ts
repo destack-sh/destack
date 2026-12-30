@@ -6,7 +6,7 @@ import {
     testServerContext,
     testSimulation,
 } from "../test/index.ts";
-import { none, Policy, principal } from "@destack/access";
+import { none, type PermissionSet, Policy, principal, through } from "@destack/access";
 import { defineErrorFamily } from "@destack/error";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { schema, type Identifier, nth } from "@destack/schema";
@@ -31,6 +31,7 @@ import {
     ObjectTypePool,
     Package,
     PACKAGE_KIND,
+    presentable,
     shareable,
     tablesOf,
 } from "../index.ts";
@@ -79,6 +80,24 @@ function releaseMounts(mounts: Readonly<Record<string, `/${string}`>>) {
             mounts: Object.entries(mounts).map(([name, path]) =>
                 defineMount({ name, path }, MODULE),
             ),
+        },
+        MODULE,
+    );
+}
+
+/** Define a release of the package that acts for each person with some permissions. */
+function releaseGrants(grants: PermissionSet) {
+    return definePackage(
+        {
+            ...testIdentity,
+            capabilities: [
+                {
+                    name: "main",
+                    reason: t`Run the package`,
+                    on: "install",
+                    grants: { user: grants },
+                },
+            ],
         },
         MODULE,
     );
@@ -223,6 +242,45 @@ test("plan person permissions", () => {
             detail: "request write on task for each person",
         },
     ]);
+});
+
+test("plan a listed type made presentable", () => {
+    // declare another package's type, then make it presentable
+    const other = {
+        id: PackageId.parse("package-01996ab0-0000-7000-8000-00000000c004"),
+        name: "@destack/compare-presentable",
+        version: RELEASE,
+    };
+    const labelOf = (traits: ReturnType<typeof presentable>[]) =>
+        defineObject(
+            {
+                name: "label",
+                plural: "labels",
+                title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+                scope: [space],
+                fields: { name: field.string() },
+                access: { permissions: { read: through("scope", "read") } },
+                traits,
+            },
+            () => ({}),
+            { package: other },
+        );
+    const earlier = labelOf([]).permissionSet;
+    const later = labelOf([presentable({ title: "name" })]).permissionSet;
+
+    // request PRESENT without a step to approve
+    expect({
+        added: [later.space ?? []]
+            .flat()
+            .filter((each) => !JSON.stringify(earlier).includes(JSON.stringify(each))),
+        steps: comparePackage(
+            entry(releaseGrants(earlier), "2026.8.0"),
+            entry(releaseGrants(later), RELEASE),
+        ).steps,
+    }).toEqual({
+        added: [{ packageId: other.id, type: "label", name: "present" }],
+        steps: [],
+    });
 });
 
 test("plan a widened condition", () => {

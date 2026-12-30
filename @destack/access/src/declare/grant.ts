@@ -28,6 +28,9 @@ export const ConditionalPermission = schema
 /** A permission on the objects that meet a condition. */
 export type ConditionalPermission = schema.Infer<typeof ConditionalPermission>;
 
+/** The permissions that a type's PRESENT derives from: its list method's, else its get method's. */
+const PRESENT_SOURCES = ["list", "read"] as const;
+
 /** A permission a set asks for: one type's permission, with or without a condition, or PRESENT. */
 type SetPermission = Permission | ConditionalPermission | typeof PRESENT;
 
@@ -98,6 +101,23 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
                 return entries.length === 0 ? [] : [[scope, entries]];
             }),
         );
+    },
+
+    /** Leave out each type's PRESENT whose whole read and list are asked too, as they give it. */
+    simplify<Entry extends SetPermission>(entries: readonly Entry[]): Entry[] {
+        const asked = new Set(entries.map((each) => PermissionSet.key(each)));
+
+        return entries.filter((each) => {
+            // pass PRESENT on every type, and every other permission
+            const permission = each === PRESENT ? undefined : PermissionSet.permission(each);
+            if (permission?.name !== PRESENT) {
+                return true;
+            }
+
+            return !PRESENT_SOURCES.every((name) =>
+                asked.has(PermissionReference.key({ ...permission, name })),
+            );
+        });
     },
 
     /** Read a set entry's key, including its condition. */
@@ -228,6 +248,14 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
             PermissionSet.permission(each).packageId === packageId ||
             ("where" in each && canonicalize(each.where) === canonicalize(OWN_OBJECT));
 
+        // simplify what it asks of each scope
+        const asked = Object.fromEntries(
+            Object.entries(declaration.space ?? {}).map(([scope, each]) => [
+                scope,
+                PermissionSet.simplify(each),
+            ]),
+        );
+
         // take the person permissions on everything else
         const granted = (set: PermissionSet | undefined): PermissionSet =>
             set?.space === undefined
@@ -236,13 +264,12 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
                       space:
                           set.space === WILDCARD
                               ? WILDCARD
-                              : set.space.filter((each) => each === PRESENT || !isOwn(each)),
+                              : PermissionSet.simplify(
+                                    set.space.filter((each) => each === PRESENT || !isOwn(each)),
+                                ),
                   };
 
-        return GrantDeclaration.merge([
-            declaration.space === undefined ? {} : { space: declaration.space },
-            { user: granted(declaration.user) },
-        ]);
+        return GrantDeclaration.merge([{ space: asked }, { user: granted(declaration.user) }]);
     },
 });
 /** What a package may be granted, by delegator. */

@@ -2,6 +2,7 @@ import { expect, test } from "@destack/test";
 import { PackageId } from "@destack/package";
 import { AccessError } from "../error/index.ts";
 import { GrantDeclaration, PermissionSet } from "./grant.ts";
+import { PRESENT } from "./permission.ts";
 import { OWN_OBJECT } from "./principal.ts";
 
 /** The package declaring the requested types. */
@@ -193,6 +194,36 @@ test("approve space and person permissions", () => {
     expect(GrantDeclaration.approval(declaration, NOTES)).toEqual({
         space: { space: [note] },
         user: { space: [task, picked] },
+    });
+});
+
+test("approve PRESENT beside read", () => {
+    // ask for PRESENT beside read and list, beside a narrower read, beside read alone, and alone
+    const packageId = PackageId.parse("package-01996ab0-0000-7000-8000-000000000002");
+    const of = (type: string, name: string) => ({ packageId, type, name });
+    const whole = [of("task", "read"), of("task", "list")];
+    const narrowed = [
+        { permission: of("page", "read"), where: { "object-type": "task" } },
+        of("page", "list"),
+        of("page", PRESENT),
+    ];
+    const read = [of("user", "read"), of("user", PRESENT)];
+    const alone = [of("event", PRESENT)];
+    const declaration = GrantDeclaration.parse({
+        space: {
+            space: [...whole, of("task", PRESENT), ...read, ...alone],
+            account: [of("task", PRESENT)],
+        },
+        user: { space: [...whole, of("task", PRESENT), ...narrowed, ...read, ...alone, PRESENT] },
+    });
+
+    // leave out only the one beside both whole permissions in its scope
+    expect(GrantDeclaration.approval(declaration, NOTES)).toEqual({
+        space: {
+            space: [...whole, ...read, ...alone],
+            account: [of("task", PRESENT)],
+        },
+        user: { space: [...whole, ...narrowed, ...read, ...alone, PRESENT] },
     });
 });
 
