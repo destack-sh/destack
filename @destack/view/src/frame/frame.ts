@@ -1110,7 +1110,7 @@ export class FrameRegistry {
         const response = await this.#environment.network
             .fetch(new Request(href))
             .then(async (answer) => {
-                await answer.arrayBuffer();
+                await answer.clone().arrayBuffer();
 
                 return answer;
             })
@@ -1118,10 +1118,11 @@ export class FrameRegistry {
                 throw ViewError.of("MODULE_UNREACHABLE", `could not load '${href}'`, { cause });
             });
 
-        // refuse a file the server lacks
+        // refuse a file that the server fails to serve
         if (!response.ok) {
+            const isDown = Failure.isOutage(await Failure.read(response));
             throw ViewError.of(
-                "MODULE_UNREACHABLE",
+                isDown ? "MODULE_UNREACHABLE" : "MODULE_BROKEN",
                 `could not load '${href}': its server answered '${response.status}'`,
             );
         }

@@ -252,7 +252,7 @@ export function FacetClear(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <Show when={filter.choice(state.facet.name)}>
+        <Show when={filter.choice(state.facet.name) !== undefined}>
             <Button
                 variant="ghost"
                 size="sm"
@@ -528,7 +528,9 @@ function useValueType(): Accessor<ObjectType | undefined> {
     }
 
     // declare the type where the objects live
-    const reference = createMemo(() => ObjectTypeReference.safeParse(value().stored).data);
+    const reference = createMemo(() => ObjectTypeReference.safeParse(value().stored).data, {
+        equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
+    });
     const types = useObjectTypes(
         () => [reference() ?? []].flat(),
         () => scopeOf(mount().context, state.facet.object, {}),

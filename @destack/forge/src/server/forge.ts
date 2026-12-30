@@ -141,7 +141,11 @@ export class Forge {
         return {
             // serve the registry's types, whose protocol the forge implements
             types: [
-                repository.implement(repositoryServer(this.#repositories)),
+                repository.implement(
+                    repositoryServer(this.#repositories, (context) =>
+                        Forge.address(context.target, context, this.#options.universe),
+                    ),
+                ),
                 reference,
                 packageObject.implement(
                     packageObjectServer(this.store, this.#options.distribution),
@@ -242,6 +246,29 @@ export class Forge {
         return found;
     }
 
+    /** Read a repository's URL at the universe, null while another repository has its name. */
+    static async address(
+        row: SelectRecord<typeof repository.table>,
+        reader: ClaimReader,
+        universe: string,
+    ): Promise<string | null> {
+        // require the claim of its name for this row, as a copy in another space has none
+        const { account: owner, name } = row;
+        const keyed = Claim.key(repository, "name", [owner.id, name]);
+        await Forge.#acquire(reader, keyed);
+        const claimed = await Claim.owner(reader.read(claimTable), keyed);
+        if (claimed?.objectId !== row.id || claimed.objectScope !== row.scope) {
+            return null;
+        }
+
+        // read the handle of its account
+        const named = { index: Claim.index(account, "handle"), objectId: owner.id };
+        await Forge.#follow(reader, named);
+        const handle = await new Directory(reader).handle(owner.id);
+
+        return handle === undefined ? null : UniverseOrigin.repository(universe, handle, name);
+    }
+
     /** Find the version of a package's newest release. */
     static async newest(
         packageId: Identifier<"package">,
@@ -275,11 +302,19 @@ export class Forge {
     }
 
     /** Follow a claim's key at the universe on demand. */
-    static #acquire(reader: ClaimReader, claimed: ReturnType<typeof Claim.key>): Promise<void> {
-        const query = claim.query({
-            scope: EVERY_SCOPE,
-            where: { index: claimed.index, key: claimed.key },
-        });
+    static #acquire(
+        reader: ClaimReader,
+        { index, key }: ReturnType<typeof Claim.key>,
+    ): Promise<void> {
+        return Forge.#follow(reader, { index, key });
+    }
+
+    /** Follow the claims of an index with a key or of an object, at the universe on demand. */
+    static #follow(
+        reader: ClaimReader,
+        where: { readonly index: string; readonly key?: string; readonly objectId?: string },
+    ): Promise<void> {
+        const query = claim.query({ scope: EVERY_SCOPE, where });
 
         return reader.acquire({ scope: Scope.universe.id, queries: [query] }, CLAIM_TTL);
     }

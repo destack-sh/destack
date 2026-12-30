@@ -124,7 +124,7 @@ export const inspectorList = defineScenario({
                 { texts: VALUES, is: ["Open3", "Done1", "Home1"] },
                 {
                     texts: CHANGES,
-                    is: ["Examplecreated 4 choresnowMopSweepWater plants1 more"],
+                    is: ["Examplecreated 4 choresnowMopTake out glassWater plants1 more"],
                 },
             ],
         },
@@ -133,13 +133,35 @@ export const inspectorList = defineScenario({
             then: [
                 {
                     texts: CHANGES,
-                    is: ["Examplecreated 4 choresnowMopSweepWater plantsTake out glassShow less"],
+                    is: ["Examplecreated 4 choresnowMopTake out glassWater plantsSweepShow less"],
                 },
             ],
         },
         {
             click: { role: "button", name: "Open 3" },
             then: [{ count: { css: "[data-slot=inspector] [aria-current=true]" }, is: 1 }],
+        },
+    ],
+});
+
+/** Create a chore while the changes are open, more often than the list has room for. */
+export const inspectorListArrival = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "arrival",
+    from: inspectorList,
+    parameters: {},
+    when: [
+        ...["Dust", "Iron", "Rake", "Bake", "Cook", "Shop", "Fold", "Weed"].map((title) => ({
+            call: "chore.create" as const,
+            as: "owner" as const,
+            input: { title, status: "open" },
+        })),
+        {
+            call: "chore.create",
+            as: "owner",
+            input: { title: "Paint", status: "open" },
+            then: [{ count: { role: "button", name: "Show less" }, is: 1 }],
         },
     ],
 });

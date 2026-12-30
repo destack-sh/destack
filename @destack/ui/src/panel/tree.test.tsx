@@ -6,7 +6,7 @@ import { defineObject, field, nested, orderable } from "@destack/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { Digest, present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { space } from "@destack/theme/tokens.stylex";
 import { destackTheme } from "@destack/theme/declare";
 import {
@@ -17,6 +17,7 @@ import {
     IconSpriteDocument,
     type JSX,
     onCleanup,
+    type QueryStatus,
     useActions,
     ViewMount,
 } from "@destack/view";
@@ -211,14 +212,17 @@ function Tree(): JSX.Element {
     onCleanup(
         actions.handle(page.action("move"), {
             run: ({ values }) => {
-                // read the page, its parent and the sibling it goes after
+                // read the page, the sibling before it and its parent
                 const [target] = schema.array(ObjectReference).parse(values["id"]);
-                const parent = ObjectReference.nullable().parse(values["parent"]);
                 const after = schema.string().nullable().parse(values["after"]);
                 const moved = rows().find((each) => each.id === target?.id);
                 if (moved === undefined) {
                     throw new TypeError(`page '${String(target?.id)}' is missing`);
                 }
+                const parent =
+                    values["parent"] === undefined
+                        ? moved.parent
+                        : ObjectReference.nullable().parse(values["parent"]);
 
                 // place it after the sibling, else before the parent's first child
                 const others = rows().filter((each) => each.id !== moved.id);
@@ -239,6 +243,7 @@ function Tree(): JSX.Element {
                 <ObjectTree
                     type={page}
                     rows={rows()}
+                    status="complete"
                     order="ascending"
                     toggle="hover"
                     creation={page.creation()}
@@ -292,12 +297,15 @@ test("nest and outdent a row by the move keys", () => {
     });
 });
 
-test("move a row up past the row before", () => {
+test("move a row up past the row before", async () => {
     // move the changelog above the guide, which keeps its setup folded inside
     const element = renderTree();
     press(element, "Changelog", { key: "ArrowUp", ctrlKey: true, shiftKey: true });
 
-    expect(rowsOf(element)).toEqual(["Changelog", "Guide", "FAQ"]);
+    await vi.waitFor(() => {
+        flush();
+        expect(rowsOf(element)).toEqual(["Changelog", "Guide", "FAQ"]);
+    });
 });
 
 test("lift a row, carry it in, and drop it", () => {
@@ -331,6 +339,7 @@ test("open the rows above each row shown, leaving them as a person folds them", 
                 <ObjectTree
                     type={page}
                     rows={rows()}
+                    status="complete"
                     order="ascending"
                     toggle="always"
                     creation={undefined}
@@ -367,5 +376,46 @@ test("open the rows above each row shown, leaving them as a person folds them", 
         // the guide stays folded while the same page is shown
         rewritten: closed,
         sibling: opened,
+    });
+});
+
+test("show a page without its parent", () => {
+    // show the setup without the guide around it, then give the guide
+    const others = PAGES.slice(1);
+    let arrive: () => void = refuse;
+    let complete: () => void = refuse;
+    const element = renderTree(() => {
+        const [rows, setRows] = createSignal<readonly Page[]>(others);
+        const [status, setStatus] = createSignal<QueryStatus>("pending");
+        complete = () => void setStatus("complete");
+        arrive = () => void setRows(PAGES);
+
+        return (
+            <FrameContext value={view}>
+                <ObjectTree
+                    type={page}
+                    rows={rows()}
+                    status={status()}
+                    order="ascending"
+                    toggle="always"
+                    creation={undefined}
+                    current={SETUP}
+                    onPick={refuse}
+                />
+            </FrameContext>
+        );
+    });
+    const pending = rowsOf(element);
+    complete();
+    flush();
+    const absent = rowsOf(element);
+    arrive();
+    flush();
+
+    expect({ pending, absent, arrived: rowsOf(element) }).toEqual({
+        pending: ["Changelog", "FAQ"],
+        absent: ["Setup", "Changelog", "FAQ"],
+        // open the guide, as the page inside it is shown
+        arrived: ["Guide", "  Setup", "Changelog", "FAQ"],
     });
 });

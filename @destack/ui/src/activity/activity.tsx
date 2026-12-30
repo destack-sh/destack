@@ -83,7 +83,7 @@ const styles = style.create({
         alignItems: "center",
         gap: "inherit",
         color: color.foreground,
-        fontWeight: weight.medium,
+        fontWeight: weight.regular,
     },
     // follow the change with its time, after a dot, on one line
     time: {
@@ -118,7 +118,7 @@ const styles = style.create({
         minWidth: 0,
         maxWidth: { default: "100%", [ROW]: SUBJECT },
         color: color.foreground,
-        fontWeight: weight.medium,
+        fontWeight: weight.regular,
     },
     // the rows of the objects a session changed
     objects: {

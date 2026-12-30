@@ -254,6 +254,62 @@ test("wait for a new press to close a dialog", () => {
     expect(seen).toEqual(["closerequest", "closerequest", "any", "any"]);
 });
 
+test("close dialog by press without closedBy", () => {
+    // open a dialog in a browser that lacks closedBy
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("closedby", "any");
+    document.body.append(dialog);
+    onTestFinished(() => dialog.remove());
+    dialog.getBoundingClientRect = () => new DOMRect(100, 100, 200, 200);
+    const layer = TopLayer.of(dialog);
+    layer.showModal(dialog);
+    onTestFinished(() => layer.close(dialog));
+    const closes: string[] = [];
+    let step = "";
+    dialog.requestClose = () => void closes.push(step);
+
+    // press between a point in the dialog and one on its backdrop
+    const dismissal = new Dismissal();
+    onTestFinished(() => dismissal.stop());
+    const send = (type: string, at: number) =>
+        dialog.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: at, clientY: at }));
+    const press = (name: string, from: number, to: number) => {
+        step = name;
+        send("pointerdown", from);
+        send("pointerup", to);
+    };
+    dismissal.start(dialog);
+    step = "release of the press that opened it";
+    send("pointerup", 20);
+    press("inside", 150, 150);
+    press("from inside out", 150, 20);
+    press("from outside in", 20, 150);
+    press("outside", 20, 20);
+
+    // scroll from the backdrop
+    step = "scroll";
+    send("pointerdown", 20);
+    send("pointercancel", 20);
+    send("pointerup", 20);
+
+    // press outside under another modal, then once stopped
+    const upper = document.createElement("dialog");
+    dialog.append(upper);
+    layer.showModal(upper);
+    press("below another modal", 20, 20);
+    layer.close(upper);
+    press("on top again", 20, 20);
+    dismissal.stop();
+    press("stopped", 20, 20);
+
+    // press outside a dialog that only a request closes
+    dialog.setAttribute("closedby", "closerequest");
+    dismissal.start(dialog);
+    press("alert", 20, 20);
+
+    expect(closes).toEqual(["outside", "on top again"]);
+});
+
 test("show an overlay once its content is ready", () => {
     // open two overlays whose content waits, on a clock that fires on demand
     const timers: (() => void)[] = [];
@@ -290,4 +346,48 @@ test("show an overlay once its content is ready", () => {
         [true, false],
         [true, true],
     ]);
+});
+
+test("hide hints as manual popovers", () => {
+    // follow a hint in a browser that reads it as manual
+    const hint = document.createElement("div");
+    hint.setAttribute("popover", "hint");
+    Object.defineProperty(hint, "popover", { value: "manual" });
+    document.body.append(hint);
+    onTestFinished(() => hint.remove());
+    const hides: string[] = [];
+    let step = "";
+    hint.hidePopover = () => void hides.push(step);
+    const dismissal = new Dismissal();
+    onTestFinished(() => dismissal.stop());
+    dismissal.start(hint);
+
+    // press inside and outside
+    const press = (name: string, element: Element) => {
+        step = name;
+        element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    };
+    press("inside", hint);
+    press("outside", document.body);
+
+    // press keys, one of them used already
+    const key = (name: string, isUsed: boolean): boolean => {
+        step = name;
+        const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+        if (isUsed) {
+            event.preventDefault();
+        }
+        document.body.dispatchEvent(event);
+
+        return event.defaultPrevented;
+    };
+    const used = [key("ArrowDown", false), key("Escape", false)];
+    key("Escape", true);
+
+    // press once stopped
+    dismissal.stop();
+    press("stopped", document.body);
+
+    // expect Escape to stay with the hint
+    expect({ hides, used }).toEqual({ hides: ["outside", "Escape"], used: [false, true] });
 });

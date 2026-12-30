@@ -802,7 +802,7 @@ test("move rows by keys and grips", () => {
     // the review lands between design and build, the phase after it, and ship first in the phase
     expect(moves).toEqual([
         { key: "review", parent: "phase", previous: "design", next: "build", heading: null },
-        { key: "phase", parent: null, previous: "review", next: "ship", heading: null },
+        { key: "phase", parent: undefined, previous: "review", next: "ship", heading: null },
         { key: "ship", parent: "phase", previous: null, next: "design", heading: null },
     ]);
 });

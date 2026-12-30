@@ -3,11 +3,31 @@ import { argument, plural, t } from "@destack/locale";
 import { comment, defineObject, field, reaction, revision, tracked } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
-import { type JSX, Show, useClient, useQuery } from "@destack/view";
+import { createSignal, type JSX, onSettled, Show, useClient, useQuery } from "@destack/view";
 import { defineView } from "@destack/view/declare";
+import { ShellLayout } from "@destack/view/frame/layout";
 import { viewInteraction } from "@destack/view/scenario";
+import { Button } from "../button/index.ts";
+import { PanelContent } from "../panel/index.ts";
+import { Shell, ShellContent, ShellEnd } from "../shell/index.ts";
 import { ObjectActivity } from "./object-activity.tsx";
-import { Toaster } from "../toast/index.ts";
+import { Toaster, useToast } from "../toast/index.ts";
+
+/** The stops of a trip, a comment each, more than a panel shows at once. */
+const STOPS = [
+    "Bern",
+    "Basel",
+    "Chur",
+    "Davos",
+    "Geneva",
+    "Lausanne",
+    "Lucerne",
+    "Lugano",
+    "Thun",
+    "Zermatt",
+    "Zug",
+    "Zurich",
+] as const;
 
 /** A note that takes comments, and whose every change stays in its history. */
 const note = defineObject(
@@ -102,15 +122,82 @@ export const objectActivityUndone = defineScenario({
     then: [{ count: { role: "listitem" }, is: 1 }],
 });
 
-/** Render the first note's activity, once it exists. */
+/** A toast above the field to comment in an open panel, and at the bottom once it folds. */
+export const objectActivityToast = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "toast",
+    layout: "fullscreen",
+    globals: { device: "laptop" },
+    parameters: {},
+    render: () => <NotePanel />,
+    when: [
+        { call: "note.create", as: "owner", input: { title: "Offsite" }, bind: "offsite" },
+        ...STOPS.map((stop) => ({
+            call: "comment.create" as const,
+            as: "owner" as const,
+            input: { parent: "$offsite.reference", body: [{ text: `Stop in ${stop}` }] },
+        })),
+        {
+            wait: 500,
+            then: [{ style: "bottom", of: { css: "[data-slot=toaster-stack]" }, is: "66px" }],
+        },
+        {
+            click: { role: "button", name: "Fold" },
+            then: [{ style: "bottom", of: { css: "[data-slot=toaster-stack]" }, is: "16px" }],
+        },
+    ],
+});
+
+/** Render a panel of the first note's activity, and a toast that stays. */
+function NotePanel(): JSX.Element {
+    const [layout, setLayout] = createSignal(ShellLayout.of());
+
+    return (
+        <Toaster>
+            <Archived />
+            <Shell layout={layout()} onLayoutChange={setLayout}>
+                {/* Activity */}
+                <ShellEnd aria-label="Details">
+                    <PanelContent>
+                        <Button onClick={() => setLayout(ShellLayout.toggle(layout(), "end"))}>
+                            Fold
+                        </Button>
+                        <FirstActivity />
+                    </PanelContent>
+                </ShellEnd>
+
+                {/* Content */}
+                <ShellContent />
+            </Shell>
+        </Toaster>
+    );
+}
+
+/** Show a toast that stays once mounted. */
+function Archived(): JSX.Element {
+    const toast = useToast();
+    onSettled(() => {
+        toast.show("Note archived", { duration: Number.POSITIVE_INFINITY });
+    });
+
+    return null;
+}
+
+/** Render the first note's activity in a toaster. */
 function FirstNote(): JSX.Element {
+    return (
+        <Toaster>
+            <FirstActivity />
+        </Toaster>
+    );
+}
+
+/** Render the first note's activity, once it exists. */
+function FirstActivity(): JSX.Element {
     // read the notes
     const client = useClient({ note });
     const rows = useQuery(() => client.note.findMany({}));
 
-    return (
-        <Toaster>
-            <Show when={rows()[0]}>{(row) => <ObjectActivity object={note} row={row()} />}</Show>
-        </Toaster>
-    );
+    return <Show when={rows()[0]}>{(row) => <ObjectActivity object={note} row={row()} />}</Show>;
 }

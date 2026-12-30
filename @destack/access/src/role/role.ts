@@ -70,9 +70,9 @@ export const RolePermission = Object.assign(rolePermissionSchema, {
     },
 
     /** List the keys a permission matches: itself, its package's wildcard and every package's. */
-    references(permission: PermissionReference): readonly string[] {
+    references(permission: Pick<RolePermission, "packageId" | "type" | "name">): readonly string[] {
         return [
-            PermissionReference.key(permission),
+            RolePermission.reference(permission),
             RolePermission.reference({ ...permission, type: null }),
             RolePermission.reference({ packageId: null, type: null, name: permission.name }),
         ];

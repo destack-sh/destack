@@ -330,6 +330,11 @@ export class BuildStore<
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
     ): Promise<boolean> {
+        // refuse an image that lacks files of its bundles
+        if (root.kind === "image" && !(await this.#hasBundles(root.digest))) {
+            return false;
+        }
+
         // take a whole root, and refuse a root the store lacks or one asked whole
         if (await this.contains(root.digest)) {
             return true;
@@ -379,6 +384,44 @@ export class BuildStore<
         }
 
         return true;
+    }
+
+    /** Report whether each bundle attached to an image here has all its files attached. */
+    async #hasBundles(image: Digest): Promise<boolean> {
+        // allow an image that the layer ships
+        if (this.layer.head(image) !== undefined) {
+            return true;
+        }
+
+        // list the files attached here, which are stored as long as they are attached
+        const attached = await this.database
+            .select({ path: buildAttachment.path, digest: buildAttachment.digest })
+            .from(buildAttachment)
+            .where(eq(buildAttachment.subject, image));
+        const paths = new Set(attached.map((file) => file.path));
+
+        // require each file a bundle lists
+        const manifests = attached.filter((file) => BuildBundle.isManifestPath(file.path));
+        const listed = await Promise.all(
+            manifests.map((file) => this.#bundlePaths(file.path, file.digest)),
+        );
+
+        return listed.flat().every((path) => paths.has(path));
+    }
+
+    /** List the paths a bundle attaches its files at, none for a bundle in another format. */
+    async #bundlePaths(path: string, digest: Digest): Promise<string[]> {
+        try {
+            const bundle = await this.#bundle(digest, () => BuildBundle.read(digest, this));
+
+            return bundle.paths(path);
+        } catch (error) {
+            // leave a bundle in another format to its reader
+            if (BuildError.is(error, "BUNDLE_UNSUPPORTED")) {
+                return [];
+            }
+            throw error;
+        }
     }
 
     /** Report whether the layer has what runtimes run of a build, which is all of one it ships. */
@@ -627,7 +670,7 @@ export class BuildStore<
                     builds.add(each.digest);
                 }
             }
-            // walk other stored roots and their attachments
+            // walk the builds of other stored roots
             else if ((await this.#head(each.digest)) !== undefined) {
                 const reached = await this.#reached(each, runtimes, builds);
                 for (const { kind, digest } of [each, ...reached]) {
@@ -636,19 +679,17 @@ export class BuildStore<
                         builds.add(digest);
                     }
                 }
-                if (each.digest !== root.digest) {
-                    (await this.attachments(each.digest)).forEach(({ digest }) =>
-                        known.add(digest),
-                    );
-                }
             }
         }
 
-        // list the attachments, files and records it lacks, a root arriving again with new attachments
+        // list the root's objects, and all its attachments whether or not it has their files
         const objects = await this.#reached(root, runtimes, builds);
-        const attachments = (await this.attachments(root.digest))
-            .filter((file) => !known.has(file.digest))
-            .map((file) => ({ subject: root.digest, file }));
+        const attachments = (await this.attachments(root.digest)).map((file) => ({
+            subject: root.digest,
+            file,
+        }));
+
+        // list the files it lacks
         const digests = [
             ...objects.filter(({ kind }) => kind === "file").map(({ digest }) => digest),
             ...attachments.map(({ file }) => file.digest),
@@ -935,14 +976,28 @@ export class BuildStore<
                 // list stored complete builds for full pulls, or layer builds for runtime pulls
                 const shipped =
                     runtimes === "all" ? await this.#completeManifests() : this.layer.builds();
-                const attached = isComplete ? await this.attachments(root.digest) : [];
+
+                // lease the known roots and their attached files until the root is recorded
+                const known = isComplete ? [...given, root] : given;
+                const attached = await Promise.all(
+                    known.map((each) => this.attachments(each.digest)),
+                );
+                const files = attached.flat().map((file) => file.digest);
+                await this.blobs.lease(
+                    [...known.map((each) => each.digest), ...files],
+                    this.#leasedUntil,
+                );
+
+                // read what it lacks, without the attached files that are here
+                const isStored = await this.has(files);
                 const entries = source.closure(root, {
                     runtimes,
                     has: [
-                        ...given,
+                        ...known,
                         ...shipped.map((digest) => ({ kind: "manifest" as const, digest })),
-                        ...(isComplete ? [root] : []),
-                        ...attached.map(({ digest }) => ({ kind: "file" as const, digest })),
+                        ...files
+                            .filter((_file, index) => isStored[index] === true)
+                            .map((digest) => ({ kind: "file" as const, digest })),
                     ],
                 });
                 const counted = (async function* () {
@@ -952,6 +1007,14 @@ export class BuildStore<
                     }
                 })();
                 await this.#pack(this.#parsed(counted), "verify", origin, root);
+
+                // refuse an image whose bundles the source has in part
+                if (root.kind === "image" && !(await this.#hasBundles(root.digest))) {
+                    throw BuildError.of(
+                        "BLOB_NOT_FOUND",
+                        `files of image '${root.digest}' not found: its source lacks files of an attached bundle`,
+                    );
+                }
 
                 // record what each runtime loads of an image
                 if (root.kind === "image" && runtimes !== "all" && !isComplete) {

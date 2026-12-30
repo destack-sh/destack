@@ -13,6 +13,7 @@ import {
     LayoutCatalog,
     Loading,
     place,
+    type QueryAccessor,
     Show,
     useAppearance,
     useClient,
@@ -48,7 +49,7 @@ const styles = style.create({
     // read as the headings of the inspector
     heading: {
         color: color.foreground,
-        fontWeight: weight.semibold,
+        fontWeight: weight.regular,
     },
 });
 
@@ -179,7 +180,8 @@ function PanelMenuListingHeading(properties: {
 }
 
 /** Read the listing's objects: in their places, else as the type's first layout orders them. */
-export function usePanelMenuObjects(): Accessor<readonly ObjectRow[]> {
+export function usePanelMenuObjects(): Accessor<readonly ObjectRow[]> &
+    Pick<QueryAccessor<unknown>, "status"> {
     // read them in the listing's order
     const { type, own } = usePanelMenuListing();
     const client = useClient({ objects: type });
@@ -191,7 +193,7 @@ export function usePanelMenuObjects(): Accessor<readonly ObjectRow[]> {
     // leave their badges to their own rows
     own(() => rows().map(({ id }) => id));
 
-    return rows;
+    return Object.assign(rows, { status: found.status });
 }
 
 /** Render the objects of the listing's type below its row, each linked to its own route. */

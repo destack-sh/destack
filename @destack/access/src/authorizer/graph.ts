@@ -500,6 +500,83 @@ export class Graph {
             : this.arrows(mapping, { kind: "through", relation, permission, transitive: false });
     }
 
+    /**
+     * List the permissions of the same name on the types inside a type.
+     *
+     * Leaves out those that follow from it, and refuses a parent or owner of several types.
+     */
+    nested(permission: PermissionReference): readonly PermissionReference[] {
+        // walk down from the type, each type once
+        const { name } = permission;
+        const mappings = [...this.#schema.tableMappings.values()];
+        const seen = new Set([this.#schema.policy(permission)]);
+        const found: PermissionReference[] = [];
+        for (const container of seen) {
+            for (const mapping of mappings.filter(({ policy }) => !seen.has(policy))) {
+                // find the relations that place its objects in the container
+                const relations = [mapping.parent, mapping.owner].filter(
+                    (relation) =>
+                        relation !== undefined &&
+                        container.same(
+                            this.#schema.find(this.#schema.onlySubject(mapping.policy, relation)),
+                        ),
+                );
+                if (relations.length > 0) {
+                    seen.add(mapping.policy);
+
+                    // leave out a permission that follows from the container's
+                    const own = { ...mapping.policy.typeReference, name };
+                    const isFollowing =
+                        this.#schema.declares(own) &&
+                        this.union(own).branches.some((branch) =>
+                            this.#isFollowing(mapping, branch, relations, name),
+                        );
+                    if (!isFollowing) {
+                        found.push(own);
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /** Report whether a rule gives a container's permission on every row that is not private. */
+    #isFollowing(
+        mapping: TableMapping,
+        expression: AccessExpression,
+        relations: readonly (string | undefined)[],
+        name: string,
+    ): boolean {
+        // follow a relation to the container's permission
+        if (expression.kind === "through") {
+            return expression.permission === name && relations.includes(expression.relation);
+        }
+        // follow it in one expression of a union
+        else if (expression.kind === "union") {
+            return expression.expressions.some((each) =>
+                this.#isFollowing(mapping, each, relations, name),
+            );
+        }
+        // follow it behind conditions that match every row that is not private
+        else if (expression.kind === "intersection") {
+            const others = expression.expressions.filter(
+                (each) => !this.#isFollowing(mapping, each, relations, name),
+            );
+
+            return (
+                others.length < expression.expressions.length &&
+                others.every(
+                    (each) =>
+                        each.kind === "resource" &&
+                        this.#schema.matchesOpen(mapping, each.condition),
+                )
+            );
+        }
+
+        return false;
+    }
+
     /** List the arrows from a type's objects to their parent and owner, but a scope. */
     owners(mapping: TableMapping): readonly Arrow[] {
         return [...new Set([mapping.parent, mapping.owner])].flatMap((relation) => {

@@ -477,10 +477,13 @@ function ListActivity(): JSX.Element {
     const revisions = useQuery(() =>
         client.revision.findMany({
             where: { ...where, parent: { id: { in: [...ids()] } } },
-            orderBy: { endedAt: "desc" },
+            orderBy: { endedAt: "desc", id: "desc" },
             limit: FEW_REVISIONS,
         }),
     );
 
-    return <RevisionList rows={revisions()} hasMore={revisions().length === FEW_REVISIONS} />;
+    // leave the last count open where more objects or revisions follow
+    const hasMore = () => changed().length === FEW_CHANGED || revisions().length === FEW_REVISIONS;
+
+    return <RevisionList rows={revisions()} hasMore={hasMore()} />;
 }

@@ -12,6 +12,8 @@ export type TreeRow =
           readonly depth: number;
           /** The key of its last child while its children are hidden, null for none or shown. */
           readonly lastChild: string | null;
+          /** Whether its place is among the children of a parent, shown above it or not. */
+          readonly isOrderedInParent: boolean;
       }
     | {
           /** A heading, which no family crosses. */
@@ -27,8 +29,12 @@ type Item = Extract<TreeRow, { readonly kind: "item" }>;
 export interface TreeMove {
     /** The moved row's key. */
     readonly key: string;
-    /** The key of the row it lands under, null at the top. */
-    readonly parent: string | null;
+    /**
+     * The key of the row it lands under, null once it leaves its parent for the top.
+     *
+     * Undefined where it stays under its own parent: at the top already, or below another heading.
+     */
+    readonly parent: string | null | undefined;
     /** The key of the sibling before it, null at the start. */
     readonly previous: string | null;
     /** The key of the sibling after it, null at the end. */
@@ -102,9 +108,12 @@ export class TreeProjection {
 
     /** Report whether a row landing in a gap at a depth moves from where it stands. */
     isMove(key: string, index: number, depth: number): boolean {
+        // refuse a place at the top to a row that stays under a parent ordering it
         const { at } = this.#family(key);
+        const item = this.#item(at);
+        const isRefused = depth === 0 && item.isOrderedInParent && !this.#isLeaving(key, index);
 
-        return index !== at || depth !== this.#item(at).depth;
+        return !isRefused && (index !== at || depth !== item.depth);
     }
 
     /** Read where a row lands in a gap at a depth: under the nearest row a level up. */
@@ -114,18 +123,23 @@ export class TreeProjection {
         const start = earlier.findLastIndex((row) => row.kind === "heading");
         const items = earlier.slice(start + 1).filter((row): row is Item => row.kind === "item");
 
-        // take the parent and the previous sibling
+        // read the parent and the previous sibling, past top rows a parent orders
         const parent = items.findLast((row) => row.depth < depth);
-        const previous = items.findLast((row) => row.depth <= depth);
+        const previous = items.findLast(
+            (row) => row.depth <= depth && (depth > 0 || !row.isOrderedInParent),
+        );
         const sibling = (row: TreeRow | undefined): string | null =>
             row?.kind === "item" && row.depth === depth ? row.key : null;
 
         // land after the hidden children of a parent right above, as its last child
         const last = previous !== undefined && previous === parent ? parent.lastChild : null;
 
+        // clear the parent at the top only where the row leaves it
+        const top = this.#isLeaving(key, index) ? null : undefined;
+
         return {
             key,
-            parent: parent === undefined || depth === 0 ? null : parent.key,
+            parent: parent !== undefined && depth > 0 ? parent.key : top,
             previous: sibling(previous) ?? last,
             next: sibling(after),
             heading: earlier[start]?.key ?? null,
@@ -136,10 +150,12 @@ export class TreeProjection {
     step(key: string, direction: 1 | -1): TreeMove | undefined {
         // land in the next gap, nesting only where the gap asks for it
         const index = this.gapBeside(key, this.#indexOf(key), direction);
+        if (index === undefined) {
+            return undefined;
+        }
+        const depth = this.depths(key, index).min;
 
-        return index === undefined
-            ? undefined
-            : this.place(key, index, this.depths(key, index).min);
+        return this.isMove(key, index, depth) ? this.place(key, index, depth) : undefined;
     }
 
     /** Read where a row lands for an arrow: up, down, or a level in or out along the text. */
@@ -182,6 +198,19 @@ export class TreeProjection {
             .findIndex((row) => row.kind === "heading" || row.depth <= depth);
 
         return { at, end: after === -1 ? rows.length : at + 1 + after };
+    }
+
+    /** Report whether a row landing at the top in a gap leaves the parent shown above it. */
+    #isLeaving(key: string, index: number): boolean {
+        // compare the headings above the row and above the gap
+        const { at } = this.#family(key);
+        const headings = [at, index].map((end) =>
+            this.rows()
+                .slice(0, end)
+                .findLast((row) => row.kind === "heading"),
+        );
+
+        return this.#item(at).depth > 0 && headings[0] === headings[1];
     }
 
     /** Read the rows before a gap and the row after it, past a moved row and its children. */

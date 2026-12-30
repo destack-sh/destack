@@ -285,8 +285,9 @@ function placed(items: readonly TimelineItem[], move: TreeMove): TimelineItem[] 
     if (moved === undefined) {
         throw new RangeError(`timeline plan item '${move.key}' not found`);
     }
-    const { parent: _parent, ...rest } = moved;
-    const item = move.parent === null ? rest : { ...rest, parent: move.parent };
+    const { parent, ...rest } = moved;
+    const under = move.parent === undefined ? parent : (move.parent ?? undefined);
+    const item = under === undefined ? rest : { ...rest, parent: under };
     const others = items.filter((each) => each.key !== move.key);
 
     // insert it after the item before it, else before the item after it, else at the end

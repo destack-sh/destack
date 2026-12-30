@@ -163,6 +163,7 @@ export class TimelineTree {
                     lastChild: this.isUnfolded(node)
                         ? null
                         : (this.#children().get(node.item.key)?.at(-1)?.key ?? null),
+                    isOrderedInParent: false,
                 })),
             ),
             "tree",

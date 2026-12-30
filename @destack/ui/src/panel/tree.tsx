@@ -21,6 +21,7 @@ import {
     useEnvironment,
     useLocale,
     type Presence,
+    type QueryStatus,
     untrack,
     useLocation,
     usePresencesOf,
@@ -97,6 +98,7 @@ export function PanelMenuTree(): JSX.Element {
         <ObjectTree
             type={type}
             rows={rows()}
+            status={rows.status()}
             order="ascending"
             toggle="hover"
             creation={type.creation()}
@@ -170,6 +172,7 @@ function Outline(
                 <ObjectTree
                     type={type}
                     rows={rows()}
+                    status={found.status()}
                     order={properties.order}
                     toggle="always"
                     creation={undefined}
@@ -190,6 +193,8 @@ export function ObjectTree(properties: {
     readonly type: ObjectType;
     /** The objects, each in its place among its siblings. */
     readonly rows: readonly ObjectRow[];
+    /** Whether the rows are complete: a row without its parent shows only then. */
+    readonly status: QueryStatus;
     /** Whether the first object is at the top, or the last. */
     readonly order: ObjectTreeOrder;
     /** Whether a parent's caret shows beside its icon, or in its place on hover. */
@@ -217,10 +222,19 @@ export function ObjectTree(properties: {
     const owner = type.parent?.object;
     const nesting: TreeNesting =
         owner !== undefined && owner !== "any" && owner.same(type) ? "tree" : "flat";
-    const parentOf = (row: ObjectRow) => (nesting === "tree" ? parentRowOf(row) : null);
+    const isOrdered = nesting === "tree" && type.ordering?.within.includes("parentId") === true;
 
-    // group the rows by identifier and by parent, in their order
+    // group the rows by identifier, in their order
     const byId = createMemo(() => new Map(listed().map((row) => [row.id, row])));
+
+    // show a row at the top if its parent is absent once all rows are here
+    const isPending = createMemo(() => properties.status === "pending");
+    const parentOf = (row: ObjectRow) => {
+        const parent = nesting === "tree" ? parentRowOf(row) : null;
+
+        return parent === null || isPending() || byId().has(parent) ? parent : null;
+    };
+    const isOrphan = (row: ObjectRow) => parentOf(row) !== parentRowOf(row);
     const byParent = createMemo(() => Map.groupBy(listed(), parentOf));
     const rowOf = (id: string) => present(byId().get(id), `the '${type.name}' '${id}'`);
 
@@ -234,7 +248,7 @@ export function ObjectTree(properties: {
             while (row !== undefined) {
                 found.push(row.id);
                 const parent = parentOf(row);
-                row = parent === null ? undefined : rowOf(parent);
+                row = parent === null ? undefined : byId().get(parent);
             }
 
             return found;
@@ -285,7 +299,13 @@ export function ObjectTree(properties: {
                 const children = byParent().get(row.id);
                 const isExpanded = expanded().has(row.id);
                 const lastChild = isExpanded ? null : (children?.at(-1)?.id ?? null);
-                flat.push({ kind: "item", key: row.id, depth, lastChild });
+                flat.push({
+                    kind: "item",
+                    key: row.id,
+                    depth,
+                    lastChild,
+                    isOrderedInParent: isOrdered && parentRowOf(row) !== null,
+                });
                 if (children !== undefined && isExpanded) {
                     walk(row.id, depth + 1);
                 }
@@ -319,8 +339,8 @@ export function ObjectTree(properties: {
         const row = rowOf(target.key);
 
         // follow the sibling above it, or below it where the last object is at the top
-        const siblings = (byParent().get(target.parent) ?? []).filter(
-            (each) => each.id !== target.key,
+        const siblings = (byParent().get(target.parent ?? null) ?? []).filter(
+            (each) => each.id !== target.key && !(isOrdered && isOrphan(each)),
         );
         const above = siblings.findIndex((each) => each.id === target.previous);
         const after = order === "ascending" ? target.previous : (siblings[above + 1]?.id ?? null);
@@ -329,13 +349,21 @@ export function ObjectTree(properties: {
         actions.start(action, element ?? null, {
             ...action.on([type.reference(row.scope, row.id)]),
             ...action.pick({
-                parent: target.parent === null ? null : type.reference(row.scope, target.parent),
                 after,
+                // give the parent, unless it stays under its own
+                ...(target.parent === undefined
+                    ? {}
+                    : {
+                          parent:
+                              target.parent === null
+                                  ? null
+                                  : type.reference(row.scope, target.parent),
+                      }),
             }),
         });
 
         // open the new parent, so the moved row stays in view
-        if (target.parent !== null) {
+        if (typeof target.parent === "string") {
             expand(target.parent, true);
         }
     };

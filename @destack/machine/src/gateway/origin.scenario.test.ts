@@ -39,6 +39,8 @@ import {
     tasksBuild,
     openHome,
     openSecond,
+    openShared,
+    MEMBER_EMAIL,
     openWork,
     install,
     installTasks,
@@ -339,6 +341,122 @@ test("act as each app mounted in Home over its one socket", async () => {
         ],
         forged: ["UNAUTHORIZED", "TOKEN_UNAUTHENTICATED"],
         unknown: ["NOT_FOUND", "INSTALLATION_NOT_FOUND"],
+    });
+});
+
+test("push large steps as mounted apps", async () => {
+    // open Home beside notes and tasks, with the sessions that its worker exchanges
+    const { opened, tasks: board } = await connectTasks(tasksPackage);
+    const { computer, spaceId } = opened;
+    const { universe } = computer.world;
+    const home = await TestHome.signIn(opened, await universe.signIn(OWNER_EMAIL));
+    const page = connectPage(
+        opened,
+        { origin: home.origin, fetch: (request) => home.send(request) },
+        spaceId,
+    );
+    const { database } = await computer.machine.space(spaceId);
+    const sessionOf = async (name: string) => {
+        const found = await Installation.find(database, spaceId, name, "launchable");
+
+        return await home.sessionOf(present(found, name).id);
+    };
+    const notesSession = await sessionOf("notes");
+    const tasksSession = await sessionOf("tasks");
+
+    // push notes as each of them, and from the page of tasks
+    const created = await callAs(page, notesSession).runMany(longCalls(note));
+    const denied = await refusal(callAs(page, tasksSession).runMany(longCalls(note)));
+    const foreign = await refusal(callAs(board.store, notesSession).runMany(longCalls(note)));
+    const forged = await refusal(callAs(page, "forged").runMany(longCalls(note)));
+
+    // push from another origin, whose browser sends the cookie beside a forged session
+    const crossed = await computer.computer.fetch(
+        new Request(`${home.origin}${ScopePath.of(spaceId)}${ObjectStorePath.push}`, {
+            method: "POST",
+            headers: {
+                origin: await originOf(opened, "tasks"),
+                "sec-fetch-site": "same-site",
+                cookie: home.cookie,
+                authorization: "Bearer forged",
+            },
+            body: "{}",
+        }),
+    );
+    const { reason } = schema.looseObject({ reason: schema.string() }).parse(await crossed.json());
+
+    expect({
+        created: created.length,
+        denied: JSON.stringify(denied).replace(/note-[0-9a-f-]+/u, "note"),
+        foreign: foreign.slice(0, 2),
+        forged: forged.slice(0, 2),
+        crossed: [crossed.status, reason],
+    }).toEqual({
+        created: 300,
+        denied: JSON.stringify([
+            "FORBIDDEN",
+            "GRANT_DENIED",
+            `'manage' on note 'note' is forbidden: outside grant '${board.page.grant.id}'`,
+        ]),
+        foreign: ["UNAUTHORIZED", "SESSION_UNAUTHENTICATED"],
+        forged: ["UNAUTHORIZED", "TOKEN_UNAUTHENTICATED"],
+        crossed: [401, "SESSION_UNAUTHENTICATED"],
+    });
+});
+
+test("refuse sockets with two sessions", async () => {
+    // connect Home's page with its cookie beside the session of notes
+    const { opened } = await connectTasks(tasksPackage);
+    const { computer, spaceId } = opened;
+    const { database } = await computer.machine.space(spaceId);
+    const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
+    const found = await Installation.find(database, spaceId, "notes", "launchable");
+    const session = await home.sessionOf(present(found, "notes").id);
+    const send = (request: Request) => {
+        const headers = new Headers(request.headers);
+        headers.set("authorization", `Bearer ${session}`);
+
+        return home.send(new Request(request, { headers }));
+    };
+    const page = connectPage(opened, { origin: home.origin, fetch: send }, spaceId);
+
+    expect((await refusal(page.list(installationObject.installation))).slice(0, 2)).toEqual([
+        "UNAUTHORIZED",
+        "SESSION_UNAUTHENTICATED",
+    ]);
+});
+
+test("refuse another person's session", async () => {
+    // sign two people in at the Home of the space they share
+    const opened = await openShared(await openHome());
+    const { computer, spaceId } = opened;
+    const { universe } = computer.world;
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const owner = await TestHome.signIn(opened, await universe.signIn(OWNER_EMAIL));
+    const member = await TestHome.signIn(opened, await universe.signIn(MEMBER_EMAIL));
+
+    // send a message and more than one from the owner's page with the member's session
+    const page = connectPage(
+        opened,
+        { origin: owner.origin, fetch: (request) => owner.send(request) },
+        spaceId,
+    );
+    const mixed = callAs(page, await member.exchange("notes"));
+    const refusals = [
+        await refusal(mixed.runMany(longCalls(note).slice(0, 1))),
+        await refusal(mixed.runMany(longCalls(note))),
+    ];
+
+    // go on with the page's own calls over the same connection
+    const listed = await page.list(installationObject.installation);
+    const refused = [
+        "FORBIDDEN",
+        "SENDER_DENIED",
+        "call is forbidden: its session is another person's",
+    ];
+    expect({ refusals, hasNotes: listed.some((row) => row["name"] === "notes") }).toEqual({
+        refusals: [refused, refused],
+        hasNotes: true,
     });
 });
 

@@ -343,6 +343,11 @@ export class BuildBundle {
         return path.startsWith(BUNDLES_DIRECTORY);
     }
 
+    /** Report whether an attachment path is a bundle's manifest. */
+    static isManifestPath(path: string): boolean {
+        return ATTACHED_MANIFEST.test(path);
+    }
+
     /** Report whether an attachment path lies in a keyed bundle directory. */
     static isKeyedPath(path: string): boolean {
         return KEYED_BUNDLE.test(path);
@@ -999,6 +1004,13 @@ export class BuildBundle {
             })),
             ...[...this.assets].map(([path, digest]) => ({ path, digest })),
         ];
+    }
+
+    /** List the attachment paths of its files, beside its manifest's. */
+    paths(manifest: string): string[] {
+        const directory = manifest.slice(0, -MANIFEST_FILE.length);
+
+        return this.files().map(({ path }) => `${directory}${path}`);
     }
 
     /** Read a file's bytes by its digest: the manifest's canonical bytes, else a blob. */

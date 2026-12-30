@@ -184,8 +184,9 @@ const styles = style.create({
         minHeight: 0,
         height: "auto",
         paddingInline: `calc(${bar.inset} - ${space.rowInset})`,
-        paddingBlockStart: space[2],
         paddingBlockEnd: space[8],
+        // scroll the room above the rows away with them, as a heading sticks below a padding
+        "::before": { content: "''", display: "block", flexShrink: 0, height: space[2] },
     },
     // sit in the page's flow, hanging the inset and checkbox so icons line up with the text
     flow: {
@@ -435,14 +436,14 @@ export class ObjectListState<Row extends ObjectRow> {
                       actions.start(action, this.grid.element ?? null, {
                           ...placed,
                           ...action.on(ids.map((id) => this.reference(id))),
-                          // give the object they go under, where a tree shows them
-                          ...(this.grid.isTree()
-                              ? { parent: parent === null ? null : this.reference(parent) }
-                              : {}),
+                          // give the object they go under, unless they stay under their own
+                          ...(parent === undefined
+                              ? {}
+                              : { parent: parent === null ? null : this.reference(parent) }),
                       });
 
                       // unfold the new parent, so the moved objects stay in view
-                      if (this.grid.isTree() && parent !== null && this.isCollapsed(parent)) {
+                      if (typeof parent === "string" && this.isCollapsed(parent)) {
                           this.toggle(parent);
                       }
                   };
@@ -633,12 +634,19 @@ export class ObjectListState<Row extends ObjectRow> {
                     above.push(row.id);
                 }
 
+                // find the objects their parent orders
+                const { nesting, ordering } = this.object;
+                const isOrdered = ordering?.within.includes("parentId") === true;
+                const isChild = (row: Row) =>
+                    nesting !== undefined && (row[nesting.parent] ?? null) !== null;
+
                 // lay the shown rows out, with the last child of each folded one
                 return this.#unfolded(rows).map((row) => ({
                     kind: "item" as const,
                     key: row.id,
                     depth: this.depth(row.id),
                     lastChild: this.isCollapsed(row.id) ? (lastChildren.get(row.id) ?? null) : null,
+                    isOrderedInParent: isOrdered && isChild(row),
                 }));
             });
     }

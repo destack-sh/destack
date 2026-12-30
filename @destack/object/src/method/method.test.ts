@@ -194,6 +194,23 @@ test("refuse scoped methods reading past their scope", () => {
     ]);
 });
 
+test("refuse an address field as input", () => {
+    // declare each field in each kind of method, and the identifier of a new object
+    expect([
+        declare("query", "id"),
+        declare("mutation", "revision"),
+        declare("stream", "id"),
+        declare("mutation", "id", "create"),
+        declare("mutation", "revision", "create"),
+    ]).toEqual([
+        "TypeError: input of a 'query' is invalid: 'id' is the address of the target",
+        "TypeError: input of a 'mutation' is invalid: 'revision' is the address of the target",
+        "TypeError: input of a 'stream' is invalid: 'id' is the address of the target",
+        "valid",
+        "TypeError: input of a 'mutation' is invalid: 'revision' is the address of the target",
+    ]);
+});
+
 test("refuse a list method under another name", () => {
     // refuse a list method named find
     expect(() =>
@@ -2038,3 +2055,25 @@ test("refuse a method that its server does not authorize", () => {
         letter.implement({ methods: { measure } }).requireValid();
     }).toThrow(new TypeError("a method that its server authorizes needs an authorize phase"));
 });
+
+/** Declare a method with an address field as its input, and write how it ends. */
+function declare(
+    builder: "query" | "mutation" | "stream",
+    name: "id" | "revision",
+    authorization?: "create",
+): string {
+    try {
+        method[builder]({
+            title: t.context("action")`Count`,
+            permission: "read",
+            target: "scope",
+            ...(authorization === undefined ? {} : { authorization }),
+            input: schema.object({ [name]: schema.string() }),
+            output: schema.null(),
+        });
+
+        return "valid";
+    } catch (error) {
+        return String(error);
+    }
+}

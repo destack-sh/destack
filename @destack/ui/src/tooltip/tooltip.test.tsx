@@ -182,14 +182,16 @@ test("show under a finger resting on an icon button", async () => {
         </>
     ));
     const triggers = [...container.querySelectorAll("[data-slot=tooltip-trigger]")];
+    const shown: (string | null)[][] = [];
     for (const [index, trigger] of triggers.entries()) {
         const touch = { bubbles: true, pointerType: "touch", pointerId: index + 1, width: 20 };
         trigger.dispatchEvent(new PointerEvent("pointerdown", { ...touch, height: 20 }));
         await wait(520);
         trigger.dispatchEvent(new PointerEvent("pointerup", { ...touch, height: 20 }));
+        const tooltips = [...container.querySelectorAll("[role=tooltip][data-popover-open]")];
+        shown.push(tooltips.map((tooltip) => tooltip.textContent));
     }
 
-    // expect a tooltip on the icon button only
-    const shown = [...container.querySelectorAll("[role=tooltip][data-popover-open]")];
-    expect(shown.map((tooltip) => tooltip.textContent)).toEqual(["Archive note"]);
+    // expect a tooltip on the icon button only, which the next press hides
+    expect(shown).toEqual([["Archive note"], []]);
 });

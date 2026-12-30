@@ -406,6 +406,9 @@ const ObjectCache = {
 /** The scope and identifier of an object's row, read from a row of any object table. */
 export const ObjectKey = schema.looseObject({ scope: schema.string(), id: schema.string() });
 
+/** The title of the quick filter for unfinished objects without a person. */
+const UNFINISHED = t.context("option")`${argument("none")}, unfinished`;
+
 /** The text people search searchable objects by, under the name conditions search with. */
 const SEARCH_INPUT = new ActionInput({
     name: "SEARCH",
@@ -3073,16 +3076,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                   ];
         });
 
-        // find the unfinished objects without a person, titled as the field titles none
+        // find the unfinished objects without a person
         const unfinished = Object.fromEntries(this.unfinished(undefined).flatMap(Object.entries));
         const missing = properties.flatMap(({ name, field }) =>
             field.none === undefined || field.valueType.kind !== "person"
                 ? []
                 : [
-                      new QuickFilter(`${name}-missing`, field.none, "circle-user-dashed", {
-                          [name]: { isNull: true },
-                          ...unfinished,
-                      }),
+                      new QuickFilter(
+                          `${name}-missing`,
+                          Object.keys(unfinished).length === 0
+                              ? field.none
+                              : { ...UNFINISHED, values: { none: field.none } },
+                          "circle-user-dashed",
+                          { [name]: { isNull: true }, ...unfinished },
+                      ),
                   ],
         );
 
@@ -5235,20 +5242,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { ...change, after };
     }
 
-    /** List the objects a change starts to refer to through references no foreign key checks. */
-    targets(change: RowChange): ObjectReference[] {
+    /** List the objects a change starts to refer to, by field. */
+    targets(
+        change: RowChange,
+    ): { readonly name: string; readonly field: Field; readonly target: ObjectReference }[] {
         // leave out ephemeral objects, whose store holds none of what they refer to
         const { before, after } = change;
-        if (this.storage === "ephemeral") {
+        if (this.storage === "ephemeral" || after === null) {
             return [];
         }
 
         return Object.entries(this.fields).flatMap(([name, field]) => {
-            // skip other fields, references a foreign key checks, and an empty reference
-            const value = after?.[name];
-            const isUnchecked =
-                field.types !== undefined || (field.target !== undefined && !field.isForeignKey);
-            if (!isUnchecked || value === undefined || value === null) {
+            // skip other fields and an empty reference
+            const value = after[name];
+            const isReference = field.types !== undefined || field.target !== undefined;
+            if (!isReference || value === undefined || value === null) {
                 return [];
             }
 
@@ -5261,7 +5269,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ObjectReference.key(ObjectType.#referenceOf(field, held, before)) ===
                     ObjectReference.key(target);
 
-            return isHeld ? [] : [target];
+            return isHeld ? [] : [{ name, field, target }];
         });
     }
 

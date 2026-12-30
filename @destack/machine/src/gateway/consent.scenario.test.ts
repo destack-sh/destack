@@ -531,6 +531,11 @@ test("manage an organization's space from its Home", async () => {
                 role: Role.VIEWER,
                 subject: friend.subject,
             }),
+            edit: await act(relationship, "touch", {
+                object: itself,
+                role: Role.EDITOR,
+                subject: friend.subject,
+            }),
             isSeeingAccess: (await list(relationship)) > 0,
             delete: await act(accountObject.space, "delete", target),
             account: await act(accountObject.account, "update", {
@@ -556,9 +561,15 @@ test("manage an organization's space from its Home", async () => {
         ...outside,
         rename: "done",
         share: "done",
+        edit: "done",
         delete: "ASSURANCE_UNAUTHENTICATED",
     };
-    const reader = { ...seen, ...outside, share: "PERMISSION_DENIED" };
+    const reader = {
+        ...seen,
+        ...outside,
+        share: "PERMISSION_DENIED",
+        edit: "PERMISSION_DENIED",
+    };
     expect(managed).toEqual({
         owner: manager,
         admin: manager,

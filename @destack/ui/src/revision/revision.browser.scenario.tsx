@@ -218,6 +218,32 @@ export const revisionTypes = defineScenario({
     ],
 });
 
+/** Count each change of one type as it follows. */
+export const revisionTypeCount = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "typeCount",
+    from: revisionTypesPage,
+    parameters: {},
+    when: [
+        { call: "note.create", as: "owner", input: { title: "Offsite", summary: "" } },
+        { call: "note.create", as: "owner", input: { title: "Launch", summary: "" } },
+        { call: "note.create", as: "owner", input: { title: "Budget", summary: "" } },
+        { call: "note.create", as: "owner", input: { title: "Hiring", summary: "" } },
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Retreat", summary: "" },
+            then: [
+                {
+                    texts: { css: "[data-slot=facet-item] [data-slot=item]" },
+                    is: ["Notes5"],
+                },
+            ],
+        },
+    ],
+});
+
 /** Render the changes counted by type, with the types the filter takes. */
 function Types(): JSX.Element {
     // follow the condition the facet writes

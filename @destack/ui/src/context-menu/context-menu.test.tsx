@@ -3,6 +3,7 @@ import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { expect, test } from "@destack/test";
+import { present } from "@destack/schema";
 import { ActionRegistry, flush, onCleanup, useActions } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { MenuAction } from "../action/index.ts";
@@ -149,4 +150,47 @@ test("click nothing as the finger that opened the menu lifts", async () => {
         return lift.defaultPrevented;
     });
     expect([lifts, isOpen()]).toEqual([[true, false], true]);
+});
+
+test.each(["click", "auxclick", "touchend"])("stay open through the %s of its press", (end) => {
+    // open a menu with the button down
+    stubPopovers();
+    const { container } = render(() => (
+        <ContextMenu>
+            <ContextMenuTrigger>Groceries</ContextMenuTrigger>
+            <ContextMenuContent>
+                <MenuAction action={open} />
+            </ContextMenuContent>
+        </ContextMenu>
+    ));
+    flush();
+    const trigger = present(
+        container.querySelector("[data-slot=context-menu-trigger]"),
+        "the menu's area",
+    );
+    const options = { bubbles: true, cancelable: true, view: window };
+    trigger.dispatchEvent(new PointerEvent("pointerdown", options));
+    trigger.dispatchEvent(new MouseEvent("contextmenu", { ...options, buttons: 2 }));
+    flush();
+    const menu = present(document.querySelector("[role=menu]"), "the menu");
+
+    // end a press as WebKit does: dismiss the popover, end the press, then send its toggle
+    const release = (): boolean => {
+        menu.removeAttribute("data-popover-open");
+        trigger.dispatchEvent(new PointerEvent("pointerup", options));
+        trigger.dispatchEvent(new Event(end, options));
+        const newState = menu.hasAttribute("data-popover-open") ? "open" : "closed";
+        menu.dispatchEvent(Object.assign(new Event("toggle"), { oldState: "open", newState }));
+        flush();
+
+        return menu.hasAttribute("data-popover-open");
+    };
+    const isFirstOpen = release();
+
+    // press outside again
+    trigger.dispatchEvent(new PointerEvent("pointerdown", options));
+    const isSecondOpen = release();
+
+    // expect the press that opened it to leave it open, and the next one to close it
+    expect([isFirstOpen, isSecondOpen]).toEqual([true, false]);
 });

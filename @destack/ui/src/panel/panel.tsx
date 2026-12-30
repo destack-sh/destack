@@ -131,7 +131,7 @@ const styles = style.create({
         height: size.row,
         paddingInline: space.rowInset,
         color: color.foreground,
-        fontWeight: weight.semibold,
+        fontWeight: weight.regular,
         whiteSpace: "nowrap",
     },
     // stand before the action at a heading's end

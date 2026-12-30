@@ -78,6 +78,7 @@ export const ViewError = defineErrorFamily({
         // broken
         CATALOG_BROKEN: {},
         LOCATION_BROKEN: {},
+        MODULE_BROKEN: {},
         PAGE_CONTEXT_BROKEN: {},
     },
 });

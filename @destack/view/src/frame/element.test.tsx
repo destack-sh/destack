@@ -3,7 +3,7 @@ import { principal } from "@destack/access";
 import { OUTAGE_RETRY } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
-import { Digest } from "@destack/schema";
+import { Digest, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test, vi } from "@destack/test";
 import { ViewAddress } from "../declare/address.ts";
@@ -280,6 +280,88 @@ test("load a mounted view again after its server lost a file, without an import"
     document.head.querySelectorAll("link").forEach((link) => link.dispatchEvent(new Event("load")));
     await expect.poll(() => attached).toEqual([head.script]);
     expect(waiting).toEqual({ attached: [], failure: null });
+});
+
+test("fail a view at a broken file", async () => {
+    // answer the board's file with an error, then with the file
+    const { tab } = testWorld();
+    const reported = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    const answers = [new Response(null, { status: 500 }), new Response("")];
+    vi.spyOn(tab.network, "fetch").mockImplementation(async () =>
+        present(answers.shift(), "an answer"),
+    );
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+    const attached: string[] = [];
+    const head = {
+        script: `${origin}/board.js`,
+        stylesheets: [],
+        preloads: [],
+        context: { ...CONTEXT, view: "board" },
+    };
+    const answer = () => Response.json({ ...SessionToken.of("session", 60), head });
+    const { frame } = showBoard({
+        answers: [answer(), answer()],
+        attach: async (script) => void attached.push(script),
+    });
+    const link = () => document.head.querySelector(`link[href="${head.script}"]`);
+    await expect.poll(link).not.toBe(null);
+    link()?.dispatchEvent(new Event("error"));
+
+    // expect it failed at once, without a wait
+    await expect.poll(() => frame.failure()?.reason).toBe("MODULE_BROKEN");
+    expect({
+        message: frame.failure()?.message,
+        wait: frame.wait(),
+        reports: reported.mock.calls.length,
+        attached,
+    }).toEqual({
+        message: `could not load '${head.script}': its server answered '500'`,
+        wait: null,
+        reports: 1,
+        attached: [],
+    });
+
+    // open it on the next try
+    frame.retry();
+    await expect.poll(link).not.toBe(null);
+    link()?.dispatchEvent(new Event("error"));
+    await expect.poll(() => attached).toEqual([head.script]);
+    expect(frame.failure()).toBe(null);
+});
+
+test("fail a view after a minute without its server", async () => {
+    // lose the board's file on every try
+    const { simulation, tab } = testWorld();
+    vi.spyOn(tab.network, "fetch").mockRejectedValue(new TypeError("load failed"));
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+    const head = {
+        script: `${origin}/board.js`,
+        stylesheets: [],
+        preloads: [],
+        context: { ...CONTEXT, view: "board" },
+    };
+    const answers = Array.from({ length: 100 }, () =>
+        Response.json({ ...SessionToken.of("session", 60), head }),
+    );
+    const { frame } = showBoard({ answers, attach: async () => {} });
+    const link = () => document.head.querySelector(`link[href="${head.script}"]`);
+
+    // retry for over a minute
+    const outcomes: (string | undefined)[] = [];
+    for (let elapsed = 0; elapsed <= 60_000; elapsed += OUTAGE_RETRY.maximumInterval) {
+        const last = frame.wait();
+        await expect.poll(link).not.toBe(null);
+        link()?.dispatchEvent(new Event("error"));
+        await expect.poll(() => frame.wait() !== null && frame.wait() !== last).toBe(true);
+        outcomes.push(frame.failure()?.reason);
+        await simulation.jump(tab.clock.now() + OUTAGE_RETRY.maximumInterval);
+    }
+
+    // expect the failure after a minute, while the retries go on
+    expect(outcomes).toEqual([
+        ...Array.from({ length: 12 }, () => undefined),
+        "MODULE_UNREACHABLE",
+    ]);
 });
 
 test("keep an app that shows while its update waits for a lost server", async () => {

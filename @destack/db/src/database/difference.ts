@@ -1,5 +1,5 @@
 import type { ContentStore } from "@destack/resource";
-import { canonicalize, type JsonObject, present, Uuid } from "@destack/schema";
+import { canonicalize, type JsonObject, present } from "@destack/schema";
 import { DatabaseError } from "../error/error.ts";
 import { describedKeys } from "../table/description.ts";
 import { localState, readState, type TableState } from "../migration/state.ts";
@@ -754,39 +754,17 @@ export class DatabaseDifference {
         for (const each of rows) {
             const { row } = each;
             if (!(await isWritten(database, table, [each]))) {
-                const free = this.#free(database, table, count + blocked.length + 1);
-                await setRow(database, table, { ...row, ...free });
+                const { environment } = database.state;
+                const number = count + blocked.length + 1;
+                const placeholders = this.#uniqueKeys(table).flatMap((columns) =>
+                    Object.entries(Key.placeholder(table, columns, number, environment)),
+                );
+                await setRow(database, table, { ...row, ...Object.fromEntries(placeholders) });
                 blocked.push({ table, row });
             }
         }
 
         return blocked;
-    }
-
-    /** Write free values for the unique columns of a table, a count making each different. */
-    #free(database: DatabaseConnection, table: Table, count: number): Row {
-        // find the columns of the unique keys beside the primary one
-        const { entries, key } = table[TABLE];
-        const unique = new Set(this.#uniqueKeys(table).flat());
-
-        // clear a column that may be empty, and number the others below any count
-        const { environment } = database.state;
-
-        return Object.fromEntries(
-            entries.flatMap<readonly [string, string | number | null]>(
-                ([property, { definition }]) => {
-                    if (key.includes(property) || !unique.has(property)) {
-                        return [];
-                    } else if (definition.nullable) {
-                        return [[property, null] as const];
-                    } else if (definition.kind === "integer") {
-                        return [[property, -count] as const];
-                    }
-
-                    return [[property, Uuid.v7(environment)] as const];
-                },
-            ),
-        );
     }
 
     /** List the tables, each after those that reference it. */
