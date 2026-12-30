@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { testSimulation } from "@destack/test/world";
 import { COMMIT, createRootKey, TestUpdate } from "@destack/update/test";
 import { ReleaseRepository, type SigningKey } from "@destack/update/publish";
 import { Release, Updater } from "@destack/update";
@@ -236,21 +235,39 @@ test("refuse rollback after a raised format", async () => {
 });
 
 test("refuse local envelope, log mail, and tls without probePort", async () => {
-    const base = testSimulation().environment("operator");
-    const sourceMachinePath = join(base.host.home, "source-machine.json");
-    const sourceUniversePath = join(base.host.home, "source-universe.json");
-    const targetMachinePath = join(base.host.home, "server.json");
-    const targetUniversePath = join(base.host.home, "universe.json");
-    await base.files.writeTextFile(sourceMachinePath, JSON.stringify(LOCAL_ENVELOPE_MACHINE));
-    await base.files.writeTextFile(sourceUniversePath, JSON.stringify(LOG_MAIL_UNIVERSE));
+    const host = testHost();
+    await using feed = await TestUpdate.open(fixture, rootKeys, "2026.9.1", TestUpdate.world());
+    {
+        await using installedUpdater = await Updater.open(feed.options);
+        const available = await installedUpdater.check();
+        if (available === undefined) {
+            throw new Error("expected initial release");
+        }
+        await installedUpdater.activate(await installedUpdater.stage(await available.download()));
+    }
 
+    const temporary = await host.files.makeTemporaryDirectory("destack-refuse-config-");
+    onTestFinished(() => host.files.remove(temporary, { recursive: true, force: true }));
+    const sourceMachinePath = join(temporary, "source-machine.json");
+    const sourceUniversePath = join(temporary, "source-universe.json");
+    const targetMachinePath = join(temporary, "server.json");
+    const targetUniversePath = join(temporary, "universe.json");
+    await host.files.writeTextFile(sourceMachinePath, JSON.stringify(LOCAL_ENVELOPE_MACHINE));
+    await host.files.writeTextFile(sourceUniversePath, JSON.stringify(LOG_MAIL_UNIVERSE));
+
+    const feedVariables = {
+        DESTACK_INSTALL_DIRECTORY: feed.options.directory,
+        DESTACK_UPDATE_URL: feed.options.repository.href,
+        DESTACK_UPDATE_ROOT: feed.options.root,
+    };
     const localEnvelopeError = await errorOf(
         runDeploy(
             {
-                ...base,
+                ...host,
+                ...feed.environment,
                 process: {
-                    ...base.process,
-                    variables: { DESTACK_CONFIG_FILE: targetMachinePath },
+                    ...feed.environment.process,
+                    variables: { ...feedVariables, DESTACK_CONFIG_FILE: targetMachinePath },
                 },
             },
             { role: "machine", configuration: sourceMachinePath },
@@ -259,10 +276,11 @@ test("refuse local envelope, log mail, and tls without probePort", async () => {
     const logMailError = await errorOf(
         runDeploy(
             {
-                ...base,
+                ...host,
+                ...feed.environment,
                 process: {
-                    ...base.process,
-                    variables: { DESTACK_CONFIG_FILE: targetUniversePath },
+                    ...feed.environment.process,
+                    variables: { ...feedVariables, DESTACK_CONFIG_FILE: targetUniversePath },
                 },
             },
             { role: "universe", configuration: sourceUniversePath },
@@ -276,7 +294,7 @@ test("refuse local envelope, log mail, and tls without probePort", async () => {
     expect({
         localEnvelopeError,
         logMailError,
-        universeFileExists: await base.files.exists(targetUniversePath),
+        universeFileExists: await host.files.exists(targetUniversePath),
         tlsWithoutProbeSuccess: tlsWithoutProbe.success,
     }).toEqual({
         localEnvelopeError:
@@ -505,7 +523,7 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         JSON.parse(await host.files.readTextFile(installedConfigurationPath)),
     ).region;
 
-    // 5. failed download with new configuration -> MUST leave files and unit untouched, then deploy on retry
+    // 5. failed download with new configuration -> MUST leave files and unit untouched, then deploy via staged handoff
     await publishRelease(feed, "2026.9.2", 2, { database: { current: 3, oldest: 3 } });
     const configurationBeforeDownloadFailure = await host.files.readTextFile(
         installedConfigurationPath,
@@ -548,17 +566,90 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         (await host.files.readTextFile(installedCaPath)) === caBeforeDownloadFailure;
     const isUnitUnchanged = (await host.files.readTextFile(unitPath)) === unitBeforeDownloadFailure;
     const restartsAfterDownloadFailure = restarts;
+    const newUnitText = "[Unit]\nDescription=Destack machine v2\n";
+    const newReleaseService = {
+        ...fakeService,
+        install: async () => {
+            await host.files.writeTextFile(unitPath, newUnitText);
+        },
+    };
     await runDeploy(deployEnvironment, {
         role: "machine",
         configuration: sourceV3Path,
         originPullCa: caV3Path,
         service: fakeService,
         readyTimeoutMilliseconds: 50,
+        handoff: async (stagedDirectory) => {
+            await runDeploy(
+                {
+                    ...deployEnvironment,
+                    process: {
+                        ...deployEnvironment.process,
+                        variables: {
+                            ...deployEnvironment.process.variables,
+                            DESTACK_DEPLOY_HANDOFF: stagedDirectory,
+                        },
+                    },
+                },
+                {
+                    role: "machine",
+                    configuration: sourceV3Path,
+                    originPullCa: caV3Path,
+                    service: newReleaseService,
+                    readyTimeoutMilliseconds: 50,
+                },
+            );
+        },
     });
     const deployedPublishers = MachineConfiguration.parse(
         JSON.parse(await host.files.readTextFile(installedConfigurationPath)),
     ).publishers;
     const isCaUpdated = (await host.files.readTextFile(installedCaPath)) === `${ca}\n# updated\n`;
+    const unitAfterHandoff = await host.files.readTextFile(unitPath);
+    const restartsAfterRetry = restarts;
+
+    // 6. staged release with a different unit fails readiness -> MUST restore the previous unit on disk
+    await publishRelease(feed, "2026.9.3", 3, { database: { current: 3, oldest: 3 } });
+    const failingUnitText = "[Unit]\nDescription=Destack machine v3 broken\n";
+    let isFirstV3Start = true;
+    const failingV3Service = {
+        ...fakeService,
+        install: async () => {
+            await host.files.writeTextFile(unitPath, failingUnitText);
+        },
+        restart: async () => {
+            restarts += 1;
+            isReady = !isFirstV3Start;
+            isFirstV3Start = false;
+        },
+    };
+    const handoffRollbackError = await errorOf(
+        runDeploy(deployEnvironment, {
+            role: "machine",
+            service: fakeService,
+            readyTimeoutMilliseconds: 50,
+            handoff: async (stagedDirectory) => {
+                await runDeploy(
+                    {
+                        ...deployEnvironment,
+                        process: {
+                            ...deployEnvironment.process,
+                            variables: {
+                                ...deployEnvironment.process.variables,
+                                DESTACK_DEPLOY_HANDOFF: stagedDirectory,
+                            },
+                        },
+                    },
+                    {
+                        role: "machine",
+                        service: failingV3Service,
+                        readyTimeoutMilliseconds: 50,
+                    },
+                );
+            },
+        }),
+    );
+    const unitAfterHandoffRollback = await host.files.readTextFile(unitPath);
 
     expect({
         restartsAfterFirst,
@@ -573,9 +664,12 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         isUnitUnchanged,
         restartsDeltaOnDownloadFailure:
             restartsAfterDownloadFailure - restartsBeforeDownloadFailure,
-        restartsDeltaOnRetry: restarts - restartsAfterDownloadFailure,
+        restartsDeltaOnRetry: restartsAfterRetry - restartsAfterDownloadFailure,
         deployedPublishers,
         isCaUpdated,
+        unitAfterHandoff,
+        handoffRollbackError,
+        unitAfterHandoffRollback,
     }).toEqual({
         restartsAfterFirst: 1,
         restartsAfterUnchanged: 1,
@@ -591,6 +685,10 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         restartsDeltaOnRetry: 1,
         deployedPublishers: ["destack", "next"],
         isCaUpdated: true,
+        unitAfterHandoff: newUnitText,
+        handoffRollbackError:
+            "cannot deploy release '2026.9.3': failed readiness and rolled back to '2026.9.2'",
+        unitAfterHandoffRollback: newUnitText,
     });
 });
 

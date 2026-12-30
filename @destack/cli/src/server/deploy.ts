@@ -1,12 +1,15 @@
 import { join } from "node:path";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { SystemdService } from "@destack/machine/computer";
-import { Install, Release, Updater } from "@destack/update";
+import { Install, Release, type StagedRelease, Updater } from "@destack/update";
 import { CliError } from "../error/index.ts";
 import { MachineConfiguration, UniverseConfiguration } from "./config.ts";
 
 /** Default installation directory for signed Linux releases. */
 export const DEFAULT_INSTALL_DIRECTORY = "/opt/destack";
+
+/** Environment variable naming the staged release directory during deploy handoff. */
+const DEPLOY_HANDOFF_VARIABLE = "DESTACK_DEPLOY_HANDOFF";
 
 /** Group owning `/etc/destack` configuration and CA files so `User=destack` can read them. */
 const SERVICE_GROUP = "destack";
@@ -37,6 +40,8 @@ export interface DeployOptions {
     >;
     /** Optional readiness timeout override for tests. */
     readonly readyTimeoutMilliseconds?: number;
+    /** Optional staged-release handoff runner for tests. */
+    readonly handoff?: (stagedDirectory: string, arguments_: readonly string[]) => Promise<void>;
 }
 
 /** Write a configuration or CA file atomically with `0640` and `root:destack` group ownership. */
@@ -165,34 +170,102 @@ export async function runDeploy(
     const configurationPath = variables["DESTACK_CONFIG_FILE"] ?? `/etc/destack/${role}.json`;
     const caPath =
         variables["DESTACK_ORIGIN_PULL_CA_PATH"] ?? "/etc/destack/cloudflare-origin-pull-ca.pem";
-
-    // validate incoming configuration and CA in memory before modifying any file on disk
-    let configuration: MachineConfiguration | UniverseConfiguration;
-    let nextConfigurationText: string | undefined;
-    const sourceConfigurationPath = options.configuration;
-    if (sourceConfigurationPath !== undefined) {
-        const raw: unknown = JSON.parse(
-            await environment.files.readTextFile(sourceConfigurationPath),
-        );
-        const serialized = serializeConfiguration(role, raw);
-        configuration = serialized.parsed;
-        nextConfigurationText = serialized.text;
-    } else {
-        const raw: unknown = JSON.parse(await environment.files.readTextFile(configurationPath));
-        configuration =
-            role === "machine" ? MachineConfiguration.parse(raw) : UniverseConfiguration.parse(raw);
-    }
+    const rawConfigurationText = await environment.files.readTextFile(
+        options.configuration ?? configurationPath,
+    );
     const sourceCaPath = options.originPullCa;
     const nextCaText =
         sourceCaPath === undefined
             ? undefined
             : `${(await environment.files.readTextFile(sourceCaPath)).trim()}\n`;
 
-    // check, download, and stage any newer release before writing config, CA, or unit files
+    // check, download, and stage any newer release, then hand off so the new release describes its own service
     const directory = variables["DESTACK_INSTALL_DIRECTORY"] ?? DEFAULT_INSTALL_DIRECTORY;
     const repository = new URL(variables["DESTACK_UPDATE_URL"] ?? Install.feed());
     const root = variables["DESTACK_UPDATE_ROOT"] ?? Install.root();
     const target = Release.target(environment.host.os, environment.host.architecture);
+    const handoffDirectory = variables[DEPLOY_HANDOFF_VARIABLE];
+    if (handoffDirectory === undefined) {
+        let stagedForHandoff: StagedRelease | undefined;
+        {
+            await using stagingUpdater = await Updater.open({
+                directory,
+                repository,
+                root,
+                target,
+                environment,
+            });
+            const available = await stagingUpdater.check();
+            if (available !== undefined) {
+                stagedForHandoff = await stagingUpdater.stage(await available.download());
+            }
+        }
+        if (stagedForHandoff !== undefined) {
+            const handoffArguments = [
+                "self",
+                "deploy",
+                role,
+                ...(options.configuration === undefined ? [] : ["--config", options.configuration]),
+                ...(options.originPullCa === undefined
+                    ? []
+                    : ["--origin-pull-ca", options.originPullCa]),
+            ];
+            if (options.handoff !== undefined) {
+                await options.handoff(stagedForHandoff.directory, handoffArguments);
+
+                return;
+            }
+            const executable = join(
+                stagedForHandoff.directory,
+                "bin",
+                Release.executable(Release.system(target)),
+            );
+            const child = environment.process.spawn([executable, ...handoffArguments], {
+                stdin: "ignore",
+                stdout: "pipe",
+                stderr: "pipe",
+                variables: {
+                    ...variables,
+                    [DEPLOY_HANDOFF_VARIABLE]: stagedForHandoff.directory,
+                },
+            });
+            const output = await child.output();
+            const stdoutText = new TextDecoder().decode(output.stdout);
+            const stderrText = new TextDecoder().decode(output.stderr);
+            if (stdoutText.length > 0) {
+                environment.process.stdout.writeSync(stdoutText);
+            }
+            if (stderrText.length > 0) {
+                environment.process.stderr.writeSync(stderrText);
+            }
+            if (output.code !== 0) {
+                const detail = stderrText.trim() || `exit ${output.code}`;
+                throw CliError.of(
+                    "INSTALLATION_BLOCKED",
+                    `cannot deploy release '${stagedForHandoff.release.version}': ${detail}`,
+                );
+            }
+
+            return;
+        }
+    }
+
+    // validate incoming configuration with this release's schema before writing files
+    let configuration: MachineConfiguration | UniverseConfiguration;
+    let nextConfigurationText: string | undefined;
+    const parsedConfiguration: unknown = JSON.parse(rawConfigurationText);
+    if (options.configuration !== undefined) {
+        const serialized = serializeConfiguration(role, parsedConfiguration);
+        configuration = serialized.parsed;
+        nextConfigurationText = serialized.text;
+    } else {
+        configuration =
+            role === "machine"
+                ? MachineConfiguration.parse(parsedConfiguration)
+                : UniverseConfiguration.parse(parsedConfiguration);
+    }
+
+    // open updater and load the staged release handed off by the previous binary
     await using updater = await Updater.open({
         directory,
         repository,
@@ -200,9 +273,17 @@ export async function runDeploy(
         target,
         environment,
     });
-    const available = await updater.check();
-    const staged =
-        available === undefined ? undefined : await updater.stage(await available.download());
+    let staged: StagedRelease | undefined;
+    if (handoffDirectory !== undefined) {
+        await updater.check();
+        staged = await updater.staged();
+        if (staged?.directory !== handoffDirectory) {
+            throw CliError.of(
+                "INSTALLATION_BLOCKED",
+                `cannot deploy staged release '${handoffDirectory}': staged metadata does not match`,
+            );
+        }
+    }
 
     // capture previous files, then write new configuration, CA, and systemd unit
     const previousConfiguration = await environment.files
