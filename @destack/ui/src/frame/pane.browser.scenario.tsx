@@ -1,25 +1,46 @@
+import { principal, through } from "@destack/access";
 import { SessionToken } from "@destack/package";
 import { OUTAGE_RETRY } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
-import { defineAction } from "@destack/object";
+import {
+    defineAction,
+    defineObject,
+    field,
+    Place,
+    presentable,
+    revision,
+    tag,
+    tagging,
+} from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import {
     createSignal,
     For,
     type JSX,
+    placeAt,
     Portal,
     untrack,
+    useClient,
     useMount,
+    useQuery,
     ViewContent,
     type ViewMount,
     ViewMountContext,
 } from "@destack/view";
 import { defineRoute, defineView, ViewAddress } from "@destack/view/declare";
-import { Frame, FrameChannel, type FrameHandlers, type FrameShell } from "@destack/view/frame";
+import {
+    Frame,
+    FrameChannel,
+    type FrameHandlers,
+    type FrameShell,
+    ShellRoot,
+} from "@destack/view/frame";
 import { viewInteraction } from "@destack/view/scenario";
+import { SettingPreview, SettingPreviewContext } from "@destack/view/setting";
+import { ActionMenu } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { space } from "@destack/theme/tokens.stylex";
 import { FramePane } from "./pane.tsx";
@@ -74,8 +95,8 @@ type MountHost = Extract<ViewMount["host"], { readonly kind: "mount" }>;
 interface App {
     /** The shell's element and port. */
     readonly host: MountHost;
-    /** The app's side of the channel. */
-    readonly channel: FrameChannel<"frame">;
+    /** Aborts once the app goes. */
+    readonly signal: AbortSignal;
 }
 
 /** An action the app defines, which opens a row. */
@@ -88,10 +109,34 @@ const openRow = defineAction({
 /** The app's rows. */
 const ROWS = ["Groceries", "Reading list", "Travel"];
 
+/** A chore with tags. */
+const chore = defineObject(
+    {
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: [principal.space],
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
+        fields: {
+            /** What to do. */
+            title: field.string().labeled(t.context("label")`title`),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        traits: [presentable({ title: "title" })],
+    },
+    (method) => ({ create: method.create({ permission: "write" }) }),
+);
+
 /** Open a row's menu in the shell, at the row. */
-async function openMenu(app: App, row: string, element: HTMLElement): Promise<void> {
+async function openMenu(
+    channel: FrameChannel<"frame">,
+    row: string,
+    element: HTMLElement,
+): Promise<void> {
     const { x, y, width, height } = element.getBoundingClientRect();
-    await app.channel.request("overlay.show", {
+    await channel.request("overlay.show", {
         anchor: { x, y, width, height },
         overlay: {
             kind: "menu",
@@ -149,6 +194,8 @@ function Shell(properties: {
     readonly content: Failure | null;
     /** The refusal of the app's inspector, null to open it. */
     readonly inspector: Failure | null;
+    /** Render the rows of the app. */
+    readonly rows: (app: App) => JSX.Element;
 }): JSX.Element {
     // answer each opening until the server is up
     const page = useMount()();
@@ -188,15 +235,13 @@ function Shell(properties: {
             if (host.kind !== "mount") {
                 return;
             }
-            const channel = new FrameChannel(host.port, LEFT, signal);
             const refusal = host.panel === null ? null : untrack(() => properties.inspector);
             if (refusal !== null) {
-                channel.notify("failure.show", refusal);
+                new FrameChannel(host.port, LEFT, signal).notify("failure.show", refusal);
             }
             // draw any other app
             else {
-                setApps((before) => [...before, { host, channel }]);
-                channel.notify("content.show", {});
+                setApps((before) => [...before, { host, signal }]);
             }
         },
     };
@@ -237,19 +282,7 @@ function Shell(properties: {
             <For each={apps()}>
                 {(app) => (
                     <Portal mount={app.host.element}>
-                        <p>{app.host.panel === null ? "Board" : "Details"}</p>
-                        <For each={app.host.panel === null ? ROWS : []}>
-                            {(row) => (
-                                <p
-                                    onContextMenu={(event) => {
-                                        event.preventDefault();
-                                        openMenu(app, row, event.currentTarget).catch(reportError);
-                                    }}
-                                >
-                                    {row}
-                                </p>
-                            )}
-                        </For>
+                        {app.host.panel === null ? properties.rows(app) : Details(app)}
                     </Portal>
                 )}
             </For>
@@ -257,22 +290,93 @@ function Shell(properties: {
     );
 }
 
+/** Show an app's content, reading its side of the channel. */
+function connect({ host, signal }: App): FrameChannel<"frame"> {
+    const channel = new FrameChannel(host.port, LEFT, signal);
+    channel.notify("content.show", {});
+
+    return channel;
+}
+
+/** Render the app's inspector. */
+function Details(app: App): JSX.Element {
+    connect(app);
+
+    return <p>Details</p>;
+}
+
+/** Render rows that open a menu of the app's own. */
+function Rows(app: App): JSX.Element {
+    const channel = connect(app);
+
+    return (
+        <>
+            <p>Board</p>
+            <For each={ROWS}>
+                {(row) => (
+                    <p
+                        onContextMenu={(event) => {
+                            event.preventDefault();
+                            openMenu(channel, row, event.currentTarget).catch(reportError);
+                        }}
+                    >
+                        {row}
+                    </p>
+                )}
+            </For>
+        </>
+    );
+}
+
+/** Render the chores with the menu of the objects' actions. */
+function Chores(app: App): JSX.Element {
+    // read the chores
+    const client = useClient({ chore });
+    const found = useQuery(() => client.chore.findMany({}));
+
+    // preview settings apart from the shell on the same page
+    const preview = new SettingPreview();
+
+    return (
+        <SettingPreviewContext value={preview}>
+            <ShellRoot host={app.host}>
+                <For each={found()}>
+                    {(row) => (
+                        <p
+                            ref={placeAt(() =>
+                                Place.selected([chore.reference(row.scope, row.id)]),
+                            )}
+                        >
+                            {row.title}
+                        </p>
+                    )}
+                </For>
+                <ActionMenu />
+            </ShellRoot>
+        </SettingPreviewContext>
+    );
+}
+
 /** Define a view that shows an app in a shell, whose server first refuses it. */
-function defineShell(name: string, content: Failure | null, inspector: Failure | null) {
+function defineShell(
+    name: string,
+    content: Failure | null,
+    inspector: Failure | null,
+    rows: (app: App) => JSX.Element = Rows,
+) {
+    const Root = () => <Shell content={content} inspector={inspector} rows={rows} />;
+
     return defineView({
         name,
         title: t.context("title")`Notes`,
+        objects: [chore, tag, tagging, revision],
         routes: [
             defineRoute("/", {
                 title: t.context("title")`Notes`,
-                component: async () => ({
-                    default: () => <Shell content={content} inspector={inspector} />,
-                }),
+                component: async () => ({ default: Root }),
             }),
         ],
-        component: async () => ({
-            default: () => <Shell content={content} inspector={inspector} />,
-        }),
+        component: async () => ({ default: Root }),
     });
 }
 
@@ -284,9 +388,11 @@ const refused = defineShell("refused", DENIED, null);
 const running = defineShell("running", null, null);
 /** A shell whose app opens without its inspector. */
 const partial = defineShell("partial", null, DENIED);
+/** A shell whose app lists chores. */
+const listing = defineShell("listing", null, null, Chores);
 
 /** The shells' roots, loaded. */
-await Promise.all([restarting, refused, running, partial].map((view) => view.preload()));
+await Promise.all([restarting, refused, running, partial, listing].map((view) => view.preload()));
 
 /** Wait for a server that restarts, then show the app and its inspector by themselves. */
 export const paneRestart = defineScenario({
@@ -390,6 +496,36 @@ export const paneMenu = defineScenario({
                 { texts: MENU, is: ["Open Travel"] },
                 { style: "top", of: MENU, is: "112px" },
             ],
+        },
+        { press: "Escape", then: [{ count: MENU, is: 0 }] },
+    ],
+});
+
+/** Open the menu of a chore, which offers to remove a tag once it has one. */
+export const paneObjectMenu = defineScenario({
+    of: listing,
+    interaction: viewInteraction,
+    name: "objectMenu",
+    layout: "fullscreen",
+    render: () => <ViewContent view={listing} />,
+    when: [
+        { call: "tag.create", as: "owner", input: { name: "Home", color: "blue" }, bind: "home" },
+        { call: "chore.create", as: "owner", input: { title: "Sweep" } },
+        {
+            call: "chore.create",
+            as: "owner",
+            input: { title: "Mop", taggings: [{ id: "$home.id" }] },
+        },
+        {
+            click: { text: "Sweep" },
+            button: "secondary",
+            then: [{ count: { role: "menuitem", name: "Remove tag", disabled: true }, is: 1 }],
+        },
+        { press: "Escape", then: [{ count: MENU, is: 0 }] },
+        {
+            click: { text: "Mop" },
+            button: "secondary",
+            then: [{ count: { role: "menuitem", name: "Remove tag", disabled: false }, is: 1 }],
         },
         { press: "Escape", then: [{ count: MENU, is: 0 }] },
     ],
