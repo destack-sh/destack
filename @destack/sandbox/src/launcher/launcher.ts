@@ -274,7 +274,7 @@ export async function runLauncher(
                         CGROUP_ROOT,
                     ],
                 },
-                network: launcherNetworkConfiguration(options, host.os, temporary, scope),
+                network: launcherNetworkConfiguration(options, host.os, temporary),
             },
             undefined,
             false,
@@ -363,23 +363,11 @@ export function launcherNetworkConfiguration(
     options: Pick<SandboxOptions, "network" | "sockets" | "listening" | "isPublicOnly">,
     os: OperatingSystem,
     temporary: string,
-    scope?: TelemetryScope,
 ) {
-    // drop non-public hosts and IP literals under isPublicOnly, logging each dropped entry
-    const allowedDomains: string[] = [];
-    for (const domain of options.network) {
-        if (options.isPublicOnly && !HostAddress.isPublic(domain.replace(/^\*\./u, ""))) {
-            scope?.log.warn("destack.sandbox.network.drop", {
-                "destack.sandbox.network.entry": domain,
-            });
-        } else {
-            allowedDomains.push(domain);
-        }
-    }
     const deniedDomains: string[] = [];
 
     return {
-        allowedDomains,
+        allowedDomains: [...options.network],
         deniedDomains,
         ...(options.isPublicOnly
             ? { deniedResolvedAddresses: [...HostAddress.privateNetworks] }

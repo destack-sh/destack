@@ -84,7 +84,7 @@ test("refuse private resolved addresses on servers", () => {
     // build launcher network configs through the real production helper for server vs personal computer
     const serverConfiguration = launcherNetworkConfiguration(
         {
-            network: ["127.0.0.1:7470", "db.internal.example"],
+            network: ["127.0.0.1:7470", "api.example.com:443", "db.internal.example"],
             sockets: [],
             listening: "denied",
             isPublicOnly: true,
@@ -120,20 +120,20 @@ test("refuse private resolved addresses on servers", () => {
     });
 
     expect({
+        serverAllowedDomains: serverConfiguration.allowedDomains,
         serverHasPrivateList: serverConfiguration.deniedResolvedAddresses !== undefined,
         computerHasPrivateList: computerConfiguration.deniedResolvedAddresses !== undefined,
         serverPrivate: serverGuard.permits("db.internal.example", "10.10.0.5", 5432),
         serverLinkLocal: serverGuard.permits("db.internal.example", "169.254.169.254", 80),
-        serverEgress: serverGuard.permits("127.0.0.1", "127.0.0.1", 7470),
         serverPublic: serverGuard.permits("db.internal.example", "93.184.216.34", 443),
         computerPrivate: computerGuard.permits("nas.local", "10.10.0.5", 80),
         computerLinkLocal: computerGuard.permits("nas.local", "169.254.169.254", 80),
     }).toEqual({
+        serverAllowedDomains: ["127.0.0.1:7470", "api.example.com:443", "db.internal.example"],
         serverHasPrivateList: true,
         computerHasPrivateList: false,
         serverPrivate: false,
         serverLinkLocal: false,
-        serverEgress: true,
         serverPublic: true,
         computerPrivate: true,
         computerLinkLocal: false,
@@ -240,18 +240,15 @@ test("create and clean up delegated sandbox cgroup", async () => {
             },
         },
     };
-    let refusedMessage = "";
-    try {
-        await SandboxCgroup.create(limits, missingCgroupEnvironment, root);
-    } catch (error) {
-        refusedMessage = error instanceof Error ? error.message : String(error);
-    }
+    const missingCgroup = await refusal(
+        SandboxCgroup.create(limits, missingCgroupEnvironment, root),
+    );
 
     expect({
         written,
         existsAfterRemove,
         removedCount: removedPaths.length,
-        refusedMessage,
+        missingCgroup,
     }).toEqual({
         written: {
             subtree: "+memory +cpu +pids",
@@ -262,6 +259,10 @@ test("create and clean up delegated sandbox cgroup", async () => {
         },
         existsAfterRemove: false,
         removedCount: 1,
-        refusedMessage: "cannot apply sandbox limits: Linux cgroup v2 hierarchy is unavailable",
+        missingCgroup: [
+            "INTERNAL_SERVER_ERROR",
+            "START_BROKEN",
+            "cannot apply sandbox limits: Linux cgroup v2 hierarchy is unavailable",
+        ],
     });
 });

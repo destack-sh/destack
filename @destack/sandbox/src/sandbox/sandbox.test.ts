@@ -581,8 +581,8 @@ test("use temporary Unix sockets", async () => {
     expect(await output).toBe("joined\n");
 });
 
-test("refuse private address in public-only sandbox", async () => {
-    // start a local HTTP server on a private loopback address that answers 200
+test("allow declared loopback egress", async () => {
+    // start a local HTTP server standing in for the machine's loopback egress
     const { simulation, environment, directory } = await world("destack-sandbox-private-");
     await using _simulation = simulation;
     let hits = 0;
@@ -592,12 +592,15 @@ test("refuse private address in public-only sandbox", async () => {
         fetch: () => {
             hits += 1;
 
-            return new Response("secret", { status: 200 });
+            return new Response("egress-ok", { status: 200 });
         },
     });
-    // probe the server with isPublicOnly false (allowed) then true (blocked at the proxy)
     try {
-        const probe = async (isPublicOnly: boolean): Promise<string> => {
+        const probe = async (
+            url: string,
+            network: readonly string[],
+            isPublicOnly: boolean,
+        ): Promise<string> => {
             await using sandbox = await Sandbox.start(
                 {
                     executable: environment.process.executable,
@@ -606,10 +609,10 @@ test("refuse private address in public-only sandbox", async () => {
                         "-e",
                         `
                     try {
-                        const response = await fetch(${JSON.stringify(target.url.href)}, {
+                        const response = await fetch(${JSON.stringify(url)}, {
                             signal: AbortSignal.timeout(3000),
                         });
-                        console.log("status:" + response.status);
+                        console.log("status:" + response.status + ":" + (await response.text()));
                     } catch (error) {
                         console.log("refused:" + (error instanceof Error ? error.name : String(error)));
                     }
@@ -619,7 +622,7 @@ test("refuse private address in public-only sandbox", async () => {
                     environment: {},
                     read: [],
                     write: [],
-                    network: ["127.0.0.1"],
+                    network: [...network],
                     sockets: [],
                     listening: "denied",
                     isPublicOnly,
@@ -633,15 +636,16 @@ test("refuse private address in public-only sandbox", async () => {
             return output;
         };
 
-        const allowed = await probe(false);
-        const hitsAfterAllowed = hits;
-        const blocked = await probe(true);
-        const hitsAfterBlocked = hits;
-        expect({ allowed, hitsAfterAllowed, blocked, hitsAfterBlocked }).toEqual({
-            allowed: "status:200",
-            hitsAfterAllowed: 1,
-            blocked: "status:403",
-            hitsAfterBlocked: 1,
+        // allow declared loopback egress under isPublicOnly and refuse undeclared targets
+        const egress = await probe(target.url.href, [target.url.host], true);
+        const hitsAfterEgress = hits;
+        const undeclared = await probe(target.url.href, ["api.example.com:443"], true);
+        const hitsAfterUndeclared = hits;
+        expect({ egress, hitsAfterEgress, undeclared, hitsAfterUndeclared }).toEqual({
+            egress: "status:200:egress-ok",
+            hitsAfterEgress: 1,
+            undeclared: "status:403:Connection blocked by network allowlist",
+            hitsAfterUndeclared: 1,
         });
     } finally {
         await target.stop(true);
