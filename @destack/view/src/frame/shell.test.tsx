@@ -373,6 +373,7 @@ test("show and dismiss the app's toasts at the shell", async () => {
     const toast: FrameToast = {
         id: "run-1",
         type: "default",
+        icon: "move",
         title: "Task moved",
         description: null,
         button: undo.title,

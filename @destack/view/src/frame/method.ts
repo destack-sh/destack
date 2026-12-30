@@ -1,4 +1,5 @@
 import { Failure } from "@destack/error";
+import { IconName } from "@destack/icon";
 import { Message } from "@destack/locale";
 import { Glyph, Icon, Keybinding, ObjectAppearance, ObjectSync } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
@@ -18,7 +19,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 67, oldest: 67 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 68, oldest: 68 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -125,7 +126,7 @@ export const ToastText = schema.union([schema.string().min(1), Message]);
 /** A text of a toast. */
 export type ToastText = schema.Infer<typeof ToastText>;
 
-/** The kind of a toast, which picks its icon. */
+/** The kind of a toast. */
 export const ToastType = schema.enum(["default", "success", "error", "warning", "info", "loading"]);
 /** The kind of a toast. */
 export type ToastType = schema.Infer<typeof ToastType>;
@@ -136,6 +137,8 @@ export const FrameToast = schema.object({
     id: schema.string().min(1),
     /** The kind of the toast. */
     type: ToastType,
+    /** The icon of a toast of the default kind, null without one. */
+    icon: IconName.nullable(),
     /** The main text. */
     title: ToastText,
     /** The text under the title, null without one. */

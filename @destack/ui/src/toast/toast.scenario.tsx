@@ -90,6 +90,7 @@ function Archive(): JSX.Element {
         <Button
             onClick={() =>
                 toast.show("Note archived", {
+                    icon: "archive",
                     action: { label: "Undo", onClick: () => void toast.show("Note restored") },
                 })
             }
@@ -148,6 +149,7 @@ function Archived(): JSX.Element {
     const toast = useToast();
     onSettled(() => {
         toast.show("Note archived", {
+            icon: "archive",
             isLasting: true,
             action: { label: "Undo", onClick: () => void toast.show("Note restored") },
         });
@@ -162,6 +164,7 @@ function Stacked(): JSX.Element {
     onSettled(() => {
         toast.success("Note saved", { isLasting: true });
         toast.show("Moved to Trips", {
+            icon: "folder-input",
             isLasting: true,
             action: { label: "Undo", onClick: () => void toast.show("Moved back") },
         });
@@ -183,6 +186,7 @@ function Members(): JSX.Element {
     const remove = (name: string) => {
         setMembers((current) => current.filter((member) => member !== name));
         toast.show(`Removed ${name}`, {
+            icon: "x",
             action: {
                 label: "Undo",
                 onClick: () =>

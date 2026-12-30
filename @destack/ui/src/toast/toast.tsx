@@ -1,3 +1,4 @@
+import type { IconName } from "@destack/icon";
 import { Icon } from "@destack/ui/icon";
 import { Role } from "@destack/access";
 import { t } from "@destack/locale";
@@ -316,6 +317,7 @@ const styles = style.create({
             ":focus-visible": color.foreground,
         },
     },
+    default: { color: color.foreground, [icons.size]: "18px", [icons.weight]: "1.5" },
     success: { backgroundColor: swatch.successMark },
     error: { backgroundColor: swatch.destructiveMark },
     warning: { backgroundColor: swatch.warningMark },
@@ -497,11 +499,18 @@ export const Toaster = defineComponent({
             }
             // tell a final removal, which the person confirmed and undo cannot take back
             else if (result.run.action.isDestructive) {
-                manager.show(result.message("success"), { id: result.key });
+                manager.show(result.message("success"), {
+                    id: result.key,
+                    icon: result.run.action.icon,
+                });
             }
             // tell a removal, and a finger's run of an app's action, offering to undo it
             else if (isOffered(result.run.action, untrack(isTouch))) {
-                manager.show(result.message("success"), { id: result.key, action: undoing });
+                manager.show(result.message("success"), {
+                    id: result.key,
+                    icon: result.run.action.icon,
+                    action: undoing,
+                });
                 setOffered({ key: result.key, run: result.run });
             }
         });
@@ -541,6 +550,7 @@ export const Toaster = defineComponent({
                 const described = ViewState.describe("outdated");
                 manager.show(described.title, {
                     id: OUTDATED_TOAST,
+                    icon: reload.icon,
                     isLasting: true,
                     action: {
                         label: t.context("action")`Reload`,
@@ -933,7 +943,7 @@ function ToastItem(properties: {
             >
                 <div {...style.attrs(styles.message)}>
                     <Show when={entry().type} keyed>
-                        {(type) => <ToastMark type={type} />}
+                        {(type) => <ToastMark type={type} icon={entry().icon} />}
                     </Show>
                     <div
                         role={entry().type === "error" ? "alert" : undefined}
@@ -960,20 +970,24 @@ function ToastItem(properties: {
     );
 }
 
-/** Render the mark of a toast's kind, a spinner while loading and none by default. */
+/** Render the mark of a toast: its kind's, or its own icon by default. */
 function ToastMark(properties: {
     /** The kind. */
     readonly type: ToastType;
+    /** The icon by default. */
+    readonly icon: IconName | undefined;
 }): JSX.Element {
     const { type } = properties;
-    if (type === "default") {
-        return null;
-    }
-
-    return (
-        <span aria-hidden="true" {...style.attrs(styles.mark, styles[type])}>
-            {GLYPHS[type]()}
+    const mark = (glyph: JSX.Element) => (
+        <span data-slot="toast-mark" aria-hidden="true" {...style.attrs(styles.mark, styles[type])}>
+            {glyph}
         </span>
+    );
+
+    return type === "default" ? (
+        <Show when={properties.icon}>{(icon) => mark(<Icon icon={icon()} />)}</Show>
+    ) : (
+        mark(GLYPHS[type]())
     );
 }
 

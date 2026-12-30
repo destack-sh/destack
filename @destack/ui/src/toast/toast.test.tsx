@@ -155,9 +155,10 @@ test("run a framed toast's button in its app", async () => {
     const undo = { label: "Undo", onClick: () => void run.push("undo") };
 
     // press the first one's button, then close the app over a second and an error
-    app.show("Archived", { id: "note", action: undo });
+    app.show("Archived", { id: "note", icon: "archive", action: undo });
     flush();
     const archived = shown(container);
+    const icon = container.querySelector("[data-slot=toast-mark] use")?.getAttribute("href");
     container.querySelector<HTMLElement>("[data-slot=toast-action]")?.click();
     await vi.waitFor(() => expect(app.leaving().has("note")).toBe(true));
     app.show("Deleted", { id: "other", action: undo });
@@ -168,8 +169,9 @@ test("run a framed toast's button in its app", async () => {
     flush();
 
     // expect one undo, and the error without a button left
-    expect({ archived, run, open, closed: shown(container) }).toEqual({
+    expect({ archived, icon, run, open, closed: shown(container) }).toEqual({
         archived: ["default: Archived"],
+        icon: "#icon-archive",
         run: ["undo"],
         open: ["error: Upload failed", "default: Deleted"],
         closed: ["error: Upload failed"],

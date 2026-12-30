@@ -1051,6 +1051,7 @@ function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSig
             const toast = shell.toast({
                 id: copyLink.name,
                 type: "default",
+                icon: copyLink.icon ?? null,
                 title: t.context("title")`Link copied`,
                 description: null,
                 button: null,

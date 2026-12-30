@@ -1,5 +1,6 @@
 import { Uuid } from "@destack/schema";
 import type { Environment } from "@destack/environment";
+import type { IconName } from "@destack/icon";
 import { type Accessor, createSignal, type Setter, untrack } from "@destack/view";
 import type { FrameToast, Shell, ToastOutcome, ToastText, ToastType } from "@destack/view/frame";
 
@@ -15,6 +16,8 @@ export interface ToastButton {
 export interface ToastOptions {
     /** The id of the toast, which a later toast with the same id replaces. */
     readonly id?: string;
+    /** The icon of a toast of the default kind, such as its action's. */
+    readonly icon?: IconName | undefined;
     /** The text under the title. */
     readonly description?: ToastText;
     /** Whether the toast stays until dismissed, as an error or loading work does. */
@@ -144,10 +147,11 @@ export class ToastManager {
     /** Show a framed app's toast, one with a button until its app closes. */
     async receive(toast: FrameToast, signal: AbortSignal): Promise<ToastOutcome> {
         // answer how it leaves
-        const { id, type, title, description, button, isLasting } = toast;
+        const { id, type, icon, title, description, button, isLasting } = toast;
         const { promise: outcome, resolve } = Promise.withResolvers<ToastOutcome>();
         const shown = this.#add(title, type, {
             id,
+            icon: icon ?? undefined,
             isLasting,
             ...(description === null ? {} : { description }),
             ...(button === null
@@ -231,10 +235,18 @@ export class ToastManager {
     /** Show a toast at the shell framing the page, handling how it leaves there. */
     async #forward(shown: Toast, shell: ToastShell): Promise<void> {
         // show it there
-        const { type, title, description = null, action, isLasting = false } = shown;
+        const { type, icon = null, title, description = null, action, isLasting = false } = shown;
         const button = action?.label ?? null;
         const id = this.#idOf(shown);
-        const outcome = await shell.toast({ id, type, title, description, button, isLasting });
+        const outcome = await shell.toast({
+            id,
+            type,
+            icon,
+            title,
+            description,
+            button,
+            isLasting,
+        });
 
         // run its button, then dismiss it
         if (outcome === "pressed") {

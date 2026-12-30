@@ -1209,6 +1209,7 @@ test("follow a toast's button until the app dismisses it", async () => {
     const toast = {
         id: "note",
         type: "default",
+        icon: "archive",
         title: "Archived",
         description: null,
         isLasting: false,
