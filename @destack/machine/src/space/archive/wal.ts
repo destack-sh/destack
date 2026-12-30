@@ -221,7 +221,7 @@ export class SpaceArchiveWal {
     }
 
     /** Pack multiple databases' WAL byte buffers into one binary frame stream. */
-    static pack(sets: readonly SpaceArchiveFrameSet[]): Uint8Array {
+    static pack(sets: readonly SpaceArchiveFrameSet[]): Uint8Array<ArrayBuffer> {
         // encode database names and compute exact output buffer size
         const encoder = new TextEncoder();
         const encoded = sets.map((set) => ({
