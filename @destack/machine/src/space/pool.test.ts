@@ -205,22 +205,38 @@ test("open an evicted space after it closed", async () => {
     let most = 0;
     const closing = Promise.withResolvers<void>();
     const closed = Promise.withResolvers<void>();
-    const host = new SpacePool<SpaceEntry>({
+
+    // evict twice concurrently, then activate while close is in flight: activate waits for close and reopens
+    let opened = 0;
+    let closeCount = 0;
+    const secondClosing = Promise.withResolvers<void>();
+    const secondClosed = Promise.withResolvers<void>();
+    let now = 0;
+    const pooled = new SpacePool<SpaceEntry>({
         machineId,
         health,
         list: fakeStorage([]).storage.list,
         policy: { kind: "on-demand", idleMilliseconds: 500 },
         open: async (id) => {
+            opened += 1;
             running += 1;
             most = Math.max(most, running);
+            const currentOpen = opened;
 
             return {
                 id,
                 start: async () => {},
                 restartIfRoleChanged: async () => "primary",
+                isIdle: () => true,
                 close: async () => {
-                    closing.resolve();
-                    await closed.promise;
+                    closeCount += 1;
+                    if (currentOpen === 1) {
+                        closing.resolve();
+                        await closed.promise;
+                    } else if (currentOpen === 3) {
+                        secondClosing.resolve();
+                        await secondClosed.promise;
+                    }
                     running -= 1;
                 },
                 destroy: async () => {},
@@ -231,19 +247,52 @@ test("open an evicted space after it closed", async () => {
         capture: (error) => {
             throw error;
         },
-        now: () => 0,
+        now: () => now,
     });
 
-    // evict twice concurrently, then activate while close is in flight: activate waits for close and reopens
-    const first = await host.activate(space);
-    const evicting = [host.evict(space), host.evict(space)];
+    const first = await pooled.activate(space);
+    const evicting = [pooled.evict(space), pooled.evict(space)];
     await closing.promise;
-    const reopening = host.activate(space);
+    const reopening = pooled.activate(space);
     closed.resolve();
     const [evicted, second] = await Promise.all([Promise.all(evicting), reopening]);
-    expect({ evicted, isNew: second !== first, most }).toEqual({
+    const trackedAfterEvict = await pooled.get(space);
+    const sameActivation = await pooled.activate(space);
+
+    // a later idle sweep closes the reopened space cleanly
+    now = 1_000;
+    const sweptSecond = await pooled.sweepIdle(now);
+    const afterSweep = pooled.get(space);
+
+    // reopen and closeAll against a concurrent activate preserve the new entry
+    const third = await pooled.activate(space);
+    const closingAll = pooled.closeAll();
+    await secondClosing.promise;
+    const duringCloseAll = pooled.activate(space);
+    secondClosed.resolve();
+    await closingAll;
+    const afterCloseAll = await duringCloseAll;
+    const reopened = await pooled.reopen(space);
+
+    expect({
+        evicted,
+        isNew: second !== first,
+        most,
+        isTracked: trackedAfterEvict === second,
+        isSameActivation: sameActivation === second,
+        sweptSecond,
+        afterSweep,
+        isAfterCloseAllKept: (await pooled.get(space)) === reopened && afterCloseAll !== third,
+        closeCount,
+    }).toEqual({
         evicted: [true, false],
         isNew: true,
         most: 1,
+        isTracked: true,
+        isSameActivation: true,
+        sweptSecond: 1,
+        afterSweep: undefined,
+        isAfterCloseAllKept: true,
+        closeCount: 4,
     });
 });

@@ -189,17 +189,17 @@ export class SpacePool<Entry extends SpaceEntry> {
         return starting;
     }
 
-    /** Close a space once, answering calls until its database is free. */
-    #close(space: Identifier<"space">, entry: Entry): Promise<void> {
+    /** Close a space once, forgetting only the closed entry when done. */
+    #close(space: Identifier<"space">, entry: Entry, expected: Promise<Entry>): Promise<void> {
         // join a close under way
         const known = this.#closing.get(space);
         if (known !== undefined) {
             return known;
         }
 
-        // answer calls with the closing space until its database is free
+        // close the entry and forget only if it is still the active entry
         const closing = entry.close().finally(() => {
-            this.#forget(space);
+            this.#forget(space, expected);
             if (this.#closing.get(space) === closing) {
                 this.#closing.delete(space);
             }
@@ -211,9 +211,10 @@ export class SpacePool<Entry extends SpaceEntry> {
 
     /** Close an active space and open it again. */
     async reopen(space: Identifier<"space">): Promise<Entry> {
-        const entry = await this.#active.get(space);
-        if (entry !== undefined) {
-            await this.#close(space, entry);
+        const active = this.#active.get(space);
+        if (active !== undefined) {
+            const entry = await active;
+            await this.#close(space, entry, active);
         }
 
         return await this.activate(space);
@@ -338,8 +339,8 @@ export class SpacePool<Entry extends SpaceEntry> {
         }
 
         // detach before closing so calls arriving during archive upload wait and reopen
-        this.#forget(space);
-        await this.#close(space, entry);
+        this.#forget(space, starting);
+        await this.#close(space, entry, starting);
 
         return true;
     }
@@ -377,16 +378,23 @@ export class SpacePool<Entry extends SpaceEntry> {
 
         // await every starting space even if one failed
         const started = await Promise.allSettled(
-            [...this.#active].map(async ([id, entry]) => ({ id, entry: await entry })),
+            [...this.#active].map(async ([id, starting]) => ({
+                id,
+                starting,
+                entry: await starting,
+            })),
         );
 
         // close each started space and remove it from the active table
         const closed = await Promise.allSettled(
-            started.flatMap((result) =>
-                result.status === "fulfilled"
-                    ? [this.#close(result.value.id, result.value.entry)]
-                    : [],
-            ),
+            started.flatMap((result) => {
+                if (result.status !== "fulfilled") {
+                    return [];
+                }
+                this.#forget(result.value.id, result.value.starting);
+
+                return [this.#close(result.value.id, result.value.entry, result.value.starting)];
+            }),
         );
 
         // surface every close failure
@@ -398,8 +406,11 @@ export class SpacePool<Entry extends SpaceEntry> {
         }
     }
 
-    /** Detach a space from active, opening and touched maps together. */
-    #forget(space: Identifier<"space">): void {
+    /** Detach a space from active, opening and touched maps when it still holds expected. */
+    #forget(space: Identifier<"space">, expected?: Promise<Entry>): void {
+        if (expected !== undefined && this.#active.get(space) !== expected) {
+            return;
+        }
         this.#active.delete(space);
         this.#opened.delete(space);
         this.#touched.delete(space);
