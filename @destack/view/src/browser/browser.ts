@@ -56,7 +56,7 @@ interface MountedScopes {
 }
 
 /** A view mounted on a page, with its device's scopes and its connections. */
-class BrowserMount {
+export class BrowserMount {
     /** The mount the view renders with. */
     readonly mount: ViewMount;
     /** The device's scopes, once opened. */
