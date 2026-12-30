@@ -21,6 +21,7 @@ import { present, schema, type Identifier } from "@destack/schema";
 import {
     Revision,
     revision,
+    REVISION_TIMELINE,
     type CallableName,
     checkpoint,
     defineObject,
@@ -2006,6 +2007,34 @@ test("record the request of a session's first call", async () => {
         ["update", ["page.update"]],
         ["grant", ["relationship.create"]],
     ]);
+});
+
+test("leave out installations and restores", async () => {
+    // create a page as a person, as an installation and by a restore
+    const { call, storage } = await servePages();
+    for (const title of ["Plan", "Import", "Copy"]) {
+        await call(page, "create", { title, body: "" });
+    }
+    const { items } = await call(revision, "list", {});
+    const idOf = (title: string) =>
+        present(
+            items.find(({ fields }) => fields["title"]?.after === title),
+            `the revision of '${title}'`,
+        ).id;
+    const { table } = revision;
+    await storage.database.transaction(async (transaction) => {
+        await transaction
+            .update(table)
+            .set({ callerType: principal.installation.name })
+            .where(eq(table.id, idOf("Import")));
+        await transaction
+            .update(table)
+            .set({ kind: "restore" })
+            .where(eq(table.id, idOf("Copy")));
+    });
+
+    const timeline = await call(revision, "list", { where: REVISION_TIMELINE });
+    expect(timeline.items.map(({ id }) => id)).toEqual([idOf("Plan")]);
 });
 
 test("revert one revision of a page", async () => {
