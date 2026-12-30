@@ -277,7 +277,7 @@ async function runStatements(
     );
 }
 
-/** Require a table's stored JSON values to pass their schemas, or empty a table that loads again. */
+/** Require a table's stored JSON values to pass their schemas, or empty a reloaded table. */
 async function requireValid(
     database: DatabaseConnection,
     checked: NonNullable<TableStep["checked"]>,
