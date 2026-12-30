@@ -442,7 +442,7 @@ export class ActionHost {
     /** Follow whether the person passes a check. */
     async *permits(check: PermissionCheck, signal: AbortSignal): AsyncGenerator<boolean> {
         // ask an open scope for its own access, else the scope the object is in
-        const { packageId, type: name, scope, id, child } = check;
+        const { packageId, type: name, scope, id, permission, child, method, field } = check;
         const type = { packageId, type: name };
         const types = child === undefined ? [type] : [type, child];
         const isOpen = id !== null && this.clients.has(id);
@@ -455,11 +455,73 @@ export class ActionHost {
         const isHere = isOpen || governing === scope;
         const decider = isHere ? client : await this.client(governing, signal);
         await decider.$declare(types);
-        const live = decider.$source.check(object, check);
+        if (id === null && child !== undefined) {
+            yield* ActionHost.#hasParent(decider, object, permission, signal);
+
+            return;
+        }
+
+        // read it off the object's permissions, and off what its manager leaves to people
+        const change =
+            field === undefined ? (method === undefined ? undefined : { method }) : { field };
+        const live = Subscription.map(
+            decider.$source.permissions(object, { ...type, scope, id }),
+            ({ permissions, manager }) =>
+                permissions.includes(permission) &&
+                (change === undefined || object.isChangeable(manager ?? {}, change)),
+        );
         try {
             yield* Subscription.values(live, signal);
         } finally {
             await live.close();
+        }
+    }
+
+    /** Follow whether the person has a parent of a type to add to, or may create one. */
+    static async *#hasParent(
+        client: ObjectReplica,
+        parent: ObjectType,
+        permission: string,
+        signal: AbortSignal,
+    ): AsyncGenerator<boolean> {
+        // read one they may add to, as an open query starts at its earlier result
+        const query = client.$collection(parent).findMany({ permission, limit: 1 });
+        const found = await query;
+        if (found.length > 0) {
+            yield true;
+        }
+        const having = Subscription.map(query.subscribe(), (rows) => rows.length > 0);
+
+        // follow the creation of one, which another parent needs first
+        const isFree = parent.parent === undefined || parent.parent.optional;
+        const { permission: create, ...target } = parent.creationCheck(client.$scope);
+        const others =
+            isFree && parent.creation() !== undefined
+                ? [
+                      Subscription.map(
+                          client.$source.permissions(parent, target),
+                          ({ permissions }) => permissions.includes(create),
+                      ),
+                  ]
+                : [];
+
+        // give a yes at once, and a no once it is complete
+        const answers = [having, ...others];
+        try {
+            const combined = Observable.latest(
+                answers.map((live) => Subscription.watch(live, signal)),
+                (each) => ({
+                    isPossible: each.some(({ value }) => value),
+                    isComplete: each.every(({ isComplete }) => isComplete),
+                }),
+            );
+            for await (const { isPossible, isComplete } of combined) {
+                if (isPossible || isComplete) {
+                    yield isPossible;
+                }
+            }
+        } finally {
+            await Promise.all(answers.map((live) => live.close()));
         }
     }
 

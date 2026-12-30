@@ -1575,9 +1575,11 @@ test("follow whether the person may run an action", async () => {
     const apples = present(cards[0], "the first card");
     const asked: unknown[] = [];
     const answers = new Map<string | null, WritableStreamDefaultWriter<boolean>>();
-    vi.spyOn(client.$source, "check").mockImplementation((object, { id, permission }) => {
-        // keep the question, and answer it from a stream
-        asked.push([object.name, id, permission]);
+    vi.spyOn(client.$source, "permissions").mockImplementation((object, { id }) => {
+        // record the question, and answer it from a stream
+        asked.push([object.name, id]);
+        const method = id === null ? "create" : "update";
+        const { permission } = card.method(method);
         const { readable, writable } = new TransformStream<boolean, boolean>();
         answers.set(id, writable.getWriter());
 
@@ -1586,8 +1588,9 @@ test("follow whether the person may run an action", async () => {
             read: () => new Promise(() => {}),
             latest: () => undefined,
             watch: async function* () {
-                for await (const value of readable) {
+                for await (const isPermitted of readable) {
                     const position = { log: "board", epoch: "first", sequence: 0 };
+                    const value = { permissions: isPermitted ? [permission] : [], manager: null };
                     yield { value, position, isComplete: true };
                 }
             },
@@ -1643,8 +1646,8 @@ test("follow whether the person may run an action", async () => {
     expect({ undecided, asked }).toEqual({
         undecided: "undecided",
         asked: [
-            ["card", null, card.method("create").permission],
-            ["card", apples.id, card.method("update").permission],
+            ["card", null],
+            ["card", apples.id],
         ],
     });
 });
@@ -1683,10 +1686,10 @@ test("close each check once its reader stops", async () => {
     // count the checks open at the board
     const [client, , , scope] = await openBoards({ card });
     const { $source: source } = client;
-    const check = source.check.bind(source);
+    const permissions = source.permissions.bind(source);
     let open = 0;
-    vi.spyOn(source, "check").mockImplementation((...asked) => {
-        const live = check(...asked);
+    vi.spyOn(source, "permissions").mockImplementation((...asked) => {
+        const live = permissions(...asked);
         open += 1;
 
         return {
@@ -2070,14 +2073,15 @@ test("create in the space a type whose field alone is called parent", async () =
 test("tell a person who may not create, asking nothing", async () => {
     // refuse every new card
     const { actions, clients, state } = await openPage();
-    vi.spyOn(clients[0].$source, "check").mockImplementation(() =>
+    vi.spyOn(clients[0].$source, "permissions").mockImplementation(() =>
         Subscription.from({
             ready: Promise.resolve(),
-            read: async () => false,
+            read: async () => ({ permissions: [], manager: null }),
             latest: () => undefined,
             watch: async function* () {
                 const position = { log: "board", epoch: "first", sequence: 0 };
-                yield { value: false, position, isComplete: true };
+                const value = { permissions: [], manager: null };
+                yield { value, position, isComplete: true };
             },
             close: async () => {},
         }),
@@ -2759,14 +2763,15 @@ test("list an attached creation to those who may create it", async () => {
             listed.filter(({ call }) => call?.isCreation === true).map(({ name }) => name),
         );
     const allowed = await creations();
-    vi.spyOn(client.$source, "check").mockImplementation(() =>
+    vi.spyOn(client.$source, "permissions").mockImplementation(() =>
         Subscription.from({
             ready: Promise.resolve(),
-            read: async () => false,
+            read: async () => ({ permissions: [], manager: null }),
             latest: () => undefined,
             watch: async function* () {
                 const position = { log: "board", epoch: "first", sequence: 0 };
-                yield { value: false, position, isComplete: true };
+                const value = { permissions: [], manager: null };
+                yield { value, position, isComplete: true };
             },
             close: async () => {},
         }),
