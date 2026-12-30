@@ -1,5 +1,7 @@
 import { expect, test } from "@destack/test";
 import { PackageVersion } from "@destack/package";
+import { present } from "@destack/schema";
+import { Emblem, EMBLEMS } from "../emblem/index.ts";
 import { IconLibrary } from "./library.ts";
 
 /** The package declaring the icon. */
@@ -27,4 +29,22 @@ test("draw declared icons by reference", () => {
     expect(() => library.get({ package: OTHER, name: "square" })).toThrow(
         new TypeError("icon 'square' of '@example/other' is not declared"),
     );
+});
+
+test("read an emblem once its drawings load", async () => {
+    const library = new IconLibrary([{ package: APP, name: "square", drawing: SQUARE }]);
+    const square = { package: APP, name: "square" };
+    const before = library.emblem("bell");
+
+    // read an object of its own, then icons on a card
+    await library.loadEmblem("bell");
+    await library.loadEmblem("plus");
+    const plus = library.emblem("plus")?.drawing.parts.at(-1);
+
+    expect([before, library.emblem("bell"), library.emblem(square), plus]).toEqual([
+        undefined,
+        new Emblem(present(EMBLEMS.get("bell"), "the emblem of a bell")),
+        Emblem.card(SQUARE.body),
+        { name: "card", kind: "icon", body: '<path d="M12 5v14M5 12h14"/>' },
+    ]);
 });

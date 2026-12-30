@@ -437,7 +437,7 @@
                 {
                     "directory": "@destack/icon",
                     "name": "@destack/icon",
-                    "description": "Draw interface icons and app icons."
+                    "description": "Draw interface icons and emblems."
                 },
                 {
                     "directory": "@destack/identity",

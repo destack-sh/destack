@@ -1,5 +1,6 @@
 import { pick, present } from "@destack/schema";
 import type { IconDescription } from "../declare/icon.ts";
+import type { Emblem } from "../emblem/emblem.ts";
 import { IconDrawing, type IconSheetName } from "../icon/icon.ts";
 import { COMMON } from "../sheet/common.ts";
 import { FILES, type IconSheetFile } from "../sheet/files.ts";
@@ -19,6 +20,12 @@ const COMMON_NAMES: ReadonlySet<string> = new Set(COMMON);
 /** The id of a sheet's symbol, at the start of its line: `<symbol id="bell"`. */
 const SYMBOL_ID = /^<symbol id="([^"]+)"/u;
 
+/** The start and the end of a sheet's symbol, around its body. */
+const SYMBOL_FRAME = /^<symbol [^>]*>|<\/symbol>$/gu;
+
+/** The attribute that keeps a stroke as wide on the screen at every scale. */
+const SCREEN_STROKE = ' vector-effect="non-scaling-stroke"';
+
 /** The icons a page draws: named ones from their sheets, and those its packages declare. */
 export class IconLibrary {
     /** The declared drawings by package id, then by name. */
@@ -27,6 +34,8 @@ export class IconLibrary {
     readonly #loads = new Map<IconSheetFile, Promise<void>>();
     /** The symbols of the loaded files, by file, then by id. */
     readonly #symbols = new Map<IconSheetFile, ReadonlyMap<string, string>>();
+    /** The module of the emblems, once loaded. */
+    #emblems: typeof import("../emblem/index.ts") | undefined;
 
     /** Collect the icons packages declare. */
     constructor(icons: readonly IconDescription[]) {
@@ -55,11 +64,6 @@ export class IconLibrary {
 
     /** Read the sheet file of a symbol: the common one, or the group its id picks. */
     static file(sheet: IconSheetName, id: string): IconSheetFile {
-        // keep the few app icons together
-        if (sheet === "app") {
-            return "app";
-        }
-
         // pick the group of a logo, a flag or a rare icon by its name
         const groups = GROUPS.slice(0, GROUP_COUNTS[sheet]);
         const isCommon = (sheet === "core" || sheet === "fill") && COMMON_NAMES.has(id);
@@ -82,8 +86,48 @@ export class IconLibrary {
         return await this.#load(IconLibrary.file(sheet, id));
     }
 
-    /** Load every symbol, so a server draws each page in one pass. */
+    /** Read the emblem of an icon: its object, else the icon on a card, undefined until loaded. */
+    emblem(icon: IconName): Emblem | undefined {
+        // wait for the drawings
+        if (this.#emblems === undefined) {
+            return undefined;
+        }
+        const { Emblem, EMBLEMS } = this.#emblems;
+
+        // draw the object of the same name
+        const drawing = typeof icon === "string" ? EMBLEMS.get(icon) : undefined;
+        if (drawing !== undefined) {
+            return new Emblem(drawing);
+        }
+        // draw a package's own icon on a card
+        else if (typeof icon !== "string") {
+            return Emblem.card(this.get(icon).body);
+        }
+        // draw a catalog icon on a card, its strokes scaled with it
+        else if (this.isLoaded(icon)) {
+            const body = this.symbol(icon).replaceAll(SYMBOL_FRAME, "");
+
+            return Emblem.card(body.replaceAll(SCREEN_STROKE, ""));
+        }
+        // wait for the icon's sheet
+        else {
+            return undefined;
+        }
+    }
+
+    /** Load what the emblem of an icon draws with. */
+    async loadEmblem(icon: IconName): Promise<void> {
+        // load the drawings, then the sheet of an icon without one
+        this.#emblems ??= await import("../emblem/index.ts");
+        if (typeof icon === "string" && !this.#emblems.EMBLEMS.has(icon)) {
+            await this.load(icon);
+        }
+    }
+
+    /** Load every symbol and emblem, so a server draws each page in one pass. */
     async preload(): Promise<void> {
+        this.#emblems ??= await import("../emblem/index.ts");
+
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the keys are the files
         const files = Object.keys(FILES) as IconSheetFile[];
         await Promise.all(files.map(async (file) => await this.#load(file)));

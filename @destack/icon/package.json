@@ -3,11 +3,12 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Draw interface icons and app icons.",
+    "description": "Draw interface icons and emblems.",
     "exports": {
         ".": "./src/index.ts",
         "./declare": "./src/declare/index.ts",
         "./inspect": "./src/inspect/index.ts",
+        "./emblem": "./src/emblem/index.ts",
         "./library": "./src/library/index.ts",
         "./icons": "./src/core/catalog/index.ts",
         "./logo": "./src/core/catalog/logo.ts"

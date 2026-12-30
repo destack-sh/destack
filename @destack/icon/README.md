@@ -1,17 +1,18 @@
 # @destack/icon
 
-Draw interface icons and app icons.
+Draw interface icons and emblems.
 
 ## Overview
 
-`@destack/icon` is the icon set of Destack: Lucide's names, drawn in our own style, with a filled version of most icons and every app icon.
-You draw interface icons, brand marks in their colors, and app icons in one style.
+`@destack/icon` is the icon set of Destack: Lucide's names, drawn in our own style, with a filled version of most icons, and an emblem for the objects that stand for apps.
+You draw interface icons, brand marks in their colors, and emblems in one style.
 
-1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell`, `app/tasks` or `fill/app/tasks`.
+1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell` or `logo/github`.
 2. **Sprites**: draw named icons from symbols each page includes once.
 3. **Logos and brand icons**: draw a brand's own logo in its official color, or our drawing of it.
 4. **Flags**: draw the flag of a country beside its title.
 5. **Declared icons**: declare your package's own icon with `defineIcon`.
+6. **Emblems**: draw the object that stands for an app on its tile, or for an empty page.
 
 For example, this is how you name a bell that fills when it is on.
 
@@ -26,17 +27,15 @@ export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 
 ### Names
 
-`IconName` names a core, filled or app icon, a logo, a flag, or a reference to a declared icon.
+`IconName` names a core or filled icon, a logo, a flag, or a reference to a declared icon.
 A name's prefix picks its sheet, whose files hold the common icons and groups of the others.
 
-| Name              | What it draws         | Sheet          |
-| ----------------- | --------------------- | -------------- |
-| `<name>`          | an icon               | `sheet/core/`  |
-| `fill/<name>`     | the icon, filled      | `sheet/fill/`  |
-| `app/<name>`      | an app's icon         | `sheet/app.ts` |
-| `fill/app/<name>` | an app's icon, filled | `sheet/fill/`  |
-| `logo/<name>`     | a brand's own logo    | `sheet/logo/`  |
-| `flag/<code>`     | a country's flag      | `sheet/flag/`  |
+| Name          | What it draws      | Sheet         |
+| ------------- | ------------------ | ------------- |
+| `<name>`      | an icon            | `sheet/core/` |
+| `fill/<name>` | the icon, filled   | `sheet/fill/` |
+| `logo/<name>` | a brand's own logo | `sheet/logo/` |
+| `flag/<code>` | a country's flag   | `sheet/flag/` |
 
 #### IconName
 
@@ -59,8 +58,8 @@ export const filled = IconName.filled("bell");
 `IconDrawing` is an icon's SVG body on the 24 grid, and `IconDrawing.locate` reads a name's sheet and its id there.
 
 ```ts
-// find the sheet and the symbol of the filled tasks icon
-export const located = IconDrawing.locate("fill/app/tasks");
+// find the sheet and the symbol of the filled bell
+export const located = IconDrawing.locate("fill/bell");
 ```
 
 #### ICONS
@@ -135,6 +134,56 @@ export const icon = defineIcon({
 export const drawing = new IconLibrary([describeIcon(icon)]).get(icon);
 ```
 
+### Emblems
+
+A person meets an emblem on the tile of an app and on an empty page: one physical object in ink, paper and a color.
+An emblem has the name of its icon, so `piggy-bank` names both.
+
+```ts
+import { IconLibrary } from "@destack/icon/library";
+
+// load the emblems, then read the piggy bank
+const library = new IconLibrary([]);
+await library.loadEmblem("piggy-bank");
+export const emblem = library.emblem("piggy-bank");
+```
+
+#### Emblem
+
+`Emblem.draw` writes the object and its shadow as SVG, and `Emblem.gesture` lists the frames of its one move.
+`IconLibrary.emblem` returns a card with the icon for a name that `EMBLEMS` does not list.
+
+```ts
+import type { EmblemLook } from "@destack/icon/emblem";
+
+declare const look: EmblemLook;
+
+// draw the object, its ids starting with "bank"
+export const layers = emblem?.draw(look, "bank");
+```
+
+#### EmblemLook
+
+A drawing contains shapes alone, so an `EmblemLook` changes every emblem the same way.
+`Emblem` of [`@destack/ui`](../ui#emblems) has a look for tiles and one for empty pages.
+
+```ts excerpt src/emblem/emblem.ts
+export interface EmblemLook {
+    /** The colors. */
+    readonly colors: EmblemColors;
+    /** The width of an edge on the 100 grid, before the weight. */
+    readonly edge: number;
+    /** The weight of every line, 1 as drawn. */
+    readonly weight: number;
+    /** How far the shadow falls to the right and down, 0 for one that shows only as it lifts. */
+    readonly reach: number;
+    /** The share of its own lean that the object keeps, 0 to stand upright. */
+    readonly lean: number;
+    /** Whether it has details and fine dots, which need 64 pixels to read. */
+    readonly isDetailed: boolean;
+}
+```
+
 ## Examples
 
 ### Fill a selected icon
@@ -194,13 +243,50 @@ Draw a brand icon from the brand's logo, and keep the logo itself unchanged.
 3. Draw only brands people often see in menus, whose drawing reads without a name.
 4. Take a brand's symbol over its name for the logo.
 
-### Drawing app icons
+### Choosing an icon or an emblem
 
-Draw an app icon as a core icon with more character, and mark its fill the same way.
+An icon shows what something does, and an emblem shows a thing that has a name, such as an app.
 
-1. Draw the object itself, not a box around it.
-2. Add one fun detail, such as smoke from a chimney.
-3. Mark its fill roles, so its filled version is `fill/app/<name>`.
+| What you show                             | Use                         |
+| ----------------------------------------- | --------------------------- |
+| a button, menu, list row, field or status | an icon                     |
+| an app or a space                         | an emblem on a tile         |
+| an empty page                             | an emblem without a tile    |
+| a browser tab                             | an icon on the app's color  |
+| a person                                  | their photo or their animal |
+| a company                                 | its logo                    |
+| a page of Destack, such as a sign-in      | the planet                  |
+
+### Choosing a color
+
+The `color` of a package fills its tile and draws its empty pages.
+Choose it by what a person does with the package.
+
+| Color    | What a person does             | Example    |
+| -------- | ------------------------------ | ---------- |
+| `orange` | uses Destack itself            | Home       |
+| `yellow` | writes and learns              | Pages      |
+| `green`  | gets things done               | Tasks      |
+| `blue`   | connects to people and systems | Mail       |
+| `red`    | plans time                     | Calendar   |
+| `purple` | makes things                   | Canvas     |
+| `cyan`   | watches and finds things       | Inbox      |
+| `brown`  | handles money and goods        | Finance    |
+| `pink`   | cooks, plays and rests         | a cookbook |
+| `gray`   | sets up and stores things      | Settings   |
+
+### Drawing emblems
+
+Draw the version of an object that most people already know, and leave the space around it empty.
+
+1. Choose an object you can touch, and name it after the object: `piggy-bank`, not `finance`.
+2. Draw it on a box of 100 × 100, as large as its siblings.
+3. Fill one or two shapes with `hue`, and the others with `paper`.
+4. Move the `light` of one shape aside, which leaves its dotted side.
+5. Mark a line that is too thin for a tile with `isDetail`.
+6. Mark a line beside the object with `isLoose`, which draws it in the color of the shadow.
+7. Give it one `gesture` that the object makes in life, such as a lid that opens.
+8. Check it on a tile at 40 px and on a page at 80 px, in light and dark.
 
 ### Drawing flags
 
@@ -223,7 +309,7 @@ Draw new icons as SVG files, and write variants as rules on their base icon.
 | variant  | `src/core/rule/rule.ts`                                                                             | `bell-off`                |
 | category | `src/core/catalog/catalog.ts`                                                                       | `bell` in `notifications` |
 | brand    | `src/core/drawing/brand-<name>.svg`, `src/core/vendor/brand/<name>.svg`, `src/core/catalog/logo.ts` | `brand-github`            |
-| app icon | `src/app/drawing/<name>.svg`                                                                        | `calendar.svg`            |
+| emblem   | `src/emblem/drawing/<name>.ts`, `src/emblem/catalog.ts`                                             | `calendar.ts`             |
 | flag     | `src/flag/rule/`, `src/flag/catalog/alias.ts`                                                       | `ch` in `cross.ts`        |
 
 Add variants for things people act on, and put the license of each vendored mark beside it.
