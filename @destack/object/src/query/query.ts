@@ -8,6 +8,7 @@ import {
     Relations,
     TABLE,
 } from "@destack/db";
+import { Failure } from "@destack/error";
 import * as sync from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { Policy, type TableMapping } from "@destack/access";
@@ -73,6 +74,38 @@ export const QueryPhase = Object.assign(schema.enum(["trashed", "archived", "tem
 });
 /** A lifecycle phase a root query selects alone. */
 export type QueryPhase = schema.Infer<typeof QueryPhase>;
+
+/** The compiled queries of a request, and the refusals of the others. */
+export class Compilation {
+    /** The accepted queries, by name. */
+    readonly queries: Readonly<Record<string, Query>>;
+    /** The refusal of each other query, by name. */
+    readonly refusals: Readonly<Record<string, Failure>>;
+
+    /** Create a compilation from its queries and refusals. */
+    constructor(
+        queries: Readonly<Record<string, Query>>,
+        refusals: Readonly<Record<string, Failure>>,
+    ) {
+        this.queries = queries;
+        this.refusals = refusals;
+    }
+
+    /** Whether a query is refused. */
+    get isRefused(): boolean {
+        return Object.keys(this.refusals).length > 0;
+    }
+
+    /** Read the queries, failing with the first refusal. */
+    require(): Record<string, Query> {
+        const [refusal] = Object.values(this.refusals);
+        if (refusal !== undefined) {
+            throw Failure.error(refusal);
+        }
+
+        return this.queries;
+    }
+}
 
 /** The relations between a set of served object types, which their queries compile against. */
 export class RelationGraph {
@@ -252,19 +285,21 @@ export class RelationGraph {
         return namespace;
     }
 
-    /** Compile object queries of a scope chain, nearest first, into queries of their tables. */
+    /** Compile object queries of a scope chain, nearest first, by default every listed type's. */
     queries(
         queries: Readonly<Record<string, ObjectQueryInput>> | undefined,
         chain: readonly string[],
-    ): Record<string, Query> {
+    ): Compilation {
         // default to every listed object type of the scope's level
         const scope = present(chain[0], "the scope chain's first scope");
         const isGlobal = scope === Scope.universe.id;
         const named = queries ?? QueryDerivation.defaultQueries(this.objects, isGlobal);
 
-        // compile each query
-        return Object.fromEntries(
-            Object.entries(named).map(([name, query]): [string, Query] => {
+        // compile each query, or read its refusal
+        const compiled: Record<string, Query> = {};
+        const refusals: Record<string, Failure> = {};
+        for (const [name, query] of Object.entries(named)) {
+            try {
                 // find the query's object type
                 const { object: objectName, package: packageId, ...options } = query;
                 const object = this.objects.find(
@@ -281,9 +316,21 @@ export class RelationGraph {
                     );
                 }
 
-                return [name, this.read(object, options, chain)];
-            }),
-        );
+                // resolve its tree too, which reads its columns
+                const read = this.read(object, options, chain);
+                sync.Node.tables(read);
+                compiled[name] = read;
+            } catch (error) {
+                // fail loudly on anything but an invalid query or an unknown type
+                const failure = Failure.of(error);
+                if (failure.code !== "BAD_REQUEST" && failure.code !== "NOT_FOUND") {
+                    throw error;
+                }
+                refusals[name] = failure;
+            }
+        }
+
+        return new Compilation(compiled, refusals);
     }
 
     /** Compile an object query in a scope chain. */

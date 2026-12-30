@@ -1568,41 +1568,53 @@ test("filter replicated rows by permission", async () => {
     });
     const second = await titles();
 
-    // list and replicate the loan alice may use alone, drop it once she may no longer use it, and refuse an undeclared permission
-    const undeclared = await refusal(
-        store.source
-            .relay(
-                {
-                    ...store.source.durablePublication.subscription({
-                        name: "loans",
-                        scope: spaceId,
-                        target: spaceId,
-                        parameters: {
-                            queries: {
-                                loans: {
-                                    object: "loan",
-                                    package: loan.package.id,
-                                    permission: "lend",
-                                },
+    // follow loans under a permission the type lacks
+    const undeclared = await store.source
+        .relay(
+            {
+                ...store.source.durablePublication.subscription({
+                    name: "loans",
+                    scope: spaceId,
+                    target: spaceId,
+                    parameters: {
+                        queries: {
+                            loans: {
+                                object: "loan",
+                                package: loan.package.id,
+                                permission: "lend",
                             },
                         },
-                    }),
-                    revision: FOLLOWER_REVISION,
+                    },
+                }),
+                revision: FOLLOWER_REVISION,
+            },
+            subjectContext(alice, spaceId, { environment: world, signal: following.signal }),
+        )
+        .next();
+    const { parameters = {}, changes = [] } = undeclared.done === true ? {} : undeclared.value;
+
+    // expect the loan alice may use, its removal, and a refusal of the undeclared query alone
+    expect({ listed, first, second, undeclared: { parameters, changes } }).toEqual({
+        listed: { read: [lent.id, read.id].toSorted(), used: [lent.id] },
+        first: [["insert", lent.id]],
+        second: [["delete", lent.id]],
+        undeclared: {
+            parameters: {
+                queries: {
+                    loans: { object: "loan", package: loan.package.id, permission: "lend" },
                 },
-                subjectContext(alice, spaceId, { environment: world, signal: following.signal }),
-            )
-            .next(),
-    );
-    expect([listed, first, second, undeclared]).toEqual([
-        { read: [lent.id, read.id].toSorted(), used: [lent.id] },
-        [["insert", lent.id]],
-        [["delete", lent.id]],
-        [
-            "BAD_REQUEST",
-            "PERMISSION_INVALID",
-            "permission 'lend' is invalid: unknown to object loan",
-        ],
-    ]);
+                refusals: {
+                    loans: {
+                        code: "BAD_REQUEST",
+                        domain: "@destack/object",
+                        message: "permission 'lend' is invalid: unknown to object loan",
+                        reason: "PERMISSION_INVALID",
+                    },
+                },
+            },
+            changes: [],
+        },
+    });
 });
 
 test("answer uninstalled follows empty", async () => {

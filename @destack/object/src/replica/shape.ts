@@ -208,9 +208,8 @@ export const Shape = {
                 const parameters =
                     publication === EPHEMERAL_PUBLICATION ? EphemeralParameters : DurableParameters;
                 const reflected = parameters.parse(recorded.parameters);
-                const refusals = "refusals" in reflected ? (reflected.refusals ?? {}) : {};
                 for (const query of queries) {
-                    const refusal = refusals[Shape.named(query)];
+                    const refusal = reflected.refusals?.[Shape.named(query)];
                     if (refusal !== undefined) {
                         throw Failure.error(refusal);
                     }

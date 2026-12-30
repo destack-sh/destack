@@ -122,7 +122,7 @@ import {
 import { ObjectKey, ObjectType, type PermissionOf } from "../object/object.ts";
 
 import type { FindResult } from "../query/item.ts";
-import { RelationGraph } from "../query/query.ts";
+import { type Compilation, RelationGraph } from "../query/query.ts";
 import { ObjectQuery, type QuerySnapshot, Subscription } from "../client/query.ts";
 
 import { TextDocument } from "../client/text.ts";
@@ -322,7 +322,7 @@ export class DeviceReplica<
     /** The follower name following this scope's access rows, set once. */
     #accessFollower: string | undefined;
     /** The open followed queries. */
-    readonly #subscriptions = new Set<StorageFollow>();
+    readonly #subscriptions = new Set<OpenFollow>();
     /** The unfollows of closed queries still under way. */
     readonly #unfollows = new Set<Promise<void>>();
     /** The client's captures, on the environment's telemetry. */
@@ -941,6 +941,13 @@ export class DeviceReplica<
         // tell the client's readers, and title the refusals of the types served now
         this.$objects.set(this.#relations.objects);
         this.$sync.set(base.#readSync());
+
+        // follow the open queries again once later types replaced some
+        if (kept.length < known.length) {
+            const open = [...this.#subscriptions];
+            this.#subscriptions.clear();
+            await Promise.all(open.map((each) => each.refollow()));
+        }
         await this.#followAccess();
     }
 
@@ -1028,6 +1035,7 @@ export class DeviceReplica<
             for (const [client, types] of declared) {
                 await client.#apply(types);
             }
+            await base.$store.dropFollowers();
         });
     }
 
@@ -1529,7 +1537,7 @@ export class DeviceReplica<
             ...(this.#base === undefined
                 ? [this.#migration, this.#outbox.close(), this.#connections.close()]
                 : []),
-            ...[...this.#subscriptions].map((subscribed) => subscribed.done),
+            ...[...this.#subscriptions].map(({ subscribed }) => subscribed.done),
             ...this.#unfollows,
             this.#callerWrite,
         ]);
@@ -1731,7 +1739,7 @@ export class DeviceReplica<
             ready: this.#access(),
             read: decide,
             latest: () => undefined,
-            watch: (signal) => this.#current(signal, changes),
+            watch: (signal) => this.#current({ isRefused: () => false }, signal, changes),
             close: async () => {},
         });
     }
@@ -2021,7 +2029,7 @@ export class DeviceReplica<
                         (stop) =>
                             this.#complete(
                                 followed,
-                                (name, halt) => this.#watch(name, compile, halt),
+                                (name, halt) => this.#watch(name, followed, halt),
                                 stop,
                                 attributes,
                             ),
@@ -2082,7 +2090,7 @@ export class DeviceReplica<
                     (stop) =>
                         this.#complete(
                             followed,
-                            (name, halt) => this.#watchResults(name, compile, halt),
+                            (name, halt) => this.#watchResults(name, followed, halt),
                             stop,
                             attributes,
                         ),
@@ -2099,19 +2107,57 @@ export class DeviceReplica<
         query: Omit<ObjectQueryInput, "object" | "package">,
         source: QuerySource = "home",
     ): QueryFollow {
-        // follow the storage query and its lookups
-        const { split, compile } = this.#prepare(object, query);
+        // follow the storage query and its lookups, each time until the replica has it
+        const { split, ...compiler } = this.#prepare(object, query);
         const closed = new AbortController();
         const signal = AbortSignal.any([closed.signal, this.#closing.signal]);
-        const subscribed = this.#subscribe(split, signal, source);
+        const synced = Promise.withResolvers<void>();
+        const follow = (): StorageFollow => {
+            // settle by the first follow that the replica has
+            const ended = new AbortController();
+            const stopped = AbortSignal.any([signal, ended.signal]);
+            const subscribed = this.#subscribe(split, stopped, source);
+            subscribed.ready.then(synced.resolve, (error: unknown) => {
+                if (!ended.signal.aborted) {
+                    synced.reject(error);
+                }
+            });
+
+            return {
+                ...subscribed,
+                unfollow: async (ttl) => {
+                    // stop its lookups, ignoring a failure
+                    ended.abort();
+                    await Promise.allSettled([subscribed.done]);
+                    await subscribed.unfollow(ttl);
+                },
+            };
+        };
+
+        // follow it again over later types, unless they refuse it
+        const open: OpenFollow = {
+            subscribed: follow(),
+            refollow: async () => {
+                if (compiler.isRefused()) {
+                    return;
+                }
+
+                // start the next follow before the former ends
+                const former = open.subscribed;
+                open.subscribed = follow();
+                this.#subscriptions.add(open);
+                await open.subscribed.named;
+                await former.unfollow({});
+            },
+        };
         if (source === "home") {
-            this.#subscriptions.add(subscribed);
+            this.#subscriptions.add(open);
         }
 
         // settle once the replica has the query, and the caller's access for objects it follows, or refused
         const isLocal = object.storage === "local";
         const accessed = isLocal ? true : this.#access();
-        const replicated = Promise.all([subscribed.ready, accessed]).then(() => {});
+        const replicated = Promise.all([synced.promise, accessed]).then(() => {});
         const connection = ObjectConnectionState.refusal(this.#connections.connection.value);
         const refused = isLocal
             ? [this.#refusal.failed]
@@ -2130,21 +2176,21 @@ export class DeviceReplica<
         ready.catch(() => {});
 
         return {
-            compile,
-            containment: subscribed.containment,
+            ...compiler,
+            containment: open.subscribed.containment,
             digest: DeviceReplica.#queryName(split.query, this.$environment.crypto),
-            named: subscribed.named,
+            named: open.subscribed.named,
             ready,
             close: async () => {
                 // stop following, ignoring a failure
                 closed.abort(new DOMException("the query closed", "AbortError"));
-                await Promise.allSettled([subscribed.done]);
-                this.#subscriptions.delete(subscribed);
+                await Promise.allSettled([open.subscribed.done]);
+                this.#subscriptions.delete(open);
 
                 // unfollow its shapes at once, as its cache kept it for its time to live,
                 //  and leave a closed client's shapes to its next open
                 if (!this.#closing.signal.aborted) {
-                    const unfollow = subscribed.unfollow({});
+                    const unfollow = open.subscribed.unfollow({});
                     this.#unfollows.add(unfollow);
                     await unfollow.finally(() => this.#unfollows.delete(unfollow));
                 }
@@ -2263,7 +2309,7 @@ export class DeviceReplica<
     #prepare(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-    ): { readonly split: StorageQuery } & Pick<QueryFollow, "compile"> {
+    ): { readonly split: StorageQuery } & QueryCompiler {
         // refuse a type the client lacks
         if (!this.$objects.value.some((type) => type.same(object))) {
             throw new TypeError(`object '${object.name}' unknown to the client`);
@@ -2278,11 +2324,11 @@ export class DeviceReplica<
         });
 
         // refuse a condition past its limit
-        const compile = this.#compiler(whole);
-        const compiled = compile();
+        const compiler = this.#compiler(whole);
+        const compiled = compiler.compile();
         Condition.resolve(compiled.where ?? {}, Namespace.fields(compiled.table));
 
-        return { split, compile };
+        return { split, ...compiler };
     }
 
     /** Read a query's rows from the replica, recording how long the read takes. */
@@ -2955,12 +3001,12 @@ export class DeviceReplica<
     /** Watch a query's items through the local feed until aborted. */
     async *#watch(
         named: Promise<string>,
-        compile: () => sync.Query,
+        compiler: QueryCompiler,
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
         // yield each change of the items
-        yield* this.#current(signal, (current) =>
-            this.#rescoped(named, compile(), current, (name, read, audience, stop) =>
+        yield* this.#current(compiler, signal, (current) =>
+            this.#rescoped(named, compiler.compile(), current, (name, read, audience, stop) =>
                 this.#local.watch(name, read, audience, stop),
             ),
         );
@@ -3009,6 +3055,11 @@ export class DeviceReplica<
                 if (!incomplete.signal.aborted || signal.aborted) {
                     throw error;
                 }
+            }
+
+            // end with the last rows once later types refuse the query
+            if (!halt.aborted) {
+                return;
             }
         }
 
@@ -3131,21 +3182,22 @@ export class DeviceReplica<
     /** Watch an aggregate query's groups through the local feed until aborted. */
     #watchResults(
         named: Promise<string>,
-        compile: () => sync.Query,
+        compiler: QueryCompiler,
         signal: AbortSignal,
     ): AsyncGenerator<{
         readonly value: readonly sync.AggregateGroup[];
         readonly position: LogPosition;
     }> {
-        return this.#current(signal, (current) =>
-            this.#rescoped(named, compile(), current, (name, read, audience, stop) =>
+        return this.#current(compiler, signal, (current) =>
+            this.#rescoped(named, compiler.compile(), current, (name, read, audience, stop) =>
                 this.#local.watchResults(name, read, audience, stop),
             ),
         );
     }
 
-    /** Watch over the client's types, again each time later ones replace some of them. */
+    /** Watch over the client's types, again over later ones, until they refuse the query. */
     async *#current<Result>(
+        compiler: Pick<QueryCompiler, "isRefused">,
         signal: AbortSignal,
         watch: (signal: AbortSignal) => AsyncGenerator<Result>,
     ): AsyncGenerator<Result> {
@@ -3160,7 +3212,7 @@ export class DeviceReplica<
                     throw error;
                 }
             }
-        } while (replacing.aborted && !signal.aborted);
+        } while (replacing.aborted && !signal.aborted && !compiler.isRefused());
         signal.throwIfAborted();
     }
 
@@ -3446,7 +3498,7 @@ export class DeviceReplica<
 
         // take a followed shape of the scope that contains the query
         const followed = [...this.#subscriptions]
-            .map(({ shape }) => shape)
+            .map(({ subscribed }) => subscribed.shape)
             .filter((shape) => shape.scope === scope);
         const container = followed.find(
             ({ queries: [query] }) =>
@@ -3577,14 +3629,14 @@ export class DeviceReplica<
         }
 
         // key lookups from the query's rows, ready once the replica and the first lookups are
-        const compile = this.#compiler(split.query);
+        const compiler = this.#compiler(split.query);
         const { promise: ready, resolve: isReady } = Promise.withResolvers<void>();
         const signalReady = async () => {
             await replicated;
             await Promise.all([...lookups.values()].map((entry) => entry.subscribed.ready));
             isReady();
         };
-        const done = this.#watchLookups(split, compile, named, lookups, signal, signalReady);
+        const done = this.#watchLookups(split, compiler, named, lookups, signal, signalReady);
         done.catch((error: unknown) => {
             // capture a failed lookup
             this.#instruments.captureException(error, { isEscaped: true });
@@ -3611,7 +3663,7 @@ export class DeviceReplica<
     /** Watch a query's rows and replace each lookup whose keys changed, until stopped. */
     async #watchLookups(
         split: StorageQuery,
-        compile: () => sync.Query,
+        compiler: QueryCompiler,
         named: Promise<string>,
         lookups: Map<Lookup, LookupSubscription>,
         signal: AbortSignal,
@@ -3621,7 +3673,7 @@ export class DeviceReplica<
         let isFirst = true;
         try {
             let last: readonly Item[] | undefined;
-            for await (const { value: rows } of this.#watch(named, compile, signal)) {
+            for await (const { value: rows } of this.#watch(named, compiler, signal)) {
                 // replace each lookup whose keys changed, once the rows changed
                 if (rows !== last) {
                     last = rows;
@@ -4067,30 +4119,38 @@ export class DeviceReplica<
     }
 
     /** Compile a query over the client's types, again only once later ones replace some of them. */
-    #compiler(query: ObjectQueryInput): () => sync.Query {
-        let last: { readonly replacing: AbortSignal; readonly compiled: sync.Query } | undefined;
-
-        return () => {
+    #compiler(query: ObjectQueryInput): QueryCompiler {
+        let last: { readonly replacing: AbortSignal; readonly compiled: Compilation } | undefined;
+        const compile = () => {
             // compile again over later types
             const { replacing } = this.#local;
             if (last?.replacing !== replacing) {
-                last = { replacing, compiled: this.#compile(query) };
+                last = { replacing, compiled: this.#compilation(query) };
             }
 
             return last.compiled;
         };
+
+        return {
+            compile: () => present(compile().require()["query"], "the compiled query"),
+            isRefused: () => compile().isRefused,
+        };
     }
 
-    /** Compile one object query of the scope its objects live in here. */
+    /** Compile one object query of the scope its objects live in here, refusing an invalid one. */
     #compile(query: ObjectQueryInput): sync.Query {
+        return present(this.#compilation(query).require()["query"], "the compiled query");
+    }
+
+    /** Compile one object query, or read its refusal. */
+    #compilation(query: ObjectQueryInput): Compilation {
         // compile in the scope of the query's object type
         const object = this.$objects.value.find(
             (type) => type.name === query.object && type.package.id === query.package,
         );
         const chain = [this.#readScope(present(object, `the client's object ${query.object}`))];
-        const [compiled] = Object.values(this.#relations.queries({ query }, chain));
 
-        return present(compiled, `the compiled query of ${query.object}`);
+        return this.#relations.queries({ query }, chain);
     }
 
     /** List an object type's routed methods of one mutability, refusing a type the client lacks. */
@@ -4273,10 +4333,16 @@ interface Lookup {
     readonly target: StorageQuery;
 }
 
-/** A query in its open form followed over the local replica until closed. */
-interface QueryFollow {
+/** A query compiled over a client's types, again once a release replaces them. */
+interface QueryCompiler {
     /** Compile the query over the client's types now. */
     readonly compile: () => sync.Query;
+    /** Report whether the client's types now refuse the query. */
+    readonly isRefused: () => boolean;
+}
+
+/** A query in its open form followed over the local replica until closed. */
+interface QueryFollow extends QueryCompiler {
     /** How the query's storage shape relates to the followed shapes. */
     readonly containment: Containment;
     /** The digest the device names the query by, before its storage follows it. */
@@ -4291,6 +4357,14 @@ interface QueryFollow {
 
 /** How a followed shape contains a query: whole, refused by a relation, or not at all. */
 type Containment = "contained" | "relation" | "own";
+
+/** An open query with the storage it follows now. */
+interface OpenFollow {
+    /** The storage query it follows, replaced as it follows again. */
+    subscribed: StorageFollow;
+    /** Follow the query again over later types, then end what it followed before. */
+    readonly refollow: () => Promise<void>;
+}
 
 /** A storage query followed until closed, with the lookups its rows keyed so far. */
 interface StorageFollow {

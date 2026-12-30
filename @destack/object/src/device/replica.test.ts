@@ -6370,6 +6370,226 @@ test("answer repeated calls after a release", async () => {
     expect(await push()).toEqual(first);
 });
 
+/** Define a release of boards with a heading, from the title once it converts. */
+function headedBoard(handle: PackageVersion, name: string, convert?: Expression) {
+    return defineObject(
+        {
+            name: "board",
+            plural: "boards",
+            title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+            scope: space,
+            ...(convert === undefined ? {} : { convert: { 2: { [name]: convert } } }),
+            fields: { [name]: field.string() },
+            traits: [shareable({})],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+        { package: handle },
+    );
+}
+
+test("empty a refused table alone under open lists", async () => {
+    // list the lanes and boards of a home, then change a lane without sending it
+    const [board, headed] = [
+        headedBoard(LANES, "title"),
+        headedBoard(LANES_NEXT, "heading", Expression.column("title")),
+    ];
+    const opened = await openReleases([wordLane, board], [letterLane, headed]);
+    const { simulation, client, link, tasks, served, settle } = opened;
+    const former = served
+        .as(users.alice)
+        .client(definePackage({ ...testIdentity, objects: [wordLane, board] }, { package: LANES }));
+    const { id } = await simulation.wait(
+        former.lane.create({ spaceId, title: "One", sign: { letter: "Word" } }),
+    );
+    await simulation.wait(former.board.create({ spaceId, title: "Plan" }));
+    const lists = [wordLane, board].map((type) => {
+        const subscription = client.$collection(type).findMany().subscribe();
+        onTestFinished(() => subscription.close());
+        const seen: unknown[] = [];
+        subscription.listen({
+            next: ({ value }) => {
+                const listed = schema.array(schema.looseObject({})).parse(value);
+                seen.push(listed.map(({ title, heading, sign }) => ({ title, heading, sign })));
+            },
+            error: (error) => {
+                seen.push(error);
+            },
+            complete: () => {
+                seen.push("closed");
+            },
+        });
+
+        return { subscription, seen };
+    });
+    await simulation.wait(Promise.all(lists.map(({ subscription }) => subscription.ready)));
+    const changed = client.$collection(wordLane).update({ spaceId, id, title: "One here" });
+    await simulation.wait(changed.predicted);
+    const state = () => ({
+        lists: lists.map(({ seen }) => seen.at(-1)),
+        waiting: Object.values(client.$sync.value.push.waiting),
+        refusals: client.$sync.value.push.refusals.length,
+    });
+
+    // upgrade the device alone, to letters its lane does not have
+    link.disconnect();
+    await simulation.wait(former.lane.update({ spaceId, id, sign: { letter: "W" } }));
+    await opened.release();
+    const later = [letterLane, headed];
+    await simulation.wait(
+        client.$upgrade(
+            [...later, ...ObjectType.dependencies(later)].map((type) => ObjectDescription.of(type)),
+        ),
+    );
+    await settle();
+    const upgraded = state();
+
+    // connect it again, sending the change
+    link.reconnect();
+    await settle();
+    const loaded = state();
+    tasks.run((signal) => client.$push(signal));
+    await simulation.wait(changed);
+    await settle();
+
+    // expect the boards throughout, and the lane again with its change
+    const boards = [{ title: undefined, heading: "Plan", sign: undefined }];
+    const lanes = [{ title: "One here", heading: undefined, sign: { letter: "W" } }];
+    expect({ upgraded, loaded, sent: state() }).toEqual({
+        upgraded: { lists: [[], boards], waiting: [1], refusals: 0 },
+        loaded: { lists: [lanes, boards], waiting: [1], refusals: 0 },
+        sent: { lists: [lanes, boards], waiting: [], refusals: 0 },
+    });
+});
+
+test("end queries of removed fields", async () => {
+    // follow lanes by an estimate, by a note and by title, then leave the estimate and the note
+    const opened = await openReleases([estimatedLane], [effortLane]);
+    const { simulation, client, tasks, served, settle } = opened;
+    const lanes = client.$collection(estimatedLane);
+    tasks.run((signal) => client.$push(signal));
+    await simulation.wait(lanes.create({ spaceId, title: "One", estimate: 1, note: "Ask" }));
+    const queries = {
+        filtered: lanes.findMany({ where: { estimate: { gt: 0 } } }),
+        sorted: lanes.findMany({ orderBy: { estimate: "asc" } }),
+        noted: lanes.findMany({ where: { note: "Ask" } }),
+        titled: lanes.findMany({ where: { title: { ne: "Off" } } }),
+        totalled: lanes.aggregate({ values: { total: { function: "sum", column: "estimate" } } }),
+    };
+    const seen: Record<string, { rows?: number; end?: string }> = {};
+    const subscriptions = Object.entries(queries).map(([name, query]) => {
+        const subscription: Subscription<readonly object[]> = query.subscribe();
+        onTestFinished(() => subscription.close());
+        subscription.listen({
+            next: ({ value }) => {
+                seen[name] = { rows: value.length };
+            },
+            error: (error) => {
+                seen[name] = { ...seen[name], end: String(error) };
+            },
+            complete: () => {
+                seen[name] = { ...seen[name], end: "complete" };
+            },
+        });
+
+        return subscription;
+    });
+    await simulation.wait(Promise.all(subscriptions.map((each) => each.ready)));
+
+    // leave a query of the estimate, whose follow lasts a while longer
+    const left = lanes.findMany({ where: { estimate: { gt: 5 } } }).subscribe();
+    await simulation.wait(left.ready);
+    await simulation.wait(left.close());
+
+    // release the later lanes, and write one
+    await opened.release();
+    const later = definePackage(
+        { ...testIdentity, objects: [effortLane] },
+        { package: LANES_NEXT },
+    );
+    const home = served.as(users.alice).client(later).lane;
+    await simulation.wait(home.create({ spaceId, title: "Two", effort: 2 }));
+    await settle();
+
+    // expect the queries of the estimate and the note ended with their rows, and the title's ongoing
+    const { table } = client.$type(effortLane.typeReference);
+    const followers = await client.$store.followers();
+    const ended = { rows: 1, end: "complete" };
+    expect({
+        seen,
+        device: (await client.$database.select().from(table)).map(effortFields).toSorted(byTitle),
+        followed: followers.flatMap(({ queries: each }) => each.map(({ where }) => where)),
+    }).toEqual({
+        seen: {
+            filtered: ended,
+            sorted: ended,
+            noted: ended,
+            titled: { rows: 2 },
+            totalled: ended,
+        },
+        device: [
+            { title: "One", effort: 1 },
+            { title: "Two", effort: 2 },
+        ],
+        followed: [{ title: { ne: "Off" } }],
+    });
+});
+
+test("show changes of removed types", async () => {
+    // follow the lanes of a home, and queue one without a connection
+    const opened = await openReleases([estimatedLane], []);
+    const { simulation, client, link, tasks, settle } = opened;
+    const lanes = client.$collection(estimatedLane);
+    tasks.run((signal) => client.$push(signal));
+    await simulation.wait(lanes.create({ spaceId, title: "One", estimate: 1 }));
+    const following = lanes.findMany().subscribe();
+    onTestFinished(() => following.close());
+    let seen: readonly string[] = [];
+    const ends: string[] = [];
+    following.listen({
+        next: ({ value }) => {
+            seen = value.map(({ title }) => title);
+        },
+        error: (error) => void ends.push(String(error)),
+        complete: () => void ends.push("complete"),
+    });
+    await simulation.wait(following.ready);
+    link.disconnect();
+    const two = lanes.create({ spaceId, title: "Two", estimate: 2 });
+    await simulation.wait(two.predicted);
+    const ended = Promise.allSettled([two]);
+
+    // release the package without lanes, and connect to it
+    await opened.release();
+    link.reconnect();
+    await settle();
+    const { waiting, refusals, failing } = client.$sync.value.push;
+    const captured = worldTelemetry(simulation.environment("test")).take();
+    const messages = new Set(captured.map(({ message }) => message));
+
+    // close the device, which ends the change's submission
+    await simulation.wait(tasks.close());
+    await simulation.wait(client.$close());
+    await simulation.wait(ended);
+
+    // expect the queued lane alone in the list, waiting with its text and the home's reason
+    const message = "'mutating' method 'lane.create' is invalid: unknown";
+    expect({
+        seen,
+        ends,
+        waiting: Object.values(waiting),
+        refusals,
+        failing: [failing?.text, failing?.error.reason, failing?.error.message],
+        messages: [...messages],
+    }).toEqual({
+        seen: ["Two"],
+        ends: [],
+        waiting: [1],
+        refusals: [],
+        failing: ["Two", "METHOD_INVALID", message],
+        messages: [message],
+    });
+});
+
 test("open with calls of removed methods", async () => {
     // queue a copy before another change, without a connection
     const opened = await openReleases([estimatedLane], [effortLane]);

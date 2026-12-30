@@ -323,10 +323,7 @@ export const DurableParameters = schema.object({
 export type DurableParameters = schema.Infer<typeof DurableParameters>;
 
 /** The parameters of the ephemeral objects publication: queries, and the rows' writer. */
-export const EphemeralParameters = schema.object({
-    queries: schema.record(schema.string(), ObjectQueryInput).exactOptional(),
-    writerId: WriterId,
-});
+export const EphemeralParameters = DurableParameters.extend({ writerId: WriterId });
 
 /** The outcomes of a push and the watermark with their changes. */
 export const PushResult = schema.object({

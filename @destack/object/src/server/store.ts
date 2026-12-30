@@ -4112,6 +4112,10 @@ export class ObjectStore {
         // refuse rows of another scope, owner or name, or referencing objects absent here
         await Published.verify(below, pages, [...this.objects, ...this.#catalog.follows], this);
 
+        // refuse pages of a query the types here refuse
+        const { queries } = DurableParameters.parse(subscription.parameters);
+        this.followed.queries(queries, [scope]).require();
+
         // apply the pages, and answer the position reached
         const replica = this.source.buildReplica(subscription);
         const { audience } = this.source.publication(subscription);
@@ -4757,7 +4761,7 @@ export class ObjectStore {
             options.alarm === undefined ? {} : { alarm: options.alarm },
         );
         await this.#dropPositions(sets);
-        await this.#dropFollowers();
+        await this.dropFollowers();
         this.#settleUpdates();
 
         // run it, ending the updates once it ends
@@ -4798,7 +4802,7 @@ export class ObjectStore {
             const updated = [...own, ...this.#servedKindSets()];
             loop.update(updated);
             await this.#dropPositions(updated);
-            await this.#dropFollowers();
+            await this.dropFollowers();
             this.#settleUpdates();
         }
         await tasks.join();
@@ -4924,23 +4928,22 @@ export class ObjectStore {
         }
     }
 
-    /** Drop the follower rows of undeclared types, such as an earlier build's. */
-    async #dropFollowers(): Promise<void> {
-        // find the rows of an undeclared type
+    /** Drop the follower rows of queries the types refuse. */
+    async dropFollowers(): Promise<void> {
+        // find the rows of a refused query
         const rows = await this.database.snapshot().read(shapeFollower).findMany();
-        const types = this.#types;
-        const isUndeclared = (query: ObjectQueryInput) =>
-            !types.some((type) => type.name === query.object && type.package.id === query.package);
-        const dropped = rows.filter((row) => ObjectStore.#queries(row.queries).some(isUndeclared));
+        const dropped = rows.filter(({ scope, queries }) => {
+            const named = Object.fromEntries(ObjectStore.#queries(queries).entries());
+
+            return this.followed.queries(named, [scope]).isRefused;
+        });
         if (dropped.length === 0) {
             return;
         }
 
-        // log the undeclared types
+        // log their types
         const names = dropped.flatMap((row) =>
-            ObjectStore.#queries(row.queries)
-                .filter(isUndeclared)
-                .map((query) => query.object),
+            ObjectStore.#queries(row.queries).map((query) => query.object),
         );
         this.instruments.log.info("destack.object.followers.dropped", {
             "destack.object.followers.types": [...new Set(names)].toSorted(),

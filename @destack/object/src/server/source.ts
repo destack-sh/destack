@@ -35,7 +35,7 @@ import { type Snapshot, Transaction } from "@destack/db/database";
 
 import { CallError } from "../error/call.ts";
 import type { RequestContext } from "./context.ts";
-import { RelationGraph } from "../query/query.ts";
+import { Compilation, RelationGraph } from "../query/query.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import {
@@ -119,8 +119,9 @@ export class ObjectSource {
                 });
             }
 
-            // compile the queries against the followed types first
-            const compiled = Object.values(this.store.followed.queries(named, [scope]));
+            // compile the queries that the followed types do not refuse
+            const { queries } = this.store.followed.queries(named, [scope]);
+            const compiled = Object.values(queries);
 
             // follow each queried table's rows under its queries' conditions
             const tables = [...new Set(compiled.map((query) => query.table))];
@@ -242,13 +243,19 @@ export class ObjectSource {
 
     /** List the packages whose types a subscription reads. */
     packages(request: sync.Subscription): PackageVersion[] {
-        // list the tables of each known type's queries, as others may be undeclared yet
+        // read each queried type, with those of refused queries
         const known = [...this.store.objects, ...this.store.followed.objects];
-        const tables = new Set(
-            known.flatMap((object) => this.replicaOf(request, object)?.tables ?? []),
+        const { queries } = QueriedParameters.parse(request.parameters);
+        const queried = known.filter((object) =>
+            queries === undefined
+                ? this.replicaOf(request, object) !== undefined
+                : Object.values(queries).some(
+                      (query) =>
+                          query.object === object.name && query.package === object.package.id,
+                  ),
         );
 
-        return ObjectType.packages(known.filter((object) => tables.has(object.table)));
+        return ObjectType.packages(queried);
     }
 
     /** Stream a publication's replica to the caller its audience allows. */
@@ -871,12 +878,11 @@ export class ObjectSource {
                 types.add(sync.ObjectTypeReference.key({ packageId, type }));
             }
 
-            // leave out each ungranted listing with its refusal
+            // leave out each query the types refuse and each ungranted listing, with its refusal
+            const compiled = this.store.followed.queries(queries, audience.chain);
+            const refusals: Record<string, Failure> = { ...compiled.refusals };
             const granted: Record<string, sync.Query> = {};
-            const refusals: Record<string, Failure> = {};
-            for (const [name, query] of Object.entries(
-                this.store.followed.queries(queries, audience.chain),
-            )) {
+            for (const [name, query] of Object.entries(compiled.queries)) {
                 const refusal = audience.refusal(query.table);
                 if (refusal === undefined) {
                     granted[name] = query;
@@ -885,7 +891,7 @@ export class ObjectSource {
                 }
             }
 
-            return { queries: granted, refusals };
+            return new Compilation(granted, refusals);
         };
 
         // end the stream once a missing type arrives or a known one is gone
@@ -1124,27 +1130,17 @@ export class ObjectSource {
             },
         });
         try {
-            let sent: Compilation["refusals"] = {};
-            for await (const page of subscribed) {
-                // reflect the refusals once they change
+            for await (const page of ObjectSource.#reflecting(
+                subscribed,
+                parameters,
+                () => refusals,
+            )) {
+                // stamp the scopes and the replicas on each page
+                // NOTE #Performance: send the replicas only on change once the list grows
                 const read = [
                     ...new Set([...audience.chain, ...replicas.map((each) => each.scope)]),
                 ];
-                const isChanged = canonicalize(refusals) !== canonicalize(sent);
-                sent = refusals;
-                const reflected =
-                    page.parameters === undefined && !isChanged
-                        ? {}
-                        : {
-                              parameters: ObjectSource.#reflect(
-                                  page.parameters ?? parameters,
-                                  refusals,
-                              ),
-                          };
-
-                // stamp the scopes and the replicas on each page
-                // NOTE #Performance: send the replicas only on change once the list grows
-                yield { ...page, scopes: read, replicas: [...replicas], ...reflected };
+                yield { ...page, scopes: read, replicas: [...replicas] };
             }
         } finally {
             watching.abort();
@@ -1163,14 +1159,13 @@ export class ObjectSource {
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // track the writer's rows
-        const { scope, after, previous } = subscription;
-        const { queries, writerId } = EphemeralParameters.parse(subscription.parameters);
+        const { scope } = subscription;
+        const { writerId } = EphemeralParameters.parse(subscription.parameters);
         const store = this.store.requireEphemeral();
         await store.ready();
         const writer = EphemeralStorage.writerKey(this.#reader(follower, scope), writerId);
         const release = store.track(writer);
         const graph = new RelationGraph(store.objects);
-        const compiled = graph.queries(queries, [scope]);
         const compile = (parameters: JsonObject) =>
             graph.queries(EphemeralParameters.parse(parameters).queries, [scope]);
 
@@ -1188,23 +1183,14 @@ export class ObjectSource {
                 lifetime,
                 "ephemeral",
                 (audience, signal, isResumed) => {
-                    const options = this.#feedOptions(
+                    const pages = this.#querying(store.feed, compile, {
                         subscription,
                         audience,
-                        audience.chain,
                         lifetime,
-                        {
-                            requested,
-                            compile,
-                            isMoved: previous !== undefined,
-                        },
-                    );
-                    const pages = store.feed.subscribe(
-                        compiled,
-                        isResumed ? after : undefined,
+                        requested,
                         signal,
-                        options,
-                    );
+                        isResumed,
+                    });
 
                     return this.#interleave(pages, events, audience, signal);
                 },
@@ -1221,6 +1207,46 @@ export class ObjectSource {
         }
     }
 
+    /** Follow a stream's queries in one feed, reflecting the refusal of each other query. */
+    #querying(
+        feed: dataflow.Feed,
+        compile: (parameters: JsonObject) => Compilation,
+        followed: {
+            readonly subscription: sync.Subscription;
+            readonly audience: Follower;
+            readonly lifetime: StreamLifetime;
+            readonly requested: Recorded | undefined;
+            readonly signal: AbortSignal;
+            readonly isResumed: boolean;
+        },
+    ): AsyncGenerator<sync.Page> {
+        // compile the queries, again as the request changes them
+        const { subscription, audience, lifetime, requested, signal, isResumed } = followed;
+        const { parameters, after, previous } = subscription;
+        let refusals: Compilation["refusals"] = {};
+        const accept = (asked: JsonObject) => {
+            const compiled = compile(asked);
+            refusals = compiled.refusals;
+
+            return compiled.queries;
+        };
+
+        // follow them
+        const options = this.#feedOptions(subscription, audience, audience.chain, lifetime, {
+            requested,
+            compile: accept,
+            isMoved: previous !== undefined,
+        });
+        const pages = feed.subscribe(
+            accept(parameters),
+            isResumed ? after : undefined,
+            signal,
+            options,
+        );
+
+        return ObjectSource.#reflecting(pages, parameters, () => refusals);
+    }
+
     /** Follow a scope's external objects for the caller, decided in memory until access changes. */
     async *#external(
         subscription: sync.Subscription,
@@ -1229,7 +1255,7 @@ export class ObjectSource {
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // open the scope's files
-        const { scope, after, previous } = subscription;
+        const { scope } = subscription;
         const { queries } = DurableParameters.parse(subscription.parameters);
         const external = ExternalStorage.of(
             this.store.external,
@@ -1241,7 +1267,6 @@ export class ObjectSource {
             {},
         );
         const graph = new RelationGraph(external.objects);
-        const compiled = graph.queries(queries, [scope]);
         const compile = (parameters: JsonObject) =>
             graph.queries(DurableParameters.parse(parameters).queries, [scope]);
 
@@ -1251,21 +1276,15 @@ export class ObjectSource {
             follower,
             lifetime,
             "external",
-            (audience, signal, isResumed) => {
-                const options = this.#feedOptions(
+            (audience, signal, isResumed) =>
+                this.#querying(feed, compile, {
                     subscription,
                     audience,
-                    audience.chain,
                     lifetime,
-                    {
-                        requested,
-                        compile,
-                        isMoved: previous !== undefined,
-                    },
-                );
-
-                return feed.subscribe(compiled, isResumed ? after : undefined, signal, options);
-            },
+                    requested,
+                    signal,
+                    isResumed,
+                }),
         );
     }
 
@@ -2482,6 +2501,26 @@ export class ObjectSource {
         return `event/${scope}`;
     }
 
+    /** Reflect the refusals of a stream's queries in its pages once they change. */
+    static async *#reflecting(
+        pages: AsyncIterable<sync.Page>,
+        parameters: JsonObject,
+        refusals: () => Compilation["refusals"],
+    ): AsyncGenerator<sync.Page> {
+        let asked = parameters;
+        let sent: Compilation["refusals"] = {};
+        for await (const page of pages) {
+            // reflect them with the parameters the page answers
+            asked = page.parameters ?? asked;
+            const current = refusals();
+            const isChanged = canonicalize(current) !== canonicalize(sent);
+            sent = current;
+            yield page.parameters === undefined && !isChanged
+                ? page
+                : { ...page, parameters: ObjectSource.#reflect(asked, current) };
+        }
+    }
+
     /** Reflect a stream's parameters with the refusals of its queries. */
     static #reflect(parameters: JsonObject, refusals: Compilation["refusals"]): JsonObject {
         const asked = Object.fromEntries(
@@ -2490,14 +2529,6 @@ export class ObjectSource {
 
         return Object.keys(refusals).length === 0 ? asked : { ...asked, refusals };
     }
-}
-
-/** A request's compiled queries, and the refusals of the queries it leaves out. */
-interface Compilation {
-    /** The queries the stream follows, by name. */
-    readonly queries: Record<string, sync.Query>;
-    /** The refusal of each query it leaves out, by name. */
-    readonly refusals: Readonly<Record<string, Failure>>;
 }
 
 /** A follower's request as this source records it. */

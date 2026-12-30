@@ -512,6 +512,34 @@ test("find presence by its parent", async () => {
     })();
 });
 
+test("refuse one ephemeral query alone", async () => {
+    // follow presence beside cursors, which the instance does not serve
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { east } = await serveBoards(world);
+    const plans = await simulation.wait(east.call(users.alice, board, "create", {}));
+    const { client } = await openClient(world, east, users.alice);
+    const cursors = client.cursor.findMany().subscribe();
+    const refused = refusal(cursors.ready);
+    const seen = client.presence.findMany().subscribe();
+    const parent = {
+        packageId: board.policy.definition.packageId,
+        type: "board",
+        id: plans.id,
+    };
+    await simulation.wait(client.presence.create({ parent, activity: "editing" }));
+    await until(simulation, seen, (rows) => rows.length === 1);
+
+    // expect the refusal of the cursors, and the presence beside it
+    expect({
+        refused: await simulation.wait(refused),
+        seen: (await seen.read()).map((row) => row["activity"]),
+    }).toEqual({
+        refused: ["NOT_FOUND", "TYPE_NOT_FOUND", "object type 'cursor' not found"],
+        seen: ["editing"],
+    });
+});
+
 test("search presence beside stored objects", async () => {
     // run in a world of its own, moving its time while the work waits
     const simulation = testSimulation();
@@ -861,24 +889,25 @@ function context(as: Identifier<"user">, world: Environment) {
     };
 }
 
-/** Open a user's client of the boards over one instance. */
+/** Open a user's client of the boards over one instance, with cursors it does not serve. */
 async function openClient(
     world: Environment,
     instance: { readonly connection: (user: Identifier<"user">) => ObjectConnection },
     as: Identifier<"user">,
 ) {
     // store the boards and presence in a local database
-    const storage = await TestDatabase.create(DeviceReplica.tables({ board, profile, presence }), {
+    const objects = { board, profile, presence, cursor };
+    const storage = await TestDatabase.create(DeviceReplica.tables(objects), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
 
-    await DeviceReplica.migrate(storage.database, spaceId, { board, profile, presence });
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
     const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,
-        objects: { board, profile, presence },
+        objects,
         scope: spaceId,
         caller: principal.user.reference("universe", as),
         remote: instance.connection(as),
