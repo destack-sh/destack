@@ -1,8 +1,10 @@
-import type {
-    BackupComparison,
-    BackupInstallation,
-    BackupOmission,
+import {
+    BACKUP_OMISSIONS,
+    type BackupComparison,
+    type BackupInstallation,
+    type BackupOmission,
 } from "@destack/installation/object";
+import type { IconName } from "@destack/icon";
 import { argument, type Localization, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
@@ -59,12 +61,18 @@ const styles = style.create({
 export function ImportContents(properties: {
     /** The changes. */
     readonly comparison: BackupComparison;
+    /** What the file lacks. */
+    readonly omissions: readonly BackupOmission[];
     /** Whether the space has nothing yet, so that nothing of it changes. */
     readonly isNew: boolean;
 }): JSX.Element {
     // leave the types of new apps to their rows
     const installations = () => properties.comparison.file?.installations ?? [];
     const changes = useBackupChanges(() => properties.comparison);
+    const omissions = () => [
+        ...(properties.comparison.file?.omitted ?? []),
+        ...properties.omissions.filter(({ kind }) => kind === "file"),
+    ];
     const others = () => {
         // list the types with a row
         const types = installations().flatMap((each) => each.types);
@@ -79,7 +87,7 @@ export function ImportContents(properties: {
         <>
             <BackupInstallations
                 installations={installations()}
-                omissions={properties.comparison.file?.omitted ?? []}
+                omissions={omissions()}
                 changes={properties.comparison.changes}
             />
             <Show when={!properties.isNew}>
@@ -173,29 +181,63 @@ function BackupInstallations(properties: {
     );
 }
 
-/** Render the apps that cannot run here, with the number of objects not imported. */
+/** Render the apps that cannot run here, and the number of missing files. */
 export function BackupOmissions(properties: {
     /** What the import lacks. */
     readonly omissions: readonly BackupOmission[];
 }): JSX.Element {
-    // find the apps among what the import lacks
+    // find the apps, and count the files of every table
     const locale = useLocale();
     const absent = () => properties.omissions.filter(({ kind }) => ABSENT_KINDS.has(kind));
+    const files = () =>
+        properties.omissions
+            .filter(({ kind }) => kind === "file")
+            .reduce((sum, { count }) => sum + count, 0);
 
     return (
-        <For each={absent()}>
-            {(each) => (
-                <Item size="sm" data-slot="backup-omission" xstyle={[styles.row, styles.absent]}>
-                    <ItemMedia variant="icon">
-                        <Icon icon="layout-grid" />
-                    </ItemMedia>
-                    <ItemContent xstyle={styles.content}>
-                        <ItemTitle>{each.title}</ItemTitle>
-                    </ItemContent>
-                    <span {...style.attrs(styles.count)}>{locale().render(reasonOf(each))}</span>
-                </Item>
-            )}
-        </For>
+        <>
+            {/* Apps */}
+            <For each={absent()}>
+                {(each) => (
+                    <OmissionItem
+                        icon="layout-grid"
+                        title={each.title}
+                        reason={locale().render(reasonOf(each))}
+                    />
+                )}
+            </For>
+
+            {/* Files */}
+            <Show when={files() > 0}>
+                <OmissionItem
+                    icon="file"
+                    title={locale().render(BACKUP_OMISSIONS.file.amount, { count: files() })}
+                    reason={locale().render(BACKUP_OMISSIONS.file.reason)}
+                />
+            </Show>
+        </>
+    );
+}
+
+/** Render something that an import lacks, with the reason at the end. */
+function OmissionItem(properties: {
+    /** The icon. */
+    readonly icon: IconName;
+    /** The title. */
+    readonly title: string;
+    /** Why it is missing. */
+    readonly reason: string;
+}): JSX.Element {
+    return (
+        <Item size="sm" data-slot="backup-omission" xstyle={[styles.row, styles.absent]}>
+            <ItemMedia variant="icon">
+                <Icon icon={properties.icon} />
+            </ItemMedia>
+            <ItemContent xstyle={styles.content}>
+                <ItemTitle>{properties.title}</ItemTitle>
+            </ItemContent>
+            <span {...style.attrs(styles.count)}>{properties.reason}</span>
+        </Item>
     );
 }
 

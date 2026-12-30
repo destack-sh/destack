@@ -225,7 +225,7 @@ export function BackupImport(properties: {
                         when={phase() === "copied" ? properties.row.copiedAt : undefined}
                         fallback={status()}
                     >
-                        {(copiedAt) => locale().date(copiedAt(), { dateStyle: "medium" })}
+                        {(copiedAt) => <>{locale().date(copiedAt(), { dateStyle: "medium" })}</>}
                     </Show>
                 </PageDescription>
             </PageHeader>
@@ -259,7 +259,11 @@ export function BackupImport(properties: {
                     <AsyncBoundary fallback={<SkeletonText lines={3} />}>
                         <Show when={comparison()}>
                             {(compared) => (
-                                <ImportContents comparison={compared()} isNew={isNew()} />
+                                <ImportContents
+                                    comparison={compared()}
+                                    omissions={properties.row.omitted}
+                                    isNew={isNew()}
+                                />
                             )}
                         </Show>
                     </AsyncBoundary>

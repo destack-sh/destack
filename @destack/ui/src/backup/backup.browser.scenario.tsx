@@ -11,13 +11,19 @@ import { type JsonObject, present } from "@destack/schema";
 import { defineObject, field, presentable, revision, tracked } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
-import { type JSX, Outlet } from "@destack/view";
+import { type JSX, Outlet, Show } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionButton, ActionDialog } from "../action/index.ts";
 import { Toaster } from "../toast/index.ts";
-import { BackupHistory, BackupList, BackupProperties, BackupStatus } from "./index.ts";
-import { ImportContents } from "./installations.tsx";
+import {
+    BackupHistory,
+    BackupImport,
+    BackupList,
+    BackupProperties,
+    BackupStatus,
+    useImport,
+} from "./index.ts";
 
 /** A note in the history beside the backups. */
 const note = defineObject(
@@ -42,6 +48,8 @@ const note = defineObject(
 /** The backups, whose copies before a restore record it in the history as a machine does. */
 const restorable = backup.implement({
     methods: {
+        compare: async () => await Promise.resolve(IMPORT),
+        isNew: async () => await Promise.resolve(true),
         observe: {
             handle: async (call, next) => {
                 // observe a backup that no restore made, and the copy of an undo
@@ -362,7 +370,18 @@ export const backupImport = defineScenario({
     interaction: viewInteraction,
     name: "import",
     parameters: {},
-    when: [{ set: { path: "/import" } }],
+    when: [
+        { call: "backup.record", input: { reason: "import" }, bind: "file" },
+        observe("file", {
+            copiedAt: 1_798_592_400_000,
+            omitted: [
+                { kind: "secret", id: "secret", title: "Weather key", count: 1 },
+                { kind: "file", id: "note", title: "Notes", count: 2 },
+                { kind: "file", id: "comment", title: "Comments", count: 1 },
+            ],
+        }),
+        { set: { path: "/import" } },
+    ],
     then: [
         {
             texts: { css: "[data-slot=item], [data-slot^=backup-o]" },
@@ -372,14 +391,17 @@ export const backupImport = defineScenario({
                 "GroceriesEdited30 Dec 2026",
                 "Offsite30 Dec 2026",
                 "BudgetCannot run here · 42 not imported",
+                "3 missing filesCannot be restored",
             ],
         },
     ],
 });
 
-/** Render what an import brings into a new space. */
+/** Render the import into a new space. */
 function Import(): JSX.Element {
-    return <ImportContents comparison={IMPORT} isNew />;
+    const row = useImport();
+
+    return <Show when={row()}>{(each) => <BackupImport row={each()} />}</Show>;
 }
 
 /** Render the changes, and when the space is backed up. */
