@@ -540,7 +540,7 @@ test("queue an app's change while the space cannot read its grant", async () => 
     simulation.network.rejoin(computer.node);
     await simulation.wait(created);
     const failures = computer.world.telemetry.take().map(({ message }) => message);
-    expect({ during, failures: failures, titles: new Set(await titles(session)) }).toEqual({
+    expect({ during, failures, titles: new Set(await titles(session)) }).toEqual({
         during: "waiting",
         failures: [],
         titles: new Set(["Bread", "Groceries"]),
