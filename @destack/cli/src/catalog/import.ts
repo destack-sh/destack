@@ -5,7 +5,9 @@ import accountPackage from "@destack/account/package";
 import { FileSystemError } from "@destack/environment";
 import { Failure } from "@destack/error";
 import {
+    Backup,
     backup,
+    BACKUP_OMISSIONS,
     type BackupInstallation,
     type ExportInstallation,
     installation,
@@ -34,16 +36,8 @@ import { Cell } from "../terminal/cell.ts";
 import { Progress } from "../terminal/progress.ts";
 import type { TableRow } from "../terminal/terminal.ts";
 import { accessRows } from "./access.ts";
-import { EXTENSION, OMISSIONS } from "./export.ts";
-import {
-    BackupRow,
-    changeRows,
-    isInstallation,
-    isRole,
-    requireYes,
-    Restore,
-    type RestoreDialog,
-} from "./restore.ts";
+import { EXTENSION } from "./export.ts";
+import { BackupRow, changeRows, requireYes, Restore, type RestoreDialog } from "./restore.ts";
 import { ObjectWatch } from "./status.ts";
 import { readRange, YES_OPTION } from "./type.ts";
 
@@ -377,17 +371,16 @@ class Import {
         const { subject } = (await this.#context.signedIn()).row;
         const isMoved = ancestors[0] !== accountId;
         const others = people.filter(({ id }) => id !== subject.id && !ancestors.includes(id));
-        const changes = contents
-            .filter((each) => !isInstallation(each) && !isRole(each))
-            .map(({ count, ...type }) => ({
-                ...type,
-                added: count,
-                changed: 0,
-                trashed: 0,
-                deleted: 0,
-            }));
+        const nothing = { added: 0, changed: 0, deleted: 0 };
+        const changes = Backup.counts({ contents: [...contents] }).map(({ count, ...type }) => ({
+            ...type,
+            ...nothing,
+            added: count,
+            trashed: 0,
+        }));
+        const comparison = { changes, other: nothing, people: [], resources: [], file: null };
         const rows = [
-            ...(await changeRows(changes, this.#context)),
+            ...(await changeRows(comparison, this.#context)),
             ...(await accessRows(isMoved ? [] : others, this.#context)),
             ...this.#installations(installations),
             ...this.#omissions(omitted),
@@ -543,14 +536,14 @@ class Import {
 
         return [...Map.groupBy(omitted, ({ kind }) => kind)].flatMap(([kind, each]) => {
             // write the members as a number and the others by title
-            const { label, amount, action } = OMISSIONS[kind];
+            const { title: label, amount, reason } = BACKUP_OMISSIONS[kind];
             const count = each[0]?.count ?? 0;
             const values =
                 kind === "member"
                     ? [localization.render(amount, { count })]
                     : each.map(({ title }) => title);
 
-            return this.#row(label, values, action);
+            return this.#row(label, values, reason);
         });
     }
 

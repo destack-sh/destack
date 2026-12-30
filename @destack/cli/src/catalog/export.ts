@@ -2,9 +2,14 @@ import { basename } from "node:path";
 import { PlacementEndpoint } from "@destack/account/object";
 import { Pipe } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { backup, type BackupOmission, type TypeCount } from "@destack/installation/object";
+import {
+    backup,
+    BACKUP_OMISSIONS,
+    type BackupOmission,
+    type TypeCount,
+} from "@destack/installation/object";
 import installationPackage, { EXPORT_PATH } from "@destack/installation/package";
-import { argument, type Message, plural, t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
 import { FileSize } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
@@ -23,45 +28,6 @@ import { type DiscoveryType, saveFile } from "./type.ts";
 
 /** The end of the name of a space's file. */
 export const EXTENSION = ".destack";
-
-/** What a file lacks, by its kind: its label, its count, and what a person does about it. */
-export const OMISSIONS: Readonly<
-    Record<
-        BackupOmission["kind"],
-        { readonly label: Message; readonly amount: Message<"count">; readonly action: Message }
-    >
-> = {
-    secret: {
-        label: t.context("label")`passwords`,
-        amount: t`${plural(argument("count"), { one: "# password", other: "# passwords" })}`,
-        action: t.context("action")`enter again`,
-    },
-    connection: {
-        label: t.context("label")`connections`,
-        amount: t`${plural(argument("count"), { one: "# connection", other: "# connections" })}`,
-        action: t.context("action")`connect again`,
-    },
-    member: {
-        label: t.context("label")`members`,
-        amount: t`${plural(argument("count"), { one: "# member", other: "# members" })}`,
-        action: t.context("action")`share again`,
-    },
-    share: {
-        label: t.context("label")`shares`,
-        amount: t`${plural(argument("count"), { one: "# share", other: "# shares" })}`,
-        action: t.context("action")`share again`,
-    },
-    installation: {
-        label: t.context("label")`missing apps`,
-        amount: t`${plural(argument("count"), { one: "# app", other: "# apps" })}`,
-        action: t.context("label")`left out`,
-    },
-    event: {
-        label: t.context("label")`events`,
-        amount: t`${plural(argument("count"), { one: "# event", other: "# events" })}`,
-        action: t.context("label")`left out`,
-    },
-};
 
 /** The path that means the standard output. */
 const PIPE = "-";
@@ -287,7 +253,7 @@ export class Export {
         const amounts = [...Map.groupBy(omitted, ({ kind }) => kind)].map(([kind, each]) => {
             const count = kind === "member" ? (each[0]?.count ?? 0) : each.length;
 
-            return localization.render(OMISSIONS[kind].amount, { count });
+            return localization.render(BACKUP_OMISSIONS[kind].amount, { count });
         });
         const value = Cell.plain(localization.list(amounts, { type: "unit" }));
         const missing = { label: localization.render(OMITTED), cells: [value] as const };
