@@ -185,6 +185,7 @@ export const SpanRunner = {
                     ? SpanPath.enter(trace.setSpan(parent, span), name, attributes)
                     : parent;
             const started = monotonic.now();
+            let isLasting = how.isLasting === true;
             let isEnded = false;
 
             // end once, writing the totals and recording the duration
@@ -196,7 +197,8 @@ export const SpanRunner = {
                 let errorCode: string | undefined;
                 if (failure !== undefined) {
                     // fail a span by its own faults: a refusal is its caller's unless a server refused this client,
-                    //  a cancellation its owner's, and a failure that states a wait is a retry's
+                    //  a cancellation its owner's, a failure that states a wait is a retry's,
+                    //  and a lost peer ends a lasting call
                     const read = Failure.of(failure);
                     const { code, reason, message } = read;
                     errorCode = code;
@@ -205,17 +207,25 @@ export const SpanRunner = {
                             Failure.condition(read) === "CANCELLED" || how.signal?.aborted === true;
                         const isRefused = kind !== SpanKind.CLIENT && !CallErrorCode.isFault(code);
                         const isWaiting = read.retryAfter !== undefined;
-                        const isFault = !isCancelled && !isRefused && !isWaiting;
-                        recordSpanException(span, failure);
+                        const isOutage = kind === SpanKind.CLIENT && Failure.isOutage(read);
+                        const isLost = isOutage && isLasting;
+                        const isFault = !isCancelled && !isRefused && !isWaiting && !isLost;
+
+                        // record the exception, except a client's lost peer
+                        if (!isOutage) {
+                            recordSpanException(span, failure);
+                        }
+
+                        // write the status of a fault, else the message
                         if (isFault) {
                             span.setStatus({ code: SpanStatusCode.ERROR, message });
-                        } else {
-                            if (reason !== code) {
-                                span.setAttribute(SPAN_REASON_ATTRIBUTE, reason);
-                            }
-                            if (message !== "") {
-                                span.setAttribute(SPAN_MESSAGE_ATTRIBUTE, message);
-                            }
+                        } else if (message !== "") {
+                            span.setAttribute(SPAN_MESSAGE_ATTRIBUTE, message);
+                        }
+
+                        // write the reason no exception describes
+                        if ((isOutage || !isFault) && reason !== code) {
+                            span.setAttribute(SPAN_REASON_ATTRIBUTE, reason);
                         }
 
                         // record the cause a wrapping refusal keeps behind its message, on the span alone
@@ -277,6 +287,7 @@ export const SpanRunner = {
                 const result = await context.with(entered, () => work(span));
                 if (isAsyncIterable(result)) {
                     // mark the span as lasting
+                    isLasting = true;
                     span.setAttribute(SPAN_LASTING_ATTRIBUTE, true);
 
                     // step a stream in its span

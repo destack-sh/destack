@@ -79,13 +79,23 @@ test("fail spans by their own faults", async () => {
     });
     await run("starting", {}, failing(starting), { kind: "client" }).catch(() => undefined);
 
+    // lose the peer of a client's call and of a lasting one, and fail a server as unavailable
+    const lost = Failure.error(Failure.http("SERVICE_UNAVAILABLE", "the socket closed"));
+    await run("lost", {}, failing(lost), { kind: "client" }).catch(() => undefined);
+    await run("dropped", {}, failing(lost), { kind: "client", isLasting: true }).catch(
+        () => undefined,
+    );
+    await run("unavailable", {}, failing(lost), { kind: "server" }).catch(() => undefined);
+
     // expect the refusals unfailed with their type and message, the fault and the client's refused request failed,
-    //  the stopped call unfailed as its owner's, and the waiting call unfailed with its message
+    //  the stopped call unfailed as its owner's, the waiting and the lasting call unfailed with their message,
+    //  and an exception on each but a client's lost peer
     const spans = simulation.telemetry.spans.map((span) => ({
         name: span.name,
         type: span.attributes["error.type"],
         message: span.attributes["destack.error.message"],
         status: span.status.code,
+        exceptions: span.events.length,
     }));
     expect(spans).toEqual([
         {
@@ -93,36 +103,63 @@ test("fail spans by their own faults", async () => {
             type: "NOT_FOUND",
             message: "note 'groceries' not found",
             status: SpanStatusCode.UNSET,
+            exceptions: 1,
         },
         {
             name: "broken",
             type: "INTERNAL_SERVER_ERROR",
             message: undefined,
             status: SpanStatusCode.ERROR,
+            exceptions: 1,
         },
         {
             name: "lookup",
             type: "NOT_FOUND",
             message: "note 'groceries' not found",
             status: SpanStatusCode.UNSET,
+            exceptions: 1,
         },
         {
             name: "request",
             type: "NOT_FOUND",
             message: undefined,
             status: SpanStatusCode.ERROR,
+            exceptions: 1,
         },
         {
             name: "stopped",
             type: "CLIENT_CLOSED_REQUEST",
             message: "The operation was aborted.",
             status: SpanStatusCode.UNSET,
+            exceptions: 1,
         },
         {
             name: "starting",
             type: "SERVICE_UNAVAILABLE",
             message: "the server is starting",
             status: SpanStatusCode.UNSET,
+            exceptions: 0,
+        },
+        {
+            name: "lost",
+            type: "SERVICE_UNAVAILABLE",
+            message: undefined,
+            status: SpanStatusCode.ERROR,
+            exceptions: 0,
+        },
+        {
+            name: "dropped",
+            type: "SERVICE_UNAVAILABLE",
+            message: "the socket closed",
+            status: SpanStatusCode.UNSET,
+            exceptions: 0,
+        },
+        {
+            name: "unavailable",
+            type: "SERVICE_UNAVAILABLE",
+            message: undefined,
+            status: SpanStatusCode.ERROR,
+            exceptions: 1,
         },
     ]);
 });
