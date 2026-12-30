@@ -222,7 +222,7 @@ export const transition = style.create({
     notice: {
         opacity: { default: 1, "@starting-style": 0 },
         transitionProperty: "opacity, transform, translate, height",
-        transitionDuration: `${motion.durationShort}, ${motion.durationLong}, ${motion.durationLong}, ${motion.durationMedium}`,
+        transitionDuration: `${SHORT_FADE}, ${motion.durationLong}, ${motion.durationLong}, ${motion.durationMedium}`,
         transitionTimingFunction: `${motion.easingEmphasised}, ${motion.easingSpring}, ${motion.easingSpring}, ${motion.easingEmphasised}`,
     },
     /** A notice leaving, faster than it came. */
