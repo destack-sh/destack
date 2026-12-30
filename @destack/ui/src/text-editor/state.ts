@@ -27,7 +27,7 @@ import {
 import type { TextEditorBlock } from "./block.tsx";
 import type { TextEditorMark } from "./mark.tsx";
 import type { TextEditorBubbleState } from "./bubble.tsx";
-import { type AnchorBox, Scroll } from "../position/index.ts";
+import { type AnchorBox, Position, Scroll } from "../position/index.ts";
 import { Html } from "./html.ts";
 import type { TypeaheadState } from "../list-box/index.ts";
 
@@ -220,18 +220,13 @@ export class TextEditorState {
         );
         this.selectedKeys = createMemo(
             () => {
-                // read the lines selected as blocks, else the selected cells
-                const lines = this.selectedLines();
-                const { kind } = this.selection();
-                if (lines !== undefined) {
-                    const selected = this.state.current().slice(lines.first, lines.last + 1);
+                // read the selection and the text it is in
+                const selection = this.selection();
+                this.rope();
 
-                    return new Set(selected.map(({ key }) => key));
-                } else if (kind === "cells") {
-                    return this.state.selectedCells();
-                }
-
-                return NO_KEYS;
+                return selection.kind === "text"
+                    ? NO_KEYS
+                    : new Set(this.state.covered(selection).map(({ key }) => key));
             },
             {
                 equals: (left, right) =>
@@ -636,25 +631,33 @@ export class TextEditorState {
 
     /** Measure the box around the selected blocks or cells, undefined without any. */
     selectedBox(): AnchorBox | undefined {
-        // read each block's box, or the box of the cell around its line
+        // measure each selected block or cell
+        const boxes = this.#boxes(untrack(this.selectedKeys));
+
+        return boxes.length === 0 ? undefined : Position.around(boxes);
+    }
+
+    /** Measure each row of a range's text, or each of its blocks or cells. */
+    boxes(range: TextRange<number>): readonly AnchorBox[] {
+        const { anchor, head, kind } = range;
+
+        return kind === "text"
+            ? this.rects(Math.min(anchor, head), Math.max(anchor, head))
+            : this.#boxes(this.state.covered(range).map(({ key }) => key));
+    }
+
+    /** Measure each block by its line's key: its media, the cell around it, or its line. */
+    #boxes(keys: Iterable<string>): readonly DOMRect[] {
         const element = untrack(this.content);
-        const boxes = [...untrack(this.selectedKeys)].flatMap((key) => {
+
+        return [...keys].flatMap((key) => {
+            // measure the cell around the line, else its media, else the line
             const line = element?.querySelector(`[data-line="${CSS.escape(key)}"]`);
-            const shown = line?.closest("td, th") ?? line;
+            const media = line?.querySelector("[data-slot=text-media]");
+            const shown = line?.closest("td, th") ?? media ?? line;
 
             return shown === null || shown === undefined ? [] : [shown.getBoundingClientRect()];
         });
-        if (boxes.length === 0) {
-            return undefined;
-        }
-
-        // cover them all
-        const x = Math.min(...boxes.map((box) => box.left));
-        const y = Math.min(...boxes.map((box) => box.top));
-        const right = Math.max(...boxes.map((box) => box.right));
-        const bottom = Math.max(...boxes.map((box) => box.bottom));
-
-        return { x, y, width: right - x, height: bottom - y };
     }
 
     /** Paint the selected text in a text color or a tint without marking it, until the stop. */
@@ -836,7 +839,7 @@ export function useTextEditor(): TextEditorState {
 
 /** Find the line element at a DOM point, or the line before it. */
 function lineOf(root: HTMLElement, node: Node, offset: number): HTMLElement | undefined {
-    // take a card right after the point
+    // return a card right after the point
     const next = node.childNodes[offset];
     if (next instanceof HTMLElement && next.matches("[data-line][contenteditable=false]")) {
         return next;

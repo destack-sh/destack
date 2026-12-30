@@ -1,17 +1,20 @@
 import { t } from "@destack/locale";
 import {
+    comment,
+    type CommentSelection,
+    defineAction,
     type Field,
     type FindResult,
     LocalTextBuffer,
     type ObjectType,
+    PointSelection,
     type revision,
-    type TextSelection,
     type TextSpan,
     TextState,
 } from "@destack/object";
+import { TaskGroup } from "@destack/environment";
 import { JsonValue, present } from "@destack/schema";
-import { comment } from "@destack/object";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import {
     createContext,
     createEffect,
@@ -19,9 +22,14 @@ import {
     createSignal,
     For,
     type JSX,
+    onCleanup,
     Show,
     untrack,
+    useAction,
     useContext,
+    useEnvironment,
+    useObject,
+    useSelection,
     useView,
     useLocale,
 } from "@destack/view";
@@ -35,7 +43,8 @@ import {
 } from "../composer/index.ts";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
-import { color, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { state } from "@destack/theme/state";
 import { swatches } from "@destack/theme/swatch";
 import {
     ObjectChip,
@@ -44,9 +53,11 @@ import {
     ObjectChipTitle,
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ObjectItemMedia } from "../object-item/index.ts";
 import { ObjectReactionButton, ObjectReactions } from "../reaction/index.ts";
 import { TextEditorGlyphMenu } from "../text-editor/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
@@ -95,7 +106,7 @@ const styles = style.create({
     },
     // set the reply field beside the person's avatar
     answer: {
-        flexDirection: "row",
+        display: "flex",
         alignItems: "center",
         gap: space[2],
     },
@@ -104,10 +115,28 @@ const styles = style.create({
         flexGrow: 1,
         minWidth: 0,
     },
-    // ring the thread the person points at in the hue of its text
+    // set a quoted object on a line of its own
+    object: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+        maxWidth: "100%",
+        color: "inherit",
+        textAlign: "start",
+    },
+    // ring the thread the person points at in the hue of its text, its avatar inside
     focused: (mark: string) => ({
-        borderColor: mark,
-        boxShadow: `0 0 0 ${stroke.border} ${mark}`,
+        "::after": {
+            content: "''",
+            position: "absolute",
+            insetBlock: 0,
+            insetInline: `calc(-1 * ${space[2]})`,
+            borderRadius: radius[3],
+            borderWidth: stroke.ring,
+            borderStyle: "solid",
+            borderColor: mark,
+            pointerEvents: "none",
+        },
     }),
 });
 
@@ -123,8 +152,8 @@ export interface ActivityCommentRow {
     readonly createdAt: number;
     /** Its words. */
     readonly body: readonly TextSpan[];
-    /** The text it comments on, null for a comment on the whole object. */
-    readonly selection: TextSelection | null;
+    /** The text, contents or point it comments on, null for a comment on the whole object. */
+    readonly selection: CommentSelection | null;
     /** The thread's first comment, null for a first comment itself. */
     readonly thread: ObjectReference | null;
     /** When its thread was resolved, null while open. */
@@ -133,10 +162,30 @@ export interface ActivityCommentRow {
     readonly resolvedBy: ObjectReference | null;
 }
 
+/** Bring the point a thread comments on into view. */
+export const showPoint = defineAction({
+    name: "comment.point",
+    title: t.context("action")`Show spot`,
+    icon: "map-pin",
+    input: { point: PointSelection },
+});
+
+/** What a thread comments on, as it stands now: a passage with its objects, or a point. */
+export type ActivityThreadQuote =
+    | {
+          /** The quote's kind. */
+          readonly kind: "passage";
+          /** The selected words, empty for objects alone. */
+          readonly words: string;
+          /** The selected objects. */
+          readonly objects: readonly ObjectReference[];
+      }
+    | PointSelection;
+
 /** The threads of an activity and the verbs that answer and close them. */
 export interface ActivityThreads {
-    /** Read a selection's current words, absent while unknown. */
-    readonly quote: (selection: TextSelection) => string | undefined;
+    /** Read what a selection has now, absent while unknown. */
+    readonly quote: (selection: CommentSelection) => ActivityThreadQuote | undefined;
     /** Report whether the threads take replies and resolutions now. */
     readonly isAnswerable: () => boolean;
     /** Report whether the person points at a comment, such as with the caret in its text. */
@@ -190,6 +239,102 @@ export const ActivityEntry = {
         );
     },
 };
+
+/** Render an object a thread comments on, selected where it stands once pressed. */
+function ActivityQuoteObject(properties: {
+    /** The object. */
+    readonly reference: ObjectReference;
+}): JSX.Element {
+    // mark an object as deleted once it is in the trash or gone
+    const locale = useLocale();
+    const { clock } = useEnvironment();
+    const selection = useSelection();
+    const found = useObject(() => properties.reference);
+    const isDeleted = () => {
+        const object = found();
+
+        return (
+            object === undefined ||
+            object.type.lifecycle.phase(object.row, clock.now()) === "trashed"
+        );
+    };
+
+    return (
+        <AsyncBoundary fallback={null}>
+            <Show
+                when={!isDeleted()}
+                fallback={
+                    <span data-slot="activity-quote-object" {...style.attrs(styles.object)}>
+                        <Icon icon="trash-2" />
+                        {locale().render(t.context("label")`Deleted`)}
+                    </span>
+                }
+            >
+                <ObjectChip reference={properties.reference}>
+                    <button
+                        type="button"
+                        data-slot="activity-quote-object"
+                        onClick={() => selection.select([properties.reference])}
+                        {...style.attrs(styles.object, state.focus)}
+                    >
+                        <ObjectItemMedia reference={properties.reference} />
+                        <ObjectChipTitle />
+                    </button>
+                </ObjectChip>
+            </Show>
+        </AsyncBoundary>
+    );
+}
+
+/** Render what a thread comments on: the words and objects of a passage, or a point. */
+function ActivityQuoteContent(properties: {
+    /** What the thread comments on. */
+    readonly quote: ActivityThreadQuote;
+}): JSX.Element {
+    // read the quote by its kind
+    const passage = () => (properties.quote.kind === "passage" ? properties.quote : undefined);
+    const point = () => (properties.quote.kind === "point" ? properties.quote : undefined);
+
+    return (
+        <>
+            {/* Words, then objects */}
+            {passage()?.words}
+            <For each={passage()?.objects ?? []} keyed={(object) => ObjectReference.key(object)}>
+                {(object) => <ActivityQuoteObject reference={object()} />}
+            </For>
+
+            {/* Point */}
+            <Show when={point()}>{(selected) => <ActivityQuotePoint point={selected()} />}</Show>
+        </>
+    );
+}
+
+/** Render the point a thread comments on, brought into view once pressed. */
+function ActivityQuotePoint(properties: {
+    /** The point. */
+    readonly point: PointSelection;
+}): JSX.Element {
+    // bring it into view where a canvas shows it
+    const locale = useLocale();
+    const showing = useAction(() => ({
+        action: showPoint,
+        given: { point: properties.point },
+        isFollowed: false,
+    }));
+
+    return (
+        <button
+            type="button"
+            data-slot="activity-quote-point"
+            disabled={!showing.isEnabled()}
+            onClick={() => showing.start()}
+            {...style.attrs(styles.object, state.focus)}
+        >
+            <Icon icon="map-pin" />
+            {locale().render(t.context("label")`On the canvas`)}
+        </button>
+    );
+}
 
 /** Render entries of an object's activity as one timeline. */
 export function ActivityTimeline(properties: {
@@ -268,10 +413,11 @@ export function ActivityThreadCard(properties: {
     readonly first: ActivityCommentRow;
     /** The replies, oldest first. */
     readonly replies: readonly ActivityCommentRow[];
+    /** Go to the reply field below the thread, opened in the card by default. */
+    readonly onReply?: () => void;
 }): JSX.Element {
     // quote the text it comments on, where the activity reads it
     const locale = useLocale();
-    const view = useView();
     const threads = useContext(ActivityThreadsContext);
     const quote = () => {
         const selection = properties.first.selection;
@@ -281,12 +427,6 @@ export function ActivityThreadCard(properties: {
 
     // open the reply field on demand
     const [isReplying, setReplying] = createSignal(false);
-
-    // go to the reply field once asked, away from the button pressed
-    const [answer, setAnswer] = createSignal<HTMLElement | undefined>(undefined, {
-        ownedWrite: true,
-    });
-    createAutofocus(() => answer()?.querySelector<HTMLElement>("[role=textbox]"));
 
     // show the thread under the pointer
     const isFocused = () =>
@@ -298,7 +438,7 @@ export function ActivityThreadCard(properties: {
     );
 
     return (
-        <ActivityItem>
+        <ActivityItem xstyle={isFocused() ? styles.focused(swatches[THREAD_HUE].mark) : undefined}>
             <ActivityBadge>
                 <ObjectAvatar reference={properties.first.author} size="xs" />
             </ActivityBadge>
@@ -307,7 +447,6 @@ export function ActivityThreadCard(properties: {
                     variant="plain"
                     ref={setCard}
                     data-focused={isFocused() ? "" : undefined}
-                    xstyle={isFocused() ? styles.focused(swatches[THREAD_HUE].mark) : undefined}
                 >
                     {/* First comment, with a resolve button */}
                     <ActivityLine>
@@ -335,7 +474,13 @@ export function ActivityThreadCard(properties: {
                                         variant="ghost"
                                         isIconOnly
                                         aria-label={locale().render(t.context("action")`Reply`)}
-                                        onClick={() => setReplying(true)}
+                                        onClick={() => {
+                                            if (properties.onReply === undefined) {
+                                                setReplying(true);
+                                            } else {
+                                                properties.onReply();
+                                            }
+                                        }}
                                     >
                                         <Icon icon="reply" />
                                     </Button>
@@ -355,97 +500,109 @@ export function ActivityThreadCard(properties: {
                         </Show>
                     </ActivityLine>
                     <Show when={quote()}>
-                        {(words) => <ActivityQuote>{words()}</ActivityQuote>}
+                        {(quoted) => (
+                            <ActivityQuote>
+                                <ActivityQuoteContent quote={quoted()} />
+                            </ActivityQuote>
+                        )}
                     </Show>
                     <ActivityCommentBody body={properties.first.body} />
                     <ObjectReactions reference={referenceOf(properties.first)} />
 
                     {/* Replies and the reply field */}
-                    <Show when={properties.replies.length > 0 || isReplying()}>
-                        <div {...style.attrs(styles.replies)}>
-                            <For each={properties.replies} keyed={(reply) => reply.id}>
-                                {(reply) => (
-                                    <div {...style.attrs(styles.reply)}>
-                                        <ActivityLine>
-                                            <ActivityActor>
-                                                <ObjectChip reference={reply().author}>
-                                                    <ObjectChipTrigger variant="plain">
-                                                        <ObjectChipAvatar />
-                                                        <ObjectChipTitle />
-                                                    </ObjectChipTrigger>
-                                                    <ObjectChipPreview />
-                                                </ObjectChip>
-                                            </ActivityActor>
-                                            <ActivityTime>
-                                                <RelativeTime value={reply().createdAt} />
-                                            </ActivityTime>
-                                        </ActivityLine>
-                                        <Show when={threads?.isAnswerable() === true}>
-                                            <ActivityActions>
-                                                <ObjectReactionButton
-                                                    reference={referenceOf(reply())}
-                                                    isFirst
-                                                />
-                                            </ActivityActions>
-                                        </Show>
-                                        <ActivityCommentBody body={reply().body} />
-                                        <ObjectReactions reference={referenceOf(reply())} />
-                                    </div>
-                                )}
-                            </For>
-
-                            {/* Reply field, once asked */}
-                            <Show
-                                when={
-                                    threads?.isAnswerable() === true && isReplying()
-                                        ? threads
-                                        : undefined
-                                }
-                            >
-                                {(verbs) => (
-                                    <ActivityCommentForm
-                                        onComment={async (body) => {
-                                            await verbs().reply(properties.first, body);
-                                            setReplying(false);
-                                        }}
-                                    >
-                                        <div
-                                            ref={(created: HTMLElement) => void setAnswer(created)}
-                                            {...style.attrs(styles.reply, styles.answer)}
-                                            onKeyDown={(event) => {
-                                                // close it on Escape
-                                                if (event.key === "Escape") {
-                                                    setReplying(false);
-                                                }
-                                            }}
-                                        >
-                                            <ObjectAvatar reference={view().user} size="xs" />
-                                            <ComposerFrame
-                                                size="sm"
-                                                variant="plain"
-                                                xstyle={styles.field}
-                                            >
-                                                <ActivityCommentInput
-                                                    aria-label={locale().render(
-                                                        t.context("label")`Reply`,
-                                                    )}
-                                                    placeholder={locale().render(
-                                                        t.context("label")`Reply`,
-                                                    )}
-                                                />
-                                                <ComposerAddon>
-                                                    <ComposerSubmit size="sm" />
-                                                </ComposerAddon>
-                                            </ComposerFrame>
-                                        </div>
-                                    </ActivityCommentForm>
-                                )}
-                            </Show>
-                        </div>
-                    </Show>
+                    <ActivityCommentList
+                        comments={properties.replies}
+                        isCommentable={threads?.isAnswerable() === true}
+                        isCommenting={isReplying()}
+                        label={locale().render(t.context("label")`Reply`)}
+                        onComment={async (body) =>
+                            await present(threads, "a thread's verbs").reply(properties.first, body)
+                        }
+                        onClose={() => void setReplying(false)}
+                    />
                 </ActivityCard>
             </ActivityBody>
         </ActivityItem>
+    );
+}
+
+/** Render comments beside a line, oldest first, and a field to add one while it is open. */
+export function ActivityCommentList(properties: {
+    /** The comments, oldest first. */
+    readonly comments: readonly ActivityCommentRow[];
+    /** Whether what they are on takes comments now. */
+    readonly isCommentable: boolean;
+    /** Whether the field is open. */
+    readonly isCommenting: boolean;
+    /** The label of the field. */
+    readonly label: string;
+    /** Send the field's words, failing on a refusal. */
+    readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
+    /** Close the field once sent or on Escape. */
+    readonly onClose: () => void;
+}): JSX.Element {
+    // go to the field once it opens, away from the button pressed
+    const [field, setField] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    createAutofocus(() => field()?.querySelector<HTMLElement>("[role=textbox]"));
+    const isOpen = () => properties.isCommentable && properties.isCommenting;
+
+    return (
+        <Show when={properties.comments.length > 0 || isOpen()}>
+            <div data-slot="activity-comment-list" {...style.attrs(styles.replies)}>
+                {/* Comments */}
+                <For each={properties.comments} keyed={(row) => row.id}>
+                    {(row) => (
+                        <div {...style.attrs(styles.reply)}>
+                            <ActivityLine>
+                                <ActivityActor>
+                                    <ObjectChip reference={row().author}>
+                                        <ObjectChipTrigger variant="plain">
+                                            <ObjectChipAvatar />
+                                            <ObjectChipTitle />
+                                        </ObjectChipTrigger>
+                                        <ObjectChipPreview />
+                                    </ObjectChip>
+                                </ActivityActor>
+                                <ActivityTime>
+                                    <RelativeTime value={row().createdAt} />
+                                </ActivityTime>
+                            </ActivityLine>
+                            <Show when={properties.isCommentable}>
+                                <ActivityActions>
+                                    <ObjectReactionButton reference={referenceOf(row())} isFirst />
+                                </ActivityActions>
+                            </Show>
+                            <ActivityCommentBody body={row().body} />
+                            <ObjectReactions reference={referenceOf(row())} />
+                        </div>
+                    )}
+                </For>
+
+                {/* Field */}
+                <Show when={isOpen()}>
+                    <div
+                        ref={(created: HTMLElement) => void setField(created)}
+                        {...style.attrs(styles.reply)}
+                        onKeyDown={(event) => {
+                            // close it on Escape
+                            if (event.key === "Escape") {
+                                properties.onClose();
+                            }
+                        }}
+                    >
+                        <ActivityCommentField
+                            label={properties.label}
+                            onComment={async (body) => {
+                                await properties.onComment(body);
+                                properties.onClose();
+                            }}
+                        />
+                    </div>
+                </Show>
+            </div>
+        </Show>
     );
 }
 
@@ -594,6 +751,59 @@ export function ActivityCommentInput(properties: {
     );
 }
 
+/** Render the button that sends a comment, quiet until there are words to send. */
+function ActivityCommentSubmit(): JSX.Element {
+    // start quiet, as a draft starts blank, while the form reads the words it sends itself
+    const draft = present(useContext(ActivityDraftContext), "a comment button's form");
+    const [isBlank, setBlank] = createSignal(true, { ownedWrite: true });
+
+    // follow the words
+    const stopping = new AbortController();
+    onCleanup(() => stopping.abort());
+    TaskGroup.detached(stopping.signal).run(async (signal) => {
+        for await (const rope of draft.watch(signal)) {
+            setBlank(rope.read().text().trim() === "");
+        }
+    });
+
+    return <ComposerSubmit size="sm" aria-disabled={isBlank() ? "true" : undefined} />;
+}
+
+/** Render a field to comment beside the person's face, on one line until the words need more. */
+export function ActivityCommentField(properties: {
+    /** The label of the field, which its placeholder repeats. */
+    readonly label: string;
+    /** Send the comment's words, failing on a refusal. */
+    readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
+    /** The words it starts with. */
+    readonly body?: readonly TextSpan[];
+    /** Whether it takes the focus once shown. */
+    readonly autofocus?: boolean;
+    /** The menus of its text. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    const view = useView();
+
+    return (
+        <ActivityCommentForm onComment={properties.onComment} body={properties.body ?? []}>
+            <div data-slot="activity-comment-field" {...style.attrs(styles.answer)}>
+                <ObjectAvatar reference={view().user} size="xs" />
+                <ComposerFrame size="sm" variant="plain" xstyle={styles.field}>
+                    <ActivityCommentInput
+                        aria-label={properties.label}
+                        placeholder={properties.label}
+                        autofocus={properties.autofocus === true}
+                        children={properties.children}
+                    />
+                    <ComposerAddon>
+                        <ActivityCommentSubmit />
+                    </ComposerAddon>
+                </ComposerFrame>
+            </div>
+        </ActivityCommentForm>
+    );
+}
+
 /** Render a field to comment, with its send button. */
 export function ActivityComposer(properties: {
     /** Send the comment's words, failing on a refusal. */
@@ -606,7 +816,7 @@ export function ActivityComposer(properties: {
             <ComposerFrame size="sm" variant="outline">
                 <ActivityCommentInput>{properties.children}</ActivityCommentInput>
                 <ComposerAddon>
-                    <ComposerSubmit size="sm" />
+                    <ActivityCommentSubmit />
                 </ComposerAddon>
             </ComposerFrame>
         </ActivityCommentForm>

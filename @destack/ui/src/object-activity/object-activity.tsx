@@ -1,20 +1,24 @@
 import { t } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
 import {
+    Comment,
+    comment,
+    type CommentSelection,
     NODE_CHARACTER,
     revision,
     type Field,
     type ObjectRow,
     type ObjectType,
-    type TextRope,
-    type TextSelection,
-    type TextSpan,
+    TextSpan,
+    type TextLine,
+    TextState,
+    TextType,
+    TextValue,
 } from "@destack/object";
-import { comment } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import type { ObjectClient } from "@destack/object/client";
 import * as style from "@destack/style";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import { surfaces } from "@destack/theme/surface.stylex";
 import { space } from "@destack/theme/tokens.stylex";
 import {
@@ -47,6 +51,7 @@ import {
     ActivitySession,
     type ActivitySessionRow,
     ActivityThread,
+    type ActivityThreadQuote,
     type ActivityThreadRow,
     type ActivityThreads,
     ActivityThreadsContext,
@@ -82,6 +87,8 @@ export interface ObjectActivityProperties {
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
+    /** Its contents to comment on, whose threads alone show, absent for the whole object. */
+    readonly contents?: readonly ObjectReference[] | undefined;
 }
 
 /** A thread or a session of changes in one object's activity. */
@@ -110,7 +117,6 @@ export interface ObjectActivityState {
 /** Follow one object's comments and sessions of changes, and comment on it. */
 export function useObjectActivity(properties: ObjectActivityProperties): ObjectActivityState {
     // follow the object's comments and change sessions, oldest first
-    const { clock } = useEnvironment();
     const client = useClient({ comment, revision });
     const id = createMemo(() => properties.row.id);
     const parent = () => ({
@@ -136,16 +142,25 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
             })),
     );
 
-    // place each thread at its first comment, and each session at its start
+    // list the threads on the contents, if any are given
+    const shown = () => {
+        const { contents } = properties;
+
+        return contents === undefined
+            ? threadRows()
+            : threadRows().filter(({ first }) => isOn(first.selection, contents));
+    };
+
+    // place each thread at its first comment, and each session of the whole object at its start
     const entries = createMemo(() =>
         ActivityEntry.order<ObjectActivityEntry>([
-            ...threadRows().map((row) => ({
+            ...shown().map((row) => ({
                 kind: "thread" as const,
                 key: `thread ${row.first.id}`,
                 time: row.first.createdAt,
                 row,
             })),
-            ...sessions().map((row) => ({
+            ...(properties.contents === undefined ? sessions() : []).map((row) => ({
                 kind: "session" as const,
                 key: `session ${row.id}`,
                 time: row.startedAt,
@@ -157,30 +172,32 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
     // name the changes of the type's properties, as its catalog reads them
     const catalog = createMemo(() => new LayoutCatalog(properties.object));
 
-    // take comments where the type does and from who may, while the object takes changes
+    // quote points and objects, and leave text to a reader that opens it
     const actions = useActions();
-    const commenting = useAction(() => ({
-        action: comment.action("create"),
-        given: { parent: properties.object.reference(properties.row.scope, id()) },
-        isFollowed: false,
-    }));
-    const isCommentable = () =>
-        properties.object.attaches(comment) &&
-        commenting.isPermitted() === true &&
-        !properties.object.lifecycle.isLocked(properties.row, clock.now());
-    const selection = useSelection();
-    const threads = new ObjectActivityThreads(
-        client,
-        actions,
-        isCommentable,
-        selection.focused,
-        () => undefined,
-    );
+    const threads = useObjectThreads(properties, (selected) => {
+        // quote the objects beside those whose threads show
+        if (selected.kind === "contents") {
+            const { contents = [] } = properties;
+            const objects = selected.contents.filter(
+                (each) => !contents.some((own) => ObjectReference.isSame(own, each)),
+            );
+
+            return objects.length === 0 ? undefined : { kind: "passage", words: "", objects };
+        }
+
+        // quote a point as it is
+        return selected.kind === "point" ? selected : undefined;
+    });
 
     // comment, reporting a refusal through the person's failed actions
     const send = async (body: readonly TextSpan[]): Promise<void> => {
         try {
-            await client.comment.create({ parent: parent(), body });
+            const { contents } = properties;
+            const selected =
+                contents === undefined
+                    ? {}
+                    : { selection: { kind: "contents" as const, contents } };
+            await client.comment.create({ parent: parent(), body, ...selected });
         } catch (error) {
             actions.fail(COMMENT_CHANGE, error);
             throw error;
@@ -191,11 +208,46 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
         entries,
         comments: createMemo(() => comments().map((row) => row.id)),
         properties: () => catalog().properties(),
-        isQuoting: createMemo(() => comments().some((row) => row.selection !== null)),
-        isCommentable,
+        isQuoting: createMemo(() => comments().some(({ selection }) => Comment.isText(selection))),
+        isCommentable: () => threads.isAnswerable(),
         threads,
         send,
     };
+}
+
+/** Answer the threads on an object, open to whom its type lets comment while it can change. */
+export function useObjectThreads(
+    properties: Pick<ObjectActivityProperties, "object" | "row">,
+    quote: (selection: CommentSelection) => ActivityThreadQuote | undefined,
+): ObjectActivityThreads {
+    // read whether the person may comment
+    const { clock } = useEnvironment();
+    const commenting = useAction(() => ({
+        action: comment.action("create"),
+        given: { parent: properties.object.reference(properties.row.scope, properties.row.id) },
+        isFollowed: false,
+    }));
+    const isCommentable = () =>
+        properties.object.attaches(comment) &&
+        commenting.isPermitted() === true &&
+        !properties.object.lifecycle.isLocked(properties.row, clock.now());
+
+    // answer them through the comment type's methods
+    const client = useClient({ comment });
+    const actions = useActions();
+    const selection = useSelection();
+
+    return new ObjectActivityThreads(client, actions, isCommentable, selection.focused, quote);
+}
+
+/** Report whether a thread comments on some of the contents of its object. */
+function isOn(selection: CommentSelection | null, contents: readonly ObjectReference[]): boolean {
+    return (
+        selection?.kind === "contents" &&
+        selection.contents.some((selected) =>
+            contents.some((each) => ObjectReference.isSame(each, selected)),
+        )
+    );
 }
 
 /** Render one object's comments and changes, then a field to comment while it takes changes. */
@@ -308,6 +360,37 @@ export function ObjectActivityProvider(
         readonly children: JSX.Element;
     },
 ): JSX.Element {
+    return (
+        <ObjectThreadProvider
+            object={properties.object}
+            row={properties.row}
+            comments={properties.activity.comments()}
+            threads={properties.activity.threads}
+        >
+            <Show when={properties.activity.isQuoting()} fallback={properties.children}>
+                <ObjectActivityQuotes
+                    object={properties.object}
+                    row={properties.row}
+                    threads={properties.activity.threads}
+                >
+                    {properties.children}
+                </ObjectActivityQuotes>
+            </Show>
+        </ObjectThreadProvider>
+    );
+}
+
+/** Provide the threads on an object with the reactions to their comments and its mentions. */
+export function ObjectThreadProvider(
+    properties: Pick<ObjectActivityProperties, "object" | "row"> & {
+        /** The ids of the threads' comments and replies. */
+        readonly comments: readonly string[];
+        /** The threads. */
+        readonly threads: ActivityThreads;
+        /** What shows them. */
+        readonly children: JSX.Element;
+    },
+): JSX.Element {
     // offer mentions in every reply
     const mentions = () => (
         <ObjectMentionMenu
@@ -319,23 +402,10 @@ export function ObjectActivityProvider(
 
     return (
         <ActivityMentionMenuContext value={mentions}>
-            <ObjectReactionProvider object={comment} ids={properties.activity.comments()}>
-                <Show
-                    when={properties.activity.isQuoting()}
-                    fallback={
-                        <ActivityThreadsContext value={properties.activity.threads}>
-                            {properties.children}
-                        </ActivityThreadsContext>
-                    }
-                >
-                    <ObjectActivityQuotes
-                        object={properties.object}
-                        row={properties.row}
-                        threads={properties.activity.threads}
-                    >
-                        {properties.children}
-                    </ObjectActivityQuotes>
-                </Show>
+            <ObjectReactionProvider object={comment} ids={properties.comments}>
+                <ActivityThreadsContext value={properties.threads}>
+                    {properties.children}
+                </ActivityThreadsContext>
             </ObjectReactionProvider>
         </ActivityMentionMenuContext>
     );
@@ -357,48 +427,82 @@ function ObjectActivityQuotes(
         const buffer = useTextField(object, row.id, field, { scope: () => properties.row.scope });
 
         // follow the latest text of each opened buffer
-        const [rope, setRope] = createSignal<TextRope | undefined>(undefined, {
+        const [state, setState] = createSignal<TextState | undefined>(undefined, {
             ownedWrite: true,
             equals: false,
         });
         createEffect(buffer, (opened) => {
+            // signal the text again after each change
+            const read = new TextState(opened);
             const stopping = new AbortController();
             TaskGroup.detached(stopping.signal).run(async (signal) => {
-                for await (const each of opened.watch(signal)) {
-                    setRope(each);
+                const ropes = opened.watch(signal)[Symbol.asyncIterator]();
+                while ((await ropes.next()).done !== true) {
+                    setState(read);
                 }
             });
 
             return () => stopping.abort();
         });
 
-        return { field, rope };
+        return { field, state };
     });
 
-    // quote a selection's words once its text opens
-    const read = (selection: TextSelection): string | undefined => {
+    // quote a selection once its text opens
+    const read = (selection: CommentSelection): ActivityThreadQuote | undefined => {
+        // quote contents and points as the threads do
+        if (!Comment.isText(selection)) {
+            return properties.threads.quote(selection);
+        }
+
         // find the field's latest text
-        const rope = texts.find((each) => each.field === selection.field)?.rope();
-        if (rope === undefined) {
+        const state = texts.find((each) => each.field === selection.field)?.state();
+        if (state === undefined) {
             return undefined;
         }
 
-        // take the visible text between the edges, inline nodes left out
-        const edges = [rope.offset(selection.anchor), rope.offset(selection.head)];
-        const words = rope
-            .read()
-            .text()
-            .slice(Math.min(...edges), Math.max(...edges))
-            .replaceAll(NODE_CHARACTER, "")
-            .trim();
+        // read the words between the edges, or those of each block or cell, without inline nodes
+        const { anchor, head, kind } = selection;
+        const range = { anchor: state.offset(anchor), head: state.offset(head), kind };
+        const lines = state.covered(range);
+        const edges = [range.anchor, range.head];
+        const passages =
+            kind === "text"
+                ? [TextSpan.plain(state.slice(Math.min(...edges), Math.max(...edges)))]
+                : lines.map(wordsOf);
+        const words = passages.map((each) => each.replaceAll(NODE_CHARACTER, "").trim());
 
-        return words === "" ? undefined : words;
+        // read the embedded objects, such as uploaded images
+        const objects = lines
+            .filter(({ type }) => type === TextType.embed.name)
+            .map(({ value }) => TextValue.embed.parse(value).object);
+        const quoted = words.filter((each) => each !== "").join(" ");
+
+        return quoted === "" && objects.length === 0
+            ? undefined
+            : { kind: "passage", words: quoted, objects };
     };
 
     // quote through the same threads
     const threads = untrack(() => properties.threads.quoting(read));
 
     return <ActivityThreadsContext value={threads}>{properties.children}</ActivityThreadsContext>;
+}
+
+/** Read the words of a block or a cell: its text, a web picture's description or an address. */
+function wordsOf({ type, value, spans }: TextLine): string {
+    // describe a picture from the web by its text, else by its address
+    if (type === TextType.image.name) {
+        const { source, alternative } = TextValue.image.parse(value);
+
+        return alternative === "" ? source : alternative;
+    }
+    // read a bookmark's address
+    else if (type === TextType.bookmark.name) {
+        return TextValue.bookmark.parse(value).href;
+    }
+
+    return TextSpan.plain(spans);
 }
 
 /** An object's threads, answered through the comment type's methods. */
@@ -411,8 +515,8 @@ export class ObjectActivityThreads implements ActivityThreads {
     readonly #isCommentable: Accessor<boolean>;
     /** The object the person points at in the entry, such as a thread under the caret. */
     readonly #focused: Accessor<ObjectReference | null>;
-    /** Read a selection's words. */
-    readonly #quote: (selection: TextSelection) => string | undefined;
+    /** Read what a selection has now. */
+    readonly #quote: (selection: CommentSelection) => ActivityThreadQuote | undefined;
 
     /** Answer threads through a client and report refusals to actions. */
     constructor(
@@ -420,7 +524,7 @@ export class ObjectActivityThreads implements ActivityThreads {
         actions: ActionRegistry,
         isCommentable: Accessor<boolean>,
         focused: Accessor<ObjectReference | null>,
-        quote: (selection: TextSelection) => string | undefined,
+        quote: (selection: CommentSelection) => ActivityThreadQuote | undefined,
     ) {
         // set the client and actions the verbs answer through
         this.#client = client;
@@ -431,7 +535,9 @@ export class ObjectActivityThreads implements ActivityThreads {
     }
 
     /** Answer the same threads, quoting through another reader. */
-    quoting(quote: (selection: TextSelection) => string | undefined): ObjectActivityThreads {
+    quoting(
+        quote: (selection: CommentSelection) => ActivityThreadQuote | undefined,
+    ): ObjectActivityThreads {
         return new ObjectActivityThreads(
             this.#client,
             this.#actions,
@@ -446,8 +552,8 @@ export class ObjectActivityThreads implements ActivityThreads {
         return this.#focused()?.id === row.id;
     }
 
-    /** Read a selection's current words, absent while unknown. */
-    quote(selection: TextSelection): string | undefined {
+    /** Read what a selection has now, absent while unknown. */
+    quote(selection: CommentSelection): ActivityThreadQuote | undefined {
         return this.#quote(selection);
     }
 

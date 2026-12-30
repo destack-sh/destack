@@ -358,13 +358,12 @@ function PlanComments(properties: {
     );
     const attach = handle(commentText, {
         run: () => {
-            const { anchor, head } = state.edges();
+            const edges = state.edges();
             setRanges((before) => [
                 ...before,
                 {
                     key: `thread${String(before.length)}`,
-                    anchor,
-                    head,
+                    ...edges,
                     color: "yellow",
                     title: "You",
                 },
@@ -393,7 +392,11 @@ export const textEditorTogether = defineScenario({
             const from = rope.read().text().indexOf(phrase);
             const to = from + phrase.length;
 
-            return { anchor: rope.anchor(isCaret ? to : from), head: rope.anchor(to) };
+            return {
+                anchor: rope.anchor(isCaret ? to : from),
+                head: rope.anchor(to),
+                kind: "text" as const,
+            };
         };
 
         return (

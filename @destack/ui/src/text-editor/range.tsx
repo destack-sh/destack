@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { type TextAnchor, type TextMark, TextType } from "@destack/object";
+import { type TextMark, type TextRange, TextType } from "@destack/object";
 import type { SwatchName } from "@destack/style";
 import * as style from "@destack/style";
 import { transitionProperty } from "@destack/theme/motion.stylex";
@@ -22,20 +22,16 @@ import {
 import { Icon } from "../icon/index.ts";
 import { Toolbar, ToolbarButton } from "../toolbar/index.ts";
 import { acceptSuggestion, rejectSuggestion } from "./actions.ts";
-import type { AnchorBox } from "../position/index.ts";
-import { useTextEditor } from "./state.ts";
+import { type AnchorBox, Position } from "../position/index.ts";
+import { type TextEditorState, useTextEditor } from "./state.ts";
 
 /** The tint of a range, and the stronger tint at the caret. */
 const TINT = { rest: "20%", active: "40%" } as const;
 
 /** A range of text that others select or comment on. */
-export interface TextEditorRange {
+export interface TextEditorRange extends TextRange {
     /** The identifier, such as a writer or thread. */
     readonly key: string;
-    /** The start anchor. */
-    readonly anchor: TextAnchor;
-    /** The end anchor, at a person's caret. */
-    readonly head: TextAnchor;
     /** The hue. */
     readonly color: SwatchName;
     /** The label, such as a person's name. */
@@ -43,7 +39,7 @@ export interface TextEditorRange {
 }
 
 /** The fields that place a range. */
-type Placed = Pick<TextEditorRange, "key" | "anchor" | "head">;
+type Placed = Pick<TextEditorRange, "key" | keyof TextRange>;
 
 /** A drawn range: its row boxes and caret box, relative to the overlay. */
 interface Drawn<Range extends Placed> {
@@ -79,6 +75,14 @@ const styles = style.create({
     // a commented row, underlined in its hue
     underline: (fill: string) => ({
         boxShadow: `inset 0 calc(-1 * ${stroke.ring}) 0 ${fill}`,
+    }),
+    // a ring around commented blocks in their hue
+    ring: (fill: string) => ({
+        borderRadius: radius[2],
+        outlineWidth: stroke.ring,
+        outlineStyle: "solid",
+        outlineColor: fill,
+        outlineOffset: stroke.ring,
     }),
     // glide a person's caret between places, as their presence moves it
     glide: {
@@ -196,19 +200,28 @@ export function TextEditorHighlights(properties: {
         <div ref={setOverlay} aria-hidden="true" {...style.attrs(styles.overlay)}>
             <For each={drawn()} keyed={(each) => each.range.key}>
                 {(each) => {
+                    // color it in its hue, stronger at the caret
                     const fill = () => swatches[each().range.color].mark;
                     const amount = () => (active() === each().range.key ? TINT.active : TINT.rest);
 
+                    // ring blocks as one, leaving a picture's colors, and tint rows and cells
+                    const isBlocks = () => each().range.kind === "blocks" && each().rows.length > 0;
+                    const boxes = () => (isBlocks() ? [Position.around(each().rows)] : each().rows);
+
                     return (
-                        <For each={each().rows}>
-                            {(row) => (
+                        <For each={boxes()}>
+                            {(box) => (
                                 <div
                                     data-slot="text-editor-highlight"
                                     data-active={active() === each().range.key ? "" : undefined}
                                     {...style.attrs(
-                                        styles.box(row),
-                                        styles.tint(fill(), amount()),
-                                        styles.underline(fill()),
+                                        styles.box(box),
+                                        ...(isBlocks()
+                                            ? [styles.ring(fill())]
+                                            : [
+                                                  styles.tint(fill(), amount()),
+                                                  styles.underline(fill()),
+                                              ]),
                                     )}
                                 />
                             )}
@@ -237,7 +250,12 @@ export function TextEditorSuggestions(properties: {
             .filter((mark) => mark.type === TextType.suggestion.name),
     );
     const ranges = createMemo(() =>
-        marks().map((mark): Placed => ({ key: mark.id, anchor: mark.start, head: mark.end })),
+        marks().map((mark): Placed => ({
+            key: mark.id,
+            anchor: mark.start,
+            head: mark.end,
+            kind: "text",
+        })),
     );
     const { setOverlay, drawn } = useDrawn(ranges);
     const active = useActive(ranges);
@@ -293,6 +311,11 @@ export function TextEditorSuggestions(properties: {
     );
 }
 
+/** Read a range by the offsets of its edges in the text now. */
+function offsetsOf(editor: TextEditorState, { anchor, head, kind }: TextRange): TextRange<number> {
+    return { anchor: editor.state.offset(anchor), head: editor.state.offset(head), kind };
+}
+
 /** Track the shortest range at the caret, undefined outside all. */
 function useActive(ranges: () => readonly Placed[]): Accessor<string | undefined> {
     const editor = useTextEditor();
@@ -300,17 +323,24 @@ function useActive(ranges: () => readonly Placed[]): Accessor<string | undefined
     return createMemo(() => {
         // read the caret and the range offsets
         const { head } = editor.selection();
+        const line = () => editor.state.current()[editor.state.lineIndex(head)]?.key;
 
         // follow the text's edits, which move the ranges
         editor.rope();
         const around = ranges()
             .map((range) => {
-                const from = editor.state.offset(range.anchor);
-                const to = editor.state.offset(range.head);
+                // read whether the caret is in its text, or in one of its blocks or cells
+                const own = offsetsOf(editor, range);
+                const from = Math.min(own.anchor, own.head);
+                const to = Math.max(own.anchor, own.head);
+                const isAround =
+                    own.kind === "text"
+                        ? from <= head && head <= to && from < to
+                        : editor.state.covered(own).some(({ key }) => key === line());
 
-                return { key: range.key, from: Math.min(from, to), to: Math.max(from, to) };
+                return { key: range.key, from, to, isAround };
             })
-            .filter(({ from, to }) => from <= head && head <= to && from < to)
+            .filter(({ isAround }) => isAround)
             .toSorted((left, right) => left.to - left.from - (right.to - right.from));
 
         return around[0]?.key;
@@ -360,13 +390,12 @@ function useDrawn<Range extends Placed>(
 
         return ranges().map((range) => {
             // read the offsets, then measure rows and head
-            const from = editor.state.offset(range.anchor);
-            const to = editor.state.offset(range.head);
-            const caret = editor.box(to, to);
+            const own = offsetsOf(editor, range);
+            const caret = editor.box(own.head, own.head);
 
             return {
                 range,
-                rows: editor.rects(Math.min(from, to), Math.max(from, to)).map(moved),
+                rows: editor.boxes(own).map(moved),
                 caret: caret === undefined ? undefined : moved(caret),
             };
         });

@@ -146,6 +146,7 @@ test("report the caret entering and leaving a commented range", () => {
         key: "thread",
         anchor: rope.anchor(9),
         head: rope.anchor(14),
+        kind: "text",
         color: "yellow",
         title: "Ada",
     } as const;

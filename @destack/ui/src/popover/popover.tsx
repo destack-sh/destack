@@ -115,7 +115,8 @@ const styles = style.create({
     },
     content: {
         outlineStyle: "none",
-        // set its own text and icons, as its element inherits from wherever it sits in the page
+        // set its own text, icons and presses, as it inherits from wherever it sits in the page
+        pointerEvents: "auto",
         textAlign: "start",
         whiteSpace: "normal",
         [icons.size]: "1em",

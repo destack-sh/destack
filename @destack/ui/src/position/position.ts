@@ -435,6 +435,17 @@ export const Position = {
                   one.height === other.height;
     },
 
+    /** Return the box around one box or more. */
+    around(boxes: readonly AnchorBox[]): AnchorBox {
+        // find the outermost edges
+        const x = Math.min(...boxes.map((box) => box.x));
+        const y = Math.min(...boxes.map((box) => box.y));
+        const right = Math.max(...boxes.map((box) => box.x + box.width));
+        const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+
+        return { x, y, width: right - x, height: bottom - y };
+    },
+
     /** Return the StyleX styles of an element that stands where a box is. */
     box({ x, y, width, height }: AnchorBox): style.Styles {
         const [left, top, across, down] = [x, y, width, height].map((each) => `${String(each)}px`);

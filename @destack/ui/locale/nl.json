@@ -253,7 +253,8 @@
             "context": "label",
             "locations": [
                 "src/activity/entry.tsx",
-                "src/object-header/comment.tsx",
+                "src/object-activity/comment.tsx",
+                "src/object-activity/list.tsx",
                 "src/permission/permission.tsx"
             ],
             "translation": "Opmerking"
@@ -1261,6 +1262,12 @@
             "locations": ["src/color-picker/state.ts", "src/inspector/panel.browser.scenario.tsx"],
             "translation": "Rood"
         },
+        "1i8clesidxtyr": {
+            "source": "Sketches",
+            "context": "title",
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
+            "translation": "Schetsen"
+        },
         "1i94o07ebul15": {
             "source": "Move up",
             "context": "action",
@@ -2022,7 +2029,7 @@
         "1rl48471jrj1t": {
             "source": "Reply",
             "context": "label",
-            "locations": ["src/activity/entry.tsx"],
+            "locations": ["src/activity/entry.tsx", "src/object-activity/comment.tsx"],
             "translation": "Beantwoorden"
         },
         "1rs3j3n8jpo2i": {
@@ -2815,6 +2822,16 @@
             "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "vorm"
         },
+        "22wcgdbte9p99": {
+            "source": [".input {$count :number}", ".match $count", "one {{box}}", "* {{boxes}}"],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{vak}}",
+                "* {{vakken}}"
+            ]
+        },
         "22z3vvzxccyku": {
             "source": "Actions",
             "context": "title",
@@ -3164,6 +3181,12 @@
             "context": "action",
             "locations": ["src/diff/actions.ts"],
             "translation": "Accepteren"
+        },
+        "280mktufp8lpq": {
+            "source": "left",
+            "context": "label",
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
+            "translation": "links"
         },
         "281o1vmbyp5tn": {
             "source": "Notes by stage",
@@ -3820,6 +3843,21 @@
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "Alleen tekst in de kleur, zoals voor een lang antwoord."
         },
+        "2fvmrk5a52mvx": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{sketch}}",
+                "* {{sketches}}"
+            ],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{schets}}",
+                "* {{schetsen}}"
+            ]
+        },
         "2fxdvr57xpen1": {
             "source": "Motion",
             "context": "label",
@@ -3916,6 +3954,12 @@
             "context": "label",
             "locations": ["src/sort/sort.tsx"],
             "translation": "Sorteren op"
+        },
+        "2gymli9vwcfh5": {
+            "source": "Comment: {$text}",
+            "context": "label",
+            "locations": ["src/canvas/comment.tsx"],
+            "translation": "Opmerking: {$text}"
         },
         "2h28anq1jsp83": {
             "source": "Indent",
@@ -4023,6 +4067,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
+                "src/canvas/comment.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
@@ -5363,6 +5408,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Zoeken op het canvas"
         },
+        "2zstm24r2imh0": {
+            "source": "Show spot",
+            "context": "action",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Plek tonen"
+        },
         "2ztr7qtuf3d3a": {
             "source": "urgent",
             "context": "label",
@@ -5678,6 +5729,12 @@
             "source": "Whether the item stands bare, outlined or on a muted fill.",
             "locations": ["src/item/item.tsx"],
             "translation": "Of het item kaal, omlijnd of op een gedempte vulling staat."
+        },
+        "34i4c1zsxwgmn": {
+            "source": "sketch",
+            "context": "label",
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
+            "translation": "schets"
         },
         "34ikkrp0c9m0b": {
             "source": "{$subject} from {$before} to {$after}",
@@ -6872,6 +6929,12 @@
             "context": "option",
             "locations": ["src/sort/state.ts"],
             "translation": "Laagste eerst"
+        },
+        "3izhd1h1e5rvr": {
+            "source": "Thread",
+            "context": "label",
+            "locations": ["src/object-activity/comment.tsx"],
+            "translation": "Gesprek"
         },
         "3j0rhvsh2gnug": {
             "source": "Reset link",
@@ -8968,6 +9031,12 @@
             "locations": ["src/stack/stack.tsx"],
             "translation": "Zet de ruimte ook tussen de elementen die in de gestapelde genest zijn."
         },
+        "gp0pgd94tfwz": {
+            "source": "On the canvas",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Op het canvas"
+        },
         "gpyfrher8if8": {
             "source": "Select",
             "context": "option",
@@ -9133,6 +9202,12 @@
             "source": "This {$type} is archived.",
             "locations": ["src/object-header/phase.tsx"],
             "translation": "Dit item ({$type}) is gearchiveerd."
+        },
+        "jow7wwxahd5c": {
+            "source": "Deleted",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Verwijderd"
         },
         "jrsuz9vvulap": {
             "source": "Volume",
@@ -9603,7 +9678,12 @@
         "pfr8upwomgnq": {
             "source": "Comment",
             "context": "action",
-            "locations": ["src/diff/actions.ts", "src/text-editor/actions.ts"],
+            "locations": [
+                "src/canvas/action.ts",
+                "src/diff/actions.ts",
+                "src/object-activity/list.tsx",
+                "src/text-editor/actions.ts"
+            ],
             "translation": "Reageren"
         },
         "pllj4xqis037": {
