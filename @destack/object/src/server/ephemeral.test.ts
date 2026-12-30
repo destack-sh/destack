@@ -199,105 +199,114 @@ test("refuse ephemeral creator relations", () => {
     );
 });
 
-test("share presence across instances", async () => {
-    // run in a world of its own, moving its time while the work waits
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-    await (async () => {
-        const { east, west } = await serveBoards(world);
+test("follow durable types beside presence", async () => {
+    // follow every durable type of a space that also serves presence
+    const { world, east } = await shareBoard();
+    const { source } = east.store;
+    const durable = source.relay(
+        {
+            ...source.durablePublication.subscription({
+                name: "objects",
+                scope: spaceId,
+                target: spaceId,
+                parameters: {},
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        context(users.alice, world).context,
+    );
+    expect((await nextPage(durable)).complete).toBe(true);
+    await durable.return(undefined);
+});
 
-        // let the owner share a board, and follow every durable type of the space beside presence
-        const plans = await east.call(users.alice, board, "create", {});
-        const shared = await east.call(users.alice, relationship, "create", {
-            object: board.reference(spaceId, plans.id),
-            relation: "viewer",
-            subject: principal.user.reference("universe", users.bob),
-        });
-        const durable = east.store.source.relay(
-            {
-                ...east.store.source.durablePublication.subscription({
-                    name: "objects",
-                    scope: spaceId,
-                    target: spaceId,
-                    parameters: {},
-                }),
-                revision: FOLLOWER_REVISION,
-            },
-            context(users.alice, world).context,
-        );
-        expect((await nextPage(durable)).complete).toBe(true);
-        await durable.return(undefined);
+test("refuse a writer's second presence", async () => {
+    // be present on the board through the owner's client, once per board and writer
+    const { world, east, parent } = await shareBoard();
+    const alice = await openClient(world, east, users.alice);
+    await alice.client.presence.findMany().subscribe().ready;
+    const created = alice.client.presence.create({ parent, activity: "editing", cursor: 0 });
+    const mine = await created.predicted;
+    await created;
+    expect([
+        mine.writerId === alice.client.$writerId,
+        await refusal(alice.client.presence.create({ parent, activity: "viewing" })),
+    ]).toEqual([
+        true,
+        [
+            "CONFLICT",
+            "OBJECT_EXISTS",
+            "'presence' with the same 'parent and writerId' already exists",
+        ],
+    ]);
+});
 
-        // be present on the board through the owner's client, once per board and writer
-        const parent = {
-            packageId: board.policy.definition.packageId,
-            type: "board",
-            id: plans.id,
-        };
-        const alice = await openClient(world, east, users.alice);
-        await alice.client.presence.findMany().subscribe().ready;
-        const created = alice.client.presence.create({ parent, activity: "editing", cursor: 0 });
-        const mine = await created.predicted;
-        await created;
-        expect([
-            mine.writerId === alice.client.$writerId,
-            await refusal(alice.client.presence.create({ parent, activity: "viewing" })),
-        ]).toEqual([
-            true,
-            [
-                "CONFLICT",
-                "OBJECT_EXISTS",
-                "'presence' with the same 'parent and writerId' already exists",
-            ],
-        ]);
+test("show a cursor across instances", async () => {
+    // show the owner's moving cursor to the viewer's client on the other instance
+    const { simulation, alice, mine, seen } = await presentBoard();
+    const shown = async () =>
+        (await seen.read()).map((row) => [row.member?.id, row["activity"], row["cursor"]]);
+    const first = await shown();
+    await alice.client.presence.update({ id: mine.id, cursor: 12 });
+    await until(simulation, seen, (rows) => rows[0]?.["cursor"] === 12);
+    expect([first, await shown()]).toEqual([
+        [[users.alice, "editing", 0]],
+        [[users.alice, "editing", 12]],
+    ]);
+});
 
-        // show the owner's moving cursor to the viewer's client on the other instance
-        const bob = await openClient(world, west, users.bob);
-        const seen = bob.client.presence.findMany().subscribe();
-        const shown = async () =>
-            (await seen.read()).map((row) => [row.member?.id, row["activity"], row["cursor"]]);
-        await until(simulation, seen, (rows) => rows.length === 1);
-        const first = await shown();
-        await alice.client.presence.update({ id: mine.id, cursor: 12 });
-        await until(simulation, seen, (rows) => rows[0]?.["cursor"] === 12);
-        expect([first, await shown()]).toEqual([
-            [[users.alice, "editing", 0]],
-            [[users.alice, "editing", 12]],
-        ]);
+test("hide presence from a stranger", async () => {
+    // be present on the board, which the viewer sees on the stranger's instance
+    const { world, west, plans, parent } = await presentBoard();
 
-        // find no board for a stranger's presence, and show the stranger nobody
-        const carol = await openClient(world, west, users.carol);
-        const stranger = carol.client.presence.findMany().subscribe();
-        await stranger.ready;
-        expect([
-            await refusal(carol.client.presence.create({ parent, activity: "viewing" })),
-            await stranger.read(),
-        ]).toEqual([["NOT_FOUND", "OBJECT_NOT_FOUND", `board '${plans.id}' not found`], []]);
+    // find no board for a stranger's presence, and show the stranger nobody
+    const carol = await openClient(world, west, users.carol);
+    const stranger = carol.client.presence.findMany().subscribe();
+    await stranger.ready;
+    expect([
+        await refusal(carol.client.presence.create({ parent, activity: "viewing" })),
+        await stranger.read(),
+    ]).toEqual([["NOT_FOUND", "OBJECT_NOT_FOUND", `board '${plans.id}' not found`], []]);
+});
 
-        // remove the owner's presence after its linger, which another caller's stream under her writer never extends
-        west.stream(users.bob, alice.client.$writerId);
-        alice.stop();
-        await until(simulation, seen, (rows) => rows.length === 0);
+test("end presence after the linger", async () => {
+    // stop the owner's client, whose presence another caller's stream under her writer never extends
+    const { simulation, west, alice, seen } = await presentBoard();
+    west.stream(users.bob, alice.client.$writerId);
+    alice.stop();
+    await until(simulation, seen, (rows) => rows.length === 0);
+});
 
-        // retain a presence a call wrote on the other instance past its linger while its writer streams here
-        const returning = await openClient(world, east, users.alice);
-        await returning.client.presence.findMany().subscribe().ready;
-        const viewing = await west.call(users.alice, presence, "create", {
-            writerId: returning.client.$writerId,
-            parent,
-            activity: "viewing",
-        });
-        await until(simulation, seen, (rows) => rows[0]?.["activity"] === "viewing");
-        await simulation.sleep(150);
-        const held = await present(west.store.ephemeral, "the west ephemeral storage")
-            .database.select({ id: presence.table.id })
-            .from(presence.table);
+test("retain presence of another instance", async () => {
+    // follow the board as its viewer, and stream the owner's writer on one instance
+    const { simulation, world, east, west, parent } = await shareBoard();
+    const bob = await openClient(world, west, users.bob);
+    const seen = bob.client.presence.findMany().subscribe();
+    const alice = await openClient(world, east, users.alice);
+    await alice.client.presence.findMany().subscribe().ready;
 
-        // hide the board's presence from the viewer once the owner revokes it
-        await east.call(users.alice, relationship, "delete", { id: shared.id });
-        await until(simulation, seen, (rows) => rows.length === 0);
-        expect(held).toEqual([{ id: viewing.id }]);
-    })();
+    // retain a presence a call wrote on the other instance past its linger
+    const viewing = await west.call(users.alice, presence, "create", {
+        writerId: alice.client.$writerId,
+        parent,
+        activity: "viewing",
+    });
+    await until(simulation, seen, (rows) => rows[0]?.["activity"] === "viewing");
+    await simulation.sleep(150);
+    const stored = await present(west.store.ephemeral, "the west ephemeral storage")
+        .database.select({ id: presence.table.id })
+        .from(presence.table);
+    expect(stored).toEqual([{ id: viewing.id }]);
+});
+
+test("hide presence after a revoke", async () => {
+    // hide the board's presence from the viewer once the owner revokes it, though it stays
+    const { simulation, east, shared, mine, seen } = await presentBoard();
+    await east.call(users.alice, relationship, "delete", { id: shared.id });
+    await until(simulation, seen, (rows) => rows.length === 0);
+    const stored = await present(east.store.ephemeral, "the east ephemeral storage")
+        .database.select({ id: presence.table.id })
+        .from(presence.table);
+    expect(stored).toEqual([{ id: mine.id }]);
 });
 
 test("end the presence of a crashed tab alone", async () => {
@@ -873,6 +882,39 @@ async function serveBoards(world: Environment) {
     };
 
     return { east: await instance(), west: await instance() };
+}
+
+/** Serve a board its owner shares with a viewer from two instances of a world of its own. */
+async function shareBoard() {
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { east, west } = await serveBoards(world);
+    const plans = await east.call(users.alice, board, "create", {});
+    const shared = await east.call(users.alice, relationship, "create", {
+        object: board.reference(spaceId, plans.id),
+        relation: "viewer",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    const parent = { packageId: board.policy.definition.packageId, type: "board", id: plans.id };
+
+    return { simulation, world, east, west, plans, shared, parent };
+}
+
+/** Share a board, its owner present on one instance and seen by the viewer on the other. */
+async function presentBoard() {
+    // be present through the owner's client
+    const shared = await shareBoard();
+    const { simulation, world, east, west, parent } = shared;
+    const alice = await openClient(world, east, users.alice);
+    await alice.client.presence.findMany().subscribe().ready;
+    const mine = await alice.client.presence.create({ parent, activity: "editing", cursor: 0 });
+
+    // see it through the viewer's client
+    const bob = await openClient(world, west, users.bob);
+    const seen = bob.client.presence.findMany().subscribe();
+    await until(simulation, seen, (rows) => rows.length === 1);
+
+    return { ...shared, alice, mine, seen };
 }
 
 /** Build a user's request context with a separate cancellation. */
