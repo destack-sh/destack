@@ -45,7 +45,7 @@ import { account, Account, claim, HOME_INSTALLATION, Region, space } from "@dest
 import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
-import { Release, packageObject, repository } from "@destack/registry/object";
+import { channel, packageObject, Release, release, repository } from "@destack/registry/object";
 import { Claim, claimTable, favorite, review } from "@destack/object";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
@@ -220,8 +220,15 @@ export const UNIVERSE_PACKAGES = [objectPackage, accountPackage, settingPackage,
 /** The packages whose followed objects the universe answers reads of: its catalogue. */
 const UNIVERSE_CATALOGUE = [registryPackage];
 
-/** The objects the universe follows: entitlements, public packages, reviews and stars. */
-const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject, review, favorite];
+/** The objects the universe follows: entitlements, public packages, releases, reviews and stars. */
+const UNIVERSE_FOLLOWS = [
+    ...Entitlement.objects,
+    packageObject,
+    release,
+    channel,
+    review,
+    favorite,
+];
 
 /** What a process opens a universe over its database and blobs with. */
 export interface UniverseOpenOptions {
