@@ -7387,6 +7387,12 @@
             "locations": ["src/badge/badge.tsx"],
             "translation": "Cómo se rellena la insignia con su color."
         },
+        "3ou1yavtgzt9f": {
+            "source": "Not available",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "No disponible"
+        },
         "3ox4xu5lyxaqj": {
             "source": "Toggle",
             "context": "label",

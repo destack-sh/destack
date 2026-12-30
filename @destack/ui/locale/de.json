@@ -7387,6 +7387,12 @@
             "locations": ["src/badge/badge.tsx"],
             "translation": "Wie das Abzeichen in seiner Farbe gefüllt ist."
         },
+        "3ou1yavtgzt9f": {
+            "source": "Not available",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Nicht verfügbar"
+        },
         "3ox4xu5lyxaqj": {
             "source": "Toggle",
             "context": "label",

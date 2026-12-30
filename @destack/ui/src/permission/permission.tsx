@@ -12,7 +12,15 @@ import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { createSignal, createUniqueId, For, type JSX, Show, useLocale } from "@destack/view";
+import {
+    createSignal,
+    createUniqueId,
+    For,
+    type JSX,
+    Loading,
+    Show,
+    useLocale,
+} from "@destack/view";
 import { Button } from "../button/index.ts";
 import {
     DropdownMenu,
@@ -32,6 +40,7 @@ import {
     ItemMedia,
     ItemTitle,
 } from "../item/index.ts";
+import { Skeleton } from "../skeleton/index.ts";
 import { Switch } from "../switch/index.ts";
 import { TypeAccess } from "./access.ts";
 
@@ -89,6 +98,8 @@ const styles = style.create({
     // set a fixed level where the menu of another starts and ends
     inset: { paddingInline: space.controlSm },
     quiet: { color: color.mutedForeground },
+    // stand in for a level's icon and word
+    waiting: { width: size[4], height: space[4] },
 });
 
 /** Object types whose permissions a list shows together, such as those of a package. */
@@ -99,8 +110,8 @@ export interface PermissionGroup {
     readonly title: string;
     /** The icon. */
     readonly icon: IconName;
-    /** The object types. */
-    readonly types: readonly ObjectType[];
+    /** The object types, pending while they are read, null where they cannot be read. */
+    readonly types: readonly ObjectType[] | null;
 }
 
 /** The properties of a permission list. */
@@ -115,52 +126,121 @@ export interface PermissionListProperties {
 
 /** Render the rows of an item group: a level for each group, opening to its types. */
 export function PermissionList(properties: PermissionListProperties): JSX.Element {
-    const locale = useLocale();
-
     return (
         <>
             <For each={properties.groups} keyed={(group) => group.packageId ?? group.title}>
-                {(group) => {
-                    const access = () =>
-                        new TypeAccess(group().types, group().packageId, properties.value);
+                {(group) => (
+                    <Loading fallback={<PlainRow {...group()} level={<LevelSkeleton />} />}>
+                        <Show
+                            when={group().types}
+                            fallback={<PlainRow {...group()} level={<LevelMissing />} />}
+                        >
+                            {(types) => (
+                                <PermissionTypes
+                                    group={group()}
+                                    types={types()}
+                                    value={properties.value}
+                                    onValueChange={properties.onValueChange}
+                                />
+                            )}
+                        </Show>
+                    </Loading>
+                )}
+            </For>
+        </>
+    );
+}
 
-                    return (
+/** Render the level of a group whose types are read, opening to its types. */
+function PermissionTypes(properties: {
+    /** The group. */
+    readonly group: Pick<PermissionGroup, "packageId" | "title" | "icon">;
+    /** Its types. */
+    readonly types: readonly ObjectType[];
+    /** The permissions given. */
+    readonly value: readonly RolePermission[];
+    /** Give other permissions. */
+    readonly onValueChange: PermissionListProperties["onValueChange"];
+}): JSX.Element {
+    const locale = useLocale();
+    const access = () =>
+        new TypeAccess(properties.types, properties.group.packageId, properties.value);
+
+    return (
+        <Show when={properties.types.length > 0}>
+            <PermissionRow
+                title={properties.group.title}
+                icon={properties.group.icon}
+                access={access()}
+                onValueChange={properties.onValueChange}
+            >
+                <For
+                    each={properties.types}
+                    keyed={(type) => ObjectTypeReference.key(type.typeReference)}
+                >
+                    {(type) => (
                         <PermissionRow
-                            title={group().title}
-                            icon={group().icon}
+                            title={titleOf(type(), locale())}
+                            icon={type().declared.icon ?? "box"}
                             access={access()}
+                            type={type()}
                             onValueChange={properties.onValueChange}
                         >
-                            <For
-                                each={group().types}
-                                keyed={(type) => ObjectTypeReference.key(type.typeReference)}
-                            >
-                                {(type) => (
-                                    <PermissionRow
-                                        title={titleOf(type(), locale())}
-                                        icon={type().declared.icon ?? "box"}
+                            <For each={permissionsOf(type())}>
+                                {(name) => (
+                                    <PermissionSwitch
                                         access={access()}
                                         type={type()}
+                                        name={name}
                                         onValueChange={properties.onValueChange}
-                                    >
-                                        <For each={permissionsOf(type())}>
-                                            {(name) => (
-                                                <PermissionSwitch
-                                                    access={access()}
-                                                    type={type()}
-                                                    name={name}
-                                                    onValueChange={properties.onValueChange}
-                                                />
-                                            )}
-                                        </For>
-                                    </PermissionRow>
+                                    />
                                 )}
                             </For>
                         </PermissionRow>
-                    );
-                }}
-            </For>
-        </>
+                    )}
+                </For>
+            </PermissionRow>
+        </Show>
+    );
+}
+
+/** Render a group without its types, with what stands in the place of its level. */
+function PlainRow(properties: {
+    /** The title. */
+    readonly title: string;
+    /** The icon. */
+    readonly icon: IconName;
+    /** What stands in the place of the level. */
+    readonly level: JSX.Element;
+}): JSX.Element {
+    return (
+        <Item size="xs" xstyle={styles.nested(0)}>
+            <ItemMedia xstyle={styles.media}>
+                <Icon icon={properties.icon} />
+            </ItemMedia>
+            <ItemContent>
+                <ItemTitle>{properties.title}</ItemTitle>
+            </ItemContent>
+            <ItemActions>
+                <span {...style.attrs(styles.inset)}>{properties.level}</span>
+            </ItemActions>
+        </Item>
+    );
+}
+
+/** Render the place of a level while it is read. */
+function LevelSkeleton(): JSX.Element {
+    return <Skeleton aria-hidden="true" xstyle={styles.waiting} />;
+}
+
+/** Render that a level cannot be read. */
+function LevelMissing(): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <span {...style.attrs(text.sm, styles.level)}>
+            {locale().render(t.context("label")`Not available`)}
+        </span>
     );
 }
 
@@ -168,10 +248,28 @@ export function PermissionList(properties: PermissionListProperties): JSX.Elemen
 export function PermissionLevel(
     properties: Pick<PermissionListProperties, "groups" | "value">,
 ): JSX.Element {
-    const types = () => properties.groups.flatMap((group) => group.types);
-    const level = () => new TypeAccess(types(), null, properties.value).level();
+    const level = () => {
+        // read a role with every permission without the types
+        if (TypeAccess.isEverything(properties.value)) {
+            return "manager" as const;
+        }
 
-    return <LevelText level={level()} />;
+        // read every group, and state no level while one is missing
+        const types = properties.groups.map((group) => group.types);
+        const known = types.filter((each) => each !== null);
+
+        return known.length < types.length
+            ? undefined
+            : new TypeAccess(known.flat(), null, properties.value).level();
+    };
+
+    return (
+        <Loading fallback={<LevelSkeleton />}>
+            <Show when={level()} fallback={<LevelMissing />}>
+                {(known) => <LevelText level={known()} />}
+            </Show>
+        </Loading>
+    );
 }
 
 /** Render what somebody may do with one kind of thing as a row of an item group. */

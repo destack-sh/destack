@@ -7387,6 +7387,12 @@
             "locations": ["src/badge/badge.tsx"],
             "translation": "Hoe de badge in de kleur gevuld is."
         },
+        "3ou1yavtgzt9f": {
+            "source": "Not available",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Niet beschikbaar"
+        },
         "3ox4xu5lyxaqj": {
             "source": "Toggle",
             "context": "label",

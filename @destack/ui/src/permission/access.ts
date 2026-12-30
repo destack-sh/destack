@@ -21,6 +21,14 @@ export class TypeAccess {
         this.value = value;
     }
 
+    /** Report whether some permissions give everything at once, on every type of every package. */
+    static isEverything(value: readonly RolePermission[]): boolean {
+        return value.some(
+            ({ packageId, type, name, mode }) =>
+                packageId === null && type === null && name === WILDCARD && mode !== "approval",
+        );
+    }
+
     /** Read the level of the app or one of its types, none without access, custom between two. */
     level(type?: ObjectType): AccessLevel | "none" | "custom" {
         // take the level every type has
