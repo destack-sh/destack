@@ -144,7 +144,7 @@ export function Outlet<State extends schema.Object>(
             const kept = untrack(location);
             const addressed = kept.route.objects(values);
             if (Object.keys(addressed).some((name) => kept.objects[name] === undefined)) {
-                entry.change({ objects: addressed });
+                entry.changeOnFlush({ objects: addressed });
             }
         });
     });
@@ -244,7 +244,7 @@ export function Outlet<State extends schema.Object>(
                     },
                     (bare) => {
                         if (bare !== undefined && untrack(entry.state).list === undefined) {
-                            entry.change({ list: null });
+                            entry.changeOnFlush({ list: null });
                         }
                     },
                 );

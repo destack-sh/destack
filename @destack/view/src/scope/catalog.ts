@@ -459,7 +459,7 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** Follow the objects within, filtered as the person filters them, in the layout's groups. */
     constructor(source: LayoutSource<Row>, properties: LayoutQueryProperties) {
         // follow the person's filter
-        const { key, state, change } = useLocationState();
+        const { key, state, change, changeOnFlush } = useLocationState();
         const object = untrack(() => properties.catalog.type.typeReference);
         const list = () => {
             const shown = state().list ?? null;
@@ -505,7 +505,7 @@ export class LayoutQuery<Row extends ObjectRow> {
             }),
             ({ isLive }) => {
                 if (isLive && untrack(list) === null) {
-                    change({ list: untrack(() => listed(filter())) });
+                    changeOnFlush({ list: untrack(() => listed(filter())) });
                 }
             },
         );

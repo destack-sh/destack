@@ -6,7 +6,7 @@ import { type LocationList, LocationState } from "./location.ts";
 import { usePageEntry } from "../page/entry.ts";
 import { Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
-import { createMemo, flush } from "../solid/reactive.ts";
+import { createEffect, createMemo, flush } from "../solid/reactive.ts";
 import { render, renderHook, testBrowser } from "../test/index.ts";
 import { useLocationState } from "./index.ts";
 
@@ -93,6 +93,35 @@ test("end at the last state written in one update", () => {
         selection: [task],
         list: { ...TASKS, filter: { status: "done" } },
     });
+});
+
+test("write from an effect to its own entry", async () => {
+    // list the tasks from an effect of each entry, as a page does
+    const navigation = new MemoryNavigation("https://tasks.example.test/");
+    const urls: string[] = [];
+    const { entry } = showEntry(navigation, (state) => {
+        const page = usePageEntry();
+        const url = createMemo(() => {
+            const shown = page.shown().entry.url;
+            urls.push(shown);
+
+            return shown;
+        });
+        createEffect(state.key, () => state.changeOnFlush({ list: TASKS }));
+
+        return <p>{url()}</p>;
+    });
+
+    // write to the first task, then open the second before the write
+    navigation.navigate("https://tasks.example.test/task-1");
+    await vi.waitFor(() => expect(entry.state().list).toEqual(TASKS));
+    entry.changeOnFlush({ list: { ...TASKS, filter: { status: "done" } } });
+    navigation.navigate("https://tasks.example.test/task-2");
+    await vi.waitFor(() => expect(entry.state().list).toEqual(TASKS));
+    navigation.back();
+    await vi.waitFor(() => expect(navigation.currentEntry.url).toBe(urls.at(-1)));
+
+    expect(entry.state().list).toEqual(TASKS);
 });
 
 test("show the page until another loaded", async () => {
