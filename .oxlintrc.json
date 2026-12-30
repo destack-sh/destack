@@ -696,6 +696,7 @@
                 "@destack/emoji/scripts/emoji.ts",
                 "@destack/icon/src/icon/common.ts",
                 "@destack/icon/src/icon/generate.ts",
+                "@destack/machine/src/space/worker.ts",
                 "@destack/machine/src/computer/process/test/ready.ts",
                 "@destack/machine/src/computer/process/test/slow.ts",
                 "@destack/machine/src/computer/process/test/stuck.ts",

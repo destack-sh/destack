@@ -737,7 +737,9 @@ export class SpaceExport {
 
         return {
             contents: presentable(contents, objects, this.#space),
-            installations,
+            installations: installations.toSorted((one, other) =>
+                one.name.localeCompare(other.name, "en"),
+            ),
             people: [...people].map(([id, count]) => ({ id, count })),
         };
     }

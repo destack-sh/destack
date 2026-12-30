@@ -99,6 +99,8 @@ export interface Runtime {
         path: string,
         request: Request,
     ) => Promise<Response>;
+    /** Check that the Linux server sandbox can start a child process. */
+    readonly checkSandbox?: (signal: AbortSignal) => Promise<void>;
 }
 
 /** What a runtime runs for one instance. */

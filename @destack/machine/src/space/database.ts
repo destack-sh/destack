@@ -1,14 +1,20 @@
+import { Database } from "bun:sqlite";
 import {
     type DatabaseKind,
     DatabaseState,
     defineDatabase,
+    defineTable,
     ENGINE,
+    eq,
+    integer,
     replicatedState,
     Table,
     TABLE,
+    text,
     type TableState,
 } from "@destack/db";
 import {
+    type DatabaseCluster,
     type DatabaseConnection,
     DatabaseHandle,
     type DatabaseHost,
@@ -34,10 +40,31 @@ import {
 import objectPackage from "@destack/object/package";
 import { PackageId } from "@destack/package";
 import { packageObject } from "@destack/registry/object";
-import type { ResourceRecord } from "@destack/resource";
-import { canonicalize, Digest, type JsonObject, schema, Version } from "@destack/schema";
+import type { ResourceRecord, Snapshotter } from "@destack/resource";
+import {
+    canonicalize,
+    Digest,
+    type Identifier,
+    type JsonObject,
+    schema,
+    Version,
+} from "@destack/schema";
 import settingPackage from "@destack/setting/package";
 import workflowPackage from "@destack/workflow/package";
+
+/** The placement epoch and copy sequence stored inside a space's main database. */
+export const spacePosition = defineTable(
+    "space_position",
+    {
+        /** The space's identifier, the single key of this database's row. */
+        spaceId: text("space_id").primaryKey(),
+        /** The placement epoch at which this machine serves the space. */
+        epoch: integer("epoch").notNull(),
+        /** Monotonic sequence incremented inside this database right before each upload. */
+        sequence: integer("sequence").notNull(),
+    },
+    { restore: "none" },
+);
 
 /** The object types of the engine's packages. */
 export const ENGINE_TYPES: readonly ObjectType[] = [
@@ -119,10 +146,14 @@ export class SpaceDatabase {
         const owned = new Set(tablesOf({ packages: served, follows: [], tables: [] }).tables);
         const installed = new Set(SpaceDatabase.replicas(additions));
 
-        // store the stack's and the additions' other tables, the space's identity keys and the calls
-        const tables = [...derived.tables, ...owned, identityKey, ...call.tables].filter(
-            (table) => !replicated.has(table) && (owned.has(table) || !installed.has(table)),
-        );
+        // store the stack's and the additions' other tables, the space's identity keys, epoch and calls
+        const tables = [
+            ...derived.tables,
+            ...owned,
+            identityKey,
+            spacePosition,
+            ...call.tables,
+        ].filter((table) => !replicated.has(table) && (owned.has(table) || !installed.has(table)));
 
         return defineDatabase({
             name: MAIN_DATABASE,
@@ -152,6 +183,71 @@ export class SpaceDatabase {
         const implemented = ENGINE_TYPES.filter((type) => protocols.includes(type.package.id));
 
         return [...declared, ...implemented];
+    }
+
+    /** Read the position stored in this space's database, absent on pre-position databases. */
+    static async readPosition(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+    ): Promise<{ readonly epoch: number; readonly sequence: number } | undefined> {
+        const [row] = await database
+            .select({ epoch: spacePosition.epoch, sequence: spacePosition.sequence })
+            .from(spacePosition)
+            .where(eq(spacePosition.spaceId, spaceId));
+
+        return row === undefined ? undefined : { epoch: row.epoch, sequence: row.sequence };
+    }
+
+    /** Record the position stored in this space's database. */
+    static async writePosition(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+        position: { readonly epoch: number; readonly sequence: number },
+    ): Promise<void> {
+        await database.transaction(
+            async (transaction) => {
+                await transaction
+                    .insert(spacePosition)
+                    .values({ spaceId, epoch: position.epoch, sequence: position.sequence })
+                    .onConflictDoUpdate({
+                        target: spacePosition.spaceId,
+                        set: { epoch: position.epoch, sequence: position.sequence },
+                    });
+            },
+            { isUnchecked: true },
+        );
+    }
+
+    /** Read `space_position` directly from a SQLite file before opening or migrating it. */
+    static readFilePosition(
+        databasePath: string,
+        spaceId: Identifier<"space">,
+    ): { readonly epoch: number; readonly sequence: number } {
+        // open with query_only (not readonly) so SQLite recovers uncheckpointed WAL frames after a crash
+        const tableName = spacePosition[TABLE].sqlName;
+        const handle = new Database(databasePath);
+        try {
+            handle.run("PRAGMA query_only = ON");
+            const exists = handle
+                .query<{ readonly name: string }, [string]>(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                )
+                .get(tableName);
+            if (exists === null) {
+                return { epoch: 0, sequence: 0 };
+            }
+            const row = handle
+                .query<{ readonly epoch: number; readonly sequence: number }, [string]>(
+                    `SELECT epoch, sequence FROM "${tableName}" WHERE space_id = ?`,
+                )
+                .get(spaceId);
+
+            return row === null
+                ? { epoch: 0, sequence: 0 }
+                : { epoch: row.epoch, sequence: row.sequence };
+        } finally {
+            handle.close();
+        }
     }
 
     /** Describe the tables a release requires. */
@@ -284,5 +380,141 @@ export class SpaceDatabaseHost implements DatabaseHost {
             record.id,
             record.scope,
         );
+    }
+}
+
+/** Archive hooks bound to every app database opened by a space. */
+interface DatabaseArchive {
+    /** Refuse writes when fenced, closed, or unreachable. */
+    readonly checkLease: () => Promise<void>;
+    /** Record that a database committed a write. */
+    readonly notify: () => void;
+    /** Close the persistent handle for a destroyed database and queue a fresh base. */
+    readonly forget: (filePath: string) => void;
+}
+
+/** Wrap a database host for one space so every app database binds its archive hooks. */
+export class ArchiveDatabaseHost implements DatabaseHost, AsyncDisposable {
+    /** Provider code delegated from the wrapped host. */
+    readonly provider: string;
+    /** Optional path resolver delegated from the wrapped host. */
+    readonly resolve?: (reference: string) => string;
+    /** Underlying machine database host. */
+    readonly #host: DatabaseCluster;
+    /** Space archive receiving lease checks, write notifications, and handle releases. */
+    readonly #archive: DatabaseArchive;
+    /** Database references opened for this space, closed when the space closes. */
+    readonly #references = new Set<string>();
+
+    /** Wrap a database host with lease checks and archive write notifications. */
+    constructor(host: DatabaseCluster, archive: DatabaseArchive) {
+        // bind delegated host properties and space archive
+        this.#host = host;
+        this.#archive = archive;
+        this.provider = host.provider;
+        const resolve = host.resolve;
+        if (resolve !== undefined) {
+            this.resolve = (reference) => resolve.call(host, reference);
+        }
+    }
+
+    /** Provision a database on the underlying host. */
+    provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
+        return this.#host.provision(record);
+    }
+
+    /** Release any archive handle, destroy the database, and notify the archive. */
+    async destroy(record: ResourceRecord<typeof DatabaseKind>): Promise<void> {
+        // close the archive handle before deleting the file, then notify so a fresh base omits it
+        const filePath = record.reference === null ? undefined : this.resolve?.(record.reference);
+        await this.#archive.checkLease();
+        if (record.reference !== null) {
+            this.#references.delete(record.reference);
+        }
+        if (filePath !== undefined) {
+            this.#archive.forget(filePath);
+        }
+        await this.#host.destroy(record);
+        this.#archive.notify();
+    }
+
+    /** Parse stored database state on the underlying host. */
+    parse(stored: JsonObject): DatabaseState {
+        return this.#host.parse === undefined
+            ? DatabaseState.parse(stored)
+            : this.#host.parse(stored);
+    }
+
+    /** Plan schema changes on the underlying host. */
+    plan(
+        record: ResourceRecord<typeof DatabaseKind>,
+        desired: readonly DatabaseState[],
+    ): ReturnType<DatabaseHost["plan"]> {
+        return this.#host.plan(record, desired);
+    }
+
+    /** Check archive lease, apply a schema plan, and notify the space archive. */
+    async apply(
+        record: ResourceRecord<typeof DatabaseKind>,
+        desired: readonly DatabaseState[],
+        plan: Parameters<DatabaseHost["apply"]>[2],
+    ): Promise<void> {
+        // guard the migration write with the archive lease and notify after commit
+        await this.#archive.checkLease();
+        await this.#host.apply(record, desired, plan);
+        this.#archive.notify();
+    }
+
+    /** Open the database and bind lease checks and write notifications to its connection. */
+    async open(
+        record: ResourceRecord<typeof DatabaseKind>,
+        desired: readonly DatabaseState[],
+    ): Promise<DatabaseHandle> {
+        // open the database, track its reference for space close, and attach archive hooks
+        const handle = await this.#host.open(record, desired);
+        if (record.reference !== null) {
+            this.#references.add(record.reference);
+        }
+        handle.database.beforeWrite(() => this.#archive.checkLease());
+        handle.database.afterWrite(() => this.#archive.notify());
+
+        return handle;
+    }
+
+    /** Close every app database connection opened for this space. */
+    async [Symbol.asyncDispose](): Promise<void> {
+        // snapshot and clear tracked references, then close each on the underlying host
+        const references = [...this.#references];
+        this.#references.clear();
+        const close = this.#host.close;
+        if (close === undefined) {
+            return;
+        }
+        await Promise.all(references.map((reference) => close.call(this.#host, reference)));
+    }
+
+    /** Read a mark of a database's content through its underlying host. */
+    mark(...content: Parameters<Snapshotter<typeof DatabaseKind>["mark"]>): Promise<string> {
+        return this.#host.mark(...content);
+    }
+
+    /** Copy a database's rows into a content store through its underlying host. */
+    snapshot(...copy: Parameters<Snapshotter<typeof DatabaseKind>["snapshot"]>): Promise<Digest> {
+        return this.#host.snapshot(...copy);
+    }
+
+    /** Compare a snapshot against a database through its underlying host. */
+    compare(
+        ...copy: Parameters<Snapshotter<typeof DatabaseKind>["compare"]>
+    ): ReturnType<Snapshotter<typeof DatabaseKind>["compare"]> {
+        return this.#host.compare(...copy);
+    }
+
+    /** Check archive lease, restore a snapshot into a database, and notify the archive. */
+    async restore(...copy: Parameters<Snapshotter<typeof DatabaseKind>["restore"]>): Promise<void> {
+        // guard the restore with the archive lease and notify after commit
+        await this.#archive.checkLease();
+        await this.#host.restore(...copy);
+        this.#archive.notify();
     }
 }

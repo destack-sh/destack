@@ -2,7 +2,7 @@ import { placement } from "@destack/account/object";
 import { identityKey } from "@destack/account/identity";
 import { canonicalize, Digest, type Identifier } from "@destack/schema";
 import { decisionTables, accessInvitation } from "@destack/access";
-import { call, SYSTEM_TABLES } from "@destack/object";
+import { call, STORE_MACHINE_TABLES, SYSTEM_TABLES } from "@destack/object";
 import {
     and,
     Column,
@@ -36,6 +36,7 @@ const TRANSFER_REPLICA = "transfer";
 
 /** The tables a machine stores for itself. */
 const MACHINE_TABLES: ReadonlySet<Table> = new Set([
+    ...STORE_MACHINE_TABLES,
     ...SYSTEM_TABLES.filter(
         (table) => !decisionTables.includes(table) && table !== accessInvitation,
     ),

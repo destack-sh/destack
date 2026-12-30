@@ -24,7 +24,7 @@ import type * as sync from "@destack/sync";
 import type { Space, SpaceStart } from "./space.ts";
 
 /** A scope's remote at its home, following as the space or an installation, calling as signers. */
-export class PartitionRemote implements ObjectRemote, Disposable {
+export class SpaceRemote implements ObjectRemote, Disposable {
     /** The space following and calling the scope. */
     readonly #space: Space;
     /** The start whose connections the remote opens. */
@@ -196,7 +196,7 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         const space = this.#space;
         const { subject, grants } = signer;
         const isSpace = Subject.same(subject, space.principal);
-        const packageId = PartitionRemote.#packageOf(calls);
+        const packageId = SpaceRemote.#packageOf(calls);
         if (grants.length === 0 && (isSpace || principal.installation.is(subject))) {
             const credential = isSpace
                 ? space.identityOf(subject).granted

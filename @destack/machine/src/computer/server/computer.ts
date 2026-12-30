@@ -272,8 +272,8 @@ export class ComputerServer {
 
     /** Publish a scope to the machine, refreshing the logins once its key is refused. */
     #publisher(scope: string): Publisher {
-        // read the machine's publisher, and note each change of the refusal
-        const followed = this.machine.publisher(scope);
+        // follow without opening closed spaces
+        const followed = this.machine.publisher(scope, { isWaking: false });
         const refuse = async (isRefused: boolean) => {
             if (isRefused && !this.#isRefused) {
                 await this.device.credential.refresh();

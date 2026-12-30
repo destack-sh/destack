@@ -1,11 +1,12 @@
 import { MachineError } from "../error/index.ts";
 import { BucketKind } from "@destack/bucket";
+import { HostAddress } from "@destack/environment";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PackageError, type DirectoryGrant } from "@destack/package";
 import { bunSqliteChannels } from "@destack/db/sqlite/host";
 import { channelFiles } from "@destack/db/channel/socket";
-import type { SandboxOptions } from "@destack/sandbox";
+import type { SandboxLimits, SandboxOptions } from "@destack/sandbox";
 import type { InstanceSpec, WorkloadResource } from "./runtime.ts";
 
 /** The journal files SQLite writes beside a database file. */
@@ -39,6 +40,10 @@ export interface WorkloadSandboxOptions {
     readonly environment: Readonly<Record<string, string | undefined>>;
     /** Find a command on the machine's path. */
     readonly which: (command: string) => string | undefined;
+    /** Whether to restrict workload network connections to public addresses only. */
+    readonly isPublicOnly: boolean;
+    /** Optional cgroups v2 resource ceiling for Linux sandboxes. */
+    readonly sandboxLimits?: SandboxLimits;
 }
 
 /** The sandbox a machine runs a workload's Bun process in. */
@@ -63,6 +68,20 @@ export class WorkloadSandbox {
                 "connect ability is invalid: connecting to any host is not enforced by this machine's sandbox, which allows listed hosts only",
                 { data: { ability: "network" } },
             );
+        }
+
+        // on a public-only server, refuse any listed host that is not a public address
+        if (machine.isPublicOnly) {
+            for (const entry of connect) {
+                const host = connectHost(entry);
+                if (!HostAddress.isPublic(host)) {
+                    throw PackageError.of(
+                        "ABILITY_INVALID",
+                        `connect ability is invalid: '${entry}' is not a public address`,
+                        { data: { ability: "network" } },
+                    );
+                }
+            }
         }
 
         // read the granted directories and commands and write the bound resources' files
@@ -98,9 +117,12 @@ export class WorkloadSandbox {
                 ...resources.flatMap((resource) => resource.files),
                 ...WorkloadSandbox.#granted(directories, "write"),
             ],
+            // literal IP:port entries in allowedDomains (our loopback egress) are exempt from resolved-address denial
             network: [new URL(machine.egress).host, ...connect],
             sockets: resources.flatMap((resource) => resource.sockets),
             listening: sandbox.server === undefined ? "denied" : "loopback",
+            isPublicOnly: machine.isPublicOnly,
+            ...(machine.sandboxLimits === undefined ? {} : { limits: machine.sandboxLimits }),
         };
     }
 
@@ -170,4 +192,19 @@ export class WorkloadSandbox {
             directory.access === access ? [directory.path] : [],
         );
     }
+}
+
+/** Extract the host name or IP address from a `connect` entry, stripping any `:port`. */
+function connectHost(entry: string): string {
+    // handle bracketed IPv6 literals with optional port such as `[fd00:ec2::254]:80`
+    const bracketed = /^\[([^\]]+)\](?::\d+)?$/u.exec(entry)?.[1];
+    if (bracketed !== undefined) {
+        return bracketed;
+    }
+
+    // strip a single trailing `:port` when the entry is not a bare IPv6 literal
+    const firstColon = entry.indexOf(":");
+    const lastColon = entry.lastIndexOf(":");
+
+    return firstColon !== -1 && firstColon === lastColon ? entry.slice(0, firstColon) : entry;
 }

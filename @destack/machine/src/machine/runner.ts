@@ -169,6 +169,7 @@ export class MachineRunner {
             },
             async (signal) => {
                 const directory = this.#context.environment.files.join(this.#directory, row.id);
+                const releaseJob = this.#machine.trackRunningJob(spaceId);
                 try {
                     // refuse an unknown job handler name
                     const handler = this.#jobs[row.function];
@@ -227,6 +228,7 @@ export class MachineRunner {
                     }
                     await callJob("fail", { failure });
                 } finally {
+                    releaseJob();
                     await this.#context.environment.files.remove(directory, {
                         recursive: true,
                         force: true,

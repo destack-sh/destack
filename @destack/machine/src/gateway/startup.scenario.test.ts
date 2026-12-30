@@ -88,9 +88,9 @@ test("answer a page before the space serves", async () => {
     const { simulation, universe } = served.computer.world;
     const visit = await TestVisit.open(served, OWNER_EMAIL);
     const serve = pauseServing();
-    const idle = vi.spyOn(Space.prototype, "isIdle").mockReturnValue(true);
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockResolvedValue(true);
     onTestFinished(() => idle.mockRestore());
-    const isAsleep = await served.computer.machine.partitions.evict(served.spaceId);
+    const isAsleep = await served.computer.machine.pool.evict(served.spaceId);
 
     // call the space, whose answer waits until it serves
     const settled: string[] = [];
@@ -184,9 +184,9 @@ test("open the first page of a space an earlier engine stored", async () => {
     );
     const { origin, cookie } = await home.frame("tasks", "/board");
     const serve = pauseServing();
-    const idle = vi.spyOn(Space.prototype, "isIdle").mockReturnValue(true);
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockResolvedValue(true);
     onTestFinished(() => idle.mockRestore());
-    await served.computer.machine.partitions.evict(served.spaceId);
+    await served.computer.machine.pool.evict(served.spaceId);
 
     // store its database without the sessions, as the earlier engine, before this one opens it
     const migrate = vi.spyOn(SqliteDatabase.prototype, "migrate");
@@ -229,9 +229,9 @@ test("answer a call to an app and a page while the space starts", async () => {
     const session = await computer.device.session(login);
     const place = accountObject.PlacementEndpoint.host(await computer.device.locate(spaceId));
     const serve = pauseServing();
-    const idle = vi.spyOn(Space.prototype, "isIdle").mockReturnValue(true);
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockResolvedValue(true);
     onTestFinished(() => idle.mockRestore());
-    await computer.machine.partitions.evict(spaceId);
+    await computer.machine.pool.evict(spaceId);
 
     // create a task, whose call waits for the start
     const creating = session
@@ -251,9 +251,9 @@ test("refuse a page whose space fails to start", async () => {
     const failure = Promise.withResolvers<never>();
     const serve = vi.spyOn(Space.prototype, "serve").mockReturnValue(failure.promise);
     onTestFinished(() => serve.mockRestore());
-    const idle = vi.spyOn(Space.prototype, "isIdle").mockReturnValue(true);
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockResolvedValue(true);
     onTestFinished(() => idle.mockRestore());
-    await machine.partitions.evict(served.spaceId);
+    await machine.pool.evict(served.spaceId);
 
     // fail the start while the page reads its space, whose volume then closes
     const link = vi.spyOn(Space.prototype, "link");
