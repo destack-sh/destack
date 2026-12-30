@@ -81,6 +81,19 @@ export class StaticExport {
             await this.#copy(reader, file, path, file.path.endsWith(".html") ? page : undefined);
         }
 
+        // write the catalogs its islands read
+        for (const catalog of bundle.catalogs(key)) {
+            const path = BuildBundle.catalog(catalog);
+            const bytes = await present(
+                bundle
+                    .stack()
+                    .find((each) => each.has(path))
+                    ?.file(path),
+                `catalog '${path}' of the bundle`,
+            );
+            await this.#write(`/${path}`, bytes, MediaType.of(path));
+        }
+
         // write what the view's entry loads and every asset the site's bundle publishes
         const bundles = bundle.stack();
         const published = [...bundle.assets.keys()].filter((path) =>
