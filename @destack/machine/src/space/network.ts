@@ -24,10 +24,13 @@ const BODY_HEADERS = [
 export class SpaceNetwork {
     /** The underlying host network. */
     readonly #network: Network;
+    /** Whether every connection is restricted to public addresses, even explicitly listed hosts. */
+    readonly #isPublicOnly: boolean;
 
     /** Create a sandboxed network factory over the host's network. */
-    constructor(network: Network) {
+    constructor(network: Network, isPublicOnly: boolean) {
         this.#network = network;
+        this.#isPublicOnly = isPublicOnly;
     }
 
     /** Build the network an in-process installation reaches: only the hosts its sandbox lists. */
@@ -45,7 +48,7 @@ export class SpaceNetwork {
                 );
             }
 
-            return matched === "wildcard";
+            return this.#isPublicOnly || matched === "wildcard";
         };
 
         return {
@@ -86,16 +89,17 @@ export class SpaceNetwork {
                 return network.connect(address, { ...options, isPublicOnly });
             },
             websocket: (url, protocols) => {
-                // allow WebSockets only to explicitly listed hosts (not wildcards)
+                // allow WebSockets only to explicitly listed hosts (not wildcards), checking resolution on servers
                 const address = HostAddress.of(new URL(url));
-                if (allow(address)) {
+                const matched = Sandbox.match(sandbox, address);
+                if (matched === undefined || matched === "wildcard") {
                     throw InstallationError.of(
                         "NETWORK_DENIED",
                         `WebSocket to '${address.hostname}' is forbidden: not in the capabilities of installation '${name}'`,
                     );
                 }
 
-                return network.websocket(url, protocols);
+                return network.websocket(url, protocols, { isPublicOnly: this.#isPublicOnly });
             },
             forward: (_upgrade, url) => {
                 throw InstallationError.of(

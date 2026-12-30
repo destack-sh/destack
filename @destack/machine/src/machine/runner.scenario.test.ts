@@ -1,12 +1,18 @@
 import { principal } from "@destack/access";
+import { HOME_LOCATION_PATH } from "@destack/account/authentication";
+import { Account, placement } from "@destack/account/object";
+import { MemoryBucket } from "@destack/bucket";
 import { Failure } from "@destack/error";
 import { PackageMount, SpaceMount } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import { job } from "@destack/workflow";
 import workflowPackage from "@destack/workflow/package";
 import { Scope, Subject } from "@destack/sync";
+import { Identifier } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { TestComputer } from "../computer/test/computer.ts";
+import { DEFAULT_IDLE_MILLISECONDS } from "../space/pool.ts";
 import { ids, TestSpace } from "../test/index.ts";
 import { MachineError } from "../error/index.ts";
 
@@ -143,4 +149,453 @@ test("dispatch placed jobs to a runner machine end to end", async () => {
         "FUNCTION_NOT_FOUND",
         "job",
     ]);
+});
+
+test("retry a first opening after the bucket refuses once", async () => {
+    // refuse the first archive read for the new home once, then allow subsequent reads
+    let hasFailedOnce = false;
+    /** Memory bucket refusing the first index read for a newly placed home. */
+    class OnceFailingBucket extends MemoryBucket {
+        /** Reject the first index read for a space other than the platform home. */
+        override async get(...arguments_: Parameters<MemoryBucket["get"]>) {
+            const [key] = arguments_;
+            if (!hasFailedOnce && key.endsWith("/index.json")) {
+                hasFailedOnce = true;
+                throw new Error("simulated bucket refusal");
+            }
+
+            return await super.get(...arguments_);
+        }
+    }
+
+    const bucket = new OnceFailingBucket(testHost());
+    const computer = await TestComputer.open({ region: "eu", bucket });
+    const person = await computer.world.universe.signIn("grace@example.test");
+    const homeId = Account.home(person.account);
+
+    // advance simulated time past WAKE_RETRY without any placement change until the home serves
+    await computer.world.simulation.sleep(5_000);
+    await computer.world.simulation.until(async () => {
+        const placed = await computer.machine.directory.snapshot
+            .read(placement.table)
+            .findFirst({ where: { space: { id: homeId } } });
+
+        return placed?.machine.id === computer.machine.id && placed.servedAt !== null;
+    });
+    await computer.ready(homeId);
+
+    const placed = await computer.machine.directory.snapshot
+        .read(placement.table)
+        .findFirst({ where: { space: { id: homeId } } });
+    const captured = computer.world.telemetry.take();
+    expect({
+        hasFailedOnce,
+        isServed: placed?.servedAt !== null,
+        captured: captured.length,
+    }).toEqual({
+        hasFailedOnce: true,
+        isServed: true,
+        captured: 1,
+    });
+});
+
+test("open a new home once", async () => {
+    // start a managed regional computer running jobs with a bucket so idle eviction is active
+    const computer = await TestComputer.open({
+        region: "eu",
+        bucket: new MemoryBucket(testHost()),
+        jobs: {
+            "agent.echo": async (input) => ({ echoed: input }),
+        },
+    });
+
+    // sign a new person up: the alarm opens their home once until servedAt is recorded
+    const person = await computer.world.universe.signIn("ada@example.test");
+    const browser = computer.world.universe.browser();
+    await browser.signIn(person.email, () => computer.world.universe.code());
+    const homeId = Account.home(person.account);
+    await computer.world.simulation.until(async () => {
+        const placed = await computer.machine.directory.snapshot
+            .read(placement.table)
+            .findFirst({ where: { space: { id: homeId } } });
+
+        return placed?.machine.id === computer.machine.id && placed.servedAt !== null;
+    });
+    await computer.ready(homeId);
+    const home = await computer.machine.space(homeId);
+    await computer.world.simulation.until(async () => {
+        await home.archive?.sync();
+
+        return await home.isIdle();
+    });
+
+    // evict and remove local disk to simulate a replaced server with an empty disk
+    expect(
+        await computer.machine.pool.evict(
+            homeId,
+            computer.clock.now() + DEFAULT_IDLE_MILLISECONDS + 1,
+        ),
+    ).toBe(true);
+    const reference = computer.machine.databases.reference(homeId, homeId);
+    await computer.machine.databases.drop(reference);
+    await computer.world.simulation.sleep(100);
+
+    // expect the already-served home on an empty disk to remain closed until visited
+    const beforeVisit = {
+        isActive: computer.machine.pool.get(homeId) !== undefined,
+        isStored: await computer.machine.databases.exists(reference),
+    };
+
+    // follow the /home redirect as a browser navigation to open the home space on demand
+    const redirect = await browser.navigate(HOME_LOCATION_PATH);
+    const location = redirect.headers.get("location");
+    expect([redirect.status, location !== null]).toEqual([302, true]);
+    if (location === null) {
+        throw new Error("missing redirect location");
+    }
+    const visited = await computer.machine.serveHost(
+        new Request(location, {
+            headers: { accept: "text/html", "sec-fetch-mode": "navigate" },
+        }),
+    );
+    const afterVisit = {
+        status: visited.status,
+        isStored: await computer.machine.databases.exists(reference),
+    };
+
+    // create a job in the now-open home and verify MachineRunner completes it
+    const login = await computer.signIn(person.email);
+    const { credential } = await computer.device.session(login.id);
+    const token = await credential.token(workflowPackage.id, { partition: homeId });
+    const client = ObjectCollection.http(
+        workflowPackage,
+        {
+            url: `${SpaceMount.url(computer.endpoint, homeId)}${PackageMount.path(workflowPackage.id)}`,
+            headers: { authorization: `Bearer ${token}` },
+        },
+        computer.device.environment,
+    );
+    const runner = Subject.object(
+        principal.machine.reference(Scope.universe.id, computer.machine.id),
+    );
+    const created = await client.job.create({
+        spaceId: homeId,
+        runner,
+        function: "agent.echo",
+        input: { prompt: "welcome" },
+    });
+    const deadline = computer.clock.timeout(WAIT_MILLISECONDS);
+    await computer.world.simulation.wait(
+        (async () => {
+            while (!deadline.aborted) {
+                const row = await client.job.get({ scope: homeId, id: created.id });
+                if (row.completedAt !== null) {
+                    return;
+                }
+                await computer.clock.sleep(25);
+            }
+        })(),
+    );
+    const completed = await client.job.get({ scope: homeId, id: created.id });
+
+    expect({ beforeVisit, afterVisit, output: completed.output }).toEqual({
+        beforeVisit: { isActive: false, isStored: false },
+        afterVisit: { status: 302, isStored: true },
+        output: { echoed: { prompt: "welcome" } },
+    });
+});
+
+test("wake an unstored space for a follower", async () => {
+    // sign a person up on a managed computer, let it birth once, then evict and clear its disk
+    const computer = await TestComputer.open({
+        region: "eu",
+        bucket: new MemoryBucket(testHost()),
+        jobs: {
+            "agent.echo": async (input) => ({ echoed: input }),
+        },
+    });
+    const person = await computer.world.universe.signIn("grace@example.test");
+    const homeId = Account.home(person.account);
+    await computer.world.simulation.until(async () => {
+        const placed = await computer.machine.directory.snapshot
+            .read(placement.table)
+            .findFirst({ where: { space: { id: homeId } } });
+
+        return placed?.machine.id === computer.machine.id && placed.servedAt !== null;
+    });
+    await computer.ready(homeId);
+    const home = await computer.machine.space(homeId);
+    await computer.world.simulation.until(async () => {
+        await home.archive?.sync();
+
+        return await home.isIdle();
+    });
+    expect(
+        await computer.machine.pool.evict(
+            homeId,
+            computer.clock.now() + DEFAULT_IDLE_MILLISECONDS + 1,
+        ),
+    ).toBe(true);
+    const reference = computer.machine.databases.reference(homeId, homeId);
+    await computer.machine.databases.drop(reference);
+    await computer.world.simulation.sleep(100);
+    const isStoredBefore = await computer.machine.databases.exists(reference);
+
+    // subscribe through the default waking publisher and receive the first snapshot
+    const publisher = computer.machine.publisher(homeId);
+    const subscription = {
+        name: "access",
+        publication: "access",
+        scope: homeId,
+        target: homeId,
+        parameters: {},
+        revision: { log: "test", epoch: "first", sequence: 0 },
+    };
+    const abort = new AbortController();
+    let isSnapshot = false;
+    await computer.world.simulation.wait(
+        (async () => {
+            await publisher.wait?.(subscription, abort.signal);
+            for await (const page of publisher.stream(subscription, abort.signal)) {
+                if (page.reset) {
+                    isSnapshot = true;
+                    abort.abort();
+                    break;
+                }
+            }
+        })(),
+    );
+
+    expect({
+        isStoredBefore,
+        isSnapshot,
+        isStoredAfter: await computer.machine.databases.exists(reference),
+    }).toEqual({
+        isStoredBefore: false,
+        isSnapshot: true,
+        isStoredAfter: true,
+    });
+});
+
+test("run jobs in a stored space after restart", async () => {
+    // start a computer without job handlers, open a space and leave a pending job on disk
+    const first = await TestComputer.open({ jobs: {} });
+    const login = await first.signIn(first.world.owner.email);
+    const { account: accountId } = first.world.owner;
+    await first.enroll(login, accountId);
+    const spaceId = await first.space(login.id, accountId, "stored-jobs");
+    const { credential } = await first.device.session(login.id);
+    const token = await credential.token(workflowPackage.id, { partition: spaceId });
+    const client = ObjectCollection.http(
+        workflowPackage,
+        {
+            url: `${SpaceMount.url(first.endpoint, spaceId)}${PackageMount.path(workflowPackage.id)}`,
+            headers: { authorization: `Bearer ${token}` },
+        },
+        first.device.environment,
+    );
+    const runner = Subject.object(principal.machine.reference(Scope.universe.id, first.machine.id));
+    const created = await client.job.create({
+        spaceId,
+        runner,
+        function: "agent.echo",
+        input: { prompt: "after-restart" },
+    });
+    const reference = first.machine.databases.reference(spaceId, spaceId);
+    const isStoredBeforeRestart = await first.machine.databases.exists(reference);
+
+    // restart the computer over the same directory with the job handler registered
+    await first.close();
+    const keychains = Object.fromEntries(
+        [...first.keychains].map(([service, keychain]) => [
+            service,
+            Object.fromEntries(keychain.secrets),
+        ]),
+    );
+    const restarted = await TestComputer.open({
+        world: first.world,
+        directory: first.directory,
+        keychains,
+        jobs: {
+            "agent.echo": async (input) => ({ echoed: input }),
+        },
+    });
+
+    // wait for MachineRunner to wake the stored space without any external request
+    await restarted.world.simulation.until(() => restarted.machine.pool.get(spaceId) !== undefined);
+    const restartedClient = ObjectCollection.http(
+        workflowPackage,
+        {
+            url: `${SpaceMount.url(restarted.endpoint, spaceId)}${PackageMount.path(workflowPackage.id)}`,
+            headers: { authorization: `Bearer ${token}` },
+        },
+        restarted.device.environment,
+    );
+    const deadline = restarted.clock.timeout(WAIT_MILLISECONDS);
+    await restarted.world.simulation.wait(
+        (async () => {
+            while (!deadline.aborted) {
+                const row = await restartedClient.job.get({ scope: spaceId, id: created.id });
+                if (row.completedAt !== null) {
+                    return;
+                }
+                await restarted.clock.sleep(25);
+            }
+        })(),
+    );
+    const completed = await restartedClient.job.get({ scope: spaceId, id: created.id });
+
+    expect({ isStoredBeforeRestart, output: completed.output }).toEqual({
+        isStoredBeforeRestart: true,
+        output: { echoed: { prompt: "after-restart" } },
+    });
+});
+
+test("evict an idle home of a runner", async () => {
+    // open a regional runner backed by a bucket with a job handler we can hold across idle windows
+    let runs = 0;
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const computer = await TestComputer.open({
+        region: "eu",
+        bucket: new MemoryBucket(testHost()),
+        jobs: {
+            "agent.echo": async (input) => {
+                runs += 1;
+                started.resolve();
+                await finish.promise;
+
+                return { echoed: input };
+            },
+        },
+    });
+    const person = await computer.world.universe.signIn("idle@example.test");
+    const homeId = Account.home(person.account);
+    await computer.world.simulation.until(async () => {
+        const placed = await computer.machine.directory.snapshot
+            .read(placement.table)
+            .findFirst({ where: { space: { id: homeId } } });
+
+        return placed?.machine.id === computer.machine.id;
+    });
+
+    // wait for the home to finish birthing (servedAt recorded) and flush its archive
+    await computer.world.simulation.until(async () => {
+        const placed = await computer.machine.directory.snapshot
+            .read(placement.table)
+            .findFirst({ where: { space: { id: homeId } } });
+
+        return placed?.machine.id === computer.machine.id && placed.servedAt !== null;
+    });
+    await computer.ready(homeId);
+    const space = await computer.machine.space(homeId);
+    await computer.world.simulation.until(async () => {
+        await space.archive?.sync();
+
+        return await space.isIdle();
+    });
+    const isAwakeAfterVisit = computer.machine.pool.get(homeId) !== undefined;
+
+    // evict the home past the idle window: own follow and local workloads must not pin it open
+    const isEvictedWhenIdle = await computer.machine.pool.evict(
+        homeId,
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS + 1,
+    );
+
+    // let the runner's ended follow retry: the closed home must stay closed
+    await computer.world.simulation.sleep(5_000);
+    const isClosedAfterIdle = computer.machine.pool.get(homeId) === undefined;
+
+    // a job assigned to an absent runner must not hold the home open
+    const login = await computer.signIn(person.email);
+    const { credential } = await computer.device.session(login.id);
+    const token = await credential.token(workflowPackage.id, { partition: homeId });
+    const client = ObjectCollection.http(
+        workflowPackage,
+        {
+            url: `${SpaceMount.url(computer.endpoint, homeId)}${PackageMount.path(workflowPackage.id)}`,
+            headers: { authorization: `Bearer ${token}` },
+        },
+        computer.device.environment,
+    );
+    const offlineRunner = Subject.object(
+        principal.machine.reference(
+            Scope.universe.id,
+            Identifier.create("machine", computer.device.environment),
+        ),
+    );
+    await client.job.create({
+        spaceId: homeId,
+        runner: offlineRunner,
+        function: "agent.echo",
+        input: { prompt: "offline" },
+    });
+    await computer.world.simulation.sleep(1_000);
+    const spaceWithOfflineJob = await computer.machine.space(homeId);
+    await spaceWithOfflineJob.archive?.sync();
+    const isEvictedWithOfflineJob = await computer.machine.pool.evict(
+        homeId,
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 2 + 1,
+    );
+
+    // create a job for this runner: it wakes the home, stays open across two idle windows, then evicts
+    const runner = Subject.object(
+        principal.machine.reference(Scope.universe.id, computer.machine.id),
+    );
+    const created = await client.job.create({
+        spaceId: homeId,
+        runner,
+        function: "agent.echo",
+        input: { prompt: "after-eviction" },
+    });
+    await computer.world.simulation.wait(started.promise);
+    const activeSpace = await computer.machine.space(homeId);
+    await activeSpace.archive?.sync();
+    const isEvictedDuringJob = await computer.machine.pool.evict(
+        homeId,
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 3 + 1,
+    );
+    const isAwakeDuringJob = computer.machine.pool.get(homeId) !== undefined;
+
+    finish.resolve();
+    const deadline = computer.clock.timeout(WAIT_MILLISECONDS);
+    await computer.world.simulation.wait(
+        (async () => {
+            while (!deadline.aborted) {
+                const row = await client.job.get({ scope: homeId, id: created.id });
+                if (row.completedAt !== null) {
+                    return;
+                }
+                await computer.clock.sleep(25);
+            }
+        })(),
+    );
+    const completed = await client.job.get({ scope: homeId, id: created.id });
+    await activeSpace.archive?.sync();
+    const isEvictedAfterJob = await computer.machine.pool.evict(
+        homeId,
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 4 + 1,
+    );
+
+    expect({
+        isAwakeAfterVisit,
+        isEvictedWhenIdle,
+        isClosedAfterIdle,
+        isEvictedWithOfflineJob,
+        isEvictedDuringJob,
+        isAwakeDuringJob,
+        runs,
+        output: completed.output,
+        isEvictedAfterJob,
+    }).toEqual({
+        isAwakeAfterVisit: true,
+        isEvictedWhenIdle: true,
+        isClosedAfterIdle: true,
+        isEvictedWithOfflineJob: true,
+        isEvictedDuringJob: false,
+        isAwakeDuringJob: true,
+        runs: 1,
+        output: { echoed: { prompt: "after-eviction" } },
+        isEvictedAfterJob: true,
+    });
 });

@@ -5,7 +5,7 @@ import { TestDatabase } from "@destack/db/test";
 import { testSimulation } from "@destack/object/test";
 import { nth, found, schema, zip } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
-import { LocalBucketHost } from "@destack/bucket/file";
+import { CatalogueBucketHost } from "@destack/bucket/catalogue";
 import { bucket } from "@destack/installation/object";
 import { S3Credentials, S3Location, S3Signature } from "@destack/bucket/s3";
 import { bucketDatabase } from "../test/index.ts";
@@ -58,7 +58,7 @@ test("serve buckets by credentials", async () => {
     // add a bucket per space on a machine serving the derived credentials, in the world
     const directory = await world.files.makeTemporaryDirectory("destack-s3-");
     onTestFinished(() => world.files.remove(directory, { recursive: true }));
-    await using buckets = new LocalBucketHost({
+    await using buckets = new CatalogueBucketHost({
         directory,
         endpoint: new URL("http://s3.localhost:4200"),
         region: "local",

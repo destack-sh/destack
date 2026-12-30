@@ -1,5 +1,5 @@
 import { type AccessContext, accessRelationship, TableMapping } from "@destack/access";
-import type { CatalogueBucketHost } from "@destack/bucket/provider";
+import type { CatalogueBucketHost } from "@destack/bucket/catalogue";
 import { InstallationError } from "@destack/installation/error";
 import { type BackupOmission, SpaceSelection, type TypeCount } from "@destack/installation/object";
 import { Condition, inArray, type OpenCondition, type Row, type Table, TABLE } from "@destack/db";

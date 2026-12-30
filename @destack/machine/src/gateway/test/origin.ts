@@ -963,8 +963,9 @@ export class TestVisit {
                 throw new TypeError(`the page redirected more than ${String(REDIRECTS)} times`);
             }
 
-            // sign in and consent at the issuer until it returns to the space
-            if (new URL(next).origin === TEST_UNIVERSE.origin) {
+            // sign in and consent at the issuer or its pages until it returns to the space
+            const { origin } = new URL(next);
+            if (origin === TEST_UNIVERSE.origin || origin === TEST_UNIVERSE.pages) {
                 next = await this.browser.authorize(
                     next,
                     {
@@ -972,7 +973,8 @@ export class TestVisit {
                         code: () => this.#code(),
                         authenticator: () => this.#factor(),
                     },
-                    ({ origin }) => origin !== TEST_UNIVERSE.origin,
+                    ({ origin: target }) =>
+                        target !== TEST_UNIVERSE.origin && target !== TEST_UNIVERSE.pages,
                 );
             }
             // follow a page of the space
