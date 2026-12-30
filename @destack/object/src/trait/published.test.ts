@@ -462,6 +462,46 @@ test("withdraw a deleted object", async () => {
     expect({ shown, deleted: await ids() }).toEqual({ shown: [shared], deleted: [] });
 });
 
+test("withdraw an object with the object it references", async () => {
+    // publish an excerpt with the shared note it quotes
+    const { world, owner, universe } = await openPublishing();
+    const notes = noteClient(world, owner);
+    const quoted = await notes.create("Plan", "shared");
+    await quote(world, owner, "Intro", quoted);
+    await settleControl(owner);
+    const shown = await publishedTitles(universe);
+
+    // make the note private
+    await notes.update(quoted, { visibility: "private" });
+    await settleControl(owner);
+    const withdrawn = await publishedTitles(universe);
+
+    // expect both at the universe, then neither
+    expect({ shown, withdrawn }).toEqual({
+        shown: { notes: ["Plan"], excerpts: ["Intro"] },
+        withdrawn: { notes: [], excerpts: [] },
+    });
+});
+
+test("publish the objects of an added type", async () => {
+    // quote a shared note, and push the notes alone
+    const { world, owner, universe } = await openPublishing();
+    const quoted = await noteClient(world, owner).create("Plan", "shared");
+    await quote(world, owner, "Intro", quoted);
+    await Published.push(owner, [note], spaceId);
+    const before = await publishedTitles(universe);
+
+    // push the excerpts with them, with no change of either
+    await Published.push(owner, [note, excerpt], spaceId);
+    const added = await publishedTitles(universe);
+
+    // expect the excerpt beside the note
+    expect({ before, added }).toEqual({
+        before: { notes: ["Plan"], excerpts: [] },
+        added: { notes: ["Plan"], excerpts: ["Intro"] },
+    });
+});
+
 test("hold an object until the object it references publishes", async () => {
     // quote a private note, which the universe lacks, then share it
     const { world, owner, universe } = await openPublishing();
@@ -873,6 +913,33 @@ async function createBrand(owner: ObjectStore, world: Environment, title: string
     });
 
     return schema.looseObject({ id: schema.string() }).parse(created).id;
+}
+
+/** Quote a note in an excerpt as frank. */
+async function quote(
+    world: Environment,
+    owner: ObjectStore,
+    title: string,
+    id: string,
+): Promise<void> {
+    const context = userContext(users.frank, spaceId, { environment: world });
+    await owner.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [excerpt.call("create", { spaceId, title, note: { scope: spaceId, id } })],
+    });
+}
+
+/** Read the titles of the notes and excerpts at the universe. */
+async function publishedTitles(universe: ObjectStore) {
+    const notes = await universe.database.select({ title: note.table.title }).from(note.table);
+    const excerpts = await universe.database
+        .select({ title: excerpt.table.title })
+        .from(excerpt.table);
+
+    return {
+        notes: notes.map((row) => row.title),
+        excerpts: excerpts.map((row) => row.title),
+    };
 }
 
 /** Read the titles of the brands at the universe. */

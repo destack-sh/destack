@@ -4192,9 +4192,12 @@ export class ObjectStore {
         await replica.register(this.database, pushed);
         const isHome = (table: Table, row: Row) => this.isHome(table, row);
         await Array.fromAsync(replica.apply(this.database, pages, { ...pushed, isHome }));
-        const { after } = await replica.resume(this.database, subscription);
+        const { after, previous } = await replica.resume(this.database, subscription);
 
-        return after === undefined ? {} : { position: after };
+        // answer no position for other queries than the reflected ones, so the publisher sends every row
+        const isReflected = after !== undefined && previous === undefined;
+
+        return isReflected ? { position: after } : {};
     }
 
     /** Run a client's pushed mutations in order as its caller, returning the scope's watermark. */
