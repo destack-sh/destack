@@ -244,7 +244,10 @@ export class SystemdService implements AutostartRegistration {
                 // delegate memory, cpu, and pids cgroup v2 controllers on machine (never set ProtectControlGroups)
                 ...(role === "machine"
                     ? ["Delegate=memory cpu pids", "DelegateSubgroup=server"]
-                    : ["NoNewPrivileges=yes"]),
+                    : [
+                          'Environment="NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt"',
+                          "NoNewPrivileges=yes",
+                      ]),
                 "",
                 "[Install]",
                 "WantedBy=multi-user.target",
