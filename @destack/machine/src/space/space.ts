@@ -412,7 +412,9 @@ export class Space {
     /** Why the start keeps the tables of installations whose new release cannot change them. */
     #refused: ReadonlyMap<Identifier<"installation">, unknown> = new Map();
     /** The person whose restore is under way, null for none. */
-    restorer: Subject | null = null;
+    #restorer: Subject | null = null;
+    /** Ends once no restore is under way. */
+    #opening = Promise.withResolvers<void>();
     /** Each installed server the current start read, by the server. */
     #reads = new Map<PackageSource, ServerRead>();
     /** The current start's own servers, with the installed servers they read. */
@@ -914,6 +916,30 @@ export class Space {
             },
             { level: "info" },
         );
+    }
+
+    /** The person whose restore is under way, null for none. */
+    get restorer(): Subject | null {
+        return this.#restorer;
+    }
+
+    /** Begin a person's restore, during which the space refuses everyone else. */
+    beginRestore(restorer: Subject): void {
+        if (this.#restorer === null) {
+            this.#opening = Promise.withResolvers();
+        }
+        this.#restorer = restorer;
+    }
+
+    /** End the restore, and answer everyone again. */
+    endRestore(): void {
+        this.#restorer = null;
+        this.#opening.resolve();
+    }
+
+    /** Wait until no restore is under way. */
+    async awaitOpen(): Promise<void> {
+        await (this.#restorer === null ? undefined : this.#opening.promise);
     }
 
     /** Refuse callers during a restore, except its person's reads and the space's own programs. */

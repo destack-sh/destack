@@ -560,6 +560,8 @@ interface StoreComposition {
     readonly connect?: (subject: Subject) => Promise<() => Promise<void>>;
     /** Refuse a caller whose reads or writes the store does not answer now, absent for none. */
     readonly refuse?: (caller: AccessContext, mode: "read" | "write") => Error | undefined;
+    /** Wait until the store refuses nobody, before which it indexes nothing. */
+    readonly awaitOpen?: () => Promise<void>;
     /** Verify a principal acting as a user or an agent it may impersonate, at the universe. */
     readonly impersonate?: (acting: Subject, subject: Subject) => Promise<Caller>;
     /** The files with the served external objects, each storing some of their types. */
@@ -677,6 +679,8 @@ export class ObjectStore {
     readonly #impersonate: ((acting: Subject, subject: Subject) => Promise<Caller>) | undefined;
     /** Refuse a caller the store does not answer now, or whose writes it refuses. */
     readonly #refuse: ObjectStoreOptions["refuse"];
+    /** Wait until the store refuses nobody. */
+    readonly #awaitOpen: ObjectStoreOptions["awaitOpen"];
     /** The subscriptions the database follows to maintain its replicas. */
     readonly subscriber: Subscriber | undefined;
     /** Read how the store has its scope's chain: home, follower, pending, or absent with none. */
@@ -875,6 +879,7 @@ export class ObjectStore {
         this.connect = given.connect;
         this.#impersonate = given.impersonate;
         this.#refuse = given.refuse;
+        this.#awaitOpen = given.awaitOpen;
         this.isAccessAudited = given.isAccessAudited ?? false;
         this.origin = { ...given.origin, package: PackageVersion.of(given.origin.package) };
         this.#configuration = given.configuration ?? null;
@@ -4834,7 +4839,10 @@ export class ObjectStore {
                 ended.abort();
             }
         });
-        tasks.run((running) => this.searchIndex.run(running));
+        tasks.run(async (running) => {
+            await Promise.race([this.#awaitOpen?.(), waitAborted(running)]);
+            await this.searchIndex.run(running);
+        });
         this.#loop.resolve({ loop, stopping: signal, stopped: waitAborted(ended.signal) });
 
         // update the loop as the jobs change, until it ends

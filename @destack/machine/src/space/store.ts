@@ -107,6 +107,7 @@ export class SpaceStore {
             directory: start.directory,
             callKey: () => space.callKey(),
             refuse: (caller, mode) => space.refuse(caller, mode),
+            awaitOpen: () => space.awaitOpen(),
             environment: space.machine.environment,
             events: space.events,
             ephemeral: space.machine.socketRegistry.storage,
