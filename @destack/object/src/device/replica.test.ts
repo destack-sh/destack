@@ -6339,6 +6339,42 @@ function effortFields(row: Readonly<Record<string, unknown>>) {
     return { title: row["title"], effort: row["effort"] };
 }
 
+test("list a refused change before it stops waiting", async () => {
+    // follow the lanes of a home, then queue a copy of one alone
+    const opened = await openReleases(estimatedLane, effortLane);
+    const { simulation, client, link, tasks, settle } = opened;
+    const lanes = client.$collection(estimatedLane);
+    tasks.run((signal) => client.$push(signal));
+    const following = lanes.findMany().subscribe();
+    onTestFinished(() => following.close());
+    await simulation.wait(following.ready);
+    const one = await simulation.wait(lanes.create({ spaceId, title: "One", estimate: 1 }));
+    link.disconnect();
+    await opened.release();
+    const copied = lanes.copy({ spaceId, id: one.id, title: "One again" });
+    const refused = refusal(copied);
+    await simulation.wait(copied.predicted);
+
+    // connect to the later release, which refuses it
+    const counts = new Set<string>();
+    const stop = client.$sync.listen((state) => {
+        counts.add(
+            `${String(ObjectSync.waiting(state))} waiting, ${String(state.push.refusals.length)} refused`,
+        );
+    });
+    onTestFinished(stop);
+    link.reconnect();
+    await settle();
+    await simulation.wait(refused);
+
+    // expect the change counted at every moment
+    expect([...counts]).toEqual([
+        "1 waiting, 0 refused",
+        "1 waiting, 1 refused",
+        "0 waiting, 1 refused",
+    ]);
+});
+
 test("refuse a call of a removed method", async () => {
     // follow the lanes of a home, then queue a copy of one before other changes
     const opened = await openReleases(estimatedLane, effortLane);
