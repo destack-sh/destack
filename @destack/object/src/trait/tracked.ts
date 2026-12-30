@@ -282,16 +282,29 @@ export const Tracked = {
             return { inverse: {}, relations: [], left: [] };
         }
 
+        // report whether the log still reaches a position, as an imported file has another log
+        const { log } = context.transaction.database;
+        const head = await log.position();
+        const isReached = ({ from }: { readonly from: LogPosition }) =>
+            from.log === head.log && from.epoch === head.epoch;
+
         // find the texts and relations that other revisions changed since, unless undone
         const others = await revisions.findMany({
             where: { parent, endedAt: { gte: session.startedAt }, id: { ne: id } },
         });
         const sessions = others
             .map((other) => RevisionSession.parse(revision.table[TABLE].encodeRecord(other)))
+            .filter(isReached)
             .toSorted((left, right) => (LogPosition.isAfter(left.from, right.from) ? 1 : -1));
         const relatives = store.relations.history(object);
         const later = new Set<string>();
         for (const name of [...session.texts, ...session.relations]) {
+            // leave one from before an import
+            if (!isReached(session)) {
+                later.add(name);
+                continue;
+            }
+
             // compare it with the snapshot before the first of them, unless that began earlier
             const first = sessions.find(
                 ({ texts, relations }) => texts.includes(name) || relations.includes(name),

@@ -46,6 +46,8 @@ interface DifferenceRequest {
     readonly time: number;
     /** The log position before the difference. */
     readonly from: LogPosition;
+    /** The kind of its revisions. */
+    readonly kind: "create" | "revert" | "restore";
 }
 
 /** The fields that a difference changed outside the row of an object. */
@@ -113,7 +115,7 @@ export const TrackedHistory = {
 
     /** Read the values of changed fields as JSON, and the changed text fields without them. */
     values(
-        { except }: TrackedDefinition,
+        { except }: Pick<TrackedDefinition, "except">,
         {
             object,
             before: earlier,
@@ -156,6 +158,19 @@ export const TrackedHistory = {
         return { values, texts };
     },
 
+    /** Read the object and the field whose text a row is a piece of, absent for any other row. */
+    textOf(table: Table, row: Row): { readonly id: string; readonly field: string } | undefined {
+        // skip the rows of other tables
+        if (table[TABLE].sqlName !== textChunkTable[TABLE].sqlName) {
+            return undefined;
+        }
+
+        return {
+            id: schema.string().parse(row["parentId"]),
+            field: schema.string().parse(row["field"]),
+        };
+    },
+
     /** Record a served change of some fields in the caller's current or a new revision. */
     async record(
         options: TrackedDefinition,
@@ -192,7 +207,7 @@ export const TrackedHistory = {
             change.before !== undefined ||
             (context.method.kind !== "create" && context.transaction.changes.writes([table]) > 0);
         const latest = isRevised
-            ? await TrackedHistory.latestRevision(context, options, { parent, caller })
+            ? await TrackedHistory.latestRevision(context, { parent, caller }, change.from.log)
             : undefined;
 
         // continue a revision of this transaction
@@ -440,6 +455,29 @@ export const TrackedHistory = {
         }
     },
 
+    /** Create the revision of an object that no call adds. */
+    async addition(
+        object: ObjectType,
+        row: Row,
+        request: DifferenceRequest,
+        crypto: DigestCrypto,
+    ): Promise<Select<typeof revision.table>> {
+        // record every value of the object
+        const { tracked } = object.declared;
+        const definition = present(tracked, `the history of '${object.name}'`);
+        const difference = { kind: "added", row } as const;
+        const created = await revisionOf(
+            object,
+            definition,
+            difference,
+            new Map(),
+            request,
+            crypto,
+        );
+
+        return present(created, `the revision of '${object.name}'`);
+    },
+
     /** Find the first object a permission reads through whose record decides it without history. */
     refusal(
         recorder: ObjectType,
@@ -555,11 +593,11 @@ export const TrackedHistory = {
         return { parent, position: Revision.ends(later).get(id) };
     },
 
-    /** Read a caller's latest revision on a call's object, absent before its first. */
+    /** Read a caller's latest revision on a call's object, absent if a log has none. */
     async latestRevision(
         context: MethodCall,
-        options: TrackedDefinition,
         where: { readonly parent: ObjectReference; readonly caller: ObjectReference },
+        log: string,
     ) {
         // read the revisions that ended last
         const read = context.transaction.read(revision.table);
@@ -569,10 +607,11 @@ export const TrackedHistory = {
         }
         const ended = await read.findMany({ where: { ...where, endedAt: newest.endedAt } });
 
-        // take the one started last
-        return ended.reduce((later, each) =>
-            LogPosition.isAfter(each.from, later.from) ? each : later,
-        );
+        // read the one started last, without those of an imported file
+        return ended
+            .filter(({ from }) => from.log === log)
+            .toSorted((one, other) => (LogPosition.isAfter(one.from, other.from) ? 1 : -1))
+            .at(-1);
     },
 };
 
@@ -647,7 +686,7 @@ async function revisionOf(
     options: TrackedDefinition,
     difference: RowDifference,
     edits: ReadonlyMap<string, ObjectEdit>,
-    { requestId, caller, time, from }: DifferenceRequest,
+    { requestId, caller, time, from, kind: action }: DifferenceRequest,
     crypto: DigestCrypto,
 ): Promise<Select<typeof revision.table> | undefined> {
     // leave a deleted object, whose history is deleted with it
@@ -681,7 +720,7 @@ async function revisionOf(
             parent: object.reference(scope, id),
             caller,
             actors: [],
-            kind: "restore",
+            kind: action,
             requestId,
             startedAt: time,
             endedAt: time,
