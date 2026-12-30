@@ -49,8 +49,6 @@ interface ActiveSpace<Entry extends SpaceEntry> {
     readonly starting: Promise<Entry>;
     /** The started entry, set once `start()` resolves. */
     entry?: Entry;
-    /** Whether a placement sync arrived while `start()` was still in flight. */
-    isStale?: boolean;
 }
 
 /** Options for constructing a SpacePool. */
@@ -69,6 +67,8 @@ export interface SpacePoolOptions<Entry extends SpaceEntry> {
     readonly recover?: () => Promise<readonly Identifier<"space">[]>;
     /** Schedule background wakes for spaces wanted open by placement sync. */
     readonly wake?: (spaces: ReadonlySet<Identifier<"space">>) => void;
+    /** Drop one space from background wakes after it is destroyed or reported unplaced. */
+    readonly drop?: (space: Identifier<"space">) => void;
     /** Notify the scheduler after a space is idle-evicted so due alarms can wake it again. */
     readonly evicted?: (space: Identifier<"space">) => void;
     /** Prune retained builds for spaces no longer stored on this machine. */
@@ -95,6 +95,8 @@ export class SpacePool<Entry extends SpaceEntry> {
     readonly #waiters = new Map<Identifier<"space">, Set<() => void>>();
     /** Spaces recovered from an unclean exit until opened or unplaced. */
     readonly #recovered = new Set<Identifier<"space">>();
+    /** Stored spaces without a placement that answered SPACE_UNAVAILABLE, reported once. */
+    readonly #reportedUnplaced = new Set<Identifier<"space">>();
     /** Latest set of placed space identifiers observed by sync. */
     #lastPlacedIds = new Set<Identifier<"space">>();
     /** Pool options. */
@@ -119,6 +121,11 @@ export class SpacePool<Entry extends SpaceEntry> {
     /** Return an active space promise if already started. */
     get(space: Identifier<"space">): Promise<Entry> | undefined {
         return this.#spaces.get(space)?.starting;
+    }
+
+    /** Report whether this pool already reported a space as an unplaced stored volume. */
+    isUnplaced(space: Identifier<"space">): boolean {
+        return this.#reportedUnplaced.has(space);
     }
 
     /** Wait until a space is activated, returning immediately when already active or aborted. */
@@ -213,15 +220,30 @@ export class SpacePool<Entry extends SpaceEntry> {
         active.starting
             .then(
                 async (entry) => {
-                    // reconcile once if a placement sync arrived while start was in flight
-                    if (this.#spaces.get(space) === active && active.isStale === true) {
-                        active.isStale = false;
+                    // reconcile once after every start so leaving entries are destroyed
+                    if (this.#spaces.get(space) === active) {
                         await this.#reconcileEntry(space, active, entry, this.#lastPlacedIds);
                     }
                 },
-                () => {
+                (error: unknown) => {
+                    // forget the failed entry
                     if (this.#spaces.get(space) === active) {
                         this.#forget(space);
+                    }
+
+                    // report unplaced volumes once and stop retrying them
+                    const isUnplaced =
+                        error instanceof Error &&
+                        MachineError.is(error.cause, "SPACE_UNAVAILABLE") &&
+                        error.cause.message.includes("not placed");
+                    if (
+                        isUnplaced &&
+                        !this.#lastPlacedIds.has(space) &&
+                        !this.#reportedUnplaced.has(space)
+                    ) {
+                        this.#reportedUnplaced.add(space);
+                        this.#options.unplaced([space]);
+                        this.#options.drop?.(space);
                     }
                 },
             )
@@ -271,16 +293,29 @@ export class SpacePool<Entry extends SpaceEntry> {
 
     /** Sync active spaces against the machine's current placements. */
     async sync(rows: readonly SpacePlacement[], isFirstUp: boolean): Promise<void> {
-        // prune retained builds for removed volumes on first transition to up
-        const stored: Identifier<"space">[] = [];
+        // reconcile already-started spaces first so leaving spaces stop before any disk listing
+        const placedIds = new Set(rows.map((row) => row.space.id));
+        this.#lastPlacedIds = placedIds;
+        for (const id of placedIds) {
+            this.#reportedUnplaced.delete(id);
+        }
+        const started = [...this.#spaces].flatMap(([id, active]) =>
+            active.entry === undefined ? [] : [[id, active, active.entry] as const],
+        );
+        await Promise.all(
+            started.map(([id, active, entry]) =>
+                this.#reconcileEntry(id, active, entry, placedIds),
+            ),
+        );
+
+        // list stored spaces on startup or under on-demand so unplaced volumes can leave
+        const stored =
+            isFirstUp || this.policy.kind === "on-demand" ? await this.#options.list() : [];
         if (isFirstUp) {
-            stored.push(...(await this.#options.list()));
             await this.#options.prune(stored);
         }
 
         // eager policy activates every stored and placed space up front
-        const placedIds = new Set(rows.map((row) => row.space.id));
-        this.#lastPlacedIds = placedIds;
         if (this.policy.kind === "eager") {
             const all = new Set([...stored, ...placedIds]);
             await Promise.all(
@@ -305,52 +340,25 @@ export class SpacePool<Entry extends SpaceEntry> {
                 }
             }
 
-            // schedule incoming transfers, unserved spaces and recovered spaces for background wake
+            // schedule incoming transfers, unserved spaces, recovered spaces and unplaced stored volumes
             const wanted = new Set<Identifier<"space">>(this.#recovered);
             for (const row of rows) {
                 if (row.target?.id === this.#options.machineId || Placement.isUnserved(row)) {
                     wanted.add(row.space.id);
                 }
             }
-            this.#options.wake?.(wanted);
-
-            // open stored spaces without a placement here, which leave when they moved or were deleted
-            const unplaced: Identifier<"space">[] = [];
             for (const id of stored) {
-                if (!placedIds.has(id) && !this.#spaces.has(id)) {
-                    await this.activate(id).catch((error: unknown) => {
-                        const isUnplaced =
-                            error instanceof Error &&
-                            MachineError.is(error.cause, "SPACE_UNAVAILABLE");
-                        if (isUnplaced) {
-                            unplaced.push(id);
-                        } else {
-                            this.#options.capture(error);
-                        }
-                    });
+                if (
+                    !placedIds.has(id) &&
+                    !this.#spaces.has(id) &&
+                    !this.#closing.has(id) &&
+                    !this.#reportedUnplaced.has(id)
+                ) {
+                    wanted.add(id);
                 }
             }
-
-            // report the others, whose files stay
-            if (unplaced.length > 0) {
-                this.#options.unplaced(unplaced);
-            }
+            this.#options.wake?.(wanted);
         }
-
-        // reconcile role changes on already-started spaces and mark openings in flight as stale
-        const started: (readonly [Identifier<"space">, ActiveSpace<Entry>, Entry])[] = [];
-        for (const [id, active] of this.#spaces) {
-            if (active.entry === undefined) {
-                active.isStale = true;
-            } else {
-                started.push([id, active, active.entry]);
-            }
-        }
-        await Promise.all(
-            started.map(([id, active, entry]) =>
-                this.#reconcileEntry(id, active, entry, placedIds),
-            ),
-        );
     }
 
     /** Reconcile one started entry's role, destroying it if leaving. */
@@ -360,9 +368,18 @@ export class SpacePool<Entry extends SpaceEntry> {
         entry: Entry,
         placedIds: ReadonlySet<Identifier<"space">>,
     ): Promise<void> {
+        // skip entries already closing or replaced
+        if (this.#spaces.get(id) !== active || this.#closing.has(id)) {
+            return;
+        }
+        let isDestroying = false;
         try {
             const role = await entry.restartIfRoleChanged();
+            if (this.#spaces.get(id) !== active || this.#closing.has(id)) {
+                return;
+            }
             if (role === "leaving") {
+                isDestroying = true;
                 this.#forget(id, active);
                 const destroying = entry.destroy();
                 this.#closing.set(id, destroying);
@@ -373,6 +390,7 @@ export class SpacePool<Entry extends SpaceEntry> {
                         this.#closing.delete(id);
                     }
                 }
+                this.#options.drop?.(id);
 
                 // restart immediately if it is already moving back here
                 if (placedIds.has(id)) {
@@ -380,6 +398,19 @@ export class SpacePool<Entry extends SpaceEntry> {
                 }
             }
         } catch (error) {
+            // retry destroying on the next wake if destroy failed
+            if (isDestroying) {
+                this.#options.evicted?.(id);
+                this.#options.capture(error);
+
+                return;
+            }
+
+            // ignore role reads interrupted by a concurrent close
+            if (this.#spaces.get(id) !== active || this.#closing.has(id)) {
+                return;
+            }
+
             // leave a space without a placement to its callers
             const isUnplaced =
                 MachineError.is(error, "SPACE_UNAVAILABLE") ||
@@ -440,7 +471,7 @@ export class SpacePool<Entry extends SpaceEntry> {
         return evicted;
     }
 
-    /** Close every active space, refusing with any that failed to close. */
+    /** Close every active space, closing each as soon as its own start settles. */
     async closeAll(): Promise<void> {
         // release any callers waiting on asleep spaces
         for (const waiters of this.#waiters.values()) {
@@ -450,24 +481,16 @@ export class SpacePool<Entry extends SpaceEntry> {
         }
         this.#waiters.clear();
 
-        // await every starting space even if one failed
-        const started = await Promise.allSettled(
-            [...this.#spaces].map(async ([id, active]) => ({
-                id,
-                active,
-                entry: await active.starting,
-            })),
-        );
-
-        // close each started space and remove it from the active table
+        // close each space as soon as its own start settles, independent of hanging openings
         const closed = await Promise.allSettled(
-            started.flatMap((result) => {
-                if (result.status !== "fulfilled") {
-                    return [];
+            [...this.#spaces].map(async ([id, active]) => {
+                // wait for this space's own start, then detach and close it
+                const entry = await active.starting.catch(() => undefined);
+                if (entry === undefined) {
+                    return;
                 }
-                this.#forget(result.value.id, result.value.active);
-
-                return [this.#close(result.value.id, result.value.entry, result.value.active)];
+                this.#forget(id, active);
+                await this.#close(id, entry, active);
             }),
         );
 

@@ -76,6 +76,12 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
         wake: (spaces) => {
             wanted.splice(0, wanted.length, ...spaces);
         },
+        drop: (spaceId) => {
+            const index = wanted.indexOf(spaceId);
+            if (index >= 0) {
+                wanted.splice(index, 1);
+            }
+        },
         prune: async () => {},
         unplaced: (spaces) => {
             unplaced.push(...spaces);
@@ -86,13 +92,24 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
         now: () => now,
     });
 
-    // schedule the incoming space, destroy the one that left, and leave the one without a placement
+    // schedule incoming and unplaced stored spaces without blocking sync
     await host.sync([placementRow(placedSpace), placementRow(incomingSpace, machineId)], true);
     expect({ wanted, started, destroyed, unplaced }).toEqual({
-        wanted: [incomingSpace],
+        wanted: [incomingSpace, staleSpace, lostSpace],
+        started: [],
+        destroyed: [],
+        unplaced: [],
+    });
+
+    // waking staleSpace destroys it, waking lostSpace reports it unplaced once and drops it from wanted
+    await host.activate(staleSpace);
+    await host.activate(lostSpace).catch(() => {});
+    await Promise.resolve();
+    expect({ started, destroyed, unplaced, wanted }).toEqual({
         started: [staleSpace],
         destroyed: [staleSpace],
         unplaced: [lostSpace],
+        wanted: [incomingSpace],
     });
 
     // activate incoming and placed spaces explicitly
@@ -521,5 +538,278 @@ test("refuse an opening after a drain", async () => {
         openCount: 1,
         isRefused: true,
         isActive: false,
+    });
+});
+
+test("destroy a cancelled target after its opening failed", async () => {
+    // target opens while moving, fails after cancel leaves its files on disk, then sync schedules cleanup
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const space = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    const stored = new Set<Identifier<"space">>();
+    const wanted: Identifier<"space">[] = [];
+    const destroyed: Identifier<"space">[] = [];
+    let isFirstOpen = true;
+    const pool = new SpacePool<SpaceEntry>({
+        machineId,
+        health,
+        list: async () => [...stored],
+        policy: { kind: "on-demand", idleMilliseconds: 500 },
+        open: async (id) => {
+            stored.add(id);
+            if (isFirstOpen) {
+                isFirstOpen = false;
+                throw new Error("source disconnected");
+            }
+
+            return {
+                id,
+                start: async () => {},
+                restartIfRoleChanged: async () => "leaving",
+                isIdle: () => true,
+                close: async () => {},
+                destroy: async () => {
+                    stored.delete(id);
+                    destroyed.push(id);
+                },
+            };
+        },
+        wake: (spaces) => {
+            wanted.splice(0, wanted.length, ...spaces);
+        },
+        drop: (spaceId) => {
+            const index = wanted.indexOf(spaceId);
+            if (index >= 0) {
+                wanted.splice(index, 1);
+            }
+        },
+        prune: async () => {},
+        unplaced: () => {},
+        capture: (error) => {
+            throw error;
+        },
+        now: () => 1_000,
+    });
+
+    // first open writes partial files and fails; cancel sync sees stored files with no placement and queues cleanup
+    await pool.activate(space).catch(() => {});
+    await pool.sync([], false);
+    const wantedAfterCancel = [...wanted];
+
+    // alarm wakes the unplaced space, which reconciles to leaving and destroys itself
+    await pool.activate(space);
+    await environment.clock.sleep(1);
+    expect({
+        wantedAfterCancel,
+        destroyed,
+        remaining: [...stored],
+        wantedAfterDestroy: [...wanted],
+    }).toEqual({
+        wantedAfterCancel: [space],
+        destroyed: [space],
+        remaining: [],
+        wantedAfterDestroy: [],
+    });
+});
+
+test("destroy a cancelled target opened on demand", async () => {
+    // a space with no placement opened on demand reconciles after start and destroys itself
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const space = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    const destroyed: Identifier<"space">[] = [];
+    const pool = new SpacePool<SpaceEntry>({
+        machineId,
+        health,
+        list: async () => [],
+        policy: { kind: "on-demand", idleMilliseconds: 500 },
+        open: async (id) => ({
+            id,
+            start: async () => {},
+            restartIfRoleChanged: async () => "leaving",
+            isIdle: () => true,
+            close: async () => {},
+            destroy: async () => {
+                destroyed.push(id);
+            },
+        }),
+        wake: () => {},
+        prune: async () => {},
+        unplaced: () => {},
+        capture: (error) => {
+            throw error;
+        },
+        now: () => 1_000,
+    });
+
+    await pool.sync([], false);
+    await pool.activate(space);
+    await Promise.resolve();
+    expect({ destroyed, isActive: pool.get(space) !== undefined }).toEqual({
+        destroyed: [space],
+        isActive: false,
+    });
+});
+
+test("close spaces beside a hanging opening", async () => {
+    // start one healthy space and one hanging opening, then call closeAll: the healthy space closes immediately
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const healthy = Identifier.create("space", environment);
+    const hanging = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    const closed: Identifier<"space">[] = [];
+    const healthyClosed = Promise.withResolvers<void>();
+    const releaseHanging = Promise.withResolvers<SpaceEntry>();
+    const pool = new SpacePool<SpaceEntry>({
+        machineId,
+        health,
+        list: async () => [],
+        policy: { kind: "on-demand", idleMilliseconds: 500 },
+        open: async (id) => {
+            if (id === hanging) {
+                return await releaseHanging.promise;
+            }
+
+            return {
+                id,
+                start: async () => {},
+                restartIfRoleChanged: async () => "primary",
+                isIdle: () => true,
+                close: async () => {
+                    closed.push(id);
+                    healthyClosed.resolve();
+                },
+                destroy: async () => {},
+            };
+        },
+        prune: async () => {},
+        unplaced: () => {},
+        capture: (error) => {
+            throw error;
+        },
+        now: () => 1_000,
+    });
+
+    await pool.activate(healthy);
+    void pool.activate(hanging);
+    const closingAll = pool.closeAll();
+    await healthyClosed.promise;
+    expect(closed).toEqual([healthy]);
+
+    // release hanging so closeAll settles cleanly
+    releaseHanging.reject(new Error("aborted"));
+    await closingAll;
+});
+
+test("close all while a post-start reconcile waits for the role", async () => {
+    // hold restartIfRoleChanged open while closeAll closes the entry
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const space = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    const roleRequested = Promise.withResolvers<void>();
+    const finishRole = Promise.withResolvers<"primary" | "standby" | "leaving">();
+    let closed = 0;
+    let destroyed = 0;
+    const captured: unknown[] = [];
+    const pool = new SpacePool<SpaceEntry>({
+        machineId,
+        health,
+        list: async () => [],
+        policy: { kind: "on-demand", idleMilliseconds: 500 },
+        open: async (id) => ({
+            id,
+            start: async () => {},
+            restartIfRoleChanged: async () => {
+                roleRequested.resolve();
+
+                return await finishRole.promise;
+            },
+            isIdle: () => true,
+            close: async () => {
+                closed += 1;
+            },
+            destroy: async () => {
+                destroyed += 1;
+            },
+        }),
+        prune: async () => {},
+        unplaced: () => {},
+        capture: (error) => {
+            captured.push(error);
+        },
+        now: () => 1_000,
+    });
+
+    await pool.activate(space);
+    await roleRequested.promise;
+    await pool.closeAll();
+    finishRole.resolve("leaving");
+    await environment.clock.sleep(1);
+
+    expect({ closed, destroyed, captured }).toEqual({ closed: 1, destroyed: 0, captured: [] });
+});
+
+test("retry destroying an unplaced space after destroy fails", async () => {
+    // fail destroy once and verify evicted notifies the scheduler to retry
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const space = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    let destroyAttempts = 0;
+    const retried: Identifier<"space">[] = [];
+    const captured: unknown[] = [];
+    const pool = new SpacePool<SpaceEntry>({
+        machineId,
+        health,
+        list: async () => [],
+        policy: { kind: "on-demand", idleMilliseconds: 500 },
+        open: async (id) => ({
+            id,
+            start: async () => {},
+            restartIfRoleChanged: async () => "leaving",
+            isIdle: () => true,
+            close: async () => {},
+            destroy: async () => {
+                destroyAttempts += 1;
+                if (destroyAttempts === 1) {
+                    throw new Error("disk busy");
+                }
+            },
+        }),
+        evicted: (id) => {
+            retried.push(id);
+        },
+        prune: async () => {},
+        unplaced: () => {},
+        capture: (error) => {
+            captured.push(error);
+        },
+        now: () => 1_000,
+    });
+
+    await pool.activate(space);
+    await environment.clock.sleep(1);
+    expect({ destroyAttempts, retried, captured: captured.length }).toEqual({
+        destroyAttempts: 1,
+        retried: [space],
+        captured: 1,
+    });
+
+    // retry succeeds cleanly
+    await pool.activate(space);
+    await environment.clock.sleep(1);
+    expect({ destroyAttempts, retried, captured: captured.length }).toEqual({
+        destroyAttempts: 2,
+        retried: [space],
+        captured: 1,
     });
 });

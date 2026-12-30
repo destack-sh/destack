@@ -18,7 +18,7 @@ export interface MachineAlarmOptions {
     /** Wake an evicted or sleeping space when its alarm fires. */
     readonly wake: (spaceId: Identifier<"space">) => Promise<void>;
     /** Report background wake-up or database errors. */
-    readonly capture: (error: unknown) => void;
+    readonly capture: (error: unknown, spaceId?: Identifier<"space">) => void;
 }
 
 /** Schedules per-space wake-ups in the machine's database while the machine serves. */
@@ -179,6 +179,19 @@ export class MachineAlarm implements AsyncDisposable {
         if (isChanged) {
             this.#wakeLoop();
         }
+    }
+
+    /** Remove one space from the wanted set without waiting for the next sync. */
+    drop(spaceId: Identifier<"space">): void {
+        if (!this.#wanted.delete(spaceId)) {
+            return;
+        }
+        if (!this.#due.has(spaceId)) {
+            this.#failures.delete(spaceId);
+            this.#retryAt.delete(spaceId);
+            this.#woken.delete(spaceId);
+        }
+        this.#wakeLoop();
     }
 
     /** Mark a space evicted so any remaining persisted row wakes it again when due. */
@@ -351,7 +364,7 @@ export class MachineAlarm implements AsyncDisposable {
             if (signal.aborted) {
                 return;
             }
-            this.#options.capture(error);
+            this.#options.capture(error, spaceId);
             if (!this.#due.has(spaceId) && !this.#wanted.has(spaceId)) {
                 return;
             }

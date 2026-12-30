@@ -587,8 +587,12 @@ export class Machine implements AsyncDisposable {
             wake: async (spaceId) => {
                 await this.pool.activate(spaceId);
             },
-            capture: (error) => {
+            capture: (error, spaceId) => {
+                // ignore expected shutdown refusals and unplaced volumes already reported by the pool
                 if (this.health.status !== "up" && ObjectError.is(error, "SERVER_UNAVAILABLE")) {
+                    return;
+                }
+                if (spaceId !== undefined && this.pool.isUnplaced(spaceId)) {
                     return;
                 }
                 this.#capture(error);
@@ -640,6 +644,7 @@ export class Machine implements AsyncDisposable {
             open: (space) => Space.open(this, space),
             recover: () => this.openSpaces(),
             wake: (spaces) => this.alarm.sync(spaces),
+            drop: (space) => this.alarm.drop(space),
             evicted: (space) => this.alarm.evicted(space),
             prune: (stored) => this.cache.prune(stored),
             unplaced: (spaces) =>
