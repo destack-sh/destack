@@ -50,7 +50,7 @@ export function LanguagePicker() {
     const environment = useEnvironment();
     const shown = () => LANGUAGES.find(({ tag }) => tag === locale().tag) ?? ENGLISH;
 
-    // keep the language picked, and open the same page in it
+    // keep the language picked, and load the same page in it
     const pick = (language: Language) => {
         // keep it for the next visit
         const { navigation, storage } = environment;
@@ -62,7 +62,7 @@ export function LanguagePicker() {
         const path = url.pathname.startsWith(current)
             ? url.pathname.slice(current.length)
             : url.pathname.slice(1);
-        navigation.navigate(`${language.path}${path}${url.hash}`);
+        navigation.assign(`${language.path}${path}${url.hash}`);
     };
 
     return (
