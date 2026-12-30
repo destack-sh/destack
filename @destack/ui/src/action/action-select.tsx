@@ -4,7 +4,7 @@ import type { IconName } from "@destack/icon";
 import type { JsonValue } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
-import { color, weight } from "@destack/theme/tokens.stylex";
+import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     createSignal,
     For,
@@ -24,6 +24,7 @@ import { MenuActionInput } from "./action-menu.tsx";
 import { Icon } from "../icon/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Skeleton } from "../skeleton/index.ts";
 
 /** The styles of an action's select. */
 const styles = style.create({
@@ -33,6 +34,11 @@ const styles = style.create({
     },
     mark: {
         color: color.mutedForeground,
+    },
+    // a short value's line
+    loading: {
+        blockSize: space[3],
+        inlineSize: "8ch",
     },
     text: {
         minWidth: 0,
@@ -150,7 +156,9 @@ export function ActionSelect<Inputs extends ActionInputs>(
                                     "data-slot": "action-select",
                                     "data-action": properties.action.name,
                                     get "data-empty"() {
-                                        return isSet() || isMixed() ? undefined : "";
+                                        return own.isLoaded() && !isSet() && !isMixed()
+                                            ? ""
+                                            : undefined;
                                     },
                                     get "aria-label"() {
                                         return label();
@@ -172,6 +180,11 @@ export function ActionSelect<Inputs extends ActionInputs>(
                             </>
                         }
                     >
+                        {/* Loading, blank until the loading delay */}
+                        <Match when={!own.isLoaded()}>
+                            <Skeleton aria-hidden="true" xstyle={styles.loading} />
+                        </Match>
+
                         {/* Mixed */}
                         <Match when={isMixed() && properties.children === undefined}>
                             {mark()}

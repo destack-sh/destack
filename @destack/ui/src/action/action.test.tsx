@@ -1432,6 +1432,79 @@ function drawTask() {
     return { container, status };
 }
 
+/** Set who answers a task. */
+const assign = defineAction({
+    name: "assign",
+    title: t`Assign`,
+    icon: "circle",
+    input: {
+        assignee: field
+            .reference(principal.user)
+            .optional()
+            .labeled(t`assignee`),
+    },
+});
+
+test("show a loading value apart from none", async () => {
+    // select a person whose scope never opens, then nobody
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: () => new Promise(() => {}),
+            clients: new Map(),
+            scope: Scope.universe.id,
+            person: PERSON,
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+    const shown = [];
+    for (const values of [[JsonValue.object(PERSON)], [null]]) {
+        const { container } = render(
+            () => <ActionSelect action={assign} values={values} placeholder="Set" />,
+            { actions },
+        );
+        await wait(0);
+        flush();
+        const button = container.querySelector("[data-slot=action-select]");
+        shown.push({
+            text: button?.textContent,
+            isEmpty: button?.hasAttribute("data-empty"),
+            isLoading: button?.querySelector("[data-slot=skeleton]") !== null,
+        });
+    }
+
+    expect(shown).toEqual([
+        { text: "", isEmpty: false, isLoading: true },
+        { text: "Set", isEmpty: true, isLoading: false },
+    ]);
+});
+
+test("show no value without objects", async () => {
+    // select a person where the page has no object to read
+    const { container } = render(
+        () => {
+            const actions = useActions();
+            onCleanup(actions.handle(assign, { choices: () => [], run: () => undefined }));
+
+            return <ActionSelect action={assign} placeholder="Set" />;
+        },
+        { actions: new ActionRegistry() },
+    );
+    await wait(0);
+    flush();
+
+    // expect the placeholder instead of a loading value
+    const button = container.querySelector("[data-slot=action-select]");
+    expect({
+        text: button?.textContent,
+        isEmpty: button?.hasAttribute("data-empty"),
+        isLoading: button?.querySelector("[data-slot=skeleton]") !== null,
+    }).toEqual({ text: "Set", isEmpty: true, isLoading: false });
+});
+
 test("show and change the set value", async () => {
     // read the value and open its menu
     const { container, status } = drawTask();

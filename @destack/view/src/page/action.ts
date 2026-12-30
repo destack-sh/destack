@@ -1928,9 +1928,11 @@ export class ActionRegistry {
             "destack.action.objects": objects.map((object) => object.id).join(" "),
         });
 
-        // follow nothing without a call or objects
+        // tell no values without a call or objects
         const closing = new AbortController();
         if (call === undefined || objects.length === 0) {
+            notify([]);
+
             return () => closing.abort();
         }
 
