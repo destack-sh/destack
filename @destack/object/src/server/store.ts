@@ -6499,7 +6499,7 @@ export class ObjectStore {
                   ? transaction.changes.changes
                   : transaction.changes.changes.filter((change) => !earlierText.has(change));
             await ObjectStore.#change(object, context.with({ id }), transaction.base, textChanges);
-            await ObjectStore.#changeContents(object, context.with({ id }), transaction.base);
+            await ObjectStore.#recordRelations(object, context.with({ id }), transaction.base);
         }
 
         // record the relationships the outermost call wrote on the objects they share
@@ -6951,14 +6951,14 @@ export class ObjectStore {
                 changes.some(
                     (change) =>
                         change.table === content.type.table &&
-                        (change.after ?? change.before)?.[content.column] === id,
+                        [change.before, change.after].some((row) => row?.[content.column] === id),
                 ),
             )
             .map((content) => content.relation);
     }
 
     /** Record a change of a content in the history of each owner it belongs to. */
-    static async #changeContents(object: ObjectType, context: MethodCall, from: LogPosition) {
+    static async #recordRelations(object: ObjectType, context: MethodCall, from: LogPosition) {
         // skip a type that is no content, or a call leaving its row as it was
         const owners = context.execution.store.relations.owners(object);
         const id = present(context.id, "the changed object");
@@ -6967,10 +6967,13 @@ export class ObjectStore {
             return;
         }
 
-        // read the owner the content names, after the change or before a removal
-        const row = present(written.after ?? written.before, "a content's row");
-        for (const { owner, relation, column } of owners) {
-            const ownerId = row[column];
+        // list the owners the content had before the change and has after it
+        const named = owners.flatMap((each) => {
+            const ids = [written.before, written.after].map((row) => row?.[each.column]);
+
+            return [...new Set(ids)].map((ownerId) => ({ ...each, ownerId }));
+        });
+        for (const { owner, relation, ownerId } of named) {
             const options = present(owner.declared.tracked, `the history of ${owner.name}`);
             const found =
                 typeof ownerId === "string"
