@@ -343,6 +343,7 @@ export class DatabaseDriver {
         const logged = await sequence();
         if ((tables.size > 0 && changed(result) > 0) || logged !== undefined) {
             this.state.commits.notify(tables, scripted, logged);
+            this.state.afterWrite?.();
         }
 
         return result;

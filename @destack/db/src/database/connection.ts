@@ -327,6 +327,11 @@ export class DatabaseConnection<
         this.state.beforeWrite = guard;
     }
 
+    /** Register a callback invoked after any write commits on this connection. */
+    afterWrite(listener: (() => void) | undefined): void {
+        this.state.afterWrite = listener;
+    }
+
     /** Key the database's sensitive columns once, as SQLCipher's `PRAGMA key` does. */
     key(cipher: ColumnCipher): void {
         // refuse a second key
@@ -1217,6 +1222,8 @@ export class DatabaseConnectionState {
     readonly transactionSpans: TransactionSpans;
     /** Optional guard checked before any write executes on this connection. */
     beforeWrite: (() => Promise<void>) | undefined;
+    /** Optional listener invoked after any write commits on this connection. */
+    afterWrite: (() => void) | undefined;
     /** The SQL names of the tables the declaration replicates, empty over bare tables. */
     readonly declaredReplicas: ReadonlySet<string>;
     /** The SQL names of the tables the database replicates, as declared and as applied. */
