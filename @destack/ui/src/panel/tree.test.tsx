@@ -307,6 +307,34 @@ test("move a row up past the row before", async () => {
     });
 });
 
+test("move a row beside another tree", async () => {
+    // move the changelog above the guide, with a tree of one other page below
+    const home: Page = { id: INSTALL, scope: SCOPE, title: "Home", parent: null };
+    const element = renderTree(() => (
+        <>
+            <Tree />
+            <FrameContext value={view}>
+                <ObjectTree
+                    type={page}
+                    rows={[home]}
+                    status="complete"
+                    order="ascending"
+                    toggle="hover"
+                    creation={undefined}
+                    current={undefined}
+                    onPick={refuse}
+                />
+            </FrameContext>
+        </>
+    ));
+    press(element, "Changelog", { key: "ArrowUp", ctrlKey: true, shiftKey: true });
+
+    await vi.waitFor(() => {
+        flush();
+        expect(rowsOf(element)).toEqual(["Changelog", "Guide", "FAQ", "Home"]);
+    });
+});
+
 test("lift a row, carry it in, and drop it", () => {
     // lift the questions with Space, step a level in, and drop with Space
     const element = renderTree();

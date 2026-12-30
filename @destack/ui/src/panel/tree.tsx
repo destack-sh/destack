@@ -12,6 +12,7 @@ import {
     createSignal,
     createUniqueId,
     For,
+    handle,
     type JSX,
     onCleanup,
     Show,
@@ -390,35 +391,35 @@ export function ObjectTree(properties: {
               );
 
     // move the focused row by the move keys
-    onCleanup(
-        actions.handle(moveItems, {
-            isEnabled: (target) => move !== undefined && keyAt(target) !== undefined,
-            accepts: ({ direction }, target) => {
-                const each = keyAt(target);
+    const moving = handle(moveItems, {
+        isEnabled: (target) => move !== undefined && keyAt(target) !== undefined,
+        accepts: ({ direction }, target) => {
+            const each = keyAt(target);
 
-                return (
-                    each !== undefined &&
-                    direction !== undefined &&
-                    projection.move(each, direction, locale().direction) !== undefined
-                );
-            },
-            run: ({ element: target, values }) => {
-                const each = present(keyAt(target), "the row it moves");
-                place(
-                    present(
-                        projection.move(each, values.direction, locale().direction),
-                        "the place it moves to",
-                    ),
-                );
-            },
-        }),
-    );
+            return (
+                each !== undefined &&
+                direction !== undefined &&
+                projection.move(each, direction, locale().direction) !== undefined
+            );
+        },
+        run: ({ element: target, values }) => {
+            const each = present(keyAt(target), "the row it moves");
+            place(
+                present(
+                    projection.move(each, values.direction, locale().direction),
+                    "the place it moves to",
+                ),
+            );
+        },
+    });
 
     // indent and outdent the focused row by tab and shift+tab
-    for (const [action, direction] of [
-        [indentItems, 1],
-        [outdentItems, -1],
-    ] as const) {
+    const nestings = (
+        [
+            [indentItems, 1],
+            [outdentItems, -1],
+        ] as const
+    ).map(([action, direction]) => {
         const nested = (target: Element | null) => {
             const each = keyAt(target);
 
@@ -426,14 +427,12 @@ export function ObjectTree(properties: {
                 ? undefined
                 : projection.nest(each, direction);
         };
-        onCleanup(
-            actions.handle(action, {
-                isEnabled: (target) => nested(target) !== undefined,
-                run: ({ element: target }) =>
-                    place(present(nested(target), "the place it nests to")),
-            }),
-        );
-    }
+
+        return handle(action, {
+            isEnabled: (target) => nested(target) !== undefined,
+            run: ({ element: target }) => place(present(nested(target), "the place it nests to")),
+        });
+    });
 
     // place the line a drag lands on at its gap's top, past the last row at the end
     const line = createMemo(() => {
@@ -545,7 +544,7 @@ export function ObjectTree(properties: {
             <Tree
                 aria-label={locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
                 value={shown()}
-                ref={(created: HTMLElement) => (element = created)}
+                ref={[(created: HTMLElement) => (element = created), moving, ...nestings]}
                 xstyle={styles.tree}
                 onValueChange={(each) => properties.onPick(rowOf(each))}
                 reference={(each) => {
