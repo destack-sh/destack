@@ -57,10 +57,6 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** The styles of a phase's sections. */
 const styles = style.create({
-    // center the message in the page
-    none: {
-        flexGrow: 999,
-    },
     // set a schedule's value after its field's icon
     schedule: {
         display: "inline-flex",
@@ -115,19 +111,19 @@ export default function ObjectPhaseRoute(): JSX.Element {
                         <HeaderTitle>{locale().render(LAYOUT_PHASES[shown()].title)}</HeaderTitle>
                     </FrameHeader>
 
-                    {/* Each type's objects in it */}
                     <Page>
                         <PageMain>
+                            {/* Each type's objects in it */}
                             <For each={collections}>
                                 {(type) => <ObjectPhaseSection object={type} sections={{ add }} />}
                             </For>
+
+                            {/* None in any section, once each knows */}
+                            <Show when={isEmpty()}>
+                                <ObjectPhaseEmpty phase={shown()} status={status()} />
+                            </Show>
                         </PageMain>
                     </Page>
-
-                    {/* None in any section, once each knows */}
-                    <Show when={isEmpty()}>
-                        <ObjectPhaseEmpty phase={shown()} status={status()} xstyle={styles.none} />
-                    </Show>
                 </>
             )}
         </Show>
@@ -136,7 +132,7 @@ export default function ObjectPhaseRoute(): JSX.Element {
 
 /** Tell that a phase shows none, such as an empty trash. */
 function ObjectPhaseEmpty(
-    properties: Pick<EmptyProperties, "status" | "xstyle"> & {
+    properties: Pick<EmptyProperties, "status"> & {
         /** The phase. */
         readonly phase: QueryPhase;
     },
@@ -144,7 +140,7 @@ function ObjectPhaseEmpty(
     const locale = useLocale();
 
     return (
-        <Empty status={properties.status} role="status" xstyle={properties.xstyle}>
+        <Empty status={properties.status} role="status">
             <EmptyHeader>
                 <EmptyMedia>
                     <Emblem icon={LAYOUT_PHASES[properties.phase].icon} look="bare" />
