@@ -205,6 +205,7 @@ function connect(
     const badges: Readonly<Record<string, FrameBadge>>[] = [];
     const running: Record<string, boolean>[] = [];
     const asked: string[] = [];
+    const failed: { object: ObjectReference; message: string }[] = [];
     const previewed: { action: DeclarationReference; input: JsonObject | null }[] = [];
     const called = {
         keys,
@@ -220,6 +221,7 @@ function connect(
         badges,
         running,
         asked,
+        failed,
         previewed,
     };
     const channel = new FrameChannel<"frame">(
@@ -248,7 +250,8 @@ function connect(
             "installation.set": (shown) => void called.installations.push(shown),
             "badges.set": ({ objects }) => void called.badges.push(objects),
             "appearance.set": () => undefined,
-            "appearance.fail": () => undefined,
+            "appearance.fail": ({ object, failure }) =>
+                void called.failed.push({ object, message: failure.message }),
             "sync.retry": () => null,
             "sync.dismiss": ({ id }) => {
                 called.dismissed.push(id);
@@ -394,6 +397,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 badges: [{}],
                 running: [],
                 asked: [],
+                failed: [],
                 previewed: [],
             },
         });
@@ -901,6 +905,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
             badges: [{}],
             running: [],
             asked: [],
+            failed: [],
             previewed: [],
         });
 });
@@ -1154,6 +1159,40 @@ test("forward the keybindings on beside a place that fails, which its part shows
         forwarded: [["mod+k"], ["mod+k"]],
         errors: [],
     });
+});
+
+test("follow an object past the owner that created the frame", async () => {
+    // create the frame under an owner of its own
+    let app: ReturnType<typeof frameApp> | undefined;
+    const dispose = createRoot((stop) => {
+        app = frameApp();
+
+        return stop;
+    });
+    const { element, frame, closing } = present(app, "the framed app");
+
+    // show it in a view whose space does not open yet
+    const opening = Promise.withResolvers<never>();
+    const Framing = () => {
+        useFrames()().adopt(frame, ROUTES, closing.signal);
+
+        return null;
+    };
+    render(() => (
+        <MountRoot mount={{ ...framedMount(null), host: null, open: () => opening.promise }}>
+            <Framing />
+        </MountRoot>
+    ));
+    const { channel, called } = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    channel.notify("appearance.follow", { object: TASK });
+    await expect.poll(() => called.lifecycles).toEqual(["active"]);
+
+    // end the creating owner, then fail the space
+    dispose();
+    opening.reject(new Error("space is unavailable: closed"));
+    await expect
+        .poll(() => called.failed)
+        .toEqual([{ object: TASK, message: "space is unavailable: closed" }]);
 });
 
 test("join a framed app's sync with its view's once, and dismiss its refusal in the app", async () => {
