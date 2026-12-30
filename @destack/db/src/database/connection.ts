@@ -528,34 +528,42 @@ export class DatabaseConnection<
         const isBuilt =
             build !== null && releases.every(([, version]) => Version.isRelease(version));
 
-        // stamp the format and the build's tables, else their description, in key order
+        // describe the tables of a source build
         const replicas = tables
             .map((table) => table[TABLE].sqlName)
             .filter((name) => replicated.has(name));
+        const declared = isBuilt
+            ? []
+            : await (describe?.() ??
+                  DatabaseConnection.describe(
+                      tables,
+                      { ...declaring, states, local, replicated },
+                      dialect,
+                  ));
+
+        // stamp the format and the build's tables, else their description, in any order
         const described = isBuilt
             ? {
                   build,
-                  releases,
-                  local: local.map((table) => table[TABLE].sqlName),
-                  replicated: replicas.toSorted(),
+                  releases: unordered(releases),
+                  local: unordered(local.map((table) => table[TABLE].sqlName)),
+                  replicated: unordered(replicas),
                   isReplica: declaring.isReplica === true,
-                  states,
+                  states: unordered(states.map((state) => unordered(state))),
               }
             : {
-                  declared: await (describe?.() ??
-                      DatabaseConnection.describe(
-                          tables,
-                          { ...declaring, states, local, replicated },
-                          dialect,
-                      )),
+                  states: unordered(
+                      declared.slice(0, states.length).map((state) => unordered(state)),
+                  ),
+                  declared: declared.slice(states.length).map((state) => unordered(state)),
               };
         const stamped = {
             format: DATABASE_FORMAT.tag,
             ...described,
             ...(log === "session" ? { log } : {}),
             ...(dialect === "sqlite" && triggers === "persistent" ? { triggers } : {}),
-            ...(others.length === 0 ? {} : { left: others }),
-            ...(purged.length === 0 ? {} : { purged }),
+            ...(others.length === 0 ? {} : { left: unordered(others) }),
+            ...(purged.length === 0 ? {} : { purged: unordered(purged) }),
         };
 
         return await Digest.of(JSON.stringify(stamped), environment.crypto);
@@ -1798,4 +1806,9 @@ function emptyPlan(dialect: Dialect): TablePlan {
         state: [],
         dropped: [],
     };
+}
+
+/** Encode values as a set, whose order says nothing. */
+function unordered(values: readonly unknown[]): string[] {
+    return values.map((value) => JSON.stringify(value)).toSorted();
 }
