@@ -269,7 +269,7 @@ test("create a page only where the space or the parent page allows it", async ()
         return { type, method: "create", release, edition: 1, input: { scope, title } };
     });
     const mutations = [{ id: RequestId.create(environment), calls }];
-    const { outcomes } = await device.store.push({ scope, mutations });
+    const { outcomes } = await device.store.push({ scope, mutations, isQueued: true });
 
     // expect the viewer refused, and the page and its type hidden from whoever cannot see them
     const [, , forbidden] = refused(`a new page in '${scope}'`);
@@ -660,6 +660,7 @@ test("refuse a page created in another person's name", async () => {
     };
     const { outcomes } = await device.store.push({
         scope,
+        isQueued: true,
         mutations: [{ id: RequestId.create(environment), calls: [call] }],
     });
 

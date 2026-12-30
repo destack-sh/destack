@@ -632,6 +632,70 @@ test("deliver a tab's telemetry through the device", async () => {
     expect({ sent, spans }).toEqual({ sent: ["logs traced", "logs untraced"], spans: [] });
 });
 
+test("refuse an elevated call without a connection", async () => {
+    // open a device over a connection the test sets
+    const simulation = testSimulation();
+    const environment = simulation.environment("device");
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const vault = defineObject(
+        {
+            name: "vault",
+            plural: "vaults",
+            title: t`${plural(argument("count"), { one: "vault", other: "vaults" })}`,
+            scope: space,
+            fields: { owner: field.subject().caller(), title: field.string() },
+            access: {
+                permissions: {
+                    read: relation("owner"),
+                    write: relation("owner"),
+                    empty: through("scope", "manage"),
+                },
+                elevated: { empty: { assurance: 2, maxAge: 900_000 } },
+            },
+        },
+        (method) => ({
+            create: method.create(),
+            update: method.update(),
+            empty: method.update({ permission: "empty" }),
+        }),
+    );
+    const objects = { vault };
+    const database = await deviceDatabase(
+        objects,
+        new BrowserSimulation(simulation).environment("b"),
+    );
+    await DeviceReplica.migrate(database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment,
+        database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", Identifier.create("user", environment)),
+        remote: { ...ObjectRemote.unanswered(), connection },
+    });
+    onTestFinished(() => client.$close());
+    const { id } = await client.vault.create({ title: "Keys" }).predicted;
+
+    // lose the connection, then edit it and call its elevated method
+    connection.set(
+        ObjectConnectionState.offline(
+            CallError.http("SERVICE_UNAVAILABLE", { message: "the space is unavailable" }),
+        ),
+    );
+    await client.vault.update({ id, title: "Old keys" }).predicted;
+    const refused = await refusal(client.vault.empty({ id, title: "" }));
+
+    // refuse the elevated call, pushing the two edits later
+    expect({ refused, waiting: ObjectSync.waiting(client.$sync.value) }).toEqual({
+        refused: [
+            "PRECONDITION_FAILED",
+            "CONNECTION_BLOCKED",
+            "cannot 'empty' vault: the connection is offline",
+        ],
+        waiting: 2,
+    });
+});
+
 test("show a party the rows its device has before their home answers", async () => {
     // list the notebooks with one through a party
     const { party, query } = await openParty();
@@ -6358,7 +6422,7 @@ test("answer repeated calls after a release", async () => {
     }));
     const push = async () => {
         const { outcomes } = await simulation.wait(
-            connection().push(spaceId, { mutations, chain: [spaceId] }),
+            connection().push(spaceId, { mutations, chain: [spaceId], isQueued: true }),
         );
 
         return outcomes.map(({ outcome }) => ("value" in outcome ? outcome.value : outcome.error));

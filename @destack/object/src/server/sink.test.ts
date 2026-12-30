@@ -320,7 +320,7 @@ test("refuse to queue a push outside the caller's authority", async () => {
 
         return store
             .asRemote(caller)
-            .push(Scope.universe.id, { mutations: [{ id, calls }], chain: [] });
+            .push(Scope.universe.id, { mutations: [{ id, calls }], chain: [], isQueued: true });
     };
     const { outcomes, queued } = await push(limited);
     const refused = outcomes.map((each) =>
@@ -583,6 +583,7 @@ test("return each pushed mutation's own commit watermark", async () => {
     const secondId = RequestId.create(environment);
     const result = await remote.push(spaceId, {
         chain: [spaceId],
+        isQueued: true,
         mutations: [
             {
                 id: firstId,

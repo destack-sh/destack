@@ -655,9 +655,9 @@ test("digest the store's connection beside its format", async () => {
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/29",
-        oldest: 29,
-        digest: "66fd2a6526f9635dfb9e59e8065edaca6a598a58bb6a9e76e64b2f045f2a26cc",
+        format: "destack.object.store/30",
+        oldest: 30,
+        digest: "85d305f6275728db83aad5398b73c8d2f35507e3b66ff2a5f2ca6f4564764b6b",
     });
 });
 
@@ -833,6 +833,7 @@ test("refuse pushes outside the scope", async () => {
     // expect a push to another space refused as outside the socket's scope
     const pushed = connection.store.push({
         scope: OTHER_SPACE_ID,
+        isQueued: true,
         mutations: [
             {
                 id: RequestId.create(served.environment),
@@ -901,7 +902,7 @@ test("push more than a message over HTTP", async () => {
         environment: served.environment,
     });
     const push = (scope: string, mutation: Mutation) =>
-        connection.store.push({ scope, mutations: [mutation] });
+        connection.store.push({ scope, mutations: [mutation], isQueued: true });
 
     // push a short mutation, a long one twice, one to another space and one over the limit
     const world = served.environment;
@@ -1011,6 +1012,7 @@ test("answer the watermark of a home outside the chain", async () => {
             },
         ],
         chain: [PERSON_ID, "universe"],
+        isQueued: true,
     });
 
     // expect the space's watermark

@@ -303,7 +303,7 @@ export class ObjectChannelServer {
                     object,
                     send.method,
                     send.input,
-                    { id: send.mutation, actor: send.actor },
+                    { id: send.mutation, actor: send.actor, signal },
                     { release: send.release, edition: send.edition },
                 );
                 await this.#predict(async () => {
@@ -366,7 +366,7 @@ export class ObjectChannelServer {
                         channel.notify({ kind: "value", to, id, value: "open" });
                         await closed.promise;
                     },
-                    { id: send.mutation, actor: send.actor },
+                    { id: send.mutation, actor: send.actor, signal },
                 );
 
                 // send the prediction's position, then the home's answer

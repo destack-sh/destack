@@ -80,7 +80,7 @@ import { ObjectFileClient } from "../file/client.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 29, oldest: 29 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 30, oldest: 30 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -339,10 +339,11 @@ export class ObjectConnection implements ObjectRemote {
         }
 
         // write the mutations with their writer and origin
-        const { mutations, writerId, chain, origin } = push;
+        const { mutations, writerId, chain, origin, isQueued } = push;
         const input = {
             scope: home,
             mutations: [...mutations],
+            isQueued,
             ...(writerId === undefined ? {} : { writerId }),
             ...(origin === undefined ? {} : { origin }),
         };

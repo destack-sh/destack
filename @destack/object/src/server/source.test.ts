@@ -1780,6 +1780,7 @@ test("forward strangers' pushes", async () => {
         store.procedures().push,
         {
             scope: Scope.universe.id,
+            isQueued: true,
             mutations: [{ id, calls: [realm.call("rename", { id: realmId, title: "Globe" })] }],
         },
         { context: subjectContext(stranger, Scope.universe.id, { environment: world }) },
@@ -1817,6 +1818,7 @@ test("refuse read-only pushes", async () => {
             store.procedures().push,
             {
                 scope: Scope.universe.id,
+                isQueued: true,
                 mutations: [{ id, calls: [realm.call("rename", { id: realmId, title: "Globe" })] }],
             },
             {

@@ -23,6 +23,7 @@ import type { EventStore } from "@destack/event/store";
 import {
     AccessContext,
     Attribution,
+    PermissionReference,
     Policy,
     Caller,
     Grant,
@@ -353,6 +354,8 @@ type MutationRun = {
     readonly component?: string;
     /** The declaration the calls write for, if any. */
     readonly manager?: Manager;
+    /** Whether the calls waited in a device's queue. */
+    readonly isQueued: boolean;
     /** The watermarks the calls' request observes. */
     readonly observed?: Bookmark;
     /** The watermarks the calls follow. */
@@ -425,6 +428,8 @@ export interface MutateOptions {
     readonly after?: readonly Watermark[];
     /** The signal stopping the mutation's waits, such as a controller pass's. */
     readonly signal?: AbortSignal;
+    /** Whether the calls waited in a device's queue, which sends no elevated ones. */
+    readonly isQueued?: boolean;
 }
 
 /** The journal's progress through a mutation: the running call. */
@@ -451,6 +456,8 @@ type CallOptions = {
     readonly component?: string;
     /** The declaration the call writes for, if any. */
     readonly manager?: Manager;
+    /** Whether the call waited in a device's queue. */
+    readonly isQueued?: boolean;
     /** The call running this one inside its transaction, absent for a call sent to the store. */
     readonly parentId?: Identifier<"call">;
     /** The steps of the request's mutating calls, in start order. */
@@ -2119,6 +2126,7 @@ export class ObjectStore {
                     this.#pushAs(home, push.mutations, callerOf(push.signer), {
                         ...(push.writerId === undefined ? {} : { writerId: push.writerId }),
                         ...(push.origin === undefined ? {} : { origin: push.origin }),
+                        isQueued: push.isQueued,
                     }),
                 ),
             search: (request) =>
@@ -2815,6 +2823,7 @@ export class ObjectStore {
                 return this.#pushAs(input.scope, input.mutations, context.access(input.scope), {
                     ...(input.writerId === undefined ? {} : { writerId: input.writerId }),
                     ...(input.origin === undefined ? {} : { origin: input.origin }),
+                    isQueued: input.isQueued,
                 });
             }),
             watermark: store.watermark.handler(async ({ input, context }) => {
@@ -3430,12 +3439,13 @@ export class ObjectStore {
             );
         }
 
-        // send a change to its home, or queue it
+        // send a change to its home, or queue one that needs no recent sign-in
         const home = await this.#remote(mutation, caller);
         if (home !== undefined) {
             const sent = sync.Mutation.parse(mutation);
+            const isElevated = sent.calls.some((call) => this.isElevated(call));
 
-            if (this.outbox === undefined) {
+            if (this.outbox === undefined || isElevated) {
                 const { results, watermark } = await ObjectRemote.mutate(
                     home.remote,
                     home.home,
@@ -3561,6 +3571,28 @@ export class ObjectStore {
     /** Report whether a call changes a local object this store serves. */
     #isLocal(call: sync.Call): boolean {
         return ObjectType.find(this.objects, call)?.storage === "local";
+    }
+
+    /** Report whether a call's permission requires a recent sign-in. */
+    isElevated(call: Pick<sync.Call, "type" | "method">): boolean {
+        const object = this.typeOf(call);
+        const permission = object?.methods[call.method]?.permission;
+
+        return (
+            object !== undefined &&
+            permission !== undefined &&
+            this.authorizer.schema.elevated.has(
+                PermissionReference.key({ ...object.typeReference, name: permission }),
+            )
+        );
+    }
+
+    /** Refuse a call that needs a recent sign-in and waited in a queue. */
+    static #queueError({ object, name }: Pick<MethodCall, "object" | "name">): Error {
+        return ObjectError.of(
+            "QUEUE_BLOCKED",
+            `cannot '${name}' ${object.name}: the call waited in a queue`,
+        );
     }
 
     /** Place a call without a scope in one, by its served or replicated type's route field. */
@@ -3706,6 +3738,7 @@ export class ObjectStore {
             ...(options.component === undefined ? {} : { component: options.component }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
             ...(options.observed === undefined ? {} : { observed: options.observed }),
+            isQueued: options.isQueued === true,
             after: options.after ?? [],
             calls,
             prepared: [],
@@ -3916,6 +3949,7 @@ export class ObjectStore {
                 ...(call.as === undefined ? {} : { as: call.as }),
                 ...(call.expansion === undefined ? {} : { expansion: call.expansion }),
                 ...(run.component === undefined ? {} : { component: run.component }),
+                isQueued: run.isQueued,
                 requestId: run.request.requestId,
                 request: ObjectStore.#callRequest(run, index),
             };
@@ -4132,10 +4166,14 @@ export class ObjectStore {
         scope: string,
         mutations: readonly sync.Mutation[],
         caller: AccessContext,
-        pusher: { readonly writerId?: string; readonly origin?: string } = {},
+        pusher: {
+            readonly writerId?: string;
+            readonly origin?: string;
+            readonly isQueued: boolean;
+        },
     ): Promise<PushResult> {
         // run each mutation in a separate transaction, or queue it, answering this store's watermark
-        const { writerId, origin } = pusher;
+        const { writerId, origin, isQueued } = pusher;
         const outcomes: PushResult["outcomes"][number][] = [];
         const queued: string[] = [];
         let lastWatermark: Watermark | undefined;
@@ -4174,10 +4212,15 @@ export class ObjectStore {
                         `mutation pushed to '${scope}' is invalid: acts in another scope`,
                     );
                 }
+                // refuse elevated calls from a queue
+                if (isQueued && mutation.calls.some((call) => this.isElevated(call))) {
+                    throw ObjectStore.#queueError(first);
+                }
+
                 // queue a mutation of rows homed elsewhere, else run it here
                 const home =
                     this.outbox === undefined ? undefined : await this.#remote(mutation, caller);
-                if (this.outbox !== undefined && home !== undefined) {
+                if (this.outbox !== undefined && home !== undefined && isQueued) {
                     await this.outbox.queue(
                         mutation,
                         origin ?? Outbox.origin(caller.subject),
@@ -4188,6 +4231,7 @@ export class ObjectStore {
                     let tables: readonly string[] | undefined;
                     const results = await this.mutate(caller, mutation, {
                         ...(writerId === undefined ? {} : { writerId }),
+                        isQueued,
                         written: (names) => {
                             tables = names;
                         },
@@ -6600,6 +6644,12 @@ export class ObjectStore {
         const recorded = steps === undefined ? cascaded : { ...cascaded, steps };
 
         return async (entry, caller, effect, code, manager) => {
+            // refuse an elevated inverse of an undo from a queue
+            const isUndoing = parent.method.kind === "undo";
+            if (options.isQueued === true && isUndoing && this.isElevated(entry)) {
+                throw ObjectStore.#queueError(parent);
+            }
+
             // run the nested call in the method's scope, without undo steps for a cascade
             const result = await this.#runInside(
                 transaction,

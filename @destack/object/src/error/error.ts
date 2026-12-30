@@ -196,11 +196,17 @@ export const ObjectError = defineErrorFamily({
         // blocked
         BRANCH_BLOCKED: {},
         CALL_BLOCKED: { description: t`This does not work here.` },
+        CONNECTION_BLOCKED: {
+            description: t`This needs a connection. Try again once you are online.`,
+        },
         DELETION_BLOCKED: { description: t`Not found in the trash.` },
         ENCLOSING_SCOPE_BLOCKED: {},
         MERGE_BLOCKED: {},
         OBJECT_BLOCKED: { description: t`This is not possible right now.` },
         PURGE_BLOCKED: { description: t`Already deleted forever.` },
+        QUEUE_BLOCKED: {
+            description: t`This cannot be sent later. Try again while you are online.`,
+        },
         RECOVERY_BLOCKED: { description: t`The time to restore has passed.` },
         REPLICA_BLOCKED: {},
         REQUEST_BLOCKED: {},
@@ -244,6 +250,9 @@ export const ObjectError = defineErrorFamily({
         // unreachable
         HOST_UNREACHABLE: {},
         INSTANCE_UNREACHABLE: {},
+        OUTCOME_UNREACHABLE: {
+            description: t`No answer came. Check whether it worked before you try again.`,
+        },
 
         // broken
         DECLARATION_BROKEN: {},

@@ -62,7 +62,7 @@ import {
     ObjectConnectionSet,
     ObjectConnectionState,
     type ObjectRefusal,
-    type ObjectRemote,
+    ObjectRemote,
     ObjectSync,
     Signer,
 } from "../replica/remote.ts";
@@ -82,9 +82,11 @@ import { Observable } from "../client/observable.ts";
 import {
     abortable,
     Backoff,
+    Deadline,
     Notify,
     OUTAGE_RETRY,
     Pipe,
+    REQUEST_TIMEOUT_MILLISECONDS,
     RetryPolicy,
     TaskGroup,
     waitAborted,
@@ -231,6 +233,8 @@ export interface MutationOptions {
     readonly id: string;
     /** The installation acting for the person, absent for the client's own. */
     readonly actor: Subject | undefined;
+    /** Stops waiting for the home's answer to elevated calls, only the client's end by default. */
+    readonly signal?: AbortSignal;
 }
 
 /** One scope's objects on this device, over its database. */
@@ -1252,7 +1256,8 @@ export class DeviceReplica<
             }
 
             // else the home's result of the mutation's one call
-            const [result] = await this.#outbox.results(entry.id);
+            const { results = await this.#outbox.results(entry.id) } = entry.result;
+            const [result] = results;
 
             return result;
         });
@@ -1301,7 +1306,9 @@ export class DeviceReplica<
         const queued = this.#queue(run, isMainLine, options);
         const predicted = queued.then((entry) => entry.result.value);
         const answered = queued.then(async (entry) => {
-            await this.$outcome(entry.id);
+            if (entry.result.results === undefined) {
+                await this.$outcome(entry.id);
+            }
 
             return entry.result.value;
         });
@@ -1309,14 +1316,16 @@ export class DeviceReplica<
         return new Submission(predicted, answered);
     }
 
-    /** Predict several calls together and queue them as one mutation, or into the latest one. */
+    /** Predict calls and queue them as one mutation or into the latest, or send elevated ones. */
     #queue<Value>(
         run: (mutation: MutationContext) => Promise<Value>,
         isMainLine: boolean,
-        { id, actor }: MutationOptions,
+        options: MutationOptions,
     ): Promise<{ readonly id: string; readonly result: Queued<Value> }> {
         // predict every call as a new mutation or composed into the latest one
-        const added = this.$prediction.predict<Queued<Value>>(
+        const { id, actor } = options;
+        let elevated: { readonly calls: readonly sync.Call[]; readonly value: Value } | undefined;
+        const predicted = this.$prediction.predict<Queued<Value>>(
             this.$database,
             id,
             this.$party,
@@ -1387,6 +1396,12 @@ export class DeviceReplica<
                     call: invoke,
                 });
 
+                // drop the prediction of elevated calls, which no queue sends later
+                if (calls.some((call) => this.$store.isElevated(call))) {
+                    elevated = { calls, value: result };
+                    throw new DOMException("the home runs the mutation at once", "AbortError");
+                }
+
                 // remember for undo, composing predicted calls into the latest mutation of their release
                 const isComposable = calls.every(
                     (call, index) =>
@@ -1420,6 +1435,17 @@ export class DeviceReplica<
             },
             { isMainLine, actor },
         );
+
+        // send elevated calls to their home at once
+        const added = predicted.catch(async (error: unknown) => {
+            if (elevated === undefined) {
+                throw error;
+            }
+            const { calls, value } = elevated;
+            const results = await this.$sendElevated(calls, options);
+
+            return { id, result: { value, isComposed: false, results } };
+        });
 
         // order the undo stack's reads after the prediction, and tell its listeners
         this.$undoStack.queue(id, added);
@@ -3922,6 +3948,7 @@ export class DeviceReplica<
                 mutations: [{ id: RequestId.create(this.$environment), calls: [call] }],
                 writerId: this.$writerId,
                 chain: [],
+                isQueued: false,
                 ...(signer === undefined ? {} : { signer }),
             },
             this.#closing.signal,
@@ -3935,6 +3962,90 @@ export class DeviceReplica<
         const [result] = CALL_RESULTS.parse(outcome.value);
 
         return result;
+    }
+
+    /** Send elevated calls to their home within a limit, answering their results. */
+    async $sendElevated(
+        calls: readonly sync.Call[],
+        { id, actor, signal: stopping }: MutationOptions,
+    ): Promise<readonly unknown[]> {
+        // start the limit
+        const { clock, network } = this.$environment;
+        const home = this.#readHome(nth(calls, 0));
+        const closing =
+            stopping === undefined
+                ? this.#closing.signal
+                : AbortSignal.any([this.#closing.signal, stopping]);
+        const deadline = Deadline.after(REQUEST_TIMEOUT_MILLISECONDS, clock, closing);
+        const { signal } = deadline;
+
+        // require a connection, which a page that just loaded opens first
+        const { connection } = await this.$sync
+            .until((state) => state.connection.status !== "connecting", signal)
+            .catch(() => this.$sync.value);
+        if (connection.status === "offline" || connection.status === "connecting") {
+            const { object, name } = this.$method(nth(calls, 0));
+            throw ObjectError.of(
+                "CONNECTION_BLOCKED",
+                `cannot '${name}' ${object.name}: the connection is ${connection.status}`,
+            );
+        }
+
+        // follow the changes that wait for the same home
+        await this.#outbox.drained(home, signal).catch((error: unknown) => {
+            throw ObjectError.of(
+                "CONNECTION_BLOCKED",
+                `cannot send mutation '${id}': earlier changes wait for '${home}'`,
+                { cause: error },
+            );
+        });
+
+        // stop waiting at the end, and at the limit unless the home is connected
+        const lost = new AbortController();
+        const waiting = AbortSignal.any([closing, lost.signal]);
+        const stop = () => {
+            if (this.$sync.value.connection.status !== "online") {
+                lost.abort(signal.reason);
+            }
+        };
+        signal.addEventListener("abort", stop, { once: true });
+
+        // send them under one identifier until the home answers, again after a lost connection
+        const losses = new Backoff(OUTAGE_RETRY, clock, network, (failures) =>
+            RetryPolicy.draw(`${id} ${failures}`),
+        );
+        let failure: unknown;
+        while (deadline.remaining() > 0 && !signal.aborted) {
+            try {
+                const { results } = await ObjectRemote.mutate(
+                    this.#remote,
+                    home,
+                    { id, calls: [...calls] },
+                    this.#signer(actor),
+                    waiting,
+                );
+
+                return results;
+            } catch (error) {
+                // fail with the home's refusal
+                const refusal = Failure.of(error);
+                if (!waiting.aborted && !Failure.isOutage(refusal)) {
+                    throw error;
+                }
+
+                // wait to send them again
+                failure = error;
+                losses.fail();
+                await losses.wait(signal).catch(() => {});
+            }
+        }
+
+        // fail without an answer at the limit
+        throw ObjectError.of(
+            "OUTCOME_UNREACHABLE",
+            `could not read the outcome of mutation '${id}'`,
+            { cause: failure },
+        );
     }
 
     /** Write one local call in the client's database, returning its result. */
@@ -4308,6 +4419,8 @@ interface Queued<Value> {
     readonly value: Value;
     /** Whether the calls composed into the latest mutation instead of a new one. */
     readonly isComposed: boolean;
+    /** The home's results of calls sent at once, absent for queued ones. */
+    readonly results?: readonly unknown[];
 }
 
 /** The query one storage follows, and the lookups its rows key. */

@@ -1,5 +1,8 @@
-import type { JsonObject } from "@destack/schema";
-import type { Call } from "@destack/sync";
+import { AssuranceDenial } from "@destack/access";
+import { Failure } from "@destack/error";
+import { type JsonObject, schema } from "@destack/schema";
+import { type Call, Mutation } from "@destack/sync";
+import { CallError } from "../error/call.ts";
 import type { MethodInput, MethodOutput, MutationName } from "../method/procedure.ts";
 import type { ObjectType } from "../object/object.ts";
 
@@ -25,6 +28,43 @@ export class Submission<Value> implements PromiseLike<Value> {
         rejected?: ((reason: unknown) => Rejected | PromiseLike<Rejected>) | null,
     ): PromiseLike<Fulfilled | Rejected> {
         return this.#answered.then(fulfilled, rejected);
+    }
+}
+
+/** A mutation of elevated calls as its page made it, sent in one scope. */
+export const ElevatedMutation = schema.object({
+    /** The scope whose replica sends it. */
+    scope: schema.string(),
+    /** The calls in order. */
+    calls: Mutation.shape.calls,
+});
+/** A mutation of elevated calls as its page made it. */
+export type ElevatedMutation = schema.Infer<typeof ElevatedMutation>;
+
+/** The refusal of a mutation until its person signs in again. */
+export class ElevatedError extends CallError<string, unknown> {
+    /** The mutation, which no store retains. */
+    readonly mutation: ElevatedMutation;
+
+    /** Refuse a mutation for a failure. */
+    constructor(refusal: Failure, mutation: ElevatedMutation, cause: unknown) {
+        const { code, reason, domain, message, data } = refusal;
+        super(code, { reason, domain, message, data, cause });
+        this.mutation = mutation;
+    }
+
+    /** Find the mutation an error refused, absent for any other error. */
+    static mutation(error: unknown): ElevatedMutation | undefined {
+        return Failure.causes(error).find((each) => each instanceof ElevatedError)?.mutation;
+    }
+
+    /** Add a mutation to the refusal of its elevated permission, leaving any other error. */
+    static attach(error: unknown, mutation: () => ElevatedMutation): unknown {
+        const refusal = Failure.of(error);
+
+        return AssuranceDenial.isElevated(refusal)
+            ? new ElevatedError(refusal, mutation(), error)
+            : error;
     }
 }
 

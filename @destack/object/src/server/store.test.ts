@@ -1752,6 +1752,7 @@ test("decide on a pushed call of the releases it serves alone", async () => {
         try {
             const { outcomes } = await client.store.push({
                 scope: objects.scope,
+                isQueued: true,
                 mutations: [
                     {
                         id: RequestId.create(objects.environment),

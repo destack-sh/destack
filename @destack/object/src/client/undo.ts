@@ -19,7 +19,9 @@ type UndoClient = Pick<
     | "$prediction"
     | "$row"
     | "$scope"
+    | "$sendElevated"
     | "$step"
+    | "$store"
 >;
 
 /** How long an undo group stays open in ms, as ProseMirror's newGroupDelay. */
@@ -574,7 +576,8 @@ export class UndoStack {
     ): Promise<void> {
         // predict the inverse mutation first, then fold the group into its first entry
         let inverseSteps: StoredStep[] = [];
-        await this.client.$prediction.predict(
+        let isElevated = false;
+        const predicted = this.client.$prediction.predict(
             this.client.$database,
             mutationId,
             this.client.$party,
@@ -597,11 +600,27 @@ export class UndoStack {
                 }
                 inverseSteps = steps;
 
+                // drop the prediction of an elevated inverse, which no queue sends later
+                isElevated = steps.some((step) =>
+                    this.client.$store.isElevated({ type: step.object, method: step.name }),
+                );
+                if (isElevated) {
+                    throw new DOMException("the home runs the undo at once", "AbortError");
+                }
+
                 return { kind: "add", calls, result: undefined };
             },
             // send it as the installation that made the change
             { actor: first.actor },
         );
+
+        // send an elevated inverse to its home at once
+        await predicted.catch(async (error: unknown) => {
+            if (!isElevated) {
+                throw error;
+            }
+            await this.client.$sendElevated(calls, { id: mutationId, actor: first.actor });
+        });
 
         // close the group and fold it into its first entry once the inverse predicted
         this.#open = undefined;

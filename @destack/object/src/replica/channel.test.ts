@@ -48,9 +48,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/27",
-        oldest: 27,
-        digest: "b7e69e7dae5911c202b3bdc7c3842fadb5be450cfba646b2f52a080c78fe45bb",
+        format: "destack.object.channel/28",
+        oldest: 28,
+        digest: "8e2a1c50588cffc2c58758d8799e62e65bbd876fc441f31f681f672237efc697",
     });
 });
 

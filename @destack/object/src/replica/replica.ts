@@ -399,6 +399,8 @@ export const objectStoreProcedures = {
                 writerId: WriterId.exactOptional(),
                 /** The pushing node's log, under which a queueing receiver publishes outcomes. */
                 origin: schema.string().min(1).exactOptional(),
+                /** Whether they waited in a queue, whose elevated calls the home refuses. */
+                isQueued: schema.boolean(),
             }),
         )
         .output(PushResult),

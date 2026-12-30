@@ -1909,12 +1909,17 @@ export class Space {
             },
             push: (home, push, signal) => {
                 // send the machine's universe writes as the machine, and the space's changes as their signer
-                const { mutations, writerId, signer } = push;
+                const { mutations, writerId, signer, isQueued } = push;
                 const sender = signer === undefined ? machine : signed(signer.subject);
 
                 return sender.push(
                     home,
-                    { mutations, chain: [], ...(writerId === undefined ? {} : { writerId }) },
+                    {
+                        mutations,
+                        chain: [],
+                        isQueued,
+                        ...(writerId === undefined ? {} : { writerId }),
+                    },
                     signal,
                 );
             },

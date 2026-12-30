@@ -260,10 +260,12 @@ export class ChannelReplica<
         return this.#remote.ask(this.$scope, object, name, input, this.#actor);
     }
 
-    /** Predict several calls together at the device and queue them as one mutation. */
-    $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
+    /** Predict several calls together at the device, as one mutation its home runs once. */
+    $mutation<Value>(
+        run: (mutation: MutationContext) => Promise<Value>,
+        id = RequestId.create(this.$environment),
+    ): Submission<Value> {
         // queue it, then tell of it
-        const id = RequestId.create(this.$environment);
         const submission = this.#remote.mutation(this.$scope, run, this.#actor, id);
         this.#notify(id);
 

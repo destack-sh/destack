@@ -938,6 +938,7 @@ test("forward a push longer than a message", async () => {
     const push = (count: number, text: string) =>
         connection.store.push({
             scope: computer.spaceId,
+            isQueued: true,
             mutations: [
                 {
                     id: RequestId.create(environment),

@@ -4119,6 +4119,26 @@ test("back off after dropped connections", async () => {
     ]);
 });
 
+/** Reach a home over a remote whose pushes go another way. */
+function pushedBy(remote: ObjectRemote, push: ObjectRemote["push"]): ObjectRemote {
+    return {
+        push,
+        connection: remote.connection,
+        stream: (subscription, signal) => remote.stream(subscription, signal),
+        request: (subscription) => remote.request(subscription),
+        apply: (subscription, pages, signer) => remote.apply(subscription, pages, signer),
+        call: (scope, call, signer) => remote.call(scope, call, signer),
+        search: (request, signal) => remote.search(request, signal),
+        broadcast: (scope, object, event, signer) => remote.broadcast(scope, object, event, signer),
+        reconnect: () => remote.reconnect(),
+        describe: (scope, signal) => remote.describe(scope, signal),
+        caller: (scope, signal) => remote.caller(scope, signal),
+        declarations: (scope, build, kind, signal) =>
+            remote.declarations(scope, build, kind, signal),
+        types: (scope, request, signal) => remote.types(scope, request, signal),
+    };
+}
+
 test.for([
     {
         refusal: "a step-up",
@@ -4158,29 +4178,14 @@ test.for([
 
     // refuse the first push as a call only the person lifts, counting each push
     let pushes = 0;
-    const remote: ObjectRemote = {
-        connection: alice.connection,
-        stream: (subscription, signal) => alice.stream(subscription, signal),
-        request: (subscription) => alice.request(subscription),
-        push: async (home, push, signal) => {
-            pushes += 1;
-            if (pushes === 1) {
-                throw refuse(message);
-            }
+    const remote = pushedBy(alice, async (home, push, signal) => {
+        pushes += 1;
+        if (pushes === 1) {
+            throw refuse(message);
+        }
 
-            return await alice.push(home, push, signal);
-        },
-        apply: (subscription, pages, signer) => alice.apply(subscription, pages, signer),
-        call: (scope, call, signer) => alice.call(scope, call, signer),
-        search: (request, signal) => alice.search(request, signal),
-        broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
-        reconnect: () => alice.reconnect(),
-        describe: (scope, signal) => alice.describe(scope, signal),
-        caller: (scope, signal) => alice.caller(scope, signal),
-        declarations: (scope, build, kind, signal) =>
-            alice.declarations(scope, build, kind, signal),
-        types: (scope, request, signal) => alice.types(scope, request, signal),
-    };
+        return await alice.push(home, push, signal);
+    });
 
     // open a client pushing through it
     const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {

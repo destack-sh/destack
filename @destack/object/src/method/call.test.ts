@@ -324,6 +324,7 @@ test("invoke as the space", async () => {
         { context: context },
     ).store.push({
         scope: spaceId,
+        isQueued: true,
         mutations: [
             {
                 id: mutationId,

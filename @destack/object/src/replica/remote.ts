@@ -80,6 +80,8 @@ export interface Push {
     readonly signer?: Signer;
     /** The pushing node's log, under which a queueing receiver publishes the outcomes. */
     readonly origin?: string;
+    /** Whether they waited in a queue, whose elevated calls the home refuses. */
+    readonly isQueued: boolean;
 }
 
 /** The failures of the replicas of a scope, by publication. */
@@ -527,6 +529,7 @@ export const ObjectRemote = {
             {
                 mutations: [mutation],
                 chain: [],
+                isQueued: false,
                 ...(signer === undefined ? {} : { signer }),
                 ...(writerId === undefined ? {} : { writerId }),
             },

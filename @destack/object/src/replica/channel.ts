@@ -17,7 +17,12 @@ import * as sync from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
-import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
+import {
+    ElevatedError,
+    type MutationContext,
+    Submission,
+    type Writer,
+} from "../client/submission.ts";
 import {
     SearchBoost,
     type SearchOptions,
@@ -79,6 +84,7 @@ const Send = schema.discriminatedUnion("verb", [
         writerId: schema.string().exactOptional(),
         chain: schema.array(schema.string()),
         origin: schema.string().exactOptional(),
+        isQueued: schema.boolean(),
     }),
     schema.object({
         verb: schema.literal("apply"),
@@ -367,7 +373,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 27, oldest: 27 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 28, oldest: 28 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -536,7 +542,7 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Push one home's mutations through the node, which forwards them to their home. */
     async push(home: string, push: Push, signal?: AbortSignal): Promise<PushResult> {
-        const { mutations, writerId, chain, origin } = push;
+        const { mutations, writerId, chain, origin, isQueued } = push;
         const answer = await this.#send(
             {
                 verb: "push",
@@ -544,6 +550,7 @@ export class ObjectChannel implements ObjectRemote {
                 mutations: [...mutations],
                 ...(writerId === undefined ? {} : { writerId }),
                 chain: [...chain],
+                isQueued,
                 ...(origin === undefined ? {} : { origin }),
             },
             signal === undefined ? {} : { signal },
@@ -791,15 +798,23 @@ export class ObjectChannel implements ObjectRemote {
                 predicted.resolve(advance.value);
             },
             repeat: () => ({ ...send, stage: advanced === undefined ? "sent" : "predicted" }),
-        }).then((answer) => {
-            // take the prediction for an answer only an ended node had, and the answer for a prediction
-            const value = answer ?? advanced?.value ?? null;
-            if (advanced === undefined) {
-                predicted.resolve(value);
-            }
+        }).then(
+            (answer) => {
+                // take the prediction for an answer only an ended node had, and the answer for a prediction
+                const value = answer ?? advanced?.value ?? null;
+                if (advanced === undefined) {
+                    predicted.resolve(value);
+                }
 
-            return value;
-        });
+                return value;
+            },
+            (error: unknown) => {
+                throw ElevatedError.attach(error, () => ({
+                    scope,
+                    calls: [ObjectChannel.#callOf(send)],
+                }));
+            },
+        );
 
         // fail the prediction with a failure before it
         answered.catch((error: unknown) => predicted.reject(error));
@@ -983,7 +998,15 @@ export class ObjectChannel implements ObjectRemote {
         })();
 
         // answer the run's result once the home settles the mutation
-        const answered = Promise.all([predicted, settled]).then(([result]) => result);
+        const answered = Promise.all([predicted, settled]).then(
+            ([result]) => result,
+            (error: unknown) => {
+                throw ElevatedError.attach(error, () => ({
+                    scope,
+                    calls: calls.map((call) => ObjectChannel.#callOf(call)),
+                }));
+            },
+        );
 
         return new Submission(predicted, answered);
     }
@@ -1177,6 +1200,14 @@ export class ObjectChannel implements ObjectRemote {
                 await promise;
             }
         }
+    }
+
+    /** Read a call a party sent as its home reads it. */
+    static #callOf(send: SendOf<"mutate" | "invoke">): sync.Call {
+        const { package: packageId, object, method, input, release, edition } = send;
+        const type = sync.ObjectTypeReference.parse({ packageId, type: object });
+
+        return { type, method, input, release, edition };
     }
 
     /** List an object type's routed mutating methods. */

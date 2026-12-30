@@ -462,6 +462,16 @@ export class Outbox {
         }
     }
 
+    /** Wait until the mutations queued now for a home no longer wait for it. */
+    async drained(home: string, signal: AbortSignal): Promise<void> {
+        const pending = await this.prediction.pending(this.#store.database);
+        for (const entry of pending) {
+            if (this.#home(nth(entry.calls, 0)) === home) {
+                await this.left(entry.id, signal);
+            }
+        }
+    }
+
     /** Wait until a mutation no longer waits for its home. */
     async left(id: string, signal: AbortSignal): Promise<void> {
         await this.waiting.until(() => !this.#unsent.has(id), signal);
@@ -635,6 +645,7 @@ export class Outbox {
                                 mutations,
                                 chain,
                                 origin,
+                                isQueued: true,
                                 ...(signer === undefined ? {} : { signer }),
                             },
                             signal,

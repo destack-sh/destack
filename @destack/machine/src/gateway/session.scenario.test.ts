@@ -430,6 +430,7 @@ test("scope the start page and bind clients", async () => {
     const pushed = await universe.store
         .push({
             scope: owner.id,
+            isQueued: true,
             mutations: [{ id: RequestId.create(home.computer.environment), calls: [call] }],
         })
         .then(

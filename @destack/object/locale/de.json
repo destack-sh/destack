@@ -355,6 +355,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "ist höchstens"
         },
+        "1fm5zo5w80r2x": {
+            "source": "No answer came. Check whether it worked before you try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Es kam keine Antwort. Prüfe, ob es geklappt hat, bevor du es noch einmal versuchst."
+        },
         "1fyeuk2wxb24t": {
             "source": "Your USB devices",
             "context": "label",
@@ -1328,6 +1333,11 @@
             "context": "option",
             "locations": ["src/property/property.ts"],
             "translation": "Person"
+        },
+        "2lxpm5k9kfmt7": {
+            "source": "This cannot be sent later. Try again while you are online.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das lässt sich nicht später senden. Versuche es noch einmal, wenn du online bist."
         },
         "2ma7l0ne3ug6a": {
             "source": "Gallery",
@@ -2388,6 +2398,11 @@
             "source": "Move {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} verschieben?"
+        },
+        "69t9rcf9o1l9": {
+            "source": "This needs a connection. Try again once you are online.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Dafür ist eine Verbindung nötig. Versuche es noch einmal, sobald du online bist."
         },
         "6adulju7bdw0": {
             "source": "{$objects} unarchived",
