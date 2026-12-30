@@ -262,6 +262,59 @@ test("purge an app's tables with the app", async () => {
     }).toEqual({ installations: [{ name: "home" }], isTable: false, relationships: [] });
 });
 
+test("purge an app beside a new one", async () => {
+    // install and deploy notes, and record a build of a second app
+    const { fixture } = await openSpace(TestRuntime);
+    const { database, environment } = fixture;
+    const notes = await installNotes(fixture);
+    await fixture.simulation.idle();
+    const { build } = await recordBuild(
+        fixture,
+        await dependencyBuild(VAULT, environment.crypto),
+        [],
+    );
+    const vault = Identifier.create("installation", environment);
+
+    // remove notes with its data and install the second app at once
+    const now = fixture.machine.clock.now();
+    await database.transaction(async (transaction) => {
+        await transaction
+            .update(installation.table)
+            .set({ reclaim: "delete", deletedAt: now, generation: notes.generation + 1 })
+            .where(eq(installation.table.id, notes.id));
+        await insertInstallation(
+            transaction,
+            {
+                id: vault,
+                scope: ids.space,
+                packageId: VAULT.id,
+                name: "vault",
+                source: { kind: "build", build },
+                version: object.build.reference(ids.space, build),
+                installer: fixture.owner.subject,
+            },
+            now,
+        );
+    });
+    await fixture.simulation.idle();
+
+    // expect notes gone with its tables, and the second app running
+    const remaining = await database
+        .select({ name: installation.table.name })
+        .from(installation.table)
+        .where(isNotNull(installation.table.name))
+        .orderBy(installation.table.name);
+    expect({
+        installations: remaining,
+        isTable: await isTable(database, "example__notes__note"),
+        ready: (await readInstalled(database, vault)).conditions["ready"]?.status,
+    }).toEqual({
+        installations: [{ name: "home" }, { name: "vault" }],
+        isTable: false,
+        ready: "true",
+    });
+});
+
 /** Report whether a database has a table, which a count of its rows answers. */
 async function isTable(database: DatabaseConnection, name: string): Promise<boolean> {
     return await database

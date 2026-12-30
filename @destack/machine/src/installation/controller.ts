@@ -398,23 +398,25 @@ export class InstallationController {
             return { isChanged: false, error: firstError, state: current };
         }
 
-        // plan all pending installations in one mutation, falling back per row if any fails
+        // plan the installations that stay in one mutation, falling back per row if any fails
+        const live = pending.filter((row) => row.deletedAt === null);
         const isBatched =
-            pending.length > 1 &&
-            (await InstallationController.#planBatch(served, store, pending, reconciliation));
-        if (!isBatched) {
-            for (const row of pending) {
-                const context = ObjectController.context(
-                    store,
-                    installation,
-                    PLANNED_CONDITION,
-                    [row],
-                    reconciliation,
-                );
-                const failure = await InstallationController.#planOne(served, row, context);
-                if (failure !== undefined) {
-                    firstError ??= failure;
-                }
+            live.length > 1 &&
+            (await InstallationController.#planBatch(served, store, live, reconciliation));
+
+        // plan the rest one at a time, the uninstalled ones among them
+        const rest = isBatched ? pending.filter((row) => row.deletedAt !== null) : pending;
+        for (const row of rest) {
+            const context = ObjectController.context(
+                store,
+                installation,
+                PLANNED_CONDITION,
+                [row],
+                reconciliation,
+            );
+            const failure = await InstallationController.#planOne(served, row, context);
+            if (failure !== undefined) {
+                firstError ??= failure;
             }
         }
 
@@ -441,20 +443,10 @@ export class InstallationController {
         targets: readonly Installation[],
         reconciliation: Reconciliation,
     ): Promise<boolean> {
-        // build reconcile and finalize calls for every pending installation
-        const calls = targets.flatMap((target) => {
-            const finalize =
-                target.deletedAt === null
-                    ? []
-                    : [
-                          installation.call("finalize", {
-                              ...installation.target(target),
-                              finalizer: PLAN_CONTROLLER,
-                          }),
-                      ];
-
-            return [installation.call("reconcile", installation.target(target)), ...finalize];
-        });
+        // reconcile every installation
+        const calls = targets.map((target) =>
+            installation.call("reconcile", installation.target(target)),
+        );
         const context = ObjectController.context(
             store,
             installation,
