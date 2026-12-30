@@ -67,6 +67,7 @@ export const role = defineObject(
                 subtitle: "description",
                 icon: true,
                 color: true,
+                properties: [],
                 layouts: [
                     Layout.of({
                         name: "all",
